@@ -100,13 +100,13 @@ const getFingerprintHash = (deviceId, userAgent, salt) => {
 };
 
 // Generate encrypted access JWT with fingerprint and expiration
-const generateEncryptedAccessToken = (user, req) => {
+const generateEncryptedAccessToken = (user, roleName, req) => {
   const deviceId = req.body.deviceId || req.headers['x-device-id'] || 'unknown';
   const userAgent = req.headers['user-agent'] || '';
   const fingerprintHash = getFingerprintHash(deviceId, userAgent, user.id.toString());
   const payload = {
     userId: user.id,
-    role: user.Role.name,
+    role: roleName,
     fpHash: fingerprintHash
   };
   const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '45m' });
@@ -185,20 +185,15 @@ const authController = {
       }
       console.log('Searching for user with email:', email);
       const user = await User.findOne({
-        where: { email },
-        include: [{ model: Role }]
+        where: { email }
       });
       console.log('User found:', !!user);
       if (user) {
         console.log('User role_id:', user.role_id);
-        console.log('Loaded Role:', user.Role ? user.Role.name : 'null');
       }
       const attemptKey = `attempt:login:${email.toLowerCase()}`;
-      if (!user || !user.Role) {
-        console.log('User or role not found for email:', email);
-        if (user) {
-          console.log('Specifically, role not found');
-        }
+      if (!user) {
+        console.log('User not found for email:', email);
         // Mitigate timing attacks
         await bcrypt.compare('dummy', '$2b$10$dummyhash');
         let attempts = await redisClient.incr(attemptKey);
@@ -212,14 +207,29 @@ const authController = {
         }
         return res.status(401).json({ message: 'Invalid credentials' });
       }
-      console.log('User role:', user.Role.name);
-      if (googleSignInRoles.includes(user.Role.name)) {
-        console.log('Google sign-in required for role:', user.Role.name);
+      const role = await Role.findByPk(user.role_id);
+      console.log('Loaded Role:', role ? role.name : 'null');
+      if (!role) {
+        console.log('Role not found for id:', user.role_id);
+        let attempts = await redisClient.incr(attemptKey);
+        if (attempts === 1) {
+          await redisClient.expire(attemptKey, 3600);
+        }
+        if (attempts >= MAX_LOGIN_ATTEMPTS) {
+          await redisClient.set(lockKey, 'locked', { EX: LOGIN_LOCK_TIME });
+          await redisClient.del(attemptKey);
+          console.log('Locked account after max attempts for email:', email);
+        }
+        return res.status(401).json({ message: 'Invalid credentials' });
+      }
+      console.log('User role:', role.name);
+      if (googleSignInRoles.includes(role.name)) {
+        console.log('Google sign-in required for role:', role.name);
         return res.status(403).json({ message: 'Please use Google Sign-In for your role' });
       }
-      if (user.Role.name === 'admin' || user.Role.name === 'user') {
+      if (role.name === 'admin' || role.name === 'user') {
         if (!password) {
-          console.log('Password required for role:', user.Role.name);
+          console.log('Password required for role:', role.name);
           return res.status(400).json({ message: 'Password is required for this role' });
         }
         let isValidPassword = false;
@@ -281,7 +291,7 @@ const authController = {
           userId: user.id,
         });
       } else {
-        console.log('Unsupported role for login method:', user.Role.name);
+        console.log('Unsupported role for login method:', role.name);
         return res.status(403).json({ message: 'Unsupported role for this login method' });
       }
     } catch (error) {
@@ -301,9 +311,13 @@ const authController = {
       if (isLocked) {
         return res.status(403).json({ message: 'Too many failed attempts. Please try again in 2 hours.' });
       }
-      const user = await User.findByPk(userId, { include: [{ model: Role }] });
+      const user = await User.findByPk(userId);
       if (!user) {
         return res.status(404).json({ message: 'User not found' });
+      }
+      const role = await Role.findByPk(user.role_id);
+      if (!role) {
+        return res.status(404).json({ message: 'Role not found' });
       }
       const attemptKey = `attempt:verify:${userId}`;
       if (!user.verification_token || !(await bcrypt.compare(code, user.verification_token))) {
@@ -331,8 +345,8 @@ const authController = {
         token_expires: null,
         updated_at: new Date()
       });
-      if (user.Role.name === 'admin' || user.Role.name === 'user') {
-        const is2FAEnabled = await get2FASettingForRole(user.Role.id);
+      if (role.name === 'admin' || role.name === 'user') {
+        const is2FAEnabled = await get2FASettingForRole(user.role_id);
         if (is2FAEnabled) {
           if (!user.two_fa_setup) {
             const secret = generate2FASecret();
@@ -345,7 +359,7 @@ const authController = {
           console.error('JWT_SECRET is not set');
           return res.status(500).json({ message: 'Server configuration error: JWT_SECRET is missing' });
         }
-        const { encryptedToken, exp, fingerprintHash } = generateEncryptedAccessToken(user, req);
+        const { encryptedToken, exp, fingerprintHash } = generateEncryptedAccessToken(user, role.name, req);
         const refreshToken = generateRefreshToken();
         await redisClient.set(`refresh:${refreshToken}`, JSON.stringify({ userId: user.id, fpHash: fingerprintHash }), { EX: 604800 }); // 7 days
         res.cookie('refreshToken', refreshToken, {
@@ -362,7 +376,7 @@ const authController = {
             id: user.id,
             username: user.username,
             email: user.email,
-            role: user.Role.name,
+            role: role.name,
           },
         });
       } else {
@@ -411,9 +425,13 @@ const authController = {
       if (isLocked) {
         return res.status(403).json({ message: 'Too many failed attempts. Please try again in 2 hours.' });
       }
-      const user = await User.findByPk(userId, { include: [{ model: Role }] });
+      const user = await User.findByPk(userId);
       if (!user) {
         return res.status(404).json({ message: 'User not found' });
+      }
+      const role = await Role.findByPk(user.role_id);
+      if (!role) {
+        return res.status(404).json({ message: 'Role not found' });
       }
       const attemptKey = `attempt:2fa:${userId}`;
       const verified = verify2FACode({ base32: user.two_fa_secret }, code);
@@ -441,7 +459,7 @@ const authController = {
         console.error('JWT_SECRET is not set');
         return res.status(500).json({ message: 'Server configuration error: JWT_SECRET is missing' });
       }
-      const { encryptedToken, exp, fingerprintHash } = generateEncryptedAccessToken(user, req);
+      const { encryptedToken, exp, fingerprintHash } = generateEncryptedAccessToken(user, role.name, req);
       const refreshToken = generateRefreshToken();
       await redisClient.set(`refresh:${refreshToken}`, JSON.stringify({ userId: user.id, fpHash: fingerprintHash }), { EX: 604800 }); // 7 days
       res.cookie('refreshToken', refreshToken, {
@@ -458,7 +476,7 @@ const authController = {
           id: user.id,
           username: user.username,
           email: user.email,
-          role: user.Role.name,
+          role: role.name,
         },
       });
     } catch (error) {
@@ -486,11 +504,15 @@ const authController = {
       if (recomputedFpHash !== storedFpHash) {
         return res.status(401).json({ message: 'Device mismatch' });
       }
-      const user = await User.findByPk(userId, { include: [{ model: Role }] });
+      const user = await User.findByPk(userId);
       if (!user) {
         return res.status(404).json({ message: 'User not found' });
       }
-      const { encryptedToken, exp, fingerprintHash } = generateEncryptedAccessToken(user, req);
+      const role = await Role.findByPk(user.role_id);
+      if (!role) {
+        return res.status(404).json({ message: 'Role not found' });
+      }
+      const { encryptedToken, exp, fingerprintHash } = generateEncryptedAccessToken(user, role.name, req);
       const newRefreshToken = generateRefreshToken();
       await redisClient.del(`refresh:${refreshToken}`);
       await redisClient.set(`refresh:${newRefreshToken}`, JSON.stringify({ userId: user.id, fpHash: fingerprintHash }), { EX: 604800 });
@@ -508,7 +530,7 @@ const authController = {
           id: user.id,
           username: user.username,
           email: user.email,
-          role: user.Role.name,
+          role: role.name,
         },
       });
     } catch (error) {
@@ -542,12 +564,17 @@ const authController = {
       const oauth2 = google.oauth2({ version: 'v2', auth: oAuth2Client });
       const userInfo = await oauth2.userinfo.get();
       const googleEmail = userInfo.data.email;
-      const user = await User.findOne({ where: { email: googleEmail }, include: [{ model: Role }] });
+      const user = await User.findOne({ where: { email: googleEmail } });
       if (!user) {
         const errorMessage = 'Email not found. Please contact administrators for registration';
         return res.redirect(`${process.env.FRONTEND_URL}/login?error=${encodeURIComponent(errorMessage)}`);
       }
-      if (!googleSignInRoles.includes(user.Role.name)) {
+      const role = await Role.findByPk(user.role_id);
+      if (!role) {
+        const errorMessage = 'Role not found for user';
+        return res.redirect(`${process.env.FRONTEND_URL}/login?error=${encodeURIComponent(errorMessage)}`);
+      }
+      if (!googleSignInRoles.includes(role.name)) {
         const errorMessage = 'Your role does not support Google Sign-In. Please use email and password to log in.';
         return res.redirect(`${process.env.FRONTEND_URL}/login?error=${encodeURIComponent(errorMessage)}`);
       }
@@ -561,7 +588,7 @@ const authController = {
         console.error('JWT_SECRET is not set');
         return res.status(500).json({ message: 'Server configuration error: JWT_SECRET is missing' });
       }
-      const { encryptedToken, exp, fingerprintHash } = generateEncryptedAccessToken(user, req);
+      const { encryptedToken, exp, fingerprintHash } = generateEncryptedAccessToken(user, role.name, req);
       const refreshToken = generateRefreshToken();
       await redisClient.set(`refresh:${refreshToken}`, JSON.stringify({ userId: user.id, fpHash: fingerprintHash }), { EX: 604800 });
       res.cookie('refreshToken', refreshToken, {
@@ -577,7 +604,7 @@ const authController = {
           id: user.id,
           username: user.username,
           email: user.email,
-          role: user.Role.name,
+          role: role.name,
         }))}`
       );
     } catch (error) {
@@ -621,9 +648,9 @@ const authController = {
   async getProfile(req, res) {
     try {
       const user = await User.findByPk(req.user.userId, {
-        include: [{ model: Role }],
         attributes: { exclude: ['password', 'access_token', 'refresh_token', 'two_fa_secret', 'verification_token'] }
       });
+      const role = await Role.findByPk(user.role_id);
       const json = user.toJSON();
       const mappedUser = {
         ...json,
@@ -631,6 +658,7 @@ const authController = {
         Department: json.department,
         isActive: json.is_active,
         roleId: json.role_id,
+        role: role ? role.name : null
       };
       delete mappedUser.user_id;
       delete mappedUser.department;
@@ -830,18 +858,21 @@ const authController = {
       if (!email) {
         return res.status(400).json({ message: 'Email is required' });
       }
-      const user = await User.findOne({ where: { email }, include: [{ model: Role }] });
+      const user = await User.findOne({ where: { email } });
       let emailSent = false;
-      if (user && googleSignInRoles.includes(user.Role.name)) {
-        const verificationCode = generateVerificationCode();
-        const tokenExpires = new Date(Date.now() + 10 * 60 * 1000);
-        const hashedCode = await bcrypt.hash(verificationCode, 10);
-        await user.update({
-          verification_token: hashedCode,
-          token_expires: tokenExpires,
-          updated_at: new Date()
-        });
-        emailSent = await sendVerificationEmail(email, verificationCode);
+      if (user) {
+        const role = await Role.findByPk(user.role_id);
+        if (role && googleSignInRoles.includes(role.name)) {
+          const verificationCode = generateVerificationCode();
+          const tokenExpires = new Date(Date.now() + 10 * 60 * 1000);
+          const hashedCode = await bcrypt.hash(verificationCode, 10);
+          await user.update({
+            verification_token: hashedCode,
+            token_expires: tokenExpires,
+            updated_at: new Date()
+          });
+          emailSent = await sendVerificationEmail(email, verificationCode);
+        }
       }
       if (user && !emailSent) {
         return res.status(500).json({ message: 'Failed to send verification email' });

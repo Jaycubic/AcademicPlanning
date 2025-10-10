@@ -3,11 +3,11 @@ require('dotenv').config(); // make sure you have dotenv installed if you use a 
 
 const { Sequelize } = require('sequelize');
 
-const DB_NAME = process.env.DBP_NAME || 'academicplanning';
-const DB_USER = process.env.DBP_USER || 'postgres';
-const DB_PASSWORD = process.env.DBP_PASSWORD || '';
-const DB_HOST = process.env.DBP_HOST || '127.0.0.1';
-const DB_PORT = parseInt(process.env.DBP_PORT || '5432', 10);
+const DB_NAME = process.env.DB_NAME || 'academicplanning';
+const DB_USER = process.env.DB_USER || 'postgres';
+const DB_PASSWORD = process.env.DB_PASSWORD || '';
+const DB_HOST = process.env.DB_HOST || '127.0.0.1';
+const DB_PORT = parseInt(process.env.DB_PORT || '5432', 10);
 
 const sequelize = new Sequelize(DB_NAME, DB_USER, DB_PASSWORD, {
   host: DB_HOST,
@@ -25,3 +25,5 @@ const sequelize = new Sequelize(DB_NAME, DB_USER, DB_PASSWORD, {
     // ssl: process.env.DB_SSL === 'true'
   },
 });
+
+module.exports = sequelize;

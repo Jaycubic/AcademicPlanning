@@ -143,7 +143,7 @@ function Header() {
             color={useColorModeValue("gray.800", "white")} // Adjusted to white in dark mode
             lineHeight="1.2"
           >
-            FLAME Student Council
+            FLAME ProgramOffice
           </Text>
           <Text
             fontSize={{ base: "xs", md: "sm" }}
@@ -151,7 +151,7 @@ function Header() {
             color={useColorModeValue("gray.600", "whiteAlpha.800")} // Adjusted to whiteAlpha.800 in dark mode
             mt={0.5}
           >
-            Web-based Student Council System
+            Web-based ProgramOffice Management System
           </Text>
         </Box>
         <Box

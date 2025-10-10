@@ -1,4 +1,5 @@
 const { User, Role } = require('../models');
+const { Op } = require('sequelize');
 
 const userController = {
   async getAllUsers(req, res) {
@@ -7,7 +8,31 @@ const userController = {
         include: [{ model: Role, attributes: ['name', 'permissions'] }],
         attributes: { exclude: ['password'] },
       });
-      res.json(users);
+      const mappedUsers = users.map(u => {
+        const json = u.toJSON();
+        const mapped = {
+          ...json,
+          UserID: json.user_id,
+          Department: json.department,
+          isActive: json.is_active,
+          roleId: json.role_id,
+        };
+        delete mapped.user_id;
+        delete mapped.department;
+        delete mapped.is_active;
+        delete mapped.role_id;
+        delete mapped.created_at;
+        delete mapped.updated_at;
+        delete mapped.access_token;
+        delete mapped.refresh_token;
+        delete mapped.expiry_date;
+        delete mapped.two_fa_secret;
+        delete mapped.two_fa_setup;
+        delete mapped.verification_token;
+        delete mapped.token_expires;
+        return mapped;
+      });
+      res.json(mappedUsers);
     } catch (error) {
       res.status(500).json({ message: 'Error fetching users', error: error.message });
     }
@@ -15,20 +40,10 @@ const userController = {
 
   async createUser(req, res) {
     try {
-      const { employeeCode, employeeName, department, username, email, password, CounterId } = req.body;
+      const { employeeCode, employeeName, department, username, email, password, roleId } = req.body;
       // Basic required fields check
-      if (!employeeCode || !username || !email) {
+      if (!employeeCode || !username || !email || !roleId) {
         return res.status(400).json({ message: 'Missing required fields' });
-      }
-      let roleId = req.body.roleId;
-      if (CounterId) {
-        const userRole = await Role.findOne({ where: { name: 'user' } });
-        if (!userRole) {
-          return res.status(400).json({ message: 'User role not found in the system' });
-        }
-        roleId = userRole.id;
-      } else if (!roleId) {
-        return res.status(400).json({ message: 'Role ID is required when not assigning to a counter' });
       }
       const role = await Role.findByPk(roleId);
       if (!role) {
@@ -39,29 +54,72 @@ const userController = {
         return res.status(400).json({ message: 'Password is required for this role. Please provide a password.' });
       }
       const userData = {
-        UserID: parseInt(employeeCode),
+        user_id: parseInt(employeeCode),
         username,
         email,
-        Department: department,
-        CounterId: CounterId || null,
+        department: department,
         password: password || null, // Set to null if not provided
-        isActive: true,
-        roleId: roleId,
+        is_active: true,
+        role_id: roleId,
+        created_at: new Date(),
+        updated_at: new Date()
       };
       const existingUser = await User.findOne({
         where: {
-          [require('sequelize').Op.or]: [
+          [Op.or]: [
             { email: email },
-            { UserID: parseInt(employeeCode) }
+            { user_id: parseInt(employeeCode) }
           ]
         }
       });
       if (existingUser) {
-        await existingUser.update(userData);
-        return res.status(200).json({ message: 'User updated successfully', user: existingUser });
+        await existingUser.update({ ...userData, updated_at: new Date() });
+        const json = existingUser.toJSON();
+        const mappedUser = {
+          ...json,
+          UserID: json.user_id,
+          Department: json.department,
+          isActive: json.is_active,
+          roleId: json.role_id,
+        };
+        delete mappedUser.user_id;
+        delete mappedUser.department;
+        delete mappedUser.is_active;
+        delete mappedUser.role_id;
+        delete mappedUser.created_at;
+        delete mappedUser.updated_at;
+        delete mappedUser.access_token;
+        delete mappedUser.refresh_token;
+        delete mappedUser.expiry_date;
+        delete mappedUser.two_fa_secret;
+        delete mappedUser.two_fa_setup;
+        delete mappedUser.verification_token;
+        delete mappedUser.token_expires;
+        return res.status(200).json({ message: 'User updated successfully', user: mappedUser });
       }
       const user = await User.create(userData);
-      res.status(201).json({ message: 'User created successfully', user });
+      const json = user.toJSON();
+      const mappedUser = {
+        ...json,
+        UserID: json.user_id,
+        Department: json.department,
+        isActive: json.is_active,
+        roleId: json.role_id,
+      };
+      delete mappedUser.user_id;
+      delete mappedUser.department;
+      delete mappedUser.is_active;
+      delete mappedUser.role_id;
+      delete mappedUser.created_at;
+      delete mappedUser.updated_at;
+      delete mappedUser.access_token;
+      delete mappedUser.refresh_token;
+      delete mappedUser.expiry_date;
+      delete mappedUser.two_fa_secret;
+      delete mappedUser.two_fa_setup;
+      delete mappedUser.verification_token;
+      delete mappedUser.token_expires;
+      res.status(201).json({ message: 'User created successfully', user: mappedUser });
     } catch (error) {
       if (error.name === 'SequelizeUniqueConstraintError') {
         const field = error.errors[0].path;
@@ -82,7 +140,28 @@ const userController = {
       if (!user) {
         return res.status(404).json({ message: 'User not found' });
       }
-      res.json(user);
+      const json = user.toJSON();
+      const mappedUser = {
+        ...json,
+        UserID: json.user_id,
+        Department: json.department,
+        isActive: json.is_active,
+        roleId: json.role_id,
+      };
+      delete mappedUser.user_id;
+      delete mappedUser.department;
+      delete mappedUser.is_active;
+      delete mappedUser.role_id;
+      delete mappedUser.created_at;
+      delete mappedUser.updated_at;
+      delete mappedUser.access_token;
+      delete mappedUser.refresh_token;
+      delete mappedUser.expiry_date;
+      delete mappedUser.two_fa_secret;
+      delete mappedUser.two_fa_setup;
+      delete mappedUser.verification_token;
+      delete mappedUser.token_expires;
+      res.json(mappedUser);
     } catch (error) {
       res.status(500).json({ message: 'Error fetching user', error: error.message });
     }
@@ -100,7 +179,7 @@ const userController = {
       if (!role) {
         return res.status(404).json({ message: 'Role not found' });
       }
-      await user.update({ roleId });
+      await user.update({ role_id: roleId, updated_at: new Date() });
       res.json({ message: 'User role updated successfully' });
     } catch (error) {
       res.status(500).json({ message: 'Error updating user role', error: error.message });
@@ -110,32 +189,25 @@ const userController = {
   async updateUser(req, res) {
     try {
       const { id } = req.params;
-      const { UserID, username, email, Department, isActive, roleId, password, CounterId } = req.body;
+      const { UserID, username, email, Department, isActive, roleId, password } = req.body;
       const user = await User.findByPk(id);
       if (!user) {
         return res.status(404).json({ message: 'User not found' });
       }
-      let finalRoleId = roleId || user.roleId;
-      if (CounterId !== undefined && CounterId !== user.CounterId) {
-        const userRole = await Role.findOne({ where: { name: 'user' } });
-        if (!userRole) {
-          return res.status(400).json({ message: 'User role not found in the system' });
-        }
-        finalRoleId = userRole.id;
-      }
+      let finalRoleId = roleId || user.role_id;
       const role = await Role.findByPk(finalRoleId);
       if (!role) {
         return res.status(400).json({ message: 'Invalid role ID' });
       }
       await user.update({
-        UserID: UserID || user.UserID,
+        user_id: UserID || user.user_id,
         username: username || user.username,
         email: email || user.email,
-        Department: Department || user.Department,
-        CounterId: CounterId !== undefined ? CounterId : user.CounterId,
-        isActive: isActive !== undefined ? isActive : user.isActive,
-        roleId: finalRoleId,
+        department: Department || user.department,
+        is_active: isActive !== undefined ? isActive : user.is_active,
+        role_id: finalRoleId,
         password: password || user.password,
+        updated_at: new Date()
       });
       res.json({ message: 'User updated successfully' });
     } catch (error) {
@@ -155,7 +227,7 @@ const userController = {
       if (!user) {
         return res.status(404).json({ message: 'User not found' });
       }
-      await user.destroy({ performedBy: req.user.id });
+      await user.destroy();
       res.json({ message: 'User deleted successfully' });
     } catch (error) {
       console.error('Error deleting user:', error);
@@ -170,7 +242,7 @@ const userController = {
         return res.status(404).json({ message: 'Role RC not found' });
       }
       const rcUsers = await User.findAll({
-        where: { roleId: rcRole.id },
+        where: { role_id: rcRole.id },
         attributes: ['username']
       });
       res.json(rcUsers.map(user => user.username));

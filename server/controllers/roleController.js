@@ -13,7 +13,13 @@ const roleController = {
   async createRole(req, res) {
     try {
       const { name, permissions, description } = req.body;
-      const role = await Role.create({ name, permissions, description });
+      const role = await Role.create({
+        name,
+        permissions,
+        description,
+        created_at: new Date(),
+        updated_at: new Date()
+      });
       res.status(201).json(role);
     } catch (error) {
       res.status(500).json({ message: 'Error creating role', error: error.message });
@@ -34,7 +40,12 @@ const roleController = {
         return res.status(400).json({ message: 'Cannot modify admin role' });
       }
 
-      await role.update({ name, permissions, description });
+      await role.update({
+        name,
+        permissions,
+        description,
+        updated_at: new Date()
+      });
       res.json(role);
     } catch (error) {
       res.status(500).json({ message: 'Error updating role', error: error.message });
@@ -62,4 +73,4 @@ const roleController = {
   }
 };
 
-module.exports = roleController; 
+module.exports = roleController;

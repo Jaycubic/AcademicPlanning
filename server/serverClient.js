@@ -29,7 +29,7 @@ app.use(
         connectSrc: [
           "'self'",
           "https://flamestudentcouncil.in:5050",
-          "wss://studenttracking.in:5173"
+          "wss://flamestudentcouncil.in:3030"
         ],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],

@@ -61,6 +61,7 @@ function Login() {
   const qrCanvasRef = useRef(null);
 
   useEffect(() => {
+    authService.init();
     const query = new URLSearchParams(location.search);
     const token = query.get('token');
     const user = query.get('user');
@@ -126,36 +127,22 @@ function Login() {
     setError('');
     setIsLoading(true);
     try {
-      const response = await fetch('https://flamestudentcouncil.in:5050/api/auth/verify-code', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId, code }),
-      });
-      const contentType = response.headers.get('content-type');
-      if (!contentType || !contentType.includes('application/json')) {
-        const text = await response.text();
-        console.error('Non-JSON response:', text);
-        throw new Error('Server did not return JSON');
-       }
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.message || 'Error verifying code');
-      }
-      if (data.message === '2fa_setup') {
+      const response = await authService.verifyCode(userId, code);
+      if (response.message === '2fa_setup') {
         setTwoFAStep('setup');
-        setSecret(data.secret);
+        setSecret(response.secret);
         setIsVerificationStep(false);
-      } else if (data.message === '2fa_required') {
+      } else if (response.message === '2fa_required') {
         setTwoFAStep('verify');
         setIsVerificationStep(false);
-      } else if (data.message === 'success') {
-        localStorage.setItem('token', data.token);
-        localStorage.setItem('expiresAt', data.expiresAt);
-        localStorage.setItem('user', JSON.stringify(data.user));
+      } else if (response.message === 'success') {
+        localStorage.setItem('token', response.token);
+        localStorage.setItem('expiresAt', response.expiresAt);
+        localStorage.setItem('user', JSON.stringify(response.user));
         toast({ title: 'Login Successful', status: 'success', duration: 3000 });
         navigate('/');
       } else {
-        setError(data.message || 'Invalid verification code');
+        setError(response.message || 'Invalid verification code');
       }
     } catch (err) {
       console.error('Verification error:', err.message);
@@ -168,15 +155,7 @@ function Login() {
   const handleResendCode = async (resendUserId) => {
     setIsLoading(true);
     try {
-      const response = await fetch('https://flamestudentcouncil.in:5050/api/auth/resend-verification-code', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: resendUserId }),
-      });
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Error resending verification code');
-      }
+      await authService.resendVerificationCode(resendUserId);
       toast({ title: 'Verification code resent', status: 'success', duration: 3000 });
     } catch (err) {
       console.error('Resend code error:', err.message);
@@ -191,24 +170,15 @@ function Login() {
     setError('');
     setIsLoading(true);
     try {
-      const response = await fetch('https://flamestudentcouncil.in:5050/api/auth/verify-2fa', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId, code: twoFACode }),
-      });
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Error verifying 2FA');
-      }
-      const data = await response.json();
-      if (data.message === 'success') {
-        localStorage.setItem('token', data.token);
-        localStorage.setItem('expiresAt', data.expiresAt);
-        localStorage.setItem('user', JSON.stringify(data.user));
+      const response = await authService.verify2FA(userId, twoFACode);
+      if (response.message === 'success') {
+        localStorage.setItem('token', response.token);
+        localStorage.setItem('expiresAt', response.expiresAt);
+        localStorage.setItem('user', JSON.stringify(response.user));
         toast({ title: 'Login Successful', status: 'success', duration: 3000 });
         navigate('/');
       } else {
-        setError(data.message || 'Invalid 2FA code');
+        setError(response.message || 'Invalid 2FA code');
       }
     } catch (err) {
       console.error('2FA verification error:', err.message);
@@ -223,10 +193,9 @@ function Login() {
     setError('');
     setIsLoading(true);
     try {
-      const response = await fetch('https://flamestudentcouncil.in:5050/api/auth/google');
-      const data = await response.json();
-      if (data.url) {
-        window.location.href = data.url;
+      const url = await authService.googleSignIn();
+      if (url) {
+        window.location.href = url;
       } else {
         setError('Failed to initiate Google Sign-In');
       }

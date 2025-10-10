@@ -16,7 +16,7 @@ class AuthService {
   async login(email, password) {
     try {
       const deviceId = await this.getDeviceId();
-      const response = await fetch('https://studenttracking.in:5173/api/auth/login', {
+      const response = await fetch('https://flamestudentcouncil.in:5050/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password, deviceId }),
@@ -33,14 +33,23 @@ class AuthService {
           localStorage.setItem('token', data.token);
           localStorage.setItem('expiresAt', data.expiresAt);
           localStorage.setItem('user', JSON.stringify(data.user));
-          localStorage.setItem('newLogin', 'true');
           this.setAutoLogout();
           return data;
         } else {
           throw new Error('Login failed: No token received');
         }
       } else {
-        throw new Error(data.message || 'Login failed');
+        if (data.message === 'Invalid email') {
+          throw new Error('Invalid email');
+        } else if (data.message === 'Invalid password') {
+          throw new Error('Invalid password');
+        } else if (data.message === 'Email is required') {
+          throw new Error('Email is required');
+        } else if (data.message === 'Password is required for admin login') {
+          throw new Error('Password is required for admin login');
+        } else {
+          throw new Error(data.message || 'Login failed');
+        }
       }
     } catch (error) {
       if (error.message === 'Failed to fetch') {
@@ -54,7 +63,7 @@ class AuthService {
   async verifyCode(userId, code) {
     try {
       const deviceId = await this.getDeviceId();
-      const response = await fetch('https://studenttracking.in:5173/api/auth/verifyCode', {
+      const response = await fetch('https://flamestudentcouncil.in:5050/api/auth/verify-code', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId, code, deviceId }),
@@ -65,7 +74,6 @@ class AuthService {
         localStorage.setItem('token', data.token);
         localStorage.setItem('expiresAt', data.expiresAt);
         localStorage.setItem('user', JSON.stringify(data.user));
-        localStorage.setItem('newLogin', 'true');
         this.setAutoLogout();
       }
       return data;
@@ -77,7 +85,7 @@ class AuthService {
   async verify2FA(userId, code) {
     try {
       const deviceId = await this.getDeviceId();
-      const response = await fetch('https://studenttracking.in:5173/api/auth/verify2FA', {
+      const response = await fetch('https://flamestudentcouncil.in:5050/api/auth/verify-2fa', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId, code, deviceId }),
@@ -88,7 +96,6 @@ class AuthService {
         localStorage.setItem('token', data.token);
         localStorage.setItem('expiresAt', data.expiresAt);
         localStorage.setItem('user', JSON.stringify(data.user));
-        localStorage.setItem('newLogin', 'true');
         this.setAutoLogout();
       }
       return data;
@@ -97,10 +104,44 @@ class AuthService {
     }
   }
 
+  async resendVerificationCode(userId) {
+    try {
+      const deviceId = await this.getDeviceId();
+      const response = await fetch('https://flamestudentcouncil.in:5050/api/auth/resend-verification-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId, deviceId }),
+        credentials: 'include',
+      });
+      const data = await response.json();
+      return data;
+    } catch (error) {
+      throw error;
+    }
+  }
+
+  async googleSignIn() {
+    try {
+      const deviceId = await this.getDeviceId();
+      const response = await fetch(`https://flamestudentcouncil.in:5050/api/auth/google?deviceId=${encodeURIComponent(deviceId)}`, {
+        method: 'GET',
+        credentials: 'include',
+      });
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || 'Failed to initiate Google Sign-In');
+      }
+      const data = await response.json();
+      return data.url;
+    } catch (error) {
+      throw error;
+    }
+  }
+
   async refresh() {
     try {
       const deviceId = await this.getDeviceId();
-      const response = await fetch('https://studenttracking.in:5173/api/auth/refresh', {
+      const response = await fetch('https://flamestudentcouncil.in:5050/api/auth/refresh', {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
@@ -122,44 +163,10 @@ class AuthService {
     }
   }
 
-  async googleSignIn() {
-    try {
-      const deviceId = await this.getDeviceId();
-      const response = await fetch(`https://studenttracking.in:5173/api/auth/google?deviceId=${encodeURIComponent(deviceId)}`, {
-        method: 'GET',
-        credentials: 'include',
-      });
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to initiate Google Sign-In');
-      }
-      const data = await response.json();
-      return data.url;
-    } catch (error) {
-      throw error;
-    }
-  }
-
-  async logout() {
-    const token = localStorage.getItem('token');
-    if (token) {
-      try {
-        await fetch('https://studenttracking.in:5173/api/auth/logout', {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json'
-          },
-          credentials: 'include',
-        });
-      } catch (error) {
-        console.error('Logout error:', error);
-      }
-    }
+  logout() {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     localStorage.removeItem('expiresAt');
-    localStorage.setItem('newLogin', 'false');
   }
 
   getCurrentUser() {

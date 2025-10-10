@@ -294,6 +294,7 @@ function Users() {
                   <Tr>
                     <Th color="white" borderColor="white">User ID</Th>
                     <Th color="white" borderColor="white">User Info</Th>
+                    <Th color="white" borderColor="white">Department</Th>
                     <Th color="white" borderColor="white">Role & Status</Th>
                     <Th color="white" borderColor="white">Created At</Th>
                     <Th color="white" borderColor="white">Updated At</Th>
@@ -303,13 +304,13 @@ function Users() {
                 <Tbody>
                   {isLoading ? (
                     <Tr>
-                      <Td colSpan={6} textAlign="center" py={8} borderColor={borderColor}>
+                      <Td colSpan={7} textAlign="center" py={8} borderColor={borderColor}>
                         <Spinner size="sm" mr={2} /> Loading...
                       </Td>
                     </Tr>
                   ) : paginatedUsers.length === 0 ? (
                     <Tr>
-                      <Td colSpan={6} textAlign="center" py={8} borderColor={borderColor}>
+                      <Td colSpan={7} textAlign="center" py={8} borderColor={borderColor}>
                         No users found
                       </Td>
                     </Tr>
@@ -331,6 +332,9 @@ function Users() {
                               <Text fontSize="sm" color={textColor}>{u.email}</Text>
                             </Box>
                           </HStack>
+                        </Td>
+                        <Td borderColor={borderColor}>
+                          <Text fontSize="sm" color={textColor}>{u.Department}</Text>
                         </Td>
                         <Td borderColor={borderColor}>
                           <VStack align="start" spacing={2}>
@@ -418,6 +422,7 @@ function Users() {
                       <Divider />
                       <VStack align="start" spacing={2} mt={2}>
                         <Text fontSize="sm"><strong>ID:</strong> {u.UserID}</Text>
+                        <Text fontSize="sm"><strong>Department:</strong> {u.Department}</Text>
                         <HStack>
                           <Badge colorScheme={getRoleBadgeColor(u.Role?.name)}>{u.Role?.name || 'User'}</Badge>
                           <Badge colorScheme={u.isActive ? 'green' : 'red'}>{u.isActive ? 'Active' : 'Inactive'}</Badge>

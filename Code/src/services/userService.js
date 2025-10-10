@@ -1,9 +1,21 @@
 import axios from 'axios';
+import { load } from '@fingerprintjs/fingerprintjs';
 
 const API_URL = 'https://flamestudentcouncil.in:5050/api/users';
 const EMPLOYEE_API_URL = 'https://flamestudentcouncil.in:5050/employee';
 
 class UserService {
+  async getDeviceId() {
+    let deviceId = localStorage.getItem('deviceId');
+    if (!deviceId) {
+      const fp = await load();
+      const result = await fp.get();
+      deviceId = result.visitorId;
+      localStorage.setItem('deviceId', deviceId);
+    }
+    return deviceId;
+  }
+
   getAuthHeaders() {
     const token = localStorage.getItem('token');
     console.log('Retrieved token from localStorage:', token);
@@ -14,7 +26,8 @@ class UserService {
   }
 
   async getUsers() {
-    const headers = this.getAuthHeaders();
+    const deviceId = await this.getDeviceId();
+    const headers = { ...this.getAuthHeaders(), 'x-device-id': deviceId };
     console.log('Sending request with headers:', headers);
     try {
       const response = await axios.get(API_URL, { headers });
@@ -26,7 +39,8 @@ class UserService {
   }
 
   async getUserById(id) {
-    const headers = this.getAuthHeaders();
+    const deviceId = await this.getDeviceId();
+    const headers = { ...this.getAuthHeaders(), 'x-device-id': deviceId };
     console.log('Fetching user by ID with headers:', headers);
     try {
       const response = await axios.get(`${API_URL}/${id}`, { headers });
@@ -38,7 +52,8 @@ class UserService {
   }
 
   async createUser(userData) {
-    const headers = this.getAuthHeaders();
+    const deviceId = await this.getDeviceId();
+    const headers = { ...this.getAuthHeaders(), 'x-device-id': deviceId };
     console.log('Creating user with headers:', headers);
     try {
       const response = await axios.post(API_URL, userData, { headers });
@@ -50,7 +65,8 @@ class UserService {
   }
 
   async updateUser(id, userData) {
-    const headers = this.getAuthHeaders();
+    const deviceId = await this.getDeviceId();
+    const headers = { ...this.getAuthHeaders(), 'x-device-id': deviceId };
     console.log('Updating user with headers:', headers);
     try {
       const response = await axios.put(`${API_URL}/${id}`, userData, { headers });
@@ -62,7 +78,8 @@ class UserService {
   }
 
   async deleteUser(id) {
-    const headers = this.getAuthHeaders();
+    const deviceId = await this.getDeviceId();
+    const headers = { ...this.getAuthHeaders(), 'x-device-id': deviceId };
     console.log('Deleting user with headers:', headers);
     try {
       const response = await axios.delete(`${API_URL}/${id}`, { headers });
@@ -74,7 +91,8 @@ class UserService {
   }
 
   async getEmployeeByCode(code) {
-    const headers = this.getAuthHeaders();
+    const deviceId = await this.getDeviceId();
+    const headers = { ...this.getAuthHeaders(), 'x-device-id': deviceId };
     console.log('Fetching employee by code with headers:', headers);
     try {
       const response = await axios.get(`${EMPLOYEE_API_URL}?code=${encodeURIComponent(code)}`, { headers });
@@ -86,7 +104,8 @@ class UserService {
   }
 
   async getRCUsernames() {
-    const headers = this.getAuthHeaders();
+    const deviceId = await this.getDeviceId();
+    const headers = { ...this.getAuthHeaders(), 'x-device-id': deviceId };
     try {
       const response = await axios.get(`${API_URL}/rc-usernames`, { headers });
       return response.data;

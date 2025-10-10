@@ -11,27 +11,29 @@ const userController = {
       });
       const mappedUsers = users.map(u => {
         const json = u.toJSON();
-        const mapped = {
+        const mappedUser = {
           ...json,
           UserID: json.user_id,
           Department: json.department,
           isActive: json.is_active,
           roleId: json.role_id,
+          createdAt: json.created_at,
+          updatedAt: json.updated_at,
         };
-        delete mapped.user_id;
-        delete mapped.department;
-        delete mapped.is_active;
-        delete mapped.role_id;
-        delete mapped.created_at;
-        delete mapped.updated_at;
-        delete mapped.access_token;
-        delete mapped.refresh_token;
-        delete mapped.expiry_date;
-        delete mapped.two_fa_secret;
-        delete mapped.two_fa_setup;
-        delete mapped.verification_token;
-        delete mapped.token_expires;
-        return mapped;
+        delete mappedUser.user_id;
+        delete mappedUser.department;
+        delete mappedUser.is_active;
+        delete mappedUser.role_id;
+        delete mappedUser.created_at;
+        delete mappedUser.updated_at;
+        delete mappedUser.access_token;
+        delete mappedUser.refresh_token;
+        delete mappedUser.expiry_date;
+        delete mappedUser.two_fa_secret;
+        delete mappedUser.two_fa_setup;
+        delete mappedUser.verification_token;
+        delete mappedUser.token_expires;
+        return mappedUser;
       });
       res.json(mappedUsers);
     } catch (error) {
@@ -80,13 +82,19 @@ const userController = {
       if (existingUser) {
         const updateData = { ...userData, updated_at: new Date() };
         await existingUser.update(updateData);
-        const json = existingUser.toJSON();
+        const updatedUser = await User.findByPk(existingUser.id, {
+          include: [{ model: Role, attributes: ['name', 'permissions'] }],
+          attributes: { exclude: ['password'] },
+        });
+        const json = updatedUser.toJSON();
         const mappedUser = {
           ...json,
           UserID: json.user_id,
           Department: json.department,
           isActive: json.is_active,
           roleId: json.role_id,
+          createdAt: json.created_at,
+          updatedAt: json.updated_at,
         };
         delete mappedUser.user_id;
         delete mappedUser.department;
@@ -104,13 +112,19 @@ const userController = {
         return res.status(200).json({ message: 'User updated successfully', user: mappedUser });
       }
       const user = await User.create(userData);
-      const json = user.toJSON();
+      const createdUser = await User.findByPk(user.id, {
+        include: [{ model: Role, attributes: ['name', 'permissions'] }],
+        attributes: { exclude: ['password'] },
+      });
+      const json = createdUser.toJSON();
       const mappedUser = {
         ...json,
         UserID: json.user_id,
         Department: json.department,
         isActive: json.is_active,
         roleId: json.role_id,
+        createdAt: json.created_at,
+        updatedAt: json.updated_at,
       };
       delete mappedUser.user_id;
       delete mappedUser.department;
@@ -153,6 +167,8 @@ const userController = {
         Department: json.department,
         isActive: json.is_active,
         roleId: json.role_id,
+        createdAt: json.created_at,
+        updatedAt: json.updated_at,
       };
       delete mappedUser.user_id;
       delete mappedUser.department;
@@ -218,7 +234,34 @@ const userController = {
         updateData.password = await bcrypt.hash(password, 10);
       }
       await user.update(updateData);
-      res.json({ message: 'User updated successfully' });
+      const updatedUser = await User.findByPk(id, {
+        include: [{ model: Role, attributes: ['name', 'permissions'] }],
+        attributes: { exclude: ['password'] },
+      });
+      const json = updatedUser.toJSON();
+      const mappedUser = {
+        ...json,
+        UserID: json.user_id,
+        Department: json.department,
+        isActive: json.is_active,
+        roleId: json.role_id,
+        createdAt: json.created_at,
+        updatedAt: json.updated_at,
+      };
+      delete mappedUser.user_id;
+      delete mappedUser.department;
+      delete mappedUser.is_active;
+      delete mappedUser.role_id;
+      delete mappedUser.created_at;
+      delete mappedUser.updated_at;
+      delete mappedUser.access_token;
+      delete mappedUser.refresh_token;
+      delete mappedUser.expiry_date;
+      delete mappedUser.two_fa_secret;
+      delete mappedUser.two_fa_setup;
+      delete mappedUser.verification_token;
+      delete mappedUser.token_expires;
+      res.json({ message: 'User updated successfully', user: mappedUser });
     } catch (error) {
       if (error.name === 'SequelizeUniqueConstraintError') {
         const field = error.errors[0].path;

@@ -1,9 +1,21 @@
 import axios from 'axios';
+import { load } from '@fingerprintjs/fingerprintjs';
 import { userService } from './userService';
 
 const API_URL = 'https://flamestudentcouncil.in:5050/api/roles';
 
 class RoleService {
+  async getDeviceId() {
+    let deviceId = localStorage.getItem('deviceId');
+    if (!deviceId) {
+      const fp = await load();
+      const result = await fp.get();
+      deviceId = result.visitorId;
+      localStorage.setItem('deviceId', deviceId);
+    }
+    return deviceId;
+  }
+
   getAuthHeaders() {
     const token = localStorage.getItem('token');
     if (!token) {
@@ -13,10 +25,10 @@ class RoleService {
   }
 
   async getRoles() {
+    const deviceId = await this.getDeviceId();
+    const headers = { ...this.getAuthHeaders(), 'x-device-id': deviceId };
     try {
-      const response = await axios.get(API_URL, {
-        headers: this.getAuthHeaders(),
-      });
+      const response = await axios.get(API_URL, { headers });
       // Fetch users to calculate userCount
       const users = await userService.getUsers();
       const rolesWithCounts = response.data.map((role) => ({
@@ -31,10 +43,10 @@ class RoleService {
   }
 
   async getRoleById(id) {
+    const deviceId = await this.getDeviceId();
+    const headers = { ...this.getAuthHeaders(), 'x-device-id': deviceId };
     try {
-      const response = await axios.get(`${API_URL}/${id}`, {
-        headers: this.getAuthHeaders(),
-      });
+      const response = await axios.get(`${API_URL}/${id}`, { headers });
       const role = response.data;
       role.permissions = Array.isArray(role.permissions) ? role.permissions : []; // Ensure permissions is an array
       return role;
@@ -44,10 +56,10 @@ class RoleService {
   }
 
   async createRole(roleData) {
+    const deviceId = await this.getDeviceId();
+    const headers = { ...this.getAuthHeaders(), 'x-device-id': deviceId };
     try {
-      const response = await axios.post(API_URL, roleData, {
-        headers: this.getAuthHeaders(),
-      });
+      const response = await axios.post(API_URL, roleData, { headers });
       const role = response.data;
       role.permissions = Array.isArray(role.permissions) ? role.permissions : []; // Ensure permissions is an array
       return role;
@@ -57,10 +69,10 @@ class RoleService {
   }
 
   async updateRole(id, roleData) {
+    const deviceId = await this.getDeviceId();
+    const headers = { ...this.getAuthHeaders(), 'x-device-id': deviceId };
     try {
-      const response = await axios.put(`${API_URL}/${id}`, roleData, {
-        headers: this.getAuthHeaders(),
-      });
+      const response = await axios.put(`${API_URL}/${id}`, roleData, { headers });
       const role = response.data;
       role.permissions = Array.isArray(role.permissions) ? role.permissions : []; // Ensure permissions is an array
       return role;
@@ -70,10 +82,10 @@ class RoleService {
   }
 
   async deleteRole(id) {
+    const deviceId = await this.getDeviceId();
+    const headers = { ...this.getAuthHeaders(), 'x-device-id': deviceId };
     try {
-      const response = await axios.delete(`${API_URL}/${id}`, {
-        headers: this.getAuthHeaders(),
-      });
+      const response = await axios.delete(`${API_URL}/${id}`, { headers });
       return response.data;
     } catch (error) {
       this.handleError(error);

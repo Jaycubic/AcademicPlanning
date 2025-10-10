@@ -189,9 +189,16 @@ const authController = {
         include: [{ model: Role }]
       });
       console.log('User found:', !!user);
+      if (user) {
+        console.log('User role_id:', user.role_id);
+        console.log('Loaded Role:', user.Role ? user.Role.name : 'null');
+      }
       const attemptKey = `attempt:login:${email.toLowerCase()}`;
       if (!user || !user.Role) {
         console.log('User or role not found for email:', email);
+        if (user) {
+          console.log('Specifically, role not found');
+        }
         // Mitigate timing attacks
         await bcrypt.compare('dummy', '$2b$10$dummyhash');
         let attempts = await redisClient.incr(attemptKey);

@@ -1,51 +1,38 @@
 const { DataTypes } = require('sequelize');
-const sequelize = require('../config/database');
-const ActivityTracker = require('./ActivityTracker');
+const sequelize = require('../config/connection');
 
-const Role = sequelize.define('Role', {
+const Role = sequelize.define('roles', {
   id: {
     type: DataTypes.INTEGER,
     primaryKey: true,
-    autoIncrement: true
+    autoIncrement: true,
+    allowNull: false,
   },
   name: {
-    type: DataTypes.STRING,
+    type: DataTypes.TEXT,
     allowNull: false,
-    unique: true
+    unique: true,
   },
   permissions: {
-    type: DataTypes.JSON,
-    allowNull: false
+    type: DataTypes.JSONB,
+    allowNull: false,
   },
   description: {
-    type: DataTypes.STRING,
-    allowNull: false
-  }
-});
-
-// Hooks for activity tracking
-Role.afterCreate(async (role, options) => {
-  const performedBy = options.performedBy;
-  if (performedBy) {
-    await ActivityTracker.create({
-      performedBy,
-      activityType: 'role_added',
-      details: { roleName: role.name }
-    });
-  }
-});
-
-Role.afterDestroy///
-
-(async (role, options) => {
-  const performedBy = options.performedBy;
-  if (performedBy) {
-    await ActivityTracker.create({
-      performedBy,
-      activityType: 'role_deleted',
-      details: { roleName: role.name }
-    });
-  }
+    type: DataTypes.TEXT,
+    allowNull: false,
+  },
+  created_at: {
+    type: DataTypes.DATE,
+    allowNull: false,
+  },
+  updated_at: {
+    type: DataTypes.DATE,
+    allowNull: false,
+  },
+}, {
+  schema: 'app',
+  tableName: 'roles',
+  timestamps: false,
 });
 
 module.exports = Role;

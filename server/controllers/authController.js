@@ -126,7 +126,7 @@ const generateRefreshToken = () => {
 };
 
 // Define roles that require Google Sign-In
-const googleSignInRoles = ['RC'];
+const googleSignInRoles = ['User'];
 
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOGIN_LOCK_TIME = 7200; // 2 hours in seconds
@@ -179,7 +179,7 @@ const authController = {
       const lockKey = `lock:login:${email.toLowerCase()}`;
       const isLocked = await redisClient.exists(lockKey);
       if (isLocked) {
-        return res.status(403).json({ message: 'Account locked due to multiple failed attempts. Please try again in 2 hours.' });
+        return res.status(403).json({ message: 'Account locked due to multiple failed attempts.' });
       }
       const user = await User.findOne({
         where: { email },

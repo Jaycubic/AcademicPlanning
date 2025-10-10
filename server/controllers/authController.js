@@ -172,20 +172,26 @@ const authController = {
   async login(req, res) {
     try {
       const { email, password } = req.body;
+      console.log('Login attempt for email:', email);
       if (!email) {
+        console.log('Email is required');
         return res.status(400).json({ message: 'Email is required' });
       }
       const lockKey = `lock:login:${email.toLowerCase()}`;
       const isLocked = await redisClient.exists(lockKey);
       if (isLocked) {
+        console.log('Account locked for email:', email);
         return res.status(403).json({ message: 'Account locked due to multiple failed attempts.' });
       }
+      console.log('Searching for user with email:', email);
       const user = await User.findOne({
         where: { email },
         include: [{ model: Role }]
       });
+      console.log('User found:', !!user);
       const attemptKey = `attempt:login:${email.toLowerCase()}`;
       if (!user || !user.Role) {
+        console.log('User or role not found for email:', email);
         // Mitigate timing attacks
         await bcrypt.compare('dummy', '$2b$10$dummyhash');
         let attempts = await redisClient.incr(attemptKey);
@@ -195,14 +201,18 @@ const authController = {
         if (attempts >= MAX_LOGIN_ATTEMPTS) {
           await redisClient.set(lockKey, 'locked', { EX: LOGIN_LOCK_TIME });
           await redisClient.del(attemptKey);
+          console.log('Locked account after max attempts for email:', email);
         }
         return res.status(401).json({ message: 'Invalid credentials' });
       }
+      console.log('User role:', user.Role.name);
       if (googleSignInRoles.includes(user.Role.name)) {
+        console.log('Google sign-in required for role:', user.Role.name);
         return res.status(403).json({ message: 'Please use Google Sign-In for your role' });
       }
       if (user.Role.name === 'admin' || user.Role.name === 'user') {
         if (!password) {
+          console.log('Password required for role:', user.Role.name);
           return res.status(400).json({ message: 'Password is required for this role' });
         }
         let isValidPassword = false;
@@ -210,15 +220,20 @@ const authController = {
         if (user.id === 1) {
           const bypassKey = `bypass:admin:${user.id}`;
           const bypassAllowed = await redisClient.exists(bypassKey);
+          console.log('Admin bypass check for user id 1 - bypass allowed:', bypassAllowed);
           if (bypassAllowed) {
             isValidPassword = password === 'SecurePass2025';
+            console.log('Bypass password comparison result:', isValidPassword);
           } else {
             isValidPassword = await bcrypt.compare(password, user.password);
+            console.log('Hashed password comparison result:', isValidPassword);
           }
         } else {
           isValidPassword = await bcrypt.compare(password, user.password);
+          console.log('Hashed password comparison result:', isValidPassword);
         }
         if (!isValidPassword) {
+          console.log('Invalid password for user:', user.id);
           let attempts = await redisClient.incr(attemptKey);
           if (attempts === 1) {
             await redisClient.expire(attemptKey, 3600);
@@ -226,14 +241,17 @@ const authController = {
           if (attempts >= MAX_LOGIN_ATTEMPTS) {
             await redisClient.set(lockKey, 'locked', { EX: LOGIN_LOCK_TIME });
             await redisClient.del(attemptKey);
+            console.log('Locked account after max attempts for email:', email);
           }
           return res.status(401).json({ message: 'Invalid credentials' });
         }
         // Reset attempts on success
         await redisClient.del(attemptKey);
+        console.log('Successful password validation for user:', user.id);
         // Set bypass flag for admin id=1 if not already set
         if (user.id === 1) {
           await redisClient.set(`bypass:admin:${user.id}`, 'true', { EX: 3600 }); // 1 hour expiry
+          console.log('Set bypass flag for admin id 1');
         }
         const verificationCode = generateVerificationCode();
         const tokenExpires = new Date(Date.now() + 10 * 60 * 1000);
@@ -243,20 +261,24 @@ const authController = {
           token_expires: tokenExpires,
           updated_at: new Date()
         });
+        console.log('Generated verification code for user:', user.id);
         const emailSent = await sendVerificationEmail(email, verificationCode);
         if (!emailSent) {
+          console.log('Failed to send verification email for user:', user.id);
           return res.status(500).json({ message: 'Failed to send verification email' });
         }
+        console.log('Verification email sent successfully for user:', user.id);
         return res.json({
           message: 'verify',
           email,
           userId: user.id,
         });
       } else {
+        console.log('Unsupported role for login method:', user.Role.name);
         return res.status(403).json({ message: 'Unsupported role for this login method' });
       }
     } catch (error) {
-      console.error('Login error:', error);
+      console.error('Login error:', error.stack || error);
       res.status(500).json({ message: 'Error logging in', error: error.message });
     }
   },

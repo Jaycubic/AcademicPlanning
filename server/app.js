@@ -10,7 +10,6 @@ const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
 
 // Import database connection
-const sequelize = require("./config/database.js");
 const sequelize = require("./config/connection.js");
 
 

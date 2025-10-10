@@ -1,4 +1,5 @@
 const { User, Role } = require('../models');
+const bcrypt = require('bcrypt');
 const { Op } = require('sequelize');
 
 const userController = {
@@ -58,12 +59,16 @@ const userController = {
         username,
         email,
         department: department,
-        password: password || null, // Set to null if not provided
         is_active: true,
         role_id: roleId,
         created_at: new Date(),
         updated_at: new Date()
       };
+      if (password) {
+        userData.password = await bcrypt.hash(password, 10);
+      } else {
+        userData.password = null;
+      }
       const existingUser = await User.findOne({
         where: {
           [Op.or]: [
@@ -73,7 +78,8 @@ const userController = {
         }
       });
       if (existingUser) {
-        await existingUser.update({ ...userData, updated_at: new Date() });
+        const updateData = { ...userData, updated_at: new Date() };
+        await existingUser.update(updateData);
         const json = existingUser.toJSON();
         const mappedUser = {
           ...json,
@@ -199,16 +205,19 @@ const userController = {
       if (!role) {
         return res.status(400).json({ message: 'Invalid role ID' });
       }
-      await user.update({
+      const updateData = {
         user_id: UserID || user.user_id,
         username: username || user.username,
         email: email || user.email,
         department: Department || user.department,
         is_active: isActive !== undefined ? isActive : user.is_active,
         role_id: finalRoleId,
-        password: password || user.password,
         updated_at: new Date()
-      });
+      };
+      if (password) {
+        updateData.password = await bcrypt.hash(password, 10);
+      }
+      await user.update(updateData);
       res.json({ message: 'User updated successfully' });
     } catch (error) {
       if (error.name === 'SequelizeUniqueConstraintError') {

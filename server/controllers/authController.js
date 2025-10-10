@@ -154,10 +154,11 @@ const authController = {
       if (!defaultRole) {
         return res.status(500).json({ message: 'Default role not found' });
       }
+      const hashedPassword = await bcrypt.hash(password, 10);
       const user = await User.create({
         username,
         email,
-        password,
+        password: hashedPassword,
         role_id: defaultRole.id,
         created_at: new Date(),
         updated_at: new Date()

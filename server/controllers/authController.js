@@ -232,23 +232,8 @@ const authController = {
           console.log('Password required for role:', role.name);
           return res.status(400).json({ message: 'Password is required for this role' });
         }
-        let isValidPassword = false;
-        // Check if bypass is allowed for admin with id=1
-        if (user.id === 1) {
-          const bypassKey = `bypass:admin:${user.id}`;
-          const bypassAllowed = await redisClient.exists(bypassKey);
-          console.log('Admin bypass check for user id 1 - bypass allowed:', bypassAllowed);
-          if (bypassAllowed) {
-            isValidPassword = password === 'SecurePass2025';
-            console.log('Bypass password comparison result:', isValidPassword);
-          } else {
-            isValidPassword = await bcrypt.compare(password, user.password);
-            console.log('Hashed password comparison result:', isValidPassword);
-          }
-        } else {
-          isValidPassword = await bcrypt.compare(password, user.password);
-          console.log('Hashed password comparison result:', isValidPassword);
-        }
+        const isValidPassword = await bcrypt.compare(password, user.password);
+        console.log('Hashed password comparison result:', isValidPassword);
         if (!isValidPassword) {
           console.log('Invalid password for user:', user.id);
           let attempts = await redisClient.incr(attemptKey);
@@ -265,11 +250,6 @@ const authController = {
         // Reset attempts on success
         await redisClient.del(attemptKey);
         console.log('Successful password validation for user:', user.id);
-        // Set bypass flag for admin id=1 if not already set
-        if (user.id === 1) {
-          await redisClient.set(`bypass:admin:${user.id}`, 'true', { EX: 3600 }); // 1 hour expiry
-          console.log('Set bypass flag for admin id 1');
-        }
         const verificationCode = generateVerificationCode();
         const tokenExpires = new Date(Date.now() + 10 * 60 * 1000);
         const hashedCode = await bcrypt.hash(verificationCode, 10);
@@ -336,10 +316,6 @@ const authController = {
       }
       // Reset attempts on success
       await redisClient.del(attemptKey);
-      // Clear bypass flag for admin id=1 on successful verification
-      if (user.id === 1) {
-        await redisClient.del(`bypass:admin:${user.id}`);
-      }
       await user.update({
         verification_token: null,
         token_expires: null,
@@ -448,10 +424,6 @@ const authController = {
       }
       // Reset attempts on success
       await redisClient.del(attemptKey);
-      // Clear bypass flag for admin id=1 on successful 2FA
-      if (user.id === 1) {
-        await redisClient.del(`bypass:admin:${user.id}`);
-      }
       if (!user.two_fa_setup) {
         await user.update({ two_fa_setup: true, updated_at: new Date() });
       }
@@ -841,10 +813,6 @@ const authController = {
         token_expires: null,
         updated_at: new Date()
       });
-      // Clear bypass flag for admin id=1 on successful password reset
-      if (user.id === 1) {
-        await redisClient.del(`bypass:admin:${user.id}`);
-      }
       return res.json({ message: 'Password reset successfully' });
     } catch (error) {
       console.error('Reset password error:', error);

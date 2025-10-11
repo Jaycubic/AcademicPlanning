@@ -16,7 +16,7 @@ const sequelize = require("./config/connection.js");
 // Import your Socket setup
 const { setupSocket } = require('./socket.js');
 
-const startCronJob = require('./services/cacheStudents');
+const startCronJob = require('./service/cacheStudents');
 
 
 const EmployeeRoute = require("./routes/employeeRoutes.js");
@@ -27,9 +27,7 @@ const departmentRoutes = require("./routes/departmentRoutes.js");
 const locationRoutes = require("./routes/locationRoutes.js");
 const organizationRoutes = require("./routes/organizationRoutes.js");
 const legalRoutes = require(`./routes/LegalDocumentRoutes.js`);
-const footerRoutes = require(`./routes/footerRoutes.js`);
-const formSubmissionRoutes = require('./routes/formSubmissionRoutes.js'); // Assuming this is the route file name
-const formSubmissionController = require('./controllers/formSubmissionController.js');
+const footerRoutes = require(`./routes/footerRoutes.js`); // Assuming this is the route file name;
 const studentsMajorMinorRoutes = require('./routes/studentsMajorMinorRoutes');
 const app = express();
 
@@ -47,8 +45,6 @@ const sslOptions = {
 const server = https.createServer(sslOptions, app);
 const io = setupSocket(server);
 
-const queueDashboardController = require('./controllers/queueDashboardController.js');
-queueDashboardController.setIo(io);
 
 // Middleware
 app.use(helmet());
@@ -107,7 +103,6 @@ const startServer = async () => {
   _server = server.listen(PORT, '0.0.0.0', () => {
     startCronJob();
     console.log(`Server running on port ${PORT}`);
-    formSubmissionController.startQueueWorker();
   });
   return _server;
 };

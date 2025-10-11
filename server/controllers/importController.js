@@ -53,7 +53,7 @@ async function importData() {
   try {
     const result = await sheets.spreadsheets.values.get({
       spreadsheetId: process.env.SHEET_ID,
-      range: "Sheet1!A:Z",
+      range: "StudentMajorMinor!A:Z",
     });
     values = result.data.values;
   } catch (e) {

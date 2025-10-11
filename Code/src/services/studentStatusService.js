@@ -1,82 +1,51 @@
 import axios from 'axios';
 
-const API_URL = 'https://flamestudentcouncil.in:5050/students';
+const API_URL = 'https://studenttracking.in:5173/api/student-status';
 
-const studentInfoService = {
-  getStudents: async (page = 1, filters = {}) => {
+class StudentStatusService {
+  getAuthHeaders() {
+    const token = localStorage.getItem('token');
+    if (!token) {
+      console.warn('No token found in localStorage');
+    }
+    return { Authorization: `Bearer ${token}` };
+  }
+
+  async getStudentStatusData(page = 1, filters = {}) {
+    const headers = this.getAuthHeaders();
     try {
-      const response = await axios.get(`${API_URL}/student-info`, {
-        params: { page, ...filters }
+      const response = await axios.get(API_URL, {
+        params: { page, ...filters },
+        headers,
       });
       return response.data;
     } catch (error) {
-      throw new Error(error.response?.data?.message || 'Failed to fetch students');
+      console.error('Error fetching student status data:', error.response?.data || error.message);
+      throw error;
     }
-  },
+  }
 
-  getTotalCount: async (filters = {}) => {
+  async updateStudent(id, data) {
+    const headers = this.getAuthHeaders();
     try {
-      const response = await axios.get(`${API_URL}/total-count`, {
-        params: filters
-      });
-      return response.data.total;
-    } catch (error) {
-      throw new Error('Failed to fetch total student count');
-    }
-  },
-
-  getBatches: async () => {
-    try {
-      const response = await axios.get(`${API_URL}/batches`);
+      const response = await axios.put(`${API_URL}/${id}`, data, { headers });
       return response.data;
     } catch (error) {
-      throw new Error('Failed to fetch batches');
+      console.error(`Error updating student ${id}:`, error.response?.data || error.message);
+      throw error;
     }
-  },
+  }
 
-  createStudent: async (studentData) => {
+  async getStudentStatusCounts() {
+    const headers = this.getAuthHeaders();
     try {
-      const response = await axios.post(`${API_URL}`, studentData);
+      const response = await axios.get(`${API_URL}/counts`, { headers });
       return response.data;
     } catch (error) {
-      throw new Error(error.response?.data?.message || 'Failed to create student');
+      console.error('Error fetching student status counts:', error.response?.data || error.message);
+      throw error;
     }
-  },
+  }
+}
 
-  updateStudent: async (id, updateData) => {
-    try {
-      const response = await axios.patch(`${API_URL}/${id}`, updateData);
-      return response.data;
-    } catch (error) {
-      throw new Error(error.response?.data?.message || 'Failed to update student');
-    }
-  },
-
-  getStudentPhoto: async (photoId) => {
-    try {
-      const response = await axios.get(`${API_URL}/photos/${photoId}`, {
-        responseType: 'blob' // Expecting an image file
-      });
-      return URL.createObjectURL(response.data); // Convert blob to URL for frontend use
-    } catch (error) {
-      throw new Error(error.response?.data?.message || 'Failed to fetch student photo');
-    }
-  },
-
-  uploadStudentPhoto: async (photoId, file) => {
-    try {
-      const formData = new FormData();
-      formData.append('photo', file);
-      const response = await axios.post(`${API_URL}/photos/${photoId}`, formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data'
-        }
-      });
-      return response.data;
-    } catch (error) {
-      throw new Error(error.response?.data?.message || 'Failed to upload photo');
-    }
-  },
-};
-
-export default studentInfoService;
+export const studentStatusService = new StudentStatusService();

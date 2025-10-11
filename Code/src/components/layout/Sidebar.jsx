@@ -78,7 +78,7 @@ function Sidebar() {
 
   // Gradient palettes
   const bgGradient = useColorModeValue(
-    'linear-gradient(135deg, #1e40af 0%, #2563eb 100%, #38bdf8 50%)',
+    'linear-gradient(135deg, #1E3C72 0%, #2563eb 100%, #2A5298 50%)',
     'linear(to-b, purple.700, pink.500)'
   )
   const borderColor = useColorModeValue('blue.800', 'pink.600')
@@ -100,18 +100,18 @@ function Sidebar() {
   const allNavigation = [
     { name: 'Dashboard', href: '/', icon: HomeIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
     { name: 'StudentInfo', href: '/roles', icon: AcademicCapIcon, roles: ['admin', 'Student', 'Council', 'user', 'AdminLite'] },
-    { name: 'Student Housing', href: '/departments', icon: BuildingOfficeIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
-    { name: 'Parent Info', href: '/parentsinfo', icon: UsersIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
-    { name: 'Tracking Info', href: '/trackinginfo', icon: MapPinIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
-    { name: 'StudentStatus', href: '/studentStatus', icon: BuildingOfficeIcon, roles: ['admin', 'Student', 'user', 'AdminLite'] },
-    { name: 'Declaration Form', href: '/declaration-form', icon: UserGroupIcon, roles: ['admin', 'Council'] },
-    { name: 'IDcard generation', href: '/analytics', icon: IdentificationIcon, roles: ['admin', 'AdminLite'] },
-    { name: 'Queue Management', href: '/calendar', icon: QueueListIcon, roles: ['admin', 'AdminLite'] },
+    //{ name: 'Student Housing', href: '/departments', icon: BuildingOfficeIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
+    //{ name: 'Parent Info', href: '/parentsinfo', icon: UsersIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
+    //{ name: 'Tracking Info', href: '/trackinginfo', icon: MapPinIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
+    //{ name: 'StudentStatus', href: '/studentStatus', icon: BuildingOfficeIcon, roles: ['admin', 'Student', 'user', 'AdminLite'] },
+    //{ name: 'Declaration Form', href: '/declaration-form', icon: UserGroupIcon, roles: ['admin', 'Council'] },
+    //{ name: 'IDcard generation', href: '/analytics', icon: IdentificationIcon, roles: ['admin', 'AdminLite'] },
+    //{ name: 'Queue Management', href: '/calendar', icon: QueueListIcon, roles: ['admin', 'AdminLite'] },
     { name: 'Users', href: '/users', icon: UserGroupIcon, roles: ['admin'] },
-    { name: 'Queue Dashboard', href: '/queue-dashboard', icon: ChartBarIcon, roles: ['user'] },
-    { name: 'Queue Grabber', href: '/queue-grabber', icon: QueueListIcon, roles: ['user'] },
-    { name: 'Report Day', href: '/report-day', icon: ClipboardDocumentIcon, roles: ['admin', 'AdminLite', 'user'] },
-    { name: 'Report Day Dashboard', href: '/report-day-dashboard', icon: ChartBarIcon, roles: ['admin', 'AdminLite', 'user'] },
+    //{ name: 'Queue Dashboard', href: '/queue-dashboard', icon: ChartBarIcon, roles: ['user'] },
+    //{ name: 'Queue Grabber', href: '/queue-grabber', icon: QueueListIcon, roles: ['user'] },
+    //{ name: 'Report Day', href: '/report-day', icon: ClipboardDocumentIcon, roles: ['admin', 'AdminLite', 'user'] },
+    //{ name: 'Report Day Dashboard', href: '/report-day-dashboard', icon: ChartBarIcon, roles: ['admin', 'AdminLite', 'user'] },
     { name: 'Documentation & License', href: '/profile', icon: QueueListIcon, roles: ['admin', 'Student', 'user', 'AdminLite', 'Council'] },
   ]
 

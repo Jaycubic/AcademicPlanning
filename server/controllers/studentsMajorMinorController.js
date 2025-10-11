@@ -5,7 +5,7 @@ const StudentsMajorMinor = require('../models/StudentsMajorMinor');
 const redis = require('redis');
 const cacheStudents = require('../service/cacheStudents'); // Import to trigger refresh on writes
 require('dotenv').config();
-const { exec } = require('child_process');
+const axios = require('axios');
 
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
@@ -237,26 +237,12 @@ const studentsMajorMinorController = {
 
   async importFromSheet(req, res) {
     try {
-      const { stdout, stderr } = await new Promise((resolve, reject) => {
-        exec('python studentImport.py import', (error, stdout, stderr) => {
-          if (error) {
-            reject(error);
-          } else {
-            resolve({ stdout, stderr });
-          }
-        });
-      });
-
-      if (stderr) {
-        throw new Error(stderr);
-      }
-
-      const result = JSON.parse(stdout);
-      if (result.success) {
+      const response = await axios.post('http://localhost:8060/import');
+      if (response.data.success) {
         cacheStudents();
-        res.json({ message: result.message });
+        res.json({ message: response.data.message });
       } else {
-        res.status(400).json({ message: result.message });
+        res.status(400).json({ message: response.data.message });
       }
     } catch (error) {
       console.error('Error importing from sheet:', error);

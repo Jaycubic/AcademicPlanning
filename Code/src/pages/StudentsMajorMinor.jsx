@@ -40,7 +40,6 @@ import {
   PopoverContent,
   PopoverArrow,
   PopoverBody,
-  PopoverFooter,
   Portal,
   Checkbox,
   CheckboxGroup,
@@ -242,7 +241,7 @@ function MajorMinor() {
                   <Button variant="link" size="sm" onClick={handleClear}>Clear</Button>
                   <Text fontSize="sm">{uniqueValues[column]?.length || 0}</Text>
                 </Flex>
-                <Box overflowY="auto" maxH="200px" border="1px solid" borderColor="gray.200" borderRadius="md" p={2}>
+                <Box overflowY="auto" maxH="150px" border="1px solid" borderColor="gray.200" borderRadius="md" p={2}>
                   <CheckboxGroup value={columnFilters[column]} onChange={(vals) => handleColumnFilterChange(column, vals)}>
                     <VStack align="start" spacing={1}>
                       <Checkbox value="">(Blanks)</Checkbox>
@@ -254,10 +253,6 @@ function MajorMinor() {
                 </Box>
               </VStack>
             </PopoverBody>
-            <PopoverFooter display="flex" justifyContent="flex-end">
-              <Button size="sm" mr={2} onClick={() => handleColumnFilterChange(column, [])}>Clear</Button>
-              <Button size="sm" colorScheme="green">OK</Button>
-            </PopoverFooter>
           </PopoverContent>
         </Portal>
       </Popover>

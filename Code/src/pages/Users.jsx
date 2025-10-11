@@ -89,6 +89,11 @@ function Users() {
   const statuses = ['Active', 'Inactive'];
   const displayMode = useBreakpointValue({ base: 'mobile', md: 'desktop' });
 
+  const capitalize = (str) => {
+    if (!str) return '';
+    return str.charAt(0).toUpperCase() + str.slice(1);
+  };
+
   useEffect(() => {
     loadUsers();
     loadRoles();
@@ -269,7 +274,7 @@ function Users() {
               onChange={e => setFilters(f => ({ ...f, role: e.target.value }))}
               maxW={{ md: '200px' }}
             >
-              {roles.map(r => <option key={r.name} value={r.name}>{r.name}</option>)}
+              {roles.map(r => <option key={r.id} value={r.name}>{capitalize(r.name)}</option>)}
             </Select>
             <Select
               placeholder="All Statuses"
@@ -339,7 +344,7 @@ function Users() {
                         <Td borderColor={borderColor}>
                           <VStack align="start" spacing={2}>
                             <Badge colorScheme={getRoleBadgeColor(u.Role?.name)} rounded="full" px={2} py={1}>
-                              {u.Role?.name || 'User'}
+                              {capitalize(u.Role?.name) || 'User'}
                             </Badge>
                             <Badge colorScheme={u.isActive ? 'green' : 'red'} rounded="full" px={2} py={1}>
                               {u.isActive ? 'Active' : 'Inactive'}
@@ -424,7 +429,7 @@ function Users() {
                         <Text fontSize="sm"><strong>ID:</strong> {u.UserID}</Text>
                         <Text fontSize="sm"><strong>Department:</strong> {u.Department}</Text>
                         <HStack>
-                          <Badge colorScheme={getRoleBadgeColor(u.Role?.name)}>{u.Role?.name || 'User'}</Badge>
+                          <Badge colorScheme={getRoleBadgeColor(u.Role?.name)}>{capitalize(u.Role?.name) || 'User'}</Badge>
                           <Badge colorScheme={u.isActive ? 'green' : 'red'}>{u.isActive ? 'Active' : 'Inactive'}</Badge>
                         </HStack>
                         <Text fontSize="sm"><strong>Created:</strong> {formatDate(u.createdAt)}</Text>
@@ -500,7 +505,7 @@ function Users() {
                             <ShieldCheckIcon className="h-5 w-5" />
                           </Box>
                           <Badge colorScheme={getRoleBadgeColor(role.name)} px={2} py={1} rounded="full">
-                            {role.name}
+                            {capitalize(role.name)}
                           </Badge>
                         </HStack>
                       </Td>
@@ -567,12 +572,12 @@ function Users() {
       <Modal isOpen={isRoleFormOpen} onClose={closeRoleForm} title={selectedRole ? 'Edit Role' : 'Add New Role'}>
         <RoleForm role={selectedRole} onSubmit={handleRoleSubmit} onCancel={closeRoleForm} />
       </Modal>
-      <Modal isOpen={isPermissionsOpen} onClose={closePermissions} title={`Manage Permissions – ${selectedRole?.name}`}>
+      <Modal isOpen={isPermissionsOpen} onClose={closePermissions} title={`Manage Permissions – ${capitalize(selectedRole?.name)}`}>
         <RolePermissions role={selectedRole} onSave={handlePermissionsSubmit} onCancel={closePermissions} />
       </Modal>
       <Modal isOpen={isRoleDeleteOpen} onClose={closeRoleDelete} title="Delete Role">
         <Box>
-          <Text mb={4}>Are you sure you want to delete the {roleToDelete?.name} role?</Text>
+          <Text mb={4}>Are you sure you want to delete the {capitalize(roleToDelete?.name)} role?</Text>
           <HStack spacing={3} justify="flex-end">
             <Button variant="outline" onClick={closeRoleDelete}>Cancel</Button>
             <Button colorScheme="red" onClick={handleRoleDeleteConfirm}>Delete</Button>

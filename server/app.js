@@ -79,7 +79,6 @@ app.use('/api/student-status', require('./routes/studentsMajorMinorRoutes.js'));
 app.use('/api/activity-tracker', require('./routes/activityTrackerRoutes.js'));
 app.use('/api/settings', require('./routes/settingsRoutes.js'));
 app.use('/legal-documents', legalRoutes);
-app.use('/api/form-submissions', formSubmissionRoutes);
 app.use('/api/students-major-minor', studentsMajorMinorRoutes);
 
 // Error handling middleware

@@ -350,7 +350,7 @@ function Login() {
                 h="100px"
               />
               <Heading size="lg" mb={2}>
-                FLAME PO
+                FLAME AMS
               </Heading>
               <Text color={textColor}>Please enter your credentials</Text>
             </Box>

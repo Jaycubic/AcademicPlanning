@@ -533,6 +533,7 @@ const authController = {
         'https://www.googleapis.com/auth/userinfo.email',
         'https://www.googleapis.com/auth/userinfo.profile',
         'https://www.googleapis.com/auth/gmail.readonly',
+        'https://www.googleapis.com/auth/spreadsheets',
       ],
       state: JSON.stringify({ googleSignIn: true, deviceId })
     });

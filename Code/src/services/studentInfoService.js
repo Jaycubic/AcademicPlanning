@@ -1,29 +1,55 @@
+// src/services/studentInfoService.js
 import axios from 'axios';
 
-const API_URL = 'https://flamestudentcouncil.in:5050/students';
+const API_URL = 'https://studenttracking.in:5173/students';
 
-const TrackingInfoService = {
-  getTrackingDetails: async (page = 1, filters = {}) => {
-    const { search = '', inout = '' } = filters;
+const studentInfoService = {
+  getStudents: async (page = 1, filters = {}) => {
     try {
-      const response = await axios.get(`${API_URL}/tracking-info`, {
-        params: { page, search, inout }
+      const response = await axios.get(`${API_URL}/student-info`, {
+        params: { page, ...filters }
       });
       return response.data;
     } catch (error) {
-      throw new Error(error.response?.data?.message || 'Failed to fetch tracking details');
+      throw new Error(error.response?.data?.message || 'Failed to fetch students');
     }
   },
 
   getTotalCount: async (filters = {}) => {
-    const { search = '', inout = '' } = filters;
     try {
       const response = await axios.get(`${API_URL}/total-count`, {
-        params: { search, inout }
+        params: filters
       });
       return response.data.total;
     } catch (error) {
-      throw new Error('Failed to fetch total tracking count');
+      throw new Error('Failed to fetch total student count');
+    }
+  },
+
+  getBatches: async () => {
+    try {
+      const response = await axios.get(`${API_URL}/batches`);
+      return response.data;
+    } catch (error) {
+      throw new Error('Failed to fetch batches');
+    }
+  },
+
+  getRCNames: async () => {
+    try {
+      const response = await axios.get(`${API_URL}/rc-names`);
+      return response.data;
+    } catch (error) {
+      throw new Error('Failed to fetch RC names');
+    }
+  },
+
+  createStudent: async (studentData) => {
+    try {
+      const response = await axios.post(`${API_URL}`, studentData);
+      return response.data;
+    } catch (error) {
+      throw new Error(error.response?.data?.message || 'Failed to create student');
     }
   },
 
@@ -36,13 +62,31 @@ const TrackingInfoService = {
     }
   },
 
-  deleteStudent: async (id) => {
+  getStudentPhoto: async (photoId) => {
     try {
-      await axios.delete(`${API_URL}/${id}`);
+      const response = await axios.get(`${API_URL}/photos/${photoId}`, {
+        responseType: 'blob' // Expecting an image file
+      });
+      return URL.createObjectURL(response.data); // Convert blob to URL for frontend use
     } catch (error) {
-      throw new Error(error.response?.data?.message || 'Failed to delete student');
+      throw new Error(error.response?.data?.message || 'Failed to fetch student photo');
+    }
+  },
+
+  uploadStudentPhoto: async (photoId, file) => {
+    try {
+      const formData = new FormData();
+      formData.append('photo', file);
+      const response = await axios.post(`${API_URL}/photos/${photoId}`, formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data'
+        }
+      });
+      return response.data;
+    } catch (error) {
+      throw new Error(error.response?.data?.message || 'Failed to upload photo');
     }
   },
 };
 
-export default TrackingInfoService;
+export default studentInfoService;

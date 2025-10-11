@@ -35,9 +35,9 @@ async function findUserRowWithRefreshToken() {
 
   let sql = `SELECT "${refreshCol}" as refresh_token FROM app."${tableToTry}" WHERE "${refreshCol}" IS NOT NULL`;
   const replacements = {};
-  if (process.env.GOOGLE_USER_EMAIL && colNames.includes(emailCol)) {
+  if (colNames.includes(emailCol)) {
     sql += ` AND "${emailCol}" = :email`;
-    replacements.email = process.env.GOOGLE_USER_EMAIL;
+    replacements.email = "jofrey.joseph@flame.edu.in";
   }
   sql += ` ORDER BY "id" DESC LIMIT 1`;
 

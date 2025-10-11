@@ -13,6 +13,7 @@ Continuous server for importing students major/minor data from Google Sheets on 
 """
 import os
 import sys
+import traceback
 from urllib.parse import quote_plus
 
 import pandas as pd
@@ -260,11 +261,15 @@ def import_data():
 
 @app.route("/import", methods=["POST"])
 def import_endpoint():
-    ok, message = import_data()
-    if ok:
-        return jsonify({"success": True, "message": message})
-    else:
-        return jsonify({"success": False, "message": message}), 400
+    try:
+        ok, message = import_data()
+        if ok:
+            return jsonify({"success": True, "message": message})
+        else:
+            return jsonify({"success": False, "message": message}), 400
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({"success": False, "message": traceback.format_exc()}), 500
 
 @app.route("/", methods=["GET"])
 def index():

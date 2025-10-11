@@ -21,4 +21,7 @@ router.post('/verify-reset-code', authController.verifyResetCode);
 router.post('/verify-reset-2fa', authController.verifyReset2FA);
 router.post('/reset-password', authController.resetPassword);
 
+// Add this to handle the callback without /api
+router.get('/callback', authController.googleCallback);
+
 module.exports = router;

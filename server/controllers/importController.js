@@ -6,43 +6,19 @@ const { QueryTypes } = require('sequelize');
 const StudentsMajorMinor = require('../models/StudentsMajorMinor');
 
 async function findUserRowWithRefreshToken() {
-  let tableToTry = process.env.USER_TABLE || 'users';
-  const tables = await sequelize.query("SELECT table_name FROM information_schema.tables WHERE table_schema = 'app' AND table_type = 'BASE TABLE'", { type: QueryTypes.SELECT });
-  const foundTable = tables.find(t => t && t.table_name && t.table_name.toLowerCase() === tableToTry.toLowerCase());
-  tableToTry = foundTable ? foundTable.table_name : null;
-
-  if (!tableToTry) {
-    // Fallback to search for table with refresh_token column
-    for (const table of tables) {
-      const columns = await sequelize.query(`SELECT column_name FROM information_schema.columns WHERE table_name = '${table.table_name}' AND table_schema = 'app'`, { type: QueryTypes.SELECT });
-      const colNames = columns.map(c => c.column_name);
-      if (['refresh_token', 'refreshToken', 'refreshtoken', 'refresh_tokens'].some(c => colNames.includes(c))) {
-        tableToTry = table.table_name;
-        break;
-      }
+  const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
+  const replacements = { email: "jofrey.joseph@flame.edu.in" };
+  try {
+    const rows = await sequelize.query(sql, { replacements, type: QueryTypes.SELECT });
+    if (rows.length === 0) {
+      console.error('No user found with refresh_token for email:', replacements.email);
+      return null;
     }
+    return rows[0];
+  } catch (error) {
+    console.error('Error querying for refresh_token:', error);
+    return null;
   }
-
-  if (!tableToTry) return null;
-
-  const columns = await sequelize.query(`SELECT column_name FROM information_schema.columns WHERE table_name = '${tableToTry}' AND table_schema = 'app'`, { type: QueryTypes.SELECT });
-  const colNames = columns.map(c => c.column_name);
-
-  const refreshCol = ['refresh_token', 'refreshToken', 'refreshtoken', 'refresh_tokens'].find(c => colNames.includes(c));
-  if (!refreshCol) return null;
-
-  const emailCol = process.env.USER_EMAIL_COL || ['email', 'Email', 'user_email'].find(c => colNames.includes(c)) || 'email';
-
-  let sql = `SELECT "${refreshCol}" as refresh_token FROM app."${tableToTry}" WHERE "${refreshCol}" IS NOT NULL`;
-  const replacements = {};
-  if (colNames.includes(emailCol)) {
-    sql += ` AND "${emailCol}" = :email`;
-    replacements.email = "jofrey.joseph@flame.edu.in";
-  }
-  sql += ` ORDER BY "id" DESC LIMIT 1`;
-
-  const rows = await sequelize.query(sql, { replacements, type: QueryTypes.SELECT });
-  return rows[0];
 }
 
 async function importData() {

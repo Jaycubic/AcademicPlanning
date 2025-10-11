@@ -11,5 +11,6 @@ router.post('/', validateToken, requireAdmin, studentsMajorMinorController.creat
 router.get('/:id', validateToken, requireAdmin, studentsMajorMinorController.getStudentById);
 router.put('/:id', validateToken, requireAdmin, studentsMajorMinorController.updateStudent);
 router.delete('/:id', validateToken, requireAdmin, studentsMajorMinorController.deleteStudent);
+router.post('/import', validateToken, requireAdmin, studentsMajorMinorController.importFromSheet);
 
 module.exports = router;

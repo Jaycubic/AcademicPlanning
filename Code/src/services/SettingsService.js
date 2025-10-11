@@ -15,19 +15,11 @@ class SettingsService {
     return deviceId;
   }
 
-  getAuthHeaders() {
-    const token = localStorage.getItem('token');
-    if (!token) {
-      console.warn('No token found in localStorage');
-    }
-    return { Authorization: `Bearer ${token}` };
-  }
-
   async getAllRolesWith2FA() {
     const deviceId = await this.getDeviceId();
-    const headers = { ...this.getAuthHeaders(), 'x-device-id': deviceId };
+    const headers = { 'x-device-id': deviceId };
     try {
-      const response = await axios.get(`${API_URL}/roles-with-2fa`, { headers });
+      const response = await axios.get(`${API_URL}/roles-with-2fa`, { headers, withCredentials: true });
       return response.data;
     } catch (error) {
       console.error('Error fetching roles with 2FA:', error.response?.data || error.message);
@@ -37,9 +29,9 @@ class SettingsService {
 
   async updateSettingForRole(roleId, settingKey, settingValue) {
     const deviceId = await this.getDeviceId();
-    const headers = { ...this.getAuthHeaders(), 'x-device-id': deviceId };
+    const headers = { 'x-device-id': deviceId };
     try {
-      const response = await axios.put(`${API_URL}/roles/${roleId}/${settingKey}`, { settingValue }, { headers });
+      const response = await axios.put(`${API_URL}/roles/${roleId}/${settingKey}`, { settingValue }, { headers, withCredentials: true });
       return response.data;
     } catch (error) {
       console.error(`Error updating setting for role ${roleId}:`, error.response?.data || error.message);

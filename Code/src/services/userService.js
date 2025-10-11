@@ -16,21 +16,12 @@ class UserService {
     return deviceId;
   }
 
-  getAuthHeaders() {
-    const token = localStorage.getItem('token');
-    console.log('Retrieved token from localStorage:', token);
-    if (!token) {
-      console.warn('No token found in localStorage');
-    }
-    return { Authorization: `Bearer ${token}` };
-  }
-
   async getUsers() {
     const deviceId = await this.getDeviceId();
-    const headers = { ...this.getAuthHeaders(), 'x-device-id': deviceId };
+    const headers = { 'x-device-id': deviceId };
     console.log('Sending request with headers:', headers);
     try {
-      const response = await axios.get(API_URL, { headers });
+      const response = await axios.get(API_URL, { headers, withCredentials: true });
       return response.data;
     } catch (error) {
       console.error('Error fetching users:', error.response?.data || error.message);
@@ -40,10 +31,10 @@ class UserService {
 
   async getUserById(id) {
     const deviceId = await this.getDeviceId();
-    const headers = { ...this.getAuthHeaders(), 'x-device-id': deviceId };
+    const headers = { 'x-device-id': deviceId };
     console.log('Fetching user by ID with headers:', headers);
     try {
-      const response = await axios.get(`${API_URL}/${id}`, { headers });
+      const response = await axios.get(`${API_URL}/${id}`, { headers, withCredentials: true });
       return response.data;
     } catch (error) {
       console.error(`Error fetching user ${id}:`, error.response?.data || error.message);
@@ -53,10 +44,10 @@ class UserService {
 
   async createUser(userData) {
     const deviceId = await this.getDeviceId();
-    const headers = { ...this.getAuthHeaders(), 'x-device-id': deviceId };
+    const headers = { 'x-device-id': deviceId };
     console.log('Creating user with headers:', headers);
     try {
-      const response = await axios.post(API_URL, userData, { headers });
+      const response = await axios.post(API_URL, userData, { headers, withCredentials: true });
       return response.data;
     } catch (error) {
       console.error('Error creating user:', error.response?.data || error.message);
@@ -66,10 +57,10 @@ class UserService {
 
   async updateUser(id, userData) {
     const deviceId = await this.getDeviceId();
-    const headers = { ...this.getAuthHeaders(), 'x-device-id': deviceId };
+    const headers = { 'x-device-id': deviceId };
     console.log('Updating user with headers:', headers);
     try {
-      const response = await axios.put(`${API_URL}/${id}`, userData, { headers });
+      const response = await axios.put(`${API_URL}/${id}`, userData, { headers, withCredentials: true });
       return response.data;
     } catch (error) {
       console.error(`Error updating user ${id}:`, error.response?.data || error.message);
@@ -79,10 +70,10 @@ class UserService {
 
   async deleteUser(id) {
     const deviceId = await this.getDeviceId();
-    const headers = { ...this.getAuthHeaders(), 'x-device-id': deviceId };
+    const headers = { 'x-device-id': deviceId };
     console.log('Deleting user with headers:', headers);
     try {
-      const response = await axios.delete(`${API_URL}/${id}`, { headers });
+      const response = await axios.delete(`${API_URL}/${id}`, { headers, withCredentials: true });
       return response.data;
     } catch (error) {
       console.error(`Error deleting user ${id}:`, error.response?.data || error.message);
@@ -92,10 +83,10 @@ class UserService {
 
   async getEmployeeByCode(code) {
     const deviceId = await this.getDeviceId();
-    const headers = { ...this.getAuthHeaders(), 'x-device-id': deviceId };
+    const headers = { 'x-device-id': deviceId };
     console.log('Fetching employee by code with headers:', headers);
     try {
-      const response = await axios.get(`${EMPLOYEE_API_URL}?code=${encodeURIComponent(code)}`, { headers });
+      const response = await axios.get(`${EMPLOYEE_API_URL}?code=${encodeURIComponent(code)}`, { headers, withCredentials: true });
       return response.data;
     } catch (error) {
       console.error(`Error fetching employee with code ${code}:`, error.response?.data || error.message);
@@ -105,9 +96,9 @@ class UserService {
 
   async getRCUsernames() {
     const deviceId = await this.getDeviceId();
-    const headers = { ...this.getAuthHeaders(), 'x-device-id': deviceId };
+    const headers = { 'x-device-id': deviceId };
     try {
-      const response = await axios.get(`${API_URL}/rc-usernames`, { headers });
+      const response = await axios.get(`${API_URL}/rc-usernames`, { headers, withCredentials: true });
       return response.data;
     } catch (error) {
       console.error('Error fetching RC usernames:', error.response?.data || error.message);

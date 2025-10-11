@@ -30,7 +30,6 @@ class AuthService {
         if (data.message === 'verify' || data.message === 'redirect') {
           return data;
         } else if (data.message === 'success') {
-          localStorage.setItem('token', data.token);
           localStorage.setItem('expiresAt', data.expiresAt);
           localStorage.setItem('user', JSON.stringify(data.user));
           this.setAutoLogout();
@@ -71,7 +70,6 @@ class AuthService {
       });
       const data = await response.json();
       if (response.ok && data.message === 'success') {
-        localStorage.setItem('token', data.token);
         localStorage.setItem('expiresAt', data.expiresAt);
         localStorage.setItem('user', JSON.stringify(data.user));
         this.setAutoLogout();
@@ -93,7 +91,6 @@ class AuthService {
       });
       const data = await response.json();
       if (response.ok && data.message === 'success') {
-        localStorage.setItem('token', data.token);
         localStorage.setItem('expiresAt', data.expiresAt);
         localStorage.setItem('user', JSON.stringify(data.user));
         this.setAutoLogout();
@@ -153,7 +150,6 @@ class AuthService {
       if (!response.ok) {
         throw new Error(data.message || 'Refresh failed');
       }
-      localStorage.setItem('token', data.token);
       localStorage.setItem('expiresAt', data.expiresAt);
       localStorage.setItem('user', JSON.stringify(data.user));
       this.setAutoLogout();
@@ -164,7 +160,6 @@ class AuthService {
   }
 
   logout() {
-    localStorage.removeItem('token');
     localStorage.removeItem('user');
     localStorage.removeItem('expiresAt');
   }
@@ -175,13 +170,12 @@ class AuthService {
   }
 
   isAuthenticated() {
-    const token = localStorage.getItem('token');
     const user = this.getCurrentUser();
     if (this.isTokenExpired()) {
       this.logout();
       return false;
     }
-    return !!token && !!user;
+    return !!user;
   }
 
   hasRole(roles) {

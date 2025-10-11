@@ -341,9 +341,14 @@ const authController = {
           sameSite: 'strict',
           maxAge: 604800000 // 7 days in ms
         });
+        res.cookie('accessToken', encryptedToken, {
+          httpOnly: true,
+          secure: true,
+          sameSite: 'strict',
+          maxAge: (exp * 1000 - Date.now())
+        });
         return res.json({
           message: 'success',
-          token: encryptedToken,
           expiresAt: exp,
           user: {
             id: user.id,
@@ -437,9 +442,14 @@ const authController = {
         sameSite: 'strict',
         maxAge: 604800000 // 7 days in ms
       });
+      res.cookie('accessToken', encryptedToken, {
+        httpOnly: true,
+        secure: true,
+        sameSite: 'strict',
+        maxAge: (exp * 1000 - Date.now())
+      });
       return res.json({
         message: 'success',
-        token: encryptedToken,
         expiresAt: exp,
         user: {
           id: user.id,
@@ -491,9 +501,14 @@ const authController = {
         sameSite: 'strict',
         maxAge: 604800000 // 7 days in ms
       });
+      res.cookie('accessToken', encryptedToken, {
+        httpOnly: true,
+        secure: true,
+        sameSite: 'strict',
+        maxAge: (exp * 1000 - Date.now())
+      });
       return res.json({
         message: 'success',
-        token: encryptedToken,
         expiresAt: exp,
         user: {
           id: user.id,
@@ -566,15 +581,22 @@ const authController = {
         sameSite: 'strict',
         maxAge: 604800000 // 7 days in ms
       });
+      res.cookie('accessToken', encryptedToken, {
+        httpOnly: true,
+        secure: true,
+        sameSite: 'strict',
+        maxAge: (exp * 1000 - Date.now())
+      });
       const frontendUrl = process.env.FRONTEND_URL || 'https://flamestudentcouncil.in:3030';
+      const userData = encodeURIComponent(JSON.stringify({
+        id: user.id,
+        username: user.username,
+        email: user.email,
+        role: role.name,
+      }));
       return res.redirect(
         302,
-        `${frontendUrl}/login?token=${encodeURIComponent(encryptedToken)}&expiresAt=${exp}&user=${encodeURIComponent(JSON.stringify({
-          id: user.id,
-          username: user.username,
-          email: user.email,
-          role: role.name,
-        }))}`
+        `${frontendUrl}/login?expiresAt=${exp}&user=${userData}`
       );
     } catch (error) {
       console.error('Google callback error:', error);
@@ -583,29 +605,27 @@ const authController = {
   },
 
   async logout(req, res) {
-    const encryptedToken = req.headers.authorization?.split(' ')[1];
+    const encryptedToken = req.cookies.accessToken;
     const refreshToken = req.cookies.refreshToken;
-    if (!encryptedToken) {
-      return res.status(400).json({ message: 'No token provided' });
-    }
     try {
-      const bytes = CryptoJS.AES.decrypt(encryptedToken, process.env.TOKEN_ENCRYPTION_KEY);
-      const token = bytes.toString(CryptoJS.enc.Utf8);
-      if (!token) {
-        return res.status(400).json({ message: 'Invalid token' });
-      }
-      const decoded = jwt.decode(token);
-      if (!decoded || !decoded.exp) {
-        return res.status(400).json({ message: 'Invalid token' });
-      }
-      const currentTime = Math.floor(Date.now() / 1000);
-      const ttl = decoded.exp - currentTime;
-      if (ttl > 0) {
-        await redisClient.set(token, 'revoked', { EX: ttl });
+      if (encryptedToken) {
+        const bytes = CryptoJS.AES.decrypt(encryptedToken, process.env.TOKEN_ENCRYPTION_KEY);
+        const token = bytes.toString(CryptoJS.enc.Utf8);
+        if (token) {
+          const decoded = jwt.decode(token);
+          if (decoded && decoded.exp) {
+            const currentTime = Math.floor(Date.now() / 1000);
+            const ttl = decoded.exp - currentTime;
+            if (ttl > 0) {
+              await redisClient.set(token, 'revoked', { EX: ttl });
+            }
+          }
+        }
       }
       if (refreshToken) {
         await redisClient.del(`refresh:${refreshToken}`);
       }
+      res.clearCookie('accessToken');
       res.clearCookie('refreshToken');
       res.json({ message: 'Logged out successfully' });
     } catch (error) {

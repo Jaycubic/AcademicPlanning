@@ -15,7 +15,7 @@ import NotFound from './pages/NotFound'
 // Lazy load components
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Users = lazy(() => import('./pages/Users'))
-const Roles = lazy(() => import('./pages/StudentInfoTable'))
+const MajorMinor = lazy(() => import('./pages/StudentsMajorMinor'))
 const Analytics = lazy(() => import('./pages/Analytics'))
 const Calendar = lazy(() => import('./pages/Calendar'))
 const Profile = lazy(() => import('./pages/Profile'))
@@ -83,7 +83,7 @@ function App() {
               >
                 <Route path="/declaration-form" element={<DeclarationForm />} />
                 <Route path="/users" element={<Users />} />
-                <Route path="/roles" element={<Roles />} />
+                <Route path="/majorminor" element={<MajorMinor />} />
                 <Route path="/analytics" element={<Analytics />} />
                 <Route path="/calendar" element={<Calendar />} />
                 <Route path="/profile" element={<Profile />} />

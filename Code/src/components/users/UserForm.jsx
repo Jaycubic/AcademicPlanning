@@ -102,7 +102,7 @@ function UserForm({ user, onSubmit, onCancel }) {
     if (!formData.roleId) newErrors.roleId = 'Please select a role';
 
     const selectedRoleName = roles.find(role => role.id === parseInt(formData.roleId, 10))?.name.toLowerCase();
-    if (['admin', 'user'].includes(selectedRoleName) && !user) {
+    if (selectedRoleName === 'admin' && !user) {
       if (!formData.password || formData.password.length <= 6) {
         newErrors.password = 'Password must be longer than 6 characters';
       }
@@ -129,7 +129,7 @@ function UserForm({ user, onSubmit, onCancel }) {
           roleId: parseInt(formData.roleId, 10),
         };
         const selectedRoleName = roles.find(role => role.id === parseInt(formData.roleId, 10))?.name.toLowerCase();
-        if (['admin', 'user'].includes(selectedRoleName)) {
+        if (selectedRoleName === 'admin') {
           submitData.password = formData.password;
         }
         console.log('Submitting data:', submitData);
@@ -243,7 +243,7 @@ function UserForm({ user, onSubmit, onCancel }) {
           </Select>
           <FormErrorMessage>{errors.roleId}</FormErrorMessage>
         </FormControl>
-        {roles.find(role => role.id === parseInt(formData.roleId, 10))?.name.toLowerCase() !== 'rc' && (
+        {roles.find(role => role.id === parseInt(formData.roleId, 10))?.name.toLowerCase() === 'admin' && (
           <>
             <FormControl isInvalid={!!errors.password} isRequired={!user}>
               <FormLabel>Password</FormLabel>

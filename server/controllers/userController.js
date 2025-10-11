@@ -51,9 +51,11 @@ const userController = {
       if (!role) {
         return res.status(400).json({ message: 'Invalid role ID' });
       }
-      // Password is mandatory for all roles except 'rc'
-      if (role.name.toLowerCase() !== 'rc' && !password) {
-        return res.status(400).json({ message: 'Password is required for this role. Please provide a password.' });
+      if (role.name.toLowerCase() === 'admin' && !password) {
+        return res.status(400).json({ message: 'Password is required for admin role. Please provide a password.' });
+      }
+      if (role.name.toLowerCase() !== 'admin' && password) {
+        return res.status(400).json({ message: 'Password not allowed for non-admin roles.' });
       }
       const userData = {
         user_id: parseInt(employeeCode),
@@ -217,6 +219,12 @@ const userController = {
       if (!role) {
         return res.status(400).json({ message: 'Invalid role ID' });
       }
+      if (role.name.toLowerCase() === 'admin' && password && password.length < 8) {
+        return res.status(400).json({ message: 'Password must be at least 8 characters for admin.' });
+      }
+      if (role.name.toLowerCase() !== 'admin' && password) {
+        return res.status(400).json({ message: 'Cannot set password for non-admin roles.' });
+      }
       const updateData = {
         user_id: UserID || user.user_id,
         username: username || user.username,
@@ -279,22 +287,6 @@ const userController = {
     } catch (error) {
       console.error('Error deleting user:', error);
       res.status(500).json({ message: 'Error deleting user', error: error.message });
-    }
-  },
-
-  async getRCUsernames(req, res) {
-    try {
-      const rcRole = await Role.findOne({ where: { name: 'RC' } });
-      if (!rcRole) {
-        return res.status(404).json({ message: 'Role RC not found' });
-      }
-      const rcUsers = await User.findAll({
-        where: { role_id: rcRole.id },
-        attributes: ['username']
-      });
-      res.json(rcUsers.map(user => user.username));
-    } catch (error) {
-      res.status(500).json({ message: 'Error fetching RC usernames', error: error.message });
     }
   }
 };

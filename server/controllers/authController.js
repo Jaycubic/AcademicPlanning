@@ -124,9 +124,6 @@ const generateRefreshToken = () => {
   return crypto.randomBytes(64).toString('hex');
 };
 
-// Define roles that require Google Sign-In
-const googleSignInRoles = ['User'];
-
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOGIN_LOCK_TIME = 7200; // 2 hours in seconds
 const MAX_VERIFY_ATTEMPTS = 5;
@@ -223,11 +220,11 @@ const authController = {
         return res.status(401).json({ message: 'Invalid credentials' });
       }
       console.log('User role:', role.name);
-      if (googleSignInRoles.includes(role.name)) {
+      if (role.name !== 'admin') {
         console.log('Google sign-in required for role:', role.name);
         return res.status(403).json({ message: 'Please use Google Sign-In for your role' });
       }
-      if (role.name === 'admin' || role.name === 'user') {
+      if (role.name === 'admin') {
         if (!password) {
           console.log('Password required for role:', role.name);
           return res.status(400).json({ message: 'Password is required for this role' });
@@ -321,7 +318,7 @@ const authController = {
         token_expires: null,
         updated_at: new Date()
       });
-      if (role.name === 'admin' || role.name === 'user') {
+      if (role.name === 'admin') {
         const is2FAEnabled = await get2FASettingForRole(user.role_id);
         if (is2FAEnabled) {
           if (!user.two_fa_setup) {
@@ -546,8 +543,8 @@ const authController = {
         const errorMessage = 'Role not found for user';
         return res.redirect(`${process.env.FRONTEND_URL}/login?error=${encodeURIComponent(errorMessage)}`);
       }
-      if (!googleSignInRoles.includes(role.name)) {
-        const errorMessage = 'Your role does not support Google Sign-In. Please use email and password to log in.';
+      if (role.name === 'admin') {
+        const errorMessage = 'Admins cannot use Google Sign-In. Please use email and password to log in.';
         return res.redirect(`${process.env.FRONTEND_URL}/login?error=${encodeURIComponent(errorMessage)}`);
       }
       await user.update({
@@ -569,7 +566,7 @@ const authController = {
         sameSite: 'strict',
         maxAge: 604800000 // 7 days in ms
       });
-      const frontendUrl = process.env.FRONTEND_URL || 'https://studenttracking.in:6060';
+      const frontendUrl = process.env.FRONTEND_URL || 'https://flamestudentcouncil.in:3030';
       return res.redirect(
         302,
         `${frontendUrl}/login?token=${encodeURIComponent(encryptedToken)}&expiresAt=${exp}&user=${encodeURIComponent(JSON.stringify({
@@ -830,7 +827,7 @@ const authController = {
       let emailSent = false;
       if (user) {
         const role = await Role.findByPk(user.role_id);
-        if (role && googleSignInRoles.includes(role.name)) {
+        if (role && role.name !== 'admin') {
           const verificationCode = generateVerificationCode();
           const tokenExpires = new Date(Date.now() + 10 * 60 * 1000);
           const hashedCode = await bcrypt.hash(verificationCode, 10);

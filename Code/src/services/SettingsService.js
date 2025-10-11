@@ -1,8 +1,20 @@
 import axios from 'axios';
+import { load } from '@fingerprintjs/fingerprintjs';
 
 const API_URL = 'https://flamestudentcouncil.in:5050/api/settings';
 
 class SettingsService {
+  async getDeviceId() {
+    let deviceId = localStorage.getItem('deviceId');
+    if (!deviceId) {
+      const fp = await load();
+      const result = await fp.get();
+      deviceId = result.visitorId;
+      localStorage.setItem('deviceId', deviceId);
+    }
+    return deviceId;
+  }
+
   getAuthHeaders() {
     const token = localStorage.getItem('token');
     if (!token) {
@@ -12,7 +24,8 @@ class SettingsService {
   }
 
   async getAllRolesWith2FA() {
-    const headers = this.getAuthHeaders();
+    const deviceId = await this.getDeviceId();
+    const headers = { ...this.getAuthHeaders(), 'x-device-id': deviceId };
     try {
       const response = await axios.get(`${API_URL}/roles-with-2fa`, { headers });
       return response.data;
@@ -23,7 +36,8 @@ class SettingsService {
   }
 
   async updateSettingForRole(roleId, settingKey, settingValue) {
-    const headers = this.getAuthHeaders();
+    const deviceId = await this.getDeviceId();
+    const headers = { ...this.getAuthHeaders(), 'x-device-id': deviceId };
     try {
       const response = await axios.put(`${API_URL}/roles/${roleId}/${settingKey}`, { settingValue }, { headers });
       return response.data;

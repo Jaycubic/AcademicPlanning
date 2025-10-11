@@ -8,7 +8,7 @@ const StudentsMajorMinor = require('../models/StudentsMajorMinor');
 async function findUserRowWithRefreshToken() {
   let tableToTry = process.env.USER_TABLE || 'users';
   const tables = await sequelize.query("SELECT table_name FROM information_schema.tables WHERE table_schema = 'app' AND table_type = 'BASE TABLE'", { type: QueryTypes.SELECT });
-  const foundTable = tables.find(t => t.table_name.toLowerCase() === tableToTry.toLowerCase());
+  const foundTable = tables.find(t => t && t.table_name && t.table_name.toLowerCase() === tableToTry.toLowerCase());
   tableToTry = foundTable ? foundTable.table_name : null;
 
   if (!tableToTry) {

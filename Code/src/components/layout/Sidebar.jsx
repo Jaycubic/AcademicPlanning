@@ -99,7 +99,7 @@ function Sidebar() {
 
   const allNavigation = [
     { name: 'Dashboard', href: '/', icon: HomeIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
-    { name: 'StudentInfo', href: '/roles', icon: AcademicCapIcon, roles: ['admin', 'Student', 'Council', 'user', 'AdminLite'] },
+    { name: 'StudentMajorMinor', href: '/majorminor', icon: AcademicCapIcon, roles: ['admin', 'Student', 'Council', 'user', 'AdminLite'] },
     //{ name: 'Student Housing', href: '/departments', icon: BuildingOfficeIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
     //{ name: 'Parent Info', href: '/parentsinfo', icon: UsersIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
     //{ name: 'Tracking Info', href: '/trackinginfo', icon: MapPinIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },

@@ -1,5 +1,6 @@
 // server/controllers/studentsMajorMinorController.js
-const { Op } = require('sequelize');
+const { Op, fn, col, literal } = require('sequelize');
+const sequelize = require('../config/connection');
 const StudentsMajorMinor = require('../models/StudentsMajorMinor');
 const redis = require('redis');
 const cacheStudents = require('../service/cacheStudents'); // Import to trigger refresh on writes
@@ -19,32 +20,52 @@ const studentsMajorMinorController = {
       const page = parseInt(req.query.page) || 1;
       const limit = parseInt(req.query.limit) || 100;
       const offset = (page - 1) * limit;
+      const search = req.query.search || '';
+      const sortField = req.query.sortField || 'id';
+      const sortDir = req.query.sortDir || 'ASC';
 
-      // Build filters (excluding email and student_name as per instructions)
+      // Build filters
       const filters = {};
-      if (req.query.student_id) {
-        filters.student_id = req.query.student_id; // Exact match for ID
-      }
-      if (req.query.major) {
-        filters.major = { [Op.iLike]: `%${req.query.major}%` }; // Case-insensitive like
-      }
-      if (req.query.minor) {
-        filters.minor = { [Op.iLike]: `%${req.query.minor}%` };
-      }
-      if (req.query.degree) {
-        filters.degree = { [Op.iLike]: `%${req.query.degree}%` };
-      }
-      if (req.query.batch) {
-        filters.batch = req.query.batch; // Exact match for batch
+
+      // Global search on student_id, student_name, email
+      if (search) {
+        filters[Op.or] = [
+          { student_id: { [Op.iLike]: `%${search}%` } },
+          { student_name: { [Op.iLike]: `%${search}%` } },
+          { email: { [Op.iLike]: `%${search}%` } },
+        ];
       }
 
-      if (Object.keys(filters).length > 0) {
-        // If filters present, always query DB (flexible narrowing)
+      // Column filters for major, minor, degree, batch (exact matches)
+      const columns = ['major', 'minor', 'degree', 'batch'];
+      for (const column of columns) {
+        if (req.query[column]) {
+          const vals = req.query[column].split(',');
+          const nonEmpty = vals.filter(v => v !== '');
+          const hasBlank = vals.includes('');
+          const colFilter = [];
+          if (nonEmpty.length > 0) {
+            colFilter.push({ [Op.in]: nonEmpty });
+          }
+          if (hasBlank) {
+            colFilter.push({ [Op.is]: null });
+          }
+          if (colFilter.length > 0) {
+            filters[column] = { [Op.or]: colFilter };
+          }
+        }
+      }
+
+      // Order
+      const order = [[sortField, sortDir]];
+
+      if (Object.keys(filters).length > 0 || search) {
+        // If filters or search present, query DB
         const { count, rows } = await StudentsMajorMinor.findAndCountAll({
           where: filters,
           limit,
           offset,
-          order: [['id', 'ASC']],
+          order,
         });
         res.json({
           data: rows,
@@ -70,7 +91,7 @@ const studentsMajorMinorController = {
           const { count, rows } = await StudentsMajorMinor.findAndCountAll({
             limit,
             offset,
-            order: [['id', 'ASC']],
+            order,
           });
           res.json({
             data: rows,
@@ -85,6 +106,29 @@ const studentsMajorMinorController = {
     } catch (error) {
       console.error('Error fetching students:', error);
       res.status(500).json({ message: 'Error fetching students', error: error.message });
+    }
+  },
+
+  async getUnique(req, res) {
+    try {
+      const { column } = req.query;
+      const allowedColumns = ['major', 'minor', 'degree', 'batch'];
+      if (!allowedColumns.includes(column)) {
+        return res.status(400).json({ message: 'Invalid column' });
+      }
+
+      const values = await StudentsMajorMinor.findAll({
+        attributes: [[fn('DISTINCT', col(column)), column]],
+        where: { [column]: { [Op.not]: null } },
+        raw: true,
+      });
+
+      const unique = values.map(v => v[column]);
+
+      res.json(unique);
+    } catch (error) {
+      console.error('Error fetching unique values:', error);
+      res.status(500).json({ message: 'Error fetching unique values', error: error.message });
     }
   },
 

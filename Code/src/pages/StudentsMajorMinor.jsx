@@ -61,7 +61,6 @@ function MajorMinor() {
   const [editForm, setEditForm] = useState({ student_id: '', student_name: '', email: '', major: '', minor: '', degree: '', batch: '' });
   const [globalFilters, setGlobalFilters] = useState({ search: '' });
   const [columnFilters, setColumnFilters] = useState({
-    student_id: [],
     major: [],
     minor: [],
     degree: [],
@@ -71,12 +70,12 @@ function MajorMinor() {
   const [sortDir, setSortDir] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [uniqueValues, setUniqueValues] = useState({
-    student_id: [],
     major: [],
     minor: [],
     degree: [],
     batch: [],
   });
+  const [filterTexts, setFilterTexts] = useState({});
 
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
@@ -86,7 +85,7 @@ function MajorMinor() {
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
 
-  const filterableColumns = ['student_id', 'major', 'minor', 'degree', 'batch'];
+  const filterableColumns = ['major', 'minor', 'degree', 'batch'];
 
   // Reset page to 1 when filters or sort change
   useEffect(() => {
@@ -202,46 +201,68 @@ function MajorMinor() {
   };
 
   // Render filter popover
-  const renderFilterPopover = (column) => (
-    <Popover placement="bottom-end">
-      <PopoverTrigger>
-        <IconButton
-          icon={<FunnelIcon className="h-4 w-4" />}
-          variant="ghost"
-          size="sm"
-          aria-label={`Filter ${column}`}
-        />
-      </PopoverTrigger>
-      <Portal>
-        <PopoverContent>
-          <PopoverArrow />
-          <PopoverBody>
-            <VStack align="stretch" spacing={2}>
-              <Button size="sm" onClick={() => handleSort(column, 'asc')}>Sort A to Z</Button>
-              <Button size="sm" onClick={() => handleSort(column, 'desc')}>Sort Z to A</Button>
-              {/* Skip Filter by color and condition for simplicity */}
-              <Text fontSize="sm" fontWeight="bold">Filter by values</Text>
-              <Input placeholder="Search" size="sm" />
-              <Box overflowY="auto" maxH="200px" border="1px solid" borderColor="gray.200" borderRadius="md" p={2}>
-                <CheckboxGroup value={columnFilters[column]} onChange={(vals) => handleColumnFilterChange(column, vals)}>
-                  <VStack align="start" spacing={1}>
-                    <Checkbox value="">(Blanks)</Checkbox>
-                    {uniqueValues[column]?.slice(0, 100).map((val) => (  // Limit to first 100 for performance
-                      <Checkbox key={val || 'null'} value={val || ''}>{val || '(Blank)'}</Checkbox>
-                    ))}
-                  </VStack>
-                </CheckboxGroup>
-              </Box>
-            </VStack>
-          </PopoverBody>
-          <PopoverFooter display="flex" justifyContent="flex-end">
-            <Button size="sm" mr={2} onClick={() => handleColumnFilterChange(column, [])}>Clear</Button>
-            <Button size="sm" colorScheme="green">OK</Button>
-          </PopoverFooter>
-        </PopoverContent>
-      </Portal>
-    </Popover>
-  );
+  const renderFilterPopover = (column) => {
+    const filterText = filterTexts[column] || '';
+    const filteredValues = uniqueValues[column]?.filter(val => (val || '').toLowerCase().includes(filterText.toLowerCase())) || [];
+    const handleSelectAll = () => {
+      const allValues = uniqueValues[column].map(val => val ? val.toString() : '');
+      handleColumnFilterChange(column, allValues);
+    };
+    const handleClear = () => {
+      handleColumnFilterChange(column, []);
+    };
+
+    return (
+      <Popover placement="bottom-end">
+        <PopoverTrigger>
+          <IconButton
+            icon={<FunnelIcon className="h-4 w-4" />}
+            variant="ghost"
+            size="sm"
+            aria-label={`Filter ${column}`}
+          />
+        </PopoverTrigger>
+        <Portal>
+          <PopoverContent>
+            <PopoverArrow />
+            <PopoverBody>
+              <VStack align="stretch" spacing={2}>
+                <Button size="sm" onClick={() => handleSort(column, 'asc')}>Sort A to Z</Button>
+                <Button size="sm" onClick={() => handleSort(column, 'desc')}>Sort Z to A</Button>
+                {/* Skip Filter by color and condition for simplicity */}
+                <Text fontSize="sm" fontWeight="bold">Filter by values</Text>
+                <Input 
+                  placeholder="Search" 
+                  size="sm" 
+                  value={filterText}
+                  onChange={e => setFilterTexts({ ...filterTexts, [column]: e.target.value })}
+                />
+                <Flex justify="space-between" align="center">
+                  <Button variant="link" size="sm" onClick={handleSelectAll}>Select all</Button>
+                  <Button variant="link" size="sm" onClick={handleClear}>Clear</Button>
+                  <Text fontSize="sm">{uniqueValues[column]?.length || 0}</Text>
+                </Flex>
+                <Box overflowY="auto" maxH="200px" border="1px solid" borderColor="gray.200" borderRadius="md" p={2}>
+                  <CheckboxGroup value={columnFilters[column]} onChange={(vals) => handleColumnFilterChange(column, vals)}>
+                    <VStack align="start" spacing={1}>
+                      <Checkbox value="">(Blanks)</Checkbox>
+                      {filteredValues.map((val) => (
+                        <Checkbox key={val || 'null'} value={val || ''}>{val || '(Blank)'}</Checkbox>
+                      ))}
+                    </VStack>
+                  </CheckboxGroup>
+                </Box>
+              </VStack>
+            </PopoverBody>
+            <PopoverFooter display="flex" justifyContent="flex-end">
+              <Button size="sm" mr={2} onClick={() => handleColumnFilterChange(column, [])}>Clear</Button>
+              <Button size="sm" colorScheme="green">OK</Button>
+            </PopoverFooter>
+          </PopoverContent>
+        </Portal>
+      </Popover>
+    );
+  };
 
   return (
     <Box p={8}>
@@ -303,10 +324,7 @@ function MajorMinor() {
                 <Thead position="sticky" top={0} zIndex={1}>
                   <Tr bg={gradientBg}>
                     <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                      <Flex justify="space-between" align="center">
-                        <Text>Student ID</Text>
-                        {renderFilterPopover('student_id')}
-                      </Flex>
+                      Student ID
                     </Th>
                     <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Student Info</Th>
                     <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">

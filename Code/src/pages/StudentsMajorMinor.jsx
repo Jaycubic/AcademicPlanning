@@ -50,6 +50,7 @@ import {
   PencilSquareIcon,
   MagnifyingGlassIcon,
   FunnelIcon,
+  CloudArrowDownIcon,
 } from '@heroicons/react/24/outline';
 import { majorminorService } from '../services/majorminorService';
 
@@ -75,6 +76,7 @@ function MajorMinor() {
     batch: [],
   });
   const [filterTexts, setFilterTexts] = useState({});
+  const [isImporting, setIsImporting] = useState(false);
 
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
@@ -199,6 +201,38 @@ function MajorMinor() {
     setSortDir(dir);
   };
 
+  // Handle import
+  const handleImport = async () => {
+    setIsImporting(true);
+    try {
+      const result = await majorminorService.importFromSheet();
+      toast({
+        title: 'Success',
+        description: result.message,
+        status: 'success',
+        duration: 3000,
+      });
+      // Refresh data
+      const filters = { ...globalFilters };
+      for (const col in columnFilters) {
+        if (columnFilters[col].length > 0) {
+          filters[col] = columnFilters[col].join(',');
+        }
+      }
+      const data = await majorminorService.getStudents(currentPage, 100, filters, sortField, sortDir);
+      setStudentsData(data);
+    } catch (error) {
+      toast({
+        title: 'Error',
+        description: error.response?.data?.message || error.message,
+        status: 'error',
+        duration: 3000,
+      });
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
   // Render filter popover
   const renderFilterPopover = (column) => {
     const filterText = filterTexts[column] || '';
@@ -273,23 +307,33 @@ function MajorMinor() {
               </Text>
             </Box>
 
-            <ButtonGroup isAttached>
-              <IconButton
-                icon={<ChevronLeftIcon className="h-5 w-5" />}
-                onClick={goToPreviousPage}
-                isDisabled={currentPage === 1}
-                aria-label="Previous page"
-              />
-              <Button minWidth="100px">
-                Page {currentPage} of {studentsData.pages}
-              </Button>
-              <IconButton
-                icon={<ChevronRightIcon className="h-5 w-5" />}
-                onClick={goToNextPage}
-                isDisabled={currentPage === studentsData.pages}
-                aria-label="Next page"
-              />
-            </ButtonGroup>
+            <VStack align="flex-end" spacing={2}>
+              <Tooltip label="Import from Sheet" hasArrow>
+                <IconButton
+                  icon={isImporting ? <Spinner size="sm" /> : <CloudArrowDownIcon className="h-5 w-5" />}
+                  onClick={handleImport}
+                  isDisabled={isImporting}
+                  aria-label="Import from Sheet"
+                />
+              </Tooltip>
+              <ButtonGroup isAttached>
+                <IconButton
+                  icon={<ChevronLeftIcon className="h-5 w-5" />}
+                  onClick={goToPreviousPage}
+                  isDisabled={currentPage === 1}
+                  aria-label="Previous page"
+                />
+                <Button minWidth="100px">
+                  Page {currentPage} of {studentsData.pages}
+                </Button>
+                <IconButton
+                  icon={<ChevronRightIcon className="h-5 w-5" />}
+                  onClick={goToNextPage}
+                  isDisabled={currentPage === studentsData.pages}
+                  aria-label="Next page"
+                />
+              </ButtonGroup>
+            </VStack>
           </Flex>
 
           {/* Global Search */}

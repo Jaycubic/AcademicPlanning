@@ -4,7 +4,18 @@ const roleController = {
   async getAllRoles(req, res) {
     try {
       const roles = await Role.findAll();
-      res.json(roles);
+      const mappedRoles = roles.map(r => {
+        const json = r.toJSON();
+        return {
+          id: json.id,
+          name: json.name,
+          permissions: json.permissions,
+          description: json.description,
+          createdAt: json.created_at,
+          updatedAt: json.updated_at,
+        };
+      });
+      res.json(mappedRoles);
     } catch (error) {
       res.status(500).json({ message: 'Error fetching roles', error: error.message });
     }
@@ -20,7 +31,16 @@ const roleController = {
         created_at: new Date(),
         updated_at: new Date()
       });
-      res.status(201).json(role);
+      const json = role.toJSON();
+      const mappedRole = {
+        id: json.id,
+        name: json.name,
+        permissions: json.permissions,
+        description: json.description,
+        createdAt: json.created_at,
+        updatedAt: json.updated_at,
+      };
+      res.status(201).json(mappedRole);
     } catch (error) {
       res.status(500).json({ message: 'Error creating role', error: error.message });
     }
@@ -46,7 +66,16 @@ const roleController = {
         description,
         updated_at: new Date()
       });
-      res.json(role);
+      const json = role.toJSON();
+      const mappedRole = {
+        id: json.id,
+        name: json.name,
+        permissions: json.permissions,
+        description: json.description,
+        createdAt: json.created_at,
+        updatedAt: json.updated_at,
+      };
+      res.json(mappedRole);
     } catch (error) {
       res.status(500).json({ message: 'Error updating role', error: error.message });
     }

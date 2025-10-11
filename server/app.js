@@ -16,6 +16,9 @@ const sequelize = require("./config/connection.js");
 // Import your Socket setup
 const { setupSocket } = require('./socket.js');
 
+const startCronJob = require('./services/cacheStudents');
+
+
 const EmployeeRoute = require("./routes/employeeRoutes.js");
 const authRoutes = require('./routes/authRoutes.js');
 const roleRoutes = require('./routes/roleRoutes.js');
@@ -27,7 +30,7 @@ const legalRoutes = require(`./routes/LegalDocumentRoutes.js`);
 const footerRoutes = require(`./routes/footerRoutes.js`);
 const formSubmissionRoutes = require('./routes/formSubmissionRoutes.js'); // Assuming this is the route file name
 const formSubmissionController = require('./controllers/formSubmissionController.js');
-
+const studentsMajorMinorRoutes = require('./routes/studentsMajorMinorRoutes');
 const app = express();
 
 app.use(helmet());
@@ -76,11 +79,12 @@ app.use('/api/positions', require('./routes/positions'));
 app.use('/photos', require('./routes/photoRoutes'));
 app.use("/api/footer",footerRoutes);
 app.use(EmployeeRoute);
-app.use('/api/student-status', require('./routes/studentStatusRoutes.js'));
+app.use('/api/student-status', require('./routes/studentsMajorMinorRoutes.js'));
 app.use('/api/activity-tracker', require('./routes/activityTrackerRoutes.js'));
 app.use('/api/settings', require('./routes/settingsRoutes.js'));
 app.use('/legal-documents', legalRoutes);
 app.use('/api/form-submissions', formSubmissionRoutes);
+app.use('/api/students-major-minor', studentsMajorMinorRoutes);
 
 // Error handling middleware
 app.use((err, req, res, next) => {
@@ -101,6 +105,7 @@ const startServer = async () => {
   await sequelize.sync();
   const PORT = process.env.PORT || 5050;
   _server = server.listen(PORT, '0.0.0.0', () => {
+    startCronJob();
     console.log(`Server running on port ${PORT}`);
     formSubmissionController.startQueueWorker();
   });

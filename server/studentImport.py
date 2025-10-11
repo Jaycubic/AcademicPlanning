@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-students_import_server.py
+studentImport.py
 
 Continuous server for importing students major/minor data from Google Sheets on demand.
 - Exposes a Flask endpoint /import on port 8060 to trigger the import.
@@ -23,6 +23,7 @@ from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from sqlalchemy import create_engine, text, inspect
 from sqlalchemy.exc import SQLAlchemyError
+import json
 
 # load .env (ENV_PATH optional)
 env_path = os.getenv("ENV_PATH", ".env")
@@ -271,4 +272,9 @@ def index():
     return jsonify({"status": "running", "endpoint": "/import (POST) to trigger import"})
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=STATUS_PORT)
+    if len(sys.argv) > 1 and sys.argv[1] == "import":
+        ok, message = import_data()
+        print(json.dumps({"success": ok, "message": message}))
+        sys.exit(0)
+    else:
+        app.run(host="0.0.0.0", port=STATUS_PORT)

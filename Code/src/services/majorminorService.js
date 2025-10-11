@@ -1,0 +1,68 @@
+// src/services/majorminorService.js
+import axios from 'axios';
+import { load } from '@fingerprintjs/fingerprintjs';
+
+const API_URL = 'https://flamestudentcouncil.in:5050/api/students-major-minor';
+
+class MajorMinorService {
+  async getDeviceId() {
+    let deviceId = localStorage.getItem('deviceId');
+    if (!deviceId) {
+      const fp = await load();
+      const result = await fp.get();
+      deviceId = result.visitorId;
+      localStorage.setItem('deviceId', deviceId);
+    }
+    return deviceId;
+  }
+
+  async getStudents(page = 1, limit = 100, filters = {}, sortField = '', sortDir = '') {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    const params = { page, limit, ...filters };
+    if (sortField) {
+      params.sortField = sortField;
+      params.sortDir = sortDir;
+    }
+    try {
+      const response = await axios.get(API_URL, { params, headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  async getUnique(column) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.get(`${API_URL}/unique?column=${column}`, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  async updateStudent(id, studentData) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.put(`${API_URL}/${id}`, studentData, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  handleError(error) {
+    const errorDetails = {
+      message: error.message,
+      status: error.response?.status,
+      data: error.response?.data,
+    };
+    console.error('API Error:', errorDetails);
+    throw error;
+  }
+}
+
+export const majorminorService = new MajorMinorService();

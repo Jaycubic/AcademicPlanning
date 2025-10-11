@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
+// src/components/MajorMinor.jsx
+import { useState, useEffect } from 'react';
 import {
   Box,
   Table,
@@ -19,7 +20,6 @@ import {
   InputGroup,
   InputLeftElement,
   Stack,
-  Select,
   Spinner,
   Tooltip,
   HStack,
@@ -33,71 +33,94 @@ import {
   FormControl,
   FormLabel,
   useBreakpointValue,
-  ButtonGroup,
   Button,
-  Image,
-  Icon,
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+  PopoverArrow,
+  PopoverBody,
+  PopoverFooter,
+  Portal,
+  Checkbox,
+  CheckboxGroup,
 } from '@chakra-ui/react';
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
   PencilSquareIcon,
   MagnifyingGlassIcon,
-  UserIcon,
-  CameraIcon,
+  FunnelIcon,
 } from '@heroicons/react/24/outline';
-import studentInfoService from '../services/studentInfoService';
-import { format } from 'date-fns';
+import { majorminorService } from '../services/majorminorService';
 
-function StudentInfoTable() {
-  const [students, setStudents] = useState([]);
-  const [totalCount, setTotalCount] = useState(0);
-  const [batches, setBatches] = useState([]);
+function MajorMinor() {
+  const [studentsData, setStudentsData] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
   const [selectedStudent, setSelectedStudent] = useState(null);
-  const [editForm, setEditForm] = useState({ id: '', HomeTown: '', ContactNo: '' });
-  const [filters, setFilters] = useState({ search: '', batch: '', gender: '' });
+  const [editForm, setEditForm] = useState({ student_id: '', student_name: '', email: '', major: '', minor: '', degree: '', batch: '' });
+  const [globalFilters, setGlobalFilters] = useState({ search: '' });
+  const [columnFilters, setColumnFilters] = useState({
+    student_id: [],
+    major: [],
+    minor: [],
+    degree: [],
+    batch: [],
+  });
+  const [sortField, setSortField] = useState('');
+  const [sortDir, setSortDir] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [modalStudent, setModalStudent] = useState(null);
-  const [photoError, setPhotoError] = useState(false);
-  const [photoUrl, setPhotoUrl] = useState(null);
+  const [uniqueValues, setUniqueValues] = useState({
+    student_id: [],
+    major: [],
+    minor: [],
+    degree: [],
+    batch: [],
+  });
 
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
   const displayMode = useBreakpointValue({ base: 'mobile', md: 'desktop' });
-  const fileInputRef = useRef(null);
-
   const bgColor = useColorModeValue('white', 'gray.800');
   const textColor = useColorModeValue('gray.600', 'gray.300');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
 
-  // Reset page to 1 when filters change
+  const filterableColumns = ['student_id', 'major', 'minor', 'degree', 'batch'];
+
+  // Reset page to 1 when filters or sort change
   useEffect(() => {
     setCurrentPage(1);
-  }, [filters.search, filters.batch, filters.gender]);
+  }, [globalFilters, columnFilters, sortField, sortDir]);
 
-  // Fetch data with all filters
+  // Fetch unique values for filterable columns
+  useEffect(() => {
+    const fetchUniques = async () => {
+      const uniques = {};
+      for (const col of filterableColumns) {
+        try {
+          uniques[col] = await majorminorService.getUnique(col);
+        } catch (error) {
+          console.error(`Error fetching unique for ${col}:`, error);
+        }
+      }
+      setUniqueValues(uniques);
+    };
+    fetchUniques();
+  }, []);
+
+  // Fetch data
   useEffect(() => {
     const fetchData = async () => {
       setIsLoading(true);
       try {
-        const [studentsData, total] = await Promise.all([
-          studentInfoService.getStudents(currentPage, filters),
-          studentInfoService.getTotalCount(filters),
-        ]);
-        console.log('Fetched students data:', studentsData); // Debug log
-        setStudents(studentsData);
-        setTotalCount(total);
-        setTotalPages(Math.ceil(total / 100));
-
-        // Fetch batches only once
-        if (batches.length === 0) {
-          const batchesData = await studentInfoService.getBatches();
-          setBatches(batchesData);
+        const filters = { ...globalFilters };
+        for (const col in columnFilters) {
+          if (columnFilters[col].length > 0) {
+            filters[col] = columnFilters[col].join(',');
+          }
         }
+        const data = await majorminorService.getStudents(currentPage, 100, filters, sortField, sortDir);
+        setStudentsData(data);
       } catch (error) {
         toast({
           title: 'Error loading data',
@@ -111,35 +134,36 @@ function StudentInfoTable() {
     };
 
     fetchData();
-  }, [currentPage, filters.search, filters.batch, filters.gender]);
+  }, [currentPage, globalFilters, columnFilters, sortField, sortDir]);
 
   // Handle edit click
   const handleEditClick = (student) => {
-    console.log('Selected student:', student); // Debug log
     setSelectedStudent(student);
     setEditForm({
-      id: student.id || '',
-      HomeTown: student.HomeTown || '',
-      ContactNo: student.ContactNo || ''
+      student_id: student.student_id || '',
+      student_name: student.student_name || '',
+      email: student.email || '',
+      major: student.major || '',
+      minor: student.minor || '',
+      degree: student.degree || '',
+      batch: student.batch || '',
     });
     onOpen();
   };
 
   // Handle form submit
   const handleSubmit = async () => {
-    console.log('Submitting update for student ID:', selectedStudent?.id, 'with data:', editForm); // Debug log
     try {
-      if (!selectedStudent?.id || isNaN(selectedStudent.id)) {
-        throw new Error('Invalid or missing student ID');
+      if (!selectedStudent?.id) {
+        throw new Error('Invalid student ID');
       }
-      await studentInfoService.updateStudent(selectedStudent.id, editForm);
-      const updatedStudents = students.map(s =>
-        s.id === selectedStudent.id ? { ...s, ...editForm } : s
-      );
-
-      setStudents(updatedStudents);
+      const updated = await majorminorService.updateStudent(selectedStudent.id, editForm);
+      const updatedData = {
+        ...studentsData,
+        data: studentsData.data.map(s => s.id === selectedStudent.id ? { ...s, ...updated.student } : s)
+      };
+      setStudentsData(updatedData);
       onClose();
-
       toast({
         title: 'Success',
         description: 'Student updated successfully',
@@ -147,100 +171,12 @@ function StudentInfoTable() {
         duration: 2000,
       });
     } catch (error) {
-      console.error('Update error:', error);
       toast({
         title: 'Error',
         description: error.message,
         status: 'error',
         duration: 3000,
       });
-    }
-  };
-
-  // Handle modal open
-  const handleModalOpen = async (student) => {
-    setModalStudent(student);
-    setPhotoError(false);
-    setPhotoUrl(null);
-    try {
-      if (student.Photo) {
-        const url = await studentInfoService.getStudentPhoto(student.Photo);
-        setPhotoUrl(url);
-      } else {
-        toast({
-          title: 'Info',
-          description: 'No Photo Available',
-          status: 'info',
-          duration: 3000,
-        });
-      }
-    } catch (error) {
-      setPhotoError(true);
-      toast({
-        title: 'Info',
-        description: 'No Photo Available',
-        status: 'info',
-        duration: 3000,
-      });
-    }
-    setIsModalOpen(true);
-  };
-
-  // Handle modal close
-  const handleModalClose = () => {
-    setIsModalOpen(false);
-    setModalStudent(null);
-    setPhotoError(false);
-    setPhotoUrl(null);
-  };
-
-  // Handle photo upload
-  const handlePhotoUpload = async (event) => {
-    const file = event.target.files[0];
-    if (!file) return;
-
-    if (file.size > 1024 * 1024) {
-      toast({
-        title: 'Error',
-        description: 'Image size should be less than 1MB',
-        status: 'error',
-        duration: 3000,
-      });
-      return;
-    }
-
-    try {
-      await studentInfoService.uploadStudentPhoto(modalStudent.Photo, file);
-      const newPhotoUrl = await studentInfoService.getStudentPhoto(modalStudent.Photo);
-      setPhotoUrl(newPhotoUrl);
-      setPhotoError(false);
-      toast({
-        title: 'Success',
-        description: 'Photo uploaded successfully',
-        status: 'success',
-        duration: 2000,
-      });
-    } catch (error) {
-      toast({
-        title: 'Error',
-        description: error.message,
-        status: 'error',
-        duration: 3000,
-      });
-    }
-  };
-
-  // Trigger file input click
-  const triggerFileInput = () => {
-    fileInputRef.current.click();
-  };
-
-  // Format date
-  const formatDate = date => {
-    try {
-      return format(new Date(date), 'MMM dd, yyyy');
-    } catch {
-      return 'N/A';
     }
   };
 
@@ -250,8 +186,61 @@ function StudentInfoTable() {
   };
 
   const goToNextPage = () => {
-    if (currentPage < totalPages) setCurrentPage(currentPage + 1);
+    if (currentPage < studentsData.pages) setCurrentPage(currentPage + 1);
   };
+
+  // Handle column filter change
+  const handleColumnFilterChange = (column, values) => {
+    setColumnFilters(prev => ({ ...prev, [column]: values }));
+  };
+
+  // Handle sort
+  const handleSort = (column, dir) => {
+    setSortField(column);
+    setSortDir(dir);
+  };
+
+  // Render filter popover
+  const renderFilterPopover = (column) => (
+    <Popover placement="bottom-end">
+      <PopoverTrigger>
+        <IconButton
+          icon={<FunnelIcon className="h-4 w-4" />}
+          variant="ghost"
+          size="sm"
+          aria-label={`Filter ${column}`}
+        />
+      </PopoverTrigger>
+      <Portal>
+        <PopoverContent>
+          <PopoverArrow />
+          <PopoverBody>
+            <VStack align="stretch" spacing={2}>
+              <Button size="sm" onClick={() => handleSort(column, 'asc')}>Sort A to Z</Button>
+              <Button size="sm" onClick={() => handleSort(column, 'desc')}>Sort Z to A</Button>
+              {/* Skip Filter by color and condition for simplicity */}
+              <Text fontSize="sm" fontWeight="bold">Filter by values</Text>
+              <Input placeholder="Search" size="sm" />
+              <Box overflowY="auto" maxH="200px" border="1px solid" borderColor="gray.200" borderRadius="md" p={2}>
+                <CheckboxGroup value={columnFilters[column]} onChange={(vals) => handleColumnFilterChange(column, vals)}>
+                  <VStack align="start" spacing={1}>
+                    <Checkbox value="">(Blanks)</Checkbox>
+                    {uniqueValues[column]?.slice(0, 100).map((val) => (  // Limit to first 100 for performance
+                      <Checkbox key={val || 'null'} value={val || ''}>{val || '(Blank)'}</Checkbox>
+                    ))}
+                  </VStack>
+                </CheckboxGroup>
+              </Box>
+            </VStack>
+          </PopoverBody>
+          <PopoverFooter display="flex" justifyContent="flex-end">
+            <Button size="sm" mr={2} onClick={() => handleColumnFilterChange(column, [])}>Clear</Button>
+            <Button size="sm" colorScheme="green">OK</Button>
+          </PopoverFooter>
+        </PopoverContent>
+      </Portal>
+    </Popover>
+  );
 
   return (
     <Box p={8}>
@@ -260,10 +249,10 @@ function StudentInfoTable() {
           <Flex justify="space-between" align="center" mb={4}>
             <Box>
               <Text fontSize="2xl" fontWeight="bold" color="gray.700">
-                Student Information
+                Major/Minor Information
               </Text>
               <Text color={textColor} fontSize="sm">
-                Manage student records and information
+                Manage student major and minor records
               </Text>
             </Box>
 
@@ -275,18 +264,18 @@ function StudentInfoTable() {
                 aria-label="Previous page"
               />
               <Button minWidth="100px">
-                Page {currentPage} of {totalPages}
+                Page {currentPage} of {studentsData.pages}
               </Button>
               <IconButton
                 icon={<ChevronRightIcon className="h-5 w-5" />}
                 onClick={goToNextPage}
-                isDisabled={currentPage === totalPages}
+                isDisabled={currentPage === studentsData.pages}
                 aria-label="Next page"
               />
             </ButtonGroup>
           </Flex>
 
-          {/* Filters */}
+          {/* Global Search */}
           <Stack direction={{ base: 'column', md: 'row' }} spacing={4} mb={6}>
             <InputGroup maxW={{ md: '300px' }}>
               <InputLeftElement pointerEvents="none">
@@ -294,35 +283,14 @@ function StudentInfoTable() {
               </InputLeftElement>
               <Input
                 placeholder="Search students..."
-                value={filters.search}
-                onChange={e => setFilters({ ...filters, search: e.target.value })}
+                value={globalFilters.search}
+                onChange={e => setGlobalFilters({ ...globalFilters, search: e.target.value })}
               />
             </InputGroup>
-
-            <Select
-              placeholder="Filter by Batch"
-              value={filters.batch}
-              onChange={e => setFilters({ ...filters, batch: e.target.value })}
-              maxW={{ md: '200px' }}
-            >
-              {batches.map(batch => (
-                <option key={batch} value={batch}>{batch}</option>
-              ))}
-            </Select>
-
-            <Select
-              placeholder="Filter by Gender"
-              value={filters.gender}
-              onChange={e => setFilters({ ...filters, gender: e.target.value })}
-              maxW={{ md: '200px' }}
-            >
-              <option value="Male">Male</option>
-              <option value="Female">Female</option>
-            </Select>
           </Stack>
 
           <Text color={textColor} fontSize="sm" mb={4}>
-            Showing {students.length} of {totalCount} students
+            Showing {studentsData.data.length} of {studentsData.total} students
           </Text>
         </Box>
 
@@ -333,70 +301,85 @@ function StudentInfoTable() {
               <Table>
                 <Thead position="sticky" top={0} zIndex={1}>
                   <Tr bg={gradientBg}>
-                    <Th color="white" borderColor="white">Student ID</Th>
-                    <Th color="white" borderColor="white">Student Info</Th>
-                    <Th color="white" borderColor="white">Batch</Th>
-                    <Th color="white" borderColor="white">DOB</Th>
-                    <Th color="white" borderColor="white">House</Th>
-                    <Th color="white" borderColor="white">Home Town</Th>
-                    <Th color="white" borderColor="white">Contact No</Th>
-                    <Th color="white" borderColor="white">Actions</Th>
+                    <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                      <Flex justify="space-between" align="center">
+                        <Text>Student ID</Text>
+                        {renderFilterPopover('student_id')}
+                      </Flex>
+                    </Th>
+                    <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Student Info</Th>
+                    <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                      <Flex justify="space-between" align="center">
+                        <Text>Major</Text>
+                        {renderFilterPopover('major')}
+                      </Flex>
+                    </Th>
+                    <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                      <Flex justify="space-between" align="center">
+                        <Text>Minor</Text>
+                        {renderFilterPopover('minor')}
+                      </Flex>
+                    </Th>
+                    <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                      <Flex justify="space-between" align="center">
+                        <Text>Degree</Text>
+                        {renderFilterPopover('degree')}
+                      </Flex>
+                    </Th>
+                    <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                      <Flex justify="space-between" align="center">
+                        <Text>Batch</Text>
+                        {renderFilterPopover('batch')}
+                      </Flex>
+                    </Th>
+                    <Th color="white" borderBottom="1px solid white">Actions</Th>
                   </Tr>
                 </Thead>
                 <Tbody>
                   {isLoading ? (
                     <Tr>
-                      <Td colSpan={8} textAlign="center" py={8} borderColor={borderColor}>
+                      <Td colSpan={7} textAlign="center" py={8} borderColor={borderColor}>
                         <Spinner size="sm" mr={2} /> Loading...
                       </Td>
                     </Tr>
-                  ) : students.length === 0 ? (
+                  ) : studentsData.data.length === 0 ? (
                     <Tr>
-                      <Td colSpan={8} textAlign="center" py={8} borderColor={borderColor}>
+                      <Td colSpan={7} textAlign="center" py={8} borderColor={borderColor}>
                         No students found
                       </Td>
                     </Tr>
                   ) : (
-                    students.map(student => (
+                    studentsData.data.map(student => (
                       <Tr key={student.id} _hover={{ bg: 'gray.50' }}>
-                        <Td borderColor={borderColor}>
+                        <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                           <Text fontFamily="mono" fontSize="sm" color={textColor}>
-                            {student.StudentCvueNo || 'N/A'}
+                            {student.student_id || 'N/A'}
                           </Text>
                         </Td>
-                        <Td borderColor={borderColor}>
+                        <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                           <VStack align="start" spacing={1}>
-                            <Text fontWeight="medium">{student.StudentName}</Text>
-                            <HStack spacing={2}>
-                              <Text fontSize="sm" color="teal.500">{student.Gender || 'N/A'}</Text>
-                              <Text>-</Text>
-                              <Text fontSize="sm" color={textColor}>{student.EmailID}</Text>
-                            </HStack>
+                            <Text fontWeight="medium">{student.student_name}</Text>
+                            <Text fontSize="sm" color={textColor}>{student.email}</Text>
                           </VStack>
                         </Td>
-                        <Td borderColor={borderColor}>
+                        <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                           <Text fontSize="sm" color={textColor}>
-                            {student.Batch || 'N/A'}
+                            {student.major || 'N/A'}
                           </Text>
                         </Td>
-                        <Td borderColor={borderColor}>
+                        <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                           <Text fontSize="sm" color={textColor}>
-                            {formatDate(student.DOB)}
+                            {student.minor || 'N/A'}
                           </Text>
                         </Td>
-                        <Td borderColor={borderColor}>
+                        <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                           <Text fontSize="sm" color={textColor}>
-                            {student.House || 'N/A'}
+                            {student.degree || 'N/A'}
                           </Text>
                         </Td>
-                        <Td borderColor={borderColor}>
+                        <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                           <Text fontSize="sm" color={textColor}>
-                            {student.HomeTown || 'N/A'}
-                          </Text>
-                        </Td>
-                        <Td borderColor={borderColor}>
-                          <Text fontSize="sm" color={textColor}>
-                            {student.ContactNo || 'N/A'}
+                            {student.batch || 'N/A'}
                           </Text>
                         </Td>
                         <Td borderColor={borderColor}>
@@ -410,15 +393,6 @@ function StudentInfoTable() {
                                 onClick={() => handleEditClick(student)}
                               />
                             </Tooltip>
-                            <Tooltip label="View details" hasArrow>
-                              <IconButton
-                                icon={<UserIcon className="h-4 w-4" />}
-                                variant="ghost"
-                                colorScheme="green"
-                                size="sm"
-                                onClick={() => handleModalOpen(student)}
-                              />
-                            </Tooltip>
                           </HStack>
                         </Td>
                       </Tr>
@@ -430,31 +404,24 @@ function StudentInfoTable() {
           ) : (
             <VStack spacing={4} px={4} py={2}>
               {isLoading ? (
-                <Flex direction="center" align="center" py={8}>
+                <Flex justify="center" align="center" py={8}>
                   <Spinner size="sm" mr={2} /><Text>Loading...</Text>
                 </Flex>
-              ) : students.length === 0 ? (
+              ) : studentsData.data.length === 0 ? (
                 <Text color={textColor}>No students found</Text>
               ) : (
-                students.map(student => (
+                studentsData.data.map(student => (
                   <Card key={student.id} bg={bgColor} w="100%" p={4}>
                     <VStack align="start" spacing={2}>
-                      <Text fontWeight="bold">ID: {student.StudentCvueNo}</Text>
+                      <Text fontWeight="bold">ID: {student.student_id}</Text>
                       <VStack align="start" spacing={1}>
-                        <Text fontWeight="medium">{student.StudentName}</Text>
-                        <HStack spacing={2}>
-                          <Text fontSize="sm" color="teal.500">{student.Gender || 'N/A'}</Text>
-                          <Text>-</Text>
-                          <Text fontSize="sm" color={textColor}>{student.EmailID}</Text>
-                        </HStack>
+                        <Text fontWeight="medium">{student.student_name}</Text>
+                        <Text fontSize="sm" color={textColor}>{student.email}</Text>
                       </VStack>
-                      <HStack spacing={4}>
-                        <Text fontSize="sm">Batch: {student.Batch}</Text>
-                      </HStack>
-                      <Text fontSize="sm">DOB: {formatDate(student.DOB)}</Text>
-                      <Text fontSize="sm">House: {student.House || 'N/A'}</Text>
-                      <Text fontSize="sm">Home Town: {student.HomeTown || 'N/A'}</Text>
-                      <Text fontSize="sm">Contact: {student.ContactNo || 'N/A'}</Text>
+                      <Text fontSize="sm">Major: {student.major || 'N/A'}</Text>
+                      <Text fontSize="sm">Minor: {student.minor || 'N/A'}</Text>
+                      <Text fontSize="sm">Degree: {student.degree || 'N/A'}</Text>
+                      <Text fontSize="sm">Batch: {student.batch || 'N/A'}</Text>
                       <HStack spacing={2}>
                         <IconButton
                           icon={<PencilSquareIcon className="h-4 w-4" />}
@@ -462,13 +429,6 @@ function StudentInfoTable() {
                           colorScheme="blue"
                           size="sm"
                           onClick={() => handleEditClick(student)}
-                        />
-                        <IconButton
-                          icon={<UserIcon className="h-4 w-4" />}
-                          variant="outline"
-                          colorScheme="green"
-                          size="sm"
-                          onClick={() => handleModalOpen(student)}
                         />
                       </HStack>
                     </VStack>
@@ -489,23 +449,68 @@ function StudentInfoTable() {
           <ModalBody>
             {selectedStudent && (
               <VStack spacing={4}>
-                <Text fontWeight="bold">{selectedStudent.StudentName}</Text>
+                <Text fontWeight="bold">{selectedStudent.student_name}</Text>
 
                 <FormControl>
-                  <FormLabel>Home Town</FormLabel>
+                  <FormLabel>Student ID</FormLabel>
                   <Input
-                    value={editForm.HomeTown}
-                    onChange={e => setEditForm({ ...editForm, HomeTown: e.target.value })}
-                    placeholder="Enter home town"
+                    value={editForm.student_id}
+                    onChange={e => setEditForm({ ...editForm, student_id: e.target.value })}
+                    placeholder="Enter student ID"
                   />
                 </FormControl>
 
                 <FormControl>
-                  <FormLabel>Contact Number</FormLabel>
+                  <FormLabel>Student Name</FormLabel>
                   <Input
-                    value={editForm.ContactNo}
-                    onChange={e => setEditForm({ ...editForm, ContactNo: e.target.value })}
-                    placeholder="Enter contact number"
+                    value={editForm.student_name}
+                    onChange={e => setEditForm({ ...editForm, student_name: e.target.value })}
+                    placeholder="Enter student name"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>Email</FormLabel>
+                  <Input
+                    value={editForm.email}
+                    onChange={e => setEditForm({ ...editForm, email: e.target.value })}
+                    placeholder="Enter email"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>Major</FormLabel>
+                  <Input
+                    value={editForm.major}
+                    onChange={e => setEditForm({ ...editForm, major: e.target.value })}
+                    placeholder="Enter major"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>Minor</FormLabel>
+                  <Input
+                    value={editForm.minor}
+                    onChange={e => setEditForm({ ...editForm, minor: e.target.value })}
+                    placeholder="Enter minor"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>Degree</FormLabel>
+                  <Input
+                    value={editForm.degree}
+                    onChange={e => setEditForm({ ...editForm, degree: e.target.value })}
+                    placeholder="Enter degree"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>Batch</FormLabel>
+                  <Input
+                    value={editForm.batch}
+                    onChange={e => setEditForm({ ...editForm, batch: e.target.value })}
+                    placeholder="Enter batch"
                   />
                 </FormControl>
               </VStack>
@@ -521,75 +526,8 @@ function StudentInfoTable() {
           </ModalFooter>
         </ModalContent>
       </Modal>
-
-      {/* Student Details Modal */}
-      <Modal isOpen={isModalOpen} onClose={handleModalClose}>
-        <ModalOverlay />
-        <ModalContent maxWidth="500px">
-          <ModalHeader bg={gradientBg} color="white" borderTopRadius="md">
-            Student Details
-          </ModalHeader>
-          <ModalCloseButton color="white" />
-          <ModalBody>
-            {modalStudent && (
-              <Flex direction={{ base: 'column', md: 'row' }} align="center">
-                <Box flexShrink={0} mb={{ base: 4, md: 0 }} mr={{ md: 4 }} mt={{ md: 2 }}>
-                  {photoUrl && !photoError ? (
-                    <Image
-                      src={photoUrl}
-                      alt="Student Photo"
-                      boxSize="150px"
-                      objectFit="cover"
-                      borderRadius="md"
-                      onError={() => setPhotoError(true)}
-                    />
-                  ) : (
-                    <Box boxSize="150px" display="flex" alignItems="center" justifyContent="center" bg="gray.100" borderRadius="md">
-                      <Icon as={UserIcon} w={16} h={16} color="gray.400" />
-                    </Box>
-                  )}
-                  <IconButton
-                    icon={<CameraIcon className="h-4 w-4" />}
-                    onClick={triggerFileInput}
-                    aria-label="Upload photo"
-                    mt={2}
-                  />
-                  <Input
-                    type="file"
-                    accept=".jpg,.jpeg"
-                    ref={fileInputRef}
-                    onChange={handlePhotoUpload}
-                    style={{ display: 'none' }}
-                  />
-                </Box>
-                <VStack align="start" spacing={3}>
-                  <Text fontWeight="bold" fontSize="lg" color="teal.500">{modalStudent.StudentName || 'N/A'}</Text>
-                  <Text color={textColor}>Student ID: {modalStudent.StudentCvueNo || 'N/A'}</Text>
-                  <Text color={textColor}>Email: {modalStudent.EmailID || 'N/A'}</Text>
-                  <Text color={textColor}>Contact: {modalStudent.ContactNo || 'N/A'}</Text>
-                  <Text color={textColor}>DOB: {formatDate(modalStudent.DOB)}</Text>
-                  <Text color={textColor}>Batch: {modalStudent.Batch || 'N/A'}</Text>
-                  <Text fontWeight="semibold" mt={4} color="gray.700">Father's Details</Text>
-                  <Text color={textColor}>Name: {modalStudent.FatherName || 'N/A'}</Text>
-                  <Text color={textColor}>Email: {modalStudent.FatherEmailID || 'N/A'}</Text>
-                  <Text color={textColor}>Mobile: {modalStudent.FatherMobileNo || 'N/A'}</Text>
-                  <Text fontWeight="semibold" mt={4} color="gray.700">Mother's Details</Text>
-                  <Text color={textColor}>Name: {modalStudent.MotherName || 'N/A'}</Text>
-                  <Text color={textColor}>Email: {modalStudent.MotherEmailID || 'N/A'}</Text>
-                  <Text color={textColor}>Mobile: {modalStudent.MotherMobileNo || 'N/A'}</Text>
-                </VStack>
-              </Flex>
-            )}
-          </ModalBody>
-          <ModalFooter>
-            <Button variant="outline" onClick={handleModalClose}>
-              Close
-            </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
     </Box>
   );
 }
 
-export default StudentInfoTable;
+export default MajorMinor;

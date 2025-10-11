@@ -6,7 +6,6 @@ const userController = {
   async getAllUsers(req, res) {
     try {
       const users = await User.findAll({
-        include: [{ model: Role, attributes: ['name', 'permissions'] }],
         attributes: { exclude: ['password'] },
       });
       const mappedUsers = users.map(u => {
@@ -83,7 +82,6 @@ const userController = {
         const updateData = { ...userData, updated_at: new Date() };
         await existingUser.update(updateData);
         const updatedUser = await User.findByPk(existingUser.id, {
-          include: [{ model: Role, attributes: ['name', 'permissions'] }],
           attributes: { exclude: ['password'] },
         });
         const json = updatedUser.toJSON();
@@ -113,7 +111,6 @@ const userController = {
       }
       const user = await User.create(userData);
       const createdUser = await User.findByPk(user.id, {
-        include: [{ model: Role, attributes: ['name', 'permissions'] }],
         attributes: { exclude: ['password'] },
       });
       const json = createdUser.toJSON();
@@ -154,7 +151,6 @@ const userController = {
     try {
       const { id } = req.params;
       const user = await User.findByPk(id, {
-        include: [{ model: Role, attributes: ['name', 'permissions'] }],
         attributes: { exclude: ['password'] },
       });
       if (!user) {
@@ -235,7 +231,6 @@ const userController = {
       }
       await user.update(updateData);
       const updatedUser = await User.findByPk(id, {
-        include: [{ model: Role, attributes: ['name', 'permissions'] }],
         attributes: { exclude: ['password'] },
       });
       const json = updatedUser.toJSON();

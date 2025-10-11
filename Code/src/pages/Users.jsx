@@ -94,6 +94,11 @@ function Users() {
     return str.charAt(0).toUpperCase() + str.slice(1);
   };
 
+  const getRoleName = (roleId) => {
+    const role = roles.find(r => r.id === roleId);
+    return role ? role.name : 'user';
+  };
+
   useEffect(() => {
     loadUsers();
     loadRoles();
@@ -204,7 +209,7 @@ function Users() {
     const s = filters.search.toLowerCase();
     return (
       (u.username.toLowerCase().includes(s) || u.email.toLowerCase().includes(s) || u.UserID.toString().includes(s)) &&
-      (filters.role === '' || u.Role?.name === filters.role) &&
+      (filters.role === '' || getRoleName(u.roleId) === filters.role) &&
       (filters.status === '' || (u.isActive ? 'Active' : 'Inactive') === filters.status)
     );
   });
@@ -343,8 +348,8 @@ function Users() {
                         </Td>
                         <Td borderColor={borderColor}>
                           <VStack align="start" spacing={2}>
-                            <Badge colorScheme={getRoleBadgeColor(u.Role?.name)} rounded="full" px={2} py={1}>
-                              {capitalize(u.Role?.name) || 'User'}
+                            <Badge colorScheme={getRoleBadgeColor(getRoleName(u.roleId))} rounded="full" px={2} py={1}>
+                              {capitalize(getRoleName(u.roleId)) || 'User'}
                             </Badge>
                             <Badge colorScheme={u.isActive ? 'green' : 'red'} rounded="full" px={2} py={1}>
                               {u.isActive ? 'Active' : 'Inactive'}
@@ -429,7 +434,7 @@ function Users() {
                         <Text fontSize="sm"><strong>ID:</strong> {u.UserID}</Text>
                         <Text fontSize="sm"><strong>Department:</strong> {u.Department}</Text>
                         <HStack>
-                          <Badge colorScheme={getRoleBadgeColor(u.Role?.name)}>{capitalize(u.Role?.name) || 'User'}</Badge>
+                          <Badge colorScheme={getRoleBadgeColor(getRoleName(u.roleId))}>{capitalize(getRoleName(u.roleId)) || 'User'}</Badge>
                           <Badge colorScheme={u.isActive ? 'green' : 'red'}>{u.isActive ? 'Active' : 'Inactive'}</Badge>
                         </HStack>
                         <Text fontSize="sm"><strong>Created:</strong> {formatDate(u.createdAt)}</Text>

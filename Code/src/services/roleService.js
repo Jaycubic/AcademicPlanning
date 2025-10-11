@@ -34,7 +34,7 @@ class RoleService {
       const rolesWithCounts = response.data.map((role) => ({
         ...role,
         permissions: Array.isArray(role.permissions) ? role.permissions : [], // Ensure permissions is an array
-        userCount: users.filter((user) => user.role === role.name).length,
+        userCount: users.filter((user) => user.roleId === role.id).length,
       }));
       return rolesWithCounts;
     } catch (error) {

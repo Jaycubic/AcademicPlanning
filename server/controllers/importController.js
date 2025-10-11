@@ -7,14 +7,14 @@ const StudentsMajorMinor = require('../models/StudentsMajorMinor');
 
 async function findUserRowWithRefreshToken() {
   let tableToTry = process.env.USER_TABLE || 'users';
-  const tables = await sequelize.query("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'", { type: QueryTypes.SELECT });
+  const tables = await sequelize.query("SELECT table_name FROM information_schema.tables WHERE table_schema = 'app' AND table_type = 'BASE TABLE'", { type: QueryTypes.SELECT });
   const foundTable = tables.find(t => t.table_name.toLowerCase() === tableToTry.toLowerCase());
   tableToTry = foundTable ? foundTable.table_name : null;
 
   if (!tableToTry) {
     // Fallback to search for table with refresh_token column
     for (const table of tables) {
-      const columns = await sequelize.query(`SELECT column_name FROM information_schema.columns WHERE table_name = '${table.table_name}' AND table_schema = 'public'`, { type: QueryTypes.SELECT });
+      const columns = await sequelize.query(`SELECT column_name FROM information_schema.columns WHERE table_name = '${table.table_name}' AND table_schema = 'app'`, { type: QueryTypes.SELECT });
       const colNames = columns.map(c => c.column_name);
       if (['refresh_token', 'refreshToken', 'refreshtoken', 'refresh_tokens'].some(c => colNames.includes(c))) {
         tableToTry = table.table_name;
@@ -25,7 +25,7 @@ async function findUserRowWithRefreshToken() {
 
   if (!tableToTry) return null;
 
-  const columns = await sequelize.query(`SELECT column_name FROM information_schema.columns WHERE table_name = '${tableToTry}' AND table_schema = 'public'`, { type: QueryTypes.SELECT });
+  const columns = await sequelize.query(`SELECT column_name FROM information_schema.columns WHERE table_name = '${tableToTry}' AND table_schema = 'app'`, { type: QueryTypes.SELECT });
   const colNames = columns.map(c => c.column_name);
 
   const refreshCol = ['refresh_token', 'refreshToken', 'refreshtoken', 'refresh_tokens'].find(c => colNames.includes(c));
@@ -33,7 +33,7 @@ async function findUserRowWithRefreshToken() {
 
   const emailCol = process.env.USER_EMAIL_COL || ['email', 'Email', 'user_email'].find(c => colNames.includes(c)) || 'email';
 
-  let sql = `SELECT "${refreshCol}" as refresh_token FROM public."${tableToTry}" WHERE "${refreshCol}" IS NOT NULL`;
+  let sql = `SELECT "${refreshCol}" as refresh_token FROM app."${tableToTry}" WHERE "${refreshCol}" IS NOT NULL`;
   const replacements = {};
   if (process.env.GOOGLE_USER_EMAIL && colNames.includes(emailCol)) {
     sql += ` AND "${emailCol}" = :email`;

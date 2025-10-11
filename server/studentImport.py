@@ -6,7 +6,7 @@ Continuous server for importing students major/minor data from Google Sheets on 
 - Exposes a Flask endpoint /import on port 8060 to trigger the import.
 - Uses refresh token from users table for the specified email.
 - Accesses the specified Google Sheet, validates columns, truncates DB table, and inserts records.
-- Requires env vars: DATABASE_URL or DB_USER/DB_PASS/DB_HOST/DB_PORT/DB_NAME, DB_DIALECT=postgresql,
+- Requires env vars: DATABASE_URL or DBP_USER/DBP_PASS/DBP_HOST/DBP_PORT/DBP_NAME, DB_DIALECT=postgresql,
   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_USER_EMAIL, SHEET_ID.
 - Assumes sheet has headers in first row, data starting from second row.
 - Validates required columns and non-null fields.
@@ -31,11 +31,11 @@ load_dotenv(env_path)
 # ---- config from env ----
 DATABASE_URL = os.getenv("DATABASE_URL")
 DB_DIALECT = os.getenv("DB_DIALECT", "postgresql")
-DB_USER = os.getenv("DB_USER")
-DB_PASS = os.getenv("DB_PASS") or os.getenv("DB_PASSWORD")
-DB_HOST = os.getenv("DB_HOST")
-DB_PORT = os.getenv("DB_PORT")
-DB_NAME = os.getenv("DB_NAME")
+DBP_USER = os.getenv("DBP_USER")
+DBP_PASS = os.getenv("DBP_PASS") or os.getenv("DBP_PASSWORD")
+DBP_HOST = os.getenv("DBP_HOST")
+DBP_PORT = os.getenv("DBP_PORT")
+DBP_NAME = os.getenv("DBP_NAME")
 
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET")
@@ -55,11 +55,11 @@ app = Flask(__name__)
 def make_engine():
     if DATABASE_URL:
         return create_engine(DATABASE_URL)
-    if not (DB_USER and DB_PASS is not None and DB_HOST and DB_PORT and DB_NAME):
-        raise RuntimeError("Database connection info not provided. Set DATABASE_URL or DB_USER/DB_PASS/DB_HOST/DB_PORT/DB_NAME")
+    if not (DBP_USER and DBP_PASS is not None and DBP_HOST and DBP_PORT and DBP_NAME):
+        raise RuntimeError("Database connection info not provided. Set DATABASE_URL or DBP_USER/DBP_PASS/DBP_HOST/DBP_PORT/DBP_NAME")
     dialect = DB_DIALECT.lower()
     if dialect.startswith("postgres"):
-        url = f"postgresql+psycopg2://{DB_USER}:{quote_plus(DB_PASS)}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
+        url = f"postgresql+psycopg2://{DBP_USER}:{quote_plus(DBP_PASS)}@{DBP_HOST}:{DBP_PORT}/{DBP_NAME}"
     else:
         raise RuntimeError("Unsupported DB_DIALECT. Use 'postgresql'.")
     return create_engine(url, pool_pre_ping=True)

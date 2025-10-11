@@ -57,6 +57,14 @@ app.use(express.json());
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: true }));
 
+// Add middleware to set Authorization header from cookie if not present
+app.use((req, res, next) => {
+  if (req.cookies.accessToken && !req.headers.authorization) {
+    req.headers.authorization = `Bearer ${req.cookies.accessToken}`;
+  }
+  next();
+});
+
 // Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/roles', roleRoutes);

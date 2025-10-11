@@ -63,12 +63,10 @@ function Login() {
   useEffect(() => {
     authService.init();
     const query = new URLSearchParams(location.search);
-    const token = query.get('token');
     const user = query.get('user');
     const expiresAt = query.get('expiresAt');
     const errorMsg = query.get('error');
-    if (token && user && expiresAt) {
-      localStorage.setItem('token', token);
+    if (user && expiresAt) {
       localStorage.setItem('user', user);
       localStorage.setItem('expiresAt', expiresAt);
       toast({ title: 'Login Successful', status: 'success', duration: 3000 });

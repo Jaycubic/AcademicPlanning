@@ -1,3 +1,4 @@
+// controllers/authController.js
 const { User, Role, RoleSetting } = require('../models');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt');
@@ -100,8 +101,8 @@ const getFingerprintHash = (deviceId, userAgent, salt) => {
 };
 
 // Generate encrypted access JWT with fingerprint and expiration
-const generateEncryptedAccessToken = (user, roleName, req) => {
-  const deviceId = req.body.deviceId || req.headers['x-device-id'] || 'unknown';
+const generateEncryptedAccessToken = (user, roleName, req, deviceIdOverride = null) => {
+  const deviceId = deviceIdOverride || req.body.deviceId || req.headers['x-device-id'] || 'unknown';
   const userAgent = req.headers['user-agent'] || '';
   const fingerprintHash = getFingerprintHash(deviceId, userAgent, user.id.toString());
   const payload = {
@@ -524,6 +525,7 @@ const authController = {
   },
 
   async googleSignIn(req, res) {
+    const deviceId = req.query.deviceId || 'unknown';
     const authUrl = oAuth2Client.generateAuthUrl({
       access_type: 'offline',
       prompt: 'consent',
@@ -532,7 +534,7 @@ const authController = {
         'https://www.googleapis.com/auth/userinfo.profile',
         'https://www.googleapis.com/auth/gmail.readonly',
       ],
-      state: JSON.stringify({ googleSignIn: true })
+      state: JSON.stringify({ googleSignIn: true, deviceId })
     });
     res.json({ url: authUrl });
   },
@@ -543,6 +545,8 @@ const authController = {
       return res.status(400).json({ message: 'Missing code in callback' });
     }
     try {
+      const stateObj = JSON.parse(state);
+      const deviceId = stateObj.deviceId || 'unknown';
       const { tokens } = await oAuth2Client.getToken(code);
       oAuth2Client.setCredentials(tokens);
       const oauth2 = google.oauth2({ version: 'v2', auth: oAuth2Client });
@@ -572,7 +576,7 @@ const authController = {
         console.error('JWT_SECRET is not set');
         return res.status(500).json({ message: 'Server configuration error: JWT_SECRET is missing' });
       }
-      const { encryptedToken, exp, fingerprintHash } = generateEncryptedAccessToken(user, role.name, req);
+      const { encryptedToken, exp, fingerprintHash } = generateEncryptedAccessToken(user, role.name, req, deviceId);
       const refreshToken = generateRefreshToken();
       await redisClient.set(`refresh:${refreshToken}`, JSON.stringify({ userId: user.id, fpHash: fingerprintHash }), { EX: 604800 });
       res.cookie('refreshToken', refreshToken, {

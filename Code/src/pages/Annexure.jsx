@@ -282,7 +282,7 @@ function Annexure() {
           <PopoverContent>
             <PopoverArrow />
             <PopoverBody>
-              <VStack align="stretch" spacing={2}>
+              <Stack direction="column" spacing={2}>
                 <Button size="sm" onClick={() => handleSort(column, 'asc')}>Sort A to Z</Button>
                 <Button size="sm" onClick={() => handleSort(column, 'desc')}>Sort Z to A</Button>
                 {/* Skip Filter by color and condition for simplicity */}
@@ -300,15 +300,15 @@ function Annexure() {
                 </Flex>
                 <Box overflowY="auto" maxH="150px" border="1px solid" borderColor="gray.200" borderRadius="md" p={2}>
                   <CheckboxGroup value={columnFilters[column]} onChange={(vals) => handleColumnFilterChange(column, vals)}>
-                    <VStack align="start" spacing={1}>
+                    <Stack direction="column" align="start" spacing={1}>
                       <Checkbox value="">(Blanks)</Checkbox>
                       {filteredValues.map((val) => (
                         <Checkbox key={val || 'null'} value={val || ''}>{val || '(Blank)'}</Checkbox>
                       ))}
-                    </VStack>
+                    </Stack>
                   </CheckboxGroup>
                 </Box>
-              </VStack>
+              </Stack>
             </PopoverBody>
           </PopoverContent>
         </Portal>

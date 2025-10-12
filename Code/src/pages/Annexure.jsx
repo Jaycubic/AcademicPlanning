@@ -53,7 +53,7 @@ import {
   FunnelIcon,
   CloudArrowDownIcon,
 } from '@heroicons/react/24/outline';
-import { FixedSizeList } from 'react-window';
+import { TableVirtuoso, Virtuoso } from 'react-virtuoso';
 import { annexureService } from '../services/annexureService';
 
 function Annexure() {
@@ -128,9 +128,8 @@ function Annexure() {
   ];
 
   const totalWidth = columns.reduce((acc, col) => acc + col.width, 0);
-  const rowHeight = 40; // Approximate row height
+  const tableHeight = 600;
   const filterListHeight = 150;
-  const filterItemHeight = 28;
 
   // Debounce search input
   useEffect(() => {
@@ -310,49 +309,6 @@ function Annexure() {
     }
   }, [globalFilters, columnFilters, currentPage, sortField, sortDir, toast]);
 
-  // Memoized row component
-  const MemoizedRow = React.memo(({ index, style, data }) => {
-    const { records, columns, textColor, borderColor, handleEditClick } = data;
-    const record = records[index];
-    return (
-      <Box
-        as="div"
-        style={{ ...style, display: 'flex' }}
-        _hover={{ bg: 'gray.50' }}
-        key={record.id}
-      >
-        {columns.map((col) => (
-          <Box
-            key={col.field}
-            w={`${col.width}px`}
-            flexShrink={0}
-            p="8px"
-            borderBottom={`1px solid ${borderColor}`}
-            borderRight={col.field !== 'actions' ? `1px solid ${borderColor}` : 'none'}
-          >
-            {col.field === 'actions' ? (
-              <HStack spacing={2}>
-                <Tooltip label="Edit record" hasArrow>
-                  <IconButton
-                    icon={<PencilSquareIcon className="h-4 w-4" />}
-                    variant="ghost"
-                    colorScheme="blue"
-                    size="sm"
-                    onClick={() => handleEditClick(record)}
-                  />
-                </Tooltip>
-              </HStack>
-            ) : (
-              <Text fontSize="sm" color={textColor}>
-                {record[col.field] || 'N/A'}
-              </Text>
-            )}
-          </Box>
-        ))}
-      </Box>
-    );
-  });
-
   // Render filter popover
   const renderFilterPopover = (column) => {
     const filterText = filterTexts[column] || '';
@@ -405,15 +361,40 @@ function Annexure() {
                 </Flex>
                 <Box border="1px solid" borderColor="gray.200" borderRadius="md" p={2} overflow="hidden">
                   <CheckboxGroup value={columnFilters[column]}>
-                    <FixedSizeList
-                      height={filterListHeight}
-                      itemCount={filteredValues.length + 1}
-                      itemSize={filterItemHeight}
-                      width="100%"
-                      itemData={{ filteredValues, column, handleCheckboxChange, columnFilters, loadingFilters }}
-                    >
-                      {MemoizedFilterItem}
-                    </FixedSizeList>
+                    <Virtuoso
+                      style={{ height: filterListHeight }}
+                      totalCount={filteredValues.length + 1}
+                      itemContent={(index) => {
+                        if (index === 0) {
+                          return (
+                            <Flex align="center" w="full">
+                              <Checkbox 
+                                value=""
+                                isChecked={columnFilters[column]?.includes('')}
+                                onChange={e => handleCheckboxChange(column, '', e.target.checked)}
+                              >
+                                (Blanks)
+                              </Checkbox>
+                              {loadingFilters[column]?.['blank'] && <Spinner size="xs" ml="auto" />}
+                            </Flex>
+                          );
+                        } else {
+                          const val = filteredValues[index - 1];
+                          return (
+                            <Flex align="center" w="full">
+                              <Checkbox 
+                                value={val || ''}
+                                isChecked={columnFilters[column]?.includes(val || '')}
+                                onChange={e => handleCheckboxChange(column, val, e.target.checked)}
+                              >
+                                {val || '(Blank)'}
+                              </Checkbox>
+                              {loadingFilters[column]?.[val || ''] && <Spinner size="xs" ml="auto" />}
+                            </Flex>
+                          );
+                        }
+                      }}
+                    />
                   </CheckboxGroup>
                 </Box>
               </VStack>
@@ -423,38 +404,6 @@ function Annexure() {
       </Popover>
     );
   };
-
-  const MemoizedFilterItem = React.memo(({ index, style, data }) => {
-    const { filteredValues, column, handleCheckboxChange, columnFilters, loadingFilters } = data;
-    if (index === 0) {
-      return (
-        <Flex style={style} align="center" w="full">
-          <Checkbox 
-            value=""
-            isChecked={columnFilters[column]?.includes('')}
-            onChange={e => handleCheckboxChange(column, '', e.target.checked)}
-          >
-            (Blanks)
-          </Checkbox>
-          {loadingFilters[column]?.['blank'] && <Spinner size="xs" ml="auto" />}
-        </Flex>
-      );
-    } else {
-      const val = filteredValues[index - 1];
-      return (
-        <Flex style={style} align="center" w="full">
-          <Checkbox 
-            value={val || ''}
-            isChecked={columnFilters[column]?.includes(val || '')}
-            onChange={e => handleCheckboxChange(column, val, e.target.checked)}
-          >
-            {val || '(Blank)'}
-          </Checkbox>
-          {loadingFilters[column]?.[val || ''] && <Spinner size="xs" ml="auto" />}
-        </Flex>
-      );
-    }
-  });
 
   return (
     <Box p={8}>
@@ -523,50 +472,72 @@ function Annexure() {
         <Box>
           {displayMode === 'desktop' ? (
             <Box overflowX="auto" position="relative">
-              <Table style={{ width: totalWidth }}>
-                <Thead position="sticky" top={0} zIndex={1}>
-                  <Tr bg={gradientBg}>
-                    {columns.map((col, idx) => (
-                      <Th
-                        key={col.field}
-                        color="white"
-                        borderBottom="1px solid white"
-                        borderRight={idx < columns.length - 1 ? '1px solid white' : 'none'}
-                        style={{ width: col.width }}
-                      >
-                        <Flex justify="space-between" align="center">
-                          <Text>{col.label}</Text>
-                          {filterableColumns.includes(col.field) && renderFilterPopover(col.field)}
-                        </Flex>
-                      </Th>
-                    ))}
-                  </Tr>
-                </Thead>
-              </Table>
               {isLoading ? (
-                <Flex justify="center" align="center" h="600px" w={totalWidth}>
+                <Flex justify="center" align="center" h={tableHeight} w={totalWidth}>
                   <Spinner size="sm" mr={2} /> Loading...
                 </Flex>
               ) : annexureData.data.length === 0 ? (
-                <Flex justify="center" align="center" h="600px" w={totalWidth}>
+                <Flex justify="center" align="center" h={tableHeight} w={totalWidth}>
                   No records found
                 </Flex>
               ) : (
-                <FixedSizeList
-                  height={600}
-                  itemCount={annexureData.data.length}
-                  itemSize={rowHeight}
-                  width={totalWidth}
-                  itemData={{
-                    records: annexureData.data,
-                    columns,
-                    textColor,
-                    borderColor,
-                    handleEditClick,
+                <TableVirtuoso
+                  style={{ height: tableHeight }}
+                  data={annexureData.data}
+                  components={{
+                    Table: ({ style, ...props }) => <Table {...props} style={{ ...style, width: totalWidth, tableLayout: 'fixed' }} />,
+                    TableHead: Thead,
+                    TableBody: Tbody,
+                    TableRow: ({ item: _, ...props }) => <Tr {...props} _hover={{ bg: 'gray.50' }} />,
                   }}
-                >
-                  {MemoizedRow}
-                </FixedSizeList>
+                  fixedHeaderContent={() => (
+                    <Tr bg={gradientBg}>
+                      {columns.map((col, idx) => (
+                        <Th
+                          key={col.field}
+                          color="white"
+                          borderBottom="1px solid white"
+                          borderRight={idx < columns.length - 1 ? '1px solid white' : 'none'}
+                          style={{ width: col.width }}
+                        >
+                          <Flex justify="space-between" align="center">
+                            <Text>{col.label}</Text>
+                            {filterableColumns.includes(col.field) && renderFilterPopover(col.field)}
+                          </Flex>
+                        </Th>
+                      ))}
+                    </Tr>
+                  )}
+                  itemContent={(index, record) => (
+                    <>
+                      {columns.map((col) => (
+                        <Td
+                          key={col.field}
+                          borderColor={borderColor}
+                          borderRight={col.field !== 'actions' ? `1px solid ${borderColor}` : 'none'}
+                        >
+                          {col.field === 'actions' ? (
+                            <HStack spacing={2}>
+                              <Tooltip label="Edit record" hasArrow>
+                                <IconButton
+                                  icon={<PencilSquareIcon className="h-4 w-4" />}
+                                  variant="ghost"
+                                  colorScheme="blue"
+                                  size="sm"
+                                  onClick={() => handleEditClick(record)}
+                                />
+                              </Tooltip>
+                            </HStack>
+                          ) : (
+                            <Text fontSize="sm" color={textColor}>
+                              {record[col.field] || 'N/A'}
+                            </Text>
+                          )}
+                        </Td>
+                      ))}
+                    </>
+                  )}
+                />
               )}
             </Box>
           ) : (

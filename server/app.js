@@ -17,6 +17,7 @@ const sequelize = require("./config/connection.js");
 const { setupSocket } = require('./socket.js');
 
 const startCronJob = require('./service/cacheStudents');
+const startAnnexureCronJob = require('./cron/cacheAnnexure');
 
 
 const EmployeeRoute = require("./routes/employeeRoutes.js");
@@ -29,6 +30,7 @@ const organizationRoutes = require("./routes/organizationRoutes.js");
 const legalRoutes = require(`./routes/LegalDocumentRoutes.js`);
 const footerRoutes = require(`./routes/footerRoutes.js`); // Assuming this is the route file name;
 const studentsMajorMinorRoutes = require('./routes/studentsMajorMinorRoutes');
+const annexureRoutes = require('./routes/annexureRoutes');
 const app = express();
 
 app.use(helmet());
@@ -80,6 +82,7 @@ app.use('/api/activity-tracker', require('./routes/activityTrackerRoutes.js'));
 app.use('/api/settings', require('./routes/settingsRoutes.js'));
 app.use('/legal-documents', legalRoutes);
 app.use('/api/students-major-minor', studentsMajorMinorRoutes);
+app.use('/api/annexure', annexureRoutes);
 
 // Error handling middleware
 app.use((err, req, res, next) => {
@@ -101,6 +104,7 @@ const startServer = async () => {
   const PORT = process.env.PORT || 5050;
   _server = server.listen(PORT, '0.0.0.0', () => {
     startCronJob();
+    startAnnexureCronJob();
     console.log(`Server running on port ${PORT}`);
   });
   return _server;

@@ -2,15 +2,15 @@
 const express = require('express');
 const router = express.Router();
 const studentsMajorMinorController = require('../controllers/studentsMajorMinorController');
-const { validateToken, requireAdmin } = require('../middleware/auth');
+const { validateToken } = require('../middleware/auth');
 
 // Students management routes
-router.get('/', validateToken, requireAdmin, studentsMajorMinorController.getAllStudents);
-router.get('/unique', validateToken, requireAdmin, studentsMajorMinorController.getUnique);
-router.post('/', validateToken, requireAdmin, studentsMajorMinorController.createStudent);
-router.get('/:id', validateToken, requireAdmin, studentsMajorMinorController.getStudentById);
-router.put('/:id', validateToken, requireAdmin, studentsMajorMinorController.updateStudent);
-router.delete('/:id', validateToken, requireAdmin, studentsMajorMinorController.deleteStudent);
-router.post('/import', validateToken, requireAdmin, studentsMajorMinorController.importFromSheet);
+router.get('/', validateToken, studentsMajorMinorController.getAllStudents);
+router.get('/unique', validateToken, studentsMajorMinorController.getUnique);
+router.post('/', validateToken, studentsMajorMinorController.createStudent);
+router.get('/:id', validateToken, studentsMajorMinorController.getStudentById);
+router.put('/:id', validateToken, studentsMajorMinorController.updateStudent);
+router.delete('/:id', validateToken, studentsMajorMinorController.deleteStudent);
+router.post('/import', validateToken,  studentsMajorMinorController.importFromSheet);
 
 module.exports = router;

@@ -112,7 +112,7 @@ function Sidebar() {
     //{ name: 'Queue Grabber', href: '/queue-grabber', icon: QueueListIcon, roles: ['user'] },
     //{ name: 'Report Day', href: '/report-day', icon: ClipboardDocumentIcon, roles: ['admin', 'AdminLite', 'user'] },
     //{ name: 'Report Day Dashboard', href: '/report-day-dashboard', icon: ChartBarIcon, roles: ['admin', 'AdminLite', 'user'] },
-    { name: 'Documentation & License', href: '/profile', icon: QueueListIcon, roles: ['admin', 'Student', 'user', 'AdminLite', 'Council'] },
+    { name: 'Documentation & License', href: '/profile', icon: QueueListIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite', 'Council'] },
   ]
 
   const mainNavigation = user?.role

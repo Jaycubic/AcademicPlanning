@@ -227,13 +227,20 @@ function Annexure() {
       }
     }));
 
-    // Update filters
+    // Update filters immediately for visual feedback
     setColumnFilters(prev => {
-      const current = prev[column] || [];
-      const updated = isChecked
-        ? current.filter(v => v !== (val || ''))
-        : [...current, val || ''];
-      return { ...prev, [column]: updated };
+      const current = [...(prev[column] || [])];
+      if (isChecked) {
+        if (!current.includes(val || '')) {
+          current.push(val || '');
+        }
+      } else {
+        const index = current.indexOf(val || '');
+        if (index > -1) {
+          current.splice(index, 1);
+        }
+      }
+      return { ...prev, [column]: current };
     });
   };
 
@@ -280,10 +287,20 @@ function Annexure() {
     const filterText = filterTexts[column] || '';
     const filteredValues = uniqueValues[column]?.filter(val => (val || '').toLowerCase().includes(filterText.toLowerCase())) || [];
     const handleSelectAll = () => {
+      // Set loading for all values
+      setLoadingFilters(prev => ({
+        ...prev,
+        [column]: uniqueValues[column].reduce((acc, val) => ({ ...acc, [val || 'blank']: true }), {})
+      }));
       const allValues = uniqueValues[column].map(val => val ? val.toString() : '');
       setColumnFilters(prev => ({ ...prev, [column]: allValues }));
     };
     const handleClear = () => {
+      // Set loading for current values
+      setLoadingFilters(prev => ({
+        ...prev,
+        [column]: (columnFilters[column] || []).reduce((acc, val) => ({ ...acc, [val || 'blank']: true }), {})
+      }));
       setColumnFilters(prev => ({ ...prev, [column]: [] }));
     };
 
@@ -301,7 +318,7 @@ function Annexure() {
           <PopoverContent>
             <PopoverArrow />
             <PopoverBody>
-              <Stack direction="column" spacing={2}>
+              <VStack align="stretch" spacing={2}>
                 <Button size="sm" onClick={() => handleSort(column, 'asc')}>Sort A to Z</Button>
                 <Button size="sm" onClick={() => handleSort(column, 'desc')}>Sort Z to A</Button>
                 {/* Skip Filter by color and condition for simplicity */}
@@ -318,32 +335,34 @@ function Annexure() {
                   <Text fontSize="sm">{uniqueValues[column]?.length || 0}</Text>
                 </Flex>
                 <Box overflowY="auto" maxH="150px" border="1px solid" borderColor="gray.200" borderRadius="md" p={2}>
-                  <Stack direction="column" align="start" spacing={1}>
-                    <Flex align="center" w="full">
-                      <Checkbox 
-                        value=""
-                        isChecked={columnFilters[column]?.includes('')}
-                        onChange={e => handleCheckboxChange(column, '', e.target.checked)}
-                      >
-                        (Blanks)
-                      </Checkbox>
-                      {loadingFilters[column]?.['blank'] && <Spinner size="xs" ml="auto" />}
-                    </Flex>
-                    {filteredValues.map((val) => (
-                      <Flex key={val || 'null'} align="center" w="full">
+                  <CheckboxGroup value={columnFilters[column]}>
+                    <VStack align="start" spacing={1}>
+                      <Flex align="center" w="full">
                         <Checkbox 
-                          value={val || ''}
-                          isChecked={columnFilters[column]?.includes(val || '')}
-                          onChange={e => handleCheckboxChange(column, val, e.target.checked)}
+                          value=""
+                          isChecked={columnFilters[column]?.includes('')}
+                          onChange={e => handleCheckboxChange(column, '', e.target.checked)}
                         >
-                          {val || '(Blank)'}
+                          (Blanks)
                         </Checkbox>
-                        {loadingFilters[column]?.[val || ''] && <Spinner size="xs" ml="auto" />}
+                        {loadingFilters[column]?.['blank'] && <Spinner size="xs" ml="auto" />}
                       </Flex>
-                    ))}
-                  </Stack>
+                      {filteredValues.map((val) => (
+                        <Flex key={val || 'null'} align="center" w="full">
+                          <Checkbox 
+                            value={val || ''}
+                            isChecked={columnFilters[column]?.includes(val || '')}
+                            onChange={e => handleCheckboxChange(column, val, e.target.checked)}
+                          >
+                            {val || '(Blank)'}
+                          </Checkbox>
+                          {loadingFilters[column]?.[val || ''] && <Spinner size="xs" ml="auto" />}
+                        </Flex>
+                      ))}
+                    </VStack>
+                  </CheckboxGroup>
                 </Box>
-              </Stack>
+              </VStack>
             </PopoverBody>
           </PopoverContent>
         </Portal>

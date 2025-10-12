@@ -40,6 +40,7 @@ import {
   PopoverArrow,
   PopoverBody,
   Portal,
+  VStack,
   Checkbox,
   CheckboxGroup,
 } from '@chakra-ui/react';

@@ -57,7 +57,7 @@ import { annexureService } from '../services/annexureService';
 import { TableVirtuoso } from 'react-virtuoso';
 import { Virtuoso } from 'react-virtuoso';
 
-const FilterPopoverComponent = ({ column, onSort, onCheckboxChange, columnFilters, loadingFilters, onSetLoadingFilters, onSetColumnFilters }) => {
+function useFilterState(column) {
   const [filterText, setFilterText] = useState('');
   const [filteredValues, setFilteredValues] = useState([]);
   const [total, setTotal] = useState(0);
@@ -80,6 +80,12 @@ const FilterPopoverComponent = ({ column, onSort, onCheckboxChange, columnFilter
     const timer = setTimeout(fetchFiltered, 300);
     return () => clearTimeout(timer);
   }, [filterText, column]);
+
+  return { filterText, setFilterText, filteredValues, total, isFetching };
+}
+
+const FilterPopoverComponent = ({ column, filterState, onSort, onCheckboxChange, columnFilters, loadingFilters, onSetLoadingFilters, onSetColumnFilters }) => {
+  const { filterText, setFilterText, filteredValues, total, isFetching } = filterState;
 
   const handleSelectAll = () => {
     onSetLoadingFilters(prev => ({
@@ -202,6 +208,36 @@ function Annexure() {
   const [loadingFilters, setLoadingFilters] = useState({}); // {column: {val: true}}
   const [searchInput, setSearchInput] = useState('');
   const [isImporting, setIsImporting] = useState(false);
+
+  const academicYearFilter = useFilterState('academic_year');
+  const batchFilter = useFilterState('batch');
+  const semesterFilter = useFilterState('semester');
+  const courseCodeFilter = useFilterState('course_code');
+  const courseTitleFilter = useFilterState('course_title');
+  const creditsFilter = useFilterState('credits');
+  const capacityFilter = useFilterState('capacity');
+  const majorFilter = useFilterState('major');
+  const minorFilter = useFilterState('minor');
+  const departmentFilter = useFilterState('department');
+  const areaFilter = useFilterState('area');
+  const schoolFilter = useFilterState('school');
+  const classYearFilter = useFilterState('class_year');
+
+  const filterStates = {
+    academic_year: academicYearFilter,
+    batch: batchFilter,
+    semester: semesterFilter,
+    course_code: courseCodeFilter,
+    course_title: courseTitleFilter,
+    credits: creditsFilter,
+    capacity: capacityFilter,
+    major: majorFilter,
+    minor: minorFilter,
+    department: departmentFilter,
+    area: areaFilter,
+    school: schoolFilter,
+    class_year: classYearFilter,
+  };
 
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
@@ -470,6 +506,7 @@ function Annexure() {
                           <Text>Academic Year</Text>
                           <FilterPopoverComponent 
                             column="academic_year" 
+                            filterState={academicYearFilter}
                             onSort={handleSort}
                             onCheckboxChange={handleCheckboxChange}
                             columnFilters={columnFilters}
@@ -484,6 +521,7 @@ function Annexure() {
                           <Text>Batch</Text>
                           <FilterPopoverComponent 
                             column="batch" 
+                            filterState={batchFilter}
                             onSort={handleSort}
                             onCheckboxChange={handleCheckboxChange}
                             columnFilters={columnFilters}
@@ -498,6 +536,7 @@ function Annexure() {
                           <Text>Semester</Text>
                           <FilterPopoverComponent 
                             column="semester" 
+                            filterState={semesterFilter}
                             onSort={handleSort}
                             onCheckboxChange={handleCheckboxChange}
                             columnFilters={columnFilters}
@@ -512,6 +551,7 @@ function Annexure() {
                           <Text>Course Code</Text>
                           <FilterPopoverComponent 
                             column="course_code" 
+                            filterState={courseCodeFilter}
                             onSort={handleSort}
                             onCheckboxChange={handleCheckboxChange}
                             columnFilters={columnFilters}
@@ -526,6 +566,7 @@ function Annexure() {
                           <Text>Course Title</Text>
                           <FilterPopoverComponent 
                             column="course_title" 
+                            filterState={courseTitleFilter}
                             onSort={handleSort}
                             onCheckboxChange={handleCheckboxChange}
                             columnFilters={columnFilters}
@@ -540,6 +581,7 @@ function Annexure() {
                           <Text>Credits</Text>
                           <FilterPopoverComponent 
                             column="credits" 
+                            filterState={creditsFilter}
                             onSort={handleSort}
                             onCheckboxChange={handleCheckboxChange}
                             columnFilters={columnFilters}
@@ -554,6 +596,7 @@ function Annexure() {
                           <Text>Capacity</Text>
                           <FilterPopoverComponent 
                             column="capacity" 
+                            filterState={capacityFilter}
                             onSort={handleSort}
                             onCheckboxChange={handleCheckboxChange}
                             columnFilters={columnFilters}
@@ -568,6 +611,7 @@ function Annexure() {
                           <Text>Major</Text>
                           <FilterPopoverComponent 
                             column="major" 
+                            filterState={majorFilter}
                             onSort={handleSort}
                             onCheckboxChange={handleCheckboxChange}
                             columnFilters={columnFilters}
@@ -582,6 +626,7 @@ function Annexure() {
                           <Text>Minor</Text>
                           <FilterPopoverComponent 
                             column="minor" 
+                            filterState={minorFilter}
                             onSort={handleSort}
                             onCheckboxChange={handleCheckboxChange}
                             columnFilters={columnFilters}
@@ -596,6 +641,7 @@ function Annexure() {
                           <Text>Department</Text>
                           <FilterPopoverComponent 
                             column="department" 
+                            filterState={departmentFilter}
                             onSort={handleSort}
                             onCheckboxChange={handleCheckboxChange}
                             columnFilters={columnFilters}
@@ -610,6 +656,7 @@ function Annexure() {
                           <Text>Area</Text>
                           <FilterPopoverComponent 
                             column="area" 
+                            filterState={areaFilter}
                             onSort={handleSort}
                             onCheckboxChange={handleCheckboxChange}
                             columnFilters={columnFilters}
@@ -624,6 +671,7 @@ function Annexure() {
                           <Text>School</Text>
                           <FilterPopoverComponent 
                             column="school" 
+                            filterState={schoolFilter}
                             onSort={handleSort}
                             onCheckboxChange={handleCheckboxChange}
                             columnFilters={columnFilters}
@@ -638,6 +686,7 @@ function Annexure() {
                           <Text>Class Year</Text>
                           <FilterPopoverComponent 
                             column="class_year" 
+                            filterState={classYearFilter}
                             onSort={handleSort}
                             onCheckboxChange={handleCheckboxChange}
                             columnFilters={columnFilters}

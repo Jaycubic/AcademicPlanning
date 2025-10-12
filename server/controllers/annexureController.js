@@ -3,7 +3,7 @@ const { Op, fn, col } = require('sequelize');
 const sequelize = require('../config/connection');
 const Annexure = require('../models/Annexure');
 const redis = require('redis');
-const cacheAnnexure = require('../cron/cacheAnnexure'); // Import to trigger refresh on writes
+const cacheAnnexure = require('../service/cacheAnnexure'); // Import to trigger refresh on writes
 require('dotenv').config();
 const { importAnnexureData } = require('./importAnnexureController');
 

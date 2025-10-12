@@ -17,7 +17,7 @@ const sequelize = require("./config/connection.js");
 const { setupSocket } = require('./socket.js');
 
 const startCronJob = require('./service/cacheStudents');
-const startAnnexureCronJob = require('./cron/cacheAnnexure');
+const startAnnexureCronJob = require('./service/cacheAnnexure');
 
 
 const EmployeeRoute = require("./routes/employeeRoutes.js");

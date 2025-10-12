@@ -567,7 +567,7 @@ function Annexure() {
               </Table>
             </Box>
           ) : (
-            <VStack spacing={4} px={4} py={2}>
+            <Stack spacing={4} px={4} py={2}>
               {isLoading ? (
                 <Flex justify="center" align="center" py={8}>
                   <Spinner size="sm" mr={2} /><Text>Loading...</Text>
@@ -577,7 +577,7 @@ function Annexure() {
               ) : (
                 annexureData.data.map(record => (
                   <Card key={record.id} bg={bgColor} w="100%" p={4}>
-                    <VStack align="start" spacing={2}>
+                    <Stack direction="column" align="start" spacing={2}>
                       <Text fontSize="sm">Academic Year: {record.academic_year || 'N/A'}</Text>
                       <Text fontSize="sm">Batch: {record.batch || 'N/A'}</Text>
                       <Text fontSize="sm">Semester: {record.semester || 'N/A'}</Text>
@@ -600,11 +600,11 @@ function Annexure() {
                           onClick={() => handleEditClick(record)}
                         />
                       </HStack>
-                    </VStack>
+                    </Stack>
                   </Card>
                 ))
               )}
-            </VStack>
+            </Stack>
           )}
         </Box>
       </Card>
@@ -617,7 +617,7 @@ function Annexure() {
           <ModalCloseButton />
           <ModalBody>
             {selectedAnnexure && (
-              <VStack spacing={4}>
+              <Stack direction="column" spacing={4}>
                 <FormControl>
                   <FormLabel>Academic Year</FormLabel>
                   <Input
@@ -734,7 +734,7 @@ function Annexure() {
                     placeholder="Enter class year"
                   />
                 </FormControl>
-              </VStack>
+              </Stack>
             )}
           </ModalBody>
           <ModalFooter>

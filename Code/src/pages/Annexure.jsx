@@ -1,5 +1,5 @@
 // src/components/Annexure.jsx
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Box,
   Table,
@@ -54,7 +54,8 @@ import {
 } from '@heroicons/react/24/outline';
 import { annexureService } from '../services/annexureService';
 import { debounce } from 'lodash';
-import { List } from 'react-window';
+import { FixedSizeList } from 'react-window';
+import AutoSizer from 'react-virtualized-auto-sizer';
 
 function SearchBar({ onSearch, isLoading }) {
   const [searchInput, setSearchInput] = useState('');
@@ -426,7 +427,7 @@ function Annexure() {
   // Render filter popover
   const renderFilterPopover = (column) => {
     const filterText = filterTexts[column] || '';
-    const filteredValues = uniqueValues[column]?.filter(val => (val || '').toLowerCase().includes(filterText.toLowerCase())) || [];
+    const filteredValues = useMemo(() => uniqueValues[column]?.filter(val => (val || '').toLowerCase().includes(filterText.toLowerCase())) || [], [uniqueValues[column], filterText]);
     const handleSelectAll = () => {
       // Set loading for all values
       setLoadingFilters(prev => ({
@@ -475,45 +476,49 @@ function Annexure() {
                   <Button variant="link" size="sm" onClick={handleClear}>Clear</Button>
                   <Text fontSize="sm">{uniqueValues[column]?.length || 0}</Text>
                 </Flex>
-                <Box maxH="150px" border="1px solid" borderColor="gray.200" borderRadius="md" p={2}>
-                  <List
-                    height={150}
-                    itemCount={filteredValues.length + 1}
-                    itemSize={32}
-                    width="100%"
-                  >
-                    {({ index, style }) => {
-                      if (index === 0) {
-                        const val = '';
-                        return (
-                          <Flex style={style} align="center" w="full" px={2}>
-                            <Checkbox
-                              value={val}
-                              isChecked={columnFilters[column]?.includes(val)}
-                              onChange={e => handleCheckboxChange(column, val, e.target.checked)}
-                            >
-                              (Blanks)
-                            </Checkbox>
-                            {loadingFilters[column]?.['blank'] && <Spinner size="xs" ml="auto" />}
-                          </Flex>
-                        );
-                      } else {
-                        const val = filteredValues[index - 1];
-                        return (
-                          <Flex style={style} align="center" w="full" px={2}>
-                            <Checkbox
-                              value={val || ''}
-                              isChecked={columnFilters[column]?.includes(val || '')}
-                              onChange={e => handleCheckboxChange(column, val, e.target.checked)}
-                            >
-                              {val || '(Blank)'}
-                            </Checkbox>
-                            {loadingFilters[column]?.[val || ''] && <Spinner size="xs" ml="auto" />}
-                          </Flex>
-                        );
-                      }
-                    }}
-                  </List>
+                <Box height="150px" border="1px solid" borderColor="gray.200" borderRadius="md" overflow="hidden">
+                  <AutoSizer>
+                    {({ height, width }) => (
+                      <FixedSizeList
+                        height={height}
+                        width={width}
+                        itemCount={filteredValues.length + 1}
+                        itemSize={32}
+                      >
+                        {({ index, style }) => {
+                          if (index === 0) {
+                            const val = '';
+                            return (
+                              <Flex style={style} align="center" w="full" px={2}>
+                                <Checkbox
+                                  value={val}
+                                  isChecked={columnFilters[column]?.includes(val)}
+                                  onChange={e => handleCheckboxChange(column, val, e.target.checked)}
+                                >
+                                  (Blanks)
+                                </Checkbox>
+                                {loadingFilters[column]?.['blank'] && <Spinner size="xs" ml="auto" />}
+                              </Flex>
+                            );
+                          } else {
+                            const val = filteredValues[index - 1];
+                            return (
+                              <Flex style={style} align="center" w="full" px={2}>
+                                <Checkbox
+                                  value={val || ''}
+                                  isChecked={columnFilters[column]?.includes(val || '')}
+                                  onChange={e => handleCheckboxChange(column, val, e.target.checked)}
+                                >
+                                  {val || '(Blank)'}
+                                </Checkbox>
+                                {loadingFilters[column]?.[val || ''] && <Spinner size="xs" ml="auto" />}
+                              </Flex>
+                            );
+                          }
+                        }}
+                      </FixedSizeList>
+                    )}
+                  </AutoSizer>
                 </Box>
               </VStack>
             </PopoverBody>

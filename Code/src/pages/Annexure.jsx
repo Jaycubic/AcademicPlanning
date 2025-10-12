@@ -1,3 +1,4 @@
+// src/components/Annexure.jsx
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box,
@@ -59,21 +60,7 @@ function Annexure() {
   const [annexureData, setAnnexureData] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
   const [selectedAnnexure, setSelectedAnnexure] = useState(null);
-  const [editForm, setEditForm] = useState({
-    academic_year: '',
-    batch: '',
-    semester: '',
-    course_code: '',
-    course_title: '',
-    credits: '',
-    capacity: '',
-    major: '',
-    minor: '',
-    department: '',
-    area: '',
-    school: '',
-    class_year: '',
-  });
+  const [editForm, setEditForm] = useState({ academic_year: '', batch: '', semester: '', course_code: '', course_title: '', credits: '', capacity: '', major: '', minor: '', department: '', area: '', school: '', class_year: '' });
   const [globalFilters, setGlobalFilters] = useState({ search: '' });
   const [columnFilters, setColumnFilters] = useState({
     academic_year: [],
@@ -110,7 +97,7 @@ function Annexure() {
   });
   const [filterTexts, setFilterTexts] = useState({});
   const [isImporting, setIsImporting] = useState(false);
-  const [loadingFilters, setLoadingFilters] = useState({});
+  const [loadingFilters, setLoadingFilters] = useState({}); // {column: {val: true}}
   const [searchInput, setSearchInput] = useState('');
 
   const toast = useToast();
@@ -121,41 +108,26 @@ function Annexure() {
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
 
-  const filterableColumns = [
-    'academic_year',
-    'batch',
-    'semester',
-    'course_code',
-    'course_title',
-    'credits',
-    'capacity',
-    'major',
-    'minor',
-    'department',
-    'area',
-    'school',
-    'class_year',
-  ];
+  const filterableColumns = ['academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'major', 'minor', 'department', 'area', 'school', 'class_year'];
 
   const columns = [
-    { label: 'Academic Year', field: 'academic_year', width: 150 },
-    { label: 'Batch', field: 'batch', width: 100 },
-    { label: 'Semester', field: 'semester', width: 100 },
-    { label: 'Course Code', field: 'course_code', width: 120 },
-    { label: 'Course Title', field: 'course_title', width: 300 },
-    { label: 'Credits', field: 'credits', width: 80 },
-    { label: 'Capacity', field: 'capacity', width: 80 },
-    { label: 'Major', field: 'major', width: 200 },
-    { label: 'Minor', field: 'minor', width: 200 },
-    { label: 'Department', field: 'department', width: 200 },
-    { label: 'Area', field: 'area', width: 150 },
-    { label: 'School', field: 'school', width: 150 },
-    { label: 'Class Year', field: 'class_year', width: 120 },
-    { label: 'Actions', field: 'actions', width: 100 },
+    { label: 'Academic Year', field: 'academic_year' },
+    { label: 'Batch', field: 'batch' },
+    { label: 'Semester', field: 'semester' },
+    { label: 'Course Code', field: 'course_code' },
+    { label: 'Course Title', field: 'course_title' },
+    { label: 'Credits', field: 'credits' },
+    { label: 'Capacity', field: 'capacity' },
+    { label: 'Major', field: 'major' },
+    { label: 'Minor', field: 'minor' },
+    { label: 'Department', field: 'department' },
+    { label: 'Area', field: 'area' },
+    { label: 'School', field: 'school' },
+    { label: 'Class Year', field: 'class_year' },
+    { label: 'Actions', field: 'actions' },
   ];
 
-  const totalWidth = columns.reduce((acc, col) => acc + col.width, 0);
-  const tableHeight = 600;
+  const tableHeight = 'calc(100vh - 300px)';
   const filterListHeight = 150;
 
   // Debounce search input
@@ -175,9 +147,7 @@ function Annexure() {
   useEffect(() => {
     const fetchUniques = async () => {
       try {
-        const promises = filterableColumns.map(col =>
-          annexureService.getUnique(col).then(values => ({ col, values }))
-        );
+        const promises = filterableColumns.map(col => annexureService.getUnique(col).then(values => ({ col, values })));
         const results = await Promise.all(promises);
         const uniques = results.reduce((acc, { col, values }) => {
           acc[col] = values;
@@ -213,7 +183,7 @@ function Annexure() {
         });
       } finally {
         setIsLoading(false);
-        setLoadingFilters({});
+        setLoadingFilters({}); // Clear all loading after fetch
       }
     };
 
@@ -221,28 +191,25 @@ function Annexure() {
   }, [currentPage, globalFilters, columnFilters, sortField, sortDir, toast]);
 
   // Memoized handlers
-  const handleEditClick = useCallback(
-    (annexure) => {
-      setSelectedAnnexure(annexure);
-      setEditForm({
-        academic_year: annexure.academic_year || '',
-        batch: annexure.batch || '',
-        semester: annexure.semester || '',
-        course_code: annexure.course_code || '',
-        course_title: annexure.course_title || '',
-        credits: annexure.credits || '',
-        capacity: annexure.capacity || '',
-        major: annexure.major || '',
-        minor: annexure.minor || '',
-        department: annexure.department || '',
-        area: annexure.area || '',
-        school: annexure.school || '',
-        class_year: annexure.class_year || '',
-      });
-      onOpen();
-    },
-    [onOpen]
-  );
+  const handleEditClick = useCallback((annexure) => {
+    setSelectedAnnexure(annexure);
+    setEditForm({
+      academic_year: annexure.academic_year || '',
+      batch: annexure.batch || '',
+      semester: annexure.semester || '',
+      course_code: annexure.course_code || '',
+      course_title: annexure.course_title || '',
+      credits: annexure.credits || '',
+      capacity: annexure.capacity || '',
+      major: annexure.major || '',
+      minor: annexure.minor || '',
+      department: annexure.department || '',
+      area: annexure.area || '',
+      school: annexure.school || '',
+      class_year: annexure.class_year || '',
+    });
+    onOpen();
+  }, [onOpen]);
 
   const handleSubmit = useCallback(async () => {
     try {
@@ -252,9 +219,7 @@ function Annexure() {
       const updated = await annexureService.updateAnnexure(selectedAnnexure.id, editForm);
       const updatedData = {
         ...annexureData,
-        data: annexureData.data.map(s =>
-          s.id === selectedAnnexure.id ? { ...s, ...updated.annexure } : s
-        ),
+        data: annexureData.data.map(s => s.id === selectedAnnexure.id ? { ...s, ...updated.annexure } : s)
       };
       setAnnexureData(updatedData);
       onClose();
@@ -288,7 +253,7 @@ function Annexure() {
       [column]: {
         ...prev[column],
         [val || 'blank']: true,
-      },
+      }
     }));
 
     setColumnFilters(prev => {
@@ -322,6 +287,7 @@ function Annexure() {
         status: 'success',
         duration: 3000,
       });
+      // Refresh data
       const filters = { ...globalFilters };
       for (const col in columnFilters) {
         if (columnFilters[col].length > 0) {
@@ -342,24 +308,41 @@ function Annexure() {
     }
   }, [globalFilters, columnFilters, currentPage, sortField, sortDir, toast]);
 
+  // Extracted header content
+  const Header = () => (
+    <Tr bg={gradientBg}>
+      {columns.map((col, idx) => (
+        <Th
+          key={col.field}
+          color="white"
+          borderBottom="1px solid white"
+          borderRight={idx < columns.length - 1 ? '1px solid white' : 'none'}
+        >
+          <Flex justify="space-between" align="center">
+            <Text>{col.label}</Text>
+            {filterableColumns.includes(col.field) && renderFilterPopover(col.field)}
+          </Flex>
+        </Th>
+      ))}
+    </Tr>
+  );
+
   // Render filter popover
   const renderFilterPopover = (column) => {
     const filterText = filterTexts[column] || '';
-    const filteredValues = uniqueValues[column]?.filter(val =>
-      (val || '').toLowerCase().includes(filterText.toLowerCase())
-    ) || [];
+    const filteredValues = uniqueValues[column]?.filter(val => (val || '').toLowerCase().includes(filterText.toLowerCase())) || [];
     const handleSelectAll = () => {
       setLoadingFilters(prev => ({
         ...prev,
-        [column]: uniqueValues[column].reduce((acc, val) => ({ ...acc, [val || 'blank']: true }), {}),
+        [column]: uniqueValues[column].reduce((acc, val) => ({ ...acc, [val || 'blank']: true }), {})
       }));
-      const allValues = uniqueValues[column].map(val => (val ? val.toString() : ''));
+      const allValues = uniqueValues[column].map(val => val ? val.toString() : '');
       setColumnFilters(prev => ({ ...prev, [column]: allValues }));
     };
     const handleClear = () => {
       setLoadingFilters(prev => ({
         ...prev,
-        [column]: (columnFilters[column] || []).reduce((acc, val) => ({ ...acc, [val || 'blank']: true }), {}),
+        [column]: (columnFilters[column] || []).reduce((acc, val) => ({ ...acc, [val || 'blank']: true }), {})
       }));
       setColumnFilters(prev => ({ ...prev, [column]: [] }));
     };
@@ -372,7 +355,6 @@ function Annexure() {
             variant="ghost"
             size="sm"
             aria-label={`Filter ${column}`}
-            ml={2}
           />
         </PopoverTrigger>
         <Portal>
@@ -380,38 +362,22 @@ function Annexure() {
             <PopoverArrow />
             <PopoverBody>
               <VStack align="stretch" spacing={2}>
-                <Button size="sm" onClick={() => handleSort(column, 'asc')}>
-                  Sort A to Z
-                </Button>
-                <Button size="sm" onClick={() => handleSort(column, 'desc')}>
-                  Sort Z to A
-                </Button>
-                <Text fontSize="sm" fontWeight="bold">
-                  Filter by values
-                </Text>
-                <Input
-                  placeholder="Search"
-                  size="sm"
+                <Button size="sm" onClick={() => handleSort(column, 'asc')}>Sort A to Z</Button>
+                <Button size="sm" onClick={() => handleSort(column, 'desc')}>Sort Z to A</Button>
+                {/* Skip Filter by color and condition for simplicity */}
+                <Text fontSize="sm" fontWeight="bold">Filter by values</Text>
+                <Input 
+                  placeholder="Search" 
+                  size="sm" 
                   value={filterText}
                   onChange={e => setFilterTexts({ ...filterTexts, [column]: e.target.value })}
                 />
                 <Flex justify="space-between" align="center">
-                  <Button variant="link" size="sm" onClick={handleSelectAll}>
-                    Select all
-                  </Button>
-                  <Button variant="link" size="sm" onClick={handleClear}>
-                    Clear
-                  </Button>
+                  <Button variant="link" size="sm" onClick={handleSelectAll}>Select all</Button>
+                  <Button variant="link" size="sm" onClick={handleClear}>Clear</Button>
                   <Text fontSize="sm">{uniqueValues[column]?.length || 0}</Text>
                 </Flex>
-                <Box
-                  border="1px solid"
-                  borderColor="gray.200"
-                  borderRadius="md"
-                  p={2}
-                  overflow="hidden"
-                  maxH={filterListHeight}
-                >
+                <Box border="1px solid" borderColor="gray.200" borderRadius="md" p={2} overflow="hidden">
                   <CheckboxGroup value={columnFilters[column]}>
                     <Virtuoso
                       style={{ height: filterListHeight }}
@@ -419,8 +385,8 @@ function Annexure() {
                       itemContent={(index) => {
                         if (index === 0) {
                           return (
-                            <Flex align="center" w="full" py={1}>
-                              <Checkbox
+                            <Flex align="center" w="full">
+                              <Checkbox 
                                 value=""
                                 isChecked={columnFilters[column]?.includes('')}
                                 onChange={e => handleCheckboxChange(column, '', e.target.checked)}
@@ -433,8 +399,8 @@ function Annexure() {
                         } else {
                           const val = filteredValues[index - 1];
                           return (
-                            <Flex align="center" w="full" py={1}>
-                              <Checkbox
+                            <Flex align="center" w="full">
+                              <Checkbox 
                                 value={val || ''}
                                 isChecked={columnFilters[column]?.includes(val || '')}
                                 onChange={e => handleCheckboxChange(column, val, e.target.checked)}
@@ -511,11 +477,7 @@ function Annexure() {
                 value={searchInput}
                 onChange={e => setSearchInput(e.target.value)}
               />
-              {(isLoading || searchInput !== globalFilters.search) && (
-                <InputRightElement>
-                  <Spinner size="sm" />
-                </InputRightElement>
-              )}
+              {(isLoading || searchInput !== globalFilters.search) && <InputRightElement><Spinner size="sm" /></InputRightElement>}
             </InputGroup>
           </Stack>
 
@@ -527,58 +489,46 @@ function Annexure() {
         {/* Annexure Table */}
         <Box>
           {displayMode === 'desktop' ? (
-            <Box overflowX="auto" position="relative">
+            <Box overflowX="auto" position="relative" maxHeight={tableHeight}>
               {isLoading ? (
-                <Flex justify="center" align="center" h={tableHeight} w={totalWidth}>
-                  <Spinner size="sm" mr={2} /> Loading...
-                </Flex>
-              ) : annexureData.data.length === 0 ? (
-                <Flex justify="center" align="center" h={tableHeight} w={totalWidth} bg={bgColor}>
-                  <Text color={textColor}>No records found</Text>
-                </Flex>
+                <Table>
+                  <Thead>
+                    {Header()}
+                  </Thead>
+                  <Tbody>
+                    <Tr>
+                      <Td colSpan={columns.length} textAlign="center" py={8} borderColor={borderColor}>
+                        <Spinner size="sm" mr={2} /> Loading...
+                      </Td>
+                    </Tr>
+                  </Tbody>
+                </Table>
               ) : (
                 <TableVirtuoso
                   style={{ height: tableHeight }}
                   data={annexureData.data}
                   components={{
-                    Table: ({ style, ...props }) => (
-                      <Table {...props} style={{ ...style, width: totalWidth, tableLayout: 'fixed' }} />
-                    ),
-                    TableHead: ({ ...props }) => <Thead {...props} position="sticky" top={0} zIndex={1} />,
+                    Table: ({ style, ...props }) => <Table {...props} style={{ ...style }} />,
+                    TableHead: Thead,
                     TableBody: Tbody,
-                    TableRow: ({ item: _, ...props }) => (
-                      <Tr {...props} _hover={{ bg: 'gray.50' }} borderBottom={`1px solid ${borderColor}`} />
+                    TableRow: ({ item: _, ...props }) => <Tr {...props} _hover={{ bg: 'gray.50' }} />,
+                    EmptyPlaceholder: () => (
+                      <Tr>
+                        <Td colSpan={columns.length} textAlign="center" py={8} borderColor={borderColor}>
+                          No records found
+                        </Td>
+                      </Tr>
                     ),
                   }}
-                  fixedHeaderContent={() => (
-                    <Tr bg={gradientBg}>
-                      {columns.map((col, idx) => (
-                        <Th
-                          key={col.field}
-                          color="white"
-                          borderBottom="1px solid white"
-                          borderRight={idx < columns.length - 1 ? '1px solid white' : 'none'}
-                          width={col.width}
-                          px={4}
-                          py={2}
-                        >
-                          <Flex justify="space-between" align="center">
-                            <Text>{col.label}</Text>
-                            {filterableColumns.includes(col.field) && renderFilterPopover(col.field)}
-                          </Flex>
-                        </Th>
-                      ))}
-                    </Tr>
-                  )}
+                  fixedHeaderContent={() => Header()}
                   itemContent={(index, record) => (
                     <>
-                      {columns.map((col, idx) => (
+                      {columns.map((col) => (
                         <Td
                           key={col.field}
+                          borderColor={borderColor}
+                          borderRight={col.field !== 'actions' ? `1px solid ${borderColor}` : 'none'}
                           borderBottom={`1px solid ${borderColor}`}
-                          borderRight={idx < columns.length - 1 ? `1px solid ${borderColor}` : 'none'}
-                          px={4}
-                          py={2}
                         >
                           {col.field === 'actions' ? (
                             <HStack spacing={2}>
@@ -608,13 +558,10 @@ function Annexure() {
             <Stack spacing={4} px={4} py={2}>
               {isLoading ? (
                 <Flex justify="center" align="center" py={8}>
-                  <Spinner size="sm" mr={2} />
-                  <Text>Loading...</Text>
+                  <Spinner size="sm" mr={2} /><Text>Loading...</Text>
                 </Flex>
               ) : annexureData.data.length === 0 ? (
-                <Flex justify="center" align="center" py={8}>
-                  <Text color={textColor}>No records found</Text>
-                </Flex>
+                <Text color={textColor}>No records found</Text>
               ) : (
                 annexureData.data.map(record => (
                   <Card key={record.id} bg={bgColor} w="100%" p={4}>
@@ -667,6 +614,7 @@ function Annexure() {
                     placeholder="Enter academic year"
                   />
                 </FormControl>
+
                 <FormControl>
                   <FormLabel>Batch</FormLabel>
                   <Input
@@ -675,6 +623,7 @@ function Annexure() {
                     placeholder="Enter batch"
                   />
                 </FormControl>
+
                 <FormControl>
                   <FormLabel>Semester</FormLabel>
                   <Input
@@ -683,6 +632,7 @@ function Annexure() {
                     placeholder="Enter semester"
                   />
                 </FormControl>
+
                 <FormControl>
                   <FormLabel>Course Code</FormLabel>
                   <Input
@@ -691,6 +641,7 @@ function Annexure() {
                     placeholder="Enter course code"
                   />
                 </FormControl>
+
                 <FormControl>
                   <FormLabel>Course Title</FormLabel>
                   <Input
@@ -699,6 +650,7 @@ function Annexure() {
                     placeholder="Enter course title"
                   />
                 </FormControl>
+
                 <FormControl>
                   <FormLabel>Credits</FormLabel>
                   <Input
@@ -707,6 +659,7 @@ function Annexure() {
                     placeholder="Enter credits"
                   />
                 </FormControl>
+
                 <FormControl>
                   <FormLabel>Capacity</FormLabel>
                   <Input
@@ -715,6 +668,7 @@ function Annexure() {
                     placeholder="Enter capacity"
                   />
                 </FormControl>
+
                 <FormControl>
                   <FormLabel>Major</FormLabel>
                   <Input
@@ -723,6 +677,7 @@ function Annexure() {
                     placeholder="Enter major"
                   />
                 </FormControl>
+
                 <FormControl>
                   <FormLabel>Minor</FormLabel>
                   <Input
@@ -731,6 +686,7 @@ function Annexure() {
                     placeholder="Enter minor"
                   />
                 </FormControl>
+
                 <FormControl>
                   <FormLabel>Department</FormLabel>
                   <Input
@@ -739,6 +695,7 @@ function Annexure() {
                     placeholder="Enter department"
                   />
                 </FormControl>
+
                 <FormControl>
                   <FormLabel>Area</FormLabel>
                   <Input
@@ -747,6 +704,7 @@ function Annexure() {
                     placeholder="Enter area"
                   />
                 </FormControl>
+
                 <FormControl>
                   <FormLabel>School</FormLabel>
                   <Input
@@ -755,6 +713,7 @@ function Annexure() {
                     placeholder="Enter school"
                   />
                 </FormControl>
+
                 <FormControl>
                   <FormLabel>Class Year</FormLabel>
                   <Input

@@ -19,7 +19,7 @@ const MajorMinor = lazy(() => import('./pages/StudentsMajorMinor'))
 const Analytics = lazy(() => import('./pages/Analytics'))
 const Calendar = lazy(() => import('./pages/Calendar'))
 const Profile = lazy(() => import('./pages/Profile'))
-const Departments = lazy(() => import('./pages/StudentHouseTracking'))
+const Annexure = lazy(() => import('./pages/Annexure'))
 const EmployeeDashboard = lazy(() => import('./pages/EmployeeDashboard'))
 const Settings = lazy(() => import('./pages/Settings'))
 const ParentInfo = lazy(() => import('./pages/ParentInfo'))
@@ -87,7 +87,7 @@ function App() {
                 <Route path="/analytics" element={<Analytics />} />
                 <Route path="/calendar" element={<Calendar />} />
                 <Route path="/profile" element={<Profile />} />
-                <Route path="/departments" element={<Departments />} />
+                <Route path="/annexure" element={<Annexure />} />
                 <Route path="/parentsinfo" element={<ParentInfo />} />
                 <Route path="/trackinginfo" element={<TrackingInfo />} />
                 <Route path="/employee" element={<EmployeeDashboard />} />

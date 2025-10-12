@@ -98,9 +98,9 @@ function Sidebar() {
   const activeIndicatorColor = useColorModeValue('white', 'white')
 
   const allNavigation = [
-    { name: 'Dashboard', href: '/', icon: HomeIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
-    { name: 'StudentMajorMinor', href: '/majorminor', icon: AcademicCapIcon, roles: ['admin', 'Student', 'Council', 'user', 'AdminLite'] },
-    //{ name: 'Student Housing', href: '/departments', icon: BuildingOfficeIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
+    { name: 'Dashboard', href: '/', icon: HomeIcon, roles: ['admin', 'Faculty', 'user'] },
+    { name: 'StudentMajorMinor', href: '/majorminor', icon: AcademicCapIcon, roles: ['admin', 'Faculty'] },
+    { name: 'Annexure', href: '/annexure', icon: BuildingOfficeIcon, roles: ['admin', 'Faculty', 'user'] },
     //{ name: 'Parent Info', href: '/parentsinfo', icon: UsersIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
     //{ name: 'Tracking Info', href: '/trackinginfo', icon: MapPinIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
     //{ name: 'StudentStatus', href: '/studentStatus', icon: BuildingOfficeIcon, roles: ['admin', 'Student', 'user', 'AdminLite'] },

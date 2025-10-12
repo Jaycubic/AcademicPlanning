@@ -53,7 +53,7 @@ import {
   FunnelIcon,
   CloudArrowDownIcon,
 } from '@heroicons/react/24/outline';
-import { FixedSizeList } from 'react-window/dist/index.esm.js';
+import { FixedSizeList } from 'react-window';
 import { annexureService } from '../services/annexureService';
 
 function Annexure() {

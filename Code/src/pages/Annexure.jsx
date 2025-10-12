@@ -54,7 +54,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { annexureService } from '../services/annexureService';
 import { debounce } from 'lodash';
-import { FixedSizeList } from 'react-window';
+import { List } from 'react-window';
 
 function SearchBar({ onSearch, isLoading }) {
   const [searchInput, setSearchInput] = useState('');
@@ -476,7 +476,7 @@ function Annexure() {
                   <Text fontSize="sm">{uniqueValues[column]?.length || 0}</Text>
                 </Flex>
                 <Box maxH="150px" border="1px solid" borderColor="gray.200" borderRadius="md" p={2}>
-                  <FixedSizeList
+                  <List
                     height={150}
                     itemCount={filteredValues.length + 1}
                     itemSize={32}
@@ -513,7 +513,7 @@ function Annexure() {
                         );
                       }
                     }}
-                  </FixedSizeList>
+                  </List>
                 </Box>
               </VStack>
             </PopoverBody>

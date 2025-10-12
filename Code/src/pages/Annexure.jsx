@@ -141,35 +141,45 @@ const FilterPopoverComponent = ({ column, filterState, onSort, onCheckboxChange,
                 <Button variant="link" size="sm" onClick={handleClear}>Clear</Button>
                 <Text fontSize="sm">{total}</Text>
               </Flex>
-              <Box overflowY="auto" maxH="150px" border="1px solid" borderColor="gray.200" borderRadius="md" p={2}>
+              <Box border="1px solid" borderColor="gray.200" borderRadius="md" p={2} overflow="hidden">
                 {isFetching ? (
                   <Flex justify="center"><Spinner /></Flex>
                 ) : (
                   <CheckboxGroup value={columnFilters[column] || []}>
-                    <VStack align="start" spacing={1}>
-                      <Flex align="center" w="full">
-                        <Checkbox 
-                          value=""
-                          isChecked={(columnFilters[column] || []).includes('')}
-                          onChange={e => onCheckboxChange(column, '', e.target.checked)}
-                        >
-                          (Blanks)
-                        </Checkbox>
-                        {loadingFilters[column]?.['blank'] && <Spinner size="xs" ml="auto" />}
-                      </Flex>
-                      {filteredValues.map((val) => (
-                        <Flex key={val || 'null'} align="center" w="full">
-                          <Checkbox 
-                            value={val || ''}
-                            isChecked={(columnFilters[column] || []).includes(val || '')}
-                            onChange={e => onCheckboxChange(column, val, e.target.checked)}
-                          >
-                            {val || '(Blank)'}
-                          </Checkbox>
-                          {loadingFilters[column]?.[val || ''] && <Spinner size="xs" ml="auto" />}
-                        </Flex>
-                      ))}
-                    </VStack>
+                    <Virtuoso
+                      style={{ height: '150px' }}
+                      totalCount={filteredValues.length + 1}
+                      itemContent={(index) => {
+                        if (index === 0) {
+                          return (
+                            <Flex align="center" w="full">
+                              <Checkbox 
+                                value=""
+                                isChecked={(columnFilters[column] || []).includes('')}
+                                onChange={e => onCheckboxChange(column, '', e.target.checked)}
+                              >
+                                (Blanks)
+                              </Checkbox>
+                              {loadingFilters[column]?.['blank'] && <Spinner size="xs" ml="auto" />}
+                            </Flex>
+                          );
+                        } else {
+                          const val = filteredValues[index - 1];
+                          return (
+                            <Flex key={val || 'null'} align="center" w="full">
+                              <Checkbox 
+                                value={val || ''}
+                                isChecked={(columnFilters[column] || []).includes(val || '')}
+                                onChange={e => onCheckboxChange(column, val, e.target.checked)}
+                              >
+                                {val || '(Blank)'}
+                              </Checkbox>
+                              {loadingFilters[column]?.[val || ''] && <Spinner size="xs" ml="auto" />}
+                            </Flex>
+                          );
+                        }
+                      }}
+                    />
                   </CheckboxGroup>
                 )}
               </Box>
@@ -222,6 +232,22 @@ function Annexure() {
   const areaFilter = useFilterState('area');
   const schoolFilter = useFilterState('school');
   const classYearFilter = useFilterState('class_year');
+
+  const filterStates = {
+    academic_year: academicYearFilter,
+    batch: batchFilter,
+    semester: semesterFilter,
+    course_code: courseCodeFilter,
+    course_title: courseTitleFilter,
+    credits: creditsFilter,
+    capacity: capacityFilter,
+    major: majorFilter,
+    minor: minorFilter,
+    department: departmentFilter,
+    area: areaFilter,
+    school: schoolFilter,
+    class_year: classYearFilter,
+  };
 
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
@@ -359,7 +385,7 @@ function Annexure() {
     setLoadingFilters(prev => ({
       ...prev,
       [column]: {
-        ...(prev[column] || {}),
+        ...prev[column],
         [val || 'blank']: true,
       }
     }));

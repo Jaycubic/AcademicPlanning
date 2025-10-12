@@ -54,7 +54,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { annexureService } from '../services/annexureService';
 import { debounce } from 'lodash';
-import { FixedSizeList } from 'react-window';
+import { List } from 'react-window';
 import AutoSizer from 'react-virtualized-auto-sizer';
 
 function SearchBar({ onSearch, isLoading }) {
@@ -479,7 +479,7 @@ function Annexure() {
                 <Box height="150px" border="1px solid" borderColor="gray.200" borderRadius="md" overflow="hidden">
                   <AutoSizer>
                     {({ height, width }) => (
-                      <FixedSizeList
+                      <List
                         height={height}
                         width={width}
                         itemCount={filteredValues.length + 1}
@@ -516,7 +516,7 @@ function Annexure() {
                             );
                           }
                         }}
-                      </FixedSizeList>
+                      </List>
                     )}
                   </AutoSizer>
                 </Box>

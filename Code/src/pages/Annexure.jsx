@@ -223,22 +223,6 @@ function Annexure() {
   const schoolFilter = useFilterState('school');
   const classYearFilter = useFilterState('class_year');
 
-  const filterStates = {
-    academic_year: academicYearFilter,
-    batch: batchFilter,
-    semester: semesterFilter,
-    course_code: courseCodeFilter,
-    course_title: courseTitleFilter,
-    credits: creditsFilter,
-    capacity: capacityFilter,
-    major: majorFilter,
-    minor: minorFilter,
-    department: departmentFilter,
-    area: areaFilter,
-    school: schoolFilter,
-    class_year: classYearFilter,
-  };
-
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
   const displayMode = useBreakpointValue({ base: 'mobile', md: 'desktop' });
@@ -248,6 +232,25 @@ function Annexure() {
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
 
   const filterableColumns = ['academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'major', 'minor', 'department', 'area', 'school', 'class_year'];
+
+  const columns = [
+    { label: 'Academic Year', field: 'academic_year', width: 150 },
+    { label: 'Batch', field: 'batch', width: 100 },
+    { label: 'Semester', field: 'semester', width: 100 },
+    { label: 'Course Code', field: 'course_code', width: 120 },
+    { label: 'Course Title', field: 'course_title', width: 300 },
+    { label: 'Credits', field: 'credits', width: 80 },
+    { label: 'Capacity', field: 'capacity', width: 80 },
+    { label: 'Major', field: 'major', width: 200 },
+    { label: 'Minor', field: 'minor', width: 200 },
+    { label: 'Department', field: 'department', width: 200 },
+    { label: 'Area', field: 'area', width: 150 },
+    { label: 'School', field: 'school', width: 150 },
+    { label: 'Class Year', field: 'class_year', width: 120 },
+    { label: 'Actions', field: 'actions', width: 100 },
+  ];
+
+  const totalWidth = columns.reduce((acc, col) => acc + col.width, 0);
 
   // Debounce search input
   useEffect(() => {
@@ -356,7 +359,7 @@ function Annexure() {
     setLoadingFilters(prev => ({
       ...prev,
       [column]: {
-        ...prev[column],
+        ...(prev[column] || {}),
         [val || 'blank']: true,
       }
     }));
@@ -484,301 +487,78 @@ function Annexure() {
           {displayMode === 'desktop' ? (
             <Box position="relative" height="calc(100vh - 300px)" overflowX="auto">
               {isLoading ? (
-                <Flex justify="center" align="center" height="100%">
+                <Flex justify="center" align="center" height="100%" w={totalWidth}>
                   <Spinner size="sm" mr={2} /> Loading...
                 </Flex>
               ) : annexureData.data.length === 0 ? (
-                <Flex justify="center" align="center" height="100%">
+                <Flex justify="center" align="center" height="100%" w={totalWidth}>
                   No records found
                 </Flex>
               ) : (
                 <TableVirtuoso
                   data={annexureData.data}
-                  style={{ height: '100%', width: '100%' }}
+                  style={{ height: '100%' }}
                   components={{
-                    Table: (props) => <Table {...props} />,
+                    Table: ({ style, ...props }) => <Table {...props} style={{ ...style, width: totalWidth, tableLayout: 'fixed' }} />,
                     TableRow: (props) => <Tr {...props} _hover={{ bg: 'gray.50' }} />,
                   }}
                   fixedHeaderContent={() => (
                     <Tr bg={gradientBg}>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Academic Year</Text>
-                          <FilterPopoverComponent 
-                            column="academic_year" 
-                            filterState={academicYearFilter}
-                            onSort={handleSort}
-                            onCheckboxChange={handleCheckboxChange}
-                            columnFilters={columnFilters}
-                            loadingFilters={loadingFilters}
-                            onSetLoadingFilters={setLoadingFilters}
-                            onSetColumnFilters={setColumnFilters}
-                          />
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Batch</Text>
-                          <FilterPopoverComponent 
-                            column="batch" 
-                            filterState={batchFilter}
-                            onSort={handleSort}
-                            onCheckboxChange={handleCheckboxChange}
-                            columnFilters={columnFilters}
-                            loadingFilters={loadingFilters}
-                            onSetLoadingFilters={setLoadingFilters}
-                            onSetColumnFilters={setColumnFilters}
-                          />
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Semester</Text>
-                          <FilterPopoverComponent 
-                            column="semester" 
-                            filterState={semesterFilter}
-                            onSort={handleSort}
-                            onCheckboxChange={handleCheckboxChange}
-                            columnFilters={columnFilters}
-                            loadingFilters={loadingFilters}
-                            onSetLoadingFilters={setLoadingFilters}
-                            onSetColumnFilters={setColumnFilters}
-                          />
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Course Code</Text>
-                          <FilterPopoverComponent 
-                            column="course_code" 
-                            filterState={courseCodeFilter}
-                            onSort={handleSort}
-                            onCheckboxChange={handleCheckboxChange}
-                            columnFilters={columnFilters}
-                            loadingFilters={loadingFilters}
-                            onSetLoadingFilters={setLoadingFilters}
-                            onSetColumnFilters={setColumnFilters}
-                          />
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Course Title</Text>
-                          <FilterPopoverComponent 
-                            column="course_title" 
-                            filterState={courseTitleFilter}
-                            onSort={handleSort}
-                            onCheckboxChange={handleCheckboxChange}
-                            columnFilters={columnFilters}
-                            loadingFilters={loadingFilters}
-                            onSetLoadingFilters={setLoadingFilters}
-                            onSetColumnFilters={setColumnFilters}
-                          />
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Credits</Text>
-                          <FilterPopoverComponent 
-                            column="credits" 
-                            filterState={creditsFilter}
-                            onSort={handleSort}
-                            onCheckboxChange={handleCheckboxChange}
-                            columnFilters={columnFilters}
-                            loadingFilters={loadingFilters}
-                            onSetLoadingFilters={setLoadingFilters}
-                            onSetColumnFilters={setColumnFilters}
-                          />
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Capacity</Text>
-                          <FilterPopoverComponent 
-                            column="capacity" 
-                            filterState={capacityFilter}
-                            onSort={handleSort}
-                            onCheckboxChange={handleCheckboxChange}
-                            columnFilters={columnFilters}
-                            loadingFilters={loadingFilters}
-                            onSetLoadingFilters={setLoadingFilters}
-                            onSetColumnFilters={setColumnFilters}
-                          />
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Major</Text>
-                          <FilterPopoverComponent 
-                            column="major" 
-                            filterState={majorFilter}
-                            onSort={handleSort}
-                            onCheckboxChange={handleCheckboxChange}
-                            columnFilters={columnFilters}
-                            loadingFilters={loadingFilters}
-                            onSetLoadingFilters={setLoadingFilters}
-                            onSetColumnFilters={setColumnFilters}
-                          />
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Minor</Text>
-                          <FilterPopoverComponent 
-                            column="minor" 
-                            filterState={minorFilter}
-                            onSort={handleSort}
-                            onCheckboxChange={handleCheckboxChange}
-                            columnFilters={columnFilters}
-                            loadingFilters={loadingFilters}
-                            onSetLoadingFilters={setLoadingFilters}
-                            onSetColumnFilters={setColumnFilters}
-                          />
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Department</Text>
-                          <FilterPopoverComponent 
-                            column="department" 
-                            filterState={departmentFilter}
-                            onSort={handleSort}
-                            onCheckboxChange={handleCheckboxChange}
-                            columnFilters={columnFilters}
-                            loadingFilters={loadingFilters}
-                            onSetLoadingFilters={setLoadingFilters}
-                            onSetColumnFilters={setColumnFilters}
-                          />
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Area</Text>
-                          <FilterPopoverComponent 
-                            column="area" 
-                            filterState={areaFilter}
-                            onSort={handleSort}
-                            onCheckboxChange={handleCheckboxChange}
-                            columnFilters={columnFilters}
-                            loadingFilters={loadingFilters}
-                            onSetLoadingFilters={setLoadingFilters}
-                            onSetColumnFilters={setColumnFilters}
-                          />
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>School</Text>
-                          <FilterPopoverComponent 
-                            column="school" 
-                            filterState={schoolFilter}
-                            onSort={handleSort}
-                            onCheckboxChange={handleCheckboxChange}
-                            columnFilters={columnFilters}
-                            loadingFilters={loadingFilters}
-                            onSetLoadingFilters={setLoadingFilters}
-                            onSetColumnFilters={setColumnFilters}
-                          />
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Class Year</Text>
-                          <FilterPopoverComponent 
-                            column="class_year" 
-                            filterState={classYearFilter}
-                            onSort={handleSort}
-                            onCheckboxChange={handleCheckboxChange}
-                            columnFilters={columnFilters}
-                            loadingFilters={loadingFilters}
-                            onSetLoadingFilters={setLoadingFilters}
-                            onSetColumnFilters={setColumnFilters}
-                          />
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderBottom="1px solid white">Actions</Th>
+                      {columns.map((col, idx) => (
+                        <Th
+                          key={col.field}
+                          color="white"
+                          borderRight={idx < columns.length - 1 ? '1px solid white' : 'none'}
+                          borderBottom="1px solid white"
+                          style={{ width: col.width }}
+                        >
+                          <Flex justify="space-between" align="center">
+                            <Text>{col.label}</Text>
+                            {filterableColumns.includes(col.field) && (
+                              <FilterPopoverComponent
+                                column={col.field}
+                                filterState={filterStates[col.field]}
+                                onSort={handleSort}
+                                onCheckboxChange={handleCheckboxChange}
+                                columnFilters={columnFilters}
+                                loadingFilters={loadingFilters}
+                                onSetLoadingFilters={setLoadingFilters}
+                                onSetColumnFilters={setColumnFilters}
+                              />
+                            )}
+                          </Flex>
+                        </Th>
+                      ))}
                     </Tr>
                   )}
                   itemContent={(index, record) => (
                     <>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.academic_year || 'N/A'}
-                        </Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.batch || 'N/A'}
-                        </Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.semester || 'N/A'}
-                        </Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.course_code || 'N/A'}
-                        </Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.course_title || 'N/A'}
-                        </Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.credits || 'N/A'}
-                        </Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.capacity || 'N/A'}
-                        </Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.major || 'N/A'}
-                        </Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.minor || 'N/A'}
-                        </Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.department || 'N/A'}
-                        </Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.area || 'N/A'}
-                        </Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.school || 'N/A'}
-                        </Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.class_year || 'N/A'}
-                        </Text>
-                      </Td>
-                      <Td borderColor={borderColor}>
-                        <HStack spacing={2}>
-                          <Tooltip label="Edit record" hasArrow>
-                            <IconButton
-                              icon={<PencilSquareIcon className="h-4 w-4" />}
-                              variant="ghost"
-                              colorScheme="blue"
-                              size="sm"
-                              onClick={() => handleEditClick(record)}
-                            />
-                          </Tooltip>
-                        </HStack>
-                      </Td>
+                      {columns.map((col) => (
+                        <Td
+                          key={col.field}
+                          borderColor={borderColor}
+                          borderRight={col.field !== 'actions' ? '1px solid' : 'none'}
+                          borderRightColor={borderColor}
+                        >
+                          {col.field === 'actions' ? (
+                            <HStack spacing={2}>
+                              <Tooltip label="Edit record" hasArrow>
+                                <IconButton
+                                  icon={<PencilSquareIcon className="h-4 w-4" />}
+                                  variant="ghost"
+                                  colorScheme="blue"
+                                  size="sm"
+                                  onClick={() => handleEditClick(record)}
+                                />
+                              </Tooltip>
+                            </HStack>
+                          ) : (
+                            <Text fontSize="sm" color={textColor}>
+                              {record[col.field] || 'N/A'}
+                            </Text>
+                          )}
+                        </Td>
+                      ))}
                     </>
                   )}
                 />

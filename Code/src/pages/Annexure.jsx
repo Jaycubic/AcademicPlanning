@@ -18,6 +18,7 @@ import {
   Input,
   InputGroup,
   InputLeftElement,
+  InputRightElement,
   Stack,
   Spinner,
   Tooltip,
@@ -96,6 +97,7 @@ function Annexure() {
   const [filterTexts, setFilterTexts] = useState({});
   const [isImporting, setIsImporting] = useState(false);
   const [loadingFilters, setLoadingFilters] = useState({}); // {column: {val: true}}
+  const [searchInput, setSearchInput] = useState('');
 
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
@@ -106,6 +108,14 @@ function Annexure() {
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
 
   const filterableColumns = ['academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'major', 'minor', 'department', 'area', 'school', 'class_year'];
+
+  // Debounce search input
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setGlobalFilters(prev => ({ ...prev, search: searchInput }));
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
   // Reset page to 1 when filters or sort change
   useEffect(() => {
@@ -421,9 +431,10 @@ function Annexure() {
               </InputLeftElement>
               <Input
                 placeholder="Search annexure..."
-                value={globalFilters.search}
-                onChange={e => setGlobalFilters({ ...globalFilters, search: e.target.value })}
+                value={searchInput}
+                onChange={e => setSearchInput(e.target.value)}
               />
+              {isLoading && <InputRightElement><Spinner size="sm" /></InputRightElement>}
             </InputGroup>
           </Stack>
 

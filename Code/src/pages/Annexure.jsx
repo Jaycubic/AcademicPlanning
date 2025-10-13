@@ -44,6 +44,7 @@ import {
   VStack,
   Checkbox,
   CheckboxGroup,
+  Skeleton,
 } from '@chakra-ui/react';
 import {
   ChevronLeftIcon,
@@ -56,33 +57,15 @@ import {
 import { TableVirtuoso, Virtuoso } from 'react-virtuoso';
 import { annexureService } from '../services/annexureService';
 
-function FilterPopoverContent({ column, columnFilters, setColumnFilters, filterTexts, setFilterTexts, handleSort, handleCheckboxChange, loadingFilters, setLoadingFilters }) {
+function FilterPopoverContent({ column, uniqueValues, columnFilters, setColumnFilters, filterTexts, setFilterTexts, handleSort, handleCheckboxChange, loadingFilters, setLoadingFilters }) {
   const filterText = filterTexts[column] || '';
-  const [filteredValues, setFilteredValues] = useState([]);
-  const [isFetching, setIsFetching] = useState(false);
-
-  useEffect(() => {
-    const fetchFiltered = async () => {
-      setIsFetching(true);
-      try {
-        const values = await annexureService.getUnique(column, { filter: filterText, limit: 30 });
-        setFilteredValues(values);
-      } catch (error) {
-        console.error(error);
-      } finally {
-        setIsFetching(false);
-      }
-    };
-
-    const timer = setTimeout(fetchFiltered, 300);
-    return () => clearTimeout(timer);
-  }, [filterText, column]);
 
   const lcFilter = filterText.toLowerCase();
+  const filteredValues = uniqueValues[column]?.filter(val => val && (val.toLowerCase().includes(lcFilter))) || [];
+  const fullFilteredCount = filteredValues.length;
   const blanksMatch = filterText === '' || '(blank)'.toLowerCase().includes(lcFilter);
+  const showBlanks = blanksMatch || columnFilters[column]?.includes('');
   const selectedValues = columnFilters[column]?.filter(v => v !== '') || [];
-  const blankSelected = columnFilters[column]?.includes('');
-  const showBlanks = blanksMatch || blankSelected;
   const matchingNotSelected = filteredValues.filter(v => !selectedValues.includes(v));
   const visibleMatchingNotSelected = matchingNotSelected.slice(0, Math.max(0, 30 - selectedValues.length));
 
@@ -137,10 +120,9 @@ function FilterPopoverContent({ column, columnFilters, setColumnFilters, filterT
       <Flex justify="space-between" align="center">
         <Button variant="link" size="sm" onClick={handleSelectAll}>Select all</Button>
         <Button variant="link" size="sm" onClick={handleClear}>Clear</Button>
-        <Text fontSize="sm">{filteredValues.length + (blanksMatch ? 1 : 0)}</Text>
+        <Text fontSize="sm">{fullFilteredCount + (blanksMatch ? 1 : 0)}</Text>
       </Flex>
       <Box border="1px solid" borderColor="gray.200" borderRadius="md" p={2}>
-        {isFetching && <Spinner size="sm" />}
         <CheckboxGroup value={columnFilters[column]}>
           <VStack align="start" spacing={1}>
             {showBlanks && (
@@ -174,9 +156,9 @@ function FilterPopoverContent({ column, columnFilters, setColumnFilters, filterT
           </VStack>
         </CheckboxGroup>
       </Box>
-      {filteredValues.length === 30 && (
+      {visibleMatchingNotSelected.length < matchingNotSelected.length && (
         <Text fontSize="xs" color="gray.500" textAlign="center">
-          Showing up to 30 - refine search for more
+          Showing {visibleMatchingNotSelected.length + selectedValues.length} of {fullFilteredCount} - refine search for more
         </Text>
       )}
     </VStack>
@@ -207,6 +189,21 @@ function Annexure() {
   const [sortField, setSortField] = useState('');
   const [sortDir, setSortDir] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
+  const [uniqueValues, setUniqueValues] = useState({
+    academic_year: [],
+    batch: [],
+    semester: [],
+    course_code: [],
+    course_title: [],
+    credits: [],
+    capacity: [],
+    major: [],
+    minor: [],
+    department: [],
+    area: [],
+    school: [],
+    class_year: [],
+  });
   const [filterTexts, setFilterTexts] = useState({});
   const [isImporting, setIsImporting] = useState(false);
   const [loadingFilters, setLoadingFilters] = useState({}); // {column: {val: true}}
@@ -234,6 +231,23 @@ function Annexure() {
   useEffect(() => {
     setCurrentPage(1);
   }, [globalFilters, columnFilters, sortField, sortDir]);
+
+  // Fetch unique values for filterable columns
+  useEffect(() => {
+    const fetchUniques = async () => {
+      const uniques = {};
+      for (const col of filterableColumns) {
+        try {
+          uniques[col] = await annexureService.getUnique(col);
+          uniques[col] = uniques[col].filter(val => val !== '' && val !== null); // Remove blanks from unique values
+        } catch (error) {
+          console.error(`Error fetching unique for ${col}:`, error);
+        }
+      }
+      setUniqueValues(uniques);
+    };
+    fetchUniques();
+  }, []);
 
   // Fetch data
   useEffect(() => {
@@ -407,6 +421,7 @@ function Annexure() {
             <PopoverBody>
               <FilterPopoverContent 
                 column={column} 
+                uniqueValues={uniqueValues}
                 columnFilters={columnFilters} 
                 setColumnFilters={setColumnFilters} 
                 filterTexts={filterTexts} 
@@ -422,6 +437,111 @@ function Annexure() {
       </Popover>
     );
   };
+
+  const fixedHeaderContent = () => (
+    <Tr bg={gradientBg}>
+      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+        <Flex justify="space-between" align="center">
+          <Text>Academic Year</Text>
+          {renderFilterPopover('academic_year')}
+        </Flex>
+      </Th>
+      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+        <Flex justify="space-between" align="center">
+          <Text>Batch</Text>
+          {renderFilterPopover('batch')}
+        </Flex>
+      </Th>
+      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+        <Flex justify="space-between" align="center">
+          <Text>Semester</Text>
+          {renderFilterPopover('semester')}
+        </Flex>
+      </Th>
+      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+        <Flex justify="space-between" align="center">
+          <Text>Course Code</Text>
+          {renderFilterPopover('course_code')}
+        </Flex>
+      </Th>
+      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+        <Flex justify="space-between" align="center">
+          <Text>Course Title</Text>
+          {renderFilterPopover('course_title')}
+        </Flex>
+      </Th>
+      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+        <Flex justify="space-between" align="center">
+          <Text>Credits</Text>
+          {renderFilterPopover('credits')}
+        </Flex>
+      </Th>
+      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+        <Flex justify="space-between" align="center">
+          <Text>Capacity</Text>
+          {renderFilterPopover('capacity')}
+        </Flex>
+      </Th>
+      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+        <Flex justify="space-between" align="center">
+          <Text>Major</Text>
+          {renderFilterPopover('major')}
+        </Flex>
+      </Th>
+      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+        <Flex justify="space-between" align="center">
+          <Text>Minor</Text>
+          {renderFilterPopover('minor')}
+        </Flex>
+      </Th>
+      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+        <Flex justify="space-between" align="center">
+          <Text>Department</Text>
+          {renderFilterPopover('department')}
+        </Flex>
+      </Th>
+      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+        <Flex justify="space-between" align="center">
+          <Text>Area</Text>
+          {renderFilterPopover('area')}
+        </Flex>
+      </Th>
+      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+        <Flex justify="space-between" align="center">
+          <Text>School</Text>
+          {renderFilterPopover('school')}
+        </Flex>
+      </Th>
+      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+        <Flex justify="space-between" align="center">
+          <Text>Class Year</Text>
+          {renderFilterPopover('class_year')}
+        </Flex>
+      </Th>
+      <Th color="white" borderBottom="1px solid white">Actions</Th>
+    </Tr>
+  );
+
+  const SkeletonRow = () => (
+    <Tr>
+      {Array.from({ length: 14 }).map((_, j) => (
+        <Td key={j} borderColor={borderColor} borderRight={j < 13 ? "1px solid" : undefined} borderRightColor={borderColor}>
+          <Skeleton height="20px" />
+        </Td>
+      ))}
+    </Tr>
+  );
+
+  const SkeletonCard = () => (
+    <Card bg={bgColor} w="100%" p={4}>
+      <VStack align="start" spacing={2}>
+        {Array.from({ length: 13 }).map((_, j) => (
+          <Skeleton key={j} height="20px" width="100%" />
+        ))}
+        <Skeleton height="30px" width="60px" />
+      </VStack>
+    </Card>
+  );
 
   return (
     <Box p={8}>
@@ -491,9 +611,14 @@ function Annexure() {
           {displayMode === 'desktop' ? (
             <Box overflowX="auto">
               {isLoading ? (
-                <Flex justify="center" align="center" py={8}>
-                  <Spinner size="sm" mr={2} /> Loading...
-                </Flex>
+                <Table>
+                  <Thead>
+                    {fixedHeaderContent}
+                  </Thead>
+                  <Tbody>
+                    {Array.from({ length: 10 }).map((_, i) => <SkeletonRow key={i} />)}
+                  </Tbody>
+                </Table>
               ) : (
                 <TableVirtuoso
                   data={annexureData.data || []}
@@ -511,89 +636,7 @@ function Annexure() {
                       </Tr>
                     ),
                   }}
-                  fixedHeaderContent={() => (
-                    <Tr bg={gradientBg}>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Academic Year</Text>
-                          {renderFilterPopover('academic_year')}
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Batch</Text>
-                          {renderFilterPopover('batch')}
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Semester</Text>
-                          {renderFilterPopover('semester')}
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Course Code</Text>
-                          {renderFilterPopover('course_code')}
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Course Title</Text>
-                          {renderFilterPopover('course_title')}
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Credits</Text>
-                          {renderFilterPopover('credits')}
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Capacity</Text>
-                          {renderFilterPopover('capacity')}
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Major</Text>
-                          {renderFilterPopover('major')}
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Minor</Text>
-                          {renderFilterPopover('minor')}
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Department</Text>
-                          {renderFilterPopover('department')}
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Area</Text>
-                          {renderFilterPopover('area')}
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>School</Text>
-                          {renderFilterPopover('school')}
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Class Year</Text>
-                          {renderFilterPopover('class_year')}
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderBottom="1px solid white">Actions</Th>
-                    </Tr>
-                  )}
+                  fixedHeaderContent={fixedHeaderContent}
                   itemContent={(index, record) => (
                     <>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
@@ -682,9 +725,7 @@ function Annexure() {
           ) : (
             <Stack spacing={4} px={4} py={2}>
               {isLoading ? (
-                <Flex justify="center" align="center" py={8}>
-                  <Spinner size="sm" mr={2} /><Text>Loading...</Text>
-                </Flex>
+                Array.from({ length: 5 }).map((_, i) => <SkeletonCard key={i} />)
               ) : annexureData.data.length === 0 ? (
                 <Text color={textColor}>No records found</Text>
               ) : (

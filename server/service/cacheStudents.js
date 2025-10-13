@@ -78,8 +78,9 @@ async function cacheStudents() {
 }
 
 function startCronJob() {
-  console.log('Cron job started: Caching students data every 5 minutes.');
-  cron.schedule('*/5 * * * *', cacheStudents);
+  console.log('Cron job started: Caching students data every 5 seconds.');
+  // Run every 5 seconds using node-cron expression
+  cron.schedule('*/5 * * * * *', cacheStudents);
   cacheStudents(); // Run immediately on start
 }
 

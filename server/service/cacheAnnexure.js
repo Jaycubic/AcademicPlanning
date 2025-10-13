@@ -64,8 +64,10 @@ async function cacheAnnexure() {
 }
 
 function startCronJob() {
-  console.log('Cron job started: Caching annexure data every 5 minutes.');
-  cron.schedule('*/5 * * * *', cacheAnnexure);
+  console.log('Cron job started: Caching annexure data every 5 seconds.');
+  // node-cron supports an optional seconds field as the first field.
+  // Use '*/5 * * * * *' to run every 5 seconds.
+  cron.schedule('*/5 * * * * *', cacheAnnexure);
   cacheAnnexure(); // Run immediately on start
 }
 

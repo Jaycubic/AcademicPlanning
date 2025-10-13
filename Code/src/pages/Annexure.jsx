@@ -301,12 +301,17 @@ function Annexure() {
     const allMatchingValues = uniqueValues[column]?.filter(val => val && (val.toLowerCase().includes(lcFilter))) || [];
     const fullFilteredCount = allMatchingValues.length;
     const blanksMatch = filterText === '' || '(blank)'.toLowerCase().includes(lcFilter);
-    const showBlanks = blanksMatch || columnFilters[column]?.includes('');
+    const selectedBlank = columnFilters[column]?.includes('');
+    const showBlanks = blanksMatch || selectedBlank;
     const selectedValues = columnFilters[column]?.filter(v => v !== '') || [];
-    const allToShowValues = [...new Set([...selectedValues, ...allMatchingValues])];
+    const matchingNotSelected = allMatchingValues.filter(v => !selectedValues.includes(v));
+    const nonMatchingSelected = selectedValues.filter(v => !allMatchingValues.includes(v));
+    const maxDisplay = 30;
+    const displayedMatching = matchingNotSelected.slice(0, maxDisplay - selectedValues.length);
+    let displayedValues = [...nonMatchingSelected, ...displayedMatching];
 
-    // Sort: prioritize startsWith
-    allToShowValues.sort((a, b) => {
+    // Sort displayed values: prioritize startsWith
+    displayedValues.sort((a, b) => {
       const aLc = a.toLowerCase();
       const bLc = b.toLowerCase();
       const aStarts = aLc.startsWith(lcFilter);
@@ -316,35 +321,28 @@ function Annexure() {
     });
 
     const handleSelectAll = () => {
-      let fullFiltered = allMatchingValues;
-      if (blanksMatch) {
-        fullFiltered = [...fullFiltered, ''];
-      }
-      // Set loading for fullFiltered
+      // Set loading for column
       setLoadingFilters(prev => ({
         ...prev,
-        [column]: fullFiltered.reduce((acc, v) => ({ ...acc, [v || 'blank']: true }), {})
+        [column]: uniqueValues[column].reduce((acc, val) => ({ ...acc, [val || 'blank']: true }), {})
       }));
-      setColumnFilters(prev => ({
-        ...prev,
-        [column]: [...new Set([...(prev[column] || []), ...fullFiltered])]
-      }));
+
+      let fullFiltered = allMatchingValues.map(val => val);
+
+      if (blanksMatch) {
+        fullFiltered.push('');
+      }
+
+      setColumnFilters(prev => ({ ...prev, [column]: fullFiltered }));
     };
 
     const handleClear = () => {
-      let fullFiltered = allMatchingValues;
-      if (blanksMatch) {
-        fullFiltered = [...fullFiltered, ''];
-      }
-      // Set loading for fullFiltered
+      // Set loading for current values
       setLoadingFilters(prev => ({
         ...prev,
-        [column]: fullFiltered.reduce((acc, v) => ({ ...acc, [v || 'blank']: true }), {})
+        [column]: (columnFilters[column] || []).reduce((acc, val) => ({ ...acc, [val || 'blank']: true }), {})
       }));
-      setColumnFilters(prev => ({
-        ...prev,
-        [column]: (prev[column] || []).filter(v => !fullFiltered.includes(v))
-      }));
+      setColumnFilters(prev => ({ ...prev, [column]: [] }));
     };
 
     return (
@@ -377,14 +375,14 @@ function Annexure() {
                   <Button variant="link" size="sm" onClick={handleClear}>Clear</Button>
                   <Text fontSize="sm">{fullFilteredCount + (blanksMatch ? 1 : 0)}</Text>
                 </Flex>
-                <Box border="1px solid" borderColor="gray.200" borderRadius="md" p={2}>
+                <Box overflowY="auto" maxH="150px" border="1px solid" borderColor="gray.200" borderRadius="md" p={2}>
                   <CheckboxGroup value={columnFilters[column]}>
                     <VStack align="start" spacing={1}>
                       {showBlanks && (
                         <Flex align="center" w="full">
                           <Checkbox 
                             value=""
-                            isChecked={columnFilters[column]?.includes('')}
+                            isChecked={selectedBlank}
                             onChange={e => handleCheckboxChange(column, '', e.target.checked)}
                           >
                             (Blanks)
@@ -392,25 +390,32 @@ function Annexure() {
                           {loadingFilters[column]?.['blank'] && <Spinner size="xs" ml="auto" />}
                         </Flex>
                       )}
-                      <Virtuoso
-                        style={{ height: '150px' }}
-                        data={allToShowValues}
-                        itemContent={(index, val) => (
-                          <Flex key={val} align="center" w="full">
-                            <Checkbox 
-                              value={val}
-                              isChecked={columnFilters[column]?.includes(val)}
-                              onChange={e => handleCheckboxChange(column, val, e.target.checked)}
-                            >
-                              {val}
-                            </Checkbox>
-                            {loadingFilters[column]?.[val] && <Spinner size="xs" ml="auto" />}
-                          </Flex>
-                        )}
-                      />
+                      {displayedValues.length > 0 && (
+                        <Virtuoso
+                          style={{ height: '150px' }}
+                          data={displayedValues}
+                          itemContent={(index, val) => (
+                            <Flex key={val || 'null'} align="center" w="full">
+                              <Checkbox 
+                                value={val || ''}
+                                isChecked={columnFilters[column]?.includes(val || '')}
+                                onChange={e => handleCheckboxChange(column, val, e.target.checked)}
+                              >
+                                {val || '(Blank)'}
+                              </Checkbox>
+                              {loadingFilters[column]?.[val || ''] && <Spinner size="xs" ml="auto" />}
+                            </Flex>
+                          )}
+                        />
+                      )}
                     </VStack>
                   </CheckboxGroup>
                 </Box>
+                {fullFilteredCount > displayedMatching.length + selectedValues.length && (
+                  <Text fontSize="xs" color="gray.500" textAlign="center">
+                    Showing {displayedMatching.length + selectedValues.length} of {fullFilteredCount} - refine search for more
+                  </Text>
+                )}
               </VStack>
             </PopoverBody>
           </PopoverContent>

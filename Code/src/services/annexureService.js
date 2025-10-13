@@ -32,11 +32,12 @@ class AnnexureService {
     }
   }
 
-  async getUnique(column) {
+  async getUnique(column, search = '') {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
+    const searchParam = search ? `&search=${encodeURIComponent(search)}` : '';
     try {
-      const response = await axios.get(`${API_URL}/unique?column=${column}`, { headers, withCredentials: true });
+      const response = await axios.get(`${API_URL}/unique?column=${column}${searchParam}`, { headers, withCredentials: true });
       return response.data;
     } catch (error) {
       this.handleError(error);

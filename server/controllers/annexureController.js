@@ -123,18 +123,25 @@ const annexureController = {
   async getUnique(req, res) {
     try {
       const { column } = req.query;
+      const search = req.query.search || '';
       const allowedColumns = ['academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'major', 'minor', 'department', 'area', 'school', 'class_year'];
       if (!allowedColumns.includes(column)) {
         return res.status(400).json({ message: 'Invalid column' });
       }
 
+      const where = { [column]: { [Op.not]: null } };
+      if (search) {
+        where[column][Op.iLike] = `%${search}%`;
+      }
+
       const values = await Annexure.findAll({
         attributes: [[fn('DISTINCT', col(column)), column]],
-        where: { [column]: { [Op.not]: null } },
+        where,
+        order: [[column, 'ASC']],
         raw: true,
       });
 
-      const unique = values.map(v => v[column]);
+      const unique = values.map(v => v[column]).filter(val => val !== '');
 
       res.json(unique);
     } catch (error) {

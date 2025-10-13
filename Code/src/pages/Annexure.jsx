@@ -52,6 +52,7 @@ import {
   MagnifyingGlassIcon,
   FunnelIcon,
   CloudArrowDownIcon,
+  XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso, Virtuoso } from 'react-virtuoso';
 import { annexureService } from '../services/annexureService';
@@ -62,7 +63,7 @@ function Annexure() {
   const [selectedAnnexure, setSelectedAnnexure] = useState(null);
   const [editForm, setEditForm] = useState({ academic_year: '', batch: '', semester: '', course_code: '', course_title: '', credits: '', capacity: '', major: '', minor: '', department: '', area: '', school: '', class_year: '' });
   const [globalFilters, setGlobalFilters] = useState({ search: '' });
-  const [columnFilters, setColumnFilters] = useState({
+  const initialColumnFilters = {
     academic_year: [],
     batch: [],
     semester: [],
@@ -76,26 +77,11 @@ function Annexure() {
     area: [],
     school: [],
     class_year: [],
-  });
+  };
+  const [columnFilters, setColumnFilters] = useState(initialColumnFilters);
   const [sortField, setSortField] = useState('');
   const [sortDir, setSortDir] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [uniqueValues, setUniqueValues] = useState({
-    academic_year: [],
-    batch: [],
-    semester: [],
-    course_code: [],
-    course_title: [],
-    credits: [],
-    capacity: [],
-    major: [],
-    minor: [],
-    department: [],
-    area: [],
-    school: [],
-    class_year: [],
-  });
-  const [filterTexts, setFilterTexts] = useState({});
   const [isImporting, setIsImporting] = useState(false);
   const [loadingFilters, setLoadingFilters] = useState({}); // {column: {val: true}}
   const [searchInput, setSearchInput] = useState('');
@@ -110,6 +96,8 @@ function Annexure() {
 
   const filterableColumns = ['academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'major', 'minor', 'department', 'area', 'school', 'class_year'];
 
+  const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
+
   // Debounce search input
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -122,23 +110,6 @@ function Annexure() {
   useEffect(() => {
     setCurrentPage(1);
   }, [globalFilters, columnFilters, sortField, sortDir]);
-
-  // Fetch unique values for filterable columns
-  useEffect(() => {
-    const fetchUniques = async () => {
-      const uniques = {};
-      for (const col of filterableColumns) {
-        try {
-          uniques[col] = await annexureService.getUnique(col);
-          uniques[col] = uniques[col].filter(val => val !== '' && val !== null); // Remove blanks from unique values
-        } catch (error) {
-          console.error(`Error fetching unique for ${col}:`, error);
-        }
-      }
-      setUniqueValues(uniques);
-    };
-    fetchUniques();
-  }, []);
 
   // Fetch data
   useEffect(() => {
@@ -294,51 +265,105 @@ function Annexure() {
     }
   };
 
-  // Render filter popover
-  const renderFilterPopover = (column) => {
-    const filterText = filterTexts[column] || '';
-    const lcFilter = filterText.toLowerCase();
-    let filteredValues = uniqueValues[column]?.filter(val => val && (val.toLowerCase().includes(lcFilter))) || [];
-    const fullFilteredCount = filteredValues.length;
-    const blanksMatch = filterText === '' || '(blank)'.toLowerCase().includes(lcFilter);
+  // Filter Popover Content Component
+  const FilterPopoverContent = ({ column }) => {
+    const [filterText, setFilterText] = useState('');
+    const [filteredValues, setFilteredValues] = useState([]);
+    const [blanksMatch, setBlanksMatch] = useState(true);
 
-    // Sort: prioritize startsWith
-    filteredValues.sort((a, b) => {
-      const aLc = a.toLowerCase();
-      const bLc = b.toLowerCase();
-      const aStarts = aLc.startsWith(lcFilter);
-      const bStarts = bLc.startsWith(lcFilter);
-      if (aStarts !== bStarts) return aStarts ? -1 : 1;
-      return aLc.localeCompare(bLc);
-    });
+    useEffect(() => {
+      const lcFilter = filterText.toLowerCase();
+      setBlanksMatch(filterText === '' || '(blank)'.toLowerCase().includes(lcFilter));
+
+      const timer = setTimeout(async () => {
+        try {
+          const vals = await annexureService.getUnique(column, filterText);
+          const sorted = vals.sort((a, b) => {
+            const aStr = '' + a;
+            const bStr = '' + b;
+            const aLc = aStr.toLowerCase();
+            const bLc = bStr.toLowerCase();
+            const aStarts = aLc.startsWith(lcFilter);
+            const bStarts = bLc.startsWith(lcFilter);
+            if (aStarts !== bStarts) return aStarts ? -1 : 1;
+            return aStr.localeCompare(bStr);
+          });
+          setFilteredValues(sorted);
+        } catch (error) {
+          console.error(`Error fetching filtered unique for ${column}:`, error);
+        }
+      }, 300);
+
+      return () => clearTimeout(timer);
+    }, [filterText, column]);
 
     const handleSelectAll = () => {
-      // Set loading for column
+      const loadObj = filteredValues.reduce((acc, val) => ({ ...acc, [val]: true }), {});
+      if (blanksMatch) loadObj['blank'] = true;
       setLoadingFilters(prev => ({
         ...prev,
-        [column]: uniqueValues[column].reduce((acc, val) => ({ ...acc, [val || 'blank']: true }), {})
+        [column]: loadObj,
       }));
 
-      let fullFiltered = uniqueValues[column]
-        .filter(val => val && val.toLowerCase().includes(lcFilter))
-        .map(val => val);
-
-      if (blanksMatch) {
-        fullFiltered.push('');
-      }
-
+      const fullFiltered = filteredValues.map(val => '' + val);
+      if (blanksMatch) fullFiltered.push('');
       setColumnFilters(prev => ({ ...prev, [column]: fullFiltered }));
     };
 
     const handleClear = () => {
-      // Set loading for current values
+      const current = columnFilters[column] || [];
+      const loadObj = current.reduce((acc, val) => ({ ...acc, [val || 'blank']: true }), {});
       setLoadingFilters(prev => ({
         ...prev,
-        [column]: (columnFilters[column] || []).reduce((acc, val) => ({ ...acc, [val || 'blank']: true }), {})
+        [column]: loadObj,
       }));
       setColumnFilters(prev => ({ ...prev, [column]: [] }));
     };
 
+    return (
+      <VStack align="stretch" spacing={2}>
+        <Button size="sm" onClick={() => handleSort(column, 'asc')}>Sort A to Z</Button>
+        <Button size="sm" onClick={() => handleSort(column, 'desc')}>Sort Z to A</Button>
+        {/* Skip Filter by color and condition for simplicity */}
+        <Text fontSize="sm" fontWeight="bold">Filter by values</Text>
+        <Input 
+          placeholder="Search" 
+          size="sm" 
+          value={filterText}
+          onChange={e => setFilterText(e.target.value)}
+        />
+        <Flex justify="space-between" align="center">
+          <Button variant="link" size="sm" onClick={handleSelectAll}>Select all</Button>
+          <Button variant="link" size="sm" onClick={handleClear}>Clear</Button>
+          <Text fontSize="sm">{filteredValues.length + (blanksMatch ? 1 : 0)}</Text>
+        </Flex>
+        <Virtuoso
+          style={{ height: '300px', width: '100%' }}
+          data={[...(blanksMatch ? ['blank'] : []), ...filteredValues]}
+          itemContent={(index, item) => {
+            const isBlank = item === 'blank';
+            const val = isBlank ? '' : item;
+            const label = isBlank ? '(Blanks)' : item;
+            return (
+              <Flex key={item} align="center" w="full">
+                <Checkbox 
+                  value={val}
+                  isChecked={columnFilters[column]?.includes(val)}
+                  onChange={e => handleCheckboxChange(column, val, e.target.checked)}
+                >
+                  {label}
+                </Checkbox>
+                {loadingFilters[column]?.[isBlank ? 'blank' : val] && <Spinner size="xs" ml="auto" />}
+              </Flex>
+            );
+          }}
+        />
+      </VStack>
+    );
+  };
+
+  // Render filter popover
+  const renderFilterPopover = (column) => {
     return (
       <Popover placement="bottom-end">
         <PopoverTrigger>
@@ -353,44 +378,7 @@ function Annexure() {
           <PopoverContent>
             <PopoverArrow />
             <PopoverBody>
-              <VStack align="stretch" spacing={2}>
-                <Button size="sm" onClick={() => handleSort(column, 'asc')}>Sort A to Z</Button>
-                <Button size="sm" onClick={() => handleSort(column, 'desc')}>Sort Z to A</Button>
-                {/* Skip Filter by color and condition for simplicity */}
-                <Text fontSize="sm" fontWeight="bold">Filter by values</Text>
-                <Input 
-                  placeholder="Search" 
-                  size="sm" 
-                  value={filterText}
-                  onChange={e => setFilterTexts({ ...filterTexts, [column]: e.target.value })}
-                />
-                <Flex justify="space-between" align="center">
-                  <Button variant="link" size="sm" onClick={handleSelectAll}>Select all</Button>
-                  <Button variant="link" size="sm" onClick={handleClear}>Clear</Button>
-                  <Text fontSize="sm">{fullFilteredCount + (blanksMatch ? 1 : 0)}</Text>
-                </Flex>
-                <Virtuoso
-                  style={{ height: '300px', width: '100%' }}
-                  data={[...(blanksMatch ? ['blank'] : []), ...filteredValues]}
-                  itemContent={(index, item) => {
-                    const isBlank = item === 'blank';
-                    const val = isBlank ? '' : item;
-                    const label = isBlank ? '(Blanks)' : item;
-                    return (
-                      <Flex key={item} align="center" w="full">
-                        <Checkbox 
-                          value={val}
-                          isChecked={columnFilters[column]?.includes(val)}
-                          onChange={e => handleCheckboxChange(column, val, e.target.checked)}
-                        >
-                          {label}
-                        </Checkbox>
-                        {loadingFilters[column]?.[isBlank ? 'blank' : val] && <Spinner size="xs" ml="auto" />}
-                      </Flex>
-                    );
-                  }}
-                />
-              </VStack>
+              <FilterPopoverContent column={column} />
             </PopoverBody>
           </PopoverContent>
         </Portal>
@@ -441,8 +429,8 @@ function Annexure() {
             </VStack>
           </Flex>
 
-          {/* Global Search */}
-          <Stack direction={{ base: 'column', md: 'row' }} spacing={4} mb={6}>
+          {/* Global Search and Clear Filters */}
+          <Stack direction={{ base: 'column', md: 'row' }} spacing={4} mb={6} align="center">
             <InputGroup maxW={{ md: '300px' }}>
               <InputLeftElement pointerEvents="none">
                 <MagnifyingGlassIcon className="h-5 w-5 text-gray.400" />
@@ -454,6 +442,16 @@ function Annexure() {
               />
               {(isLoading || searchInput !== globalFilters.search) && <InputRightElement><Spinner size="sm" /></InputRightElement>}
             </InputGroup>
+            {hasFilters && (
+              <Tooltip label="Clear all filters" hasArrow>
+                <IconButton
+                  icon={<XMarkIcon className="h-5 w-5" />}
+                  variant="ghost"
+                  onClick={() => setColumnFilters(initialColumnFilters)}
+                  aria-label="Clear all filters"
+                />
+              </Tooltip>
+            )}
           </Stack>
 
           <Text color={textColor} fontSize="sm" mb={4}>

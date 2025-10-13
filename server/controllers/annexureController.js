@@ -59,7 +59,7 @@ const annexureController = {
             colFilter.push({ [Op.in]: nonEmpty });
           }
           if (hasBlank) {
-            colFilter.push({ [Op.is]: null });
+            colFilter.push({ [Op.or]: [{ [Op.is]: null }, { [Op.eq]: '' }] });
           }
           if (colFilter.length > 0) {
             filters[column] = { [Op.or]: colFilter };
@@ -128,13 +128,26 @@ const annexureController = {
         return res.status(400).json({ message: 'Invalid column' });
       }
 
-      const values = await Annexure.findAll({
-        attributes: [[fn('DISTINCT', col(column)), column]],
-        where: { [column]: { [Op.not]: null } },
-        raw: true,
-      });
+      const filter = req.query.filter || '';
+      const limit = parseInt(req.query.limit) || null;
 
-      const unique = values.map(v => v[column]);
+      const where = { [column]: { [Op.iLike]: `%${filter}%` } };
+
+      const findOptions = {
+        attributes: [[fn('DISTINCT', col(column)), column]],
+        where,
+        raw: true,
+      };
+
+      if (limit) {
+        findOptions.limit = limit;
+      }
+
+      findOptions.order = [[column, 'ASC']];
+
+      const values = await Annexure.findAll(findOptions);
+
+      const unique = values.map(v => v[column]).filter(v => v !== null && v !== '');
 
       res.json(unique);
     } catch (error) {

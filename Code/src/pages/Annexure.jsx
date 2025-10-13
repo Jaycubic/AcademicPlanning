@@ -338,7 +338,7 @@ function Annexure() {
           <Text fontSize="sm">{filteredValues.length + (blanksMatch ? 1 : 0)}</Text>
         </Flex>
         <Virtuoso
-          style={{ height: '300px', width: '100%' }}
+          style={{ height: '150px', width: '100%' }}
           data={[...(blanksMatch ? ['blank'] : []), ...filteredValues]}
           itemContent={(index, item) => {
             const isBlank = item === 'blank';

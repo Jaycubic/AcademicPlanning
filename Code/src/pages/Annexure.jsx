@@ -1,5 +1,5 @@
 // src/components/Annexure.jsx
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Box,
   Table,
@@ -53,143 +53,8 @@ import {
   FunnelIcon,
   CloudArrowDownIcon,
 } from '@heroicons/react/24/outline';
-import { annexureService } from '../services/annexureService';
 import { TableVirtuoso } from 'react-virtuoso';
-import { Virtuoso } from 'react-virtuoso';
-
-function useFilterState(column) {
-  const [filterText, setFilterText] = useState('');
-  const [filteredValues, setFilteredValues] = useState([]);
-  const [total, setTotal] = useState(0);
-  const [isFetching, setIsFetching] = useState(false);
-
-  useEffect(() => {
-    const fetchFiltered = async () => {
-      setIsFetching(true);
-      try {
-        const res = await annexureService.getUnique(column, filterText, 30);
-        setFilteredValues(res.values);
-        setTotal(res.total);
-      } catch (error) {
-        console.error(`Error fetching unique for ${column}:`, error);
-      } finally {
-        setIsFetching(false);
-      }
-    };
-
-    const timer = setTimeout(fetchFiltered, 300);
-    return () => clearTimeout(timer);
-  }, [filterText, column]);
-
-  return { filterText, setFilterText, filteredValues, total, isFetching };
-}
-
-const FilterPopoverComponent = ({ column, filterState, onSort, onCheckboxChange, columnFilters, loadingFilters, onSetLoadingFilters, onSetColumnFilters }) => {
-  const { filterText, setFilterText, filteredValues, total, isFetching } = filterState;
-
-  const handleSelectAll = () => {
-    onSetLoadingFilters(prev => ({
-      ...prev,
-      [column]: filteredValues.reduce((acc, val) => ({ ...acc, [val || 'blank']: true }), prev[column] || {})
-    }));
-
-    onSetColumnFilters(prev => {
-      const current = [...(prev[column] || [])];
-      filteredValues.forEach(val => {
-        if (!current.includes(val || '')) {
-          current.push(val || '');
-        }
-      });
-      return { ...prev, [column]: current };
-    });
-  };
-
-  const handleClear = () => {
-    onSetLoadingFilters(prev => ({
-      ...prev,
-      [column]: (columnFilters[column] || []).reduce((acc, val) => ({ ...acc, [val || 'blank']: true }), {})
-    }));
-    onSetColumnFilters(prev => ({ ...prev, [column]: [] }));
-  };
-
-  return (
-    <Popover placement="bottom-end">
-      <PopoverTrigger>
-        <IconButton
-          icon={<FunnelIcon className="h-4 w-4" />}
-          variant="ghost"
-          size="sm"
-          aria-label={`Filter ${column}`}
-        />
-      </PopoverTrigger>
-      <Portal>
-        <PopoverContent>
-          <PopoverArrow />
-          <PopoverBody>
-            <VStack align="stretch" spacing={2}>
-              <Button size="sm" onClick={() => onSort(column, 'asc')}>Sort A to Z</Button>
-              <Button size="sm" onClick={() => onSort(column, 'desc')}>Sort Z to A</Button>
-              <Text fontSize="sm" fontWeight="bold">Filter by values</Text>
-              <Input 
-                placeholder="Search" 
-                size="sm" 
-                value={filterText}
-                onChange={e => setFilterText(e.target.value)}
-              />
-              <Flex justify="space-between" align="center">
-                <Button variant="link" size="sm" onClick={handleSelectAll}>Select all</Button>
-                <Button variant="link" size="sm" onClick={handleClear}>Clear</Button>
-                <Text fontSize="sm">{total}</Text>
-              </Flex>
-              <Box border="1px solid" borderColor="gray.200" borderRadius="md" p={2} overflow="hidden">
-                {isFetching ? (
-                  <Flex justify="center"><Spinner /></Flex>
-                ) : (
-                  <CheckboxGroup value={columnFilters[column] || []}>
-                    <Virtuoso
-                      style={{ height: '150px' }}
-                      totalCount={filteredValues.length + 1}
-                      itemContent={(index) => {
-                        if (index === 0) {
-                          return (
-                            <Flex align="center" w="full">
-                              <Checkbox 
-                                value=""
-                                isChecked={(columnFilters[column] || []).includes('')}
-                                onChange={e => onCheckboxChange(column, '', e.target.checked)}
-                              >
-                                (Blanks)
-                              </Checkbox>
-                              {loadingFilters[column]?.['blank'] && <Spinner size="xs" ml="auto" />}
-                            </Flex>
-                          );
-                        } else {
-                          const val = filteredValues[index - 1];
-                          return (
-                            <Flex key={val || 'null'} align="center" w="full">
-                              <Checkbox 
-                                value={val || ''}
-                                isChecked={(columnFilters[column] || []).includes(val || '')}
-                                onChange={e => onCheckboxChange(column, val, e.target.checked)}
-                              >
-                                {val || '(Blank)'}
-                              </Checkbox>
-                              {loadingFilters[column]?.[val || ''] && <Spinner size="xs" ml="auto" />}
-                            </Flex>
-                          );
-                        }
-                      }}
-                    />
-                  </CheckboxGroup>
-                )}
-              </Box>
-            </VStack>
-          </PopoverBody>
-        </PopoverContent>
-      </Portal>
-    </Popover>
-  );
-};
+import { annexureService } from '../services/annexureService';
 
 function Annexure() {
   const [annexureData, setAnnexureData] = useState({ data: [], total: 0, page: 1, pages: 1 });
@@ -215,39 +80,25 @@ function Annexure() {
   const [sortField, setSortField] = useState('');
   const [sortDir, setSortDir] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
+  const [uniqueValues, setUniqueValues] = useState({
+    academic_year: [],
+    batch: [],
+    semester: [],
+    course_code: [],
+    course_title: [],
+    credits: [],
+    capacity: [],
+    major: [],
+    minor: [],
+    department: [],
+    area: [],
+    school: [],
+    class_year: [],
+  });
+  const [filterTexts, setFilterTexts] = useState({});
+  const [isImporting, setIsImporting] = useState(false);
   const [loadingFilters, setLoadingFilters] = useState({}); // {column: {val: true}}
   const [searchInput, setSearchInput] = useState('');
-  const [isImporting, setIsImporting] = useState(false);
-
-  const academicYearFilter = useFilterState('academic_year');
-  const batchFilter = useFilterState('batch');
-  const semesterFilter = useFilterState('semester');
-  const courseCodeFilter = useFilterState('course_code');
-  const courseTitleFilter = useFilterState('course_title');
-  const creditsFilter = useFilterState('credits');
-  const capacityFilter = useFilterState('capacity');
-  const majorFilter = useFilterState('major');
-  const minorFilter = useFilterState('minor');
-  const departmentFilter = useFilterState('department');
-  const areaFilter = useFilterState('area');
-  const schoolFilter = useFilterState('school');
-  const classYearFilter = useFilterState('class_year');
-
-  const filterStates = {
-    academic_year: academicYearFilter,
-    batch: batchFilter,
-    semester: semesterFilter,
-    course_code: courseCodeFilter,
-    course_title: courseTitleFilter,
-    credits: creditsFilter,
-    capacity: capacityFilter,
-    major: majorFilter,
-    minor: minorFilter,
-    department: departmentFilter,
-    area: areaFilter,
-    school: schoolFilter,
-    class_year: classYearFilter,
-  };
 
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
@@ -258,25 +109,6 @@ function Annexure() {
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
 
   const filterableColumns = ['academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'major', 'minor', 'department', 'area', 'school', 'class_year'];
-
-  const columns = [
-    { label: 'Academic Year', field: 'academic_year', width: 150 },
-    { label: 'Batch', field: 'batch', width: 100 },
-    { label: 'Semester', field: 'semester', width: 100 },
-    { label: 'Course Code', field: 'course_code', width: 120 },
-    { label: 'Course Title', field: 'course_title', width: 300 },
-    { label: 'Credits', field: 'credits', width: 80 },
-    { label: 'Capacity', field: 'capacity', width: 80 },
-    { label: 'Major', field: 'major', width: 200 },
-    { label: 'Minor', field: 'minor', width: 200 },
-    { label: 'Department', field: 'department', width: 200 },
-    { label: 'Area', field: 'area', width: 150 },
-    { label: 'School', field: 'school', width: 150 },
-    { label: 'Class Year', field: 'class_year', width: 120 },
-    { label: 'Actions', field: 'actions', width: 100 },
-  ];
-
-  const totalWidth = columns.reduce((acc, col) => acc + col.width, 0);
 
   // Debounce search input
   useEffect(() => {
@@ -290,6 +122,23 @@ function Annexure() {
   useEffect(() => {
     setCurrentPage(1);
   }, [globalFilters, columnFilters, sortField, sortDir]);
+
+  // Fetch unique values for filterable columns
+  useEffect(() => {
+    const fetchUniques = async () => {
+      const uniques = {};
+      for (const col of filterableColumns) {
+        try {
+          uniques[col] = await annexureService.getUnique(col);
+          uniques[col] = uniques[col].filter(val => val !== '' && val !== null); // Remove blanks from unique values
+        } catch (error) {
+          console.error(`Error fetching unique for ${col}:`, error);
+        }
+      }
+      setUniqueValues(uniques);
+    };
+    fetchUniques();
+  }, []);
 
   // Fetch data
   useEffect(() => {
@@ -445,6 +294,127 @@ function Annexure() {
     }
   };
 
+  // Render filter popover
+  const renderFilterPopover = (column) => {
+    const filterText = filterTexts[column] || '';
+    const lcFilter = filterText.toLowerCase();
+    let filteredValues = uniqueValues[column]?.filter(val => val && (val.toLowerCase().includes(lcFilter))) || [];
+    const fullFilteredCount = filteredValues.length;
+    const blanksMatch = filterText === '' || '(blank)'.toLowerCase().includes(lcFilter);
+
+    // Sort: prioritize startsWith
+    filteredValues.sort((a, b) => {
+      const aLc = a.toLowerCase();
+      const bLc = b.toLowerCase();
+      const aStarts = aLc.startsWith(lcFilter);
+      const bStarts = bLc.startsWith(lcFilter);
+      if (aStarts !== bStarts) return aStarts ? -1 : 1;
+      return aLc.localeCompare(bLc);
+    });
+
+    // Limit to 30
+    filteredValues = filteredValues.slice(0, 30);
+
+    const handleSelectAll = () => {
+      // Set loading for column
+      setLoadingFilters(prev => ({
+        ...prev,
+        [column]: uniqueValues[column].reduce((acc, val) => ({ ...acc, [val || 'blank']: true }), {})
+      }));
+
+      let fullFiltered = uniqueValues[column]
+        .filter(val => val && val.toLowerCase().includes(lcFilter))
+        .map(val => val);
+
+      if (blanksMatch) {
+        fullFiltered.push('');
+      }
+
+      setColumnFilters(prev => ({ ...prev, [column]: fullFiltered }));
+    };
+
+    const handleClear = () => {
+      // Set loading for current values
+      setLoadingFilters(prev => ({
+        ...prev,
+        [column]: (columnFilters[column] || []).reduce((acc, val) => ({ ...acc, [val || 'blank']: true }), {})
+      }));
+      setColumnFilters(prev => ({ ...prev, [column]: [] }));
+    };
+
+    return (
+      <Popover placement="bottom-end">
+        <PopoverTrigger>
+          <IconButton
+            icon={<FunnelIcon className="h-4 w-4" />}
+            variant="ghost"
+            size="sm"
+            aria-label={`Filter ${column}`}
+          />
+        </PopoverTrigger>
+        <Portal>
+          <PopoverContent>
+            <PopoverArrow />
+            <PopoverBody>
+              <VStack align="stretch" spacing={2}>
+                <Button size="sm" onClick={() => handleSort(column, 'asc')}>Sort A to Z</Button>
+                <Button size="sm" onClick={() => handleSort(column, 'desc')}>Sort Z to A</Button>
+                {/* Skip Filter by color and condition for simplicity */}
+                <Text fontSize="sm" fontWeight="bold">Filter by values</Text>
+                <Input 
+                  placeholder="Search" 
+                  size="sm" 
+                  value={filterText}
+                  onChange={e => setFilterTexts({ ...filterTexts, [column]: e.target.value })}
+                />
+                <Flex justify="space-between" align="center">
+                  <Button variant="link" size="sm" onClick={handleSelectAll}>Select all</Button>
+                  <Button variant="link" size="sm" onClick={handleClear}>Clear</Button>
+                  <Text fontSize="sm">{fullFilteredCount + (blanksMatch ? 1 : 0)}</Text>
+                </Flex>
+                <Box overflowY="auto" maxH="150px" border="1px solid" borderColor="gray.200" borderRadius="md" p={2}>
+                  <CheckboxGroup value={columnFilters[column]}>
+                    <VStack align="start" spacing={1}>
+                      {blanksMatch && (
+                        <Flex align="center" w="full">
+                          <Checkbox 
+                            value=""
+                            isChecked={columnFilters[column]?.includes('')}
+                            onChange={e => handleCheckboxChange(column, '', e.target.checked)}
+                          >
+                            (Blanks)
+                          </Checkbox>
+                          {loadingFilters[column]?.['blank'] && <Spinner size="xs" ml="auto" />}
+                        </Flex>
+                      )}
+                      {filteredValues.map((val) => (
+                        <Flex key={val} align="center" w="full">
+                          <Checkbox 
+                            value={val}
+                            isChecked={columnFilters[column]?.includes(val)}
+                            onChange={e => handleCheckboxChange(column, val, e.target.checked)}
+                          >
+                            {val}
+                          </Checkbox>
+                          {loadingFilters[column]?.[val] && <Spinner size="xs" ml="auto" />}
+                        </Flex>
+                      ))}
+                    </VStack>
+                  </CheckboxGroup>
+                </Box>
+                {filteredValues.length < fullFilteredCount && (
+                  <Text fontSize="xs" color="gray.500" textAlign="center">
+                    Showing {filteredValues.length} of {fullFilteredCount} - refine search for more
+                  </Text>
+                )}
+              </VStack>
+            </PopoverBody>
+          </PopoverContent>
+        </Portal>
+      </Popover>
+    );
+  };
+
   return (
     <Box p={8}>
       <Card variant="outline" bg={bgColor} overflow="hidden">
@@ -511,130 +481,235 @@ function Annexure() {
         {/* Annexure Table */}
         <Box>
           {displayMode === 'desktop' ? (
-            <Box position="relative" height="calc(100vh - 300px)" overflowX="auto">
+            <Box overflowX="auto">
               {isLoading ? (
-                <Flex justify="center" align="center" height="100%" w={totalWidth}>
+                <Flex justify="center" align="center" py={8}>
                   <Spinner size="sm" mr={2} /> Loading...
-                </Flex>
-              ) : annexureData.data.length === 0 ? (
-                <Flex justify="center" align="center" height="100%" w={totalWidth}>
-                  No records found
                 </Flex>
               ) : (
                 <TableVirtuoso
-                  data={annexureData.data}
-                  style={{ height: '100%' }}
+                  data={annexureData.data || []}
+                  style={{ height: 'calc(100vh - 300px)' }}
                   components={{
-                    Table: ({ style, ...props }) => <Table {...props} style={{ ...style, width: totalWidth, tableLayout: 'fixed' }} />,
-                    TableRow: (props) => <Tr {...props} _hover={{ bg: 'gray.50' }} />,
+                    Table: ({ style, ...props }) => <Table {...props} style={{ ...style }} />,
+                    TableHead: Thead,
+                    TableRow: ({ item: record, ...props }) => <Tr {...props} _hover={{ bg: 'gray.50' }} />,
+                    TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
+                    EmptyPlaceholder: () => (
+                      <Tr>
+                        <Td colSpan={14} textAlign="center" py={8} borderColor={borderColor}>
+                          No records found
+                        </Td>
+                      </Tr>
+                    ),
                   }}
                   fixedHeaderContent={() => (
                     <Tr bg={gradientBg}>
-                      {columns.map((col, idx) => (
-                        <Th
-                          key={col.field}
-                          color="white"
-                          borderRight={idx < columns.length - 1 ? '1px solid white' : 'none'}
-                          borderBottom="1px solid white"
-                          style={{ width: col.width }}
-                        >
-                          <Flex justify="space-between" align="center">
-                            <Text>{col.label}</Text>
-                            {filterableColumns.includes(col.field) && (
-                              <FilterPopoverComponent
-                                column={col.field}
-                                filterState={filterStates[col.field]}
-                                onSort={handleSort}
-                                onCheckboxChange={handleCheckboxChange}
-                                columnFilters={columnFilters}
-                                loadingFilters={loadingFilters}
-                                onSetLoadingFilters={setLoadingFilters}
-                                onSetColumnFilters={setColumnFilters}
-                              />
-                            )}
-                          </Flex>
-                        </Th>
-                      ))}
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text>Academic Year</Text>
+                          {renderFilterPopover('academic_year')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text>Batch</Text>
+                          {renderFilterPopover('batch')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text>Semester</Text>
+                          {renderFilterPopover('semester')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text>Course Code</Text>
+                          {renderFilterPopover('course_code')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text>Course Title</Text>
+                          {renderFilterPopover('course_title')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text>Credits</Text>
+                          {renderFilterPopover('credits')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text>Capacity</Text>
+                          {renderFilterPopover('capacity')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text>Major</Text>
+                          {renderFilterPopover('major')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text>Minor</Text>
+                          {renderFilterPopover('minor')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text>Department</Text>
+                          {renderFilterPopover('department')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text>Area</Text>
+                          {renderFilterPopover('area')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text>School</Text>
+                          {renderFilterPopover('school')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text>Class Year</Text>
+                          {renderFilterPopover('class_year')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderBottom="1px solid white">Actions</Th>
                     </Tr>
                   )}
                   itemContent={(index, record) => (
                     <>
-                      {columns.map((col) => (
-                        <Td
-                          key={col.field}
-                          borderColor={borderColor}
-                          borderRight={col.field !== 'actions' ? '1px solid' : 'none'}
-                          borderRightColor={borderColor}
-                        >
-                          {col.field === 'actions' ? (
-                            <HStack spacing={2}>
-                              <Tooltip label="Edit record" hasArrow>
-                                <IconButton
-                                  icon={<PencilSquareIcon className="h-4 w-4" />}
-                                  variant="ghost"
-                                  colorScheme="blue"
-                                  size="sm"
-                                  onClick={() => handleEditClick(record)}
-                                />
-                              </Tooltip>
-                            </HStack>
-                          ) : (
-                            <Text fontSize="sm" color={textColor}>
-                              {record[col.field] || 'N/A'}
-                            </Text>
-                          )}
-                        </Td>
-                      ))}
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.academic_year || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.batch || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.semester || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.course_code || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.course_title || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.credits || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.capacity || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.major || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.minor || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.department || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.area || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.school || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.class_year || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor}>
+                        <HStack spacing={2}>
+                          <Tooltip label="Edit record" hasArrow>
+                            <IconButton
+                              icon={<PencilSquareIcon className="h-4 w-4" />}
+                              variant="ghost"
+                              colorScheme="blue"
+                              size="sm"
+                              onClick={() => handleEditClick(record)}
+                            />
+                          </Tooltip>
+                        </HStack>
+                      </Td>
                     </>
                   )}
                 />
               )}
             </Box>
           ) : (
-            <Box height="calc(100vh - 300px)" overflowY="auto" px={4} py={2}>
+            <Stack spacing={4} px={4} py={2}>
               {isLoading ? (
-                <Flex justify="center" align="center" height="100%">
-                  <Spinner size="sm" mr={2} /> Loading...
+                <Flex justify="center" align="center" py={8}>
+                  <Spinner size="sm" mr={2} /><Text>Loading...</Text>
                 </Flex>
               ) : annexureData.data.length === 0 ? (
-                <Flex justify="center" align="center" height="100%">
-                  No records found
-                </Flex>
+                <Text color={textColor}>No records found</Text>
               ) : (
-                <Virtuoso
-                  data={annexureData.data}
-                  style={{ height: '100%' }}
-                  itemContent={(index, record) => (
-                    <Card key={record.id} bg={bgColor} w="100%" p={4} mb={4}>
-                      <Stack direction="column" align="start" spacing={2}>
-                        <Text fontSize="sm">Academic Year: {record.academic_year || 'N/A'}</Text>
-                        <Text fontSize="sm">Batch: {record.batch || 'N/A'}</Text>
-                        <Text fontSize="sm">Semester: {record.semester || 'N/A'}</Text>
-                        <Text fontSize="sm">Course Code: {record.course_code || 'N/A'}</Text>
-                        <Text fontSize="sm">Course Title: {record.course_title || 'N/A'}</Text>
-                        <Text fontSize="sm">Credits: {record.credits || 'N/A'}</Text>
-                        <Text fontSize="sm">Capacity: {record.capacity || 'N/A'}</Text>
-                        <Text fontSize="sm">Major: {record.major || 'N/A'}</Text>
-                        <Text fontSize="sm">Minor: {record.minor || 'N/A'}</Text>
-                        <Text fontSize="sm">Department: {record.department || 'N/A'}</Text>
-                        <Text fontSize="sm">Area: {record.area || 'N/A'}</Text>
-                        <Text fontSize="sm">School: {record.school || 'N/A'}</Text>
-                        <Text fontSize="sm">Class Year: {record.class_year || 'N/A'}</Text>
-                        <HStack spacing={2}>
-                          <IconButton
-                            icon={<PencilSquareIcon className="h-4 w-4" />}
-                            variant="outline"
-                            colorScheme="blue"
-                            size="sm"
-                            onClick={() => handleEditClick(record)}
-                          />
-                        </HStack>
-                      </Stack>
-                    </Card>
-                  )}
-                />
+                annexureData.data.map(record => (
+                  <Card key={record.id} bg={bgColor} w="100%" p={4}>
+                    <Stack direction="column" align="start" spacing={2}>
+                      <Text fontSize="sm">Academic Year: {record.academic_year || 'N/A'}</Text>
+                      <Text fontSize="sm">Batch: {record.batch || 'N/A'}</Text>
+                      <Text fontSize="sm">Semester: {record.semester || 'N/A'}</Text>
+                      <Text fontSize="sm">Course Code: {record.course_code || 'N/A'}</Text>
+                      <Text fontSize="sm">Course Title: {record.course_title || 'N/A'}</Text>
+                      <Text fontSize="sm">Credits: {record.credits || 'N/A'}</Text>
+                      <Text fontSize="sm">Capacity: {record.capacity || 'N/A'}</Text>
+                      <Text fontSize="sm">Major: {record.major || 'N/A'}</Text>
+                      <Text fontSize="sm">Minor: {record.minor || 'N/A'}</Text>
+                      <Text fontSize="sm">Department: {record.department || 'N/A'}</Text>
+                      <Text fontSize="sm">Area: {record.area || 'N/A'}</Text>
+                      <Text fontSize="sm">School: {record.school || 'N/A'}</Text>
+                      <Text fontSize="sm">Class Year: {record.class_year || 'N/A'}</Text>
+                      <HStack spacing={2}>
+                        <IconButton
+                          icon={<PencilSquareIcon className="h-4 w-4" />}
+                          variant="outline"
+                          colorScheme="blue"
+                          size="sm"
+                          onClick={() => handleEditClick(record)}
+                        />
+                      </HStack>
+                    </Stack>
+                  </Card>
+                ))
               )}
-            </Box>
+            </Stack>
           )}
         </Box>
       </Card>

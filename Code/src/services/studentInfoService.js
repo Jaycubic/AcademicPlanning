@@ -1,7 +1,7 @@
 // src/services/studentInfoService.js
 import axios from 'axios';
 
-const API_URL = 'https://studenttracking.in:5173/students';
+const API_URL = 'https://flameprogramoffice.in:5050/students';
 
 const studentInfoService = {
   getStudents: async (page = 1, filters = {}) => {

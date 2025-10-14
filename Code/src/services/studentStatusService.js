@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_URL = 'https://studenttracking.in:5173/api/student-status';
+const API_URL = 'https://flameprogramoffice.in:5050/api/student-status';
 
 class StudentStatusService {
   getAuthHeaders() {

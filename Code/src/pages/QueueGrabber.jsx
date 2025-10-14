@@ -29,7 +29,7 @@ import { FaClock, FaUserPlus, FaCalendarCheck, FaCheckCircle, FaHandPaper, FaSto
 import { queueDashboardService } from '../services/QueueDashboardService';
 import { emitGrabGesture } from '../services/Gesture';
 
-const socket = io('https://flamestudentcouncil.in:5050');
+const socket = io('https://flameprogramoffice.in:5050');
 
 function QueueGrabber() {
   const [waitingQueues, setWaitingQueues] = useState([]);

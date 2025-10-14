@@ -97,7 +97,7 @@ function ReportDayDashboard() {
   }, [reportedCurrentPage, filters.department]);
 
   useEffect(() => {
-    const socket = io('https://flamestudentcouncil.in:5050', {
+    const socket = io('https://flameprogramoffice.in:5050', {
       withCredentials: true,
       query: { token: localStorage.getItem('token') },
     });

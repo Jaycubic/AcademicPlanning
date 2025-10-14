@@ -1,7 +1,7 @@
 // src/services/wellbeingService.js
 import axios from 'axios';
 
-const API_URL = 'https://flamestudentcouncil.in:5050/api/wellbeing-form';
+const API_URL = 'https://flameprogramoffice.in:5050/api/wellbeing-form';
 
 class WellbeingService {
   getAuthHeaders() {

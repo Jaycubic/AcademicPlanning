@@ -30,7 +30,7 @@ import {
 import { FaClock, FaUserPlus, FaCalendarCheck, FaTrash } from 'react-icons/fa';
 import { queueDashboardService } from '../services/QueueDashboardService';
 
-const socket = io('https://flamestudentcouncil.in:5050');
+const socket = io('https://flameprogramoffice.in:5050');
 
 function QueueDashboard() {
   const [waitingQueues, setWaitingQueues] = useState([]);
@@ -40,7 +40,7 @@ function QueueDashboard() {
   const [fontSize, setFontSize] = useState('md');
   const toast = useToast();
   const audio = useMemo(
-    () => new Audio('https://flamestudentcouncil.in:5050/api/queue-dashboard/sounds/ding-dong.wav'),
+    () => new Audio('https://flameprogramoffice.in:5050/api/queue-dashboard/sounds/ding-dong.wav'),
     []
   );
   const prevActiveQueuesRef = useRef([]);

@@ -1,7 +1,7 @@
 // src/services/QueueDashboardService.js
 import axios from 'axios';
 
-const API_URL = 'https://flamestudentcouncil.in:5050/api/queue-dashboard';
+const API_URL = 'https://flameprogramoffice.in:5050/api/queue-dashboard';
 
 class QueueDashboardService {
   // Grab raw token

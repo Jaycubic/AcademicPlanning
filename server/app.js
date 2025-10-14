@@ -38,9 +38,9 @@ app.use(cookieParser());
 
 // Load SSL certificates
 const sslOptions = {
-  cert: fs.readFileSync('/opt/View/sslcertificates/council_certificate.crt'),
-  ca: fs.readFileSync('/opt/View/sslcertificates/council_bundle.crt'),
-  key: fs.readFileSync('/opt/View/sslcertificates/council.key'),
+  cert: fs.readFileSync('/opt/View/sslcertificates/programcertificate.crt'),
+  ca: fs.readFileSync('/opt/View/sslcertificates/program_bundle.crt'),
+  key: fs.readFileSync('/opt/View/sslcertificates/programoffice.key'),
 };
 
 // Create HTTPS server and bind Socket.IO
@@ -51,7 +51,7 @@ const io = setupSocket(server);
 // Middleware
 app.use(helmet());
 app.use(cors({
-  origin: 'https://flamestudentcouncil.in:3030', // Allow frontend origin
+  origin: 'https://flameprogramoffice.in:3030', // Allow frontend origin
   credentials: true // Allow credentials (cookies) if needed
 }));
 app.use(express.json());

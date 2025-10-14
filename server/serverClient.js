@@ -7,7 +7,7 @@ const helmet = require('helmet');
 
 const app = express();
 
-const REMOTE_PHOTO_BASE = 'https://flamestudentcouncil.in:5050/photos';
+const REMOTE_PHOTO_BASE = 'https://flameprogramoffice.in:5050/photos';
 
 // ---- SECURITY / CSP ----
 // This CSP allows:
@@ -28,8 +28,8 @@ app.use(
         // Allow fetch/websocket direct to backend origin
         connectSrc: [
           "'self'",
-          "https://flamestudentcouncil.in:5050",
-          "wss://flamestudentcouncil.in:3030"
+          "https://flameprogramoffice.in:5050",
+          "wss://flameprogramoffice.in:3030"
         ],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
@@ -95,9 +95,9 @@ app.get('*', (req, res) => {
 
 // SSL certs
 const sslOptions = {
-  cert: fs.readFileSync('/opt/View/sslcertificates/council_certificate.crt'),
-  ca: fs.readFileSync('/opt/View/sslcertificates/council_bundle.crt'),
-  key: fs.readFileSync('/opt/View/sslcertificates/council.key'),
+  cert: fs.readFileSync('/opt/View/sslcertificates/programcertificate.crt'),
+  ca: fs.readFileSync('/opt/View/sslcertificates/program_bundle.crt'),
+  key: fs.readFileSync('/opt/View/sslcertificates/programoffice.key'),
 };
 
 const PORT = process.env.PORT || 3030;

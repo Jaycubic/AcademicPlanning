@@ -1,7 +1,7 @@
 // src/services/photoService.js
 import axios from 'axios';
 
-const BASE_API = process.env.REACT_APP_API_BASE || 'https://flamestudentcouncil.in:5050';
+const BASE_API = process.env.REACT_APP_API_BASE || 'https://flameprogramoffice.in:5050';
 
 class PhotoService {
   getAuthHeaders() {

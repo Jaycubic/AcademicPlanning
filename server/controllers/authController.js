@@ -592,7 +592,7 @@ const authController = {
         sameSite: 'strict',
         maxAge: (exp * 1000 - Date.now())
       });
-      const frontendUrl = process.env.FRONTEND_URL || 'https://flamestudentcouncil.in:3030';
+      const frontendUrl = process.env.FRONTEND_URL || 'https://flameprogramoffice.in:3030';
       const userData = encodeURIComponent(JSON.stringify({
         id: user.id,
         username: user.username,

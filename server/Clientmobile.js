@@ -41,7 +41,7 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(
   '/api',
   createProxyMiddleware({
-    target: process.env.API_TARGET || 'https://flamestudentcouncil.in:5050',
+    target: process.env.API_TARGET || 'https://flameprogramoffice.in:5050',
     changeOrigin: true,
     secure: false,
     timeout: 30000,

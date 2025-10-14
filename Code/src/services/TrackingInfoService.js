@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_URL = 'https://flamestudentcouncil.in:5050/students';
+const API_URL = 'https://flameprogramoffice.in:5050/students';
 
 const TrackingInfoService = {
   getTrackingDetails: async (page = 1, filters = {}) => {

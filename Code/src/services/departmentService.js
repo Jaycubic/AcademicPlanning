@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_URL = 'https://flamestudentcouncil.in:5050/api/departments';
+const API_URL = 'https://flameprogramoffice.in:5050/api/departments';
 
 class DepartmentService {
   getAuthHeaders() {

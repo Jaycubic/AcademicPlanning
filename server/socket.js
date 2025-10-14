@@ -22,7 +22,7 @@ function setupSocket(server) {
   // Initialize Socket.IO and store it in module scope
   const io = socketIo(server, {
     cors: {
-      origin: "https://flamestudentcouncil.in:3030",
+      origin: "https://flameprogramoffice.in:3030",
       methods: ["GET", "POST"],
     },
   });

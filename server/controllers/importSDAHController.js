@@ -34,8 +34,10 @@ async function readSheetData(auth, sheetName) {
       spreadsheetId: SHEET_ID,
       range: `${sheetName}!A:Z`,
     });
-    if (!result || !result.data) {
-      throw new Error(`No data returned for ${sheetName} sheet`);
+    console.log(`Fetched data for ${sheetName}:`, result?.data ? `Values length: ${result.data.values?.length}` : 'No data');
+    if (!result?.data) {
+      console.warn(`No data object in response for ${sheetName}`);
+      return [];
     }
     return result.data.values || [];
   } catch (e) {
@@ -63,8 +65,10 @@ async function importSDAH() {
   oAuth2Client.setCredentials({ refresh_token: refreshToken });
 
   try {
-    await oAuth2Client.getAccessToken();
+    const token = await oAuth2Client.getAccessToken();
+    console.log('Access token refreshed successfully');
   } catch (e) {
+    console.error('Failed to get access token:', e);
     return { success: false, message: `Failed to refresh credentials: ${e.message}` };
   }
 
@@ -188,11 +192,13 @@ async function importSDAH() {
   // Proceed to import in transaction
   try {
     await sequelize.transaction(async (t) => {
-      // Truncate tables
+      // Truncate tables to clear existing data
       await sequelize.query("TRUNCATE TABLE app.school RESTART IDENTITY CASCADE", { transaction: t });
       await sequelize.query("TRUNCATE TABLE app.department RESTART IDENTITY CASCADE", { transaction: t });
       await sequelize.query("TRUNCATE TABLE app.area RESTART IDENTITY CASCADE", { transaction: t });
       await sequelize.query("TRUNCATE TABLE app.hod RESTART IDENTITY CASCADE", { transaction: t });
+
+      console.log('Tables truncated successfully');
 
       // Insert Schools
       for (const rowDict of schoolRows) {
@@ -216,7 +222,7 @@ async function importSDAH() {
         }, { transaction: t });
       }
 
-      // Get inserted depts map
+      // Get inserted departments map
       const insertedDepts = await Department.findAll({ transaction: t, order: [['id', 'ASC']] });
       const deptIdMap = {};
       insertedDepts.forEach(d => deptIdMap[d.description] = d.id);
@@ -240,11 +246,14 @@ async function importSDAH() {
           active: rowDict.active === 'Yes' ? true : false,
         }, { transaction: t });
       }
+
+      console.log('Data inserted successfully');
     });
 
     const total = schoolRows.length + departmentRows.length + areaRows.length + hodRows.length;
-    return { success: true, message: `Successfully imported ${total} records across all tables after truncating.` };
+    return { success: true, message: `Successfully imported ${total} records across all tables after truncating existing data.` };
   } catch (e) {
+    console.error('Transaction error:', e);
     return { success: false, message: `Failed to import into DB: ${e.message}` };
   }
 }

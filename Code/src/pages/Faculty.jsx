@@ -43,7 +43,7 @@ import {
   Portal,
   VStack,
   Checkbox,
-  CheckboxGroup,
+  Select,
 } from '@chakra-ui/react';
 import {
   ChevronLeftIcon,
@@ -66,6 +66,10 @@ function Faculty() {
   const [globalFilters, setGlobalFilters] = useState({ search: '' });
   const initialColumnFilters = {
     active: [],
+    designation: [],
+    school: [],
+    department: [],
+    area: [],
   };
   const [columnFilters, setColumnFilters] = useState(initialColumnFilters);
   const [sortField, setSortField] = useState('');
@@ -73,6 +77,10 @@ function Faculty() {
   const [currentPage, setCurrentPage] = useState(1);
   const [loadingFilters, setLoadingFilters] = useState({});
   const [searchInput, setSearchInput] = useState('');
+  const [schools, setSchools] = useState([]);
+  const [departments, setDepartments] = useState([]);
+  const [areas, setAreas] = useState([]);
+  const [loadingDropdowns, setLoadingDropdowns] = useState(true);
 
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
@@ -82,11 +90,38 @@ function Faculty() {
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
 
-  const filterableColumns = ['active'];
+  const filterableColumns = ['designation', 'school', 'department', 'area', 'active'];
 
   const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
 
   const initialEditForm = { employee_id: '', name: '', designation: '', school_id: '', reporting_manager: '', department_id: '', area_id: '', active: true };
+
+  // Fetch dropdowns
+  useEffect(() => {
+    const fetchDropdowns = async () => {
+      setLoadingDropdowns(true);
+      try {
+        const [s, d, a] = await Promise.all([
+          facultyService.getAllSchools(),
+          facultyService.getAllDepartments(),
+          facultyService.getAllAreas(),
+        ]);
+        setSchools(s);
+        setDepartments(d);
+        setAreas(a);
+      } catch (error) {
+        toast({
+          title: 'Error loading dropdowns',
+          description: error.message,
+          status: 'error',
+          duration: 3000,
+        });
+      } finally {
+        setLoadingDropdowns(false);
+      }
+    };
+    fetchDropdowns();
+  }, []);
 
   // Debounce search input
   useEffect(() => {
@@ -144,10 +179,10 @@ function Faculty() {
       employee_id: faculty.employee_id || '',
       name: faculty.name || '',
       designation: faculty.designation || '',
-      school_id: faculty.school_id || '',
+      school_id: faculty.school_id ? faculty.school_id.toString() : '',
       reporting_manager: faculty.reporting_manager || '',
-      department_id: faculty.department_id || '',
-      area_id: faculty.area_id || '',
+      department_id: faculty.department_id ? faculty.department_id.toString() : '',
+      area_id: faculty.area_id ? faculty.area_id.toString() : '',
       active: faculty.active || false,
     });
     onOpen();
@@ -156,6 +191,12 @@ function Faculty() {
   // Handle form submit
   const handleSubmit = async () => {
     try {
+      const submitData = {
+        ...editForm,
+        school_id: editForm.school_id ? parseInt(editForm.school_id) : null,
+        department_id: editForm.department_id ? parseInt(editForm.department_id) : null,
+        area_id: editForm.area_id ? parseInt(editForm.area_id) : null,
+      };
       let updated;
       const filters = { ...globalFilters };
       for (const col in columnFilters) {
@@ -164,7 +205,7 @@ function Faculty() {
         }
       }
       if (selectedFaculty) {
-        updated = await facultyService.updateFaculty(selectedFaculty.id, editForm);
+        updated = await facultyService.updateFaculty(selectedFaculty.id, submitData);
         setFacultyData(prev => ({
           ...prev,
           data: prev.data.map(f => f.id === selectedFaculty.id ? { ...f, ...updated.faculty } : f)
@@ -176,7 +217,7 @@ function Faculty() {
           duration: 2000,
         });
       } else {
-        updated = await facultyService.createFaculty(editForm);
+        updated = await facultyService.createFaculty(submitData);
         const data = await facultyService.getFaculty(1, 100, filters, sortField, sortDir);
         setFacultyData(data);
         setCurrentPage(1);
@@ -251,11 +292,11 @@ function Faculty() {
     setColumnFilters(prev => {
       const current = [...(prev[column] || [])];
       if (isChecked) {
-        if (!current.includes(val || '')) {
-          current.push(val || '');
+        if (!current.includes(val)) {
+          current.push(val);
         }
       } else {
-        const index = current.indexOf(val || '');
+        const index = current.indexOf(val);
         if (index > -1) {
           current.splice(index, 1);
         }
@@ -283,14 +324,9 @@ function Faculty() {
       const timer = setTimeout(async () => {
         try {
           const vals = await facultyService.getUnique(column, filterText);
-          const stringVals = vals.map(v => v.toString());
-          const filtered = stringVals.filter(v => {
-            const label = column === 'active' ? (v === 'true' ? 'Active' : 'Inactive') : v;
-            return label.toLowerCase().includes(lcFilter);
-          });
-          const sorted = filtered.sort((a, b) => {
-            const aStr = column === 'active' ? (a === 'true' ? 'Active' : 'Inactive') : a;
-            const bStr = column === 'active' ? (b === 'true' ? 'Active' : 'Inactive') : b;
+          const sorted = vals.sort((a, b) => {
+            const aStr = a.label;
+            const bStr = b.label;
             const aLc = aStr.toLowerCase();
             const bLc = bStr.toLowerCase();
             const aStarts = aLc.startsWith(lcFilter);
@@ -308,21 +344,27 @@ function Faculty() {
     }, [filterText, column]);
 
     const handleSelectAll = () => {
-      const loadObj = filteredValues.reduce((acc, val) => ({ ...acc, [val]: true }), {});
+      const loadObj = {};
+      filteredValues.forEach(item => {
+        loadObj[String(item.value)] = true;
+      });
       if (blanksMatch) loadObj['blank'] = true;
       setLoadingFilters(prev => ({
         ...prev,
         [column]: loadObj,
       }));
 
-      const fullFiltered = [...filteredValues];
+      const fullFiltered = filteredValues.map(item => String(item.value));
       if (blanksMatch) fullFiltered.push('');
       setColumnFilters(prev => ({ ...prev, [column]: fullFiltered }));
     };
 
     const handleClear = () => {
       const current = columnFilters[column] || [];
-      const loadObj = current.reduce((acc, val) => ({ ...acc, [val || 'blank']: true }), {});
+      const loadObj = {};
+      current.forEach(val => {
+        loadObj[val || 'blank'] = true;
+      });
       setLoadingFilters(prev => ({
         ...prev,
         [column]: loadObj,
@@ -348,16 +390,13 @@ function Faculty() {
         </Flex>
         <Virtuoso
           style={{ height: '150px', width: '100%' }}
-          data={[...(blanksMatch ? ['blank'] : []), ...filteredValues]}
+          data={[...(blanksMatch ? [{ value: '', label: '(Blanks)' }] : []), ...filteredValues]}
           itemContent={(index, item) => {
-            const isBlank = item === 'blank';
-            const val = isBlank ? '' : item;
-            let label = isBlank ? '(Blanks)' : val;
-            if (column === 'active') {
-              label = val === 'true' ? 'Active' : val === 'false' ? 'Inactive' : val;
-            }
+            const val = String(item.value);
+            const label = item.label;
+            const key = val || 'blank';
             return (
-              <Flex key={item} align="center" w="full">
+              <Flex key={key} align="center" w="full">
                 <Checkbox 
                   value={val}
                   isChecked={columnFilters[column]?.includes(val)}
@@ -413,9 +452,13 @@ function Faculty() {
             </Box>
 
             <VStack align="flex-end" spacing={2}>
-              <Button leftIcon={<PlusIcon className="h-4 w-4" />} onClick={handleCreateClick}>
-                Add Faculty
-              </Button>
+              <Tooltip label="Add Faculty" hasArrow>
+                <IconButton
+                  icon={<PlusIcon className="h-5 w-5" />}
+                  onClick={handleCreateClick}
+                  aria-label="Add Faculty"
+                />
+              </Tooltip>
               <ButtonGroup isAttached>
                 <IconButton
                   icon={<ChevronLeftIcon className="h-5 w-5" />}
@@ -500,16 +543,28 @@ function Faculty() {
                         Name
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        Designation
+                        <Flex justify="space-between" align="center">
+                          <Text>Designation</Text>
+                          {renderFilterPopover('designation')}
+                        </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        School
+                        <Flex justify="space-between" align="center">
+                          <Text>School</Text>
+                          {renderFilterPopover('school')}
+                        </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        Department
+                        <Flex justify="space-between" align="center">
+                          <Text>Department</Text>
+                          {renderFilterPopover('department')}
+                        </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        Area
+                        <Flex justify="space-between" align="center">
+                          <Text>Area</Text>
+                          {renderFilterPopover('area')}
+                        </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         Reporting Manager
@@ -644,88 +699,103 @@ function Faculty() {
           <ModalHeader>{selectedFaculty ? 'Edit Faculty Record' : 'Create Faculty Record'}</ModalHeader>
           <ModalCloseButton />
           <ModalBody>
-            <Stack direction="column" spacing={4}>
-              <FormControl>
-                <FormLabel>Employee ID</FormLabel>
-                <Input
-                  value={editForm.employee_id}
-                  onChange={e => setEditForm(prev => ({ ...prev, employee_id: e.target.value }))}
-                  placeholder="Enter employee ID"
-                />
-              </FormControl>
+            {loadingDropdowns ? (
+              <Flex justify="center" py={8}>
+                <Spinner />
+              </Flex>
+            ) : (
+              <Stack direction="column" spacing={4}>
+                <FormControl>
+                  <FormLabel>Employee ID</FormLabel>
+                  <Input
+                    value={editForm.employee_id}
+                    onChange={e => setEditForm(prev => ({ ...prev, employee_id: e.target.value }))}
+                    placeholder="Enter employee ID"
+                  />
+                </FormControl>
 
-              <FormControl>
-                <FormLabel>Name</FormLabel>
-                <Input
-                  value={editForm.name}
-                  onChange={e => setEditForm(prev => ({ ...prev, name: e.target.value }))}
-                  placeholder="Enter name"
-                />
-              </FormControl>
+                <FormControl>
+                  <FormLabel>Name</FormLabel>
+                  <Input
+                    value={editForm.name}
+                    onChange={e => setEditForm(prev => ({ ...prev, name: e.target.value }))}
+                    placeholder="Enter name"
+                  />
+                </FormControl>
 
-              <FormControl>
-                <FormLabel>Designation</FormLabel>
-                <Input
-                  value={editForm.designation}
-                  onChange={e => setEditForm(prev => ({ ...prev, designation: e.target.value }))}
-                  placeholder="Enter designation"
-                />
-              </FormControl>
+                <FormControl>
+                  <FormLabel>Designation</FormLabel>
+                  <Input
+                    value={editForm.designation}
+                    onChange={e => setEditForm(prev => ({ ...prev, designation: e.target.value }))}
+                    placeholder="Enter designation"
+                  />
+                </FormControl>
 
-              <FormControl>
-                <FormLabel>School ID</FormLabel>
-                <Input
-                  type="number"
-                  value={editForm.school_id}
-                  onChange={e => setEditForm(prev => ({ ...prev, school_id: e.target.value ? parseInt(e.target.value) : '' }))}
-                  placeholder="Enter school ID"
-                />
-              </FormControl>
+                <FormControl>
+                  <FormLabel>School</FormLabel>
+                  <Select
+                    value={editForm.school_id}
+                    onChange={e => setEditForm(prev => ({ ...prev, school_id: e.target.value }))}
+                    placeholder="Select School"
+                  >
+                    {schools.map(s => (
+                      <option key={s.id} value={s.id.toString()}>{s.name}</option>
+                    ))}
+                  </Select>
+                </FormControl>
 
-              <FormControl>
-                <FormLabel>Department ID</FormLabel>
-                <Input
-                  type="number"
-                  value={editForm.department_id}
-                  onChange={e => setEditForm(prev => ({ ...prev, department_id: e.target.value ? parseInt(e.target.value) : '' }))}
-                  placeholder="Enter department ID"
-                />
-              </FormControl>
+                <FormControl>
+                  <FormLabel>Department</FormLabel>
+                  <Select
+                    value={editForm.department_id}
+                    onChange={e => setEditForm(prev => ({ ...prev, department_id: e.target.value }))}
+                    placeholder="Select Department"
+                  >
+                    {departments.map(d => (
+                      <option key={d.id} value={d.id.toString()}>{d.name}</option>
+                    ))}
+                  </Select>
+                </FormControl>
 
-              <FormControl>
-                <FormLabel>Area ID</FormLabel>
-                <Input
-                  type="number"
-                  value={editForm.area_id}
-                  onChange={e => setEditForm(prev => ({ ...prev, area_id: e.target.value ? parseInt(e.target.value) : '' }))}
-                  placeholder="Enter area ID"
-                />
-              </FormControl>
+                <FormControl>
+                  <FormLabel>Area</FormLabel>
+                  <Select
+                    value={editForm.area_id}
+                    onChange={e => setEditForm(prev => ({ ...prev, area_id: e.target.value }))}
+                    placeholder="Select Area"
+                  >
+                    {areas.map(a => (
+                      <option key={a.id} value={a.id.toString()}>{a.name}</option>
+                    ))}
+                  </Select>
+                </FormControl>
 
-              <FormControl>
-                <FormLabel>Reporting Manager</FormLabel>
-                <Input
-                  value={editForm.reporting_manager}
-                  onChange={e => setEditForm(prev => ({ ...prev, reporting_manager: e.target.value }))}
-                  placeholder="Enter reporting manager"
-                />
-              </FormControl>
+                <FormControl>
+                  <FormLabel>Reporting Manager</FormLabel>
+                  <Input
+                    value={editForm.reporting_manager}
+                    onChange={e => setEditForm(prev => ({ ...prev, reporting_manager: e.target.value }))}
+                    placeholder="Enter reporting manager"
+                  />
+                </FormControl>
 
-              <FormControl>
-                <Checkbox
-                  isChecked={editForm.active}
-                  onChange={e => setEditForm(prev => ({ ...prev, active: e.target.checked }))}
-                >
-                  Active
-                </Checkbox>
-              </FormControl>
-            </Stack>
+                <FormControl>
+                  <Checkbox
+                    isChecked={editForm.active}
+                    onChange={e => setEditForm(prev => ({ ...prev, active: e.target.checked }))}
+                  >
+                    Active
+                  </Checkbox>
+                </FormControl>
+              </Stack>
+            )}
           </ModalBody>
           <ModalFooter>
             <Button variant="outline" mr={3} onClick={onClose}>
               Cancel
             </Button>
-            <Button colorScheme="blue" onClick={handleSubmit}>
+            <Button colorScheme="blue" onClick={handleSubmit} isDisabled={loadingDropdowns}>
               {selectedFaculty ? 'Save Changes' : 'Create'}
             </Button>
           </ModalFooter>

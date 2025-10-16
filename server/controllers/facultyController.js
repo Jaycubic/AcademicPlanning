@@ -39,19 +39,33 @@ const facultyController = {
         ];
       }
 
-      // Column filters for school_id, department_id, area_id, active (exact matches)
-      const columns = ['active'];
+      // Column filters for active and designation (exact matches)
+      const columns = ['active', 'designation'];
       for (const column of columns) {
         if (req.query[column]) {
           const vals = req.query[column].split(',');
-          const nonEmpty = vals.filter(v => v !== '');
-          const hasBlank = vals.includes('');
           const colFilter = [];
-          if (nonEmpty.length > 0) {
-            colFilter.push({ [Op.in]: nonEmpty });
-          }
-          if (hasBlank) {
-            colFilter.push({ [Op.is]: null });
+          const hasBlank = vals.includes('');
+          if (column === 'active') {
+            // Special handling for boolean
+            const boolVals = vals
+              .filter(v => v !== '')
+              .map(v => v.toLowerCase() === 'true');
+            if (boolVals.length > 0) {
+              colFilter.push({ [Op.in]: boolVals });
+            }
+            if (hasBlank) {
+              colFilter.push({ [Op.is]: null });
+            }
+          } else {
+            // Standard for strings
+            const nonEmpty = vals.filter(v => v !== '');
+            if (nonEmpty.length > 0) {
+              colFilter.push({ [Op.in]: nonEmpty });
+            }
+            if (hasBlank) {
+              colFilter.push({ [Op.is]: null });
+            }
           }
           if (colFilter.length > 0) {
             filters[column] = { [Op.or]: colFilter };
@@ -59,23 +73,29 @@ const facultyController = {
         }
       }
 
-      // FK filters (school, department, area by ID or name)
+      // FK filters (school, department, area by ID)
       if (req.query.school) {
         const schoolIds = req.query.school.split(',').map(id => parseInt(id)).filter(id => !isNaN(id));
         if (schoolIds.length > 0) {
           filters.school_id = { [Op.in]: schoolIds };
+        } else if (req.query.school.includes('')) {
+          filters.school_id = { [Op.is]: null };
         }
       }
       if (req.query.department) {
         const deptIds = req.query.department.split(',').map(id => parseInt(id)).filter(id => !isNaN(id));
         if (deptIds.length > 0) {
           filters.department_id = { [Op.in]: deptIds };
+        } else if (req.query.department.includes('')) {
+          filters.department_id = { [Op.is]: null };
         }
       }
       if (req.query.area) {
         const areaIds = req.query.area.split(',').map(id => parseInt(id)).filter(id => !isNaN(id));
         if (areaIds.length > 0) {
           filters.area_id = { [Op.in]: areaIds };
+        } else if (req.query.area.includes('')) {
+          filters.area_id = { [Op.is]: null };
         }
       }
 
@@ -144,24 +164,117 @@ const facultyController = {
 
   async getUnique(req, res) {
     try {
-      const { column } = req.query;
-      const allowedColumns = ['active', 'designation', 'reporting_manager'];
+      const { column, search = '' } = req.query;
+      const allowedColumns = ['active', 'designation', 'school', 'department', 'area'];
       if (!allowedColumns.includes(column)) {
         return res.status(400).json({ message: 'Invalid column' });
       }
 
-      const values = await Faculty.findAll({
-        attributes: [[fn('DISTINCT', col(column)), column]],
-        where: { [column]: { [Op.not]: null } },
-        raw: true,
-      });
+      let unique = [];
+      if (column === 'active') {
+        const values = await Faculty.findAll({
+          attributes: [[col('active'), 'value']],
+          where: { active: { [Op.ne]: null } },
+          group: ['active'],
+          raw: true,
+        });
+        unique = values.map(v => ({ value: v.value, label: v.value ? 'Active' : 'Inactive' }));
+      } else if (column === 'designation') {
+        const whereCond = { designation: { [Op.ne]: null } };
+        if (search) {
+          whereCond.designation = { ...whereCond.designation, [Op.iLike]: `%${search}%` };
+        }
+        const values = await Faculty.findAll({
+          attributes: [[fn('DISTINCT', col('designation')), 'value']],
+          where: whereCond,
+          raw: true,
+        });
+        unique = values.map(v => ({ value: v.value, label: v.value }));
+      } else if (column === 'school') {
+        const whereCond = { 'school.id': { [Op.ne]: null } };
+        if (search) {
+          whereCond['school.name'] = { [Op.iLike]: `%${search}%` };
+        }
+        const values = await Faculty.findAll({
+          attributes: [
+            [fn('DISTINCT', col('school.id')), 'value'],
+            [col('school.name'), 'label'],
+          ],
+          include: [{ model: School, as: 'school', required: true, attributes: [] }],
+          where: whereCond,
+          group: [col('school.id'), col('school.name')],
+          raw: true,
+        });
+        unique = values.map(v => ({ value: parseInt(v.value), label: v.label }));
+      } else if (column === 'department') {
+        const whereCond = { 'department.id': { [Op.ne]: null } };
+        if (search) {
+          whereCond['department.name'] = { [Op.iLike]: `%${search}%` };
+        }
+        const values = await Faculty.findAll({
+          attributes: [
+            [fn('DISTINCT', col('department.id')), 'value'],
+            [col('department.name'), 'label'],
+          ],
+          include: [{ model: Department, as: 'department', required: true, attributes: [] }],
+          where: whereCond,
+          group: [col('department.id'), col('department.name')],
+          raw: true,
+        });
+        unique = values.map(v => ({ value: parseInt(v.value), label: v.label }));
+      } else if (column === 'area') {
+        const whereCond = { 'area.id': { [Op.ne]: null } };
+        if (search) {
+          whereCond['area.name'] = { [Op.iLike]: `%${search}%` };
+        }
+        const values = await Faculty.findAll({
+          attributes: [
+            [fn('DISTINCT', col('area.id')), 'value'],
+            [col('area.name'), 'label'],
+          ],
+          include: [{ model: Area, as: 'area', required: true, attributes: [] }],
+          where: whereCond,
+          group: [col('area.id'), col('area.name')],
+          raw: true,
+        });
+        unique = values.map(v => ({ value: parseInt(v.value), label: v.label }));
+      }
 
-      const unique = values.map(v => v[column]);
-
+      unique.sort((a, b) => a.label.localeCompare(b.label));
       res.json(unique);
     } catch (error) {
       console.error('Error fetching unique values:', error);
       res.status(500).json({ message: 'Error fetching unique values', error: error.message });
+    }
+  },
+
+  async getAllSchools(req, res) {
+    try {
+      const schools = await School.findAll({ order: [['name', 'ASC']] });
+      res.json(schools);
+    } catch (error) {
+      console.error('Error fetching schools:', error);
+      res.status(500).json({ message: 'Error fetching schools', error: error.message });
+    }
+  },
+
+  async getAllDepartments(req, res) {
+    try {
+      const departments = await Department.findAll({ order: [['name', 'ASC']] });
+      res.json(departments);
+    } catch (error) {
+      console.error('Error fetching departments:', error);
+      res.status(500).json({ message: 'Error fetching departments', error: error.message });
+    }
+  },
+
+  async getAllAreas(req, res) {
+    try {
+      const areas = await Area.findAll({ order: [['name', 'ASC']] });
+      res.json(areas);
+    } catch (error) {
+      console.error('Error fetching areas:', error);
+      res.status(500).json({ message: 'Error fetching areas', error: error.message });
     }
   },
 

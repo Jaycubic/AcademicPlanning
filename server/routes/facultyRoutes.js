@@ -7,6 +7,9 @@ const { validateToken } = require('../middleware/auth');
 // Faculty management routes
 router.get('/', validateToken, facultyController.getAllFaculty);
 router.get('/unique', validateToken, facultyController.getUnique);
+router.get('/schools', validateToken, facultyController.getAllSchools);
+router.get('/departments', validateToken, facultyController.getAllDepartments);
+router.get('/areas', validateToken, facultyController.getAllAreas);
 router.post('/', validateToken, facultyController.createFaculty);
 router.get('/:id', validateToken, facultyController.getFacultyById);
 router.put('/:id', validateToken, facultyController.updateFaculty);

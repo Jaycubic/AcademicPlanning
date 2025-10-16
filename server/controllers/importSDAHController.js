@@ -8,7 +8,6 @@ const Department = require('../models/Department');
 const Area = require('../models/Area');
 const Hod = require('../models/Hod');
 
-const SHEET_ID = '1RHjcBTfDnaYdPm71CXoO2lh2PKvKi2Uz';
 const USER_EMAIL = 'jofrey.joseph@flame.edu.in';
 
 async function findUserRowWithRefreshToken() {
@@ -27,11 +26,11 @@ async function findUserRowWithRefreshToken() {
   }
 }
 
-async function getSheetNames(auth) {
+async function getSheetNames(auth, spreadsheetId) {
   const sheets = google.sheets({ version: 'v4', auth });
   try {
     const metadata = await sheets.spreadsheets.get({
-      spreadsheetId: SHEET_ID,
+      spreadsheetId,
       fields: 'sheets.properties',
     });
     const sheetNames = metadata.data.sheets.map(sheet => sheet.properties.title);
@@ -43,11 +42,11 @@ async function getSheetNames(auth) {
   }
 }
 
-async function readSheetData(auth, sheetName) {
+async function readSheetData(auth, spreadsheetId, sheetName) {
   const sheets = google.sheets({ version: 'v4', auth });
   try {
     const result = await sheets.spreadsheets.values.get({
-      spreadsheetId: SHEET_ID,
+      spreadsheetId,
       range: `${sheetName}!A:Z`,
     });
     console.log(`Raw result for ${sheetName}:`, JSON.stringify(result, null, 2)); // Debug raw response
@@ -59,7 +58,7 @@ async function readSheetData(auth, sheetName) {
     return values;
   } catch (e) {
     if (e.message.includes('This operation is not supported for this document')) {
-      throw new Error(`Failed to read '${sheetName}' - likely a Google Doc instead of a Sheet. Open https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit and ensure it's a proper Google Sheets file with tabs named School, Department, Area, HOD. Error: ${e.message}`);
+      throw new Error(`Failed to read '${sheetName}' - likely a Google Doc instead of a Sheet. Open https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit and ensure it's a proper Google Sheets file with tabs named School, Department, Area, HOD. Error: ${e.message}`);
     }
     console.error(`Detailed error for ${sheetName}:`, e);
     throw new Error(`Failed to fetch ${sheetName} sheet data: ${e.message}`);
@@ -70,6 +69,11 @@ async function importSDAH() {
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
     return { success: false, message: "Missing GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET in env" };
   }
+  if (!process.env.SHEET_ID) {
+    return { success: false, message: "Missing SHEET_ID in env. Set it to '1xEXmdzQXYjnxtqgs8hmmcw6o_RNZWdaKkh3w8FUSINI' or your working spreadsheet ID." };
+  }
+
+  const spreadsheetId = process.env.SHEET_ID; // Use env var like the working importController.js
 
   const userRow = await findUserRowWithRefreshToken();
   if (!userRow) {
@@ -85,7 +89,7 @@ async function importSDAH() {
   oAuth2Client.setCredentials({ refresh_token: refreshToken });
 
   try {
-    const token = await oAuth2Client.getAccessToken();
+    await oAuth2Client.getAccessToken();
     console.log('Access token refreshed successfully');
   } catch (e) {
     console.error('Failed to get access token:', e);
@@ -95,7 +99,7 @@ async function importSDAH() {
   // Fetch and log available sheet names for debugging
   let availableSheets;
   try {
-    availableSheets = await getSheetNames(oAuth2Client);
+    availableSheets = await getSheetNames(oAuth2Client, spreadsheetId);
   } catch (e) {
     return { success: false, message: e.message };
   }
@@ -103,17 +107,17 @@ async function importSDAH() {
   const requiredSheets = ['School', 'Department', 'Area', 'HOD'];
   const missingSheets = requiredSheets.filter(name => !availableSheets.includes(name));
   if (missingSheets.length > 0) {
-    return { success: false, message: `Missing required sheet tabs in the spreadsheet: ${missingSheets.join(', ')}. Available sheets: ${availableSheets.join(', ')}. Check https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit for exact tab names (case-sensitive, no extra spaces).` };
+    return { success: false, message: `Missing required sheet tabs in the spreadsheet: ${missingSheets.join(', ')}. Available sheets: ${availableSheets.join(', ')}. Check https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit for exact tab names (case-sensitive, no extra spaces). Ensure you've added the new tabs to this working sheet.` };
   }
 
   // Read all sheets
   let schoolData, departmentData, areaData, hodData;
   try {
     [schoolData, departmentData, areaData, hodData] = await Promise.all([
-      readSheetData(oAuth2Client, 'School'),
-      readSheetData(oAuth2Client, 'Department'),
-      readSheetData(oAuth2Client, 'Area'),
-      readSheetData(oAuth2Client, 'HOD')
+      readSheetData(oAuth2Client, spreadsheetId, 'School'),
+      readSheetData(oAuth2Client, spreadsheetId, 'Department'),
+      readSheetData(oAuth2Client, spreadsheetId, 'Area'),
+      readSheetData(oAuth2Client, spreadsheetId, 'HOD')
     ]);
   } catch (e) {
     return { success: false, message: e.message };

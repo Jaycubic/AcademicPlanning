@@ -17,7 +17,7 @@ const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Users = lazy(() => import('./pages/Users'))
 const MajorMinor = lazy(() => import('./pages/StudentsMajorMinor'))
 const Faculty = lazy(() => import('./pages/Faculty'))
-const AcademicCluster = lazy(() => import('./pages/SDAHManager'))
+const Academic = lazy(() => import('./pages/SDAHManager'))
 const Profile = lazy(() => import('./pages/Profile'))
 const Annexure = lazy(() => import('./pages/Annexure'))
 const EmployeeDashboard = lazy(() => import('./pages/EmployeeDashboard'))
@@ -85,7 +85,7 @@ function App() {
                 <Route path="/users" element={<Users />} />
                 <Route path="/majorminor" element={<MajorMinor />} />
                 <Route path="/faculty" element={<Faculty />} />
-                <Route path="/acadedmic-cluster" element={<AcademicCluster />} />
+                <Route path="/acadedmic" element={<Academic />} />
                 <Route path="/profile" element={<Profile />} />
                 <Route path="/annexure" element={<Annexure />} />
                 <Route path="/parentsinfo" element={<ParentInfo />} />

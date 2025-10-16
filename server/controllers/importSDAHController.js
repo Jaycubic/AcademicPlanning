@@ -30,15 +30,15 @@ async function findUserRowWithRefreshToken() {
 async function readSheetData(auth, sheetName) {
   const sheets = google.sheets({ version: 'v4', auth });
   try {
-    const result = await sheets.sheets.values.get({
+    const result = await sheets.spreadsheets.values.get({
       spreadsheetId: SHEET_ID,
       range: `${sheetName}!A:Z`,
     });
-    const values = result?.data?.values;
-    console.log(`Fetched data for ${sheetName}:`, values ? `Values length: ${values.length}` : 'No data');
-    if (!values) {
+    console.log(`Raw result for ${sheetName}:`, JSON.stringify(result, null, 2)); // Enhanced debug log to pinpoint structure
+    const values = result?.data?.values || result?.values || []; // Handle both old/new googleapis structures and direct values
+    console.log(`Fetched data for ${sheetName}:`, values.length > 0 ? `Values length: ${values.length}` : 'No data');
+    if (values.length === 0) {
       console.warn(`No values in response for ${sheetName}`);
-      return [];
     }
     return values;
   } catch (e) {
@@ -202,7 +202,9 @@ async function importSDAH() {
       console.log('Tables truncated successfully');
 
       // Insert Schools
-      for (const rowDict of schoolRows) {
+      for (const row of schoolRows) {
+        const rowDict = {};
+        schoolHeaders.forEach((h, i) => rowDict[h] = row[i] || null);
         await School.create({
           code: rowDict.code,
           description: rowDict.description,
@@ -215,7 +217,9 @@ async function importSDAH() {
       insertedSchools.forEach(s => schoolIdMap[s.description] = s.id);
 
       // Insert Departments
-      for (const rowDict of departmentRows) {
+      for (const row of departmentRows) {
+        const rowDict = {};
+        departmentHeaders.forEach((h, i) => rowDict[h] = row[i] || null);
         const schoolId = schoolIdMap[rowDict['school.description']];
         await Department.create({
           description: rowDict.description,
@@ -229,7 +233,9 @@ async function importSDAH() {
       insertedDepts.forEach(d => deptIdMap[d.description] = d.id);
 
       // Insert Areas
-      for (const rowDict of areaRows) {
+      for (const row of areaRows) {
+        const rowDict = {};
+        areaHeaders.forEach((h, i) => rowDict[h] = row[i] || null);
         const deptId = deptIdMap[rowDict['department.description']];
         await Area.create({
           name: rowDict.name,
@@ -238,7 +244,9 @@ async function importSDAH() {
       }
 
       // Insert HODs
-      for (const rowDict of hodRows) {
+      for (const row of hodRows) {
+        const rowDict = {};
+        hodHeaders.forEach((h, i) => rowDict[h] = row[i] || null);
         const deptId = deptIdMap[rowDict['department.description']];
         await Hod.create({
           name: rowDict.name,

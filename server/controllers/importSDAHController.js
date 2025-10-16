@@ -27,6 +27,22 @@ async function findUserRowWithRefreshToken() {
   }
 }
 
+async function getSheetNames(auth) {
+  const sheets = google.sheets({ version: 'v4', auth });
+  try {
+    const metadata = await sheets.spreadsheets.get({
+      spreadsheetId: SHEET_ID,
+      fields: 'sheets.properties',
+    });
+    const sheetNames = metadata.data.sheets.map(sheet => sheet.properties.title);
+    console.log('Available sheet names in the spreadsheet:', sheetNames);
+    return sheetNames;
+  } catch (e) {
+    console.error('Failed to fetch spreadsheet metadata:', e);
+    throw new Error(`Unable to retrieve sheet names: ${e.message}`);
+  }
+}
+
 async function readSheetData(auth, sheetName) {
   const sheets = google.sheets({ version: 'v4', auth });
   try {
@@ -34,14 +50,17 @@ async function readSheetData(auth, sheetName) {
       spreadsheetId: SHEET_ID,
       range: `${sheetName}!A:Z`,
     });
-    console.log(`Raw result for ${sheetName}:`, JSON.stringify(result, null, 2)); // Enhanced debug log to pinpoint structure
-    const values = result?.data?.values || result?.values || []; // Handle both old/new googleapis structures and direct values
+    console.log(`Raw result for ${sheetName}:`, JSON.stringify(result, null, 2)); // Debug raw response
+    const values = result?.data?.values || result?.values || [];
     console.log(`Fetched data for ${sheetName}:`, values.length > 0 ? `Values length: ${values.length}` : 'No data');
     if (values.length === 0) {
       console.warn(`No values in response for ${sheetName}`);
     }
     return values;
   } catch (e) {
+    if (e.message.includes('This operation is not supported for this document')) {
+      throw new Error(`Failed to read '${sheetName}' - likely a Google Doc instead of a Sheet. Open https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit and ensure it's a proper Google Sheets file with tabs named School, Department, Area, HOD. Error: ${e.message}`);
+    }
     console.error(`Detailed error for ${sheetName}:`, e);
     throw new Error(`Failed to fetch ${sheetName} sheet data: ${e.message}`);
   }
@@ -71,6 +90,20 @@ async function importSDAH() {
   } catch (e) {
     console.error('Failed to get access token:', e);
     return { success: false, message: `Failed to refresh credentials: ${e.message}` };
+  }
+
+  // Fetch and log available sheet names for debugging
+  let availableSheets;
+  try {
+    availableSheets = await getSheetNames(oAuth2Client);
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+
+  const requiredSheets = ['School', 'Department', 'Area', 'HOD'];
+  const missingSheets = requiredSheets.filter(name => !availableSheets.includes(name));
+  if (missingSheets.length > 0) {
+    return { success: false, message: `Missing required sheet tabs in the spreadsheet: ${missingSheets.join(', ')}. Available sheets: ${availableSheets.join(', ')}. Check https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit for exact tab names (case-sensitive, no extra spaces).` };
   }
 
   // Read all sheets

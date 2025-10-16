@@ -168,7 +168,14 @@ function SDAHManager() {
             filters[col] = columnFilters[currentTab.key][col].join(',');
           }
         }
-        const data = await currentTab.service.get(currentTab.key === 'school' ? 'Schools' : currentTab.key === 'department' ? 'Departments' : 'Areas')(currentPageNum, 100, filters, sortField, sortDir);
+        let data;
+        if (currentTab.key === 'school') {
+          data = await currentTab.service.getSchools(currentPageNum, 100, filters, sortField, sortDir);
+        } else if (currentTab.key === 'department') {
+          data = await currentTab.service.getDepartments(currentPageNum, 100, filters, sortField, sortDir);
+        } else {
+          data = await currentTab.service.getAreas(currentPageNum, 100, filters, sortField, sortDir);
+        }
         setCurrentData(data);
       } catch (error) {
         toast({
@@ -224,9 +231,19 @@ function SDAHManager() {
         }
       }
       if (selectedEntity) {
-        updated = await currentTab.service.update(currentTab.key === 'school' ? 'School' : currentTab.key === 'department' ? 'Department' : 'Area')(selectedEntity.id, {
-          ...(currentTab.key === 'school' ? { code: editForm.code, description: editForm.name } : currentTab.key === 'department' ? { description: editForm.name, school_id: editForm.school_id ? parseInt(editForm.school_id) : null } : { name: editForm.name, department_id: editForm.department_id ? parseInt(editForm.department_id) : null }),
-        });
+        if (currentTab.key === 'school') {
+          updated = await currentTab.service.updateSchool(selectedEntity.id, {
+            code: editForm.code, description: editForm.name
+          });
+        } else if (currentTab.key === 'department') {
+          updated = await currentTab.service.updateDepartment(selectedEntity.id, {
+            description: editForm.name, school_id: editForm.school_id ? parseInt(editForm.school_id) : null
+          });
+        } else {
+          updated = await currentTab.service.updateArea(selectedEntity.id, {
+            name: editForm.name, department_id: editForm.department_id ? parseInt(editForm.department_id) : null
+          });
+        }
         setCurrentData(prev => ({
           ...prev,
           data: prev.data.map(e => e.id === selectedEntity.id ? { ...e, ...updated[currentTab.key] } : e)
@@ -238,10 +255,22 @@ function SDAHManager() {
           duration: 2000,
         });
       } else {
-        updated = await currentTab.service.create(currentTab.key === 'school' ? 'School' : currentTab.key === 'department' ? 'Department' : 'Area')({
-          ...(currentTab.key === 'school' ? { code: editForm.code, description: editForm.name } : currentTab.key === 'department' ? { description: editForm.name, school_id: editForm.school_id ? parseInt(editForm.school_id) : null } : { name: editForm.name, department_id: editForm.department_id ? parseInt(editForm.department_id) : null }),
-        });
-        const data = await currentTab.service.get(currentTab.key === 'school' ? 'Schools' : currentTab.key === 'department' ? 'Departments' : 'Areas')(1, 100, filters, sortField, sortDir);
+        if (currentTab.key === 'school') {
+          updated = await currentTab.service.createSchool({
+            code: editForm.code, description: editForm.name
+          });
+        } else if (currentTab.key === 'department') {
+          updated = await currentTab.service.createDepartment({
+            description: editForm.name, school_id: editForm.school_id ? parseInt(editForm.school_id) : null
+          });
+        } else {
+          updated = await currentTab.service.createArea({
+            name: editForm.name, department_id: editForm.department_id ? parseInt(editForm.department_id) : null
+          });
+        }
+        const data = currentTab.key === 'school' ? await currentTab.service.getSchools(1, 100, filters, sortField, sortDir) :
+          currentTab.key === 'department' ? await currentTab.service.getDepartments(1, 100, filters, sortField, sortDir) :
+          await currentTab.service.getAreas(1, 100, filters, sortField, sortDir);
         setCurrentData(data);
         setCurrentPageNum(1);
         toast({
@@ -268,14 +297,22 @@ function SDAHManager() {
   const handleDelete = async (id) => {
     if (!window.confirm(`Are you sure you want to delete this ${currentTab.key}?`)) return;
     try {
-      await currentTab.service.delete(currentTab.key === 'school' ? 'School' : currentTab.key === 'department' ? 'Department' : 'Area')(id);
+      if (currentTab.key === 'school') {
+        await currentTab.service.deleteSchool(id);
+      } else if (currentTab.key === 'department') {
+        await currentTab.service.deleteDepartment(id);
+      } else {
+        await currentTab.service.deleteArea(id);
+      }
       const filters = { ...globalFilters };
       for (const col in columnFilters[currentTab.key]) {
         if (columnFilters[currentTab.key][col].length > 0) {
           filters[col] = columnFilters[currentTab.key][col].join(',');
         }
       }
-      const data = await currentTab.service.get(currentTab.key === 'school' ? 'Schools' : currentTab.key === 'department' ? 'Departments' : 'Areas')(currentPageNum, 100, filters, sortField, sortDir);
+      const data = currentTab.key === 'school' ? await currentTab.service.getSchools(currentPageNum, 100, filters, sortField, sortDir) :
+        currentTab.key === 'department' ? await currentTab.service.getDepartments(currentPageNum, 100, filters, sortField, sortDir) :
+        await currentTab.service.getAreas(currentPageNum, 100, filters, sortField, sortDir);
       setCurrentData(data);
       toast({
         title: 'Success',
@@ -381,7 +418,14 @@ function SDAHManager() {
 
       const timer = setTimeout(async () => {
         try {
-          const vals = await currentTab.service.getUnique(column, filterText);
+          let vals;
+          if (currentTab.key === 'school') {
+            vals = await currentTab.service.getUnique(column, filterText);
+          } else if (currentTab.key === 'department') {
+            vals = await currentTab.service.getUnique(column, filterText);
+          } else {
+            vals = await currentTab.service.getUnique(column, filterText);
+          }
           const sorted = vals.sort((a, b) => a.label.localeCompare(b.label));
           setFilteredValues(sorted);
         } catch (error) {
@@ -787,8 +831,8 @@ function SDAHManager() {
 
   return (
     <Box p={8}>
-      <Tabs index={activeTab} onChange={handleTabChange}>
-        <TabList>
+      <Tabs index={activeTab} onChange={handleTabChange} variant="enclosed-colored">
+        <TabList justifyContent="center">
           <Tab>School</Tab>
           <Tab>Department</Tab>
           <Tab>Area</Tab>

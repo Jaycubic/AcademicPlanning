@@ -34,8 +34,12 @@ async function readSheetData(auth, sheetName) {
       spreadsheetId: SHEET_ID,
       range: `${sheetName}!A:Z`,
     });
+    if (!result || !result.data) {
+      throw new Error(`No data returned for ${sheetName} sheet`);
+    }
     return result.data.values || [];
   } catch (e) {
+    console.error(`Detailed error for ${sheetName}:`, e);
     throw new Error(`Failed to fetch ${sheetName} sheet data: ${e.message}`);
   }
 }
@@ -233,7 +237,7 @@ async function importSDAH() {
           name: rowDict.name,
           email: rowDict.email,
           department_id: deptId,
-          active: rowDict.active.toLowerCase() === 'true' ? 'true' : 'false',
+          active: rowDict.active === 'Yes' ? true : false,
         }, { transaction: t });
       }
     });

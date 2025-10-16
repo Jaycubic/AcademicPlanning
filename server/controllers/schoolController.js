@@ -45,7 +45,7 @@ const schoolController = {
           attributes: [
             'id',
             'code',
-            [fn('description'), 'name']
+            [col('description'), 'name']
           ],
           limit,
           offset,
@@ -76,7 +76,7 @@ const schoolController = {
             attributes: [
               'id',
               'code',
-              [fn('description'), 'name']
+              [col('description'), 'name']
             ],
             limit,
             offset,
@@ -154,7 +154,7 @@ const schoolController = {
         attributes: [
           'id',
           'code',
-          [fn('description'), 'name']
+          [col('description'), 'name']
         ]
       });
       if (!school) {

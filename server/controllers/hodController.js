@@ -6,6 +6,10 @@ const Department = require('../models/Department');
 const redis = require('redis');
 require('dotenv').config();
 
+// Define associations
+Department.hasMany(Hod, { foreignKey: 'department_id', as: 'hod' });
+Hod.belongsTo(Department, { foreignKey: 'department_id', as: 'department' });
+
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
   password: process.env.REDIS_PASSWORD || undefined,
@@ -40,6 +44,14 @@ const hodController = {
         filters.active = req.query.active;
       }
 
+      // Column filters for department (exact matches)
+      if (req.query.department) {
+        const deptIds = req.query.department.split(',').map(id => parseInt(id)).filter(id => !isNaN(id));
+        if (deptIds.length > 0) {
+          filters.department_id = { [Op.in]: deptIds };
+        }
+      }
+
       // Order
       const order = [[sortField, sortDir]];
 
@@ -47,7 +59,14 @@ const hodController = {
         // If filters or search present, query DB
         const { count, rows } = await Hod.findAndCountAll({
           where: filters,
-          include: [{ model: Department, as: 'department' }],
+          include: [{ 
+            model: Department, 
+            as: 'department',
+            attributes: [
+              'id',
+              [col('description'), 'name']
+            ]
+          }],
           limit,
           offset,
           order,
@@ -74,7 +93,14 @@ const hodController = {
         } else {
           // Fallback to DB if cache miss
           const { count, rows } = await Hod.findAndCountAll({
-            include: [{ model: Department, as: 'department' }],
+            include: [{ 
+              model: Department, 
+              as: 'department',
+              attributes: [
+                'id',
+                [col('description'), 'name']
+              ]
+            }],
             limit,
             offset,
             order,
@@ -141,7 +167,16 @@ const hodController = {
   async getHodById(req, res) {
     try {
       const { id } = req.params;
-      const hod = await Hod.findByPk(id, { include: [{ model: Department, as: 'department' }] });
+      const hod = await Hod.findByPk(id, { 
+        include: [{ 
+          model: Department, 
+          as: 'department',
+          attributes: [
+            'id',
+            [col('description'), 'name']
+          ]
+        }] 
+      });
       if (!hod) {
         return res.status(404).json({ message: 'HOD not found' });
       }

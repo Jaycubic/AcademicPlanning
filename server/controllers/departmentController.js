@@ -6,6 +6,10 @@ const School = require('../models/School');
 const redis = require('redis');
 require('dotenv').config();
 
+// Define associations
+School.hasMany(Department, { foreignKey: 'school_id', as: 'department' });
+Department.belongsTo(School, { foreignKey: 'school_id', as: 'school' });
+
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
   password: process.env.REDIS_PASSWORD || undefined,
@@ -34,6 +38,14 @@ const departmentController = {
         ];
       }
 
+      // Column filters for school (exact matches)
+      if (req.query.school) {
+        const schoolIds = req.query.school.split(',').map(id => parseInt(id)).filter(id => !isNaN(id));
+        if (schoolIds.length > 0) {
+          filters.school_id = { [Op.in]: schoolIds };
+        }
+      }
+
       // Order
       const order = [[sortField, sortDir]];
 
@@ -41,7 +53,14 @@ const departmentController = {
         // If filters or search present, query DB
         const { count, rows } = await Department.findAndCountAll({
           where: filters,
-          include: [{ model: School, as: 'school' }],
+          include: [{ 
+            model: School, 
+            as: 'school',
+            attributes: [
+              'id',
+              [col('description'), 'name']
+            ]
+          }],
           limit,
           offset,
           order,
@@ -68,7 +87,14 @@ const departmentController = {
         } else {
           // Fallback to DB if cache miss
           const { count, rows } = await Department.findAndCountAll({
-            include: [{ model: School, as: 'school' }],
+            include: [{ 
+              model: School, 
+              as: 'school',
+              attributes: [
+                'id',
+                [col('description'), 'name']
+              ]
+            }],
             limit,
             offset,
             order,
@@ -133,7 +159,16 @@ const departmentController = {
   async getDepartmentById(req, res) {
     try {
       const { id } = req.params;
-      const department = await Department.findByPk(id, { include: [{ model: School, as: 'school' }] });
+      const department = await Department.findByPk(id, { 
+        include: [{ 
+          model: School, 
+          as: 'school',
+          attributes: [
+            'id',
+            [col('description'), 'name']
+          ]
+        }] 
+      });
       if (!department) {
         return res.status(404).json({ message: 'Department not found' });
       }

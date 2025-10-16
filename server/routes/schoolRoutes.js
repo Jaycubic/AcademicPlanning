@@ -11,5 +11,6 @@ router.post('/', validateToken, schoolController.createSchool);
 router.get('/:id', validateToken, schoolController.getSchoolById);
 router.put('/:id', validateToken, schoolController.updateSchool);
 router.delete('/:id', validateToken, schoolController.deleteSchool);
+router.post('/import-sdah', validateToken, schoolController.importSDAHFromSheet);
 
 module.exports = router;

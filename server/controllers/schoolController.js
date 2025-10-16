@@ -2,6 +2,7 @@
 const { Op, fn, col } = require('sequelize');
 const sequelize = require('../config/connection');
 const School = require('../models/School');
+const { importSDAH } = require('./importSDAHController');
 const redis = require('redis');
 require('dotenv').config();
 
@@ -41,6 +42,11 @@ const schoolController = {
         // If filters or search present, query DB
         const { count, rows } = await School.findAndCountAll({
           where: filters,
+          attributes: [
+            'id',
+            'code',
+            [fn('description'), 'name']
+          ],
           limit,
           offset,
           order,
@@ -67,6 +73,11 @@ const schoolController = {
         } else {
           // Fallback to DB if cache miss
           const { count, rows } = await School.findAndCountAll({
+            attributes: [
+              'id',
+              'code',
+              [fn('description'), 'name']
+            ],
             limit,
             offset,
             order,
@@ -139,7 +150,13 @@ const schoolController = {
   async getSchoolById(req, res) {
     try {
       const { id } = req.params;
-      const school = await School.findByPk(id);
+      const school = await School.findByPk(id, {
+        attributes: [
+          'id',
+          'code',
+          [fn('description'), 'name']
+        ]
+      });
       if (!school) {
         return res.status(404).json({ message: 'School not found' });
       }
@@ -189,6 +206,20 @@ const schoolController = {
     } catch (error) {
       console.error('Error deleting school:', error);
       res.status(500).json({ message: 'Error deleting school', error: error.message });
+    }
+  },
+
+  async importSDAHFromSheet(req, res) {
+    try {
+      const response = await importSDAH();
+      if (response.success) {
+        res.json({ message: response.message });
+      } else {
+        res.status(400).json({ message: response.message });
+      }
+    } catch (error) {
+      console.error('Error importing SDAH from sheet:', error);
+      res.status(500).json({ message: 'Error importing SDAH from sheet', error: error.message });
     }
   },
 };

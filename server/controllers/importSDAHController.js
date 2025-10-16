@@ -34,7 +34,8 @@ async function readSheetData(auth, sheetName) {
       spreadsheetId: SHEET_ID,
       range: `${sheetName}!A:Z`,
     });
-    console.log(`Fetched data for ${sheetName}:`, result?.data ? `Values length: ${result.data.values?.length}` : 'No data');
+    const valuesLength = result?.data?.values?.length || 0;
+    console.log(`Fetched data for ${sheetName}: Values length: ${valuesLength}`);
     if (!result?.data) {
       console.warn(`No data object in response for ${sheetName}`);
       return [];
@@ -243,7 +244,7 @@ async function importSDAH() {
           name: rowDict.name,
           email: rowDict.email,
           department_id: deptId,
-          active: rowDict.active === 'Yes' ? true : false,
+          active: rowDict.active,
         }, { transaction: t });
       }
 

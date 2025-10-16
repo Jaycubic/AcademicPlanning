@@ -596,7 +596,7 @@ function SDAHManager() {
       ) : (
         <TableVirtuoso
           data={currentData.data || []}
-          style={{ height: 'calc(100vh - 300px)' }}
+          style={{ height: '60vh' }}
           components={{
             Table: ({ style, ...props }) => <Table {...props} style={{ ...style }} />,
             TableHead: Thead,
@@ -627,7 +627,18 @@ function SDAHManager() {
             <>
               {currentTab.columns.map((col, idx) => {
                 const field = col.toLowerCase().replace(' ', '');
-                const value = field === 'code' ? record.code : field === 'name' ? record.name : record[`${field}_name`] || record[field] || 'N/A';
+                let value;
+                if (field === 'code') {
+                  value = record.code || 'N/A';
+                } else if (field === 'name') {
+                  value = record.name || 'N/A';
+                } else if (field === 'school') {
+                  value = record.school && typeof record.school === 'object' ? (record.school.name || 'N/A') : (record.school || 'N/A');
+                } else if (field === 'department') {
+                  value = record.department && typeof record.department === 'object' ? (record.department.name || 'N/A') : (record.department || 'N/A');
+                } else {
+                  value = record[`${field}_name`] || record[field] || 'N/A';
+                }
                 return (
                   <Td key={idx} borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                     <Text fontSize="sm" color={textColor}>
@@ -680,7 +691,18 @@ function SDAHManager() {
             <Stack direction="column" align="start" spacing={2}>
               {currentTab.columns.map(col => {
                 const field = col.toLowerCase().replace(' ', '');
-                const value = field === 'code' ? record.code : field === 'name' ? record.name : record[`${field}_name`] || record[field] || 'N/A';
+                let value;
+                if (field === 'code') {
+                  value = record.code || 'N/A';
+                } else if (field === 'name') {
+                  value = record.name || 'N/A';
+                } else if (field === 'school') {
+                  value = record.school && typeof record.school === 'object' ? (record.school.name || 'N/A') : (record.school || 'N/A');
+                } else if (field === 'department') {
+                  value = record.department && typeof record.department === 'object' ? (record.department.name || 'N/A') : (record.department || 'N/A');
+                } else {
+                  value = record[`${field}_name`] || record[field] || 'N/A';
+                }
                 return (
                   <Text key={field} fontSize="sm">{col}: {value}</Text>
                 );
@@ -833,9 +855,9 @@ function SDAHManager() {
     <Box p={8}>
       <Tabs index={activeTab} onChange={handleTabChange} variant="enclosed-colored">
         <TabList justifyContent="center">
-          <Tab>School</Tab>
-          <Tab>Department</Tab>
-          <Tab>Area</Tab>
+          <Tab _selected={{ boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>School</Tab>
+          <Tab _selected={{ boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Department</Tab>
+          <Tab _selected={{ boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Area</Tab>
         </TabList>
         <TabPanels>
           {tabData.map((tab, idx) => (

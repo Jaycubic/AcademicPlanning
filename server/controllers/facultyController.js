@@ -8,6 +8,14 @@ const Area = require('../models/Area');
 const redis = require('redis');
 require('dotenv').config();
 
+// Define associations
+School.hasMany(Faculty, { foreignKey: 'school_id', as: 'faculty' });
+Faculty.belongsTo(School, { foreignKey: 'school_id', as: 'school' });
+Department.hasMany(Faculty, { foreignKey: 'department_id', as: 'faculty' });
+Faculty.belongsTo(Department, { foreignKey: 'department_id', as: 'department' });
+Area.hasMany(Faculty, { foreignKey: 'area_id', as: 'faculty' });
+Faculty.belongsTo(Area, { foreignKey: 'area_id', as: 'area' });
+
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
   password: process.env.REDIS_PASSWORD || undefined,
@@ -44,28 +52,14 @@ const facultyController = {
       for (const column of columns) {
         if (req.query[column]) {
           const vals = req.query[column].split(',');
-          const colFilter = [];
+          const nonEmpty = vals.filter(v => v !== '');
           const hasBlank = vals.includes('');
-          if (column === 'active') {
-            // Special handling for boolean
-            const boolVals = vals
-              .filter(v => v !== '')
-              .map(v => v.toLowerCase() === 'true');
-            if (boolVals.length > 0) {
-              colFilter.push({ [Op.in]: boolVals });
-            }
-            if (hasBlank) {
-              colFilter.push({ [Op.is]: null });
-            }
-          } else {
-            // Standard for strings
-            const nonEmpty = vals.filter(v => v !== '');
-            if (nonEmpty.length > 0) {
-              colFilter.push({ [Op.in]: nonEmpty });
-            }
-            if (hasBlank) {
-              colFilter.push({ [Op.is]: null });
-            }
+          const colFilter = [];
+          if (nonEmpty.length > 0) {
+            colFilter.push({ [Op.in]: nonEmpty });
+          }
+          if (hasBlank) {
+            colFilter.push({ [Op.is]: null });
           }
           if (colFilter.length > 0) {
             filters[column] = { [Op.or]: colFilter };
@@ -75,27 +69,48 @@ const facultyController = {
 
       // FK filters (school, department, area by ID)
       if (req.query.school) {
-        const schoolIds = req.query.school.split(',').map(id => parseInt(id)).filter(id => !isNaN(id));
+        const vals = req.query.school.split(',');
+        const schoolIds = vals.map(id => parseInt(id)).filter(id => !isNaN(id));
+        const hasBlank = vals.includes('');
+        const colFilter = [];
         if (schoolIds.length > 0) {
-          filters.school_id = { [Op.in]: schoolIds };
-        } else if (req.query.school.includes('')) {
-          filters.school_id = { [Op.is]: null };
+          colFilter.push({ [Op.in]: schoolIds });
+        }
+        if (hasBlank) {
+          colFilter.push({ [Op.is]: null });
+        }
+        if (colFilter.length > 0) {
+          filters.school_id = { [Op.or]: colFilter };
         }
       }
       if (req.query.department) {
-        const deptIds = req.query.department.split(',').map(id => parseInt(id)).filter(id => !isNaN(id));
+        const vals = req.query.department.split(',');
+        const deptIds = vals.map(id => parseInt(id)).filter(id => !isNaN(id));
+        const hasBlank = vals.includes('');
+        const colFilter = [];
         if (deptIds.length > 0) {
-          filters.department_id = { [Op.in]: deptIds };
-        } else if (req.query.department.includes('')) {
-          filters.department_id = { [Op.is]: null };
+          colFilter.push({ [Op.in]: deptIds });
+        }
+        if (hasBlank) {
+          colFilter.push({ [Op.is]: null });
+        }
+        if (colFilter.length > 0) {
+          filters.department_id = { [Op.or]: colFilter };
         }
       }
       if (req.query.area) {
-        const areaIds = req.query.area.split(',').map(id => parseInt(id)).filter(id => !isNaN(id));
+        const vals = req.query.area.split(',');
+        const areaIds = vals.map(id => parseInt(id)).filter(id => !isNaN(id));
+        const hasBlank = vals.includes('');
+        const colFilter = [];
         if (areaIds.length > 0) {
-          filters.area_id = { [Op.in]: areaIds };
-        } else if (req.query.area.includes('')) {
-          filters.area_id = { [Op.is]: null };
+          colFilter.push({ [Op.in]: areaIds });
+        }
+        if (hasBlank) {
+          colFilter.push({ [Op.is]: null });
+        }
+        if (colFilter.length > 0) {
+          filters.area_id = { [Op.or]: colFilter };
         }
       }
 
@@ -174,15 +189,14 @@ const facultyController = {
       if (column === 'active') {
         const values = await Faculty.findAll({
           attributes: [[col('active'), 'value']],
-          where: { active: { [Op.ne]: null } },
-          group: ['active'],
           raw: true,
         });
-        unique = values.map(v => ({ value: v.value, label: v.value ? 'Active' : 'Inactive' }));
+        const distinctValues = [...new Set(values.map(v => v.value))];
+        unique = distinctValues.map(v => ({ value: v, label: v === 'true' ? 'Active' : 'Inactive' }));
       } else if (column === 'designation') {
         const whereCond = { designation: { [Op.ne]: null } };
         if (search) {
-          whereCond.designation = { ...whereCond.designation, [Op.iLike]: `%${search}%` };
+          whereCond.designation[Op.iLike] = `%${search}%`;
         }
         const values = await Faculty.findAll({
           attributes: [[fn('DISTINCT', col('designation')), 'value']],
@@ -191,42 +205,33 @@ const facultyController = {
         });
         unique = values.map(v => ({ value: v.value, label: v.value }));
       } else if (column === 'school') {
-        const whereCond = { 'school.id': { [Op.ne]: null } };
-        if (search) {
-          whereCond['school.name'] = { [Op.iLike]: `%${search}%` };
-        }
+        const whereCond = search ? { 'school.description': { [Op.iLike]: `%${search}%` } } : {};
         const values = await Faculty.findAll({
           attributes: [
             [fn('DISTINCT', col('school.id')), 'value'],
-            [col('school.name'), 'label'],
+            [col('school.description'), 'label'],
           ],
           include: [{ model: School, as: 'school', required: true, attributes: [] }],
           where: whereCond,
-          group: [col('school.id'), col('school.name')],
+          group: [col('school.id'), col('school.description')],
           raw: true,
         });
         unique = values.map(v => ({ value: parseInt(v.value), label: v.label }));
       } else if (column === 'department') {
-        const whereCond = { 'department.id': { [Op.ne]: null } };
-        if (search) {
-          whereCond['department.name'] = { [Op.iLike]: `%${search}%` };
-        }
+        const whereCond = search ? { 'department.description': { [Op.iLike]: `%${search}%` } } : {};
         const values = await Faculty.findAll({
           attributes: [
             [fn('DISTINCT', col('department.id')), 'value'],
-            [col('department.name'), 'label'],
+            [col('department.description'), 'label'],
           ],
           include: [{ model: Department, as: 'department', required: true, attributes: [] }],
           where: whereCond,
-          group: [col('department.id'), col('department.name')],
+          group: [col('department.id'), col('department.description')],
           raw: true,
         });
         unique = values.map(v => ({ value: parseInt(v.value), label: v.label }));
       } else if (column === 'area') {
-        const whereCond = { 'area.id': { [Op.ne]: null } };
-        if (search) {
-          whereCond['area.name'] = { [Op.iLike]: `%${search}%` };
-        }
+        const whereCond = search ? { 'area.name': { [Op.iLike]: `%${search}%` } } : {};
         const values = await Faculty.findAll({
           attributes: [
             [fn('DISTINCT', col('area.id')), 'value'],
@@ -250,7 +255,10 @@ const facultyController = {
 
   async getAllSchools(req, res) {
     try {
-      const schools = await School.findAll({ order: [['name', 'ASC']] });
+      const schools = await School.findAll({
+        attributes: ['id', [col('description'), 'name']],
+        order: [[col('description'), 'ASC']],
+      });
       res.json(schools);
     } catch (error) {
       console.error('Error fetching schools:', error);
@@ -260,7 +268,10 @@ const facultyController = {
 
   async getAllDepartments(req, res) {
     try {
-      const departments = await Department.findAll({ order: [['name', 'ASC']] });
+      const departments = await Department.findAll({
+        attributes: ['id', [col('description'), 'name']],
+        order: [[col('description'), 'ASC']],
+      });
       res.json(departments);
     } catch (error) {
       console.error('Error fetching departments:', error);
@@ -281,7 +292,7 @@ const facultyController = {
   async createFaculty(req, res) {
     try {
       const { employee_id, name, designation, school_id, reporting_manager, department_id, area_id, active } = req.body;
-      if (!employee_id || !name || !designation || !reporting_manager || !active) {
+      if (!employee_id || !name || !designation || !reporting_manager || active === undefined) {
         return res.status(400).json({ message: 'Missing required fields: employee_id, name, designation, reporting_manager, active' });
       }
 
@@ -298,7 +309,7 @@ const facultyController = {
         reporting_manager,
         department_id,
         area_id,
-        active,
+        active: active ? 'true' : 'false',
       });
 
       // Refresh cache after write
@@ -352,14 +363,20 @@ const facultyController = {
       if (reporting_manager !== undefined) updateData.reporting_manager = reporting_manager;
       if (department_id !== undefined) updateData.department_id = department_id;
       if (area_id !== undefined) updateData.area_id = area_id;
-      if (active !== undefined) updateData.active = active;
+      if (active !== undefined) updateData.active = active ? 'true' : 'false';
 
       await faculty.update(updateData);
 
       // Refresh cache after write
       require('../service/cacheFaculty')();
 
-      res.json({ message: 'Faculty updated successfully', faculty });
+      res.json({ message: 'Faculty updated successfully', faculty: await Faculty.findByPk(id, {
+        include: [
+          { model: School, as: 'school' },
+          { model: Department, as: 'department' },
+          { model: Area, as: 'area' },
+        ],
+      }) });
     } catch (error) {
       if (error.name === 'SequelizeUniqueConstraintError') {
         return res.status(400).json({ message: 'Employee ID already exists' });

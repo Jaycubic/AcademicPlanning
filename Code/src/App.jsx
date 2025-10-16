@@ -16,7 +16,7 @@ import NotFound from './pages/NotFound'
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Users = lazy(() => import('./pages/Users'))
 const MajorMinor = lazy(() => import('./pages/StudentsMajorMinor'))
-const Analytics = lazy(() => import('./pages/Analytics'))
+const Faculty = lazy(() => import('./pages/Faculty'))
 const Calendar = lazy(() => import('./pages/Calendar'))
 const Profile = lazy(() => import('./pages/Profile'))
 const Annexure = lazy(() => import('./pages/Annexure'))
@@ -84,7 +84,7 @@ function App() {
                 <Route path="/declaration-form" element={<DeclarationForm />} />
                 <Route path="/users" element={<Users />} />
                 <Route path="/majorminor" element={<MajorMinor />} />
-                <Route path="/analytics" element={<Analytics />} />
+                <Route path="/faculty" element={<Faculty />} />
                 <Route path="/calendar" element={<Calendar />} />
                 <Route path="/profile" element={<Profile />} />
                 <Route path="/annexure" element={<Annexure />} />

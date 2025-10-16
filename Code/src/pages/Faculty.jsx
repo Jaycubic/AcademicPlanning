@@ -1,0 +1,738 @@
+// src/components/Faculty.jsx
+import React, { useState, useEffect } from 'react';
+import {
+  Box,
+  Table,
+  Thead,
+  Tbody,
+  Tr,
+  Th,
+  Td,
+  IconButton,
+  useDisclosure,
+  Flex,
+  Text,
+  Card,
+  useToast,
+  useColorModeValue,
+  Input,
+  InputGroup,
+  InputLeftElement,
+  InputRightElement,
+  Stack,
+  Spinner,
+  Tooltip,
+  HStack,
+  Modal,
+  ModalOverlay,
+  ModalContent,
+  ModalHeader,
+  ModalCloseButton,
+  ModalBody,
+  ModalFooter,
+  FormControl,
+  FormLabel,
+  useBreakpointValue,
+  Button,
+  ButtonGroup,
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+  PopoverArrow,
+  PopoverBody,
+  Portal,
+  VStack,
+  Checkbox,
+  CheckboxGroup,
+} from '@chakra-ui/react';
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  PencilSquareIcon,
+  TrashIcon,
+  PlusIcon,
+  MagnifyingGlassIcon,
+  FunnelIcon,
+  XMarkIcon,
+} from '@heroicons/react/24/outline';
+import { TableVirtuoso, Virtuoso } from 'react-virtuoso';
+import { facultyService } from '../services/facultyService';
+
+function Faculty() {
+  const [facultyData, setFacultyData] = useState({ data: [], total: 0, page: 1, pages: 1 });
+  const [isLoading, setIsLoading] = useState(true);
+  const [selectedFaculty, setSelectedFaculty] = useState(null);
+  const [editForm, setEditForm] = useState({ employee_id: '', name: '', designation: '', school_id: '', reporting_manager: '', department_id: '', area_id: '', active: true });
+  const [globalFilters, setGlobalFilters] = useState({ search: '' });
+  const initialColumnFilters = {
+    active: [],
+  };
+  const [columnFilters, setColumnFilters] = useState(initialColumnFilters);
+  const [sortField, setSortField] = useState('');
+  const [sortDir, setSortDir] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [loadingFilters, setLoadingFilters] = useState({});
+  const [searchInput, setSearchInput] = useState('');
+
+  const toast = useToast();
+  const { isOpen, onOpen, onClose } = useDisclosure();
+  const displayMode = useBreakpointValue({ base: 'mobile', md: 'desktop' });
+  const bgColor = useColorModeValue('white', 'gray.800');
+  const textColor = useColorModeValue('gray.600', 'gray.300');
+  const borderColor = useColorModeValue('gray.200', 'gray.600');
+  const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
+
+  const filterableColumns = ['active'];
+
+  const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
+
+  const initialEditForm = { employee_id: '', name: '', designation: '', school_id: '', reporting_manager: '', department_id: '', area_id: '', active: true };
+
+  // Debounce search input
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setGlobalFilters(prev => ({ ...prev, search: searchInput }));
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  // Reset page to 1 when filters or sort change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [globalFilters, columnFilters, sortField, sortDir]);
+
+  // Fetch data
+  useEffect(() => {
+    const fetchData = async () => {
+      setIsLoading(true);
+      try {
+        const filters = { ...globalFilters };
+        for (const col in columnFilters) {
+          if (columnFilters[col].length > 0) {
+            filters[col] = columnFilters[col].join(',');
+          }
+        }
+        const data = await facultyService.getFaculty(currentPage, 100, filters, sortField, sortDir);
+        setFacultyData(data);
+      } catch (error) {
+        toast({
+          title: 'Error loading data',
+          description: error.message,
+          status: 'error',
+          duration: 3000,
+        });
+      } finally {
+        setIsLoading(false);
+        setLoadingFilters({});
+      }
+    };
+
+    fetchData();
+  }, [currentPage, globalFilters, columnFilters, sortField, sortDir]);
+
+  // Handle create click
+  const handleCreateClick = () => {
+    setSelectedFaculty(null);
+    setEditForm(initialEditForm);
+    onOpen();
+  };
+
+  // Handle edit click
+  const handleEditClick = (faculty) => {
+    setSelectedFaculty(faculty);
+    setEditForm({
+      employee_id: faculty.employee_id || '',
+      name: faculty.name || '',
+      designation: faculty.designation || '',
+      school_id: faculty.school_id || '',
+      reporting_manager: faculty.reporting_manager || '',
+      department_id: faculty.department_id || '',
+      area_id: faculty.area_id || '',
+      active: faculty.active || false,
+    });
+    onOpen();
+  };
+
+  // Handle form submit
+  const handleSubmit = async () => {
+    try {
+      let updated;
+      const filters = { ...globalFilters };
+      for (const col in columnFilters) {
+        if (columnFilters[col].length > 0) {
+          filters[col] = columnFilters[col].join(',');
+        }
+      }
+      if (selectedFaculty) {
+        updated = await facultyService.updateFaculty(selectedFaculty.id, editForm);
+        setFacultyData(prev => ({
+          ...prev,
+          data: prev.data.map(f => f.id === selectedFaculty.id ? { ...f, ...updated.faculty } : f)
+        }));
+        toast({
+          title: 'Success',
+          description: 'Faculty updated successfully',
+          status: 'success',
+          duration: 2000,
+        });
+      } else {
+        updated = await facultyService.createFaculty(editForm);
+        const data = await facultyService.getFaculty(1, 100, filters, sortField, sortDir);
+        setFacultyData(data);
+        setCurrentPage(1);
+        toast({
+          title: 'Success',
+          description: 'Faculty created successfully',
+          status: 'success',
+          duration: 2000,
+        });
+      }
+      onClose();
+      setSelectedFaculty(null);
+      setEditForm(initialEditForm);
+    } catch (error) {
+      toast({
+        title: 'Error',
+        description: error.message,
+        status: 'error',
+        duration: 3000,
+      });
+    }
+  };
+
+  // Handle delete
+  const handleDelete = async (id) => {
+    if (!window.confirm('Are you sure you want to delete this faculty?')) return;
+    try {
+      await facultyService.deleteFaculty(id);
+      const filters = { ...globalFilters };
+      for (const col in columnFilters) {
+        if (columnFilters[col].length > 0) {
+          filters[col] = columnFilters[col].join(',');
+        }
+      }
+      const data = await facultyService.getFaculty(currentPage, 100, filters, sortField, sortDir);
+      setFacultyData(data);
+      toast({
+        title: 'Success',
+        description: 'Faculty deleted successfully',
+        status: 'success',
+        duration: 2000,
+      });
+    } catch (error) {
+      toast({
+        title: 'Error',
+        description: error.message,
+        status: 'error',
+        duration: 3000,
+      });
+    }
+  };
+
+  // Pagination handlers
+  const goToPreviousPage = () => {
+    if (currentPage > 1) setCurrentPage(currentPage - 1);
+  };
+
+  const goToNextPage = () => {
+    if (currentPage < facultyData.pages) setCurrentPage(currentPage + 1);
+  };
+
+  // Handle individual checkbox change
+  const handleCheckboxChange = (column, val, isChecked) => {
+    setLoadingFilters(prev => ({
+      ...prev,
+      [column]: {
+        ...prev[column],
+        [val || 'blank']: true,
+      }
+    }));
+
+    setColumnFilters(prev => {
+      const current = [...(prev[column] || [])];
+      if (isChecked) {
+        if (!current.includes(val || '')) {
+          current.push(val || '');
+        }
+      } else {
+        const index = current.indexOf(val || '');
+        if (index > -1) {
+          current.splice(index, 1);
+        }
+      }
+      return { ...prev, [column]: current };
+    });
+  };
+
+  // Handle sort
+  const handleSort = (column, dir) => {
+    setSortField(column);
+    setSortDir(dir);
+  };
+
+  // Filter Popover Content Component
+  const FilterPopoverContent = ({ column }) => {
+    const [filterText, setFilterText] = useState('');
+    const [filteredValues, setFilteredValues] = useState([]);
+    const [blanksMatch, setBlanksMatch] = useState(true);
+
+    useEffect(() => {
+      const lcFilter = filterText.toLowerCase();
+      setBlanksMatch(filterText === '' || '(blank)'.toLowerCase().includes(lcFilter));
+
+      const timer = setTimeout(async () => {
+        try {
+          const vals = await facultyService.getUnique(column, filterText);
+          const stringVals = vals.map(v => v.toString());
+          const filtered = stringVals.filter(v => {
+            const label = column === 'active' ? (v === 'true' ? 'Active' : 'Inactive') : v;
+            return label.toLowerCase().includes(lcFilter);
+          });
+          const sorted = filtered.sort((a, b) => {
+            const aStr = column === 'active' ? (a === 'true' ? 'Active' : 'Inactive') : a;
+            const bStr = column === 'active' ? (b === 'true' ? 'Active' : 'Inactive') : b;
+            const aLc = aStr.toLowerCase();
+            const bLc = bStr.toLowerCase();
+            const aStarts = aLc.startsWith(lcFilter);
+            const bStarts = bLc.startsWith(lcFilter);
+            if (aStarts !== bStarts) return aStarts ? -1 : 1;
+            return aStr.localeCompare(bStr);
+          });
+          setFilteredValues(sorted);
+        } catch (error) {
+          console.error(`Error fetching filtered unique for ${column}:`, error);
+        }
+      }, 300);
+
+      return () => clearTimeout(timer);
+    }, [filterText, column]);
+
+    const handleSelectAll = () => {
+      const loadObj = filteredValues.reduce((acc, val) => ({ ...acc, [val]: true }), {});
+      if (blanksMatch) loadObj['blank'] = true;
+      setLoadingFilters(prev => ({
+        ...prev,
+        [column]: loadObj,
+      }));
+
+      const fullFiltered = [...filteredValues];
+      if (blanksMatch) fullFiltered.push('');
+      setColumnFilters(prev => ({ ...prev, [column]: fullFiltered }));
+    };
+
+    const handleClear = () => {
+      const current = columnFilters[column] || [];
+      const loadObj = current.reduce((acc, val) => ({ ...acc, [val || 'blank']: true }), {});
+      setLoadingFilters(prev => ({
+        ...prev,
+        [column]: loadObj,
+      }));
+      setColumnFilters(prev => ({ ...prev, [column]: [] }));
+    };
+
+    return (
+      <VStack align="stretch" spacing={2}>
+        <Button size="sm" onClick={() => handleSort(column, 'ASC')}>Sort A to Z</Button>
+        <Button size="sm" onClick={() => handleSort(column, 'DESC')}>Sort Z to A</Button>
+        <Text fontSize="sm" fontWeight="bold">Filter by values</Text>
+        <Input 
+          placeholder="Search" 
+          size="sm" 
+          value={filterText}
+          onChange={e => setFilterText(e.target.value)}
+        />
+        <Flex justify="space-between" align="center">
+          <Button variant="link" size="sm" onClick={handleSelectAll}>Select all</Button>
+          <Button variant="link" size="sm" onClick={handleClear}>Clear</Button>
+          <Text fontSize="sm">{filteredValues.length + (blanksMatch ? 1 : 0)}</Text>
+        </Flex>
+        <Virtuoso
+          style={{ height: '150px', width: '100%' }}
+          data={[...(blanksMatch ? ['blank'] : []), ...filteredValues]}
+          itemContent={(index, item) => {
+            const isBlank = item === 'blank';
+            const val = isBlank ? '' : item;
+            let label = isBlank ? '(Blanks)' : val;
+            if (column === 'active') {
+              label = val === 'true' ? 'Active' : val === 'false' ? 'Inactive' : val;
+            }
+            return (
+              <Flex key={item} align="center" w="full">
+                <Checkbox 
+                  value={val}
+                  isChecked={columnFilters[column]?.includes(val)}
+                  onChange={e => handleCheckboxChange(column, val, e.target.checked)}
+                >
+                  {label}
+                </Checkbox>
+                {loadingFilters[column]?.[val || 'blank'] && <Spinner size="xs" ml="auto" />}
+              </Flex>
+            );
+          }}
+        />
+      </VStack>
+    );
+  };
+
+  // Render filter popover
+  const renderFilterPopover = (column) => {
+    return (
+      <Popover placement="bottom-end">
+        <PopoverTrigger>
+          <IconButton
+            icon={<FunnelIcon className="h-4 w-4" />}
+            variant="ghost"
+            size="sm"
+            aria-label={`Filter ${column}`}
+          />
+        </PopoverTrigger>
+        <Portal>
+          <PopoverContent>
+            <PopoverArrow />
+            <PopoverBody>
+              <FilterPopoverContent column={column} />
+            </PopoverBody>
+          </PopoverContent>
+        </Portal>
+      </Popover>
+    );
+  };
+
+  return (
+    <Box p={8}>
+      <Card variant="outline" bg={bgColor} overflow="hidden">
+        <Box px={6} py={4}>
+          <Flex justify="space-between" align="center" mb={4}>
+            <Box>
+              <Text fontSize="2xl" fontWeight="bold" color="gray.700">
+                Faculty Information
+              </Text>
+              <Text color={textColor} fontSize="sm">
+                Manage faculty records
+              </Text>
+            </Box>
+
+            <VStack align="flex-end" spacing={2}>
+              <Button leftIcon={<PlusIcon className="h-4 w-4" />} onClick={handleCreateClick}>
+                Add Faculty
+              </Button>
+              <ButtonGroup isAttached>
+                <IconButton
+                  icon={<ChevronLeftIcon className="h-5 w-5" />}
+                  onClick={goToPreviousPage}
+                  isDisabled={currentPage === 1}
+                  aria-label="Previous page"
+                />
+                <Button minWidth="100px">
+                  Page {currentPage} of {facultyData.pages}
+                </Button>
+                <IconButton
+                  icon={<ChevronRightIcon className="h-5 w-5" />}
+                  onClick={goToNextPage}
+                  isDisabled={currentPage === facultyData.pages}
+                  aria-label="Next page"
+                />
+              </ButtonGroup>
+            </VStack>
+          </Flex>
+
+          {/* Global Search and Clear Filters */}
+          <Stack direction={{ base: 'column', md: 'row' }} spacing={4} mb={6} align="center">
+            <InputGroup maxW={{ md: '300px' }}>
+              <InputLeftElement pointerEvents="none">
+                <MagnifyingGlassIcon className="h-5 w-5 text-gray.400" />
+              </InputLeftElement>
+              <Input
+                placeholder="Search faculty..."
+                value={searchInput}
+                onChange={e => setSearchInput(e.target.value)}
+              />
+              {(isLoading || searchInput !== globalFilters.search) && <InputRightElement><Spinner size="sm" /></InputRightElement>}
+            </InputGroup>
+            {hasFilters && (
+              <Tooltip label="Clear all filters" hasArrow>
+                <IconButton
+                  icon={<XMarkIcon className="h-5 w-5" />}
+                  variant="ghost"
+                  onClick={() => setColumnFilters(initialColumnFilters)}
+                  aria-label="Clear all filters"
+                />
+              </Tooltip>
+            )}
+          </Stack>
+
+          <Text color={textColor} fontSize="sm" mb={4}>
+            Showing {facultyData.data.length} of {facultyData.total} records
+          </Text>
+        </Box>
+
+        {/* Faculty Table */}
+        <Box>
+          {displayMode === 'desktop' ? (
+            <Box overflowX="auto">
+              {isLoading ? (
+                <Flex justify="center" align="center" py={8}>
+                  <Spinner size="sm" mr={2} /> Loading...
+                </Flex>
+              ) : (
+                <TableVirtuoso
+                  data={facultyData.data || []}
+                  style={{ height: 'calc(100vh - 300px)' }}
+                  components={{
+                    Table: ({ style, ...props }) => <Table {...props} style={{ ...style }} />,
+                    TableHead: Thead,
+                    TableRow: ({ item: record, ...props }) => <Tr {...props} _hover={{ bg: 'gray.50' }} />,
+                    TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
+                    EmptyPlaceholder: () => (
+                      <Tr>
+                        <Td colSpan={9} textAlign="center" py={8} borderColor={borderColor}>
+                          No records found
+                        </Td>
+                      </Tr>
+                    ),
+                  }}
+                  fixedHeaderContent={() => (
+                    <Tr bg={gradientBg}>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        Employee ID
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        Name
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        Designation
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        School
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        Department
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        Area
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        Reporting Manager
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text>Active</Text>
+                          {renderFilterPopover('active')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderBottom="1px solid white">Actions</Th>
+                    </Tr>
+                  )}
+                  itemContent={(index, record) => (
+                    <>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.employee_id || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.name || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.designation || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.school?.name || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.department?.name || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.area?.name || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.reporting_manager || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.active ? 'Yes' : 'No'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor}>
+                        <HStack spacing={2}>
+                          <Tooltip label="Edit record" hasArrow>
+                            <IconButton
+                              icon={<PencilSquareIcon className="h-4 w-4" />}
+                              variant="ghost"
+                              colorScheme="blue"
+                              size="sm"
+                              onClick={() => handleEditClick(record)}
+                            />
+                          </Tooltip>
+                          <Tooltip label="Delete record" hasArrow>
+                            <IconButton
+                              icon={<TrashIcon className="h-4 w-4" />}
+                              variant="ghost"
+                              colorScheme="red"
+                              size="sm"
+                              onClick={() => handleDelete(record.id)}
+                            />
+                          </Tooltip>
+                        </HStack>
+                      </Td>
+                    </>
+                  )}
+                />
+              )}
+            </Box>
+          ) : (
+            <Stack spacing={4} px={4} py={2}>
+              {isLoading ? (
+                <Flex justify="center" align="center" py={8}>
+                  <Spinner size="sm" mr={2} /><Text>Loading...</Text>
+                </Flex>
+              ) : facultyData.data.length === 0 ? (
+                <Text color={textColor}>No records found</Text>
+              ) : (
+                facultyData.data.map(record => (
+                  <Card key={record.id} bg={bgColor} w="100%" p={4}>
+                    <Stack direction="column" align="start" spacing={2}>
+                      <Text fontSize="sm">Employee ID: {record.employee_id || 'N/A'}</Text>
+                      <Text fontSize="sm">Name: {record.name || 'N/A'}</Text>
+                      <Text fontSize="sm">Designation: {record.designation || 'N/A'}</Text>
+                      <Text fontSize="sm">School: {record.school?.name || 'N/A'}</Text>
+                      <Text fontSize="sm">Department: {record.department?.name || 'N/A'}</Text>
+                      <Text fontSize="sm">Area: {record.area?.name || 'N/A'}</Text>
+                      <Text fontSize="sm">Reporting Manager: {record.reporting_manager || 'N/A'}</Text>
+                      <Text fontSize="sm">Active: {record.active ? 'Yes' : 'No'}</Text>
+                      <HStack spacing={2}>
+                        <IconButton
+                          icon={<PencilSquareIcon className="h-4 w-4" />}
+                          variant="outline"
+                          colorScheme="blue"
+                          size="sm"
+                          onClick={() => handleEditClick(record)}
+                        />
+                        <IconButton
+                          icon={<TrashIcon className="h-4 w-4" />}
+                          variant="outline"
+                          colorScheme="red"
+                          size="sm"
+                          onClick={() => handleDelete(record.id)}
+                        />
+                      </HStack>
+                    </Stack>
+                  </Card>
+                ))
+              )}
+            </Stack>
+          )}
+        </Box>
+      </Card>
+
+      {/* Edit/Create Modal */}
+      <Modal isOpen={isOpen} onClose={onClose}>
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader>{selectedFaculty ? 'Edit Faculty Record' : 'Create Faculty Record'}</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            <Stack direction="column" spacing={4}>
+              <FormControl>
+                <FormLabel>Employee ID</FormLabel>
+                <Input
+                  value={editForm.employee_id}
+                  onChange={e => setEditForm(prev => ({ ...prev, employee_id: e.target.value }))}
+                  placeholder="Enter employee ID"
+                />
+              </FormControl>
+
+              <FormControl>
+                <FormLabel>Name</FormLabel>
+                <Input
+                  value={editForm.name}
+                  onChange={e => setEditForm(prev => ({ ...prev, name: e.target.value }))}
+                  placeholder="Enter name"
+                />
+              </FormControl>
+
+              <FormControl>
+                <FormLabel>Designation</FormLabel>
+                <Input
+                  value={editForm.designation}
+                  onChange={e => setEditForm(prev => ({ ...prev, designation: e.target.value }))}
+                  placeholder="Enter designation"
+                />
+              </FormControl>
+
+              <FormControl>
+                <FormLabel>School ID</FormLabel>
+                <Input
+                  type="number"
+                  value={editForm.school_id}
+                  onChange={e => setEditForm(prev => ({ ...prev, school_id: e.target.value ? parseInt(e.target.value) : '' }))}
+                  placeholder="Enter school ID"
+                />
+              </FormControl>
+
+              <FormControl>
+                <FormLabel>Department ID</FormLabel>
+                <Input
+                  type="number"
+                  value={editForm.department_id}
+                  onChange={e => setEditForm(prev => ({ ...prev, department_id: e.target.value ? parseInt(e.target.value) : '' }))}
+                  placeholder="Enter department ID"
+                />
+              </FormControl>
+
+              <FormControl>
+                <FormLabel>Area ID</FormLabel>
+                <Input
+                  type="number"
+                  value={editForm.area_id}
+                  onChange={e => setEditForm(prev => ({ ...prev, area_id: e.target.value ? parseInt(e.target.value) : '' }))}
+                  placeholder="Enter area ID"
+                />
+              </FormControl>
+
+              <FormControl>
+                <FormLabel>Reporting Manager</FormLabel>
+                <Input
+                  value={editForm.reporting_manager}
+                  onChange={e => setEditForm(prev => ({ ...prev, reporting_manager: e.target.value }))}
+                  placeholder="Enter reporting manager"
+                />
+              </FormControl>
+
+              <FormControl>
+                <Checkbox
+                  isChecked={editForm.active}
+                  onChange={e => setEditForm(prev => ({ ...prev, active: e.target.checked }))}
+                >
+                  Active
+                </Checkbox>
+              </FormControl>
+            </Stack>
+          </ModalBody>
+          <ModalFooter>
+            <Button variant="outline" mr={3} onClick={onClose}>
+              Cancel
+            </Button>
+            <Button colorScheme="blue" onClick={handleSubmit}>
+              {selectedFaculty ? 'Save Changes' : 'Create'}
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+    </Box>
+  );
+}
+
+export default Faculty;

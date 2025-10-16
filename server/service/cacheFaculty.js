@@ -1,6 +1,6 @@
-// server/cron/cacheFaculty.js
+// server/cron/cacheFaculty.js (FIXED: Import Op for where clause)
 const cron = require('node-cron');
-const { fn, col } = require('sequelize');
+const { Op, fn, col } = require('sequelize');
 const Faculty = require('../models/Faculty');
 const redis = require('redis');
 require('dotenv').config();

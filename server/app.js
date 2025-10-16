@@ -18,6 +18,7 @@ const { setupSocket } = require('./socket.js');
 
 const startCronJob = require('./service/cacheStudents');
 const startAnnexureCronJob = require('./service/cacheAnnexure');
+const startFacultyCronJob = require('./service/cacheFaculty');
 
 
 const EmployeeRoute = require("./routes/employeeRoutes.js");
@@ -33,7 +34,6 @@ const departmentRoutes = require('./routes/departmentRoutes');
 const areaRoutes = require('./routes/areaRoutes');
 const hodRoutes = require('./routes/hodRoutes');
 const facultyRoutes = require('./routes/facultyRoutes');
-const startFacultyCronJob = require('./service/cacheFaculty');
 const app = express();
 
 app.use(helmet());

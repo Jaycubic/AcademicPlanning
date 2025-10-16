@@ -1,0 +1,73 @@
+// server/cron/cacheFaculty.js
+const cron = require('node-cron');
+const { fn, col } = require('sequelize');
+const Faculty = require('../models/Faculty');
+const redis = require('redis');
+require('dotenv').config();
+
+const redisClient = redis.createClient({
+  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
+  password: process.env.REDIS_PASSWORD || undefined,
+});
+
+redisClient.on('error', (err) => console.error('Redis Client Error:', err));
+redisClient.connect();
+
+async function cacheFaculty() {
+  try {
+    console.log('Caching faculty data...');
+
+    // Pagination settings
+    const PAGE_SIZE = 100;
+
+    // Total Count
+    const totalCount = await Faculty.count();
+    await redisClient.setEx('totalFacultyCount', 600, JSON.stringify({ total: totalCount }));
+    console.log('Cached totalFacultyCount:', { total: totalCount });
+
+    // Example aggregate: Active Faculty Count
+    const activeCount = await Faculty.count({ where: { active: 'Yes' } });
+    await redisClient.setEx('activeFacultyCount', 600, activeCount.toString());
+    console.log('Cached activeFacultyCount:', activeCount);
+
+    // Unique Designations
+    const uniqueDesignations = await Faculty.findAll({
+      attributes: [[fn('DISTINCT', col('designation')), 'designation']],
+      where: { designation: { [Op.not]: null } },
+      raw: true,
+    });
+    const formattedDesignations = uniqueDesignations.map(item => item.designation);
+    await redisClient.setEx('uniqueDesignations', 600, JSON.stringify(formattedDesignations));
+    console.log('Cached uniqueDesignations:', { count: formattedDesignations.length });
+
+    // Paginated Caching for All Records (with includes if needed, but keep light for cache)
+    const totalPages = Math.ceil(totalCount / PAGE_SIZE);
+    for (let page = 1; page <= totalPages; page++) {
+      const offset = (page - 1) * PAGE_SIZE;
+      const records = await Faculty.findAll({
+        limit: PAGE_SIZE,
+        offset,
+        order: [['id', 'ASC']],
+        raw: true,
+      });
+      await redisClient.setEx(`faculty:page:${page}`, 600, JSON.stringify(records));
+      console.log(`Cached faculty page ${page}:`, { count: records.length });
+    }
+
+    await redisClient.setEx('totalPagesFaculty', 600, totalPages.toString());
+    console.log('Cached totalPagesFaculty:', totalPages);
+
+  } catch (error) {
+    console.error('Error in cacheFaculty:', error);
+  }
+}
+
+function startCronJob() {
+  console.log('Cron job started: Caching faculty data every 5 seconds.');
+  // node-cron supports an optional seconds field as the first field.
+  // Use '*/5 * * * * *' to run every 5 seconds.
+  cron.schedule('*/5 * * * * *', cacheFaculty);
+  cacheFaculty(); // Run immediately on start
+}
+
+module.exports = startCronJob;

@@ -2,7 +2,7 @@
 const express = require('express');
 const router = express.Router();
 const annexureController = require('../controllers/annexureController');
-const { validateToken, requireAdmin } = require('../middleware/auth');
+const { validateToken } = require('../middleware/auth');
 
 // Annexure management routes
 router.get('/', validateToken, annexureController.getAllAnnexure);

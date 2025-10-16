@@ -1,38 +1,33 @@
-const { Model, DataTypes } = require('sequelize');
-const sequelize = require('../config/database');
+// server/models/Department.js
+const { DataTypes } = require('sequelize');
+const sequelize = require('../config/connection');
 
-class Department extends Model {
-  static associate(models) {
-    Department.belongsTo(models.Location, { foreignKey: 'locationName', targetKey: 'locationName' });
-  }
-}
-
-Department.init({
+const Department = sequelize.define('department', {
   id: {
     type: DataTypes.INTEGER,
-    autoIncrement: true,
     primaryKey: true,
-  },
-  departmentName: {
-    type: DataTypes.STRING,
+    autoIncrement: true,
     allowNull: false,
   },
-  locationName: {
-    type: DataTypes.STRING,
+  description: {
+    type: DataTypes.TEXT,
     allowNull: false,
   },
-  hodName: {
-    type: DataTypes.STRING,
+  school_id: {
+    type: DataTypes.INTEGER,
     allowNull: true,
-  },
-  hodEmail: {
-    type: DataTypes.STRING,
-    allowNull: true,
+    references: {
+      model: 'school',
+      key: 'id',
+    },
   },
 }, {
-  sequelize,
-  modelName: 'Department',
-  tableName: 'departments',
+  schema: 'app',
+  tableName: 'department',
+  timestamps: false,
+  indexes: [
+    { fields: ['school_id'] },
+  ],
 });
 
 module.exports = Department;

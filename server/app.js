@@ -24,13 +24,16 @@ const EmployeeRoute = require("./routes/employeeRoutes.js");
 const authRoutes = require('./routes/authRoutes.js');
 const roleRoutes = require('./routes/roleRoutes.js');
 const userRoutes = require('./routes/userRoutes.js');
-const departmentRoutes = require("./routes/departmentRoutes.js");
-const locationRoutes = require("./routes/locationRoutes.js");
-const organizationRoutes = require("./routes/organizationRoutes.js");
 const legalRoutes = require(`./routes/LegalDocumentRoutes.js`);
 const footerRoutes = require(`./routes/footerRoutes.js`); // Assuming this is the route file name;
 const studentsMajorMinorRoutes = require('./routes/studentsMajorMinorRoutes');
 const annexureRoutes = require('./routes/annexureRoutes');
+const schoolRoutes = require('./routes/schoolRoutes');
+const departmentRoutes = require('./routes/departmentRoutes');
+const areaRoutes = require('./routes/areaRoutes');
+const hodRoutes = require('./routes/hodRoutes');
+const facultyRoutes = require('./routes/facultyRoutes');
+const startFacultyCronJob = require('./cron/cacheFaculty');
 const app = express();
 
 app.use(helmet());
@@ -70,10 +73,12 @@ app.use((req, res, next) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/roles', roleRoutes);
 app.use('/api/users', userRoutes);
-app.use('/api/departments', departmentRoutes);
-app.use('/api/locations', locationRoutes);
-app.use('/api/organizations', organizationRoutes);
 app.use("/api/footer",footerRoutes);
+app.use('/api/school', schoolRoutes);
+app.use('/api/department', departmentRoutes);
+app.use('/api/area', areaRoutes);
+app.use('/api/hod', hodRoutes);
+app.use('/api/faculty', facultyRoutes);
 app.use(EmployeeRoute);
 app.use('/api/activity-tracker', require('./routes/activityTrackerRoutes.js'));
 app.use('/api/settings', require('./routes/settingsRoutes.js'));
@@ -102,6 +107,7 @@ const startServer = async () => {
   _server = server.listen(PORT, '0.0.0.0', () => {
     startCronJob();
     startAnnexureCronJob();
+    startFacultyCronJob();
     console.log(`Server running on port ${PORT}`);
   });
   return _server;

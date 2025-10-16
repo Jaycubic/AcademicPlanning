@@ -1,0 +1,196 @@
+// server/controllers/schoolController.js
+const { Op, fn, col } = require('sequelize');
+const sequelize = require('../config/connection');
+const School = require('../models/School');
+const redis = require('redis');
+require('dotenv').config();
+
+const redisClient = redis.createClient({
+  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
+  password: process.env.REDIS_PASSWORD || undefined,
+});
+
+redisClient.on('error', (err) => console.error('Redis Client Error:', err));
+redisClient.connect();
+
+const schoolController = {
+  async getAllSchools(req, res) {
+    try {
+      const page = parseInt(req.query.page) || 1;
+      const limit = parseInt(req.query.limit) || 100;
+      const offset = (page - 1) * limit;
+      const search = req.query.search || '';
+      const sortField = req.query.sortField || 'id';
+      const sortDir = req.query.sortDir || 'ASC';
+
+      // Build filters
+      const filters = {};
+
+      // Global search on code, description
+      if (search) {
+        filters[Op.or] = [
+          { code: { [Op.iLike]: `%${search}%` } },
+          { description: { [Op.iLike]: `%${search}%` } },
+        ];
+      }
+
+      // Order
+      const order = [[sortField, sortDir]];
+
+      if (Object.keys(filters).length > 0 || search) {
+        // If filters or search present, query DB
+        const { count, rows } = await School.findAndCountAll({
+          where: filters,
+          limit,
+          offset,
+          order,
+        });
+        res.json({
+          data: rows,
+          total: count,
+          page,
+          pages: Math.ceil(count / limit),
+        });
+      } else {
+        // No filters: Try Redis first
+        const cachedTotal = await redisClient.get('totalSchoolCount');
+        const cachedPageData = await redisClient.get(`schools:page:${page}`);
+        if (cachedTotal && cachedPageData) {
+          const total = JSON.parse(cachedTotal).total;
+          const data = JSON.parse(cachedPageData);
+          res.json({
+            data,
+            total,
+            page,
+            pages: Math.ceil(total / limit),
+          });
+        } else {
+          // Fallback to DB if cache miss
+          const { count, rows } = await School.findAndCountAll({
+            limit,
+            offset,
+            order,
+          });
+          res.json({
+            data: rows,
+            total: count,
+            page,
+            pages: Math.ceil(count / limit),
+          });
+          // Trigger cache refresh in background (implement cacheSchools if needed)
+        }
+      }
+    } catch (error) {
+      console.error('Error fetching schools:', error);
+      res.status(500).json({ message: 'Error fetching schools', error: error.message });
+    }
+  },
+
+  async getUnique(req, res) {
+    try {
+      const { column } = req.query;
+      const allowedColumns = ['code'];
+      if (!allowedColumns.includes(column)) {
+        return res.status(400).json({ message: 'Invalid column' });
+      }
+
+      const values = await School.findAll({
+        attributes: [[fn('DISTINCT', col(column)), column]],
+        where: { [column]: { [Op.not]: null } },
+        raw: true,
+      });
+
+      const unique = values.map(v => v[column]);
+
+      res.json(unique);
+    } catch (error) {
+      console.error('Error fetching unique values:', error);
+      res.status(500).json({ message: 'Error fetching unique values', error: error.message });
+    }
+  },
+
+  async createSchool(req, res) {
+    try {
+      const { code, description } = req.body;
+      if (!code || !description) {
+        return res.status(400).json({ message: 'Missing required fields: code, description' });
+      }
+
+      const existingSchool = await School.findOne({ where: { code } });
+      if (existingSchool) {
+        return res.status(400).json({ message: 'School code already exists' });
+      }
+
+      const newSchool = await School.create({
+        code,
+        description,
+      });
+
+      res.status(201).json({ message: 'School created successfully', school: newSchool });
+    } catch (error) {
+      if (error.name === 'SequelizeUniqueConstraintError') {
+        return res.status(400).json({ message: 'School code already exists' });
+      }
+      console.error('Error creating school:', error);
+      res.status(500).json({ message: 'Error creating school', error: error.message });
+    }
+  },
+
+  async getSchoolById(req, res) {
+    try {
+      const { id } = req.params;
+      const school = await School.findByPk(id);
+      if (!school) {
+        return res.status(404).json({ message: 'School not found' });
+      }
+      res.json(school);
+    } catch (error) {
+      console.error('Error fetching school:', error);
+      res.status(500).json({ message: 'Error fetching school', error: error.message });
+    }
+  },
+
+  async updateSchool(req, res) {
+    try {
+      const { id } = req.params;
+      const { code, description } = req.body;
+
+      const school = await School.findByPk(id);
+      if (!school) {
+        return res.status(404).json({ message: 'School not found' });
+      }
+
+      const updateData = {};
+      if (code !== undefined) updateData.code = code;
+      if (description !== undefined) updateData.description = description;
+
+      await school.update(updateData);
+
+      res.json({ message: 'School updated successfully', school });
+    } catch (error) {
+      if (error.name === 'SequelizeUniqueConstraintError') {
+        return res.status(400).json({ message: 'School code already exists' });
+      }
+      console.error('Error updating school:', error);
+      res.status(500).json({ message: 'Error updating school', error: error.message });
+    }
+  },
+
+  async deleteSchool(req, res) {
+    try {
+      const { id } = req.params;
+      const school = await School.findByPk(id);
+      if (!school) {
+        return res.status(404).json({ message: 'School not found' });
+      }
+      await school.destroy();
+
+      res.json({ message: 'School deleted successfully' });
+    } catch (error) {
+      console.error('Error deleting school:', error);
+      res.status(500).json({ message: 'Error deleting school', error: error.message });
+    }
+  },
+};
+
+module.exports = schoolController;

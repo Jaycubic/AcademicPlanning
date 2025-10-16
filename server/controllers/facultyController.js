@@ -133,7 +133,7 @@ const facultyController = {
             pages: Math.ceil(count / limit),
           });
           // Trigger cache refresh in background
-          require('../cron/cacheFaculty')();
+          require('../service/cacheFaculty')();
         }
       }
     } catch (error) {
@@ -189,7 +189,7 @@ const facultyController = {
       });
 
       // Refresh cache after write
-      require('../cron/cacheFaculty')();
+      require('../service/cacheFaculty')();
 
       res.status(201).json({ message: 'Faculty created successfully', faculty: newFaculty });
     } catch (error) {
@@ -244,7 +244,7 @@ const facultyController = {
       await faculty.update(updateData);
 
       // Refresh cache after write
-      require('../cron/cacheFaculty')();
+      require('../service/cacheFaculty')();
 
       res.json({ message: 'Faculty updated successfully', faculty });
     } catch (error) {
@@ -266,7 +266,7 @@ const facultyController = {
       await faculty.destroy();
 
       // Refresh cache after write
-      require('../cron/cacheFaculty')();
+      require('../service/cacheFaculty')();
 
       res.json({ message: 'Faculty deleted successfully' });
     } catch (error) {

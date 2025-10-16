@@ -34,13 +34,13 @@ async function readSheetData(auth, sheetName) {
       spreadsheetId: SHEET_ID,
       range: `${sheetName}!A:Z`,
     });
-    const valuesLength = result?.data?.values?.length || 0;
-    console.log(`Fetched data for ${sheetName}: Values length: ${valuesLength}`);
-    if (!result?.data) {
-      console.warn(`No data object in response for ${sheetName}`);
+    const values = result?.data?.values;
+    console.log(`Fetched data for ${sheetName}:`, values ? `Values length: ${values.length}` : 'No data');
+    if (!values) {
+      console.warn(`No values in response for ${sheetName}`);
       return [];
     }
-    return result.data.values || [];
+    return values;
   } catch (e) {
     console.error(`Detailed error for ${sheetName}:`, e);
     throw new Error(`Failed to fetch ${sheetName} sheet data: ${e.message}`);
@@ -244,7 +244,7 @@ async function importSDAH() {
           name: rowDict.name,
           email: rowDict.email,
           department_id: deptId,
-          active: rowDict.active,
+          active: rowDict.active,  // Keep as string from sheet (e.g., 'Yes' or 'No') since DB column is text
         }, { transaction: t });
       }
 

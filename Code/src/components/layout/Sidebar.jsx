@@ -106,7 +106,7 @@ function Sidebar() {
     //{ name: 'StudentStatus', href: '/studentStatus', icon: BuildingOfficeIcon, roles: ['admin', 'Student', 'user', 'AdminLite'] },
     //{ name: 'Declaration Form', href: '/declaration-form', icon: UserGroupIcon, roles: ['admin', 'Council'] },
     { name: 'Faculty Info', href: '/faculty', icon: UsersIcon, roles: ['admin', 'AdminLite'] },
-    //{ name: 'Queue Management', href: '/calendar', icon: QueueListIcon, roles: ['admin', 'AdminLite'] },
+    { name: 'Academic Cluster', href: '/academic-cluster', icon: BuildingOfficeIcon, roles: ['admin', 'AdminLite'] },
     { name: 'Users', href: '/users', icon: UserGroupIcon, roles: ['admin'] },
     //{ name: 'Queue Dashboard', href: '/queue-dashboard', icon: ChartBarIcon, roles: ['user'] },
     //{ name: 'Queue Grabber', href: '/queue-grabber', icon: QueueListIcon, roles: ['user'] },

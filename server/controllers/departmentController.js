@@ -59,7 +59,7 @@ const departmentController = {
           where: filters,
           attributes: [
             'id',
-            [col('description'), 'name'],
+            [col('department.description'), 'name'],
             'school_id'
           ],
           include: [{ 
@@ -98,7 +98,7 @@ const departmentController = {
           const { count, rows } = await Department.findAndCountAll({
             attributes: [
               'id',
-              [col('description'), 'name'],
+              [col('department.description'), 'name'],
               'school_id'
             ],
             include: [{ 
@@ -136,7 +136,7 @@ const departmentController = {
       if (column === 'name') {
         const where = search ? { description: { [Op.iLike]: `%${search}%` } } : { description: { [Op.not]: null } };
         const values = await Department.findAll({
-          attributes: [[fn('DISTINCT', col('description')), 'val']],
+          attributes: [[fn('DISTINCT', col('department.description')), 'val']],
           where,
           raw: true,
         });
@@ -184,7 +184,7 @@ const departmentController = {
       const department = await Department.findByPk(id, { 
         attributes: [
           'id',
-          [col('description'), 'name'],
+          [col('department.description'), 'name'],
           'school_id'
         ],
         include: [{ 

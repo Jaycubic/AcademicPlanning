@@ -507,18 +507,31 @@ const facultyController = {
         }
       }
 
-      // Get maps for references
+      // Get maps for references with trimmed keys
       const schools = await School.findAll({ attributes: ['id', 'description'], raw: true });
       const schoolMap = {};
-      schools.forEach(s => { schoolMap[s.description] = s.id; });
+      schools.forEach(s => { 
+        const desc = s.description ? s.description.toString().trim() : '';
+        if (desc) schoolMap[desc] = s.id; 
+      });
 
       const depts = await Department.findAll({ attributes: ['id', 'description'], raw: true });
       const deptMap = {};
-      depts.forEach(d => { deptMap[d.description] = d.id; });
+      depts.forEach(d => { 
+        const desc = d.description ? d.description.toString().trim() : '';
+        if (desc) deptMap[desc] = d.id; 
+      });
 
       const areas = await Area.findAll({ attributes: ['id', 'name'], raw: true });
       const areaMap = {};
-      areas.forEach(a => { areaMap[a.name] = a.id; });
+      areas.forEach(a => { 
+        const name = a.name ? a.name.toString().trim() : '';
+        if (name) areaMap[name] = a.id; 
+      });
+
+      console.log('School map keys count:', Object.keys(schoolMap).length);
+      console.log('Department map keys count:', Object.keys(deptMap).length);
+      console.log('Area map keys count:', Object.keys(areaMap).length);
 
       if (Object.keys(schoolMap).length === 0 || Object.keys(deptMap).length === 0 || Object.keys(areaMap).length === 0) {
         return res.status(400).json({ message: 'Supporting tables are empty after import attempt.' });
@@ -576,24 +589,43 @@ const facultyController = {
       const employeeIds = new Set();
       facultyRows.forEach((row, idx) => {
         const rowDict = {};
-        facultyHeaders.forEach((h, i) => rowDict[h] = row[i] || null);
-        if (!rowDict.employee_id || !rowDict.name || !rowDict.designation || !rowDict.school || !rowDict.reporting_manager || !rowDict.department || !rowDict.area || rowDict.active === null || rowDict.active === undefined) {
-          errors.push(`Row ${idx + 2} in Faculty sheet: Required fields cannot be null.`);
-        } else if (employeeIds.has(rowDict.employee_id)) {
-          errors.push(`Row ${idx + 2} in Faculty sheet: Duplicate employee_id "${rowDict.employee_id}".`);
-        } else if (!schoolMap[rowDict.school]) {
-          errors.push(`Row ${idx + 2} in Faculty sheet: The value "${rowDict.school}" for school does not exist.`);
-        } else if (!deptMap[rowDict.department]) {
-          errors.push(`Row ${idx + 2} in Faculty sheet: The value "${rowDict.department}" for department does not exist.`);
-        } else if (!areaMap[rowDict.area]) {
-          errors.push(`Row ${idx + 2} in Faculty sheet: The value "${rowDict.area}" for area does not exist.`);
+        facultyHeaders.forEach((h, i) => {
+          const val = row[i];
+          rowDict[h] = val ? val.toString().trim() : null;
+        });
+        const employee_id = rowDict.employee_id;
+        const name = rowDict.name;
+        const designation = rowDict.designation;
+        const schoolOriginal = rowDict.school;
+        const schoolVal = rowDict.school ? rowDict.school.toString().trim() : '';
+        const reporting_manager = rowDict.reporting_manager;
+        const departmentOriginal = rowDict.department;
+        const departmentVal = rowDict.department ? rowDict.department.toString().trim() : '';
+        const areaOriginal = rowDict.area;
+        const areaVal = rowDict.area ? rowDict.area.toString().trim() : '';
+        const activeOriginal = rowDict.active;
+        const activeVal = rowDict.active ? rowDict.active.toString().trim() : '';
+
+        if (!employee_id || !name || !designation || !schoolVal || !reporting_manager || !departmentVal || !areaVal || !activeVal) {
+          errors.push(`Row ${idx + 2} in Faculty sheet: Required fields cannot be null or empty after trimming.`);
+        } else if (employeeIds.has(employee_id)) {
+          errors.push(`Row ${idx + 2} in Faculty sheet: Duplicate employee_id "${employee_id}".`);
+        } else if (!schoolMap[schoolVal]) {
+          errors.push(`Row ${idx + 2} in Faculty sheet: The value "${schoolOriginal}" for school does not match any existing school description (checked after trimming).`);
+        } else if (!deptMap[departmentVal]) {
+          errors.push(`Row ${idx + 2} in Faculty sheet: The value "${departmentOriginal}" for department does not match any existing department description (checked after trimming).`);
+        } else if (!areaMap[areaVal]) {
+          errors.push(`Row ${idx + 2} in Faculty sheet: The value "${areaOriginal}" for area does not match any existing area name (checked after trimming).`);
         }
-        employeeIds.add(rowDict.employee_id);
+        employeeIds.add(employee_id);
       });
 
       if (errors.length > 0) {
+        console.error('Validation errors:', errors);
         return res.status(400).json({ message: errors.join('\n') });
       }
+
+      console.log(`All ${facultyRows.length} rows validated successfully. Proceeding to insert.`);
 
       // Proceed to import in transaction
       await sequelize.transaction(async (t) => {
@@ -603,14 +635,23 @@ const facultyController = {
         console.log('Faculty table truncated successfully');
 
         // Insert Faculty
+        let insertedCount = 0;
         for (const [idx, row] of facultyRows.entries()) {
           try {
             const rowDict = {};
-            facultyHeaders.forEach((h, i) => rowDict[h] = row[i] || null);
-            const schoolId = schoolMap[rowDict.school];
-            const deptId = deptMap[rowDict.department];
-            const areaId = areaMap[rowDict.area];
-            const activeVal = rowDict.active === 'Yes' ? 'true' : 'false';
+            facultyHeaders.forEach((h, i) => {
+              const val = row[i];
+              rowDict[h] = val ? val.toString().trim() : null;
+            });
+            const schoolVal = rowDict.school ? rowDict.school.toString().trim() : null;
+            const departmentVal = rowDict.department ? rowDict.department.toString().trim() : null;
+            const areaVal = rowDict.area ? rowDict.area.toString().trim() : null;
+            const activeTrimmed = rowDict.active ? rowDict.active.toString().trim() : null;
+            const activeVal = activeTrimmed === 'Yes' ? 'true' : 'false';
+            const schoolId = schoolMap[schoolVal];
+            const deptId = deptMap[departmentVal];
+            const areaId = areaMap[areaVal];
+            console.log(`Inserting row ${idx + 2}: employee_id=${rowDict.employee_id}, school_id=${schoolId}, dept_id=${deptId}, area_id=${areaId}`);
             await Faculty.create({
               employee_id: rowDict.employee_id,
               name: rowDict.name,
@@ -621,14 +662,17 @@ const facultyController = {
               area_id: areaId,
               active: activeVal,
             }, { transaction: t });
+            insertedCount++;
           } catch (insertError) {
             console.error(`Specific error inserting row ${idx + 2} in Faculty sheet:`, insertError);
-            throw new Error(`Failed to insert row ${idx + 2}: ${insertError.message}`);
+            throw new Error(`Failed to insert row ${idx + 2} (employee_id: ${rowDict.employee_id}): ${insertError.message}. Check if foreign key constraints are violated or data types match.`);
           }
         }
 
-        console.log('Faculty data inserted successfully');
+        console.log(`Successfully inserted ${insertedCount} faculty records.`);
       });
+
+      console.log('Transaction committed successfully.');
 
       await invalidateFacultyCache();
       require('../service/cacheFaculty')();

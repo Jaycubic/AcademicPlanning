@@ -12,14 +12,6 @@ const { QueryTypes } = require('sequelize');
 const redis = require('redis');
 require('dotenv').config();
 
-// Define associations
-School.hasMany(Faculty, { foreignKey: 'school_id', as: 'faculty' });
-Faculty.belongsTo(School, { foreignKey: 'school_id', as: 'school' });
-Department.hasMany(Faculty, { foreignKey: 'department_id', as: 'faculty' });
-Faculty.belongsTo(Department, { foreignKey: 'department_id', as: 'department' });
-Area.hasMany(Faculty, { foreignKey: 'area_id', as: 'faculty' });
-Faculty.belongsTo(Area, { foreignKey: 'area_id', as: 'area' });
-
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
   password: process.env.REDIS_PASSWORD || undefined,
@@ -73,6 +65,22 @@ async function invalidateFacultyCache() {
   if (pageKeys.length > 0) {
     await redisClient.del(...pageKeys);
   }
+}
+
+async function enrichFacultyRow(row) {
+  const school = await School.findByPk(row.school_id);
+  const department = await Department.findByPk(row.department_id);
+  const area = await Area.findByPk(row.area_id);
+  return {
+    ...row.get ? row.get({ plain: true }) : row,
+    school: school ? { id: school.id, name: school.description } : null,
+    department: department ? { id: department.id, name: department.description } : null,
+    area: area ? { id: area.id, name: area.name } : null,
+  };
+}
+
+async function enrichFacultyRows(rows) {
+  return await Promise.all(rows.map(enrichFacultyRow));
 }
 
 const facultyController = {
@@ -172,17 +180,13 @@ const facultyController = {
         // If filters or search present, query DB
         const { count, rows } = await Faculty.findAndCountAll({
           where: filters,
-          include: [
-            { model: School, as: 'school', attributes: ['id', ['description', 'name']] },
-            { model: Department, as: 'department', attributes: ['id', ['description', 'name']] },
-            { model: Area, as: 'area', attributes: ['id', 'name'] },
-          ],
           limit,
           offset,
           order,
         });
+        const enrichedRows = await enrichFacultyRows(rows);
         res.json({
-          data: rows,
+          data: enrichedRows,
           total: count,
           page,
           pages: Math.ceil(count / limit),
@@ -203,17 +207,13 @@ const facultyController = {
         } else {
           // Fallback to DB if cache miss
           const { count, rows } = await Faculty.findAndCountAll({
-            include: [
-              { model: School, as: 'school', attributes: ['id', ['description', 'name']] },
-              { model: Department, as: 'department', attributes: ['id', ['description', 'name']] },
-              { model: Area, as: 'area', attributes: ['id', 'name'] },
-            ],
             limit,
             offset,
             order,
           });
+          const enrichedRows = await enrichFacultyRows(rows);
           res.json({
-            data: rows,
+            data: enrichedRows,
             total: count,
             page,
             pages: Math.ceil(count / limit),
@@ -256,44 +256,77 @@ const facultyController = {
         });
         unique = values.map(v => ({ value: v.value, label: v.value }));
       } else if (column === 'school') {
-        const whereCond = search ? { 'school.description': { [Op.iLike]: `%${search}%` } } : {};
-        const values = await Faculty.findAll({
-          attributes: [
-            [fn('DISTINCT', col('school.id')), 'value'],
-            [col('school.description'), 'label'],
-          ],
-          include: [{ model: School, as: 'school', required: true, attributes: [] }],
-          where: whereCond,
-          group: [col('school.id'), col('school.description')],
-          raw: true,
-        });
-        unique = values.map(v => ({ value: parseInt(v.value), label: v.label }));
+        if (search) {
+          const values = await sequelize.query(`
+            SELECT DISTINCT s.id as value, s.description as label
+            FROM app.school s
+            INNER JOIN app.faculty f ON f.school_id = s.id
+            WHERE s.description ILIKE :search
+            ORDER BY s.description
+          `, {
+            replacements: { search: `%${search}%` },
+            type: QueryTypes.SELECT
+          });
+          unique = values.map(v => ({ value: parseInt(v.value), label: v.label }));
+        } else {
+          const values = await sequelize.query(`
+            SELECT DISTINCT s.id as value, s.description as label
+            FROM app.school s
+            INNER JOIN app.faculty f ON f.school_id = s.id
+            ORDER BY s.description
+          `, {
+            type: QueryTypes.SELECT
+          });
+          unique = values.map(v => ({ value: parseInt(v.value), label: v.label }));
+        }
       } else if (column === 'department') {
-        const whereCond = search ? { 'department.description': { [Op.iLike]: `%${search}%` } } : {};
-        const values = await Faculty.findAll({
-          attributes: [
-            [fn('DISTINCT', col('department.id')), 'value'],
-            [col('department.description'), 'label'],
-          ],
-          include: [{ model: Department, as: 'department', required: true, attributes: [] }],
-          where: whereCond,
-          group: [col('department.id'), col('department.description')],
-          raw: true,
-        });
-        unique = values.map(v => ({ value: parseInt(v.value), label: v.label }));
+        if (search) {
+          const values = await sequelize.query(`
+            SELECT DISTINCT d.id as value, d.description as label
+            FROM app.department d
+            INNER JOIN app.faculty f ON f.department_id = d.id
+            WHERE d.description ILIKE :search
+            ORDER BY d.description
+          `, {
+            replacements: { search: `%${search}%` },
+            type: QueryTypes.SELECT
+          });
+          unique = values.map(v => ({ value: parseInt(v.value), label: v.label }));
+        } else {
+          const values = await sequelize.query(`
+            SELECT DISTINCT d.id as value, d.description as label
+            FROM app.department d
+            INNER JOIN app.faculty f ON f.department_id = d.id
+            ORDER BY d.description
+          `, {
+            type: QueryTypes.SELECT
+          });
+          unique = values.map(v => ({ value: parseInt(v.value), label: v.label }));
+        }
       } else if (column === 'area') {
-        const whereCond = search ? { 'area.name': { [Op.iLike]: `%${search}%` } } : {};
-        const values = await Faculty.findAll({
-          attributes: [
-            [fn('DISTINCT', col('area.id')), 'value'],
-            [col('area.name'), 'label'],
-          ],
-          include: [{ model: Area, as: 'area', required: true, attributes: [] }],
-          where: whereCond,
-          group: [col('area.id'), col('area.name')],
-          raw: true,
-        });
-        unique = values.map(v => ({ value: parseInt(v.value), label: v.label }));
+        if (search) {
+          const values = await sequelize.query(`
+            SELECT DISTINCT a.id as value, a.name as label
+            FROM app.area a
+            INNER JOIN app.faculty f ON f.area_id = a.id
+            WHERE a.name ILIKE :search
+            ORDER BY a.name
+          `, {
+            replacements: { search: `%${search}%` },
+            type: QueryTypes.SELECT
+          });
+          unique = values.map(v => ({ value: parseInt(v.value), label: v.label }));
+        } else {
+          const values = await sequelize.query(`
+            SELECT DISTINCT a.id as value, a.name as label
+            FROM app.area a
+            INNER JOIN app.faculty f ON f.area_id = a.id
+            ORDER BY a.name
+          `, {
+            type: QueryTypes.SELECT
+          });
+          unique = values.map(v => ({ value: parseInt(v.value), label: v.label }));
+        }
       }
 
       unique.sort((a, b) => a.label.localeCompare(b.label));
@@ -382,17 +415,12 @@ const facultyController = {
   async getFacultyById(req, res) {
     try {
       const { id } = req.params;
-      const faculty = await Faculty.findByPk(id, {
-        include: [
-          { model: School, as: 'school', attributes: ['id', ['description', 'name']] },
-          { model: Department, as: 'department', attributes: ['id', ['description', 'name']] },
-          { model: Area, as: 'area', attributes: ['id', 'name'] },
-        ],
-      });
+      const faculty = await Faculty.findByPk(id);
       if (!faculty) {
         return res.status(404).json({ message: 'Faculty not found' });
       }
-      res.json(faculty);
+      const enriched = await enrichFacultyRow(faculty);
+      res.json(enriched);
     } catch (error) {
       console.error('Error fetching faculty:', error);
       res.status(500).json({ message: 'Error fetching faculty', error: error.message });
@@ -424,14 +452,9 @@ const facultyController = {
       // Refresh cache after write
       require('../service/cacheFaculty')();
 
-      const updated = await Faculty.findByPk(id, {
-        include: [
-          { model: School, as: 'school', attributes: ['id', ['description', 'name']] },
-          { model: Department, as: 'department', attributes: ['id', ['description', 'name']] },
-          { model: Area, as: 'area', attributes: ['id', 'name'] },
-        ],
-      });
-      res.json({ message: 'Faculty updated successfully', faculty: updated });
+      const updated = await Faculty.findByPk(id);
+      const enriched = await enrichFacultyRow(updated);
+      res.json({ message: 'Faculty updated successfully', faculty: enriched });
     } catch (error) {
       if (error.name === 'SequelizeUniqueConstraintError') {
         return res.status(400).json({ message: 'Employee ID already exists' });

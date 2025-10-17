@@ -51,10 +51,10 @@ import {
   PencilSquareIcon,
   TrashIcon,
   PlusIcon,
-  ArrowDownTrayIcon,
   MagnifyingGlassIcon,
   FunnelIcon,
   XMarkIcon,
+  CloudArrowUpIcon,
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso, Virtuoso } from 'react-virtuoso';
 import { facultyService } from '../services/facultyService';
@@ -111,11 +111,13 @@ function Faculty() {
         setDepartments(d);
         setAreas(a);
       } catch (error) {
+        const errorData = error.response?.data || { message: error.message };
         toast({
           title: 'Error loading dropdowns',
-          description: error.message,
+          description: errorData.errors ? errorData.errors.join('\n') : errorData.message,
           status: 'error',
           duration: 3000,
+          isClosable: true,
         });
       } finally {
         setLoadingDropdowns(false);
@@ -151,11 +153,13 @@ function Faculty() {
         const data = await facultyService.getFaculty(currentPage, 100, filters, sortField, sortDir);
         setFacultyData(data);
       } catch (error) {
+        const errorData = error.response?.data || { message: error.message };
         toast({
           title: 'Error loading data',
-          description: error.message,
+          description: errorData.errors ? errorData.errors.join('\n') : errorData.message,
           status: 'error',
           duration: 3000,
+          isClosable: true,
         });
       } finally {
         setIsLoading(false);
@@ -187,11 +191,13 @@ function Faculty() {
       setFacultyData(data);
       setCurrentPage(1);
     } catch (error) {
+      const errorData = error.response?.data || { message: error.message };
       toast({
-        title: 'Error',
-        description: error.message,
+        title: errorData.errors ? 'Import Errors' : 'Error',
+        description: errorData.errors ? errorData.errors.join('\n') : errorData.message,
         status: 'error',
-        duration: 3000,
+        duration: 5000,
+        isClosable: true,
       });
     }
   };
@@ -264,11 +270,13 @@ function Faculty() {
       setSelectedFaculty(null);
       setEditForm(initialEditForm);
     } catch (error) {
+      const errorData = error.response?.data || { message: error.message };
       toast({
         title: 'Error',
-        description: error.message,
+        description: errorData.errors ? errorData.errors.join('\n') : errorData.message,
         status: 'error',
         duration: 3000,
+        isClosable: true,
       });
     }
   };
@@ -293,11 +301,13 @@ function Faculty() {
         duration: 2000,
       });
     } catch (error) {
+      const errorData = error.response?.data || { message: error.message };
       toast({
         title: 'Error',
-        description: error.message,
+        description: errorData.errors ? errorData.errors.join('\n') : errorData.message,
         status: 'error',
         duration: 3000,
+        isClosable: true,
       });
     }
   };
@@ -485,9 +495,9 @@ function Faculty() {
 
             <VStack align="flex-end" spacing={2}>
               <HStack spacing={2}>
-                <Tooltip label="Import Faculty" hasArrow>
+                <Tooltip label="Import from Google Sheet" hasArrow>
                   <IconButton
-                    icon={<ArrowDownTrayIcon className="h-5 w-5" />}
+                    icon={<CloudArrowUpIcon className="h-5 w-5" />}
                     onClick={handleImport}
                     aria-label="Import Faculty"
                   />

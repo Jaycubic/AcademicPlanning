@@ -1,3 +1,4 @@
+// facultyController.js
 const { Op, fn, col } = require('sequelize');
 const sequelize = require('../config/connection');
 const { DataTypes } = require('sequelize');
@@ -55,7 +56,7 @@ async function getSheetNames(auth, spreadsheetId) {
 async function readSheetData(auth, spreadsheetId, sheetName) {
   const sheets = google.sheets({ version: 'v4', auth });
   try {
-    const result = await sheets.spreadsheets.values.get({  // FIXED: Corrected typo "spreadssheets" to "spreadsheets"
+    const result = await sheets.spreadsheets.values.get({
       spreadsheetId,
       range: `${sheetName}!A:Z`,
     });
@@ -192,51 +193,24 @@ const facultyController = {
       // Order
       const order = [[sortField, sortDir]];
 
-      if (Object.keys(filters).length > 0 || search) {
-        // If filters or search present, query DB
-        const { count, rows } = await Faculty.findAndCountAll({
-          where: filters,
-          limit,
-          offset,
-          order,
-        });
-        const enrichedRows = await enrichFacultyRows(rows);
-        res.json({
-          data: enrichedRows,
-          total: count,
-          page,
-          pages: Math.ceil(count / limit),
-        });
-      } else {
-        // No filters: Try Redis first
-        const cachedTotal = await redisClient.get('totalFacultyCount');
-        const cachedPageData = await redisClient.get(`faculty:page:${page}`);
-        if (cachedTotal && cachedPageData) {
-          const total = JSON.parse(cachedTotal).total;
-          const data = JSON.parse(cachedPageData);
-          res.json({
-            data,
-            total,
-            page,
-            pages: Math.ceil(total / limit),
-          });
-        } else {
-          // Fallback to DB if cache miss
-          const { count, rows } = await Faculty.findAndCountAll({
-            limit,
-            offset,
-            order,
-          });
-          const enrichedRows = await enrichFacultyRows(rows);
-          res.json({
-            data: enrichedRows,
-            total: count,
-            page,
-            pages: Math.ceil(count / limit),
-          });
-          // Trigger cache refresh in background
-          require('../service/cacheFaculty')();
-        }
+      // Always query DB and enrich to ensure names are displayed
+      const { count, rows } = await Faculty.findAndCountAll({
+        where: filters,
+        limit,
+        offset,
+        order,
+      });
+      const enrichedRows = await enrichFacultyRows(rows);
+      res.json({
+        data: enrichedRows,
+        total: count,
+        page,
+        pages: Math.ceil(count / limit),
+      });
+
+      // Trigger cache refresh in background if no filters/search
+      if (Object.keys(filters).length === 0 && !search) {
+        require('../service/cacheFaculty')();
       }
     } catch (error) {
       console.error('Error fetching faculty:', error);

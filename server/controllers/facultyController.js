@@ -1,4 +1,3 @@
-// server/controllers/facultyController.js
 const { Op, fn, col } = require('sequelize');
 const sequelize = require('../config/connection');
 const { DataTypes } = require('sequelize');
@@ -543,7 +542,7 @@ const facultyController = {
       }
 
       // Validate required columns
-      const facultyReq = ['employee_id', 'name', 'designation', 'school.description', 'department.description', 'area.name', 'reporting_manager', 'active'];
+      const facultyReq = ['employee_id', 'name', 'designation', 'school', 'reporting_manager', 'department', 'area', 'active'];
       const missingFaculty = facultyReq.filter(c => !facultyHeaders.includes(c));
       if (missingFaculty.length > 0) {
         return res.status(400).json({ message: `Missing required columns in Faculty sheet: ${missingFaculty.join(', ')}` });
@@ -555,16 +554,16 @@ const facultyController = {
       facultyRows.forEach((row, idx) => {
         const rowDict = {};
         facultyHeaders.forEach((h, i) => rowDict[h] = row[i] || null);
-        if (!rowDict.employee_id || !rowDict.name || !rowDict.designation || !rowDict['school.description'] || !rowDict['department.description'] || !rowDict['area.name'] || !rowDict.reporting_manager || rowDict.active === null || rowDict.active === undefined) {
+        if (!rowDict.employee_id || !rowDict.name || !rowDict.designation || !rowDict.school || !rowDict.reporting_manager || !rowDict.department || !rowDict.area || rowDict.active === null || rowDict.active === undefined) {
           errors.push(`Row ${idx + 2} in Faculty sheet: Required fields cannot be null.`);
         } else if (employeeIds.has(rowDict.employee_id)) {
           errors.push(`Row ${idx + 2} in Faculty sheet: Duplicate employee_id "${rowDict.employee_id}".`);
-        } else if (!schoolMap[rowDict['school.description']]) {
-          errors.push(`Row ${idx + 2} in Faculty sheet: The value "${rowDict['school.description']}" for school.description does not exist.`);
-        } else if (!deptMap[rowDict['department.description']]) {
-          errors.push(`Row ${idx + 2} in Faculty sheet: The value "${rowDict['department.description']}" for department.description does not exist.`);
-        } else if (!areaMap[rowDict['area.name']]) {
-          errors.push(`Row ${idx + 2} in Faculty sheet: The value "${rowDict['area.name']}" for area.name does not exist.`);
+        } else if (!schoolMap[rowDict.school]) {
+          errors.push(`Row ${idx + 2} in Faculty sheet: The value "${rowDict.school}" for school does not exist.`);
+        } else if (!deptMap[rowDict.department]) {
+          errors.push(`Row ${idx + 2} in Faculty sheet: The value "${rowDict.department}" for department does not exist.`);
+        } else if (!areaMap[rowDict.area]) {
+          errors.push(`Row ${idx + 2} in Faculty sheet: The value "${rowDict.area}" for area does not exist.`);
         }
         employeeIds.add(rowDict.employee_id);
       });
@@ -581,23 +580,28 @@ const facultyController = {
         console.log('Faculty table truncated successfully');
 
         // Insert Faculty
-        for (const row of facultyRows) {
-          const rowDict = {};
-          facultyHeaders.forEach((h, i) => rowDict[h] = row[i] || null);
-          const schoolId = schoolMap[rowDict['school.description']];
-          const deptId = deptMap[rowDict['department.description']];
-          const areaId = areaMap[rowDict['area.name']];
-          const activeVal = rowDict.active === 'Yes' ? 'true' : 'false';
-          await Faculty.create({
-            employee_id: rowDict.employee_id,
-            name: rowDict.name,
-            designation: rowDict.designation,
-            school_id: schoolId,
-            reporting_manager: rowDict.reporting_manager,
-            department_id: deptId,
-            area_id: areaId,
-            active: activeVal,
-          }, { transaction: t });
+        for (const [idx, row] of facultyRows.entries()) {
+          try {
+            const rowDict = {};
+            facultyHeaders.forEach((h, i) => rowDict[h] = row[i] || null);
+            const schoolId = schoolMap[rowDict.school];
+            const deptId = deptMap[rowDict.department];
+            const areaId = areaMap[rowDict.area];
+            const activeVal = rowDict.active === 'Yes' ? 'true' : 'false';
+            await Faculty.create({
+              employee_id: rowDict.employee_id,
+              name: rowDict.name,
+              designation: rowDict.designation,
+              school_id: schoolId,
+              reporting_manager: rowDict.reporting_manager,
+              department_id: deptId,
+              area_id: areaId,
+              active: activeVal,
+            }, { transaction: t });
+          } catch (insertError) {
+            console.error(`Specific error inserting row ${idx + 2} in Faculty sheet:`, insertError);
+            throw new Error(`Failed to insert row ${idx + 2}: ${insertError.message}`);
+          }
         }
 
         console.log('Faculty data inserted successfully');
@@ -609,7 +613,7 @@ const facultyController = {
       const total = facultyRows.length;
       res.json({ message: `Successfully imported ${total} Faculty records after truncating existing data.` });
     } catch (e) {
-      console.error('Import error:', e);
+      console.error('Import error in facultyController.importFacultySheet:', e);
       res.status(500).json({ message: `Failed to import Faculty: ${e.message}` });
     }
   },

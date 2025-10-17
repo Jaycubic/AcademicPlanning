@@ -110,6 +110,17 @@ class FacultyService {
     }
   }
 
+  async importFacultySheet() {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.post(`${API_URL}/import`, {}, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
   handleError(error) {
     const errorDetails = {
       message: error.message,

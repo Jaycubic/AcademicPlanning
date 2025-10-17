@@ -14,5 +14,6 @@ router.post('/', validateToken, facultyController.createFaculty);
 router.get('/:id', validateToken, facultyController.getFacultyById);
 router.put('/:id', validateToken, facultyController.updateFaculty);
 router.delete('/:id', validateToken, facultyController.deleteFaculty);
+router.post('/import', validateToken, facultyController.importFacultySheet);
 
 module.exports = router;

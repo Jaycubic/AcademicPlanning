@@ -1,10 +1,15 @@
 // server/controllers/facultyController.js
 const { Op, fn, col } = require('sequelize');
 const sequelize = require('../config/connection');
+const { DataTypes } = require('sequelize');
 const Faculty = require('../models/Faculty');
 const School = require('../models/School');
 const Department = require('../models/Department');
 const Area = require('../models/Area');
+const { importSDAH } = require('./importSDAHController');
+const { google } = require('googleapis');
+const { OAuth2Client } = require('google-auth-library');
+const { QueryTypes } = require('sequelize');
 const redis = require('redis');
 require('dotenv').config();
 
@@ -23,6 +28,53 @@ const redisClient = redis.createClient({
 
 redisClient.on('error', (err) => console.error('Redis Client Error:', err));
 redisClient.connect();
+
+async function findUserRowWithRefreshToken() {
+  const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
+  const replacements = { email: 'jofrey.joseph@flame.edu.in' };
+  try {
+    const rows = await sequelize.query(sql, { replacements, type: QueryTypes.SELECT });
+    if (rows.length === 0) {
+      console.error('No user found with refresh_token for email: jofrey.joseph@flame.edu.in');
+      return null;
+    }
+    return rows[0];
+  } catch (error) {
+    console.error('Error querying for refresh_token:', error);
+    return null;
+  }
+}
+
+async function readSheetData(auth, spreadsheetId, sheetName) {
+  const sheets = google.sheets({ version: 'v4', auth });
+  try {
+    const result = await sheets.spreadsheets.values.get({
+      spreadsheetId,
+      range: `${sheetName}!A:Z`,
+    });
+    console.log(`Raw result for ${sheetName}:`, JSON.stringify(result, null, 2)); // Debug raw response
+    const values = result?.data?.values || result?.values || [];
+    console.log(`Fetched data for ${sheetName}:`, values.length > 0 ? `Values length: ${values.length}` : 'No data');
+    if (values.length === 0) {
+      console.warn(`No values in response for ${sheetName}`);
+    }
+    return values;
+  } catch (e) {
+    if (e.message.includes('This operation is not supported for this document')) {
+      throw new Error(`Failed to read '${sheetName}' - likely a Google Doc instead of a Sheet. Open https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit and ensure it's a proper Google Sheets file with tabs named School, Department, Area, HOD, Faculty. Error: ${e.message}`);
+    }
+    console.error(`Detailed error for ${sheetName}:`, e);
+    throw new Error(`Failed to fetch ${sheetName} sheet data: ${e.message}`);
+  }
+}
+
+async function invalidateFacultyCache() {
+  await redisClient.del('totalFacultyCount');
+  const pageKeys = await redisClient.keys('faculty:page:*');
+  if (pageKeys.length > 0) {
+    await redisClient.del(...pageKeys);
+  }
+}
 
 const facultyController = {
   async getAllFaculty(req, res) {
@@ -122,9 +174,9 @@ const facultyController = {
         const { count, rows } = await Faculty.findAndCountAll({
           where: filters,
           include: [
-            { model: School, as: 'school' },
-            { model: Department, as: 'department' },
-            { model: Area, as: 'area' },
+            { model: School, as: 'school', attributes: ['id', ['description', 'name']] },
+            { model: Department, as: 'department', attributes: ['id', ['description', 'name']] },
+            { model: Area, as: 'area', attributes: ['id', 'name'] },
           ],
           limit,
           offset,
@@ -153,9 +205,9 @@ const facultyController = {
           // Fallback to DB if cache miss
           const { count, rows } = await Faculty.findAndCountAll({
             include: [
-              { model: School, as: 'school' },
-              { model: Department, as: 'department' },
-              { model: Area, as: 'area' },
+              { model: School, as: 'school', attributes: ['id', ['description', 'name']] },
+              { model: Department, as: 'department', attributes: ['id', ['description', 'name']] },
+              { model: Area, as: 'area', attributes: ['id', 'name'] },
             ],
             limit,
             offset,
@@ -281,7 +333,10 @@ const facultyController = {
 
   async getAllAreas(req, res) {
     try {
-      const areas = await Area.findAll({ order: [['name', 'ASC']] });
+      const areas = await Area.findAll({ 
+        attributes: ['id', 'name'],
+        order: [['name', 'ASC']] 
+      });
       res.json(areas);
     } catch (error) {
       console.error('Error fetching areas:', error);
@@ -330,9 +385,9 @@ const facultyController = {
       const { id } = req.params;
       const faculty = await Faculty.findByPk(id, {
         include: [
-          { model: School, as: 'school' },
-          { model: Department, as: 'department' },
-          { model: Area, as: 'area' },
+          { model: School, as: 'school', attributes: ['id', ['description', 'name']] },
+          { model: Department, as: 'department', attributes: ['id', ['description', 'name']] },
+          { model: Area, as: 'area', attributes: ['id', 'name'] },
         ],
       });
       if (!faculty) {
@@ -370,13 +425,14 @@ const facultyController = {
       // Refresh cache after write
       require('../service/cacheFaculty')();
 
-      res.json({ message: 'Faculty updated successfully', faculty: await Faculty.findByPk(id, {
+      const updated = await Faculty.findByPk(id, {
         include: [
-          { model: School, as: 'school' },
-          { model: Department, as: 'department' },
-          { model: Area, as: 'area' },
+          { model: School, as: 'school', attributes: ['id', ['description', 'name']] },
+          { model: Department, as: 'department', attributes: ['id', ['description', 'name']] },
+          { model: Area, as: 'area', attributes: ['id', 'name'] },
         ],
-      }) });
+      });
+      res.json({ message: 'Faculty updated successfully', faculty: updated });
     } catch (error) {
       if (error.name === 'SequelizeUniqueConstraintError') {
         return res.status(400).json({ message: 'Employee ID already exists' });
@@ -402,6 +458,159 @@ const facultyController = {
     } catch (error) {
       console.error('Error deleting faculty:', error);
       res.status(500).json({ message: 'Error deleting faculty', error: error.message });
+    }
+  },
+
+  async importFacultySheet(req, res) {
+    if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
+      return res.status(400).json({ message: "Missing GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET in env" });
+    }
+    if (!process.env.SHEET_ID) {
+      return res.status(400).json({ message: "Missing SHEET_ID in env. Set it to '1xEXmdzQXYjnxtqgs8hmmcw6o_RNZWdaKkh3w8FUSINI' or your working spreadsheet ID." });
+    }
+
+    const spreadsheetId = process.env.SHEET_ID;
+
+    try {
+      // Check if supporting tables have data
+      const schoolCount = await School.count();
+      const deptCount = await Department.count();
+      const areaCount = await Area.count();
+
+      if (schoolCount === 0 && deptCount === 0 && areaCount === 0) {
+        console.log('No data in supporting tables, importing SDAH first...');
+        const sdaResponse = await importSDAH();
+        if (!sdaResponse.success) {
+          return res.status(400).json({ message: sdaResponse.message });
+        }
+      }
+
+      // Get maps for references
+      const schools = await School.findAll({ attributes: ['id', 'description'], raw: true });
+      const schoolMap = {};
+      schools.forEach(s => { schoolMap[s.description] = s.id; });
+
+      const depts = await Department.findAll({ attributes: ['id', 'description'], raw: true });
+      const deptMap = {};
+      depts.forEach(d => { deptMap[d.description] = d.id; });
+
+      const areas = await Area.findAll({ attributes: ['id', 'name'], raw: true });
+      const areaMap = {};
+      areas.forEach(a => { areaMap[a.name] = a.id; });
+
+      if (Object.keys(schoolMap).length === 0 || Object.keys(deptMap).length === 0 || Object.keys(areaMap).length === 0) {
+        return res.status(400).json({ message: 'Supporting tables are empty after import attempt.' });
+      }
+
+      const userRow = await findUserRowWithRefreshToken();
+      if (!userRow) {
+        return res.status(400).json({ message: "No user row with refresh_token found in DB" });
+      }
+
+      const refreshToken = userRow.refresh_token;
+      if (!refreshToken) {
+        return res.status(400).json({ message: "Found user row but refresh_token is NULL" });
+      }
+
+      const oAuth2Client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET);
+      oAuth2Client.setCredentials({ refresh_token: refreshToken });
+
+      try {
+        await oAuth2Client.getAccessToken();
+        console.log('Access token refreshed successfully');
+      } catch (e) {
+        console.error('Failed to get access token:', e);
+        return res.status(400).json({ message: `Failed to refresh credentials: ${e.message}` });
+      }
+
+      // Read Faculty sheet
+      let facultyData;
+      try {
+        facultyData = await readSheetData(oAuth2Client, spreadsheetId, 'Faculty');
+      } catch (e) {
+        return res.status(400).json({ message: e.message });
+      }
+
+      if (!facultyData || facultyData.length === 0) {
+        return res.status(400).json({ message: "No data found in the Faculty sheet" });
+      }
+
+      const facultyHeaders = facultyData[0];
+      const facultyRows = facultyData.slice(1);
+
+      if (facultyRows.length === 0) {
+        return res.status(400).json({ message: "No records found in the Faculty sheet to import" });
+      }
+
+      // Validate required columns
+      const facultyReq = ['employee_id', 'name', 'designation', 'school.description', 'department.description', 'area.name', 'reporting_manager', 'active'];
+      const missingFaculty = facultyReq.filter(c => !facultyHeaders.includes(c));
+      if (missingFaculty.length > 0) {
+        return res.status(400).json({ message: `Missing required columns in Faculty sheet: ${missingFaculty.join(', ')}` });
+      }
+
+      // Validate rows and collect maps for matching
+      const errors = [];
+      const employeeIds = new Set();
+      facultyRows.forEach((row, idx) => {
+        const rowDict = {};
+        facultyHeaders.forEach((h, i) => rowDict[h] = row[i] || null);
+        if (!rowDict.employee_id || !rowDict.name || !rowDict.designation || !rowDict['school.description'] || !rowDict['department.description'] || !rowDict['area.name'] || !rowDict.reporting_manager || rowDict.active === null || rowDict.active === undefined) {
+          errors.push(`Row ${idx + 2} in Faculty sheet: Required fields cannot be null.`);
+        } else if (employeeIds.has(rowDict.employee_id)) {
+          errors.push(`Row ${idx + 2} in Faculty sheet: Duplicate employee_id "${rowDict.employee_id}".`);
+        } else if (!schoolMap[rowDict['school.description']]) {
+          errors.push(`Row ${idx + 2} in Faculty sheet: The value "${rowDict['school.description']}" for school.description does not exist.`);
+        } else if (!deptMap[rowDict['department.description']]) {
+          errors.push(`Row ${idx + 2} in Faculty sheet: The value "${rowDict['department.description']}" for department.description does not exist.`);
+        } else if (!areaMap[rowDict['area.name']]) {
+          errors.push(`Row ${idx + 2} in Faculty sheet: The value "${rowDict['area.name']}" for area.name does not exist.`);
+        }
+        employeeIds.add(rowDict.employee_id);
+      });
+
+      if (errors.length > 0) {
+        return res.status(400).json({ message: errors.join('\n') });
+      }
+
+      // Proceed to import in transaction
+      await sequelize.transaction(async (t) => {
+        // Truncate table to clear existing data
+        await sequelize.query("TRUNCATE TABLE app.faculty RESTART IDENTITY CASCADE", { transaction: t });
+
+        console.log('Faculty table truncated successfully');
+
+        // Insert Faculty
+        for (const row of facultyRows) {
+          const rowDict = {};
+          facultyHeaders.forEach((h, i) => rowDict[h] = row[i] || null);
+          const schoolId = schoolMap[rowDict['school.description']];
+          const deptId = deptMap[rowDict['department.description']];
+          const areaId = areaMap[rowDict['area.name']];
+          const activeVal = rowDict.active === 'Yes' ? 'true' : 'false';
+          await Faculty.create({
+            employee_id: rowDict.employee_id,
+            name: rowDict.name,
+            designation: rowDict.designation,
+            school_id: schoolId,
+            reporting_manager: rowDict.reporting_manager,
+            department_id: deptId,
+            area_id: areaId,
+            active: activeVal,
+          }, { transaction: t });
+        }
+
+        console.log('Faculty data inserted successfully');
+      });
+
+      await invalidateFacultyCache();
+      require('../service/cacheFaculty')();
+
+      const total = facultyRows.length;
+      res.json({ message: `Successfully imported ${total} Faculty records after truncating existing data.` });
+    } catch (e) {
+      console.error('Import error:', e);
+      res.status(500).json({ message: `Failed to import Faculty: ${e.message}` });
     }
   },
 };

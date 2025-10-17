@@ -18,6 +18,14 @@ const redisClient = redis.createClient({
 redisClient.on('error', (err) => console.error('Redis Client Error:', err));
 redisClient.connect();
 
+async function invalidateDepartmentCache() {
+  await redisClient.del('totalDepartmentCount');
+  const pageKeys = await redisClient.keys('departments:page:*');
+  if (pageKeys.length > 0) {
+    await redisClient.del(...pageKeys);
+  }
+}
+
 const departmentController = {
   async getAllDepartments(req, res) {
     try {
@@ -113,13 +121,15 @@ const departmentController = {
             offset,
             order,
           });
+          const plainRows = rows.map(row => row.get({ plain: true }));
+          await redisClient.set('totalDepartmentCount', JSON.stringify({ total: count }));
+          await redisClient.set(`departments:page:${page}`, JSON.stringify(plainRows));
           res.json({
             data: rows,
             total: count,
             page,
             pages: Math.ceil(count / limit),
           });
-          // Trigger cache refresh in background (implement cacheDepartments if needed)
         }
       }
     } catch (error) {
@@ -136,7 +146,7 @@ const departmentController = {
       if (column === 'name') {
         const where = search ? { description: { [Op.iLike]: `%${search}%` } } : { description: { [Op.not]: null } };
         const values = await Department.findAll({
-          attributes: [[fn('DISTINCT', col('department.description')), 'val']],
+          attributes: [[fn('DISTINCT', col('description')), 'val']],
           where,
           raw: true,
         });
@@ -170,6 +180,8 @@ const departmentController = {
         description,
         school_id,
       });
+
+      await invalidateDepartmentCache();
 
       res.status(201).json({ message: 'Department created successfully', department: newDepartment });
     } catch (error) {
@@ -222,6 +234,8 @@ const departmentController = {
 
       await department.update(updateData);
 
+      await invalidateDepartmentCache();
+
       res.json({ message: 'Department updated successfully', department });
     } catch (error) {
       console.error('Error updating department:', error);
@@ -237,6 +251,8 @@ const departmentController = {
         return res.status(404).json({ message: 'Department not found' });
       }
       await department.destroy();
+
+      await invalidateDepartmentCache();
 
       res.json({ message: 'Department deleted successfully' });
     } catch (error) {

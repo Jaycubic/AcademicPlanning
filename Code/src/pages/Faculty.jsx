@@ -51,6 +51,7 @@ import {
   PencilSquareIcon,
   TrashIcon,
   PlusIcon,
+  ArrowDownTrayIcon,
   MagnifyingGlassIcon,
   FunnelIcon,
   XMarkIcon,
@@ -165,6 +166,36 @@ function Faculty() {
     fetchData();
   }, [currentPage, globalFilters, columnFilters, sortField, sortDir]);
 
+  // Handle import
+  const handleImport = async () => {
+    try {
+      const response = await facultyService.importFacultySheet();
+      toast({
+        title: 'Success',
+        description: response.message,
+        status: 'success',
+        duration: 3000,
+      });
+      // Refresh data
+      const filters = { ...globalFilters };
+      for (const col in columnFilters) {
+        if (columnFilters[col].length > 0) {
+          filters[col] = columnFilters[col].join(',');
+        }
+      }
+      const data = await facultyService.getFaculty(1, 100, filters, sortField, sortDir);
+      setFacultyData(data);
+      setCurrentPage(1);
+    } catch (error) {
+      toast({
+        title: 'Error',
+        description: error.message,
+        status: 'error',
+        duration: 3000,
+      });
+    }
+  };
+
   // Handle create click
   const handleCreateClick = () => {
     setSelectedFaculty(null);
@@ -183,7 +214,7 @@ function Faculty() {
       reporting_manager: faculty.reporting_manager || '',
       department_id: faculty.department_id ? faculty.department_id.toString() : '',
       area_id: faculty.area_id ? faculty.area_id.toString() : '',
-      active: faculty.active || false,
+      active: faculty.active === 'true',
     });
     onOpen();
   };
@@ -196,6 +227,7 @@ function Faculty() {
         school_id: editForm.school_id ? parseInt(editForm.school_id) : null,
         department_id: editForm.department_id ? parseInt(editForm.department_id) : null,
         area_id: editForm.area_id ? parseInt(editForm.area_id) : null,
+        active: editForm.active,
       };
       let updated;
       const filters = { ...globalFilters };
@@ -452,57 +484,68 @@ function Faculty() {
             </Box>
 
             <VStack align="flex-end" spacing={2}>
-              <Tooltip label="Add Faculty" hasArrow>
-                <IconButton
-                  icon={<PlusIcon className="h-5 w-5" />}
-                  onClick={handleCreateClick}
-                  aria-label="Add Faculty"
-                />
-              </Tooltip>
-              <ButtonGroup isAttached>
-                <IconButton
-                  icon={<ChevronLeftIcon className="h-5 w-5" />}
-                  onClick={goToPreviousPage}
-                  isDisabled={currentPage === 1}
-                  aria-label="Previous page"
-                />
-                <Button minWidth="100px">
-                  Page {currentPage} of {facultyData.pages}
-                </Button>
-                <IconButton
-                  icon={<ChevronRightIcon className="h-5 w-5" />}
-                  onClick={goToNextPage}
-                  isDisabled={currentPage === facultyData.pages}
-                  aria-label="Next page"
-                />
-              </ButtonGroup>
+              <HStack spacing={2}>
+                <Tooltip label="Import Faculty" hasArrow>
+                  <IconButton
+                    icon={<ArrowDownTrayIcon className="h-5 w-5" />}
+                    onClick={handleImport}
+                    aria-label="Import Faculty"
+                  />
+                </Tooltip>
+                <Tooltip label="Add Faculty" hasArrow>
+                  <IconButton
+                    icon={<PlusIcon className="h-5 w-5" />}
+                    onClick={handleCreateClick}
+                    aria-label="Add Faculty"
+                  />
+                </Tooltip>
+              </HStack>
             </VStack>
           </Flex>
 
-          {/* Global Search and Clear Filters */}
-          <Stack direction={{ base: 'column', md: 'row' }} spacing={4} mb={6} align="center">
-            <InputGroup maxW={{ md: '300px' }}>
-              <InputLeftElement pointerEvents="none">
-                <MagnifyingGlassIcon className="h-5 w-5 text-gray.400" />
-              </InputLeftElement>
-              <Input
-                placeholder="Search faculty..."
-                value={searchInput}
-                onChange={e => setSearchInput(e.target.value)}
-              />
-              {(isLoading || searchInput !== globalFilters.search) && <InputRightElement><Spinner size="sm" /></InputRightElement>}
-            </InputGroup>
-            {hasFilters && (
-              <Tooltip label="Clear all filters" hasArrow>
-                <IconButton
-                  icon={<XMarkIcon className="h-5 w-5" />}
-                  variant="ghost"
-                  onClick={() => setColumnFilters(initialColumnFilters)}
-                  aria-label="Clear all filters"
+          {/* Search, Clear, and Pagination in one row */}
+          <Flex justify="space-between" align="center" mb={4}>
+            <HStack spacing={2}>
+              <InputGroup maxW="300px">
+                <InputLeftElement pointerEvents="none">
+                  <MagnifyingGlassIcon className="h-5 w-5 text-gray.400" />
+                </InputLeftElement>
+                <Input
+                  placeholder="Search faculty..."
+                  value={searchInput}
+                  onChange={e => setSearchInput(e.target.value)}
                 />
-              </Tooltip>
-            )}
-          </Stack>
+                {(isLoading || searchInput !== globalFilters.search) && <InputRightElement><Spinner size="sm" /></InputRightElement>}
+              </InputGroup>
+              {hasFilters && (
+                <Tooltip label="Clear all filters" hasArrow>
+                  <IconButton
+                    icon={<XMarkIcon className="h-5 w-5" />}
+                    variant="ghost"
+                    onClick={() => setColumnFilters(initialColumnFilters)}
+                    aria-label="Clear all filters"
+                  />
+                </Tooltip>
+              )}
+            </HStack>
+            <ButtonGroup isAttached>
+              <IconButton
+                icon={<ChevronLeftIcon className="h-5 w-5" />}
+                onClick={goToPreviousPage}
+                isDisabled={currentPage === 1}
+                aria-label="Previous page"
+              />
+              <Button minWidth="100px">
+                Page {currentPage} of {facultyData.pages}
+              </Button>
+              <IconButton
+                icon={<ChevronRightIcon className="h-5 w-5" />}
+                onClick={goToNextPage}
+                isDisabled={currentPage === facultyData.pages}
+                aria-label="Next page"
+              />
+            </ButtonGroup>
+          </Flex>
 
           <Text color={textColor} fontSize="sm" mb={4}>
             Showing {facultyData.data.length} of {facultyData.total} records
@@ -617,7 +660,7 @@ function Faculty() {
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                         <Text fontSize="sm" color={textColor}>
-                          {record.active ? 'Yes' : 'No'}
+                          {record.active === 'true' ? 'Yes' : 'No'}
                         </Text>
                       </Td>
                       <Td borderColor={borderColor}>
@@ -666,7 +709,7 @@ function Faculty() {
                       <Text fontSize="sm">Department: {record.department?.name || 'N/A'}</Text>
                       <Text fontSize="sm">Area: {record.area?.name || 'N/A'}</Text>
                       <Text fontSize="sm">Reporting Manager: {record.reporting_manager || 'N/A'}</Text>
-                      <Text fontSize="sm">Active: {record.active ? 'Yes' : 'No'}</Text>
+                      <Text fontSize="sm">Active: {record.active === 'true' ? 'Yes' : 'No'}</Text>
                       <HStack spacing={2}>
                         <IconButton
                           icon={<PencilSquareIcon className="h-4 w-4" />}

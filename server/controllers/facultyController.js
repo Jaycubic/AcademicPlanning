@@ -36,6 +36,22 @@ async function findUserRowWithRefreshToken() {
   }
 }
 
+async function getSheetNames(auth, spreadsheetId) {
+  const sheets = google.sheets({ version: 'v4', auth });
+  try {
+    const metadata = await sheets.spreadsheets.get({
+      spreadsheetId,
+      fields: 'sheets.properties',
+    });
+    const sheetNames = metadata.data.sheets.map(sheet => sheet.properties.title);
+    console.log('Available sheet names in the spreadsheet:', sheetNames);
+    return sheetNames;
+  } catch (e) {
+    console.error('Failed to fetch spreadsheet metadata:', e);
+    throw new Error(`Unable to retrieve sheet names: ${e.message}`);
+  }
+}
+
 async function readSheetData(auth, spreadsheetId, sheetName) {
   const sheets = google.sheets({ version: 'v4', auth });
   try {
@@ -43,7 +59,7 @@ async function readSheetData(auth, spreadsheetId, sheetName) {
       spreadsheetId,
       range: `${sheetName}!A:Z`,
     });
-    console.log(`Raw result for ${sheetName}:`, JSON.stringify(result, null, 2)); // Debug raw response
+    console.log(`Raw result for ${sheetName}:`, JSON.stringify(result, null, 2));
     const values = result?.data?.values || result?.values || [];
     console.log(`Fetched data for ${sheetName}:`, values.length > 0 ? `Values length: ${values.length}` : 'No data');
     if (values.length === 0) {
@@ -530,8 +546,11 @@ const facultyController = {
       });
 
       console.log('School map keys count:', Object.keys(schoolMap).length);
+      console.log('First few school map keys:', Object.keys(schoolMap).slice(0, 5));
       console.log('Department map keys count:', Object.keys(deptMap).length);
+      console.log('First few department map keys:', Object.keys(deptMap).slice(0, 5));
       console.log('Area map keys count:', Object.keys(areaMap).length);
+      console.log('First few area map keys:', Object.keys(areaMap).slice(0, 5));
 
       if (Object.keys(schoolMap).length === 0 || Object.keys(deptMap).length === 0 || Object.keys(areaMap).length === 0) {
         return res.status(400).json({ message: 'Supporting tables are empty after import attempt.' });
@@ -558,6 +577,20 @@ const facultyController = {
         return res.status(400).json({ message: `Failed to refresh credentials: ${e.message}` });
       }
 
+      // Fetch and log available sheet names for debugging
+      let availableSheets;
+      try {
+        availableSheets = await getSheetNames(oAuth2Client, spreadsheetId);
+      } catch (e) {
+        return res.status(400).json({ message: e.message });
+      }
+
+      const requiredSheets = ['Faculty'];
+      const missingSheets = requiredSheets.filter(name => !availableSheets.includes(name));
+      if (missingSheets.length > 0) {
+        return res.status(400).json({ message: `Missing required sheet tabs in the spreadsheet: ${missingSheets.join(', ')}. Available sheets: ${availableSheets.join(', ')}. Check https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit for exact tab names (case-sensitive, no extra spaces).` });
+      }
+
       // Read Faculty sheet
       let facultyData;
       try {
@@ -570,7 +603,8 @@ const facultyController = {
         return res.status(400).json({ message: "No data found in the Faculty sheet" });
       }
 
-      const facultyHeaders = facultyData[0];
+      const facultyHeadersOriginal = facultyData[0];
+      const facultyHeaders = facultyHeadersOriginal.map(h => h ? h.toString().trim() : '');
       const facultyRows = facultyData.slice(1);
 
       if (facultyRows.length === 0) {
@@ -588,6 +622,8 @@ const facultyController = {
       const errors = [];
       const employeeIds = new Set();
       facultyRows.forEach((row, idx) => {
+        const rowDictOriginal = {};
+        facultyHeadersOriginal.forEach((h, i) => rowDictOriginal[h] = row[i] || null);
         const rowDict = {};
         facultyHeaders.forEach((h, i) => {
           const val = row[i];
@@ -596,14 +632,14 @@ const facultyController = {
         const employee_id = rowDict.employee_id;
         const name = rowDict.name;
         const designation = rowDict.designation;
-        const schoolOriginal = rowDict.school;
-        const schoolVal = rowDict.school ? rowDict.school.toString().trim() : '';
+        const schoolOriginal = rowDictOriginal['school'] || rowDictOriginal[facultyHeadersOriginal[facultyHeaders.indexOf('school')]];
+        const schoolVal = rowDict.school;
         const reporting_manager = rowDict.reporting_manager;
-        const departmentOriginal = rowDict.department;
-        const departmentVal = rowDict.department ? rowDict.department.toString().trim() : '';
-        const areaOriginal = rowDict.area;
-        const areaVal = rowDict.area ? rowDict.area.toString().trim() : '';
-        const activeOriginal = rowDict.active;
+        const departmentOriginal = rowDictOriginal['department'] || rowDictOriginal[facultyHeadersOriginal[facultyHeaders.indexOf('department')]];
+        const departmentVal = rowDict.department;
+        const areaOriginal = rowDictOriginal['area'] || rowDictOriginal[facultyHeadersOriginal[facultyHeaders.indexOf('area')]];
+        const areaVal = rowDict.area;
+        const activeOriginal = rowDictOriginal['active'] || rowDictOriginal[facultyHeadersOriginal[facultyHeaders.indexOf('active')]];
         const activeVal = rowDict.active ? rowDict.active.toString().trim() : '';
 
         if (!employee_id || !name || !designation || !schoolVal || !reporting_manager || !departmentVal || !areaVal || !activeVal) {
@@ -638,34 +674,43 @@ const facultyController = {
         let insertedCount = 0;
         for (const [idx, row] of facultyRows.entries()) {
           try {
+            const rowDictOriginal = {};
+            facultyHeadersOriginal.forEach((h, i) => rowDictOriginal[h] = row[i] || null);
             const rowDict = {};
             facultyHeaders.forEach((h, i) => {
               const val = row[i];
               rowDict[h] = val ? val.toString().trim() : null;
             });
-            const schoolVal = rowDict.school ? rowDict.school.toString().trim() : null;
-            const departmentVal = rowDict.department ? rowDict.department.toString().trim() : null;
-            const areaVal = rowDict.area ? rowDict.area.toString().trim() : null;
-            const activeTrimmed = rowDict.active ? rowDict.active.toString().trim() : null;
+            const schoolVal = rowDict.school;
+            const departmentVal = rowDict.department;
+            const areaVal = rowDict.area;
+            const activeTrimmed = rowDict.active;
             const activeVal = activeTrimmed === 'Yes' ? 'true' : 'false';
             const schoolId = schoolMap[schoolVal];
             const deptId = deptMap[departmentVal];
             const areaId = areaMap[areaVal];
             console.log(`Inserting row ${idx + 2}: employee_id=${rowDict.employee_id}, school_id=${schoolId}, dept_id=${deptId}, area_id=${areaId}`);
-            await Faculty.create({
-              employee_id: rowDict.employee_id,
-              name: rowDict.name,
-              designation: rowDict.designation,
-              school_id: schoolId,
-              reporting_manager: rowDict.reporting_manager,
-              department_id: deptId,
-              area_id: areaId,
-              active: activeVal,
-            }, { transaction: t });
+            await sequelize.query(`
+              INSERT INTO app.faculty (employee_id, name, designation, school_id, reporting_manager, department_id, area_id, active)
+              VALUES (:employee_id, :name, :designation, :school_id, :reporting_manager, :department_id, :area_id, :active)
+            `, {
+              replacements: {
+                employee_id: rowDict.employee_id,
+                name: rowDict.name,
+                designation: rowDict.designation,
+                school_id: schoolId,
+                reporting_manager: rowDict.reporting_manager,
+                department_id: deptId,
+                area_id: areaId,
+                active: activeVal,
+              },
+              type: QueryTypes.INSERT,
+              transaction: t
+            });
             insertedCount++;
           } catch (insertError) {
             console.error(`Specific error inserting row ${idx + 2} in Faculty sheet:`, insertError);
-            throw new Error(`Failed to insert row ${idx + 2} (employee_id: ${rowDict.employee_id}): ${insertError.message}. Check if foreign key constraints are violated or data types match.`);
+            throw new Error(`Failed to insert row ${idx + 2} (employee_id: ${rowDict ? rowDict.employee_id : 'unknown'}): ${insertError.message}. Check if foreign key constraints are violated or data types match.`);
           }
         }
 

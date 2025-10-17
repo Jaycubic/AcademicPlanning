@@ -58,7 +58,7 @@ const departmentController = {
           where: filters,
           attributes: [
             'id',
-            [col('description'), 'name'],
+            [sequelize.col('department.description'), 'name'],
             'school_id'
           ],
           include: [{ 
@@ -66,7 +66,7 @@ const departmentController = {
             as: 'school',
             attributes: [
               'id',
-              [col('description'), 'name']
+              [sequelize.col('school.description'), 'name']
             ]
           }],
           limit,
@@ -97,7 +97,7 @@ const departmentController = {
           const { count, rows } = await Department.findAndCountAll({
             attributes: [
               'id',
-              [col('description'), 'name'],
+              [sequelize.col('department.description'), 'name'],
               'school_id'
             ],
             include: [{ 
@@ -105,7 +105,7 @@ const departmentController = {
               as: 'school',
               attributes: [
                 'id',
-                [col('description'), 'name']
+                [sequelize.col('school.description'), 'name']
               ]
             }],
             limit,
@@ -135,7 +135,7 @@ const departmentController = {
       if (column === 'name') {
         const where = search ? { description: { [Op.iLike]: `%${search}%` } } : { description: { [Op.not]: null } };
         const values = await Department.findAll({
-          attributes: [[fn('DISTINCT', col('description')), 'val']],
+          attributes: [[fn('DISTINCT', sequelize.col('description')), 'val']],
           where,
           raw: true,
         });
@@ -144,9 +144,9 @@ const departmentController = {
       } else if (column === 'school') {
         const schoolWhere = search ? { description: { [Op.iLike]: `%${search}%` } } : {};
         const schools = await School.findAll({
-          attributes: ['id', [col('description'), 'name']],
+          attributes: ['id', [sequelize.col('description'), 'name']],
           where: schoolWhere,
-          order: [[col('description'), 'ASC']],
+          order: [[sequelize.col('description'), 'ASC']],
         });
         uniques = schools.map(s => ({ value: s.id.toString(), label: s.name }));
       }
@@ -183,7 +183,7 @@ const departmentController = {
       const department = await Department.findByPk(id, { 
         attributes: [
           'id',
-          [col('description'), 'name'],
+          [sequelize.col('department.description'), 'name'],
           'school_id'
         ],
         include: [{ 
@@ -191,7 +191,7 @@ const departmentController = {
           as: 'school',
           attributes: [
             'id',
-            [col('description'), 'name']
+            [sequelize.col('school.description'), 'name']
           ]
         }] 
       });

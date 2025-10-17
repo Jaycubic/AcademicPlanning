@@ -618,8 +618,9 @@ const facultyController = {
 
       // Validate required columns
       const facultyReq = ['employee_id', 'name', 'designation', 'school', 'reporting_manager', 'department', 'area', 'active'];
-      const missingFaculty = facultyReq.filter(c => !headerMap.has(c.toLowerCase()));
+      const missingFaculty = facultyReq.filter(c => headerMap[c.toLowerCase()] === undefined);  // FIXED: Use property check instead of .has()
       if (missingFaculty.length > 0) {
+        console.error('Missing Faculty columns:', missingFaculty);  // Added for debugging
         return res.status(400).json({ message: `Missing required columns in Faculty sheet: ${missingFaculty.join(', ')}. Available columns: ${facultyHeadersOriginal.map(h => h ? h.toString().trim() : '').join(', ')}` });
       }
 

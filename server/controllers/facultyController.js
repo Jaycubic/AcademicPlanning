@@ -55,7 +55,7 @@ async function getSheetNames(auth, spreadsheetId) {
 async function readSheetData(auth, spreadsheetId, sheetName) {
   const sheets = google.sheets({ version: 'v4', auth });
   try {
-    const result = await sheets.spreadsheets.values.get({
+    const result = await sheets.spreadsheets.values.get({  // FIXED: Corrected typo "spreadssheets" to "spreadsheets"
       spreadsheetId,
       range: `${sheetName}!A:Z`,
     });
@@ -618,19 +618,21 @@ const facultyController = {
 
       // Validate required columns
       const facultyReq = ['employee_id', 'name', 'designation', 'school', 'reporting_manager', 'department', 'area', 'active'];
-      const missingFaculty = facultyReq.filter(c => headerMap[c.toLowerCase()] === undefined);  // FIXED: Use property check instead of .has()
+      const missingFaculty = facultyReq.filter(c => headerMap[c.toLowerCase()] === undefined);
       if (missingFaculty.length > 0) {
-        console.error('Missing Faculty columns:', missingFaculty);  // Added for debugging
+        console.error('Missing Faculty columns:', missingFaculty);
         return res.status(400).json({ message: `Missing required columns in Faculty sheet: ${missingFaculty.join(', ')}. Available columns: ${facultyHeadersOriginal.map(h => h ? h.toString().trim() : '').join(', ')}` });
       }
 
-      // Validate rows and collect maps for matching
+      // Validate rows, collect valid ones, and errors
       const errors = [];
       const employeeIds = new Set();
-      facultyRows.forEach((row, idx) => {
+      const validRows = [];
+      const facultyReqLower = facultyReq.map(c => c.toLowerCase());
+      for (const [idx, row] of facultyRows.entries()) {
         const rowDict = {};
-        facultyReq.forEach(c => {
-          const i = headerMap[c.toLowerCase()];
+        facultyReqLower.forEach(c => {
+          const i = headerMap[c];
           const val = row[i];
           rowDict[c] = val ? val.toString().trim() : null;
         });
@@ -643,26 +645,56 @@ const facultyController = {
         const areaVal = rowDict.area;
         const activeVal = rowDict.active;
 
-        if (!employee_id || !name || !designation || !schoolVal || !reporting_manager || !departmentVal || !areaVal || !activeVal) {
-          errors.push(`Row ${idx + 2} in Faculty sheet: Required fields cannot be null or empty.`);
-        } else if (employeeIds.has(employee_id)) {
-          errors.push(`Row ${idx + 2} in Faculty sheet: Duplicate employee_id "${employee_id}".`);
-        } else if (!schoolMap[schoolVal.toLowerCase()]) {
-          errors.push(`Row ${idx + 2} in Faculty sheet: The value "${schoolVal}" for school does not exist.`);
-        } else if (!deptMap[departmentVal.toLowerCase()]) {
-          errors.push(`Row ${idx + 2} in Faculty sheet: The value "${departmentVal}" for department does not exist.`);
-        } else if (!areaMap[areaVal.toLowerCase()]) {
-          errors.push(`Row ${idx + 2} in Faculty sheet: The value "${areaVal}" for area does not exist.`);
-        }
-        employeeIds.add(employee_id);
-      });
+        const rowNum = idx + 2;
+        let rowValid = true;
 
-      if (errors.length > 0) {
-        console.error('Validation errors:', errors);
-        return res.status(400).json({ message: errors.join('\n') });
+        if (!employee_id || !name || !designation || !schoolVal || !reporting_manager || !departmentVal || !areaVal || !activeVal) {
+          errors.push(`Row ${rowNum} in Faculty sheet: Required fields cannot be null or empty.`);
+          rowValid = false;
+        } else if (employeeIds.has(employee_id)) {
+          errors.push(`Row ${rowNum} in Faculty sheet: Duplicate employee_id "${employee_id}".`);
+          rowValid = false;
+        } else {
+          const lowerSchool = schoolVal.toLowerCase().trim();
+          const lowerDept = departmentVal.toLowerCase().trim();
+          const lowerArea = areaVal.toLowerCase().trim();
+          if (!schoolMap[lowerSchool]) {
+            errors.push(`Row ${rowNum} in Faculty sheet: The value "${schoolVal}" for school does not exist.`);
+            rowValid = false;
+          } else if (!deptMap[lowerDept]) {
+            errors.push(`Row ${rowNum} in Faculty sheet: The value "${departmentVal}" for department does not exist.`);
+            rowValid = false;
+          } else if (!areaMap[lowerArea]) {
+            errors.push(`Row ${rowNum} in Faculty sheet: The value "${areaVal}" for area does not exist.`);
+            rowValid = false;
+          }
+        }
+
+        if (rowValid) {
+          const lowerSchool = schoolVal.toLowerCase().trim();
+          const lowerDept = departmentVal.toLowerCase().trim();
+          const lowerArea = areaVal.toLowerCase().trim();
+          validRows.push({
+            rowDict,
+            schoolId: schoolMap[lowerSchool],
+            deptId: deptMap[lowerDept],
+            areaId: areaMap[lowerArea],
+            activeVal: activeVal === 'Yes' ? 'true' : 'false'
+          });
+          employeeIds.add(employee_id);
+        }
       }
 
-      console.log(`All ${facultyRows.length} rows validated successfully. Proceeding to insert.`);
+      if (validRows.length === 0) {
+        console.error('Validation errors:', errors);
+        return res.status(400).json({ message: `No valid rows to import.\n${errors.join('\n')}` });
+      }
+
+      console.log(`${validRows.length} rows validated successfully out of ${facultyRows.length}. Proceeding to insert.`);
+
+      if (errors.length > 0) {
+        console.error('Validation errors (skipped rows):', errors);
+      }
 
       // Proceed to import in transaction
       await sequelize.transaction(async (t) => {
@@ -671,25 +703,12 @@ const facultyController = {
 
         console.log('Faculty table truncated successfully');
 
-        // Insert Faculty
+        // Insert valid Faculty rows
         let insertedCount = 0;
-        for (const [idx, row] of facultyRows.entries()) {
+        for (const validRow of validRows) {
           try {
-            const rowDict = {};
-            facultyReq.forEach(c => {
-              const i = headerMap[c.toLowerCase()];
-              const val = row[i];
-              rowDict[c] = val ? val.toString().trim() : null;
-            });
-            const schoolVal = rowDict.school;
-            const departmentVal = rowDict.department;
-            const areaVal = rowDict.area;
-            const activeTrimmed = rowDict.active;
-            const activeVal = activeTrimmed === 'Yes' ? 'true' : 'false';
-            const schoolId = schoolMap[schoolVal.toLowerCase()];
-            const deptId = deptMap[departmentVal.toLowerCase()];
-            const areaId = areaMap[areaVal.toLowerCase()];
-            console.log(`Inserting row ${idx + 2}: employee_id=${rowDict.employee_id}, school_id=${schoolId}, dept_id=${deptId}, area_id=${areaId}`);
+            const { rowDict, schoolId, deptId, areaId, activeVal } = validRow;
+            console.log(`Inserting valid row: employee_id=${rowDict.employee_id}, school_id=${schoolId}, dept_id=${deptId}, area_id=${areaId}`);
             await sequelize.query(`
               INSERT INTO app.faculty (employee_id, name, designation, school_id, reporting_manager, department_id, area_id, active)
               VALUES (:employee_id, :name, :designation, :school_id, :reporting_manager, :department_id, :area_id, :active)
@@ -709,8 +728,8 @@ const facultyController = {
             });
             insertedCount++;
           } catch (insertError) {
-            console.error(`Specific error inserting row ${idx + 2} in Faculty sheet:`, insertError);
-            throw new Error(`Failed to insert row ${idx + 2} (employee_id: ${rowDict ? rowDict.employee_id : 'unknown'}): ${insertError.message}. Check if foreign key constraints are violated or data types match.`);
+            console.error(`Specific error inserting valid row (employee_id: ${validRow.rowDict.employee_id}):`, insertError);
+            throw new Error(`Failed to insert row (employee_id: ${validRow.rowDict.employee_id}): ${insertError.message}. Check if foreign key constraints are violated or data types match.`);
           }
         }
 
@@ -722,8 +741,16 @@ const facultyController = {
       await invalidateFacultyCache();
       require('../service/cacheFaculty')();
 
-      const total = facultyRows.length;
-      res.json({ message: `Successfully imported ${total} Faculty records after truncating existing data.` });
+      const response = {
+        message: `Successfully imported ${validRows.length} out of ${facultyRows.length} Faculty records after truncating existing data.`,
+        imported: validRows.length,
+        total: facultyRows.length,
+        skipped: errors.length
+      };
+      if (errors.length > 0) {
+        response.errors = errors;  // Include for frontend display/logging
+      }
+      res.json(response);
     } catch (e) {
       console.error('Import error in facultyController.importFacultySheet:', e);
       res.status(500).json({ message: `Failed to import Faculty: ${e.message}` });

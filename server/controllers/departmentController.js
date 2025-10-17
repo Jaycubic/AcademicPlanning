@@ -59,7 +59,7 @@ const departmentController = {
           where: filters,
           attributes: [
             'id',
-            [col('department.description'), 'name'],
+            ['description', 'name'],
             'school_id'
           ],
           include: [{ 
@@ -67,7 +67,7 @@ const departmentController = {
             as: 'school',
             attributes: [
               'id',
-              [col('school.description'), 'name']
+              ['description', 'name']
             ]
           }],
           limit,
@@ -98,7 +98,7 @@ const departmentController = {
           const { count, rows } = await Department.findAndCountAll({
             attributes: [
               'id',
-              [col('department.description'), 'name'],
+              ['description', 'name'],
               'school_id'
             ],
             include: [{ 
@@ -106,7 +106,7 @@ const departmentController = {
               as: 'school',
               attributes: [
                 'id',
-                [col('school.description'), 'name']
+                ['description', 'name']
               ]
             }],
             limit,
@@ -145,9 +145,9 @@ const departmentController = {
       } else if (column === 'school') {
         const schoolWhere = search ? { description: { [Op.iLike]: `%${search}%` } } : {};
         const schools = await School.findAll({
-          attributes: ['id', [col('description'), 'name']],
+          attributes: ['id', ['description', 'name']],
           where: schoolWhere,
-          order: [[col('description'), 'ASC']],
+          order: [['description', 'ASC']],
         });
         uniques = schools.map(s => ({ value: s.id.toString(), label: s.name }));
       }
@@ -184,7 +184,7 @@ const departmentController = {
       const department = await Department.findByPk(id, { 
         attributes: [
           'id',
-          [col('department.description'), 'name'],
+          ['description', 'name'],
           'school_id'
         ],
         include: [{ 
@@ -192,7 +192,7 @@ const departmentController = {
           as: 'school',
           attributes: [
             'id',
-            [col('school.description'), 'name']
+            ['description', 'name']
           ]
         }] 
       });

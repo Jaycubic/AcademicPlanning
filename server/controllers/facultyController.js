@@ -624,10 +624,9 @@ const facultyController = {
         return res.status(400).json({ message: `Missing required columns in Faculty sheet: ${missingFaculty.join(', ')}. Available columns: ${facultyHeadersOriginal.map(h => h ? h.toString().trim() : '').join(', ')}` });
       }
 
-      // Validate rows, collect valid ones, and errors
+      // Validate rows, collect errors (no valid rows collection)
       const errors = [];
       const employeeIds = new Set();
-      const validRows = [];
       const facultyReqLower = facultyReq.map(c => c.toLowerCase());
       for (const [idx, row] of facultyRows.entries()) {
         const rowDict = {};
@@ -671,44 +670,47 @@ const facultyController = {
         }
 
         if (rowValid) {
-          const lowerSchool = schoolVal.toLowerCase().trim();
-          const lowerDept = departmentVal.toLowerCase().trim();
-          const lowerArea = areaVal.toLowerCase().trim();
-          validRows.push({
-            rowDict,
-            schoolId: schoolMap[lowerSchool],
-            deptId: deptMap[lowerDept],
-            areaId: areaMap[lowerArea],
-            activeVal: activeVal === 'Yes' ? 'true' : 'false'
-          });
-          employeeIds.add(employee_id);
+          employeeIds.add(employee_id); // Still track duplicates even if later rejected
         }
       }
 
-      if (validRows.length === 0) {
-        console.error('Validation errors:', errors);
-        return res.status(400).json({ message: `No valid rows to import.\n${errors.join('\n')}` });
-      }
-
-      console.log(`${validRows.length} rows validated successfully out of ${facultyRows.length}. Proceeding to insert.`);
-
       if (errors.length > 0) {
-        console.error('Validation errors (skipped rows):', errors);
+        // Return validation errors without proceeding to DB operations
+        console.error('Validation errors:', errors);
+        return res.status(400).json({
+          message: `Validation failed. ${errors.length} error(s) found. Import aborted.`,
+          errors // Send errors array for frontend display
+        });
       }
 
-      // Proceed to import in transaction
+      console.log(`${facultyRows.length} rows validated successfully. Proceeding to insert.`);
+
+      // Proceed to import in transaction (all rows are valid at this point)
       await sequelize.transaction(async (t) => {
         // Truncate table to clear existing data
         await sequelize.query("TRUNCATE TABLE app.faculty RESTART IDENTITY CASCADE", { transaction: t });
 
         console.log('Faculty table truncated successfully');
 
-        // Insert valid Faculty rows
+        // Insert all rows
         let insertedCount = 0;
-        for (const validRow of validRows) {
+        for (const [idx, row] of facultyRows.entries()) {
+          const rowDict = {};
+          facultyReqLower.forEach(c => {
+            const i = headerMap[c];
+            const val = row[i];
+            rowDict[c] = val ? val.toString().trim() : null;
+          });
+          const lowerSchool = rowDict.school.toLowerCase().trim();
+          const lowerDept = rowDict.department.toLowerCase().trim();
+          const lowerArea = rowDict.area.toLowerCase().trim();
+          const schoolId = schoolMap[lowerSchool];
+          const deptId = deptMap[lowerDept];
+          const areaId = areaMap[lowerArea];
+          const activeVal = rowDict.active === 'Yes' ? 'true' : 'false';
+
           try {
-            const { rowDict, schoolId, deptId, areaId, activeVal } = validRow;
-            console.log(`Inserting valid row: employee_id=${rowDict.employee_id}, school_id=${schoolId}, dept_id=${deptId}, area_id=${areaId}`);
+            console.log(`Inserting row ${idx + 2}: employee_id=${rowDict.employee_id}, school_id=${schoolId}, dept_id=${deptId}, area_id=${areaId}`);
             await sequelize.query(`
               INSERT INTO app.faculty (employee_id, name, designation, school_id, reporting_manager, department_id, area_id, active)
               VALUES (:employee_id, :name, :designation, :school_id, :reporting_manager, :department_id, :area_id, :active)
@@ -728,8 +730,8 @@ const facultyController = {
             });
             insertedCount++;
           } catch (insertError) {
-            console.error(`Specific error inserting valid row (employee_id: ${validRow.rowDict.employee_id}):`, insertError);
-            throw new Error(`Failed to insert row (employee_id: ${validRow.rowDict.employee_id}): ${insertError.message}. Check if foreign key constraints are violated or data types match.`);
+            console.error(`Specific error inserting row ${idx + 2} (employee_id: ${rowDict.employee_id}):`, insertError);
+            throw new Error(`Failed to insert row ${idx + 2} (employee_id: ${rowDict.employee_id}): ${insertError.message}. Check if foreign key constraints are violated or data types match.`);
           }
         }
 
@@ -742,14 +744,11 @@ const facultyController = {
       require('../service/cacheFaculty')();
 
       const response = {
-        message: `Successfully imported ${validRows.length} out of ${facultyRows.length} Faculty records after truncating existing data.`,
-        imported: validRows.length,
+        message: `Successfully imported all ${facultyRows.length} Faculty records after truncating existing data.`,
+        imported: facultyRows.length,
         total: facultyRows.length,
-        skipped: errors.length
+        skipped: 0
       };
-      if (errors.length > 0) {
-        response.errors = errors;  // Include for frontend display/logging
-      }
       res.json(response);
     } catch (e) {
       console.error('Import error in facultyController.importFacultySheet:', e);

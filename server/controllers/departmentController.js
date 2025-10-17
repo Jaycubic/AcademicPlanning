@@ -1,12 +1,13 @@
 // server/controllers/departmentController.js
-const { Op, fn, col, sequelize } = require('sequelize');
+const { Op, fn, col } = require('sequelize');
+const sequelizeInstance = require('../config/connection');
 const Department = require('../models/Department');
 const School = require('../models/School');
 const redis = require('redis');
 require('dotenv').config();
 
 // Define associations
-School.hasMany(Department, { foreignKey: 'school_id', as: 'department' });
+School.hasMany(Department, { foreignKey: 'school_id', as: 'departments' });
 Department.belongsTo(School, { foreignKey: 'school_id', as: 'school' });
 
 const redisClient = redis.createClient({
@@ -58,7 +59,7 @@ const departmentController = {
           where: filters,
           attributes: [
             'id',
-            [sequelize.col('department.description'), 'name'],
+            [col('description'), 'name'],
             'school_id'
           ],
           include: [{ 
@@ -66,7 +67,7 @@ const departmentController = {
             as: 'school',
             attributes: [
               'id',
-              [sequelize.col('school.description'), 'name']
+              [col('school.description'), 'name']
             ]
           }],
           limit,
@@ -97,7 +98,7 @@ const departmentController = {
           const { count, rows } = await Department.findAndCountAll({
             attributes: [
               'id',
-              [sequelize.col('department.description'), 'name'],
+              [col('description'), 'name'],
               'school_id'
             ],
             include: [{ 
@@ -105,7 +106,7 @@ const departmentController = {
               as: 'school',
               attributes: [
                 'id',
-                [sequelize.col('school.description'), 'name']
+                [col('school.description'), 'name']
               ]
             }],
             limit,
@@ -135,7 +136,7 @@ const departmentController = {
       if (column === 'name') {
         const where = search ? { description: { [Op.iLike]: `%${search}%` } } : { description: { [Op.not]: null } };
         const values = await Department.findAll({
-          attributes: [[fn('DISTINCT', sequelize.col('description')), 'val']],
+          attributes: [[fn('DISTINCT', col('description')), 'val']],
           where,
           raw: true,
         });
@@ -144,9 +145,9 @@ const departmentController = {
       } else if (column === 'school') {
         const schoolWhere = search ? { description: { [Op.iLike]: `%${search}%` } } : {};
         const schools = await School.findAll({
-          attributes: ['id', [sequelize.col('description'), 'name']],
+          attributes: ['id', [col('description'), 'name']],
           where: schoolWhere,
-          order: [[sequelize.col('description'), 'ASC']],
+          order: [[col('description'), 'ASC']],
         });
         uniques = schools.map(s => ({ value: s.id.toString(), label: s.name }));
       }
@@ -183,7 +184,7 @@ const departmentController = {
       const department = await Department.findByPk(id, { 
         attributes: [
           'id',
-          [sequelize.col('department.description'), 'name'],
+          [col('description'), 'name'],
           'school_id'
         ],
         include: [{ 
@@ -191,7 +192,7 @@ const departmentController = {
           as: 'school',
           attributes: [
             'id',
-            [sequelize.col('school.description'), 'name']
+            [col('school.description'), 'name']
           ]
         }] 
       });

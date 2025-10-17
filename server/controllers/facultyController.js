@@ -523,25 +523,25 @@ const facultyController = {
         }
       }
 
-      // Get maps for references with trimmed keys
+      // Get maps for references with case-insensitive keys
       const schools = await School.findAll({ attributes: ['id', 'description'], raw: true });
       const schoolMap = {};
       schools.forEach(s => { 
-        const desc = s.description ? s.description.toString().trim() : '';
+        const desc = s.description ? s.description.toString().trim().toLowerCase() : '';
         if (desc) schoolMap[desc] = s.id; 
       });
 
       const depts = await Department.findAll({ attributes: ['id', 'description'], raw: true });
       const deptMap = {};
       depts.forEach(d => { 
-        const desc = d.description ? d.description.toString().trim() : '';
+        const desc = d.description ? d.description.toString().trim().toLowerCase() : '';
         if (desc) deptMap[desc] = d.id; 
       });
 
       const areas = await Area.findAll({ attributes: ['id', 'name'], raw: true });
       const areaMap = {};
       areas.forEach(a => { 
-        const name = a.name ? a.name.toString().trim() : '';
+        const name = a.name ? a.name.toString().trim().toLowerCase() : '';
         if (name) areaMap[name] = a.id; 
       });
 
@@ -604,7 +604,12 @@ const facultyController = {
       }
 
       const facultyHeadersOriginal = facultyData[0];
-      const facultyHeaders = facultyHeadersOriginal.map(h => h ? h.toString().trim() : '');
+      const headerMap = {};
+      facultyHeadersOriginal.forEach((h, i) => {
+        const trimmedLower = h ? h.toString().trim().toLowerCase() : '';
+        headerMap[trimmedLower] = i;
+      });
+
       const facultyRows = facultyData.slice(1);
 
       if (facultyRows.length === 0) {
@@ -613,45 +618,40 @@ const facultyController = {
 
       // Validate required columns
       const facultyReq = ['employee_id', 'name', 'designation', 'school', 'reporting_manager', 'department', 'area', 'active'];
-      const missingFaculty = facultyReq.filter(c => !facultyHeaders.includes(c));
+      const missingFaculty = facultyReq.filter(c => !headerMap.has(c.toLowerCase()));
       if (missingFaculty.length > 0) {
-        return res.status(400).json({ message: `Missing required columns in Faculty sheet: ${missingFaculty.join(', ')}` });
+        return res.status(400).json({ message: `Missing required columns in Faculty sheet: ${missingFaculty.join(', ')}. Available columns: ${facultyHeadersOriginal.map(h => h ? h.toString().trim() : '').join(', ')}` });
       }
 
       // Validate rows and collect maps for matching
       const errors = [];
       const employeeIds = new Set();
       facultyRows.forEach((row, idx) => {
-        const rowDictOriginal = {};
-        facultyHeadersOriginal.forEach((h, i) => rowDictOriginal[h] = row[i] || null);
         const rowDict = {};
-        facultyHeaders.forEach((h, i) => {
+        facultyReq.forEach(c => {
+          const i = headerMap[c.toLowerCase()];
           const val = row[i];
-          rowDict[h] = val ? val.toString().trim() : null;
+          rowDict[c] = val ? val.toString().trim() : null;
         });
         const employee_id = rowDict.employee_id;
         const name = rowDict.name;
         const designation = rowDict.designation;
-        const schoolOriginal = rowDictOriginal['school'] || rowDictOriginal[facultyHeadersOriginal[facultyHeaders.indexOf('school')]];
         const schoolVal = rowDict.school;
         const reporting_manager = rowDict.reporting_manager;
-        const departmentOriginal = rowDictOriginal['department'] || rowDictOriginal[facultyHeadersOriginal[facultyHeaders.indexOf('department')]];
         const departmentVal = rowDict.department;
-        const areaOriginal = rowDictOriginal['area'] || rowDictOriginal[facultyHeadersOriginal[facultyHeaders.indexOf('area')]];
         const areaVal = rowDict.area;
-        const activeOriginal = rowDictOriginal['active'] || rowDictOriginal[facultyHeadersOriginal[facultyHeaders.indexOf('active')]];
-        const activeVal = rowDict.active ? rowDict.active.toString().trim() : '';
+        const activeVal = rowDict.active;
 
         if (!employee_id || !name || !designation || !schoolVal || !reporting_manager || !departmentVal || !areaVal || !activeVal) {
-          errors.push(`Row ${idx + 2} in Faculty sheet: Required fields cannot be null or empty after trimming.`);
+          errors.push(`Row ${idx + 2} in Faculty sheet: Required fields cannot be null or empty.`);
         } else if (employeeIds.has(employee_id)) {
           errors.push(`Row ${idx + 2} in Faculty sheet: Duplicate employee_id "${employee_id}".`);
-        } else if (!schoolMap[schoolVal]) {
-          errors.push(`Row ${idx + 2} in Faculty sheet: The value "${schoolOriginal}" for school does not match any existing school description (checked after trimming).`);
-        } else if (!deptMap[departmentVal]) {
-          errors.push(`Row ${idx + 2} in Faculty sheet: The value "${departmentOriginal}" for department does not match any existing department description (checked after trimming).`);
-        } else if (!areaMap[areaVal]) {
-          errors.push(`Row ${idx + 2} in Faculty sheet: The value "${areaOriginal}" for area does not match any existing area name (checked after trimming).`);
+        } else if (!schoolMap[schoolVal.toLowerCase()]) {
+          errors.push(`Row ${idx + 2} in Faculty sheet: The value "${schoolVal}" for school does not exist.`);
+        } else if (!deptMap[departmentVal.toLowerCase()]) {
+          errors.push(`Row ${idx + 2} in Faculty sheet: The value "${departmentVal}" for department does not exist.`);
+        } else if (!areaMap[areaVal.toLowerCase()]) {
+          errors.push(`Row ${idx + 2} in Faculty sheet: The value "${areaVal}" for area does not exist.`);
         }
         employeeIds.add(employee_id);
       });
@@ -674,21 +674,20 @@ const facultyController = {
         let insertedCount = 0;
         for (const [idx, row] of facultyRows.entries()) {
           try {
-            const rowDictOriginal = {};
-            facultyHeadersOriginal.forEach((h, i) => rowDictOriginal[h] = row[i] || null);
             const rowDict = {};
-            facultyHeaders.forEach((h, i) => {
+            facultyReq.forEach(c => {
+              const i = headerMap[c.toLowerCase()];
               const val = row[i];
-              rowDict[h] = val ? val.toString().trim() : null;
+              rowDict[c] = val ? val.toString().trim() : null;
             });
             const schoolVal = rowDict.school;
             const departmentVal = rowDict.department;
             const areaVal = rowDict.area;
             const activeTrimmed = rowDict.active;
             const activeVal = activeTrimmed === 'Yes' ? 'true' : 'false';
-            const schoolId = schoolMap[schoolVal];
-            const deptId = deptMap[departmentVal];
-            const areaId = areaMap[areaVal];
+            const schoolId = schoolMap[schoolVal.toLowerCase()];
+            const deptId = deptMap[departmentVal.toLowerCase()];
+            const areaId = areaMap[areaVal.toLowerCase()];
             console.log(`Inserting row ${idx + 2}: employee_id=${rowDict.employee_id}, school_id=${schoolId}, dept_id=${deptId}, area_id=${areaId}`);
             await sequelize.query(`
               INSERT INTO app.faculty (employee_id, name, designation, school_id, reporting_manager, department_id, area_id, active)

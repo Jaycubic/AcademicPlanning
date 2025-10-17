@@ -1,6 +1,5 @@
 // server/controllers/departmentController.js
-const { Op, fn, col } = require('sequelize');
-const sequelize = require('../config/connection');
+const { Op, fn, col, sequelize } = require('sequelize');
 const Department = require('../models/Department');
 const School = require('../models/School');
 const redis = require('redis');
@@ -38,7 +37,11 @@ const departmentController = {
         ];
       }
 
-      // Column filters for school (exact matches)
+      // Column filters
+      if (req.query.name) {
+        const names = req.query.name.split(',');
+        filters.description = { [Op.in]: names };
+      }
       if (req.query.school) {
         const schoolIds = req.query.school.split(',').map(id => parseInt(id)).filter(id => !isNaN(id));
         if (schoolIds.length > 0) {
@@ -53,6 +56,11 @@ const departmentController = {
         // If filters or search present, query DB
         const { count, rows } = await Department.findAndCountAll({
           where: filters,
+          attributes: [
+            'id',
+            [col('description'), 'name'],
+            'school_id'
+          ],
           include: [{ 
             model: School, 
             as: 'school',
@@ -87,6 +95,11 @@ const departmentController = {
         } else {
           // Fallback to DB if cache miss
           const { count, rows } = await Department.findAndCountAll({
+            attributes: [
+              'id',
+              [col('description'), 'name'],
+              'school_id'
+            ],
             include: [{ 
               model: School, 
               as: 'school',
@@ -116,21 +129,29 @@ const departmentController = {
 
   async getUnique(req, res) {
     try {
-      const { column } = req.query;
-      const allowedColumns = ['description'];
-      if (!allowedColumns.includes(column)) {
-        return res.status(400).json({ message: 'Invalid column' });
+      const { column, search = '' } = req.query;
+      let uniques = [];
+
+      if (column === 'name') {
+        const where = search ? { description: { [Op.iLike]: `%${search}%` } } : { description: { [Op.not]: null } };
+        const values = await Department.findAll({
+          attributes: [[fn('DISTINCT', col('description')), 'val']],
+          where,
+          raw: true,
+        });
+        const uniqueVals = [...new Set(values.map(v => v.val))].filter(Boolean).sort();
+        uniques = uniqueVals.map(u => ({ value: u, label: u }));
+      } else if (column === 'school') {
+        const schoolWhere = search ? { description: { [Op.iLike]: `%${search}%` } } : {};
+        const schools = await School.findAll({
+          attributes: ['id', [col('description'), 'name']],
+          where: schoolWhere,
+          order: [[col('description'), 'ASC']],
+        });
+        uniques = schools.map(s => ({ value: s.id.toString(), label: s.name }));
       }
 
-      const values = await Department.findAll({
-        attributes: [[fn('DISTINCT', col(column)), column]],
-        where: { [column]: { [Op.not]: null } },
-        raw: true,
-      });
-
-      const unique = values.map(v => v[column]);
-
-      res.json(unique);
+      res.json(uniques);
     } catch (error) {
       console.error('Error fetching unique values:', error);
       res.status(500).json({ message: 'Error fetching unique values', error: error.message });
@@ -160,6 +181,11 @@ const departmentController = {
     try {
       const { id } = req.params;
       const department = await Department.findByPk(id, { 
+        attributes: [
+          'id',
+          [col('description'), 'name'],
+          'school_id'
+        ],
         include: [{ 
           model: School, 
           as: 'school',

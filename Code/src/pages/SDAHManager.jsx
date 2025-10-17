@@ -65,13 +65,15 @@ import { TableVirtuoso, Virtuoso } from 'react-virtuoso';
 import { schoolService } from '../services/schoolService';
 import { departmentService } from '../services/departmentService';
 import { areaService } from '../services/areaService';
+import { hodService } from '../services/hodService';
 
 function SDAHManager() {
   const [activeTab, setActiveTab] = useState(0);
   const [schools, setSchools] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [departments, setDepartments] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [areas, setAreas] = useState({ data: [], total: 0, page: 1, pages: 1 });
-  const [isLoading, setIsLoading] = useState({ school: true, department: true, area: true });
+  const [hods, setHods] = useState({ data: [], total: 0, page: 1, pages: 1 });
+  const [isLoading, setIsLoading] = useState({ school: true, department: true, area: true, hod: true });
   const [selectedEntity, setSelectedEntity] = useState(null);
   const [editForm, setEditForm] = useState({});
   const [globalFilters, setGlobalFilters] = useState({ search: '' });
@@ -79,11 +81,12 @@ function SDAHManager() {
     school: { code: [], name: [] },
     department: { name: [], school: [] },
     area: { name: [], department: [] },
+    hod: { name: [], department: [], active: [] },
   };
   const [columnFilters, setColumnFilters] = useState(initialColumnFilters);
   const [sortField, setSortField] = useState('');
   const [sortDir, setSortDir] = useState('');
-  const [currentPage, setCurrentPage] = useState({ school: 1, department: 1, area: 1 });
+  const [currentPage, setCurrentPage] = useState({ school: 1, department: 1, area: 1, hod: 1 });
   const [isImporting, setIsImporting] = useState(false);
   const [loadingFilters, setLoadingFilters] = useState({});
   const [searchInput, setSearchInput] = useState('');
@@ -99,21 +102,40 @@ function SDAHManager() {
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
 
   const tabData = [
-    { key: 'school', service: schoolService, filterable: ['code', 'name'], columns: ['Code', 'Name'], dataKey: 'schools' },
-    { key: 'department', service: departmentService, filterable: ['name', 'school'], columns: ['Name', 'School'], dataKey: 'departments' },
-    { key: 'area', service: areaService, filterable: ['name', 'department'], columns: ['Name', 'Department'], dataKey: 'areas' },
+    { key: 'school', service: schoolService, filterable: ['code', 'name'], columns: ['Code', 'Name'] },
+    { key: 'department', service: departmentService, filterable: ['name', 'school'], columns: ['Name', 'School'] },
+    { key: 'area', service: areaService, filterable: ['name', 'department'], columns: ['Name', 'Department'] },
+    { key: 'hod', service: hodService, filterable: ['name', 'department', 'active'], columns: ['Name', 'Email', 'Department', 'Active'] },
   ];
 
-  const currentTab = tabData[activeTab];
-  const currentData = activeTab === 0 ? schools : activeTab === 1 ? departments : areas;
-  const setCurrentData = activeTab === 0 ? setSchools : activeTab === 1 ? setDepartments : setAreas;
-  const currentPageNum = activeTab === 0 ? currentPage.school : activeTab === 1 ? currentPage.department : currentPage.area;
+  const getCurrentData = () => {
+    switch (activeTab) {
+      case 0: return schools;
+      case 1: return departments;
+      case 2: return areas;
+      case 3: return hods;
+      default: return { data: [], total: 0, page: 1, pages: 1 };
+    }
+  };
+
+  const setCurrentData = (data) => {
+    switch (activeTab) {
+      case 0: setSchools(data); break;
+      case 1: setDepartments(data); break;
+      case 2: setAreas(data); break;
+      case 3: setHods(data); break;
+    }
+  };
+
+  const currentData = getCurrentData();
+
+  const currentPageNum = activeTab === 0 ? currentPage.school : activeTab === 1 ? currentPage.department : activeTab === 2 ? currentPage.area : currentPage.hod;
   const setCurrentPageNum = (page) => {
     const newPages = { ...currentPage };
     newPages[tabData[activeTab].key] = page;
     setCurrentPage(newPages);
   };
-  const currentIsLoading = activeTab === 0 ? isLoading.school : activeTab === 1 ? isLoading.department : isLoading.area;
+  const currentIsLoading = activeTab === 0 ? isLoading.school : activeTab === 1 ? isLoading.department : activeTab === 2 ? isLoading.area : isLoading.hod;
   const setCurrentIsLoading = (loading) => {
     const newLoading = { ...isLoading };
     newLoading[tabData[activeTab].key] = loading;
@@ -163,23 +185,26 @@ function SDAHManager() {
       setCurrentIsLoading(true);
       try {
         const filters = { ...globalFilters };
-        for (const col in columnFilters[currentTab.key]) {
-          if (columnFilters[currentTab.key][col].length > 0) {
-            filters[col] = columnFilters[currentTab.key][col].join(',');
+        for (const col in columnFilters[tabData[activeTab].key]) {
+          if (columnFilters[tabData[activeTab].key][col].length > 0) {
+            filters[col] = columnFilters[tabData[activeTab].key][col].join(',');
           }
         }
         let data;
-        if (currentTab.key === 'school') {
-          data = await currentTab.service.getSchools(currentPageNum, 100, filters, sortField, sortDir);
-        } else if (currentTab.key === 'department') {
-          data = await currentTab.service.getDepartments(currentPageNum, 100, filters, sortField, sortDir);
-        } else {
-          data = await currentTab.service.getAreas(currentPageNum, 100, filters, sortField, sortDir);
+        const currentTabKey = tabData[activeTab].key;
+        if (currentTabKey === 'school') {
+          data = await tabData[activeTab].service.getSchools(currentPageNum, 100, filters, sortField, sortDir);
+        } else if (currentTabKey === 'department') {
+          data = await tabData[activeTab].service.getDepartments(currentPageNum, 100, filters, sortField, sortDir);
+        } else if (currentTabKey === 'area') {
+          data = await tabData[activeTab].service.getAreas(currentPageNum, 100, filters, sortField, sortDir);
+        } else if (currentTabKey === 'hod') {
+          data = await tabData[activeTab].service.getHods(currentPageNum, 100, filters, sortField, sortDir);
         }
         setCurrentData(data);
       } catch (error) {
         toast({
-          title: `Error loading ${currentTab.key}`,
+          title: `Error loading ${tabData[activeTab].key}`,
           description: error.message,
           status: 'error',
           duration: 3000,
@@ -207,16 +232,41 @@ function SDAHManager() {
   // Handle create click
   const handleCreateClick = () => {
     setSelectedEntity(null);
-    setEditForm(currentTab.key === 'school' ? { code: '', name: '' } : currentTab.key === 'department' ? { name: '', school_id: '' } : { name: '', department_id: '' });
+    const currentTabKey = tabData[activeTab].key;
+    let formInit = {};
+    if (currentTabKey === 'school') {
+      formInit = { code: '', name: '' };
+    } else if (currentTabKey === 'department') {
+      formInit = { name: '', school_id: '' };
+    } else if (currentTabKey === 'area') {
+      formInit = { name: '', department_id: '' };
+    } else if (currentTabKey === 'hod') {
+      formInit = { name: '', email: '', department_id: '', active: true };
+    }
+    setEditForm(formInit);
     onOpen();
   };
 
   // Handle edit click
   const handleEditClick = (entity) => {
     setSelectedEntity(entity);
-    setEditForm({
-      ...(currentTab.key === 'school' ? { code: entity.code || '', name: entity.name || '' } : currentTab.key === 'department' ? { name: entity.name || '', school_id: entity.school_id ? entity.school_id.toString() : '' } : { name: entity.name || '', department_id: entity.department_id ? entity.department_id.toString() : '' }),
-    });
+    const currentTabKey = tabData[activeTab].key;
+    let formInit = {};
+    if (currentTabKey === 'school') {
+      formInit = { code: entity.code || '', name: entity.name || '' };
+    } else if (currentTabKey === 'department') {
+      formInit = { name: entity.name || '', school_id: entity.school_id ? entity.school_id.toString() : '' };
+    } else if (currentTabKey === 'area') {
+      formInit = { name: entity.name || '', department_id: entity.department_id ? entity.department_id.toString() : '' };
+    } else if (currentTabKey === 'hod') {
+      formInit = {
+        name: entity.name || '',
+        email: entity.email || '',
+        department_id: entity.department_id ? entity.department_id.toString() : '',
+        active: entity.active !== undefined ? entity.active : true
+      };
+    }
+    setEditForm(formInit);
     onOpen();
   };
 
@@ -225,57 +275,67 @@ function SDAHManager() {
     try {
       let updated;
       const filters = { ...globalFilters };
-      for (const col in columnFilters[currentTab.key]) {
-        if (columnFilters[currentTab.key][col].length > 0) {
-          filters[col] = columnFilters[currentTab.key][col].join(',');
+      for (const col in columnFilters[tabData[activeTab].key]) {
+        if (columnFilters[tabData[activeTab].key][col].length > 0) {
+          filters[col] = columnFilters[tabData[activeTab].key][col].join(',');
         }
       }
+      const currentTabKey = tabData[activeTab].key;
       if (selectedEntity) {
-        if (currentTab.key === 'school') {
-          updated = await currentTab.service.updateSchool(selectedEntity.id, {
+        if (currentTabKey === 'school') {
+          updated = await tabData[activeTab].service.updateSchool(selectedEntity.id, {
             code: editForm.code, description: editForm.name
           });
-        } else if (currentTab.key === 'department') {
-          updated = await currentTab.service.updateDepartment(selectedEntity.id, {
+        } else if (currentTabKey === 'department') {
+          updated = await tabData[activeTab].service.updateDepartment(selectedEntity.id, {
             description: editForm.name, school_id: editForm.school_id ? parseInt(editForm.school_id) : null
           });
-        } else {
-          updated = await currentTab.service.updateArea(selectedEntity.id, {
+        } else if (currentTabKey === 'area') {
+          updated = await tabData[activeTab].service.updateArea(selectedEntity.id, {
             name: editForm.name, department_id: editForm.department_id ? parseInt(editForm.department_id) : null
+          });
+        } else if (currentTabKey === 'hod') {
+          updated = await tabData[activeTab].service.updateHod(selectedEntity.id, {
+            name: editForm.name, email: editForm.email, department_id: editForm.department_id ? parseInt(editForm.department_id) : null, active: editForm.active
           });
         }
         setCurrentData(prev => ({
           ...prev,
-          data: prev.data.map(e => e.id === selectedEntity.id ? { ...e, ...updated[currentTab.key] } : e)
+          data: prev.data.map(e => e.id === selectedEntity.id ? { ...e, ...updated[currentTabKey] } : e)
         }));
         toast({
           title: 'Success',
-          description: `${currentTab.key} updated successfully`,
+          description: `${currentTabKey} updated successfully`,
           status: 'success',
           duration: 2000,
         });
       } else {
-        if (currentTab.key === 'school') {
-          updated = await currentTab.service.createSchool({
+        if (currentTabKey === 'school') {
+          updated = await tabData[activeTab].service.createSchool({
             code: editForm.code, description: editForm.name
           });
-        } else if (currentTab.key === 'department') {
-          updated = await currentTab.service.createDepartment({
+        } else if (currentTabKey === 'department') {
+          updated = await tabData[activeTab].service.createDepartment({
             description: editForm.name, school_id: editForm.school_id ? parseInt(editForm.school_id) : null
           });
-        } else {
-          updated = await currentTab.service.createArea({
+        } else if (currentTabKey === 'area') {
+          updated = await tabData[activeTab].service.createArea({
             name: editForm.name, department_id: editForm.department_id ? parseInt(editForm.department_id) : null
           });
+        } else if (currentTabKey === 'hod') {
+          updated = await tabData[activeTab].service.createHod({
+            name: editForm.name, email: editForm.email, department_id: editForm.department_id ? parseInt(editForm.department_id) : null, active: editForm.active
+          });
         }
-        const data = currentTab.key === 'school' ? await currentTab.service.getSchools(1, 100, filters, sortField, sortDir) :
-          currentTab.key === 'department' ? await currentTab.service.getDepartments(1, 100, filters, sortField, sortDir) :
-          await currentTab.service.getAreas(1, 100, filters, sortField, sortDir);
+        const data = currentTabKey === 'school' ? await tabData[activeTab].service.getSchools(1, 100, filters, sortField, sortDir) :
+          currentTabKey === 'department' ? await tabData[activeTab].service.getDepartments(1, 100, filters, sortField, sortDir) :
+          currentTabKey === 'area' ? await tabData[activeTab].service.getAreas(1, 100, filters, sortField, sortDir) :
+          await tabData[activeTab].service.getHods(1, 100, filters, sortField, sortDir);
         setCurrentData(data);
         setCurrentPageNum(1);
         toast({
           title: 'Success',
-          description: `${currentTab.key} created successfully`,
+          description: `${currentTabKey} created successfully`,
           status: 'success',
           duration: 2000,
         });
@@ -295,28 +355,32 @@ function SDAHManager() {
 
   // Handle delete
   const handleDelete = async (id) => {
-    if (!window.confirm(`Are you sure you want to delete this ${currentTab.key}?`)) return;
+    if (!window.confirm(`Are you sure you want to delete this ${tabData[activeTab].key}?`)) return;
     try {
-      if (currentTab.key === 'school') {
-        await currentTab.service.deleteSchool(id);
-      } else if (currentTab.key === 'department') {
-        await currentTab.service.deleteDepartment(id);
-      } else {
-        await currentTab.service.deleteArea(id);
+      const currentTabKey = tabData[activeTab].key;
+      if (currentTabKey === 'school') {
+        await tabData[activeTab].service.deleteSchool(id);
+      } else if (currentTabKey === 'department') {
+        await tabData[activeTab].service.deleteDepartment(id);
+      } else if (currentTabKey === 'area') {
+        await tabData[activeTab].service.deleteArea(id);
+      } else if (currentTabKey === 'hod') {
+        await tabData[activeTab].service.deleteHod(id);
       }
       const filters = { ...globalFilters };
-      for (const col in columnFilters[currentTab.key]) {
-        if (columnFilters[currentTab.key][col].length > 0) {
-          filters[col] = columnFilters[currentTab.key][col].join(',');
+      for (const col in columnFilters[tabData[activeTab].key]) {
+        if (columnFilters[tabData[activeTab].key][col].length > 0) {
+          filters[col] = columnFilters[tabData[activeTab].key][col].join(',');
         }
       }
-      const data = currentTab.key === 'school' ? await currentTab.service.getSchools(currentPageNum, 100, filters, sortField, sortDir) :
-        currentTab.key === 'department' ? await currentTab.service.getDepartments(currentPageNum, 100, filters, sortField, sortDir) :
-        await currentTab.service.getAreas(currentPageNum, 100, filters, sortField, sortDir);
+      const data = currentTabKey === 'school' ? await tabData[activeTab].service.getSchools(currentPageNum, 100, filters, sortField, sortDir) :
+        currentTabKey === 'department' ? await tabData[activeTab].service.getDepartments(currentPageNum, 100, filters, sortField, sortDir) :
+        currentTabKey === 'area' ? await tabData[activeTab].service.getAreas(currentPageNum, 100, filters, sortField, sortDir) :
+        await tabData[activeTab].service.getHods(currentPageNum, 100, filters, sortField, sortDir);
       setCurrentData(data);
       toast({
         title: 'Success',
-        description: `${currentTab.key} deleted successfully`,
+        description: `${currentTabKey} deleted successfully`,
         status: 'success',
         duration: 2000,
       });
@@ -350,7 +414,7 @@ function SDAHManager() {
     }));
 
     setColumnFilters(prev => {
-      const currentFilters = prev[currentTab.key] || {};
+      const currentFilters = prev[tabData[activeTab].key] || {};
       const current = [...(currentFilters[column] || [])];
       if (isChecked) {
         if (!current.includes(val)) {
@@ -362,7 +426,7 @@ function SDAHManager() {
           current.splice(index, 1);
         }
       }
-      return { ...prev, [currentTab.key]: { ...currentFilters, [column]: current } };
+      return { ...prev, [tabData[activeTab].key]: { ...currentFilters, [column]: current } };
     });
   };
 
@@ -419,12 +483,15 @@ function SDAHManager() {
       const timer = setTimeout(async () => {
         try {
           let vals;
-          if (currentTab.key === 'school') {
-            vals = await currentTab.service.getUnique(column, filterText);
-          } else if (currentTab.key === 'department') {
-            vals = await currentTab.service.getUnique(column, filterText);
-          } else {
-            vals = await currentTab.service.getUnique(column, filterText);
+          const currentTabKey = tabData[activeTab].key;
+          if (currentTabKey === 'school') {
+            vals = await tabData[activeTab].service.getUnique(column, filterText);
+          } else if (currentTabKey === 'department') {
+            vals = await tabData[activeTab].service.getUnique(column, filterText);
+          } else if (currentTabKey === 'area') {
+            vals = await tabData[activeTab].service.getUnique(column, filterText);
+          } else if (currentTabKey === 'hod') {
+            vals = await tabData[activeTab].service.getUnique(column, filterText);
           }
           const sorted = vals.sort((a, b) => a.label.localeCompare(b.label));
           setFilteredValues(sorted);
@@ -450,13 +517,13 @@ function SDAHManager() {
       const fullFiltered = filteredValues.map(item => String(item.value));
       if (blanksMatch) fullFiltered.push('');
       setColumnFilters(prev => {
-        const currentFilters = prev[currentTab.key] || {};
-        return { ...prev, [currentTab.key]: { ...currentFilters, [column]: fullFiltered } };
+        const currentFilters = prev[tabData[activeTab].key] || {};
+        return { ...prev, [tabData[activeTab].key]: { ...currentFilters, [column]: fullFiltered } };
       });
     };
 
     const handleClear = () => {
-      const current = columnFilters[currentTab.key]?.[column] || [];
+      const current = columnFilters[tabData[activeTab].key]?.[column] || [];
       const loadObj = {};
       current.forEach(val => {
         loadObj[val || 'blank'] = true;
@@ -466,8 +533,8 @@ function SDAHManager() {
         [column]: loadObj,
       }));
       setColumnFilters(prev => {
-        const currentFilters = prev[currentTab.key] || {};
-        return { ...prev, [currentTab.key]: { ...currentFilters, [column]: [] } };
+        const currentFilters = prev[tabData[activeTab].key] || {};
+        return { ...prev, [tabData[activeTab].key]: { ...currentFilters, [column]: [] } };
       });
     };
 
@@ -498,7 +565,7 @@ function SDAHManager() {
               <Flex key={key} align="center" w="full">
                 <Checkbox 
                   value={val}
-                  isChecked={columnFilters[currentTab.key]?.[column]?.includes(val)}
+                  isChecked={columnFilters[tabData[activeTab].key]?.[column]?.includes(val)}
                   onChange={e => handleCheckboxChange(column, val, e.target.checked)}
                 >
                   {label}
@@ -541,14 +608,14 @@ function SDAHManager() {
     <Flex justify="space-between" align="center" mb={4}>
       <Box>
         <Text fontSize="2xl" fontWeight="bold" color="gray.700">
-          {currentTab.key.charAt(0).toUpperCase() + currentTab.key.slice(1)} Information
+          {tabData[activeTab].key.charAt(0).toUpperCase() + tabData[activeTab].key.slice(1)} Information
         </Text>
         <Text color={textColor} fontSize="sm">
-          Manage {currentTab.key} records
+          Manage {tabData[activeTab].key} records
         </Text>
       </Box>
-      <VStack align="flex-end" spacing={2}>
-        {currentTab.key === 'school' && (
+      <HStack spacing={2}>
+        {tabData[activeTab].key === 'school' && (
           <Tooltip label="Import SDAH from Sheet" hasArrow>
             <IconButton
               icon={isImporting ? <Spinner size="sm" /> : <CloudArrowDownIcon className="h-5 w-5" />}
@@ -558,31 +625,60 @@ function SDAHManager() {
             />
           </Tooltip>
         )}
-        <Tooltip label={`Add ${currentTab.key}`} hasArrow>
+        <Tooltip label={`Add ${tabData[activeTab].key}`} hasArrow>
           <IconButton
             icon={<PlusIcon className="h-5 w-5" />}
             onClick={handleCreateClick}
-            aria-label={`Add ${currentTab.key}`}
+            aria-label={`Add ${tabData[activeTab].key}`}
           />
         </Tooltip>
-        <ButtonGroup isAttached>
-          <IconButton
-            icon={<ChevronLeftIcon className="h-5 w-5" />}
-            onClick={goToPreviousPage}
-            isDisabled={currentPageNum === 1}
-            aria-label="Previous page"
+      </HStack>
+    </Flex>
+  );
+
+  // Render search and pagination
+  const renderSearchAndPagination = () => (
+    <Flex justify="space-between" align="center" mb={4}>
+      <HStack spacing={2}>
+        <InputGroup maxW={{ md: '300px' }}>
+          <InputLeftElement pointerEvents="none">
+            <MagnifyingGlassIcon className="h-5 w-5 text-gray.400" />
+          </InputLeftElement>
+          <Input
+            placeholder={`Search ${tabData[activeTab].key}...`}
+            value={searchInput}
+            onChange={e => setSearchInput(e.target.value)}
           />
-          <Button minWidth="100px">
-            Page {currentPageNum} of {currentData.pages}
-          </Button>
-          <IconButton
-            icon={<ChevronRightIcon className="h-5 w-5" />}
-            onClick={goToNextPage}
-            isDisabled={currentPageNum === currentData.pages}
-            aria-label="Next page"
-          />
-        </ButtonGroup>
-      </VStack>
+          {(currentIsLoading || searchInput !== globalFilters.search) && <InputRightElement><Spinner size="sm" /></InputRightElement>}
+        </InputGroup>
+        {hasFilters && (
+          <Tooltip label="Clear all filters" hasArrow>
+            <IconButton
+              icon={<XMarkIcon className="h-5 w-5" />}
+              variant="ghost"
+              onClick={() => setColumnFilters(prev => ({ ...prev, [tabData[activeTab].key]: {} }))}
+              aria-label="Clear all filters"
+            />
+          </Tooltip>
+        )}
+      </HStack>
+      <ButtonGroup isAttached>
+        <IconButton
+          icon={<ChevronLeftIcon className="h-5 w-5" />}
+          onClick={goToPreviousPage}
+          isDisabled={currentPageNum === 1}
+          aria-label="Previous page"
+        />
+        <Button minWidth="100px">
+          Page {currentPageNum} of {currentData.pages}
+        </Button>
+        <IconButton
+          icon={<ChevronRightIcon className="h-5 w-5" />}
+          onClick={goToNextPage}
+          isDisabled={currentPageNum === currentData.pages}
+          aria-label="Next page"
+        />
+      </ButtonGroup>
     </Flex>
   );
 
@@ -596,7 +692,7 @@ function SDAHManager() {
       ) : (
         <TableVirtuoso
           data={currentData.data || []}
-          style={{ height: '60vh' }}
+          style={{ height: '50vh' }}
           components={{
             Table: ({ style, ...props }) => <Table {...props} style={{ ...style }} />,
             TableHead: Thead,
@@ -604,7 +700,7 @@ function SDAHManager() {
             TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
             EmptyPlaceholder: () => (
               <Tr>
-                <Td colSpan={currentTab.columns.length + 1} textAlign="center" py={8} borderColor={borderColor}>
+                <Td colSpan={tabData[activeTab].columns.length + 1} textAlign="center" py={8} borderColor={borderColor}>
                   No records found
                 </Td>
               </Tr>
@@ -612,11 +708,11 @@ function SDAHManager() {
           }}
           fixedHeaderContent={() => (
             <Tr bg={gradientBg}>
-              {currentTab.columns.map((col, idx) => (
+              {tabData[activeTab].columns.map((col, idx) => (
                 <Th key={idx} color="white" borderRight="1px solid white" borderBottom="1px solid white">
                   <Flex justify="space-between" align="center">
                     <Text>{col}</Text>
-                    {currentTab.filterable.includes(col.toLowerCase().replace(' ', '')) && renderFilterPopover(col.toLowerCase().replace(' ', ''))}
+                    {tabData[activeTab].filterable.includes(col.toLowerCase().replace(' ', '')) && renderFilterPopover(col.toLowerCase().replace(' ', ''))}
                   </Flex>
                 </Th>
               ))}
@@ -625,9 +721,10 @@ function SDAHManager() {
           )}
           itemContent={(index, record) => (
             <>
-              {currentTab.columns.map((col, idx) => {
+              {tabData[activeTab].columns.map((col, idx) => {
                 const field = col.toLowerCase().replace(' ', '');
                 let value;
+                const currentTabKey = tabData[activeTab].key;
                 if (field === 'code') {
                   value = record.code || 'N/A';
                 } else if (field === 'name') {
@@ -636,18 +733,26 @@ function SDAHManager() {
                   value = record.school && typeof record.school === 'object' ? (record.school.name || 'N/A') : (record.school || 'N/A');
                 } else if (field === 'department') {
                   value = record.department && typeof record.department === 'object' ? (record.department.name || 'N/A') : (record.department || 'N/A');
+                } else if (currentTabKey === 'hod') {
+                  if (field === 'email') {
+                    value = record.email || 'N/A';
+                  } else if (field === 'active') {
+                    value = record.active ? 'Yes' : 'No';
+                  } else {
+                    value = record[field] || 'N/A';
+                  }
                 } else {
                   value = record[`${field}_name`] || record[field] || 'N/A';
                 }
                 return (
-                  <Td key={idx} borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                  <Td key={idx} py={1} px={3} borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                     <Text fontSize="sm" color={textColor}>
                       {value}
                     </Text>
                   </Td>
                 );
               })}
-              <Td borderColor={borderColor}>
+              <Td py={1} px={3} borderColor={borderColor}>
                 <HStack spacing={2}>
                   <Tooltip label="Edit record" hasArrow>
                     <IconButton
@@ -689,9 +794,10 @@ function SDAHManager() {
         currentData.data.map(record => (
           <Card key={record.id} bg={bgColor} w="100%" p={4}>
             <Stack direction="column" align="start" spacing={2}>
-              {currentTab.columns.map(col => {
+              {tabData[activeTab].columns.map(col => {
                 const field = col.toLowerCase().replace(' ', '');
                 let value;
+                const currentTabKey = tabData[activeTab].key;
                 if (field === 'code') {
                   value = record.code || 'N/A';
                 } else if (field === 'name') {
@@ -700,6 +806,14 @@ function SDAHManager() {
                   value = record.school && typeof record.school === 'object' ? (record.school.name || 'N/A') : (record.school || 'N/A');
                 } else if (field === 'department') {
                   value = record.department && typeof record.department === 'object' ? (record.department.name || 'N/A') : (record.department || 'N/A');
+                } else if (currentTabKey === 'hod') {
+                  if (field === 'email') {
+                    value = record.email || 'N/A';
+                  } else if (field === 'active') {
+                    value = record.active ? 'Yes' : 'No';
+                  } else {
+                    value = record[field] || 'N/A';
+                  }
                 } else {
                   value = record[`${field}_name`] || record[field] || 'N/A';
                 }
@@ -730,134 +844,152 @@ function SDAHManager() {
     </Stack>
   );
 
-  // Global Search and Clear Filters
-  const renderSearchAndFilters = () => (
-    <>
-      <Stack direction={{ base: 'column', md: 'row' }} spacing={4} mb={6} align="center">
-        <InputGroup maxW={{ md: '300px' }}>
-          <InputLeftElement pointerEvents="none">
-            <MagnifyingGlassIcon className="h-5 w-5 text-gray.400" />
-          </InputLeftElement>
-          <Input
-            placeholder={`Search ${currentTab.key}...`}
-            value={searchInput}
-            onChange={e => setSearchInput(e.target.value)}
-          />
-          {(currentIsLoading || searchInput !== globalFilters.search) && <InputRightElement><Spinner size="sm" /></InputRightElement>}
-        </InputGroup>
-        {hasFilters && (
-          <Tooltip label="Clear all filters" hasArrow>
-            <IconButton
-              icon={<XMarkIcon className="h-5 w-5" />}
-              variant="ghost"
-              onClick={() => setColumnFilters(prev => ({ ...prev, [currentTab.key]: {} }))}
-              aria-label="Clear all filters"
-            />
-          </Tooltip>
-        )}
-      </Stack>
-      <Text color={textColor} fontSize="sm" mb={4}>
-        Showing {currentData.data.length} of {currentData.total} records
-      </Text>
-    </>
+  // Global Search and Clear Filters text
+  const renderShowingText = () => (
+    <Text color={textColor} fontSize="sm" mb={4}>
+      Showing {currentData.data.length} of {currentData.total} records
+    </Text>
   );
 
   // Render modal
-  const renderModal = () => (
-    <Modal isOpen={isOpen} onClose={onClose}>
-      <ModalOverlay />
-      <ModalContent>
-        <ModalHeader>{selectedEntity ? `Edit ${currentTab.key}` : `Create ${currentTab.key}`}</ModalHeader>
-        <ModalCloseButton />
-        <ModalBody>
-          <Stack direction="column" spacing={4}>
-            {currentTab.key === 'school' ? (
-              <>
-                <FormControl>
-                  <FormLabel>Code</FormLabel>
-                  <Input
-                    value={editForm.code}
-                    onChange={e => setEditForm(prev => ({ ...prev, code: e.target.value }))}
-                    placeholder="Enter code"
-                  />
-                </FormControl>
-                <FormControl>
-                  <FormLabel>Name</FormLabel>
-                  <Input
-                    value={editForm.name}
-                    onChange={e => setEditForm(prev => ({ ...prev, name: e.target.value }))}
-                    placeholder="Enter name"
-                  />
-                </FormControl>
-              </>
-            ) : currentTab.key === 'department' ? (
-              <>
-                <FormControl>
-                  <FormLabel>Name</FormLabel>
-                  <Input
-                    value={editForm.name}
-                    onChange={e => setEditForm(prev => ({ ...prev, name: e.target.value }))}
-                    placeholder="Enter name"
-                  />
-                </FormControl>
-                <FormControl>
-                  <FormLabel>School</FormLabel>
-                  <Select
-                    value={editForm.school_id}
-                    onChange={e => setEditForm(prev => ({ ...prev, school_id: e.target.value }))}
-                    placeholder="Select School"
-                  >
-                    {allSchools.map(s => (
-                      <option key={s.id} value={s.id.toString()}>{s.name}</option>
-                    ))}
-                  </Select>
-                </FormControl>
-              </>
-            ) : (
-              <>
-                <FormControl>
-                  <FormLabel>Name</FormLabel>
-                  <Input
-                    value={editForm.name}
-                    onChange={e => setEditForm(prev => ({ ...prev, name: e.target.value }))}
-                    placeholder="Enter name"
-                  />
-                </FormControl>
-                <FormControl>
-                  <FormLabel>Department</FormLabel>
-                  <Select
-                    value={editForm.department_id}
-                    onChange={e => setEditForm(prev => ({ ...prev, department_id: e.target.value }))}
-                    placeholder="Select Department"
-                  >
-                    {allDepartments.map(d => (
-                      <option key={d.id} value={d.id.toString()}>{d.name}</option>
-                    ))}
-                  </Select>
-                </FormControl>
-              </>
-            )}
-          </Stack>
-        </ModalBody>
-        <ModalFooter>
-          <Button variant="outline" mr={3} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button colorScheme="blue" onClick={handleSubmit}>
-            {selectedEntity ? 'Save Changes' : 'Create'}
-          </Button>
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
-  );
+  const renderModal = () => {
+    const currentTabKey = tabData[activeTab].key;
+    return (
+      <Modal isOpen={isOpen} onClose={onClose}>
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader>{selectedEntity ? `Edit ${currentTabKey}` : `Create ${currentTabKey}`}</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            <Stack direction="column" spacing={4}>
+              {currentTabKey === 'school' ? (
+                <>
+                  <FormControl>
+                    <FormLabel>Code</FormLabel>
+                    <Input
+                      value={editForm.code}
+                      onChange={e => setEditForm(prev => ({ ...prev, code: e.target.value }))}
+                      placeholder="Enter code"
+                    />
+                  </FormControl>
+                  <FormControl>
+                    <FormLabel>Name</FormLabel>
+                    <Input
+                      value={editForm.name}
+                      onChange={e => setEditForm(prev => ({ ...prev, name: e.target.value }))}
+                      placeholder="Enter name"
+                    />
+                  </FormControl>
+                </>
+              ) : currentTabKey === 'department' ? (
+                <>
+                  <FormControl>
+                    <FormLabel>Name</FormLabel>
+                    <Input
+                      value={editForm.name}
+                      onChange={e => setEditForm(prev => ({ ...prev, name: e.target.value }))}
+                      placeholder="Enter name"
+                    />
+                  </FormControl>
+                  <FormControl>
+                    <FormLabel>School</FormLabel>
+                    <Select
+                      value={editForm.school_id}
+                      onChange={e => setEditForm(prev => ({ ...prev, school_id: e.target.value }))}
+                      placeholder="Select School"
+                    >
+                      {allSchools.map(s => (
+                        <option key={s.id} value={s.id.toString()}>{s.name}</option>
+                      ))}
+                    </Select>
+                  </FormControl>
+                </>
+              ) : currentTabKey === 'area' ? (
+                <>
+                  <FormControl>
+                    <FormLabel>Name</FormLabel>
+                    <Input
+                      value={editForm.name}
+                      onChange={e => setEditForm(prev => ({ ...prev, name: e.target.value }))}
+                      placeholder="Enter name"
+                    />
+                  </FormControl>
+                  <FormControl>
+                    <FormLabel>Department</FormLabel>
+                    <Select
+                      value={editForm.department_id}
+                      onChange={e => setEditForm(prev => ({ ...prev, department_id: e.target.value }))}
+                      placeholder="Select Department"
+                    >
+                      {allDepartments.map(d => (
+                        <option key={d.id} value={d.id.toString()}>{d.name}</option>
+                      ))}
+                    </Select>
+                  </FormControl>
+                </>
+              ) : currentTabKey === 'hod' ? (
+                <>
+                  <FormControl>
+                    <FormLabel>Name</FormLabel>
+                    <Input
+                      value={editForm.name}
+                      onChange={e => setEditForm(prev => ({ ...prev, name: e.target.value }))}
+                      placeholder="Enter name"
+                    />
+                  </FormControl>
+                  <FormControl>
+                    <FormLabel>Email</FormLabel>
+                    <Input
+                      value={editForm.email}
+                      onChange={e => setEditForm(prev => ({ ...prev, email: e.target.value }))}
+                      placeholder="Enter email"
+                    />
+                  </FormControl>
+                  <FormControl>
+                    <FormLabel>Department</FormLabel>
+                    <Select
+                      value={editForm.department_id}
+                      onChange={e => setEditForm(prev => ({ ...prev, department_id: e.target.value }))}
+                      placeholder="Select Department"
+                    >
+                      {allDepartments.map(d => (
+                        <option key={d.id} value={d.id.toString()}>{d.name}</option>
+                      ))}
+                    </Select>
+                  </FormControl>
+                  <FormControl>
+                    <Checkbox
+                      isChecked={!!editForm.active}
+                      onChange={e => setEditForm(prev => ({ ...prev, active: e.target.checked }))}
+                    >
+                      <FormLabel>Active</FormLabel>
+                    </Checkbox>
+                  </FormControl>
+                </>
+              ) : null}
+            </Stack>
+          </ModalBody>
+          <ModalFooter>
+            <Button variant="outline" mr={3} onClick={onClose}>
+              Cancel
+            </Button>
+            <Button colorScheme="blue" onClick={handleSubmit}>
+              {selectedEntity ? 'Save Changes' : 'Create'}
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+    );
+  };
 
   return (
     <Box p={8}>
       <Tabs index={activeTab} onChange={handleTabChange} variant="enclosed-colored">
         <TabList justifyContent="center">
-          <Tab _selected={{ boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>School</Tab>
-          <Tab _selected={{ boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Department</Tab>
-          <Tab _selected={{ boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Area</Tab>
+          <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>School</Tab>
+          <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Department</Tab>
+          <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Area</Tab>
+          <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>HOD</Tab>
         </TabList>
         <TabPanels>
           {tabData.map((tab, idx) => (
@@ -865,7 +997,8 @@ function SDAHManager() {
               <Card variant="outline" bg={bgColor} overflow="hidden">
                 <Box px={6} py={4}>
                   {renderTabHeader()}
-                  {renderSearchAndFilters()}
+                  {renderSearchAndPagination()}
+                  {renderShowingText()}
                   {displayMode === 'desktop' ? renderTable() : renderMobileCards()}
                 </Box>
               </Card>

@@ -1,6 +1,5 @@
 // server/controllers/schoolController.js
-const { Op, fn, col } = require('sequelize');
-const sequelize = require('../config/connection');
+const { Op, fn, col, sequelize } = require('sequelize');
 const School = require('../models/School');
 const { importSDAH } = require('./importSDAHController');
 const redis = require('redis');
@@ -33,6 +32,16 @@ const schoolController = {
           { code: { [Op.iLike]: `%${search}%` } },
           { description: { [Op.iLike]: `%${search}%` } },
         ];
+      }
+
+      // Column filters
+      if (req.query.code) {
+        const codes = req.query.code.split(',');
+        filters.code = { [Op.in]: codes };
+      }
+      if (req.query.name) {
+        const names = req.query.name.split(',');
+        filters.description = { [Op.in]: names };
       }
 
       // Order
@@ -99,21 +108,22 @@ const schoolController = {
 
   async getUnique(req, res) {
     try {
-      const { column } = req.query;
-      const allowedColumns = ['code'];
-      if (!allowedColumns.includes(column)) {
-        return res.status(400).json({ message: 'Invalid column' });
-      }
+      const { column, search = '' } = req.query;
+      let uniques = [];
+
+      const where = search ? { [column]: { [Op.iLike]: `%${search}%` } } : {};
+      const dbColumn = column === 'name' ? 'description' : column;
 
       const values = await School.findAll({
-        attributes: [[fn('DISTINCT', col(column)), column]],
-        where: { [column]: { [Op.not]: null } },
+        attributes: [[fn('DISTINCT', col(dbColumn)), 'val']],
+        where: { ...where, [dbColumn]: { [Op.not]: null } },
         raw: true,
       });
 
-      const unique = values.map(v => v[column]);
+      const uniqueVals = [...new Set(values.map(v => v.val))].filter(Boolean).sort();
+      uniques = uniqueVals.map(u => ({ value: u, label: u }));
 
-      res.json(unique);
+      res.json(uniques);
     } catch (error) {
       console.error('Error fetching unique values:', error);
       res.status(500).json({ message: 'Error fetching unique values', error: error.message });

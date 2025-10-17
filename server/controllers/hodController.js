@@ -1,6 +1,5 @@
 // server/controllers/hodController.js
 const { Op, fn, col } = require('sequelize');
-const sequelize = require('../config/connection');
 const Hod = require('../models/Hod');
 const Department = require('../models/Department');
 const redis = require('redis');
@@ -39,16 +38,22 @@ const hodController = {
         ];
       }
 
-      // Filter by active
-      if (req.query.active) {
-        filters.active = req.query.active;
+      // Column filters
+      if (req.query.name) {
+        const names = req.query.name.split(',');
+        filters.name = { [Op.in]: names };
       }
-
-      // Column filters for department (exact matches)
       if (req.query.department) {
         const deptIds = req.query.department.split(',').map(id => parseInt(id)).filter(id => !isNaN(id));
         if (deptIds.length > 0) {
           filters.department_id = { [Op.in]: deptIds };
+        }
+      }
+      if (req.query.active) {
+        const vals = req.query.active.split(',');
+        const bools = vals.map(v => v === 'true');
+        if (bools.length > 0) {
+          filters.active = { [Op.in]: bools };
         }
       }
 
@@ -122,21 +127,37 @@ const hodController = {
 
   async getUnique(req, res) {
     try {
-      const { column } = req.query;
-      const allowedColumns = ['active'];
-      if (!allowedColumns.includes(column)) {
-        return res.status(400).json({ message: 'Invalid column' });
+      const { column, search = '' } = req.query;
+      let uniques = [];
+
+      if (column === 'name') {
+        const where = search ? { name: { [Op.iLike]: `%${search}%` } } : { name: { [Op.not]: null } };
+        const values = await Hod.findAll({
+          attributes: [[fn('DISTINCT', col('name')), 'val']],
+          where,
+          raw: true,
+        });
+        const uniqueVals = [...new Set(values.map(v => v.val))].filter(Boolean).sort();
+        uniques = uniqueVals.map(u => ({ value: u, label: u }));
+      } else if (column === 'department') {
+        const deptWhere = search ? { description: { [Op.iLike]: `%${search}%` } } : {};
+        const depts = await Department.findAll({
+          attributes: ['id', [col('description'), 'name']],
+          where: deptWhere,
+          order: [[col('description'), 'ASC']],
+        });
+        uniques = depts.map(d => ({ value: d.id.toString(), label: d.name }));
+      } else if (column === 'active') {
+        const values = await Hod.findAll({
+          attributes: [[fn('DISTINCT', col('active')), 'val']],
+          where: { active: { [Op.not]: null } },
+          raw: true,
+        });
+        const uniqueVals = [...new Set(values.map(v => v.val))];
+        uniques = uniqueVals.map(av => ({ value: av.toString(), label: av ? 'Active' : 'Inactive' }));
       }
 
-      const values = await Hod.findAll({
-        attributes: [[fn('DISTINCT', col(column)), column]],
-        where: { [column]: { [Op.not]: null } },
-        raw: true,
-      });
-
-      const unique = values.map(v => v[column]);
-
-      res.json(unique);
+      res.json(uniques);
     } catch (error) {
       console.error('Error fetching unique values:', error);
       res.status(500).json({ message: 'Error fetching unique values', error: error.message });
@@ -146,7 +167,7 @@ const hodController = {
   async createHod(req, res) {
     try {
       const { name, email, department_id, active } = req.body;
-      if (!name || !email || !active) {
+      if (!name || !email || active === undefined) {
         return res.status(400).json({ message: 'Missing required fields: name, email, active' });
       }
 

@@ -19,6 +19,7 @@ import {
   Input,
   InputGroup,
   InputLeftElement,
+  InputRightElement,
   Stack,
   Spinner,
   Tooltip,
@@ -50,8 +51,10 @@ import {
   PencilSquareIcon,
   MagnifyingGlassIcon,
   FunnelIcon,
+  XMarkIcon,
   CloudArrowDownIcon,
 } from '@heroicons/react/24/outline';
+import { TableVirtuoso } from 'react-virtuoso';
 import { majorminorService } from '../services/majorminorService';
 
 function MajorMinor() {
@@ -60,14 +63,15 @@ function MajorMinor() {
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [editForm, setEditForm] = useState({ student_id: '', student_name: '', email: '', major: '', secondary_major: '', minor: '', discipline: '', discipline_description: '', cgpa: '', degree: '', batch: '' });
   const [globalFilters, setGlobalFilters] = useState({ search: '' });
-  const [columnFilters, setColumnFilters] = useState({
+  const initialColumnFilters = {
     major: [],
     secondary_major: [],
     minor: [],
     discipline: [],
     degree: [],
     batch: [],
-  });
+  };
+  const [columnFilters, setColumnFilters] = useState(initialColumnFilters);
   const [sortField, setSortField] = useState('');
   const [sortDir, setSortDir] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -81,6 +85,8 @@ function MajorMinor() {
   });
   const [filterTexts, setFilterTexts] = useState({});
   const [isImporting, setIsImporting] = useState(false);
+  const [searchInput, setSearchInput] = useState('');
+  const [loadingFilters, setLoadingFilters] = useState({});
 
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
@@ -91,6 +97,16 @@ function MajorMinor() {
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
 
   const filterableColumns = ['major', 'secondary_major', 'minor', 'discipline', 'degree', 'batch'];
+
+  const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
+
+  // Debounce search input
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setGlobalFilters(prev => ({ ...prev, search: searchInput }));
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
   // Reset page to 1 when filters or sort change
   useEffect(() => {
@@ -198,9 +214,30 @@ function MajorMinor() {
     if (currentPage < studentsData.pages) setCurrentPage(currentPage + 1);
   };
 
-  // Handle column filter change
-  const handleColumnFilterChange = (column, values) => {
-    setColumnFilters(prev => ({ ...prev, [column]: values }));
+  // Handle individual checkbox change
+  const handleCheckboxChange = (column, val, isChecked) => {
+    setLoadingFilters(prev => ({
+      ...prev,
+      [column]: {
+        ...prev[column],
+        [val || 'blank']: true,
+      }
+    }));
+
+    setColumnFilters(prev => {
+      const current = [...(prev[column] || [])];
+      if (isChecked) {
+        if (!current.includes(val)) {
+          current.push(val);
+        }
+      } else {
+        const index = current.indexOf(val);
+        if (index > -1) {
+          current.splice(index, 1);
+        }
+      }
+      return { ...prev, [column]: current };
+    });
   };
 
   // Handle sort
@@ -241,18 +278,120 @@ function MajorMinor() {
     }
   };
 
-  // Render filter popover
-  const renderFilterPopover = (column) => {
-    const filterText = filterTexts[column] || '';
-    const filteredValues = uniqueValues[column]?.filter(val => (val || '').toLowerCase().includes(filterText.toLowerCase())) || [];
+  // Filter Popover Content Component
+  const FilterPopoverContent = ({ column }) => {
+    const [filterText, setFilterText] = useState('');
+    const [filteredValues, setFilteredValues] = useState([]);
+    const [blanksMatch, setBlanksMatch] = useState(true);
+
+    useEffect(() => {
+      const lcFilter = filterText.toLowerCase();
+      setBlanksMatch(filterText === '' || '(blank)'.toLowerCase().includes(lcFilter));
+
+      const timer = setTimeout(async () => {
+        try {
+          const vals = uniqueValues[column] || [];
+          const sorted = vals
+            .filter(val => (val || '').toLowerCase().includes(lcFilter))
+            .sort((a, b) => {
+              const aStr = a || '';
+              const bStr = b || '';
+              const aLc = aStr.toLowerCase();
+              const bLc = bStr.toLowerCase();
+              const aStarts = aLc.startsWith(lcFilter);
+              const bStarts = bLc.startsWith(lcFilter);
+              if (aStarts !== bStarts) return aStarts ? -1 : 1;
+              return aStr.localeCompare(bStr);
+            });
+          setFilteredValues(sorted);
+        } catch (error) {
+          console.error(`Error fetching filtered unique for ${column}:`, error);
+        }
+      }, 300);
+
+      return () => clearTimeout(timer);
+    }, [filterText, column]);
+
     const handleSelectAll = () => {
-      const allValues = uniqueValues[column].map(val => val ? val.toString() : '');
-      handleColumnFilterChange(column, allValues);
-    };
-    const handleClear = () => {
-      handleColumnFilterChange(column, []);
+      const loadObj = {};
+      filteredValues.forEach(item => {
+        loadObj[String(item)] = true;
+      });
+      if (blanksMatch) loadObj['blank'] = true;
+      setLoadingFilters(prev => ({
+        ...prev,
+        [column]: loadObj,
+      }));
+
+      const fullFiltered = [...filteredValues];
+      if (blanksMatch) fullFiltered.push('');
+      setColumnFilters(prev => ({ ...prev, [column]: fullFiltered }));
     };
 
+    const handleClear = () => {
+      const current = columnFilters[column] || [];
+      const loadObj = {};
+      current.forEach(val => {
+        loadObj[val || 'blank'] = true;
+      });
+      setLoadingFilters(prev => ({
+        ...prev,
+        [column]: loadObj,
+      }));
+      setColumnFilters(prev => ({ ...prev, [column]: [] }));
+    };
+
+    const data = [...(blanksMatch ? [''] : []), ...filteredValues];
+
+    return (
+      <VStack align="stretch" spacing={2}>
+        <Button size="sm" onClick={() => handleSort(column, 'asc')}>Sort A to Z</Button>
+        <Button size="sm" onClick={() => handleSort(column, 'desc')}>Sort Z to A</Button>
+        <Text fontSize="sm" fontWeight="bold">Filter by values</Text>
+        <Input 
+          placeholder="Search" 
+          size="sm" 
+          value={filterText}
+          onChange={e => setFilterText(e.target.value)}
+        />
+        <Flex justify="space-between" align="center">
+          <Button variant="link" size="sm" onClick={handleSelectAll}>Select all</Button>
+          <Button variant="link" size="sm" onClick={handleClear}>Clear</Button>
+          <Text fontSize="sm">{data.length}</Text>
+        </Flex>
+        <TableVirtuoso
+          style={{ height: '150px', width: '100%' }}
+          data={data}
+          components={{
+            Table: ({ style, ...props }) => <Table {...props} style={{ ...style }} />,
+            TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
+          }}
+          itemContent={(index, val) => {
+            const key = val || 'blank';
+            return (
+              <Tr key={key}>
+                <Td>
+                  <Flex align="center" w="full">
+                    <Checkbox 
+                      value={val}
+                      isChecked={columnFilters[column]?.includes(val)}
+                      onChange={e => handleCheckboxChange(column, val, e.target.checked)}
+                    >
+                      {val || '(Blank)'}
+                    </Checkbox>
+                    {loadingFilters[column]?.[val || 'blank'] && <Spinner size="xs" ml="auto" />}
+                  </Flex>
+                </Td>
+              </Tr>
+            );
+          }}
+        />
+      </VStack>
+    );
+  };
+
+  // Render filter popover
+  const renderFilterPopover = (column) => {
     return (
       <Popover placement="bottom-end">
         <PopoverTrigger>
@@ -267,33 +406,7 @@ function MajorMinor() {
           <PopoverContent>
             <PopoverArrow />
             <PopoverBody>
-              <VStack align="stretch" spacing={2}>
-                <Button size="sm" onClick={() => handleSort(column, 'asc')}>Sort A to Z</Button>
-                <Button size="sm" onClick={() => handleSort(column, 'desc')}>Sort Z to A</Button>
-                {/* Skip Filter by color and condition for simplicity */}
-                <Text fontSize="sm" fontWeight="bold">Filter by values</Text>
-                <Input 
-                  placeholder="Search" 
-                  size="sm" 
-                  value={filterText}
-                  onChange={e => setFilterTexts({ ...filterTexts, [column]: e.target.value })}
-                />
-                <Flex justify="space-between" align="center">
-                  <Button variant="link" size="sm" onClick={handleSelectAll}>Select all</Button>
-                  <Button variant="link" size="sm" onClick={handleClear}>Clear</Button>
-                  <Text fontSize="sm">{uniqueValues[column]?.length || 0}</Text>
-                </Flex>
-                <Box overflowY="auto" maxH="150px" border="1px solid" borderColor="gray.200" borderRadius="md" p={2}>
-                  <CheckboxGroup value={columnFilters[column]} onChange={(vals) => handleColumnFilterChange(column, vals)}>
-                    <VStack align="start" spacing={1}>
-                      <Checkbox value="">(Blanks)</Checkbox>
-                      {filteredValues.map((val) => (
-                        <Checkbox key={val || 'null'} value={val || ''}>{val || '(Blank)'}</Checkbox>
-                      ))}
-                    </VStack>
-                  </CheckboxGroup>
-                </Box>
-              </VStack>
+              <FilterPopoverContent column={column} />
             </PopoverBody>
           </PopoverContent>
         </Portal>
@@ -324,39 +437,52 @@ function MajorMinor() {
                   aria-label="Import from Sheet"
                 />
               </Tooltip>
-              <ButtonGroup isAttached>
-                <IconButton
-                  icon={<ChevronLeftIcon className="h-5 w-5" />}
-                  onClick={goToPreviousPage}
-                  isDisabled={currentPage === 1}
-                  aria-label="Previous page"
-                />
-                <Button minWidth="100px">
-                  Page {currentPage} of {studentsData.pages}
-                </Button>
-                <IconButton
-                  icon={<ChevronRightIcon className="h-5 w-5" />}
-                  onClick={goToNextPage}
-                  isDisabled={currentPage === studentsData.pages}
-                  aria-label="Next page"
-                />
-              </ButtonGroup>
             </VStack>
           </Flex>
 
-          {/* Global Search */}
-          <Stack direction={{ base: 'column', md: 'row' }} spacing={4} mb={6}>
-            <InputGroup maxW={{ md: '300px' }}>
-              <InputLeftElement pointerEvents="none">
-                <MagnifyingGlassIcon className="h-5 w-5 text-gray.400" />
-              </InputLeftElement>
-              <Input
-                placeholder="Search students..."
-                value={globalFilters.search}
-                onChange={e => setGlobalFilters({ ...globalFilters, search: e.target.value })}
+          {/* Search, Clear, and Pagination in one row */}
+          <Flex justify="space-between" align="center" mb={4}>
+            <HStack spacing={2}>
+              <InputGroup maxW="300px">
+                <InputLeftElement pointerEvents="none">
+                  <MagnifyingGlassIcon className="h-5 w-5 text-gray.400" />
+                </InputLeftElement>
+                <Input
+                  placeholder="Search students..."
+                  value={searchInput}
+                  onChange={e => setSearchInput(e.target.value)}
+                />
+                {(isLoading || searchInput !== globalFilters.search) && <InputRightElement><Spinner size="sm" /></InputRightElement>}
+              </InputGroup>
+              {hasFilters && (
+                <Tooltip label="Clear all filters" hasArrow>
+                  <IconButton
+                    icon={<XMarkIcon className="h-5 w-5" />}
+                    variant="ghost"
+                    onClick={() => setColumnFilters(initialColumnFilters)}
+                    aria-label="Clear all filters"
+                  />
+                </Tooltip>
+              )}
+            </HStack>
+            <ButtonGroup isAttached>
+              <IconButton
+                icon={<ChevronLeftIcon className="h-5 w-5" />}
+                onClick={goToPreviousPage}
+                isDisabled={currentPage === 1}
+                aria-label="Previous page"
               />
-            </InputGroup>
-          </Stack>
+              <Button minWidth="100px">
+                Page {currentPage} of {studentsData.pages}
+              </Button>
+              <IconButton
+                icon={<ChevronRightIcon className="h-5 w-5" />}
+                onClick={goToNextPage}
+                isDisabled={currentPage === studentsData.pages}
+                aria-label="Next page"
+              />
+            </ButtonGroup>
+          </Flex>
 
           <Text color={textColor} fontSize="sm" mb={4}>
             Showing {studentsData.data.length} of {studentsData.total} students
@@ -366,138 +492,143 @@ function MajorMinor() {
         {/* Students Table */}
         <Box>
           {displayMode === 'desktop' ? (
-            <Box overflowX="auto" maxHeight="calc(100vh - 300px)" position="relative">
-              <Table>
-                <Thead position="sticky" top={0} zIndex={1}>
-                  <Tr bg={gradientBg}>
-                    <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                      Student ID
-                    </Th>
-                    <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Student Info</Th>
-                    <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                      <Flex justify="space-between" align="center">
-                        <Text>Major</Text>
-                        {renderFilterPopover('major')}
-                      </Flex>
-                    </Th>
-                    <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                      <Flex justify="space-between" align="center">
-                        <Text>Secondary Major</Text>
-                        {renderFilterPopover('secondary_major')}
-                      </Flex>
-                    </Th>
-                    <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                      <Flex justify="space-between" align="center">
-                        <Text>Minor</Text>
-                        {renderFilterPopover('minor')}
-                      </Flex>
-                    </Th>
-                    <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                      <Flex justify="space-between" align="center">
-                        <Text>Discipline</Text>
-                        {renderFilterPopover('discipline')}
-                      </Flex>
-                    </Th>
-                    <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                      <Text>CGPA</Text>
-                    </Th>
-                    <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                      <Flex justify="space-between" align="center">
-                        <Text>Degree</Text>
-                        {renderFilterPopover('degree')}
-                      </Flex>
-                    </Th>
-                    <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                      <Flex justify="space-between" align="center">
-                        <Text>Batch</Text>
-                        {renderFilterPopover('batch')}
-                      </Flex>
-                    </Th>
-                    <Th color="white" borderBottom="1px solid white">Actions</Th>
-                  </Tr>
-                </Thead>
-                <Tbody>
-                  {isLoading ? (
-                    <Tr>
-                      <Td colSpan={10} textAlign="center" py={8} borderColor={borderColor}>
-                        <Spinner size="sm" mr={2} /> Loading...
-                      </Td>
-                    </Tr>
-                  ) : studentsData.data.length === 0 ? (
-                    <Tr>
-                      <Td colSpan={10} textAlign="center" py={8} borderColor={borderColor}>
-                        No students found
-                      </Td>
-                    </Tr>
-                  ) : (
-                    studentsData.data.map(student => (
-                      <Tr key={student.id} _hover={{ bg: 'gray.50' }}>
-                        <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                          <Text fontFamily="mono" fontSize="sm" color={textColor}>
-                            {student.student_id || 'N/A'}
-                          </Text>
-                        </Td>
-                        <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                          <VStack align="start" spacing={1}>
-                            <Text fontWeight="medium">{student.student_name}</Text>
-                            <Text fontSize="sm" color={textColor}>{student.email}</Text>
-                          </VStack>
-                        </Td>
-                        <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                          <Text fontSize="sm" color={textColor}>
-                            {student.major || 'N/A'}
-                          </Text>
-                        </Td>
-                        <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                          <Text fontSize="sm" color={textColor}>
-                            {student.secondary_major || 'N/A'}
-                          </Text>
-                        </Td>
-                        <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                          <Text fontSize="sm" color={textColor}>
-                            {student.minor || 'N/A'}
-                          </Text>
-                        </Td>
-                        <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                          <Tooltip label={student.discipline_description || 'No description'}>
-                            <Text fontSize="sm" color={textColor} cursor="help">
-                              {student.discipline || 'N/A'}
-                            </Text>
-                          </Tooltip>
-                        </Td>
-                        <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                          <Text fontSize="sm" color={textColor}>
-                            {student.cgpa ? parseFloat(student.cgpa).toFixed(2) : 'N/A'}
-                          </Text>
-                        </Td>
-                        <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                          <Text fontSize="sm" color={textColor}>
-                            {student.degree || 'N/A'}
-                          </Text>
-                        </Td>
-                        <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                          <Text fontSize="sm" color={textColor}>
-                            {student.batch || 'N/A'}
-                          </Text>
-                        </Td>
-                        <Td borderColor={borderColor}>
-                          <HStack spacing={2}>
-                            <Tooltip label="Edit student" hasArrow>
-                              <IconButton
-                                icon={<PencilSquareIcon className="h-4 w-4" />}
-                                variant="ghost"
-                                colorScheme="blue"
-                                size="sm"
-                                onClick={() => handleEditClick(student)}
-                              />
-                            </Tooltip>
-                          </HStack>
+            <Box overflowX="auto">
+              {isLoading ? (
+                <Flex justify="center" align="center" py={8}>
+                  <Spinner size="sm" mr={2} /> Loading...
+                </Flex>
+              ) : (
+                <TableVirtuoso
+                  data={studentsData.data || []}
+                  style={{ height: 'calc(100vh - 300px)' }}
+                  components={{
+                    Table: ({ style, ...props }) => <Table {...props} style={{ ...style }} />,
+                    TableHead: Thead,
+                    TableRow: ({ item: record, ...props }) => <Tr {...props} _hover={{ bg: 'gray.50' }} />,
+                    TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
+                    EmptyPlaceholder: () => (
+                      <Tr>
+                        <Td colSpan={10} textAlign="center" py={8} borderColor={borderColor}>
+                          No students found
                         </Td>
                       </Tr>
-                    ))
+                    ),
+                  }}
+                  fixedHeaderContent={() => (
+                    <Tr bg={gradientBg}>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        Student ID
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Student Info</Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text>Major</Text>
+                          {renderFilterPopover('major')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text>Secondary Major</Text>
+                          {renderFilterPopover('secondary_major')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text>Minor</Text>
+                          {renderFilterPopover('minor')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text>Discipline</Text>
+                          {renderFilterPopover('discipline')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Text>CGPA</Text>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text>Degree</Text>
+                          {renderFilterPopover('degree')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text>Batch</Text>
+                          {renderFilterPopover('batch')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderBottom="1px solid white">Actions</Th>
+                    </Tr>
                   )}
-                </Tbody>
-              </Table>
+                  itemContent={(index, student) => (
+                    <>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontFamily="mono" fontSize="sm" color={textColor}>
+                          {student.student_id || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <VStack align="start" spacing={1}>
+                          <Text fontWeight="medium">{student.student_name}</Text>
+                          <Text fontSize="sm" color={textColor}>{student.email}</Text>
+                        </VStack>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {student.major || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {student.secondary_major || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {student.minor || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Tooltip label={student.discipline_description || 'No description'}>
+                          <Text fontSize="sm" color={textColor} cursor="help">
+                            {student.discipline || 'N/A'}
+                          </Text>
+                        </Tooltip>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {student.cgpa ? parseFloat(student.cgpa).toFixed(2) : 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {student.degree || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {student.batch || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor}>
+                        <HStack spacing={2}>
+                          <Tooltip label="Edit student" hasArrow>
+                            <IconButton
+                              icon={<PencilSquareIcon className="h-4 w-4" />}
+                              variant="ghost"
+                              colorScheme="blue"
+                              size="sm"
+                              onClick={() => handleEditClick(student)}
+                            />
+                          </Tooltip>
+                        </HStack>
+                      </Td>
+                    </>
+                  )}
+                />
+              )}
             </Box>
           ) : (
             <VStack spacing={4} px={4} py={2}>

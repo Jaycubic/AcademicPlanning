@@ -2,8 +2,9 @@
 const { google } = require('googleapis');
 const { OAuth2Client } = require('google-auth-library');
 const sequelize = require('../config/connection');
-const { QueryTypes } = require('sequelize');
+const { Op, QueryTypes } = require('sequelize');
 const Annexure = require('../models/Annexure');
+const { Op: SequelizeOp } = require('sequelize');
 
 async function findUserRowWithRefreshToken() {
   const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
@@ -62,7 +63,7 @@ async function importAnnexureData() {
   }
 
   const headers = values[0];
-  const requiredColumns = new Set(['academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'department', 'area', 'school']);
+  const requiredColumns = new Set(['code', 'academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'department', 'area']);
   const existingColumns = new Set(headers);
   const missingColumns = [...requiredColumns].filter(c => !existingColumns.has(c));
   if (missingColumns.length > 0) {
@@ -75,7 +76,7 @@ async function importAnnexureData() {
   }
 
   const errors = [];
-  const requiredFields = new Set(['academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'department', 'area', 'school']);
+  const requiredFields = new Set(['code', 'academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'department', 'area']);
   dataRows.forEach((row, idx) => {
     const rowDict = {};
     headers.forEach((h, i) => rowDict[h] = row[i] || null);
@@ -92,11 +93,26 @@ async function importAnnexureData() {
 
   try {
     await sequelize.transaction(async (t) => {
-      await sequelize.query("TRUNCATE TABLE app.annexure RESTART IDENTITY", { transaction: t });
-      for (const row of dataRows) {
+      // Fetch existing records' codes
+      const existingRecords = await Annexure.findAll({
+        attributes: ['code'],
+        where: { code: { [SequelizeOp.ne]: null } },
+        raw: true,
+        transaction: t,
+      });
+      const dbCodes = new Set(existingRecords.map(r => r.code));
+      const wasEmpty = dbCodes.size === 0;
+
+      const sheetCodes = new Set();
+      const upsertDataList = [];
+      dataRows.forEach((row) => {
         const rowDict = {};
         headers.forEach((h, i) => rowDict[h] = row[i] || null);
-        await Annexure.create({
+        const code = rowDict.code;
+        if (!code) return; // Already validated, but safety
+        sheetCodes.add(code);
+        const upsertData = {
+          code,
           academic_year: rowDict.academic_year,
           batch: rowDict.batch,
           semester: rowDict.semester,
@@ -104,18 +120,54 @@ async function importAnnexureData() {
           course_title: rowDict.course_title,
           credits: rowDict.credits,
           capacity: rowDict.capacity,
-          major: rowDict.major,
-          minor: rowDict.minor,
+          year: rowDict.year || null,
+          attribute: rowDict.attribute || null,
+          category: rowDict.category || null,
+          short_name: rowDict.short_name || null,
           department: rowDict.department,
           area: rowDict.area,
-          school: rowDict.school,
-          class_year: rowDict.class_year,
-        }, { transaction: t });
+        };
+        upsertDataList.push(upsertData);
+      });
+
+      let appended = 0;
+      let updated = 0;
+      let removed = 0;
+
+      // Remove records in DB but not in sheet
+      const toRemoveCodes = Array.from(dbCodes).filter(c => !sheetCodes.has(c));
+      if (toRemoveCodes.length > 0) {
+        removed = await Annexure.destroy({
+          where: { code: { [SequelizeOp.in]: toRemoveCodes } },
+          transaction: t,
+        });
       }
+
+      // Upsert each row
+      for (const upsertData of upsertDataList) {
+        try {
+          const [instance, created] = await Annexure.upsert(upsertData, { transaction: t });
+          if (created) {
+            appended++;
+          } else {
+            updated++;
+          }
+        } catch (upsertError) {
+          console.error('Upsert error:', upsertError);
+          // Continue with others
+        }
+      }
+
+      let message;
+      if (wasEmpty) {
+        message = `Successfully imported ${appended} records into an empty table.`;
+      } else {
+        message = `Sync completed: ${appended} rows appended, ${updated} rows updated, ${removed} rows removed.`;
+      }
+      return { success: true, message };
     });
-    return { success: true, message: `Successfully imported ${dataRows.length} records after truncating the table.` };
   } catch (e) {
-    return { success: false, message: `Failed to truncate or insert into DB: ${e.message}` };
+    return { success: false, message: `Failed to sync data into DB: ${e.message}` };
   }
 }
 

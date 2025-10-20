@@ -9,6 +9,11 @@ const Annexure = sequelize.define('annexure', {
     autoIncrement: true,
     allowNull: false,
   },
+  code: {
+    type: DataTypes.TEXT,
+    allowNull: false,
+    unique: true,
+  },
   academic_year: {
     type: DataTypes.TEXT,
     allowNull: false,
@@ -37,11 +42,19 @@ const Annexure = sequelize.define('annexure', {
     type: DataTypes.TEXT,
     allowNull: false,
   },
-  major: {
+  year: {
     type: DataTypes.TEXT,
     allowNull: true,
   },
-  minor: {
+  attribute: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  category: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  short_name: {
     type: DataTypes.TEXT,
     allowNull: true,
   },
@@ -53,29 +66,20 @@ const Annexure = sequelize.define('annexure', {
     type: DataTypes.TEXT,
     allowNull: false,
   },
-  school: {
-    type: DataTypes.TEXT,
-    allowNull: false,
-  },
-  class_year: {
-    type: DataTypes.TEXT,
-    allowNull: true,
-  },
 }, {
   schema: 'app',
   tableName: 'annexure',
-  timestamps: false,
+  timestamps: true,  // Enables created_at and updated_at
   indexes: [
+    { fields: ['code'] },
     { fields: ['academic_year'] },
+    { fields: ['academic_year', 'id'] },
     { fields: ['batch'] },
     { fields: ['semester'] },
     { fields: ['course_code'] },
-    { fields: ['major'] },
-    { fields: ['minor'] },
     { fields: ['department'] },
+    { fields: ['department', 'batch'] },
     { fields: ['area'] },
-    { fields: ['school'] },
-    { fields: ['class_year'] },
   ],
 });
 

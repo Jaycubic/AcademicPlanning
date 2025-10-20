@@ -31,6 +31,7 @@ const annexureController = {
       // Global search across all text columns
       if (search) {
         filters[Op.or] = [
+          { code: { [Op.iLike]: `%${search}%` } },
           { academic_year: { [Op.iLike]: `%${search}%` } },
           { batch: { [Op.iLike]: `%${search}%` } },
           { semester: { [Op.iLike]: `%${search}%` } },
@@ -38,17 +39,17 @@ const annexureController = {
           { course_title: { [Op.iLike]: `%${search}%` } },
           { credits: { [Op.iLike]: `%${search}%` } },
           { capacity: { [Op.iLike]: `%${search}%` } },
-          { major: { [Op.iLike]: `%${search}%` } },
-          { minor: { [Op.iLike]: `%${search}%` } },
+          { year: { [Op.iLike]: `%${search}%` } },
+          { attribute: { [Op.iLike]: `%${search}%` } },
+          { category: { [Op.iLike]: `%${search}%` } },
+          { short_name: { [Op.iLike]: `%${search}%` } },
           { department: { [Op.iLike]: `%${search}%` } },
           { area: { [Op.iLike]: `%${search}%` } },
-          { school: { [Op.iLike]: `%${search}%` } },
-          { class_year: { [Op.iLike]: `%${search}%` } },
         ];
       }
 
       // Column filters (exact matches)
-      const columns = ['academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'major', 'minor', 'department', 'area', 'school', 'class_year'];
+      const columns = ['code', 'academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'year', 'attribute', 'category', 'short_name', 'department', 'area'];
       for (const column of columns) {
         if (req.query[column]) {
           const vals = req.query[column].split(',');
@@ -124,7 +125,7 @@ const annexureController = {
     try {
       const { column } = req.query;
       const search = req.query.search || '';
-      const allowedColumns = ['academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'major', 'minor', 'department', 'area', 'school', 'class_year'];
+      const allowedColumns = ['code', 'academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'year', 'attribute', 'category', 'short_name', 'department', 'area'];
       if (!allowedColumns.includes(column)) {
         return res.status(400).json({ message: 'Invalid column' });
       }
@@ -152,12 +153,13 @@ const annexureController = {
 
   async createAnnexure(req, res) {
     try {
-      const { academic_year, batch, semester, course_code, course_title, credits, capacity, major, minor, department, area, school, class_year } = req.body;
-      if (!academic_year || !batch || !semester || !course_code || !course_title || !credits || !capacity || !department || !area || !school) {
+      const { code, academic_year, batch, semester, course_code, course_title, credits, capacity, year, attribute, category, short_name, department, area } = req.body;
+      if (!code || !academic_year || !batch || !semester || !course_code || !course_title || !credits || !capacity || !department || !area) {
         return res.status(400).json({ message: 'Missing required fields' });
       }
 
       const newAnnexure = await Annexure.create({
+        code,
         academic_year,
         batch,
         semester,
@@ -165,12 +167,12 @@ const annexureController = {
         course_title,
         credits,
         capacity,
-        major,
-        minor,
+        year,
+        attribute,
+        category,
+        short_name,
         department,
         area,
-        school,
-        class_year,
       });
 
       // Refresh cache after write
@@ -200,7 +202,7 @@ const annexureController = {
   async updateAnnexure(req, res) {
     try {
       const { id } = req.params;
-      const { academic_year, batch, semester, course_code, course_title, credits, capacity, major, minor, department, area, school, class_year } = req.body;
+      const { code, academic_year, batch, semester, course_code, course_title, credits, capacity, year, attribute, category, short_name, department, area } = req.body;
 
       const annexure = await Annexure.findByPk(id);
       if (!annexure) {
@@ -208,6 +210,7 @@ const annexureController = {
       }
 
       const updateData = {};
+      if (code !== undefined) updateData.code = code;
       if (academic_year !== undefined) updateData.academic_year = academic_year;
       if (batch !== undefined) updateData.batch = batch;
       if (semester !== undefined) updateData.semester = semester;
@@ -215,12 +218,12 @@ const annexureController = {
       if (course_title !== undefined) updateData.course_title = course_title;
       if (credits !== undefined) updateData.credits = credits;
       if (capacity !== undefined) updateData.capacity = capacity;
-      if (major !== undefined) updateData.major = major;
-      if (minor !== undefined) updateData.minor = minor;
+      if (year !== undefined) updateData.year = year;
+      if (attribute !== undefined) updateData.attribute = attribute;
+      if (category !== undefined) updateData.category = category;
+      if (short_name !== undefined) updateData.short_name = short_name;
       if (department !== undefined) updateData.department = department;
       if (area !== undefined) updateData.area = area;
-      if (school !== undefined) updateData.school = school;
-      if (class_year !== undefined) updateData.class_year = class_year;
 
       await annexure.update(updateData);
 

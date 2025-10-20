@@ -104,7 +104,11 @@ async function importData() {
           student_name: rowDict.student_name,
           email: rowDict.email,
           major: rowDict.major,
+          secondary_major: rowDict.secondary_major,
           minor: rowDict.minor,
+          discipline: rowDict.discipline,
+          discipline_description: rowDict.discipline_description,
+          cgpa: rowDict.cgpa,
           degree: rowDict.degree,
           batch: rowDict.batch,
         }, { transaction: t });

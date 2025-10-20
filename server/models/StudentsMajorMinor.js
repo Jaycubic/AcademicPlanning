@@ -26,8 +26,24 @@ const StudentsMajorMinor = sequelize.define('studentsmajorminor', {
     type: DataTypes.TEXT,
     allowNull: true,
   },
+  secondary_major: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
   minor: {
     type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  discipline: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  discipline_description: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  cgpa: {
+    type: DataTypes.DECIMAL(5, 2),
     allowNull: true,
   },
   degree: {
@@ -38,16 +54,24 @@ const StudentsMajorMinor = sequelize.define('studentsmajorminor', {
     type: DataTypes.TEXT,
     allowNull: false,
   },
+  created_at: {
+    type: DataTypes.DATE,
+    allowNull: true,
+    defaultValue: DataTypes.NOW,
+  },
 }, {
   schema: 'app',
   tableName: 'studentsmajorminor',
   timestamps: false,
   indexes: [
     { fields: ['student_id'] },
+    { fields: ['batch'] },
     { fields: ['major'] },
     { fields: ['minor'] },
     { fields: ['degree'] },
-    { fields: ['batch'] },
+    { fields: ['secondary_major'] },
+    { fields: ['discipline'] },
+    { fields: ['cgpa'] },
   ],
 });
 

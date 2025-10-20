@@ -1,4 +1,4 @@
-// server/cron/cacheStudents.js
+// server/service/cacheStudents.js
 const cron = require('node-cron');
 const { fn, col } = require('sequelize');
 const StudentsMajorMinor = require('../models/StudentsMajorMinor');
@@ -52,6 +52,48 @@ async function cacheStudents() {
     }));
     await redisClient.setEx('majorCounts', 600, JSON.stringify(formattedMajorCounts));
     console.log('Cached majorCounts:', { count: formattedMajorCounts.length });
+
+    // Secondary Major Counts (aggregate example)
+    const secondaryMajorCounts = await StudentsMajorMinor.findAll({
+      attributes: ['secondary_major', [fn('COUNT', col('secondary_major')), 'count']],
+      group: ['secondary_major'],
+      order: [[fn('COUNT', col('secondary_major')), 'DESC']],
+      raw: true,
+    });
+    const formattedSecondaryMajorCounts = secondaryMajorCounts.map(item => ({
+      secondary_major: item.secondary_major || 'Unknown',
+      count: parseInt(item.count),
+    }));
+    await redisClient.setEx('secondaryMajorCounts', 600, JSON.stringify(formattedSecondaryMajorCounts));
+    console.log('Cached secondaryMajorCounts:', { count: formattedSecondaryMajorCounts.length });
+
+    // Discipline Counts (aggregate example)
+    const disciplineCounts = await StudentsMajorMinor.findAll({
+      attributes: ['discipline', [fn('COUNT', col('discipline')), 'count']],
+      group: ['discipline'],
+      order: [[fn('COUNT', col('discipline')), 'DESC']],
+      raw: true,
+    });
+    const formattedDisciplineCounts = disciplineCounts.map(item => ({
+      discipline: item.discipline || 'Unknown',
+      count: parseInt(item.count),
+    }));
+    await redisClient.setEx('disciplineCounts', 600, JSON.stringify(formattedDisciplineCounts));
+    console.log('Cached disciplineCounts:', { count: formattedDisciplineCounts.length });
+
+    // Discipline Description Counts (aggregate example)
+    const disciplineDescriptionCounts = await StudentsMajorMinor.findAll({
+      attributes: ['discipline_description', [fn('COUNT', col('discipline_description')), 'count']],
+      group: ['discipline_description'],
+      order: [[fn('COUNT', col('discipline_description')), 'DESC']],
+      raw: true,
+    });
+    const formattedDisciplineDescriptionCounts = disciplineDescriptionCounts.map(item => ({
+      discipline_description: item.discipline_description || 'Unknown',
+      count: parseInt(item.count),
+    }));
+    await redisClient.setEx('disciplineDescriptionCounts', 600, JSON.stringify(formattedDisciplineDescriptionCounts));
+    console.log('Cached disciplineDescriptionCounts:', { count: formattedDisciplineDescriptionCounts.length });
 
     // Similar aggregates for minor and degree if needed can be added here
 

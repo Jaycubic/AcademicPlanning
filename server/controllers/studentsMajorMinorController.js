@@ -38,7 +38,7 @@ const studentsMajorMinorController = {
       }
 
       // Column filters for major, minor, degree, batch (exact matches)
-      const columns = ['major', 'minor', 'degree', 'batch'];
+      const columns = ['major', 'minor', 'degree', 'batch', 'secondary_major', 'discipline', 'discipline_description'];
       for (const column of columns) {
         if (req.query[column]) {
           const vals = req.query[column].split(',');
@@ -113,7 +113,7 @@ const studentsMajorMinorController = {
   async getUnique(req, res) {
     try {
       const { column } = req.query;
-      const allowedColumns = ['major', 'minor', 'degree', 'batch'];
+      const allowedColumns = ['major', 'minor', 'degree', 'batch', 'secondary_major', 'discipline', 'discipline_description'];
       if (!allowedColumns.includes(column)) {
         return res.status(400).json({ message: 'Invalid column' });
       }
@@ -135,7 +135,7 @@ const studentsMajorMinorController = {
 
   async createStudent(req, res) {
     try {
-      const { student_id, student_name, email, major, minor, degree, batch } = req.body;
+      const { student_id, student_name, email, major, minor, degree, batch, secondary_major, discipline, discipline_description } = req.body;
       if (!student_id || !student_name || !email || !batch) {
         return res.status(400).json({ message: 'Missing required fields: student_id, student_name, email, batch' });
       }
@@ -153,6 +153,9 @@ const studentsMajorMinorController = {
         minor,
         degree,
         batch,
+        secondary_major,
+        discipline,
+        discipline_description,
       });
 
       // Refresh cache after write for near real-time update
@@ -185,7 +188,7 @@ const studentsMajorMinorController = {
   async updateStudent(req, res) {
     try {
       const { id } = req.params;
-      const { student_id, student_name, email, major, minor, degree, batch } = req.body;
+      const { student_id, student_name, email, major, minor, degree, batch, secondary_major, discipline, discipline_description } = req.body;
 
       const student = await StudentsMajorMinor.findByPk(id);
       if (!student) {
@@ -200,6 +203,9 @@ const studentsMajorMinorController = {
       if (minor !== undefined) updateData.minor = minor;
       if (degree !== undefined) updateData.degree = degree;
       if (batch !== undefined) updateData.batch = batch;
+      if (secondary_major !== undefined) updateData.secondary_major = secondary_major;
+      if (discipline !== undefined) updateData.discipline = discipline;
+      if (discipline_description !== undefined) updateData.discipline_description = discipline_description;
 
       await student.update(updateData);
 

@@ -58,11 +58,14 @@ function MajorMinor() {
   const [studentsData, setStudentsData] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
   const [selectedStudent, setSelectedStudent] = useState(null);
-  const [editForm, setEditForm] = useState({ student_id: '', student_name: '', email: '', major: '', minor: '', degree: '', batch: '' });
+  const [editForm, setEditForm] = useState({ student_id: '', student_name: '', email: '', major: '', secondary_major: '', minor: '', discipline: '', discipline_description: '', cgpa: '', degree: '', batch: '' });
   const [globalFilters, setGlobalFilters] = useState({ search: '' });
   const [columnFilters, setColumnFilters] = useState({
     major: [],
+    secondary_major: [],
     minor: [],
+    discipline: [],
+    discipline_description: [],
     degree: [],
     batch: [],
   });
@@ -71,7 +74,10 @@ function MajorMinor() {
   const [currentPage, setCurrentPage] = useState(1);
   const [uniqueValues, setUniqueValues] = useState({
     major: [],
+    secondary_major: [],
     minor: [],
+    discipline: [],
+    discipline_description: [],
     degree: [],
     batch: [],
   });
@@ -86,7 +92,7 @@ function MajorMinor() {
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
 
-  const filterableColumns = ['major', 'minor', 'degree', 'batch'];
+  const filterableColumns = ['major', 'secondary_major', 'minor', 'discipline', 'discipline_description', 'degree', 'batch'];
 
   // Reset page to 1 when filters or sort change
   useEffect(() => {
@@ -145,7 +151,11 @@ function MajorMinor() {
       student_name: student.student_name || '',
       email: student.email || '',
       major: student.major || '',
+      secondary_major: student.secondary_major || '',
       minor: student.minor || '',
+      discipline: student.discipline || '',
+      discipline_description: student.discipline_description || '',
+      cgpa: student.cgpa || '',
       degree: student.degree || '',
       batch: student.batch || '',
     });
@@ -374,9 +384,30 @@ function MajorMinor() {
                     </Th>
                     <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                       <Flex justify="space-between" align="center">
+                        <Text>Secondary Major</Text>
+                        {renderFilterPopover('secondary_major')}
+                      </Flex>
+                    </Th>
+                    <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                      <Flex justify="space-between" align="center">
                         <Text>Minor</Text>
                         {renderFilterPopover('minor')}
                       </Flex>
+                    </Th>
+                    <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                      <Flex justify="space-between" align="center">
+                        <Text>Discipline</Text>
+                        {renderFilterPopover('discipline')}
+                      </Flex>
+                    </Th>
+                    <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                      <Flex justify="space-between" align="center">
+                        <Text>Discipline Description</Text>
+                        {renderFilterPopover('discipline_description')}
+                      </Flex>
+                    </Th>
+                    <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                      <Text>CGPA</Text>
                     </Th>
                     <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                       <Flex justify="space-between" align="center">
@@ -396,13 +427,13 @@ function MajorMinor() {
                 <Tbody>
                   {isLoading ? (
                     <Tr>
-                      <Td colSpan={7} textAlign="center" py={8} borderColor={borderColor}>
+                      <Td colSpan={11} textAlign="center" py={8} borderColor={borderColor}>
                         <Spinner size="sm" mr={2} /> Loading...
                       </Td>
                     </Tr>
                   ) : studentsData.data.length === 0 ? (
                     <Tr>
-                      <Td colSpan={7} textAlign="center" py={8} borderColor={borderColor}>
+                      <Td colSpan={11} textAlign="center" py={8} borderColor={borderColor}>
                         No students found
                       </Td>
                     </Tr>
@@ -427,7 +458,27 @@ function MajorMinor() {
                         </Td>
                         <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                           <Text fontSize="sm" color={textColor}>
+                            {student.secondary_major || 'N/A'}
+                          </Text>
+                        </Td>
+                        <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                          <Text fontSize="sm" color={textColor}>
                             {student.minor || 'N/A'}
+                          </Text>
+                        </Td>
+                        <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                          <Text fontSize="sm" color={textColor}>
+                            {student.discipline || 'N/A'}
+                          </Text>
+                        </Td>
+                        <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                          <Text fontSize="sm" color={textColor}>
+                            {student.discipline_description || 'N/A'}
+                          </Text>
+                        </Td>
+                        <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                          <Text fontSize="sm" color={textColor}>
+                            {student.cgpa ? student.cgpa.toFixed(2) : 'N/A'}
                           </Text>
                         </Td>
                         <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
@@ -477,7 +528,11 @@ function MajorMinor() {
                         <Text fontSize="sm" color={textColor}>{student.email}</Text>
                       </VStack>
                       <Text fontSize="sm">Major: {student.major || 'N/A'}</Text>
+                      <Text fontSize="sm">Secondary Major: {student.secondary_major || 'N/A'}</Text>
                       <Text fontSize="sm">Minor: {student.minor || 'N/A'}</Text>
+                      <Text fontSize="sm">Discipline: {student.discipline || 'N/A'}</Text>
+                      <Text fontSize="sm">Discipline Description: {student.discipline_description || 'N/A'}</Text>
+                      <Text fontSize="sm">CGPA: {student.cgpa ? student.cgpa.toFixed(2) : 'N/A'}</Text>
                       <Text fontSize="sm">Degree: {student.degree || 'N/A'}</Text>
                       <Text fontSize="sm">Batch: {student.batch || 'N/A'}</Text>
                       <HStack spacing={2}>
@@ -499,12 +554,12 @@ function MajorMinor() {
       </Card>
 
       {/* Edit Modal */}
-      <Modal isOpen={isOpen} onClose={onClose}>
+      <Modal isOpen={isOpen} onClose={onClose} size="lg">
         <ModalOverlay />
-        <ModalContent>
+        <ModalContent maxH="90vh" overflowY="auto">
           <ModalHeader>Edit Student Information</ModalHeader>
           <ModalCloseButton />
-          <ModalBody>
+          <ModalBody maxH="60vh" overflowY="auto">
             {selectedStudent && (
               <VStack spacing={4}>
                 <Text fontWeight="bold">{selectedStudent.student_name}</Text>
@@ -512,27 +567,30 @@ function MajorMinor() {
                 <FormControl>
                   <FormLabel>Student ID</FormLabel>
                   <Input
+                    isReadOnly
                     value={editForm.student_id}
-                    onChange={e => setEditForm({ ...editForm, student_id: e.target.value })}
                     placeholder="Enter student ID"
+                    bg="gray.50"
                   />
                 </FormControl>
 
                 <FormControl>
                   <FormLabel>Student Name</FormLabel>
                   <Input
+                    isReadOnly
                     value={editForm.student_name}
-                    onChange={e => setEditForm({ ...editForm, student_name: e.target.value })}
                     placeholder="Enter student name"
+                    bg="gray.50"
                   />
                 </FormControl>
 
                 <FormControl>
                   <FormLabel>Email</FormLabel>
                   <Input
+                    isReadOnly
                     value={editForm.email}
-                    onChange={e => setEditForm({ ...editForm, email: e.target.value })}
                     placeholder="Enter email"
+                    bg="gray.50"
                   />
                 </FormControl>
 
@@ -546,11 +604,49 @@ function MajorMinor() {
                 </FormControl>
 
                 <FormControl>
+                  <FormLabel>Secondary Major</FormLabel>
+                  <Input
+                    value={editForm.secondary_major}
+                    onChange={e => setEditForm({ ...editForm, secondary_major: e.target.value })}
+                    placeholder="Enter secondary major"
+                  />
+                </FormControl>
+
+                <FormControl>
                   <FormLabel>Minor</FormLabel>
                   <Input
                     value={editForm.minor}
                     onChange={e => setEditForm({ ...editForm, minor: e.target.value })}
                     placeholder="Enter minor"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>Discipline</FormLabel>
+                  <Input
+                    value={editForm.discipline}
+                    onChange={e => setEditForm({ ...editForm, discipline: e.target.value })}
+                    placeholder="Enter discipline"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>Discipline Description</FormLabel>
+                  <Input
+                    value={editForm.discipline_description}
+                    onChange={e => setEditForm({ ...editForm, discipline_description: e.target.value })}
+                    placeholder="Enter discipline description"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>CGPA</FormLabel>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={editForm.cgpa}
+                    onChange={e => setEditForm({ ...editForm, cgpa: e.target.value })}
+                    placeholder="Enter CGPA"
                   />
                 </FormControl>
 

@@ -64,7 +64,6 @@ function Annexure() {
   const [editForm, setEditForm] = useState({ code: '', academic_year: '', batch: '', semester: '', course_code: '', course_title: '', credits: '', capacity: '', year: '', attribute: '', category: '', short_name: '', department: '', area: '' });
   const [globalFilters, setGlobalFilters] = useState({ search: '' });
   const initialColumnFilters = {
-    code: [],
     academic_year: [],
     batch: [],
     semester: [],
@@ -94,8 +93,10 @@ function Annexure() {
   const textColor = useColorModeValue('gray.600', 'gray.300');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
+  const titleColor = useColorModeValue('gray.700', 'white');
+  const hoverBg = useColorModeValue('gray.50', 'gray.700');
 
-  const filterableColumns = ['code', 'academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'year', 'attribute', 'category', 'short_name', 'department', 'area'];
+  const filterableColumns = ['academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'year', 'attribute', 'category', 'short_name', 'department', 'area'];
 
   const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
 
@@ -394,7 +395,7 @@ function Annexure() {
         <Box px={6} py={4}>
           <Flex justify="space-between" align="center" mb={4}>
             <Box>
-              <Text fontSize="2xl" fontWeight="bold" color="gray.700">
+              <Text fontSize="2xl" fontWeight="bold" color={titleColor}>
                 Annexure Information
               </Text>
               <Text color={textColor} fontSize="sm">
@@ -411,50 +412,52 @@ function Annexure() {
                   aria-label="Import from Sheet"
                 />
               </Tooltip>
-              <ButtonGroup isAttached>
-                <IconButton
-                  icon={<ChevronLeftIcon className="h-5 w-5" />}
-                  onClick={goToPreviousPage}
-                  isDisabled={currentPage === 1}
-                  aria-label="Previous page"
-                />
-                <Button minWidth="100px">
-                  Page {currentPage} of {annexureData.pages}
-                </Button>
-                <IconButton
-                  icon={<ChevronRightIcon className="h-5 w-5" />}
-                  onClick={goToNextPage}
-                  isDisabled={currentPage === annexureData.pages}
-                  aria-label="Next page"
-                />
-              </ButtonGroup>
             </VStack>
           </Flex>
 
-          {/* Global Search and Clear Filters */}
-          <Stack direction={{ base: 'column', md: 'row' }} spacing={4} mb={6} align="center">
-            <InputGroup maxW={{ md: '300px' }}>
-              <InputLeftElement pointerEvents="none">
-                <MagnifyingGlassIcon className="h-5 w-5 text-gray.400" />
-              </InputLeftElement>
-              <Input
-                placeholder="Search annexure..."
-                value={searchInput}
-                onChange={e => setSearchInput(e.target.value)}
-              />
-              {(isLoading || searchInput !== globalFilters.search) && <InputRightElement><Spinner size="sm" /></InputRightElement>}
-            </InputGroup>
-            {hasFilters && (
-              <Tooltip label="Clear all filters" hasArrow>
-                <IconButton
-                  icon={<XMarkIcon className="h-5 w-5" />}
-                  variant="ghost"
-                  onClick={() => setColumnFilters(initialColumnFilters)}
-                  aria-label="Clear all filters"
+          {/* Search, Clear, and Pagination in one row */}
+          <Flex justify="space-between" align="center" mb={4}>
+            <HStack spacing={2}>
+              <InputGroup maxW="300px">
+                <InputLeftElement pointerEvents="none">
+                  <MagnifyingGlassIcon className="h-5 w-5 text-gray.400" />
+                </InputLeftElement>
+                <Input
+                  placeholder="Search annexure..."
+                  value={searchInput}
+                  onChange={e => setSearchInput(e.target.value)}
                 />
-              </Tooltip>
-            )}
-          </Stack>
+                {(isLoading || searchInput !== globalFilters.search) && <InputRightElement><Spinner size="sm" /></InputRightElement>}
+              </InputGroup>
+              {hasFilters && (
+                <Tooltip label="Clear all filters" hasArrow>
+                  <IconButton
+                    icon={<XMarkIcon className="h-5 w-5" />}
+                    variant="ghost"
+                    onClick={() => setColumnFilters(initialColumnFilters)}
+                    aria-label="Clear all filters"
+                  />
+                </Tooltip>
+              )}
+            </HStack>
+            <ButtonGroup isAttached>
+              <IconButton
+                icon={<ChevronLeftIcon className="h-5 w-5" />}
+                onClick={goToPreviousPage}
+                isDisabled={currentPage === 1}
+                aria-label="Previous page"
+              />
+              <Button minWidth="100px">
+                Page {currentPage} of {annexureData.pages}
+              </Button>
+              <IconButton
+                icon={<ChevronRightIcon className="h-5 w-5" />}
+                onClick={goToNextPage}
+                isDisabled={currentPage === annexureData.pages}
+                aria-label="Next page"
+              />
+            </ButtonGroup>
+          </Flex>
 
           <Text color={textColor} fontSize="sm" mb={4}>
             Showing {annexureData.data.length} of {annexureData.total} records
@@ -476,11 +479,11 @@ function Annexure() {
                   components={{
                     Table: ({ style, ...props }) => <Table {...props} style={{ ...style }} />,
                     TableHead: Thead,
-                    TableRow: ({ item: record, ...props }) => <Tr {...props} _hover={{ bg: 'gray.50' }} />,
+                    TableRow: ({ item: record, ...props }) => <Tr {...props} _hover={{ bg: hoverBg }} />,
                     TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
                     EmptyPlaceholder: () => (
                       <Tr>
-                        <Td colSpan={15} textAlign="center" py={8} borderColor={borderColor}>
+                        <Td colSpan={14} textAlign="center" py={8} borderColor={borderColor}>
                           No records found
                         </Td>
                       </Tr>
@@ -490,85 +493,79 @@ function Annexure() {
                     <Tr bg={gradientBg}>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Code</Text>
-                          {renderFilterPopover('code')}
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Academic Year</Text>
+                          <Text color="white">Academic Year</Text>
                           {renderFilterPopover('academic_year')}
                         </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Batch</Text>
+                          <Text color="white">Batch</Text>
                           {renderFilterPopover('batch')}
                         </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Semester</Text>
+                          <Text color="white">Semester</Text>
                           {renderFilterPopover('semester')}
                         </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Course Code</Text>
+                          <Text color="white">Course Code</Text>
                           {renderFilterPopover('course_code')}
                         </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Course Title</Text>
+                          <Text color="white">Course Title</Text>
                           {renderFilterPopover('course_title')}
                         </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Credits</Text>
+                          <Text color="white">Credits</Text>
                           {renderFilterPopover('credits')}
                         </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Capacity</Text>
+                          <Text color="white">Capacity</Text>
                           {renderFilterPopover('capacity')}
                         </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Year</Text>
+                          <Text color="white">Year</Text>
                           {renderFilterPopover('year')}
                         </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Attribute</Text>
+                          <Text color="white">Attribute</Text>
                           {renderFilterPopover('attribute')}
                         </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Category</Text>
+                          <Text color="white">Category</Text>
                           {renderFilterPopover('category')}
                         </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Short Name</Text>
+                          <Text color="white">Short Name</Text>
                           {renderFilterPopover('short_name')}
                         </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Department</Text>
+                          <Text color="white">Department</Text>
                           {renderFilterPopover('department')}
                         </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Area</Text>
+                          <Text color="white">Area</Text>
                           {renderFilterPopover('area')}
                         </Flex>
                       </Th>
@@ -577,11 +574,6 @@ function Annexure() {
                   )}
                   itemContent={(index, record) => (
                     <>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.code || 'N/A'}
-                        </Text>
-                      </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                         <Text fontSize="sm" color={textColor}>
                           {record.academic_year || 'N/A'}
@@ -677,7 +669,6 @@ function Annexure() {
                 annexureData.data.map(record => (
                   <Card key={record.id} bg={bgColor} w="100%" p={4}>
                     <Stack direction="column" align="start" spacing={2}>
-                      <Text fontSize="sm">Code: {record.code || 'N/A'}</Text>
                       <Text fontSize="sm">Academic Year: {record.academic_year || 'N/A'}</Text>
                       <Text fontSize="sm">Batch: {record.batch || 'N/A'}</Text>
                       <Text fontSize="sm">Semester: {record.semester || 'N/A'}</Text>

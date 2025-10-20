@@ -1,5 +1,5 @@
-// src/components/Faculty.jsx
-import React, { useState, useEffect } from 'react';
+// src/components/MajorMinor.jsx
+import { useState, useEffect } from 'react';
 import {
   Box,
   Table,
@@ -9,6 +9,7 @@ import {
   Th,
   Td,
   IconButton,
+  VStack,
   useDisclosure,
   Flex,
   Text,
@@ -41,47 +42,51 @@ import {
   PopoverArrow,
   PopoverBody,
   Portal,
-  VStack,
   Checkbox,
-  Select,
+  CheckboxGroup,
 } from '@chakra-ui/react';
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
   PencilSquareIcon,
-  TrashIcon,
-  PlusIcon,
   MagnifyingGlassIcon,
   FunnelIcon,
   XMarkIcon,
-  CloudArrowUpIcon,
+  CloudArrowDownIcon,
 } from '@heroicons/react/24/outline';
-import { TableVirtuoso, Virtuoso } from 'react-virtuoso';
-import { facultyService } from '../services/facultyService';
+import { TableVirtuoso } from 'react-virtuoso';
+import { majorminorService } from '../services/majorminorService';
 
-function Faculty() {
-  const [facultyData, setFacultyData] = useState({ data: [], total: 0, page: 1, pages: 1 });
+function MajorMinor() {
+  const [studentsData, setStudentsData] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
-  const [selectedFaculty, setSelectedFaculty] = useState(null);
-  const [editForm, setEditForm] = useState({ employee_id: '', name: '', designation: '', school_id: '', reporting_manager: '', department_id: '', area_id: '', active: true });
+  const [selectedStudent, setSelectedStudent] = useState(null);
+  const [editForm, setEditForm] = useState({ student_id: '', student_name: '', email: '', major: '', secondary_major: '', minor: '', discipline: '', discipline_description: '', cgpa: '', degree: '', batch: '' });
   const [globalFilters, setGlobalFilters] = useState({ search: '' });
   const initialColumnFilters = {
-    active: [],
-    designation: [],
-    school: [],
-    department: [],
-    area: [],
+    major: [],
+    secondary_major: [],
+    minor: [],
+    discipline: [],
+    degree: [],
+    batch: [],
   };
   const [columnFilters, setColumnFilters] = useState(initialColumnFilters);
   const [sortField, setSortField] = useState('');
   const [sortDir, setSortDir] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [loadingFilters, setLoadingFilters] = useState({});
+  const [uniqueValues, setUniqueValues] = useState({
+    major: [],
+    secondary_major: [],
+    minor: [],
+    discipline: [],
+    degree: [],
+    batch: [],
+  });
+  const [filterTexts, setFilterTexts] = useState({});
+  const [isImporting, setIsImporting] = useState(false);
   const [searchInput, setSearchInput] = useState('');
-  const [schools, setSchools] = useState([]);
-  const [departments, setDepartments] = useState([]);
-  const [areas, setAreas] = useState([]);
-  const [loadingDropdowns, setLoadingDropdowns] = useState(true);
+  const [loadingFilters, setLoadingFilters] = useState({});
 
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
@@ -91,40 +96,9 @@ function Faculty() {
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
 
-  const filterableColumns = ['designation', 'school', 'department', 'area', 'active'];
+  const filterableColumns = ['major', 'secondary_major', 'minor', 'discipline', 'degree', 'batch'];
 
   const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
-
-  const initialEditForm = { employee_id: '', name: '', designation: '', school_id: '', reporting_manager: '', department_id: '', area_id: '', active: true };
-
-  // Fetch dropdowns
-  useEffect(() => {
-    const fetchDropdowns = async () => {
-      setLoadingDropdowns(true);
-      try {
-        const [s, d, a] = await Promise.all([
-          facultyService.getAllSchools(),
-          facultyService.getAllDepartments(),
-          facultyService.getAllAreas(),
-        ]);
-        setSchools(s);
-        setDepartments(d);
-        setAreas(a);
-      } catch (error) {
-        const errorData = error.response?.data || { message: error.message };
-        toast({
-          title: 'Error loading dropdowns',
-          description: errorData.errors ? errorData.errors.join('\n') : errorData.message,
-          status: 'error',
-          duration: 3000,
-          isClosable: true,
-        });
-      } finally {
-        setLoadingDropdowns(false);
-      }
-    };
-    fetchDropdowns();
-  }, []);
 
   // Debounce search input
   useEffect(() => {
@@ -139,6 +113,22 @@ function Faculty() {
     setCurrentPage(1);
   }, [globalFilters, columnFilters, sortField, sortDir]);
 
+  // Fetch unique values for filterable columns
+  useEffect(() => {
+    const fetchUniques = async () => {
+      const uniques = {};
+      for (const col of filterableColumns) {
+        try {
+          uniques[col] = await majorminorService.getUnique(col);
+        } catch (error) {
+          console.error(`Error fetching unique for ${col}:`, error);
+        }
+      }
+      setUniqueValues(uniques);
+    };
+    fetchUniques();
+  }, []);
+
   // Fetch data
   useEffect(() => {
     const fetchData = async () => {
@@ -150,77 +140,38 @@ function Faculty() {
             filters[col] = columnFilters[col].join(',');
           }
         }
-        const data = await facultyService.getFaculty(currentPage, 100, filters, sortField, sortDir);
-        setFacultyData(data);
+        const data = await majorminorService.getStudents(currentPage, 100, filters, sortField, sortDir);
+        setStudentsData(data);
       } catch (error) {
-        const errorData = error.response?.data || { message: error.message };
         toast({
           title: 'Error loading data',
-          description: errorData.errors ? errorData.errors.join('\n') : errorData.message,
+          description: error.message,
           status: 'error',
           duration: 3000,
-          isClosable: true,
         });
       } finally {
         setIsLoading(false);
-        setLoadingFilters({});
       }
     };
 
     fetchData();
   }, [currentPage, globalFilters, columnFilters, sortField, sortDir]);
 
-  // Handle import
-  const handleImport = async () => {
-    try {
-      const response = await facultyService.importFacultySheet();
-      toast({
-        title: 'Success',
-        description: response.message,
-        status: 'success',
-        duration: 3000,
-      });
-      // Refresh data
-      const filters = { ...globalFilters };
-      for (const col in columnFilters) {
-        if (columnFilters[col].length > 0) {
-          filters[col] = columnFilters[col].join(',');
-        }
-      }
-      const data = await facultyService.getFaculty(1, 100, filters, sortField, sortDir);
-      setFacultyData(data);
-      setCurrentPage(1);
-    } catch (error) {
-      const errorData = error.response?.data || { message: error.message };
-      toast({
-        title: errorData.errors ? 'Import Errors' : 'Error',
-        description: errorData.errors ? errorData.errors.join('\n') : errorData.message,
-        status: 'error',
-        duration: 5000,
-        isClosable: true,
-      });
-    }
-  };
-
-  // Handle create click
-  const handleCreateClick = () => {
-    setSelectedFaculty(null);
-    setEditForm(initialEditForm);
-    onOpen();
-  };
-
   // Handle edit click
-  const handleEditClick = (faculty) => {
-    setSelectedFaculty(faculty);
+  const handleEditClick = (student) => {
+    setSelectedStudent(student);
     setEditForm({
-      employee_id: faculty.employee_id || '',
-      name: faculty.name || '',
-      designation: faculty.designation || '',
-      school_id: faculty.school_id ? faculty.school_id.toString() : '',
-      reporting_manager: faculty.reporting_manager || '',
-      department_id: faculty.department_id ? faculty.department_id.toString() : '',
-      area_id: faculty.area_id ? faculty.area_id.toString() : '',
-      active: faculty.active === 'true',
+      student_id: student.student_id || '',
+      student_name: student.student_name || '',
+      email: student.email || '',
+      major: student.major || '',
+      secondary_major: student.secondary_major || '',
+      minor: student.minor || '',
+      discipline: student.discipline || '',
+      discipline_description: student.discipline_description || '',
+      cgpa: student.cgpa || '',
+      degree: student.degree || '',
+      batch: student.batch || '',
     });
     onOpen();
   };
@@ -228,86 +179,28 @@ function Faculty() {
   // Handle form submit
   const handleSubmit = async () => {
     try {
-      const submitData = {
-        ...editForm,
-        school_id: editForm.school_id ? parseInt(editForm.school_id) : null,
-        department_id: editForm.department_id ? parseInt(editForm.department_id) : null,
-        area_id: editForm.area_id ? parseInt(editForm.area_id) : null,
-        active: editForm.active,
+      if (!selectedStudent?.id) {
+        throw new Error('Invalid student ID');
+      }
+      const updated = await majorminorService.updateStudent(selectedStudent.id, editForm);
+      const updatedData = {
+        ...studentsData,
+        data: studentsData.data.map(s => s.id === selectedStudent.id ? { ...s, ...updated.student } : s)
       };
-      let updated;
-      const filters = { ...globalFilters };
-      for (const col in columnFilters) {
-        if (columnFilters[col].length > 0) {
-          filters[col] = columnFilters[col].join(',');
-        }
-      }
-      if (selectedFaculty) {
-        updated = await facultyService.updateFaculty(selectedFaculty.id, submitData);
-        setFacultyData(prev => ({
-          ...prev,
-          data: prev.data.map(f => f.id === selectedFaculty.id ? { ...f, ...updated.faculty } : f)
-        }));
-        toast({
-          title: 'Success',
-          description: 'Faculty updated successfully',
-          status: 'success',
-          duration: 2000,
-        });
-      } else {
-        updated = await facultyService.createFaculty(submitData);
-        const data = await facultyService.getFaculty(1, 100, filters, sortField, sortDir);
-        setFacultyData(data);
-        setCurrentPage(1);
-        toast({
-          title: 'Success',
-          description: 'Faculty created successfully',
-          status: 'success',
-          duration: 2000,
-        });
-      }
+      setStudentsData(updatedData);
       onClose();
-      setSelectedFaculty(null);
-      setEditForm(initialEditForm);
-    } catch (error) {
-      const errorData = error.response?.data || { message: error.message };
-      toast({
-        title: 'Error',
-        description: errorData.errors ? errorData.errors.join('\n') : errorData.message,
-        status: 'error',
-        duration: 3000,
-        isClosable: true,
-      });
-    }
-  };
-
-  // Handle delete
-  const handleDelete = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this faculty?')) return;
-    try {
-      await facultyService.deleteFaculty(id);
-      const filters = { ...globalFilters };
-      for (const col in columnFilters) {
-        if (columnFilters[col].length > 0) {
-          filters[col] = columnFilters[col].join(',');
-        }
-      }
-      const data = await facultyService.getFaculty(currentPage, 100, filters, sortField, sortDir);
-      setFacultyData(data);
       toast({
         title: 'Success',
-        description: 'Faculty deleted successfully',
+        description: 'Student updated successfully',
         status: 'success',
         duration: 2000,
       });
     } catch (error) {
-      const errorData = error.response?.data || { message: error.message };
       toast({
         title: 'Error',
-        description: errorData.errors ? errorData.errors.join('\n') : errorData.message,
+        description: error.message,
         status: 'error',
         duration: 3000,
-        isClosable: true,
       });
     }
   };
@@ -318,7 +211,7 @@ function Faculty() {
   };
 
   const goToNextPage = () => {
-    if (currentPage < facultyData.pages) setCurrentPage(currentPage + 1);
+    if (currentPage < studentsData.pages) setCurrentPage(currentPage + 1);
   };
 
   // Handle individual checkbox change
@@ -353,6 +246,38 @@ function Faculty() {
     setSortDir(dir);
   };
 
+  // Handle import
+  const handleImport = async () => {
+    setIsImporting(true);
+    try {
+      const result = await majorminorService.importFromSheet();
+      toast({
+        title: 'Success',
+        description: result.message,
+        status: 'success',
+        duration: 3000,
+      });
+      // Refresh data
+      const filters = { ...globalFilters };
+      for (const col in columnFilters) {
+        if (columnFilters[col].length > 0) {
+          filters[col] = columnFilters[col].join(',');
+        }
+      }
+      const data = await majorminorService.getStudents(currentPage, 100, filters, sortField, sortDir);
+      setStudentsData(data);
+    } catch (error) {
+      toast({
+        title: 'Error',
+        description: error.response?.data?.message || error.message,
+        status: 'error',
+        duration: 3000,
+      });
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
   // Filter Popover Content Component
   const FilterPopoverContent = ({ column }) => {
     const [filterText, setFilterText] = useState('');
@@ -365,17 +290,19 @@ function Faculty() {
 
       const timer = setTimeout(async () => {
         try {
-          const vals = await facultyService.getUnique(column, filterText);
-          const sorted = vals.sort((a, b) => {
-            const aStr = a.label;
-            const bStr = b.label;
-            const aLc = aStr.toLowerCase();
-            const bLc = bStr.toLowerCase();
-            const aStarts = aLc.startsWith(lcFilter);
-            const bStarts = bLc.startsWith(lcFilter);
-            if (aStarts !== bStarts) return aStarts ? -1 : 1;
-            return aStr.localeCompare(bStr);
-          });
+          const vals = uniqueValues[column] || [];
+          const sorted = vals
+            .filter(val => (val || '').toLowerCase().includes(lcFilter))
+            .sort((a, b) => {
+              const aStr = a || '';
+              const bStr = b || '';
+              const aLc = aStr.toLowerCase();
+              const bLc = bStr.toLowerCase();
+              const aStarts = aLc.startsWith(lcFilter);
+              const bStarts = bLc.startsWith(lcFilter);
+              if (aStarts !== bStarts) return aStarts ? -1 : 1;
+              return aStr.localeCompare(bStr);
+            });
           setFilteredValues(sorted);
         } catch (error) {
           console.error(`Error fetching filtered unique for ${column}:`, error);
@@ -388,7 +315,7 @@ function Faculty() {
     const handleSelectAll = () => {
       const loadObj = {};
       filteredValues.forEach(item => {
-        loadObj[String(item.value)] = true;
+        loadObj[String(item)] = true;
       });
       if (blanksMatch) loadObj['blank'] = true;
       setLoadingFilters(prev => ({
@@ -396,7 +323,7 @@ function Faculty() {
         [column]: loadObj,
       }));
 
-      const fullFiltered = filteredValues.map(item => String(item.value));
+      const fullFiltered = [...filteredValues];
       if (blanksMatch) fullFiltered.push('');
       setColumnFilters(prev => ({ ...prev, [column]: fullFiltered }));
     };
@@ -414,10 +341,12 @@ function Faculty() {
       setColumnFilters(prev => ({ ...prev, [column]: [] }));
     };
 
+    const data = [...(blanksMatch ? [''] : []), ...filteredValues];
+
     return (
       <VStack align="stretch" spacing={2}>
-        <Button size="sm" onClick={() => handleSort(column, 'ASC')}>Sort A to Z</Button>
-        <Button size="sm" onClick={() => handleSort(column, 'DESC')}>Sort Z to A</Button>
+        <Button size="sm" onClick={() => handleSort(column, 'asc')}>Sort A to Z</Button>
+        <Button size="sm" onClick={() => handleSort(column, 'desc')}>Sort Z to A</Button>
         <Text fontSize="sm" fontWeight="bold">Filter by values</Text>
         <Input 
           placeholder="Search" 
@@ -428,26 +357,32 @@ function Faculty() {
         <Flex justify="space-between" align="center">
           <Button variant="link" size="sm" onClick={handleSelectAll}>Select all</Button>
           <Button variant="link" size="sm" onClick={handleClear}>Clear</Button>
-          <Text fontSize="sm">{filteredValues.length + (blanksMatch ? 1 : 0)}</Text>
+          <Text fontSize="sm">{data.length}</Text>
         </Flex>
-        <Virtuoso
+        <TableVirtuoso
           style={{ height: '150px', width: '100%' }}
-          data={[...(blanksMatch ? [{ value: '', label: '(Blanks)' }] : []), ...filteredValues]}
-          itemContent={(index, item) => {
-            const val = String(item.value);
-            const label = item.label;
+          data={data}
+          components={{
+            Table: ({ style, ...props }) => <Table {...props} style={{ ...style }} />,
+            TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
+          }}
+          itemContent={(index, val) => {
             const key = val || 'blank';
             return (
-              <Flex key={key} align="center" w="full">
-                <Checkbox 
-                  value={val}
-                  isChecked={columnFilters[column]?.includes(val)}
-                  onChange={e => handleCheckboxChange(column, val, e.target.checked)}
-                >
-                  {label}
-                </Checkbox>
-                {loadingFilters[column]?.[val || 'blank'] && <Spinner size="xs" ml="auto" />}
-              </Flex>
+              <Tr key={key}>
+                <Td>
+                  <Flex align="center" w="full">
+                    <Checkbox 
+                      value={val}
+                      isChecked={columnFilters[column]?.includes(val)}
+                      onChange={e => handleCheckboxChange(column, val, e.target.checked)}
+                    >
+                      {val || '(Blank)'}
+                    </Checkbox>
+                    {loadingFilters[column]?.[val || 'blank'] && <Spinner size="xs" ml="auto" />}
+                  </Flex>
+                </Td>
+              </Tr>
             );
           }}
         />
@@ -486,30 +421,22 @@ function Faculty() {
           <Flex justify="space-between" align="center" mb={4}>
             <Box>
               <Text fontSize="2xl" fontWeight="bold" color="gray.700">
-                Faculty Information
+                Major/Minor Information
               </Text>
               <Text color={textColor} fontSize="sm">
-                Manage faculty records
+                Manage student major and minor records
               </Text>
             </Box>
 
             <VStack align="flex-end" spacing={2}>
-              <HStack spacing={2}>
-                <Tooltip label="Import from Google Sheet" hasArrow>
-                  <IconButton
-                    icon={<CloudArrowUpIcon className="h-5 w-5" />}
-                    onClick={handleImport}
-                    aria-label="Import Faculty"
-                  />
-                </Tooltip>
-                <Tooltip label="Add Faculty" hasArrow>
-                  <IconButton
-                    icon={<PlusIcon className="h-5 w-5" />}
-                    onClick={handleCreateClick}
-                    aria-label="Add Faculty"
-                  />
-                </Tooltip>
-              </HStack>
+              <Tooltip label="Import from Sheet" hasArrow>
+                <IconButton
+                  icon={isImporting ? <Spinner size="sm" /> : <CloudArrowDownIcon className="h-5 w-5" />}
+                  onClick={handleImport}
+                  isDisabled={isImporting}
+                  aria-label="Import from Sheet"
+                />
+              </Tooltip>
             </VStack>
           </Flex>
 
@@ -521,7 +448,7 @@ function Faculty() {
                   <MagnifyingGlassIcon className="h-5 w-5 text-gray.400" />
                 </InputLeftElement>
                 <Input
-                  placeholder="Search faculty..."
+                  placeholder="Search students..."
                   value={searchInput}
                   onChange={e => setSearchInput(e.target.value)}
                 />
@@ -546,23 +473,23 @@ function Faculty() {
                 aria-label="Previous page"
               />
               <Button minWidth="100px">
-                Page {currentPage} of {facultyData.pages}
+                Page {currentPage} of {studentsData.pages}
               </Button>
               <IconButton
                 icon={<ChevronRightIcon className="h-5 w-5" />}
                 onClick={goToNextPage}
-                isDisabled={currentPage === facultyData.pages}
+                isDisabled={currentPage === studentsData.pages}
                 aria-label="Next page"
               />
             </ButtonGroup>
           </Flex>
 
           <Text color={textColor} fontSize="sm" mb={4}>
-            Showing {facultyData.data.length} of {facultyData.total} records
+            Showing {studentsData.data.length} of {studentsData.total} students
           </Text>
         </Box>
 
-        {/* Faculty Table */}
+        {/* Students Table */}
         <Box>
           {displayMode === 'desktop' ? (
             <Box overflowX="auto">
@@ -572,7 +499,7 @@ function Faculty() {
                 </Flex>
               ) : (
                 <TableVirtuoso
-                  data={facultyData.data || []}
+                  data={studentsData.data || []}
                   style={{ height: 'calc(100vh - 300px)' }}
                   components={{
                     Table: ({ style, ...props }) => <Table {...props} style={{ ...style }} />,
@@ -581,8 +508,8 @@ function Faculty() {
                     TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
                     EmptyPlaceholder: () => (
                       <Tr>
-                        <Td colSpan={9} textAlign="center" py={8} borderColor={borderColor}>
-                          No records found
+                        <Td colSpan={10} textAlign="center" py={8} borderColor={borderColor}>
+                          No students found
                         </Td>
                       </Tr>
                     ),
@@ -590,107 +517,110 @@ function Faculty() {
                   fixedHeaderContent={() => (
                     <Tr bg={gradientBg}>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        Employee ID
+                        Student ID
                       </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        Name
-                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Student Info</Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Designation</Text>
-                          {renderFilterPopover('designation')}
+                          <Text>Major</Text>
+                          {renderFilterPopover('major')}
                         </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>School</Text>
-                          {renderFilterPopover('school')}
+                          <Text>Secondary Major</Text>
+                          {renderFilterPopover('secondary_major')}
                         </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Department</Text>
-                          {renderFilterPopover('department')}
+                          <Text>Minor</Text>
+                          {renderFilterPopover('minor')}
                         </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Area</Text>
-                          {renderFilterPopover('area')}
+                          <Text>Discipline</Text>
+                          {renderFilterPopover('discipline')}
                         </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        Reporting Manager
+                        <Text>CGPA</Text>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Active</Text>
-                          {renderFilterPopover('active')}
+                          <Text>Degree</Text>
+                          {renderFilterPopover('degree')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text>Batch</Text>
+                          {renderFilterPopover('batch')}
                         </Flex>
                       </Th>
                       <Th color="white" borderBottom="1px solid white">Actions</Th>
                     </Tr>
                   )}
-                  itemContent={(index, record) => (
+                  itemContent={(index, student) => (
                     <>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontFamily="mono" fontSize="sm" color={textColor}>
+                          {student.student_id || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <VStack align="start" spacing={1}>
+                          <Text fontWeight="medium">{student.student_name}</Text>
+                          <Text fontSize="sm" color={textColor}>{student.email}</Text>
+                        </VStack>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                         <Text fontSize="sm" color={textColor}>
-                          {record.employee_id || 'N/A'}
+                          {student.major || 'N/A'}
                         </Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                         <Text fontSize="sm" color={textColor}>
-                          {record.name || 'N/A'}
+                          {student.secondary_major || 'N/A'}
                         </Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                         <Text fontSize="sm" color={textColor}>
-                          {record.designation || 'N/A'}
+                          {student.minor || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Tooltip label={student.discipline_description || 'No description'}>
+                          <Text fontSize="sm" color={textColor} cursor="help">
+                            {student.discipline || 'N/A'}
+                          </Text>
+                        </Tooltip>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {student.cgpa ? parseFloat(student.cgpa).toFixed(2) : 'N/A'}
                         </Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                         <Text fontSize="sm" color={textColor}>
-                          {record.school?.name || 'N/A'}
+                          {student.degree || 'N/A'}
                         </Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                         <Text fontSize="sm" color={textColor}>
-                          {record.department?.name || 'N/A'}
-                        </Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.area?.name || 'N/A'}
-                        </Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.reporting_manager || 'N/A'}
-                        </Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.active === 'true' ? 'Yes' : 'No'}
+                          {student.batch || 'N/A'}
                         </Text>
                       </Td>
                       <Td borderColor={borderColor}>
                         <HStack spacing={2}>
-                          <Tooltip label="Edit record" hasArrow>
+                          <Tooltip label="Edit student" hasArrow>
                             <IconButton
                               icon={<PencilSquareIcon className="h-4 w-4" />}
                               variant="ghost"
                               colorScheme="blue"
                               size="sm"
-                              onClick={() => handleEditClick(record)}
-                            />
-                          </Tooltip>
-                          <Tooltip label="Delete record" hasArrow>
-                            <IconButton
-                              icon={<TrashIcon className="h-4 w-4" />}
-                              variant="ghost"
-                              colorScheme="red"
-                              size="sm"
-                              onClick={() => handleDelete(record.id)}
+                              onClick={() => handleEditClick(student)}
                             />
                           </Tooltip>
                         </HStack>
@@ -701,155 +631,172 @@ function Faculty() {
               )}
             </Box>
           ) : (
-            <Stack spacing={4} px={4} py={2}>
+            <VStack spacing={4} px={4} py={2}>
               {isLoading ? (
                 <Flex justify="center" align="center" py={8}>
                   <Spinner size="sm" mr={2} /><Text>Loading...</Text>
                 </Flex>
-              ) : facultyData.data.length === 0 ? (
-                <Text color={textColor}>No records found</Text>
+              ) : studentsData.data.length === 0 ? (
+                <Text color={textColor}>No students found</Text>
               ) : (
-                facultyData.data.map(record => (
-                  <Card key={record.id} bg={bgColor} w="100%" p={4}>
-                    <Stack direction="column" align="start" spacing={2}>
-                      <Text fontSize="sm">Employee ID: {record.employee_id || 'N/A'}</Text>
-                      <Text fontSize="sm">Name: {record.name || 'N/A'}</Text>
-                      <Text fontSize="sm">Designation: {record.designation || 'N/A'}</Text>
-                      <Text fontSize="sm">School: {record.school?.name || 'N/A'}</Text>
-                      <Text fontSize="sm">Department: {record.department?.name || 'N/A'}</Text>
-                      <Text fontSize="sm">Area: {record.area?.name || 'N/A'}</Text>
-                      <Text fontSize="sm">Reporting Manager: {record.reporting_manager || 'N/A'}</Text>
-                      <Text fontSize="sm">Active: {record.active === 'true' ? 'Yes' : 'No'}</Text>
+                studentsData.data.map(student => (
+                  <Card key={student.id} bg={bgColor} w="100%" p={4}>
+                    <VStack align="start" spacing={2}>
+                      <Text fontWeight="bold">ID: {student.student_id}</Text>
+                      <VStack align="start" spacing={1}>
+                        <Text fontWeight="medium">{student.student_name}</Text>
+                        <Text fontSize="sm" color={textColor}>{student.email}</Text>
+                      </VStack>
+                      <Text fontSize="sm">Major: {student.major || 'N/A'}</Text>
+                      <Text fontSize="sm">Secondary Major: {student.secondary_major || 'N/A'}</Text>
+                      <Text fontSize="sm">Minor: {student.minor || 'N/A'}</Text>
+                      <Tooltip label={student.discipline_description || 'No description'}>
+                        <Text fontSize="sm" cursor="help">Discipline: {student.discipline || 'N/A'}</Text>
+                      </Tooltip>
+                      <Text fontSize="sm">CGPA: {student.cgpa ? parseFloat(student.cgpa).toFixed(2) : 'N/A'}</Text>
+                      <Text fontSize="sm">Degree: {student.degree || 'N/A'}</Text>
+                      <Text fontSize="sm">Batch: {student.batch || 'N/A'}</Text>
                       <HStack spacing={2}>
                         <IconButton
                           icon={<PencilSquareIcon className="h-4 w-4" />}
                           variant="outline"
                           colorScheme="blue"
                           size="sm"
-                          onClick={() => handleEditClick(record)}
-                        />
-                        <IconButton
-                          icon={<TrashIcon className="h-4 w-4" />}
-                          variant="outline"
-                          colorScheme="red"
-                          size="sm"
-                          onClick={() => handleDelete(record.id)}
+                          onClick={() => handleEditClick(student)}
                         />
                       </HStack>
-                    </Stack>
+                    </VStack>
                   </Card>
                 ))
               )}
-            </Stack>
+            </VStack>
           )}
         </Box>
       </Card>
 
-      {/* Edit/Create Modal */}
-      <Modal isOpen={isOpen} onClose={onClose}>
+      {/* Edit Modal */}
+      <Modal isOpen={isOpen} onClose={onClose} size="lg">
         <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>{selectedFaculty ? 'Edit Faculty Record' : 'Create Faculty Record'}</ModalHeader>
+        <ModalContent maxH="90vh" overflowY="auto">
+          <ModalHeader>Edit Student Information</ModalHeader>
           <ModalCloseButton />
-          <ModalBody>
-            {loadingDropdowns ? (
-              <Flex justify="center" py={8}>
-                <Spinner />
-              </Flex>
-            ) : (
-              <Stack direction="column" spacing={4}>
+          <ModalBody maxH="60vh" overflowY="auto">
+            {selectedStudent && (
+              <VStack spacing={4}>
+                <Text fontWeight="bold">{selectedStudent.student_name}</Text>
+
                 <FormControl>
-                  <FormLabel>Employee ID</FormLabel>
+                  <FormLabel>Student ID</FormLabel>
                   <Input
-                    value={editForm.employee_id}
-                    onChange={e => setEditForm(prev => ({ ...prev, employee_id: e.target.value }))}
-                    placeholder="Enter employee ID"
+                    isReadOnly
+                    value={editForm.student_id}
+                    placeholder="Enter student ID"
+                    bg="gray.50"
                   />
                 </FormControl>
 
                 <FormControl>
-                  <FormLabel>Name</FormLabel>
+                  <FormLabel>Student Name</FormLabel>
                   <Input
-                    value={editForm.name}
-                    onChange={e => setEditForm(prev => ({ ...prev, name: e.target.value }))}
-                    placeholder="Enter name"
+                    isReadOnly
+                    value={editForm.student_name}
+                    placeholder="Enter student name"
+                    bg="gray.50"
                   />
                 </FormControl>
 
                 <FormControl>
-                  <FormLabel>Designation</FormLabel>
+                  <FormLabel>Email</FormLabel>
                   <Input
-                    value={editForm.designation}
-                    onChange={e => setEditForm(prev => ({ ...prev, designation: e.target.value }))}
-                    placeholder="Enter designation"
+                    isReadOnly
+                    value={editForm.email}
+                    placeholder="Enter email"
+                    bg="gray.50"
                   />
                 </FormControl>
 
                 <FormControl>
-                  <FormLabel>School</FormLabel>
-                  <Select
-                    value={editForm.school_id}
-                    onChange={e => setEditForm(prev => ({ ...prev, school_id: e.target.value }))}
-                    placeholder="Select School"
-                  >
-                    {schools.map(s => (
-                      <option key={s.id} value={s.id.toString()}>{s.name}</option>
-                    ))}
-                  </Select>
-                </FormControl>
-
-                <FormControl>
-                  <FormLabel>Department</FormLabel>
-                  <Select
-                    value={editForm.department_id}
-                    onChange={e => setEditForm(prev => ({ ...prev, department_id: e.target.value }))}
-                    placeholder="Select Department"
-                  >
-                    {departments.map(d => (
-                      <option key={d.id} value={d.id.toString()}>{d.name}</option>
-                    ))}
-                  </Select>
-                </FormControl>
-
-                <FormControl>
-                  <FormLabel>Area</FormLabel>
-                  <Select
-                    value={editForm.area_id}
-                    onChange={e => setEditForm(prev => ({ ...prev, area_id: e.target.value }))}
-                    placeholder="Select Area"
-                  >
-                    {areas.map(a => (
-                      <option key={a.id} value={a.id.toString()}>{a.name}</option>
-                    ))}
-                  </Select>
-                </FormControl>
-
-                <FormControl>
-                  <FormLabel>Reporting Manager</FormLabel>
+                  <FormLabel>Major</FormLabel>
                   <Input
-                    value={editForm.reporting_manager}
-                    onChange={e => setEditForm(prev => ({ ...prev, reporting_manager: e.target.value }))}
-                    placeholder="Enter reporting manager"
+                    value={editForm.major}
+                    onChange={e => setEditForm({ ...editForm, major: e.target.value })}
+                    placeholder="Enter major"
                   />
                 </FormControl>
 
                 <FormControl>
-                  <Checkbox
-                    isChecked={editForm.active}
-                    onChange={e => setEditForm(prev => ({ ...prev, active: e.target.checked }))}
-                  >
-                    Active
-                  </Checkbox>
+                  <FormLabel>Secondary Major</FormLabel>
+                  <Input
+                    value={editForm.secondary_major}
+                    onChange={e => setEditForm({ ...editForm, secondary_major: e.target.value })}
+                    placeholder="Enter secondary major"
+                  />
                 </FormControl>
-              </Stack>
+
+                <FormControl>
+                  <FormLabel>Minor</FormLabel>
+                  <Input
+                    value={editForm.minor}
+                    onChange={e => setEditForm({ ...editForm, minor: e.target.value })}
+                    placeholder="Enter minor"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>Discipline</FormLabel>
+                  <Input
+                    value={editForm.discipline}
+                    onChange={e => setEditForm({ ...editForm, discipline: e.target.value })}
+                    placeholder="Enter discipline"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>Discipline Description</FormLabel>
+                  <Input
+                    value={editForm.discipline_description}
+                    onChange={e => setEditForm({ ...editForm, discipline_description: e.target.value })}
+                    placeholder="Enter discipline description"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>CGPA</FormLabel>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={editForm.cgpa}
+                    onChange={e => setEditForm({ ...editForm, cgpa: e.target.value })}
+                    placeholder="Enter CGPA"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>Degree</FormLabel>
+                  <Input
+                    value={editForm.degree}
+                    onChange={e => setEditForm({ ...editForm, degree: e.target.value })}
+                    placeholder="Enter degree"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>Batch</FormLabel>
+                  <Input
+                    value={editForm.batch}
+                    onChange={e => setEditForm({ ...editForm, batch: e.target.value })}
+                    placeholder="Enter batch"
+                  />
+                </FormControl>
+              </VStack>
             )}
           </ModalBody>
           <ModalFooter>
             <Button variant="outline" mr={3} onClick={onClose}>
               Cancel
             </Button>
-            <Button colorScheme="blue" onClick={handleSubmit} isDisabled={loadingDropdowns}>
-              {selectedFaculty ? 'Save Changes' : 'Create'}
+            <Button colorScheme="blue" onClick={handleSubmit}>
+              Save Changes
             </Button>
           </ModalFooter>
         </ModalContent>
@@ -858,4 +805,4 @@ function Faculty() {
   );
 }
 
-export default Faculty;
+export default MajorMinor;

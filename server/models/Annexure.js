@@ -70,6 +70,7 @@ const Annexure = sequelize.define('annexure', {
   schema: 'app',
   tableName: 'annexure',
   timestamps: true,  // Enables created_at and updated_at
+  underscored: true,
   indexes: [
     { fields: ['code'] },
     { fields: ['academic_year'] },

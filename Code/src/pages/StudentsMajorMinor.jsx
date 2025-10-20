@@ -65,7 +65,6 @@ function MajorMinor() {
     secondary_major: [],
     minor: [],
     discipline: [],
-    discipline_description: [],
     degree: [],
     batch: [],
   });
@@ -77,7 +76,6 @@ function MajorMinor() {
     secondary_major: [],
     minor: [],
     discipline: [],
-    discipline_description: [],
     degree: [],
     batch: [],
   });
@@ -92,7 +90,7 @@ function MajorMinor() {
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
 
-  const filterableColumns = ['major', 'secondary_major', 'minor', 'discipline', 'discipline_description', 'degree', 'batch'];
+  const filterableColumns = ['major', 'secondary_major', 'minor', 'discipline', 'degree', 'batch'];
 
   // Reset page to 1 when filters or sort change
   useEffect(() => {
@@ -401,12 +399,6 @@ function MajorMinor() {
                       </Flex>
                     </Th>
                     <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                      <Flex justify="space-between" align="center">
-                        <Text>Discipline Description</Text>
-                        {renderFilterPopover('discipline_description')}
-                      </Flex>
-                    </Th>
-                    <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                       <Text>CGPA</Text>
                     </Th>
                     <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
@@ -427,13 +419,13 @@ function MajorMinor() {
                 <Tbody>
                   {isLoading ? (
                     <Tr>
-                      <Td colSpan={11} textAlign="center" py={8} borderColor={borderColor}>
+                      <Td colSpan={10} textAlign="center" py={8} borderColor={borderColor}>
                         <Spinner size="sm" mr={2} /> Loading...
                       </Td>
                     </Tr>
                   ) : studentsData.data.length === 0 ? (
                     <Tr>
-                      <Td colSpan={11} textAlign="center" py={8} borderColor={borderColor}>
+                      <Td colSpan={10} textAlign="center" py={8} borderColor={borderColor}>
                         No students found
                       </Td>
                     </Tr>
@@ -467,18 +459,15 @@ function MajorMinor() {
                           </Text>
                         </Td>
                         <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                          <Text fontSize="sm" color={textColor}>
-                            {student.discipline || 'N/A'}
-                          </Text>
+                          <Tooltip label={student.discipline_description || 'No description'}>
+                            <Text fontSize="sm" color={textColor} cursor="help">
+                              {student.discipline || 'N/A'}
+                            </Text>
+                          </Tooltip>
                         </Td>
                         <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                           <Text fontSize="sm" color={textColor}>
-                            {student.discipline_description || 'N/A'}
-                          </Text>
-                        </Td>
-                        <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                          <Text fontSize="sm" color={textColor}>
-                            {student.cgpa ? student.cgpa.toFixed(2) : 'N/A'}
+                            {student.cgpa ? parseFloat(student.cgpa).toFixed(2) : 'N/A'}
                           </Text>
                         </Td>
                         <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
@@ -530,9 +519,10 @@ function MajorMinor() {
                       <Text fontSize="sm">Major: {student.major || 'N/A'}</Text>
                       <Text fontSize="sm">Secondary Major: {student.secondary_major || 'N/A'}</Text>
                       <Text fontSize="sm">Minor: {student.minor || 'N/A'}</Text>
-                      <Text fontSize="sm">Discipline: {student.discipline || 'N/A'}</Text>
-                      <Text fontSize="sm">Discipline Description: {student.discipline_description || 'N/A'}</Text>
-                      <Text fontSize="sm">CGPA: {student.cgpa ? student.cgpa.toFixed(2) : 'N/A'}</Text>
+                      <Tooltip label={student.discipline_description || 'No description'}>
+                        <Text fontSize="sm" cursor="help">Discipline: {student.discipline || 'N/A'}</Text>
+                      </Tooltip>
+                      <Text fontSize="sm">CGPA: {student.cgpa ? parseFloat(student.cgpa).toFixed(2) : 'N/A'}</Text>
                       <Text fontSize="sm">Degree: {student.degree || 'N/A'}</Text>
                       <Text fontSize="sm">Batch: {student.batch || 'N/A'}</Text>
                       <HStack spacing={2}>

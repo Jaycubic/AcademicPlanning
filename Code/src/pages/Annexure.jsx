@@ -61,9 +61,10 @@ function Annexure() {
   const [annexureData, setAnnexureData] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
   const [selectedAnnexure, setSelectedAnnexure] = useState(null);
-  const [editForm, setEditForm] = useState({ academic_year: '', batch: '', semester: '', course_code: '', course_title: '', credits: '', capacity: '', major: '', minor: '', department: '', area: '', school: '', class_year: '' });
+  const [editForm, setEditForm] = useState({ code: '', academic_year: '', batch: '', semester: '', course_code: '', course_title: '', credits: '', capacity: '', year: '', attribute: '', category: '', short_name: '', department: '', area: '' });
   const [globalFilters, setGlobalFilters] = useState({ search: '' });
   const initialColumnFilters = {
+    code: [],
     academic_year: [],
     batch: [],
     semester: [],
@@ -71,12 +72,12 @@ function Annexure() {
     course_title: [],
     credits: [],
     capacity: [],
-    major: [],
-    minor: [],
+    year: [],
+    attribute: [],
+    category: [],
+    short_name: [],
     department: [],
     area: [],
-    school: [],
-    class_year: [],
   };
   const [columnFilters, setColumnFilters] = useState(initialColumnFilters);
   const [sortField, setSortField] = useState('');
@@ -94,7 +95,7 @@ function Annexure() {
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
 
-  const filterableColumns = ['academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'major', 'minor', 'department', 'area', 'school', 'class_year'];
+  const filterableColumns = ['code', 'academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'year', 'attribute', 'category', 'short_name', 'department', 'area'];
 
   const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
 
@@ -144,6 +145,7 @@ function Annexure() {
   const handleEditClick = (annexure) => {
     setSelectedAnnexure(annexure);
     setEditForm({
+      code: annexure.code || '',
       academic_year: annexure.academic_year || '',
       batch: annexure.batch || '',
       semester: annexure.semester || '',
@@ -151,12 +153,12 @@ function Annexure() {
       course_title: annexure.course_title || '',
       credits: annexure.credits || '',
       capacity: annexure.capacity || '',
-      major: annexure.major || '',
-      minor: annexure.minor || '',
+      year: annexure.year || '',
+      attribute: annexure.attribute || '',
+      category: annexure.category || '',
+      short_name: annexure.short_name || '',
       department: annexure.department || '',
       area: annexure.area || '',
-      school: annexure.school || '',
-      class_year: annexure.class_year || '',
     });
     onOpen();
   };
@@ -478,7 +480,7 @@ function Annexure() {
                     TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
                     EmptyPlaceholder: () => (
                       <Tr>
-                        <Td colSpan={14} textAlign="center" py={8} borderColor={borderColor}>
+                        <Td colSpan={15} textAlign="center" py={8} borderColor={borderColor}>
                           No records found
                         </Td>
                       </Tr>
@@ -486,6 +488,12 @@ function Annexure() {
                   }}
                   fixedHeaderContent={() => (
                     <Tr bg={gradientBg}>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text>Code</Text>
+                          {renderFilterPopover('code')}
+                        </Flex>
+                      </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
                           <Text>Academic Year</Text>
@@ -530,14 +538,26 @@ function Annexure() {
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Major</Text>
-                          {renderFilterPopover('major')}
+                          <Text>Year</Text>
+                          {renderFilterPopover('year')}
                         </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Minor</Text>
-                          {renderFilterPopover('minor')}
+                          <Text>Attribute</Text>
+                          {renderFilterPopover('attribute')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text>Category</Text>
+                          {renderFilterPopover('category')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text>Short Name</Text>
+                          {renderFilterPopover('short_name')}
                         </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
@@ -552,23 +572,16 @@ function Annexure() {
                           {renderFilterPopover('area')}
                         </Flex>
                       </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>School</Text>
-                          {renderFilterPopover('school')}
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text>Class Year</Text>
-                          {renderFilterPopover('class_year')}
-                        </Flex>
-                      </Th>
                       <Th color="white" borderBottom="1px solid white">Actions</Th>
                     </Tr>
                   )}
                   itemContent={(index, record) => (
                     <>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.code || 'N/A'}
+                        </Text>
+                      </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                         <Text fontSize="sm" color={textColor}>
                           {record.academic_year || 'N/A'}
@@ -606,12 +619,22 @@ function Annexure() {
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                         <Text fontSize="sm" color={textColor}>
-                          {record.major || 'N/A'}
+                          {record.year || 'N/A'}
                         </Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                         <Text fontSize="sm" color={textColor}>
-                          {record.minor || 'N/A'}
+                          {record.attribute || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.category || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.short_name || 'N/A'}
                         </Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
@@ -622,16 +645,6 @@ function Annexure() {
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                         <Text fontSize="sm" color={textColor}>
                           {record.area || 'N/A'}
-                        </Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.school || 'N/A'}
-                        </Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.class_year || 'N/A'}
                         </Text>
                       </Td>
                       <Td borderColor={borderColor}>
@@ -664,6 +677,7 @@ function Annexure() {
                 annexureData.data.map(record => (
                   <Card key={record.id} bg={bgColor} w="100%" p={4}>
                     <Stack direction="column" align="start" spacing={2}>
+                      <Text fontSize="sm">Code: {record.code || 'N/A'}</Text>
                       <Text fontSize="sm">Academic Year: {record.academic_year || 'N/A'}</Text>
                       <Text fontSize="sm">Batch: {record.batch || 'N/A'}</Text>
                       <Text fontSize="sm">Semester: {record.semester || 'N/A'}</Text>
@@ -671,12 +685,12 @@ function Annexure() {
                       <Text fontSize="sm">Course Title: {record.course_title || 'N/A'}</Text>
                       <Text fontSize="sm">Credits: {record.credits || 'N/A'}</Text>
                       <Text fontSize="sm">Capacity: {record.capacity || 'N/A'}</Text>
-                      <Text fontSize="sm">Major: {record.major || 'N/A'}</Text>
-                      <Text fontSize="sm">Minor: {record.minor || 'N/A'}</Text>
+                      <Text fontSize="sm">Year: {record.year || 'N/A'}</Text>
+                      <Text fontSize="sm">Attribute: {record.attribute || 'N/A'}</Text>
+                      <Text fontSize="sm">Category: {record.category || 'N/A'}</Text>
+                      <Text fontSize="sm">Short Name: {record.short_name || 'N/A'}</Text>
                       <Text fontSize="sm">Department: {record.department || 'N/A'}</Text>
                       <Text fontSize="sm">Area: {record.area || 'N/A'}</Text>
-                      <Text fontSize="sm">School: {record.school || 'N/A'}</Text>
-                      <Text fontSize="sm">Class Year: {record.class_year || 'N/A'}</Text>
                       <HStack spacing={2}>
                         <IconButton
                           icon={<PencilSquareIcon className="h-4 w-4" />}
@@ -704,6 +718,15 @@ function Annexure() {
           <ModalBody>
             {selectedAnnexure && (
               <Stack direction="column" spacing={4}>
+                <FormControl>
+                  <FormLabel>Code</FormLabel>
+                  <Input
+                    value={editForm.code}
+                    onChange={e => setEditForm({ ...editForm, code: e.target.value })}
+                    placeholder="Enter code"
+                  />
+                </FormControl>
+
                 <FormControl>
                   <FormLabel>Academic Year</FormLabel>
                   <Input
@@ -768,20 +791,38 @@ function Annexure() {
                 </FormControl>
 
                 <FormControl>
-                  <FormLabel>Major</FormLabel>
+                  <FormLabel>Year</FormLabel>
                   <Input
-                    value={editForm.major}
-                    onChange={e => setEditForm({ ...editForm, major: e.target.value })}
-                    placeholder="Enter major"
+                    value={editForm.year}
+                    onChange={e => setEditForm({ ...editForm, year: e.target.value })}
+                    placeholder="Enter year"
                   />
                 </FormControl>
 
                 <FormControl>
-                  <FormLabel>Minor</FormLabel>
+                  <FormLabel>Attribute</FormLabel>
                   <Input
-                    value={editForm.minor}
-                    onChange={e => setEditForm({ ...editForm, minor: e.target.value })}
-                    placeholder="Enter minor"
+                    value={editForm.attribute}
+                    onChange={e => setEditForm({ ...editForm, attribute: e.target.value })}
+                    placeholder="Enter attribute"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>Category</FormLabel>
+                  <Input
+                    value={editForm.category}
+                    onChange={e => setEditForm({ ...editForm, category: e.target.value })}
+                    placeholder="Enter category"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>Short Name</FormLabel>
+                  <Input
+                    value={editForm.short_name}
+                    onChange={e => setEditForm({ ...editForm, short_name: e.target.value })}
+                    placeholder="Enter short name"
                   />
                 </FormControl>
 
@@ -800,24 +841,6 @@ function Annexure() {
                     value={editForm.area}
                     onChange={e => setEditForm({ ...editForm, area: e.target.value })}
                     placeholder="Enter area"
-                  />
-                </FormControl>
-
-                <FormControl>
-                  <FormLabel>School</FormLabel>
-                  <Input
-                    value={editForm.school}
-                    onChange={e => setEditForm({ ...editForm, school: e.target.value })}
-                    placeholder="Enter school"
-                  />
-                </FormControl>
-
-                <FormControl>
-                  <FormLabel>Class Year</FormLabel>
-                  <Input
-                    value={editForm.class_year}
-                    onChange={e => setEditForm({ ...editForm, class_year: e.target.value })}
-                    placeholder="Enter class year"
                   />
                 </FormControl>
               </Stack>

@@ -66,10 +66,22 @@ const Annexure = sequelize.define('annexure', {
     type: DataTypes.TEXT,
     allowNull: false,
   },
+  createdAt: {
+    type: DataTypes.DATE,
+    allowNull: false,
+    defaultValue: sequelize.literal('CURRENT_TIMESTAMP'),
+    field: 'created_at'
+  },
+  updatedAt: {
+    type: DataTypes.DATE,
+    allowNull: false,
+    defaultValue: sequelize.literal('CURRENT_TIMESTAMP'),
+    field: 'updated_at'
+  },
 }, {
   schema: 'app',
   tableName: 'annexure',
-  timestamps: true,  // Enables created_at and updated_at
+  timestamps: false,
   underscored: true,
   indexes: [
     { fields: ['code'] },

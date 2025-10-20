@@ -95,6 +95,8 @@ function MajorMinor() {
   const textColor = useColorModeValue('gray.600', 'gray.300');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
+  const titleColor = useColorModeValue('gray.700', 'white');
+  const hoverBg = useColorModeValue('gray.50', 'gray.700');
 
   const filterableColumns = ['major', 'secondary_major', 'minor', 'discipline', 'degree', 'batch'];
 
@@ -420,7 +422,7 @@ function MajorMinor() {
         <Box px={6} py={4}>
           <Flex justify="space-between" align="center" mb={4}>
             <Box>
-              <Text fontSize="2xl" fontWeight="bold" color="gray.700">
+              <Text fontSize="2xl" fontWeight="bold" color={titleColor}>
                 Major/Minor Information
               </Text>
               <Text color={textColor} fontSize="sm">
@@ -504,7 +506,7 @@ function MajorMinor() {
                   components={{
                     Table: ({ style, ...props }) => <Table {...props} style={{ ...style }} />,
                     TableHead: Thead,
-                    TableRow: ({ item: record, ...props }) => <Tr {...props} _hover={{ bg: 'gray.50' }} />,
+                    TableRow: ({ item: record, ...props }) => <Tr {...props} _hover={{ bg: hoverBg }} />,
                     TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
                     EmptyPlaceholder: () => (
                       <Tr>
@@ -522,44 +524,46 @@ function MajorMinor() {
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Student Info</Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Major</Text>
+                          <Text color="white">Major</Text>
                           {renderFilterPopover('major')}
                         </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Secondary Major</Text>
+                          <Text color="white">Secondary Major</Text>
                           {renderFilterPopover('secondary_major')}
                         </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Minor</Text>
+                          <Text color="white">Minor</Text>
                           {renderFilterPopover('minor')}
                         </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Discipline</Text>
+                          <Text color="white">Discipline</Text>
                           {renderFilterPopover('discipline')}
                         </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text>CGPA</Text>
+                        <Text color="white">CGPA</Text>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Degree</Text>
+                          <Text color="white">Degree</Text>
                           {renderFilterPopover('degree')}
                         </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Batch</Text>
+                          <Text color="white">Batch</Text>
                           {renderFilterPopover('batch')}
                         </Flex>
                       </Th>
-                      <Th color="white" borderBottom="1px solid white">Actions</Th>
+                      <Th color="white" borderBottom="1px solid white">
+                        <Text color="white">Actions</Text>
+                      </Th>
                     </Tr>
                   )}
                   itemContent={(index, student) => (
@@ -571,7 +575,7 @@ function MajorMinor() {
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                         <VStack align="start" spacing={1}>
-                          <Text fontWeight="medium">{student.student_name}</Text>
+                          <Text fontWeight="medium" color={textColor}>{student.student_name}</Text>
                           <Text fontSize="sm" color={textColor}>{student.email}</Text>
                         </VStack>
                       </Td>
@@ -642,20 +646,20 @@ function MajorMinor() {
                 studentsData.data.map(student => (
                   <Card key={student.id} bg={bgColor} w="100%" p={4}>
                     <VStack align="start" spacing={2}>
-                      <Text fontWeight="bold">ID: {student.student_id}</Text>
+                      <Text fontWeight="bold" color={textColor}>ID: {student.student_id}</Text>
                       <VStack align="start" spacing={1}>
-                        <Text fontWeight="medium">{student.student_name}</Text>
+                        <Text fontWeight="medium" color={textColor}>{student.student_name}</Text>
                         <Text fontSize="sm" color={textColor}>{student.email}</Text>
                       </VStack>
-                      <Text fontSize="sm">Major: {student.major || 'N/A'}</Text>
-                      <Text fontSize="sm">Secondary Major: {student.secondary_major || 'N/A'}</Text>
-                      <Text fontSize="sm">Minor: {student.minor || 'N/A'}</Text>
+                      <Text fontSize="sm" color={textColor}>Major: {student.major || 'N/A'}</Text>
+                      <Text fontSize="sm" color={textColor}>Secondary Major: {student.secondary_major || 'N/A'}</Text>
+                      <Text fontSize="sm" color={textColor}>Minor: {student.minor || 'N/A'}</Text>
                       <Tooltip label={student.discipline_description || 'No description'}>
-                        <Text fontSize="sm" cursor="help">Discipline: {student.discipline || 'N/A'}</Text>
+                        <Text fontSize="sm" color={textColor} cursor="help">Discipline: {student.discipline || 'N/A'}</Text>
                       </Tooltip>
-                      <Text fontSize="sm">CGPA: {student.cgpa ? parseFloat(student.cgpa).toFixed(2) : 'N/A'}</Text>
-                      <Text fontSize="sm">Degree: {student.degree || 'N/A'}</Text>
-                      <Text fontSize="sm">Batch: {student.batch || 'N/A'}</Text>
+                      <Text fontSize="sm" color={textColor}>CGPA: {student.cgpa ? parseFloat(student.cgpa).toFixed(2) : 'N/A'}</Text>
+                      <Text fontSize="sm" color={textColor}>Degree: {student.degree || 'N/A'}</Text>
+                      <Text fontSize="sm" color={textColor}>Batch: {student.batch || 'N/A'}</Text>
                       <HStack spacing={2}>
                         <IconButton
                           icon={<PencilSquareIcon className="h-4 w-4" />}

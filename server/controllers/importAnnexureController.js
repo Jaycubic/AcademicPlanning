@@ -145,16 +145,11 @@ async function importAnnexureData() {
 
       // Upsert each row
       for (const upsertData of upsertDataList) {
-        try {
-          const [instance, created] = await Annexure.upsert(upsertData, { transaction: t });
-          if (created) {
-            appended++;
-          } else {
-            updated++;
-          }
-        } catch (upsertError) {
-          console.error('Upsert error:', upsertError);
-          // Continue with others
+        const [instance, created] = await Annexure.upsert(upsertData, { transaction: t });
+        if (created) {
+          appended++;
+        } else {
+          updated++;
         }
       }
 

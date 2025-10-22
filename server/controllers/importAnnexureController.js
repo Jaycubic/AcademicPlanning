@@ -92,7 +92,7 @@ async function importAnnexureData() {
   }
 
   try {
-    await sequelize.transaction(async (t) => {
+    const transactionResult = await sequelize.transaction(async (t) => {
       // Fetch existing records' codes
       const existingRecords = await Annexure.findAll({
         attributes: ['code'],
@@ -160,7 +160,8 @@ async function importAnnexureData() {
         message = `Sync completed: ${appended} rows appended, ${updated} rows updated, ${removed} rows removed.`;
       }
       return { success: true, message };
-    });   
+    });
+    return transactionResult;
   } catch (e) {
     return { success: false, message: `Failed to sync data into DB: ${e.message}` };
   }

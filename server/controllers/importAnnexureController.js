@@ -160,7 +160,7 @@ async function importAnnexureData() {
         message = `Sync completed: ${appended} rows appended, ${updated} rows updated, ${removed} rows removed.`;
       }
       return { success: true, message };
-    });
+    });   
   } catch (e) {
     return { success: false, message: `Failed to sync data into DB: ${e.message}` };
   }

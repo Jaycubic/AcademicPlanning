@@ -5,6 +5,29 @@ const StudentsMajorMinor = require('../models/StudentsMajorMinor');
 const Annexure = require('../models/Annexure');
 const AnnexureStudentCourses = require('../models/AnnexureStudentCourses');
 const Queue = require('bull');
+const redis = require('redis');
+require('dotenv').config();
+
+const redisClient = redis.createClient({
+  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
+  password: process.env.REDIS_PASSWORD || undefined,
+});
+
+redisClient.on('error', (err) => console.error('Redis Client Error:', err));
+redisClient.connect();
+
+// Import the cache function
+const cacheAnnexureStudentCourses = require('../service/cacheAnnexureStudentCourses');
+
+// Function to clear cache
+async function clearCache() {
+  try {
+    await redisClient.flushAll(); // Clear all keys, or be more specific if needed
+    console.log('Redis cache cleared.');
+  } catch (error) {
+    console.error('Error clearing cache:', error);
+  }
+}
 
 // Bull queue for population job (efficient background processing for massive records)
 const populateQueue = new Queue('populate annexurestudentcourses', {
@@ -19,6 +42,9 @@ const populateQueue = new Queue('populate annexurestudentcourses', {
 populateQueue.process('populate', async (job) => {
   console.log(`Starting population job ${job.id}`);
   try {
+    console.log(`Job ${job.id}: Clearing cache before population...`);
+    await clearCache();
+
     console.log(`Job ${job.id}: Truncating table app.annexurestudentcourses...`);
     await sequelize.query('TRUNCATE TABLE app.annexurestudentcourses RESTART IDENTITY CASCADE;');
     console.log(`Job ${job.id}: Table truncated successfully.`);
@@ -50,6 +76,9 @@ populateQueue.process('populate', async (job) => {
       WHERE s.minor IS NOT NULL AND TRIM(s.minor) != ''
     `);
     console.log(`Job ${job.id}: Bulk insert completed successfully.`);
+
+    console.log(`Job ${job.id}: Refreshing cache after population...`);
+    await cacheAnnexureStudentCourses();
     console.log(`Job ${job.id}: Population job completed successfully`);
     return { status: 'success', message: 'Table populated with student courses' };
   } catch (error) {
@@ -65,9 +94,13 @@ populateQueue.process('populate', async (job) => {
 });
 
 // Handle job completion events (optional: emit to frontend via WebSocket if needed)
-populateQueue.on('completed', (job, result) => {
+populateQueue.on('completed', async (job, result) => {
   console.log(`Job ${job.id} completed successfully with result:`, result);
-  // Could publish to Redis pub/sub for real-time update if frontend subscribes
+  // Emit via socket if io is available (assuming socket.io is set up in server)
+  if (global.io) {
+    global.io.emit('populationCompleted', { jobId: job.id, result });
+    console.log(`Emitted populationCompleted event for job ${job.id}`);
+  }
 });
 
 populateQueue.on('failed', (job, err) => {
@@ -76,6 +109,10 @@ populateQueue.on('failed', (job, err) => {
     stack: err.stack,
     failedReason: job ? job.failedReason : 'N/A',
   });
+  // Emit failure via socket
+  if (global.io) {
+    global.io.emit('populationFailed', { jobId: job?.id, error: err.message });
+  }
 });
 
 populateQueue.on('error', (err) => {
@@ -140,11 +177,14 @@ const annexureStudentCoursesController = {
       const sortField = req.query.sortField || 'id';
       const sortDir = req.query.sortDir || 'ASC';
 
+      console.log('Fetching annexure student courses with params:', { page, limit, search, sortField, sortDir });
+
       // Build filters
       const filters = {};
 
-      // Global search across all text columns
+      // Global search across all text columns - using iLike for partial matching (efficient with trigram indexes)
       if (search) {
+        console.log('Applying global search:', search);
         filters[Op.or] = [
           { student_id: { [Op.iLike]: `%${search}%` } },
           { student_name: { [Op.iLike]: `%${search}%` } },
@@ -162,9 +202,10 @@ const annexureStudentCoursesController = {
       }
 
       // Column filters (exact matches or comma-separated)
-      const columns = ['student_id', 'student_name', 'batch', 'academic_year', 'semester', 'course_code', 'course_title', 'credits', 'year', 'attribute', 'department', 'area'];
+      const columns = ['student_id', 'batch', 'academic_year', 'semester', 'course_code', 'course_title', 'credits', 'year', 'attribute', 'department', 'area'];
       for (const column of columns) {
         if (req.query[column]) {
+          console.log(`Applying column filter for ${column}:`, req.query[column]);
           const vals = req.query[column].split(',');
           const nonEmpty = vals.filter(v => v.trim() !== '');
           const hasBlank = vals.includes('');
@@ -181,15 +222,22 @@ const annexureStudentCoursesController = {
         }
       }
 
+      console.log('Final filters:', filters);
+
       // Order
       const order = [[sortField, sortDir]];
 
+      const whereClause = Object.keys(filters).length > 0 ? filters : undefined;
+      console.log('Executing query with where:', !!whereClause);
+
       const { count, rows } = await AnnexureStudentCourses.findAndCountAll({
-        where: Object.keys(filters).length > 0 ? filters : undefined,
+        where: whereClause,
         limit,
         offset,
         order,
       });
+
+      console.log('Query result:', { count, rowsLength: rows.length });
 
       res.json({
         data: rows,
@@ -201,6 +249,7 @@ const annexureStudentCoursesController = {
       console.error('Error fetching annexure student courses with details:', {
         message: error.message,
         stack: error.stack,
+        params: req.query,
       });
       res.status(500).json({ message: 'Error fetching annexure student courses', error: error.message });
     }
@@ -210,10 +259,12 @@ const annexureStudentCoursesController = {
     try {
       const { column } = req.query;
       const search = req.query.search || '';
-      const allowedColumns = ['student_id', 'student_name', 'batch', 'academic_year', 'semester', 'course_code', 'course_title', 'credits', 'year', 'attribute', 'department', 'area'];
+      const allowedColumns = ['student_id', 'batch', 'academic_year', 'semester', 'course_code', 'course_title', 'credits', 'year', 'attribute', 'department', 'area'];
       if (!allowedColumns.includes(column)) {
         return res.status(400).json({ message: 'Invalid column' });
       }
+
+      console.log('Fetching unique values for column:', column, 'with search:', search);
 
       const where = { [column]: { [Op.not]: null } };
       if (search) {
@@ -228,6 +279,8 @@ const annexureStudentCoursesController = {
       });
 
       const unique = values.map(v => v[column]).filter(val => val !== '' && val !== null);
+
+      console.log('Unique values fetched:', { count: unique.length });
 
       res.json(unique);
     } catch (error) {
@@ -262,6 +315,10 @@ const annexureStudentCoursesController = {
         department,
         area,
       });
+
+      // Refresh cache after create
+      await clearCache();
+      await cacheAnnexureStudentCourses();
 
       res.status(201).json({ message: 'Annexure student course created successfully', record: newRecord });
     } catch (error) {
@@ -319,6 +376,10 @@ const annexureStudentCoursesController = {
 
       await record.update(updateData);
 
+      // Refresh cache after update
+      await clearCache();
+      await cacheAnnexureStudentCourses();
+
       res.json({ message: 'Annexure student course updated successfully', record });
     } catch (error) {
       console.error('Error updating annexure student course with details:', {
@@ -339,6 +400,11 @@ const annexureStudentCoursesController = {
         return res.status(404).json({ message: 'Record not found' });
       }
       await record.destroy();
+
+      // Refresh cache after delete
+      await clearCache();
+      await cacheAnnexureStudentCourses();
+
       res.json({ message: 'Annexure student course deleted successfully' });
     } catch (error) {
       console.error('Error deleting annexure student course with details:', {

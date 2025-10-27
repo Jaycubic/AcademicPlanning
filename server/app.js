@@ -19,6 +19,7 @@ const { setupSocket } = require('./socket.js');
 const startCronJob = require('./service/cacheStudents');
 const startAnnexureCronJob = require('./service/cacheAnnexure');
 const startFacultyCronJob = require('./service/cacheFaculty');
+const startCacheAnnexureStudentCoursesCron = require('./service/cacheAnnexureStudentCourses');
 
 
 const EmployeeRoute = require("./routes/employeeRoutes.js");
@@ -110,6 +111,7 @@ const startServer = async () => {
     startCronJob();
     startAnnexureCronJob();
     startFacultyCronJob();
+    startCacheAnnexureStudentCoursesCron();
     console.log(`Server running on port ${PORT}`);
   });
   return _server;

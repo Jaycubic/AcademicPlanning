@@ -1,5 +1,6 @@
 // src/components/AnnexureStudent.jsx
 import React, { useState, useEffect } from 'react';
+import io from 'socket.io-client';
 import {
   Box,
   Table,
@@ -57,6 +58,8 @@ import {
 import { TableVirtuoso } from 'react-virtuoso';
 import { annexureStudentCoursesService } from '../services/annexureStudentCoursesService';
 
+const SOCKET_URL = 'https://flameprogramoffice.in:5050'; // Adjust if needed
+
 function AnnexureStudent() {
   const [data, setData] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
@@ -77,11 +80,12 @@ function AnnexureStudent() {
   });
   const [globalFilters, setGlobalFilters] = useState({ search: '' });
   const initialColumnFilters = {
-    student_name: [],
     batch: [],
     academic_year: [],
     semester: [],
     course_code: [],
+    year: [],
+    attribute: [],
     department: [],
     area: [],
   };
@@ -90,11 +94,12 @@ function AnnexureStudent() {
   const [sortDir, setSortDir] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [uniqueValues, setUniqueValues] = useState({
-    student_name: [],
     batch: [],
     academic_year: [],
     semester: [],
     course_code: [],
+    year: [],
+    attribute: [],
     department: [],
     area: [],
   });
@@ -103,6 +108,7 @@ function AnnexureStudent() {
   const [jobId, setJobId] = useState(null);
   const [searchInput, setSearchInput] = useState('');
   const [loadingFilters, setLoadingFilters] = useState({});
+  const [socket, setSocket] = useState(null);
 
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
@@ -114,9 +120,55 @@ function AnnexureStudent() {
   const titleColor = useColorModeValue('gray.700', 'white');
   const hoverBg = useColorModeValue('gray.50', 'gray.700');
 
-  const filterableColumns = ['student_name', 'batch', 'academic_year', 'semester', 'course_code', 'department', 'area'];
+  const filterableColumns = ['batch', 'academic_year', 'semester', 'course_code', 'year', 'attribute', 'department', 'area'];
 
   const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
+
+  // Socket setup
+  useEffect(() => {
+    const newSocket = io(SOCKET_URL);
+    setSocket(newSocket);
+
+    newSocket.on('populationCompleted', (payload) => {
+      console.log('Received population completed event:', payload);
+      toast({
+        title: 'Population Completed',
+        description: payload.result?.message || 'Data refreshed automatically',
+        status: 'success',
+        duration: 3000,
+      });
+      // Refresh data automatically
+      refreshData();
+    });
+
+    newSocket.on('populationFailed', (payload) => {
+      console.error('Population failed:', payload);
+      toast({
+        title: 'Population Failed',
+        description: payload.error || 'Population failed',
+        status: 'error',
+        duration: 5000,
+      });
+    });
+
+    return () => newSocket.close();
+  }, []);
+
+  // Function to refresh data
+  const refreshData = async () => {
+    try {
+      const filters = { ...globalFilters };
+      for (const col in columnFilters) {
+        if (columnFilters[col].length > 0) {
+          filters[col] = columnFilters[col].join(',');
+        }
+      }
+      const refreshedData = await annexureStudentCoursesService.getAllAnnexureStudentCourses(currentPage, 100, filters, sortField, sortDir);
+      setData(refreshedData);
+    } catch (error) {
+      console.error('Error refreshing data:', error);
+    }
+  };
 
   // Debounce search input
   useEffect(() => {
@@ -277,28 +329,15 @@ function AnnexureStudent() {
         status: 'success',
         duration: 5000,
       });
-      // Optionally poll for status
+      // Optionally poll for status (fallback, since socket will handle refresh)
       const interval = setInterval(async () => {
         if (jobId) {
           try {
             const status = await annexureStudentCoursesService.getJobStatus(jobId);
             if (status.status === 'completed') {
               clearInterval(interval);
-              toast({
-                title: 'Completed',
-                description: status.result?.message || 'Population completed',
-                status: 'success',
-                duration: 3000,
-              });
-              // Refresh data
-              const filters = { ...globalFilters };
-              for (const col in columnFilters) {
-                if (columnFilters[col].length > 0) {
-                  filters[col] = columnFilters[col].join(',');
-                }
-              }
-              const refreshedData = await annexureStudentCoursesService.getAllAnnexureStudentCourses(currentPage, 100, filters, sortField, sortDir);
-              setData(refreshedData);
+              // Socket will handle the refresh, but fallback
+              refreshData();
             } else if (status.status === 'failed') {
               clearInterval(interval);
               toast({
@@ -555,7 +594,7 @@ function AnnexureStudent() {
                     TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
                     EmptyPlaceholder: () => (
                       <Tr>
-                        <Td colSpan={12} textAlign="center" py={8} borderColor={borderColor}>
+                        <Td colSpan={13} textAlign="center" py={8} borderColor={borderColor}>
                           No records found
                         </Td>
                       </Tr>
@@ -567,10 +606,7 @@ function AnnexureStudent() {
                         Student ID
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text color="white">Student Name</Text>
-                          {renderFilterPopover('student_name')}
-                        </Flex>
+                        Student Name
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
@@ -603,10 +639,16 @@ function AnnexureStudent() {
                         Credits
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        Year
+                        <Flex justify="space-between" align="center">
+                          <Text color="white">Year</Text>
+                          {renderFilterPopover('year')}
+                        </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        Attribute
+                        <Flex justify="space-between" align="center">
+                          <Text color="white">Attribute</Text>
+                          {renderFilterPopover('attribute')}
+                        </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">

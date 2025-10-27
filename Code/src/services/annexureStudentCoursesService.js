@@ -44,6 +44,17 @@ class AnnexureStudentCoursesService {
     }
   }
 
+  async getUniqueAcademicYears() {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.get(`${API_URL}/unique-academic-years`, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
   async createAnnexureStudentCourse(annexureStudentCourseData) {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
@@ -88,11 +99,11 @@ class AnnexureStudentCoursesService {
     }
   }
 
-  async populate() {
+  async populate(academicYears) {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
     try {
-      const response = await axios.post(`${API_URL}/populate`, {}, { headers, withCredentials: true });
+      const response = await axios.post(`${API_URL}/populate`, { academicYears }, { headers, withCredentials: true });
       return response.data;
     } catch (error) {
       this.handleError(error);

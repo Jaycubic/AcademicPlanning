@@ -57,7 +57,7 @@ import {
 import { TableVirtuoso, Virtuoso } from 'react-virtuoso';
 import { annexureStudentCoursesService } from '../services/annexureStudentCoursesService';
 
-const SOCKET_URL = 'https://flameprogramoffice.in:5050'; // Adjust if needed
+const SOCKET_URL = 'https://flameprogramoffice.in:3030'; // Adjusted for CSP compliance
 
 function AnnexureStudent() {
   const [data, setData] = useState({ data: [], total: 0, page: 1, pages: 1 });
@@ -127,7 +127,10 @@ function AnnexureStudent() {
 
   // Socket setup
   useEffect(() => {
-    const newSocket = io(SOCKET_URL);
+    const newSocket = io(SOCKET_URL, {
+      transports: ['websocket', 'polling'],
+      secure: true,
+    });
     setSocket(newSocket);
 
     newSocket.on('populationCompleted', (payload) => {
@@ -516,8 +519,9 @@ function AnnexureStudent() {
             <VStack align="flex-end" spacing={2}>
               <Tooltip label="Populate Student Courses" hasArrow>
                 <IconButton
-                  icon={<PlayIcon className="h-5 w-5" />}
+                  icon={isPopulating ? <Spinner size="sm" /> : <PlayIcon className="h-5 w-5" />}
                   onClick={handleOpenCriteria}
+                  isDisabled={isPopulating}
                   aria-label="Populate Student Courses"
                 />
               </Tooltip>

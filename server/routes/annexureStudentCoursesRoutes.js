@@ -7,6 +7,7 @@ const { validateToken } = require('../middleware/auth');
 // AnnexureStudentCourses management routes
 router.get('/', validateToken, annexureStudentCoursesController.getAllAnnexureStudentCourses);
 router.get('/unique', validateToken, annexureStudentCoursesController.getUnique);
+router.get('/unique-academic-years', validateToken, annexureStudentCoursesController.getUniqueAcademicYears);
 router.post('/', validateToken, annexureStudentCoursesController.createAnnexureStudentCourse);
 router.get('/:id', validateToken, annexureStudentCoursesController.getAnnexureStudentCourseById);
 router.put('/:id', validateToken, annexureStudentCoursesController.updateAnnexureStudentCourse);

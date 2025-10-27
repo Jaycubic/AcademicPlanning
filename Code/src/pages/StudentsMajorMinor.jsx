@@ -54,7 +54,7 @@ import {
   XMarkIcon,
   CloudArrowDownIcon,
 } from '@heroicons/react/24/outline';
-import { TableVirtuoso } from 'react-virtuoso';
+import { TableVirtuoso, Virtuoso } from 'react-virtuoso';
 import { majorminorService } from '../services/majorminorService';
 
 function MajorMinor() {
@@ -75,18 +75,9 @@ function MajorMinor() {
   const [sortField, setSortField] = useState('');
   const [sortDir, setSortDir] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [uniqueValues, setUniqueValues] = useState({
-    major: [],
-    secondary_major: [],
-    minor: [],
-    discipline: [],
-    degree: [],
-    batch: [],
-  });
   const [filterTexts, setFilterTexts] = useState({});
   const [isImporting, setIsImporting] = useState(false);
   const [searchInput, setSearchInput] = useState('');
-  const [loadingFilters, setLoadingFilters] = useState({});
 
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
@@ -114,22 +105,6 @@ function MajorMinor() {
   useEffect(() => {
     setCurrentPage(1);
   }, [globalFilters, columnFilters, sortField, sortDir]);
-
-  // Fetch unique values for filterable columns
-  useEffect(() => {
-    const fetchUniques = async () => {
-      const uniques = {};
-      for (const col of filterableColumns) {
-        try {
-          uniques[col] = await majorminorService.getUnique(col);
-        } catch (error) {
-          console.error(`Error fetching unique for ${col}:`, error);
-        }
-      }
-      setUniqueValues(uniques);
-    };
-    fetchUniques();
-  }, []);
 
   // Fetch data
   useEffect(() => {
@@ -218,14 +193,6 @@ function MajorMinor() {
 
   // Handle individual checkbox change
   const handleCheckboxChange = (column, val, isChecked) => {
-    setLoadingFilters(prev => ({
-      ...prev,
-      [column]: {
-        ...prev[column],
-        [val || 'blank']: true,
-      }
-    }));
-
     setColumnFilters(prev => {
       const current = [...(prev[column] || [])];
       if (isChecked) {
@@ -292,19 +259,17 @@ function MajorMinor() {
 
       const timer = setTimeout(async () => {
         try {
-          const vals = uniqueValues[column] || [];
-          const sorted = vals
-            .filter(val => (val || '').toLowerCase().includes(lcFilter))
-            .sort((a, b) => {
-              const aStr = a || '';
-              const bStr = b || '';
-              const aLc = aStr.toLowerCase();
-              const bLc = bStr.toLowerCase();
-              const aStarts = aLc.startsWith(lcFilter);
-              const bStarts = bLc.startsWith(lcFilter);
-              if (aStarts !== bStarts) return aStarts ? -1 : 1;
-              return aStr.localeCompare(bStr);
-            });
+          const vals = await majorminorService.getUnique(column, filterText);
+          const sorted = vals.sort((a, b) => {
+            const aStr = '' + a;
+            const bStr = '' + b;
+            const aLc = aStr.toLowerCase();
+            const bLc = bStr.toLowerCase();
+            const aStarts = aLc.startsWith(lcFilter);
+            const bStarts = bLc.startsWith(lcFilter);
+            if (aStarts !== bStarts) return aStarts ? -1 : 1;
+            return aStr.localeCompare(bStr);
+          });
           setFilteredValues(sorted);
         } catch (error) {
           console.error(`Error fetching filtered unique for ${column}:`, error);
@@ -315,35 +280,14 @@ function MajorMinor() {
     }, [filterText, column]);
 
     const handleSelectAll = () => {
-      const loadObj = {};
-      filteredValues.forEach(item => {
-        loadObj[String(item)] = true;
-      });
-      if (blanksMatch) loadObj['blank'] = true;
-      setLoadingFilters(prev => ({
-        ...prev,
-        [column]: loadObj,
-      }));
-
-      const fullFiltered = [...filteredValues];
+      const fullFiltered = filteredValues.map(val => '' + val);
       if (blanksMatch) fullFiltered.push('');
       setColumnFilters(prev => ({ ...prev, [column]: fullFiltered }));
     };
 
     const handleClear = () => {
-      const current = columnFilters[column] || [];
-      const loadObj = {};
-      current.forEach(val => {
-        loadObj[val || 'blank'] = true;
-      });
-      setLoadingFilters(prev => ({
-        ...prev,
-        [column]: loadObj,
-      }));
       setColumnFilters(prev => ({ ...prev, [column]: [] }));
     };
-
-    const data = [...(blanksMatch ? [''] : []), ...filteredValues];
 
     return (
       <VStack align="stretch" spacing={2}>
@@ -359,32 +303,25 @@ function MajorMinor() {
         <Flex justify="space-between" align="center">
           <Button variant="link" size="sm" onClick={handleSelectAll}>Select all</Button>
           <Button variant="link" size="sm" onClick={handleClear}>Clear</Button>
-          <Text fontSize="sm">{data.length}</Text>
+          <Text fontSize="sm">{filteredValues.length + (blanksMatch ? 1 : 0)}</Text>
         </Flex>
-        <TableVirtuoso
+        <Virtuoso
           style={{ height: '150px', width: '100%' }}
-          data={data}
-          components={{
-            Table: ({ style, ...props }) => <Table {...props} style={{ ...style }} />,
-            TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
-          }}
-          itemContent={(index, val) => {
-            const key = val || 'blank';
+          data={[...(blanksMatch ? ['blank'] : []), ...filteredValues]}
+          itemContent={(index, item) => {
+            const isBlank = item === 'blank';
+            const val = isBlank ? '' : item;
+            const label = isBlank ? '(Blanks)' : item;
             return (
-              <Tr key={key}>
-                <Td>
-                  <Flex align="center" w="full">
-                    <Checkbox 
-                      value={val}
-                      isChecked={columnFilters[column]?.includes(val)}
-                      onChange={e => handleCheckboxChange(column, val, e.target.checked)}
-                    >
-                      {val || '(Blank)'}
-                    </Checkbox>
-                    {loadingFilters[column]?.[val || 'blank'] && <Spinner size="xs" ml="auto" />}
-                  </Flex>
-                </Td>
-              </Tr>
+              <Flex key={item} align="center" w="full">
+                <Checkbox 
+                  value={val}
+                  isChecked={columnFilters[column]?.includes(val)}
+                  onChange={e => handleCheckboxChange(column, val, e.target.checked)}
+                >
+                  {label}
+                </Checkbox>
+              </Flex>
             );
           }}
         />

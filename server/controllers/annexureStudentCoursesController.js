@@ -50,6 +50,18 @@ populateQueue.process('populate', async (job) => {
     await sequelize.query('TRUNCATE TABLE app.annexurestudentcourses RESTART IDENTITY CASCADE;');
     console.log(`Job ${job.id}: Table truncated successfully.`);
 
+    const criteriaStr = await redisClient.get('population_criteria');
+    let academicYears = [];
+    let whereExt = '';
+    let replacements = {};
+    if (criteriaStr) {
+      academicYears = JSON.parse(criteriaStr);
+      if (academicYears.length > 0) {
+        whereExt = ` AND a.academic_year IN (:academicYears)`;
+        replacements.academicYears = academicYears;
+      }
+    }
+
     console.log(`Job ${job.id}: Starting bulk insert with UNION ALL query...`);
     await sequelize.query(`
       INSERT INTO app.annexurestudentcourses 
@@ -58,7 +70,7 @@ populateQueue.process('populate', async (job) => {
         s.student_id, s.student_name, s.batch, a.academic_year, a.semester, a.course_code, a.course_title, a.credits, a.year, a.attribute, a.department, a.area
       FROM app.studentsmajorminor s
       JOIN app.annexure a ON TRIM(UPPER(a.area)) = TRIM(UPPER(s.major)) AND a.batch = s.batch
-      WHERE s.major IS NOT NULL AND TRIM(s.major) != ''
+      WHERE s.major IS NOT NULL AND TRIM(s.major) != ''${whereExt}
       
       UNION ALL
       
@@ -66,7 +78,7 @@ populateQueue.process('populate', async (job) => {
         s.student_id, s.student_name, s.batch, a.academic_year, a.semester, a.course_code, a.course_title, a.credits, a.year, a.attribute, a.department, a.area
       FROM app.studentsmajorminor s
       JOIN app.annexure a ON TRIM(UPPER(a.area)) = TRIM(UPPER(s.secondary_major)) AND a.batch = s.batch
-      WHERE s.secondary_major IS NOT NULL AND TRIM(s.secondary_major) != ''
+      WHERE s.secondary_major IS NOT NULL AND TRIM(s.secondary_major) != ''${whereExt}
       
       UNION ALL
       
@@ -74,13 +86,18 @@ populateQueue.process('populate', async (job) => {
         s.student_id, s.student_name, s.batch, a.academic_year, a.semester, a.course_code, a.course_title, a.credits, a.year, a.attribute, a.department, a.area
       FROM app.studentsmajorminor s
       JOIN app.annexure a ON TRIM(UPPER(a.area)) = TRIM(UPPER(s.minor)) AND a.batch = s.batch
-      WHERE s.minor IS NOT NULL AND TRIM(s.minor) != ''
-    `);
+      WHERE s.minor IS NOT NULL AND TRIM(s.minor) != ''${whereExt}
+    `, { replacements, type: QueryTypes.INSERT });
     console.log(`Job ${job.id}: Bulk insert completed successfully.`);
 
     console.log(`Job ${job.id}: Refreshing cache after population...`);
     await cacheAnnexureStudentCourses();
     console.log(`Job ${job.id}: Population job completed successfully`);
+
+    if (criteriaStr) {
+      await redisClient.del('population_criteria');
+    }
+
     return { status: 'success', message: 'Table populated with student courses' };
   } catch (error) {
     console.error(`Job ${job.id}: Population job failed with detailed error:`, {
@@ -124,6 +141,10 @@ const annexureStudentCoursesController = {
   // Trigger population job (user clicks button -> this endpoint)
   async populate(req, res) {
     try {
+      const { academicYears } = req.body || [];
+      if (academicYears && academicYears.length > 0) {
+        await redisClient.set('population_criteria', JSON.stringify(academicYears));
+      }
       console.log('Queuing new population job...');
       const job = await populateQueue.add('populate', {}, { removeOnComplete: 1, removeOnFail: 3 });
       console.log(`Population job queued successfully with ID: ${job.id}`);
@@ -166,6 +187,34 @@ const annexureStudentCoursesController = {
         stack: error.stack,
       });
       res.status(500).json({ message: 'Error getting job status', error: error.message });
+    }
+  },
+
+  async getUniqueAcademicYears(req, res) {
+    try {
+      const values = await Annexure.findAll({
+        attributes: [[fn('DISTINCT', col('academic_year')), 'academic_year']],
+        where: {
+          academic_year: {
+            [Op.not]: null,
+            [Op.ne]: '',
+          },
+        },
+        order: [['academic_year', 'ASC']],
+        raw: true,
+      });
+
+      const unique = values.map(v => v.academic_year).filter(val => val !== '' && val !== null).sort();
+
+      console.log('Unique academic years fetched:', { count: unique.length });
+
+      res.json(unique);
+    } catch (error) {
+      console.error('Error fetching unique academic years with details:', {
+        message: error.message,
+        stack: error.stack,
+      });
+      res.status(500).json({ message: 'Error fetching unique academic years', error: error.message });
     }
   },
 

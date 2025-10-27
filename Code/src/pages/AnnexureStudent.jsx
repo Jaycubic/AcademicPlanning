@@ -107,9 +107,12 @@ function AnnexureStudent() {
   const [jobId, setJobId] = useState(null);
   const [searchInput, setSearchInput] = useState('');
   const [socket, setSocket] = useState(null);
+  const [availableAcademicYears, setAvailableAcademicYears] = useState([]);
+  const [selectedAcademicYears, setSelectedAcademicYears] = useState([]);
 
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
+  const { isOpen: criteriaOpen, onOpen: criteriaOnOpen, onClose: criteriaOnClose } = useDisclosure();
   const displayMode = useBreakpointValue({ base: 'mobile', md: 'desktop' });
   const bgColor = useColorModeValue('white', 'gray.800');
   const textColor = useColorModeValue('gray.600', 'gray.300');
@@ -129,9 +132,10 @@ function AnnexureStudent() {
 
     newSocket.on('populationCompleted', (payload) => {
       console.log('Received population completed event:', payload);
+      setIsPopulating(false);
       toast({
         title: 'Population Completed',
-        description: payload.result?.message || 'Data refreshed automatically',
+        description: 'Population Done successfully',
         status: 'success',
         duration: 3000,
       });
@@ -141,10 +145,12 @@ function AnnexureStudent() {
       setSortField('');
       setSortDir('');
       setCurrentPage(1);
+      refreshData();
     });
 
     newSocket.on('populationFailed', (payload) => {
       console.error('Population failed:', payload);
+      setIsPopulating(false);
       toast({
         title: 'Population Failed',
         description: payload.error || 'Population failed',
@@ -312,11 +318,38 @@ function AnnexureStudent() {
     setSortDir(dir);
   };
 
-  // Handle populate
-  const handlePopulate = async () => {
+  // Handle open criteria modal
+  const handleOpenCriteria = async () => {
+    try {
+      const uniques = await annexureStudentCoursesService.getUniqueAcademicYears();
+      setAvailableAcademicYears(uniques);
+      setSelectedAcademicYears([]);
+      criteriaOnOpen();
+    } catch (error) {
+      toast({
+        title: 'Error',
+        description: 'Failed to load academic years',
+        status: 'error',
+        duration: 3000,
+      });
+    }
+  };
+
+  // Handle start population
+  const handleStartPopulation = async () => {
+    if (selectedAcademicYears.length === 0) {
+      toast({
+        title: 'Warning',
+        description: 'Please select at least one academic year',
+        status: 'warning',
+        duration: 3000,
+      });
+      return;
+    }
+    criteriaOnClose();
     setIsPopulating(true);
     try {
-      const result = await annexureStudentCoursesService.populate();
+      const result = await annexureStudentCoursesService.populate(selectedAcademicYears);
       setJobId(result.jobId);
       toast({
         title: 'Success',
@@ -331,10 +364,12 @@ function AnnexureStudent() {
             const status = await annexureStudentCoursesService.getJobStatus(jobId);
             if (status.status === 'completed') {
               clearInterval(interval);
+              setIsPopulating(false);
               // Socket will handle the refresh, but fallback
               refreshData();
             } else if (status.status === 'failed') {
               clearInterval(interval);
+              setIsPopulating(false);
               toast({
                 title: 'Failed',
                 description: status.failedReason || 'Population failed',
@@ -348,14 +383,13 @@ function AnnexureStudent() {
         }
       }, 5000);
     } catch (error) {
+      setIsPopulating(false);
       toast({
         title: 'Error',
         description: error.response?.data?.message || error.message,
         status: 'error',
         duration: 3000,
       });
-    } finally {
-      setIsPopulating(false);
     }
   };
 
@@ -482,9 +516,8 @@ function AnnexureStudent() {
             <VStack align="flex-end" spacing={2}>
               <Tooltip label="Populate Student Courses" hasArrow>
                 <IconButton
-                  icon={isPopulating ? <Spinner size="sm" /> : <PlayIcon className="h-5 w-5" />}
-                  onClick={handlePopulate}
-                  isDisabled={isPopulating}
+                  icon={<PlayIcon className="h-5 w-5" />}
+                  onClick={handleOpenCriteria}
                   aria-label="Populate Student Courses"
                 />
               </Tooltip>
@@ -536,7 +569,7 @@ function AnnexureStudent() {
           </Flex>
 
           <Text color={textColor} fontSize="sm" mb={4}>
-            Showing {data.data.length} of {data.total} records {hasFilters && '(filtered)'}
+            Showing {data.data.length} of {data.total} records {hasFilters && '(filtered)'} {isPopulating && <Spinner size="xs" />}
           </Text>
         </Box>
 
@@ -754,6 +787,45 @@ function AnnexureStudent() {
           )}
         </Box>
       </Card>
+
+      {/* Criteria Modal */}
+      <Modal isOpen={criteriaOpen} onClose={criteriaOnClose}>
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader>Select Academic Years for Population</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            <VStack spacing={3} align="stretch">
+              {availableAcademicYears.map((year) => (
+                <Checkbox
+                  key={year}
+                  isChecked={selectedAcademicYears.includes(year)}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setSelectedAcademicYears((prev) =>
+                      checked ? [...prev, year] : prev.filter((y) => y !== year)
+                    );
+                  }}
+                >
+                  {year}
+                </Checkbox>
+              ))}
+            </VStack>
+          </ModalBody>
+          <ModalFooter>
+            <Button variant="outline" mr={3} onClick={criteriaOnClose}>
+              Cancel
+            </Button>
+            <Button
+              colorScheme="blue"
+              onClick={handleStartPopulation}
+              isDisabled={selectedAcademicYears.length === 0}
+            >
+              Start Population
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
 
       {/* Edit Modal */}
       <Modal isOpen={isOpen} onClose={onClose} size="xl">

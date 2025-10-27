@@ -5,7 +5,6 @@ const StudentsMajorMinor = require('../models/StudentsMajorMinor');
 const Annexure = require('../models/Annexure');
 const AnnexureStudentCourses = require('../models/AnnexureStudentCourses');
 const Queue = require('bull');
-const redisClient = require('../config/redis'); // Assuming a shared redis config; adjust if needed
 
 // Bull queue for population job (efficient background processing for massive records)
 const populateQueue = new Queue('populate annexurestudentcourses', {

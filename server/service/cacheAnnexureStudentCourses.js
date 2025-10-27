@@ -61,4 +61,5 @@ function startCronJob() {
   cacheAnnexureStudentCourses(); // Run immediately on start
 }
 
-module.exports = { cacheAnnexureStudentCourses, startCronJob };
+module.exports = startCronJob;
+module.exports.cacheAnnexureStudentCourses = cacheAnnexureStudentCourses;

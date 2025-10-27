@@ -8,6 +8,8 @@ const { validateToken } = require('../middleware/auth');
 router.get('/', validateToken, annexureStudentCoursesController.getAllAnnexureStudentCourses);
 router.get('/unique', validateToken, annexureStudentCoursesController.getUnique);
 router.get('/unique-academic-years', validateToken, annexureStudentCoursesController.getUniqueAcademicYears);
+router.get('/criteria', validateToken, annexureStudentCoursesController.getCriteria);
+router.put('/criteria/:id', validateToken, annexureStudentCoursesController.updateCriteria);
 router.post('/', validateToken, annexureStudentCoursesController.createAnnexureStudentCourse);
 router.get('/:id', validateToken, annexureStudentCoursesController.getAnnexureStudentCourseById);
 router.put('/:id', validateToken, annexureStudentCoursesController.updateAnnexureStudentCourse);

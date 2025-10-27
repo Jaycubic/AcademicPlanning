@@ -4,6 +4,7 @@ const sequelize = require('../config/connection');
 const StudentsMajorMinor = require('../models/StudentsMajorMinor');
 const Annexure = require('../models/Annexure');
 const AnnexureStudentCourses = require('../models/AnnexureStudentCourses');
+const Criteria = require('../models/Criteria');
 const Queue = require('bull');
 const redis = require('redis');
 require('dotenv').config();
@@ -30,6 +31,70 @@ async function clearCache() {
   }
 }
 
+// Function to refill criteria table if empty or update with new academic years
+async function refillCriteriaTable() {
+  try {
+    // Check if table is empty
+    const count = await Criteria.count();
+    if (count === 0) {
+      console.log('Criteria table is empty, refilling with unique academic years from annexure.');
+      const values = await Annexure.findAll({
+        attributes: [[fn('DISTINCT', col('academic_year')), 'academic_year']],
+        where: {
+          academic_year: {
+            [Op.not]: null,
+            [Op.ne]: '',
+          },
+        },
+        raw: true,
+      });
+
+      const uniqueYears = values
+        .map(v => v.academic_year)
+        .filter(val => val !== '' && val !== null)
+        .sort();
+
+      // Bulk insert with enabled = false
+      const inserts = uniqueYears.map(year => ({ academic_year: year, enabled: false }));
+      await Criteria.bulkCreate(inserts, { ignoreDuplicates: true });
+      console.log(`Refilled criteria table with ${uniqueYears.length} academic years.`);
+    } else {
+      // Update with any new academic years from annexure
+      const annexureValues = await Annexure.findAll({
+        attributes: [[fn('DISTINCT', col('academic_year')), 'academic_year']],
+        where: {
+          academic_year: {
+            [Op.not]: null,
+            [Op.ne]: '',
+          },
+        },
+        raw: true,
+      });
+
+      const annexureYears = annexureValues
+        .map(v => v.academic_year)
+        .filter(val => val !== '' && val !== null)
+        .sort();
+
+      const criteriaYears = await Criteria.findAll({
+        attributes: ['academic_year'],
+        raw: true,
+      });
+
+      const newYears = annexureYears.filter(year => !criteriaYears.some(c => c.academic_year === year));
+
+      if (newYears.length > 0) {
+        const inserts = newYears.map(year => ({ academic_year: year, enabled: false }));
+        await Criteria.bulkCreate(inserts, { ignoreDuplicates: true });
+        console.log(`Updated criteria table with ${newYears.length} new academic years.`);
+      }
+    }
+  } catch (error) {
+    console.error('Error refilling criteria table:', error);
+    throw error;
+  }
+}
+
 // Bull queue for population job (efficient background processing for massive records)
 const populateQueue = new Queue('populate annexurestudentcourses', {
   redis: {
@@ -50,17 +115,21 @@ populateQueue.process('populate', async (job) => {
     await sequelize.query('TRUNCATE TABLE app.annexurestudentcourses RESTART IDENTITY CASCADE;');
     console.log(`Job ${job.id}: Table truncated successfully.`);
 
-    const criteriaStr = await redisClient.get('population_criteria');
-    let academicYears = [];
+    // Fetch enabled academic years from criteria table
+    const enabledCriteria = await sequelize.query(
+      'SELECT academic_year FROM app.criteria WHERE enabled = true',
+      { type: QueryTypes.SELECT }
+    );
+
+    let academicYears = enabledCriteria.map(c => c.academic_year);
     let whereExt = '';
     let replacements = {};
-    if (criteriaStr) {
-      academicYears = JSON.parse(criteriaStr);
-      if (academicYears.length > 0) {
-        whereExt = ` AND a.academic_year IN (:academicYears)`;
-        replacements.academicYears = academicYears;
-        console.log(`Job ${job.id}: Applying criteria for academic years:`, academicYears);
-      }
+    if (academicYears.length > 0) {
+      whereExt = ` AND a.academic_year IN (:academicYears)`;
+      replacements.academicYears = academicYears;
+      console.log(`Job ${job.id}: Applying strict criteria for academic years:`, academicYears);
+    } else {
+      console.log(`Job ${job.id}: No enabled criteria found, populating all available data.`);
     }
 
     console.log(`Job ${job.id}: Starting bulk insert with UNION ALL query...`);
@@ -95,10 +164,6 @@ populateQueue.process('populate', async (job) => {
     await cacheAnnexureStudentCourses();
     console.log(`Job ${job.id}: Population job completed successfully`);
 
-    if (criteriaStr) {
-      await redisClient.del('population_criteria');
-    }
-
     return { status: 'success', message: 'Table populated with student courses' };
   } catch (error) {
     console.error(`Job ${job.id}: Population job failed with detailed error:`, {
@@ -120,6 +185,8 @@ populateQueue.on('completed', async (job, result) => {
     global.io.emit('populationCompleted', { jobId: job.id, result });
     console.log(`Emitted populationCompleted event for job ${job.id}`);
   }
+  // Manually remove the job after completion to avoid errors
+  await job.remove();
 });
 
 populateQueue.on('failed', (job, err) => {
@@ -142,12 +209,12 @@ const annexureStudentCoursesController = {
   // Trigger population job (user clicks button -> this endpoint)
   async populate(req, res) {
     try {
-      const { academicYears } = req.body || [];
-      if (academicYears && academicYears.length > 0) {
-        await redisClient.set('population_criteria', JSON.stringify(academicYears));
-      }
+      // Refill criteria table before population
+      await refillCriteriaTable();
+
+      // No need for redis anymore, criteria is from table
       console.log('Queuing new population job...');
-      const job = await populateQueue.add('populate', {}, { removeOnComplete: false, removeOnFail: 3 });
+      const job = await populateQueue.add('populate', {}, { removeOnComplete: true, removeOnFail: 3 });
       console.log(`Population job queued successfully with ID: ${job.id}`);
       res.json({ 
         message: 'Population job queued successfully', 
@@ -193,29 +260,64 @@ const annexureStudentCoursesController = {
 
   async getUniqueAcademicYears(req, res) {
     try {
-      const values = await Annexure.findAll({
-        attributes: [[fn('DISTINCT', col('academic_year')), 'academic_year']],
-        where: {
-          academic_year: {
-            [Op.not]: null,
-            [Op.ne]: '',
-          },
-        },
+      // Refill/update criteria table
+      await refillCriteriaTable();
+
+      const criteria = await Criteria.findAll({
+        attributes: ['academic_year', 'enabled'],
         order: [['academic_year', 'ASC']],
         raw: true,
       });
 
-      const unique = values.map(v => v.academic_year).filter(val => val !== '' && val !== null).sort();
+      console.log('Unique academic years fetched from criteria:', { count: criteria.length });
 
-      console.log('Unique academic years fetched:', { count: unique.length });
-
-      res.json(unique);
+      res.json(criteria);
     } catch (error) {
       console.error('Error fetching unique academic years with details:', {
         message: error.message,
         stack: error.stack,
       });
       res.status(500).json({ message: 'Error fetching unique academic years', error: error.message });
+    }
+  },
+
+  // Get all criteria
+  async getCriteria(req, res) {
+    try {
+      await refillCriteriaTable();
+
+      const criteria = await Criteria.findAll({
+        order: [['academic_year', 'ASC']],
+      });
+
+      res.json(criteria);
+    } catch (error) {
+      console.error('Error fetching criteria:', error);
+      res.status(500).json({ message: 'Error fetching criteria', error: error.message });
+    }
+  },
+
+  // Update criteria enabled status
+  async updateCriteria(req, res) {
+    try {
+      const { id } = req.params;
+      const { enabled } = req.body;
+
+      if (enabled === undefined || typeof enabled !== 'boolean') {
+        return res.status(400).json({ message: 'Enabled must be a boolean' });
+      }
+
+      const criterion = await Criteria.findByPk(id);
+      if (!criterion) {
+        return res.status(404).json({ message: 'Criteria not found' });
+      }
+
+      await criterion.update({ enabled, updated_at: new Date() });
+
+      res.json({ message: 'Criteria updated successfully', criterion });
+    } catch (error) {
+      console.error('Error updating criteria:', error);
+      res.status(500).json({ message: 'Error updating criteria', error: error.message });
     }
   },
 

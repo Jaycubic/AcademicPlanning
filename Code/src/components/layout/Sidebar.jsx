@@ -36,6 +36,8 @@ import {
   IdentificationIcon,
   QueueListIcon,
   ClipboardDocumentIcon,
+  DocumentIcon,
+  FolderOpenIcon,
 } from '@heroicons/react/24/outline'
 
 import { authService } from '../../services/authService'
@@ -100,13 +102,13 @@ function Sidebar() {
   const allNavigation = [
     { name: 'Dashboard', href: '/', icon: HomeIcon, roles: ['admin', 'Faculty', 'user'] },
     { name: 'Student Major Minor', href: '/majorminor', icon: AcademicCapIcon, roles: ['admin', 'Faculty'] },
-    { name: 'Annexure', href: '/annexure', icon: BuildingOfficeIcon, roles: ['admin', 'Faculty', 'user'] },
+    { name: 'Annexure', href: '/annexure', icon: DocumentIcon, roles: ['admin', 'Faculty', 'user'] },
     //{ name: 'Parent Info', href: '/parentsinfo', icon: UsersIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
     //{ name: 'Tracking Info', href: '/trackinginfo', icon: MapPinIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
     //{ name: 'StudentStatus', href: '/studentStatus', icon: BuildingOfficeIcon, roles: ['admin', 'Student', 'user', 'AdminLite'] },
-    { name: 'Course Allocation', href: '/annexureStudent', icon: UserGroupIcon, roles: ['admin', 'Faculty'] },
-    { name: 'Faculty Info', href: '/faculty', icon: UsersIcon, roles: ['admin', 'AdminLite'] },
-    { name: 'Academic Cluster', href: '/academic-cluster', icon: BuildingOfficeIcon, roles: ['admin', 'AdminLite'] },
+    { name: 'Course Allocation', href: '/annexureStudent', icon: CalendarIcon, roles: ['admin', 'Faculty'] },
+    { name: 'Faculty Info', href: '/faculty', icon: IdentificationIcon, roles: ['admin', 'AdminLite'] },
+    { name: 'Academic Cluster', href: '/academic-cluster', icon: FolderOpenIcon, roles: ['admin', 'AdminLite'] },
     { name: 'Users', href: '/users', icon: UserGroupIcon, roles: ['admin'] },
     //{ name: 'Queue Dashboard', href: '/queue-dashboard', icon: ChartBarIcon, roles: ['user'] },
     //{ name: 'Queue Grabber', href: '/queue-grabber', icon: QueueListIcon, roles: ['user'] },

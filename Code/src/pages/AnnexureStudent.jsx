@@ -1,6 +1,5 @@
 // src/components/AnnexureStudent.jsx
 import React, { useState, useEffect } from 'react';
-import io from 'socket.io-client';
 import {
   Box,
   Table,
@@ -57,8 +56,6 @@ import {
 import { TableVirtuoso, Virtuoso } from 'react-virtuoso';
 import { annexureStudentCoursesService } from '../services/annexureStudentCoursesService';
 
-const SOCKET_URL = 'https://flameprogramoffice.in:5050';
-
 function AnnexureStudent() {
   const [data, setData] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
@@ -106,9 +103,7 @@ function AnnexureStudent() {
   const [isPopulating, setIsPopulating] = useState(false);
   const [jobId, setJobId] = useState(null);
   const [searchInput, setSearchInput] = useState('');
-  const [socket, setSocket] = useState(null);
-  const [availableAcademicYears, setAvailableAcademicYears] = useState([]);
-  const [selectedAcademicYears, setSelectedAcademicYears] = useState([]);
+  const [criteria, setCriteria] = useState([]);
 
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
@@ -124,46 +119,6 @@ function AnnexureStudent() {
   const filterableColumns = ['batch', 'academic_year', 'semester', 'course_code', 'year', 'attribute', 'department', 'area'];
 
   const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
-
-  // Socket setup
-  useEffect(() => {
-    const newSocket = io(SOCKET_URL, {
-      transports: ['websocket', 'polling'],
-      secure: true,
-    });
-    setSocket(newSocket);
-
-    newSocket.on('populationCompleted', (payload) => {
-      console.log('Received population completed event:', payload);
-      setIsPopulating(false);
-      toast({
-        title: 'Population Completed',
-        description: 'Population Done successfully',
-        status: 'success',
-        duration: 3000,
-      });
-      // Reset to unfiltered page 1
-      setSearchInput('');
-      setColumnFilters(initialColumnFilters);
-      setSortField('');
-      setSortDir('');
-      setCurrentPage(1);
-      refreshData();
-    });
-
-    newSocket.on('populationFailed', (payload) => {
-      console.error('Population failed:', payload);
-      setIsPopulating(false);
-      toast({
-        title: 'Population Failed',
-        description: payload.error || 'Population failed',
-        status: 'error',
-        duration: 5000,
-      });
-    });
-
-    return () => newSocket.close();
-  }, []);
 
   // Function to refresh data
   const refreshData = async () => {
@@ -324,14 +279,34 @@ function AnnexureStudent() {
   // Handle open criteria modal
   const handleOpenCriteria = async () => {
     try {
-      const uniques = await annexureStudentCoursesService.getUniqueAcademicYears();
-      setAvailableAcademicYears(uniques);
-      setSelectedAcademicYears([]);
+      const fetchedCriteria = await annexureStudentCoursesService.getCriteria();
+      setCriteria(fetchedCriteria);
       criteriaOnOpen();
     } catch (error) {
       toast({
         title: 'Error',
-        description: 'Failed to load academic years',
+        description: 'Failed to load criteria',
+        status: 'error',
+        duration: 3000,
+      });
+    }
+  };
+
+  // Handle criteria checkbox change
+  const handleCriteriaChange = async (id, enabled) => {
+    try {
+      await annexureStudentCoursesService.updateCriteria(id, enabled);
+      setCriteria(prev => prev.map(c => c.id === id ? { ...c, enabled } : c));
+      toast({
+        title: 'Success',
+        description: 'Criteria updated',
+        status: 'success',
+        duration: 2000,
+      });
+    } catch (error) {
+      toast({
+        title: 'Error',
+        description: 'Failed to update criteria',
         status: 'error',
         duration: 3000,
       });
@@ -340,19 +315,10 @@ function AnnexureStudent() {
 
   // Handle start population
   const handleStartPopulation = async () => {
-    if (selectedAcademicYears.length === 0) {
-      toast({
-        title: 'Warning',
-        description: 'Please select at least one academic year',
-        status: 'warning',
-        duration: 3000,
-      });
-      return;
-    }
     criteriaOnClose();
     setIsPopulating(true);
     try {
-      const result = await annexureStudentCoursesService.populate(selectedAcademicYears);
+      const result = await annexureStudentCoursesService.populate();
       setJobId(result.jobId);
       toast({
         title: 'Success',
@@ -360,7 +326,7 @@ function AnnexureStudent() {
         status: 'success',
         duration: 5000,
       });
-      // Optionally poll for status (fallback, since socket will handle refresh)
+      // Poll for status
       const interval = setInterval(async () => {
         if (jobId) {
           try {
@@ -368,7 +334,18 @@ function AnnexureStudent() {
             if (status.status === 'completed') {
               clearInterval(interval);
               setIsPopulating(false);
-              // Socket will handle the refresh, but fallback
+              toast({
+                title: 'Population Completed',
+                description: 'Population Done successfully',
+                status: 'success',
+                duration: 3000,
+              });
+              // Reset to unfiltered page 1 and refresh
+              setSearchInput('');
+              setColumnFilters(initialColumnFilters);
+              setSortField('');
+              setSortDir('');
+              setCurrentPage(1);
               refreshData();
             } else if (status.status === 'failed') {
               clearInterval(interval);
@@ -796,34 +773,29 @@ function AnnexureStudent() {
       <Modal isOpen={criteriaOpen} onClose={criteriaOnClose}>
         <ModalOverlay />
         <ModalContent>
-          <ModalHeader>Select Academic Years for Population</ModalHeader>
+          <ModalHeader>Manage Population Criteria</ModalHeader>
           <ModalCloseButton />
           <ModalBody>
             <VStack spacing={3} align="stretch">
-              {availableAcademicYears.map((year) => (
+              {criteria.map((item) => (
                 <Checkbox
-                  key={year}
-                  isChecked={selectedAcademicYears.includes(year)}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    setSelectedAcademicYears((prev) =>
-                      checked ? [...prev, year] : prev.filter((y) => y !== year)
-                    );
-                  }}
+                  key={item.id}
+                  isChecked={item.enabled}
+                  onChange={(e) => handleCriteriaChange(item.id, e.target.checked)}
                 >
-                  {year}
+                  {item.academic_year}
                 </Checkbox>
               ))}
             </VStack>
           </ModalBody>
           <ModalFooter>
             <Button variant="outline" mr={3} onClick={criteriaOnClose}>
-              Cancel
+              Close
             </Button>
             <Button
               colorScheme="blue"
               onClick={handleStartPopulation}
-              isDisabled={selectedAcademicYears.length === 0}
+              isDisabled={criteria.filter(c => c.enabled).length === 0}
             >
               Start Population
             </Button>

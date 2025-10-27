@@ -55,6 +55,28 @@ class AnnexureStudentCoursesService {
     }
   }
 
+  async getCriteria() {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.get(`${API_URL}/criteria`, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  async updateCriteria(id, enabled) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.put(`${API_URL}/criteria/${id}`, { enabled }, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
   async createAnnexureStudentCourse(annexureStudentCourseData) {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
@@ -99,11 +121,11 @@ class AnnexureStudentCoursesService {
     }
   }
 
-  async populate(academicYears) {
+  async populate() {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
     try {
-      const response = await axios.post(`${API_URL}/populate`, { academicYears }, { headers, withCredentials: true });
+      const response = await axios.post(`${API_URL}/populate`, {}, { headers, withCredentials: true });
       return response.data;
     } catch (error) {
       this.handleError(error);

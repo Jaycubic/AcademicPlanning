@@ -213,8 +213,12 @@ const annexureStudentCoursesController = {
 
       // No need for redis anymore, criteria is from table
       console.log('Queuing new population job...');
-      // Set removeOnComplete to 100 to keep recent completed jobs for status polling without immediate removal
-      const job = await populateQueue.add('populate', {}, { removeOnComplete: 100, removeOnFail: 10 });
+      // Set removeOnComplete to a higher count and age to mitigate "Missing key" errors during auto-removal
+      // This keeps more jobs longer, allowing polling to work reliably as a backup to sockets
+      const job = await populateQueue.add('populate', {}, { 
+        removeOnComplete: { count: 1000, age: 24 * 60 * 60 }, 
+        removeOnFail: { count: 100, age: 24 * 60 * 60 } 
+      });
       console.log(`Population job queued successfully with ID: ${job.id}`);
       res.json({ 
         message: 'Population job queued successfully', 
@@ -239,13 +243,13 @@ const annexureStudentCoursesController = {
 
       if (!job) {
         // If job not found in active, check completed and failed lists
-        const completed = await populateQueue.getCompleted(100);
+        const completed = await populateQueue.getCompleted(1000);
         const compJob = completed.find(j => j.id.toString() === jobId);
         if (compJob) {
           status = 'completed';
           result = compJob.returnvalue;
         } else {
-          const failed = await populateQueue.getFailed(10);
+          const failed = await populateQueue.getFailed(100);
           const failJob = failed.find(j => j.id.toString() === jobId);
           if (failJob) {
             status = 'failed';

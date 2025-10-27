@@ -1,5 +1,6 @@
 // src/components/AnnexureStudent.jsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import io from 'socket.io-client';
 import {
   Box,
   Table,
@@ -104,6 +105,7 @@ function AnnexureStudent() {
   const [jobId, setJobId] = useState(null);
   const [searchInput, setSearchInput] = useState('');
   const [criteria, setCriteria] = useState([]);
+  const intervalRef = useRef(null);
 
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
@@ -115,6 +117,17 @@ function AnnexureStudent() {
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
   const titleColor = useColorModeValue('gray.700', 'white');
   const hoverBg = useColorModeValue('gray.50', 'gray.700');
+
+  // Socket.io connection (assumes server emits to all clients; adjust namespace if needed)
+  const socket = useMemo(
+    () =>
+      io(process.env.REACT_APP_SOCKET_URL || window.location.origin, {
+        path: '/socket.io/',
+        transports: ['websocket', 'polling'],
+        autoConnect: true,
+      }),
+    []
+  );
 
   const filterableColumns = ['batch', 'academic_year', 'semester', 'course_code', 'year', 'attribute', 'department', 'area'];
 
@@ -135,6 +148,57 @@ function AnnexureStudent() {
       console.error('Error refreshing data:', error);
     }
   };
+
+  // Socket event listeners for real-time job notifications (primary notification mechanism)
+  useEffect(() => {
+    const handlePopulationCompleted = (data) => {
+      if (data.jobId === jobId) {
+        if (intervalRef.current) {
+          clearInterval(intervalRef.current);
+          intervalRef.current = null;
+        }
+        setIsPopulating(false);
+        toast({
+          title: 'Population Completed',
+          description: 'Population done successfully',
+          status: 'success',
+          duration: 3000,
+        });
+        // Reset to unfiltered page 1 and refresh
+        setSearchInput('');
+        setGlobalFilters({ search: '' });
+        setColumnFilters(initialColumnFilters);
+        setSortField('');
+        setSortDir('');
+        setCurrentPage(1);
+        refreshData();
+      }
+    };
+
+    const handlePopulationFailed = (data) => {
+      if (data.jobId === jobId) {
+        if (intervalRef.current) {
+          clearInterval(intervalRef.current);
+          intervalRef.current = null;
+        }
+        setIsPopulating(false);
+        toast({
+          title: 'Population Failed',
+          description: data.error || 'Population failed',
+          status: 'error',
+          duration: 5000,
+        });
+      }
+    };
+
+    socket.on('populationCompleted', handlePopulationCompleted);
+    socket.on('populationFailed', handlePopulationFailed);
+
+    return () => {
+      socket.off('populationCompleted', handlePopulationCompleted);
+      socket.off('populationFailed', handlePopulationFailed);
+    };
+  }, [jobId, socket]);
 
   // Debounce search input
   useEffect(() => {
@@ -326,44 +390,57 @@ function AnnexureStudent() {
         status: 'success',
         duration: 5000,
       });
-      // Poll for status
+      // Poll for status (backup to socket; socket is primary for immediate notification)
       const interval = setInterval(async () => {
         if (jobId) {
           try {
             const status = await annexureStudentCoursesService.getJobStatus(jobId);
             if (status.status === 'completed') {
               clearInterval(interval);
-              setIsPopulating(false);
-              toast({
-                title: 'Population Completed',
-                description: 'Population Done successfully',
-                status: 'success',
-                duration: 3000,
-              });
-              // Reset to unfiltered page 1 and refresh
-              setSearchInput('');
-              setColumnFilters(initialColumnFilters);
-              setSortField('');
-              setSortDir('');
-              setCurrentPage(1);
-              refreshData();
+              intervalRef.current = null;
+              // Socket should handle this, but fallback refresh if needed
+              if (isPopulating) {
+                setIsPopulating(false);
+                toast({
+                  title: 'Population Completed',
+                  description: 'Population done successfully',
+                  status: 'success',
+                  duration: 3000,
+                });
+                // Reset to unfiltered page 1 and refresh
+                setSearchInput('');
+                setGlobalFilters({ search: '' });
+                setColumnFilters(initialColumnFilters);
+                setSortField('');
+                setSortDir('');
+                setCurrentPage(1);
+                refreshData();
+              }
             } else if (status.status === 'failed') {
               clearInterval(interval);
-              setIsPopulating(false);
-              toast({
-                title: 'Failed',
-                description: status.failedReason || 'Population failed',
-                status: 'error',
-                duration: 5000,
-              });
+              intervalRef.current = null;
+              if (isPopulating) {
+                setIsPopulating(false);
+                toast({
+                  title: 'Failed',
+                  description: status.failedReason || 'Population failed',
+                  status: 'error',
+                  duration: 5000,
+                });
+              }
             }
           } catch (error) {
             console.error('Error checking job status:', error);
           }
         }
       }, 5000);
+      intervalRef.current = interval;
     } catch (error) {
       setIsPopulating(false);
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
       toast({
         title: 'Error',
         description: error.response?.data?.message || error.message,

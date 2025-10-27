@@ -185,8 +185,7 @@ populateQueue.on('completed', async (job, result) => {
     global.io.emit('populationCompleted', { jobId: job.id, result });
     console.log(`Emitted populationCompleted event for job ${job.id}`);
   }
-  // Manually remove the job after completion to avoid errors
-  await job.remove();
+  // Removed manual job.remove() to avoid "Missing key" error; rely on removeOnComplete option instead
 });
 
 populateQueue.on('failed', (job, err) => {
@@ -214,7 +213,8 @@ const annexureStudentCoursesController = {
 
       // No need for redis anymore, criteria is from table
       console.log('Queuing new population job...');
-      const job = await populateQueue.add('populate', {}, { removeOnComplete: true, removeOnFail: 3 });
+      // Set removeOnComplete to 100 to keep recent completed jobs for status polling without immediate removal
+      const job = await populateQueue.add('populate', {}, { removeOnComplete: 100, removeOnFail: 10 });
       console.log(`Population job queued successfully with ID: ${job.id}`);
       res.json({ 
         message: 'Population job queued successfully', 
@@ -234,19 +234,41 @@ const annexureStudentCoursesController = {
     try {
       const { jobId } = req.params;
       console.log(`Fetching status for job ${jobId}...`);
-      const job = await populateQueue.getJob(jobId);
+      let job = await populateQueue.getJob(jobId);
+      let status, progress, result, failedReason;
+
       if (!job) {
-        console.log(`Job ${jobId} not found.`);
-        return res.status(404).json({ message: 'Job not found' });
+        // If job not found in active, check completed and failed lists
+        const completed = await populateQueue.getCompleted(100);
+        const compJob = completed.find(j => j.id.toString() === jobId);
+        if (compJob) {
+          status = 'completed';
+          result = compJob.returnvalue;
+        } else {
+          const failed = await populateQueue.getFailed(10);
+          const failJob = failed.find(j => j.id.toString() === jobId);
+          if (failJob) {
+            status = 'failed';
+            failedReason = failJob.failedReason;
+          } else {
+            console.log(`Job ${jobId} not found in active, completed, or failed.`);
+            return res.status(404).json({ message: 'Job not found' });
+          }
+        }
+      } else {
+        status = job.failedReason ? 'failed' : (job.returnvalue ? 'completed' : (job.processing ? 'processing' : 'waiting'));
+        progress = job.progress();
+        result = job.returnvalue;
+        failedReason = job.failedReason;
       }
-      const status = job.failedReason ? 'failed' : (job.returnvalue ? 'completed' : (job.processing ? 'processing' : 'waiting'));
+
       console.log(`Job ${jobId} status: ${status}`);
       res.json({
-        id: job.id,
+        id: jobId,
         status,
-        progress: job.progress(),
-        result: job.returnvalue,
-        failedReason: job.failedReason,
+        progress: progress || 0,
+        result,
+        failedReason,
       });
     } catch (error) {
       console.error('Error getting job status with details:', {

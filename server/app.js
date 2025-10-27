@@ -34,6 +34,7 @@ const departmentRoutes = require('./routes/departmentRoutes');
 const areaRoutes = require('./routes/areaRoutes');
 const hodRoutes = require('./routes/hodRoutes');
 const facultyRoutes = require('./routes/facultyRoutes');
+const annexureStudentCoursesRoutes = require('./routes/annexureStudentCoursesRoutes');
 const app = express();
 
 app.use(helmet());
@@ -85,6 +86,7 @@ app.use('/api/settings', require('./routes/settingsRoutes.js'));
 app.use('/legal-documents', legalRoutes);
 app.use('/api/students-major-minor', studentsMajorMinorRoutes);
 app.use('/api/annexure', annexureRoutes);
+app.use('/api/annexurestudentcourses', annexureStudentCoursesRoutes);
 
 // Error handling middleware
 app.use((err, req, res, next) => {

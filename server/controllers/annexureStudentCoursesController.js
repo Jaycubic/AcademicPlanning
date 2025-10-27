@@ -16,13 +16,14 @@ const populateQueue = new Queue('populate annexurestudentcourses', {
 });
 
 // Worker for processing the population job
-populateQueue.process(async (job) => {
+populateQueue.process('populate', async (job) => {
+  console.log(`Starting population job ${job.id}`);
   try {
-    // Truncate the table first to refresh data
+    console.log(`Job ${job.id}: Truncating table app.annexurestudentcourses...`);
     await sequelize.query('TRUNCATE TABLE app.annexurestudentcourses RESTART IDENTITY CASCADE;');
+    console.log(`Job ${job.id}: Table truncated successfully.`);
 
-    // Efficient bulk insert using raw SQL with UNION ALL for major, secondary_major, minor
-    // Matches on area and batch; handles all students at once
+    console.log(`Job ${job.id}: Starting bulk insert with UNION ALL query...`);
     await sequelize.query(`
       INSERT INTO app.annexurestudentcourses 
         (student_id, student_name, batch, academic_year, semester, course_code, course_title, credits, year, attribute, department, area)
@@ -48,32 +49,55 @@ populateQueue.process(async (job) => {
       JOIN app.annexure a ON TRIM(UPPER(a.area)) = TRIM(UPPER(s.minor)) AND a.batch = s.batch
       WHERE s.minor IS NOT NULL AND TRIM(s.minor) != ''
     `);
-
-    console.log('Population job completed successfully');
+    console.log(`Job ${job.id}: Bulk insert completed successfully.`);
+    console.log(`Job ${job.id}: Population job completed successfully`);
     return { status: 'success', message: 'Table populated with student courses' };
   } catch (error) {
-    console.error('Population job failed:', error);
+    console.error(`Job ${job.id}: Population job failed with detailed error:`, {
+      message: error.message,
+      stack: error.stack,
+      code: error.code,
+      sql: error.sql || 'N/A',
+      originalError: error.original || 'N/A',
+    });
     throw error; // Bull will handle retry/failure
   }
 });
 
 // Handle job completion events (optional: emit to frontend via WebSocket if needed)
 populateQueue.on('completed', (job, result) => {
-  console.log(`Job ${job.id} completed:`, result);
+  console.log(`Job ${job.id} completed successfully with result:`, result);
   // Could publish to Redis pub/sub for real-time update if frontend subscribes
+});
+
+populateQueue.on('failed', (job, err) => {
+  console.error(`Job ${job ? job.id : 'unknown'} failed:`, {
+    error: err.message,
+    stack: err.stack,
+    failedReason: job ? job.failedReason : 'N/A',
+  });
+});
+
+populateQueue.on('error', (err) => {
+  console.error('Queue error:', err);
 });
 
 const annexureStudentCoursesController = {
   // Trigger population job (user clicks button -> this endpoint)
   async populate(req, res) {
     try {
+      console.log('Queuing new population job...');
       const job = await populateQueue.add('populate', {}, { removeOnComplete: 1, removeOnFail: 3 });
+      console.log(`Population job queued successfully with ID: ${job.id}`);
       res.json({ 
         message: 'Population job queued successfully', 
         jobId: job.id 
       });
     } catch (error) {
-      console.error('Error queuing population job:', error);
+      console.error('Error queuing population job with details:', {
+        message: error.message,
+        stack: error.stack,
+      });
       res.status(500).json({ message: 'Error queuing population job', error: error.message });
     }
   },
@@ -82,19 +106,27 @@ const annexureStudentCoursesController = {
   async getJobStatus(req, res) {
     try {
       const { jobId } = req.params;
+      console.log(`Fetching status for job ${jobId}...`);
       const job = await populateQueue.getJob(jobId);
       if (!job) {
+        console.log(`Job ${jobId} not found.`);
         return res.status(404).json({ message: 'Job not found' });
       }
+      const status = job.failedReason ? 'failed' : (job.returnvalue ? 'completed' : (job.processing ? 'processing' : 'waiting'));
+      console.log(`Job ${jobId} status: ${status}`);
       res.json({
         id: job.id,
-        status: job.failedReason ? 'failed' : job.returnvalue ? 'completed' : job.processing ? 'processing' : 'waiting',
+        status,
         progress: job.progress(),
         result: job.returnvalue,
         failedReason: job.failedReason,
       });
     } catch (error) {
-      console.error('Error getting job status:', error);
+      console.error('Error getting job status with details:', {
+        jobId: req.params.jobId,
+        message: error.message,
+        stack: error.stack,
+      });
       res.status(500).json({ message: 'Error getting job status', error: error.message });
     }
   },
@@ -166,7 +198,10 @@ const annexureStudentCoursesController = {
         pages: Math.ceil(count / limit),
       });
     } catch (error) {
-      console.error('Error fetching annexure student courses:', error);
+      console.error('Error fetching annexure student courses with details:', {
+        message: error.message,
+        stack: error.stack,
+      });
       res.status(500).json({ message: 'Error fetching annexure student courses', error: error.message });
     }
   },
@@ -196,7 +231,12 @@ const annexureStudentCoursesController = {
 
       res.json(unique);
     } catch (error) {
-      console.error('Error fetching unique values:', error);
+      console.error('Error fetching unique values with details:', {
+        column: req.query.column,
+        search: req.query.search,
+        message: error.message,
+        stack: error.stack,
+      });
       res.status(500).json({ message: 'Error fetching unique values', error: error.message });
     }
   },
@@ -225,7 +265,11 @@ const annexureStudentCoursesController = {
 
       res.status(201).json({ message: 'Annexure student course created successfully', record: newRecord });
     } catch (error) {
-      console.error('Error creating annexure student course:', error);
+      console.error('Error creating annexure student course with details:', {
+        body: req.body,
+        message: error.message,
+        stack: error.stack,
+      });
       res.status(500).json({ message: 'Error creating annexure student course', error: error.message });
     }
   },
@@ -239,7 +283,11 @@ const annexureStudentCoursesController = {
       }
       res.json(record);
     } catch (error) {
-      console.error('Error fetching annexure student course:', error);
+      console.error('Error fetching annexure student course with details:', {
+        id: req.params.id,
+        message: error.message,
+        stack: error.stack,
+      });
       res.status(500).json({ message: 'Error fetching annexure student course', error: error.message });
     }
   },
@@ -273,7 +321,12 @@ const annexureStudentCoursesController = {
 
       res.json({ message: 'Annexure student course updated successfully', record });
     } catch (error) {
-      console.error('Error updating annexure student course:', error);
+      console.error('Error updating annexure student course with details:', {
+        id: req.params.id,
+        updateData: req.body,
+        message: error.message,
+        stack: error.stack,
+      });
       res.status(500).json({ message: 'Error updating annexure student course', error: error.message });
     }
   },
@@ -288,7 +341,11 @@ const annexureStudentCoursesController = {
       await record.destroy();
       res.json({ message: 'Annexure student course deleted successfully' });
     } catch (error) {
-      console.error('Error deleting annexure student course:', error);
+      console.error('Error deleting annexure student course with details:', {
+        id: req.params.id,
+        message: error.message,
+        stack: error.stack,
+      });
       res.status(500).json({ message: 'Error deleting annexure student course', error: error.message });
     }
   },

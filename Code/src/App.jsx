@@ -23,7 +23,7 @@ const Annexure = lazy(() => import('./pages/Annexure'))
 const EmployeeDashboard = lazy(() => import('./pages/EmployeeDashboard'))
 const Settings = lazy(() => import('./pages/Settings'))
 const ParentInfo = lazy(() => import('./pages/SDAHManager'))
-const TrackingInfo = lazy(() => import('./pages/TrackingInfo'))
+const AnnexureStudent = lazy(() => import('./pages/AnnexureStudent'))
 const QueueDashboard = lazy(() => import('./pages/QueueDashboard'))
 const QueueGrabber = lazy(() => import('./pages/QueueGrabber'))
 const DeclarationForm = lazy(() => import('./pages/DeclarationForm'))
@@ -89,7 +89,7 @@ function App() {
                 <Route path="/profile" element={<Profile />} />
                 <Route path="/annexure" element={<Annexure />} />
                 <Route path="/academic-cluster" element={<ParentInfo />} />
-                <Route path="/trackinginfo" element={<TrackingInfo />} />
+                <Route path="/annexureStudent" element={<AnnexureStudent />} />
                 <Route path="/employee" element={<EmployeeDashboard />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/queue-dashboard" element={<QueueDashboard />} />

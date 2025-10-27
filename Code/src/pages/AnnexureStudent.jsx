@@ -160,18 +160,10 @@ function AnnexureStudent() {
         setIsPopulating(false);
         toast({
           title: 'Population Completed',
-          description: 'Population done successfully',
+          description: 'Population done successfully. Please refresh the page to view updated data.',
           status: 'success',
-          duration: 3000,
+          duration: 5000,
         });
-        // Reset to unfiltered page 1 and refresh
-        setSearchInput('');
-        setGlobalFilters({ search: '' });
-        setColumnFilters(initialColumnFilters);
-        setSortField('');
-        setSortDir('');
-        setCurrentPage(1);
-        refreshData();
       }
     };
 
@@ -198,7 +190,7 @@ function AnnexureStudent() {
       socket.off('populationCompleted', handlePopulationCompleted);
       socket.off('populationFailed', handlePopulationFailed);
     };
-  }, [jobId, socket]);
+  }, [jobId, socket, toast]);
 
   // Debounce search input
   useEffect(() => {
@@ -398,23 +390,15 @@ function AnnexureStudent() {
             if (status.status === 'completed') {
               clearInterval(interval);
               intervalRef.current = null;
-              // Socket should handle this, but fallback refresh if needed
+              // Socket should handle this, but fallback if needed
               if (isPopulating) {
                 setIsPopulating(false);
                 toast({
                   title: 'Population Completed',
-                  description: 'Population done successfully',
+                  description: 'Population done successfully. Please refresh the page to view updated data.',
                   status: 'success',
-                  duration: 3000,
+                  duration: 5000,
                 });
-                // Reset to unfiltered page 1 and refresh
-                setSearchInput('');
-                setGlobalFilters({ search: '' });
-                setColumnFilters(initialColumnFilters);
-                setSortField('');
-                setSortDir('');
-                setCurrentPage(1);
-                refreshData();
               }
             } else if (status.status === 'failed') {
               clearInterval(interval);
@@ -571,9 +555,9 @@ function AnnexureStudent() {
             </Box>
 
             <VStack align="flex-end" spacing={2}>
-              <Tooltip label="Populate Student Courses" hasArrow>
+              <Tooltip label={isPopulating ? "Population in progress..." : "Populate Student Courses"} hasArrow>
                 <IconButton
-                  icon={isPopulating ? <Spinner size="sm" /> : <PlayIcon className="h-5 w-5" />}
+                  icon={<PlayIcon className="h-5 w-5" />}
                   onClick={handleOpenCriteria}
                   isDisabled={isPopulating}
                   aria-label="Populate Student Courses"
@@ -627,7 +611,7 @@ function AnnexureStudent() {
           </Flex>
 
           <Text color={textColor} fontSize="sm" mb={4}>
-            Showing {data.data.length} of {data.total} records {hasFilters && '(filtered)'} {isPopulating && <Spinner size="xs" />}
+            Showing {data.data.length} of {data.total} records {hasFilters && '(filtered)'}
           </Text>
         </Box>
 

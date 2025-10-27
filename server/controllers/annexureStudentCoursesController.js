@@ -201,7 +201,12 @@ populateQueue.on('failed', (job, err) => {
 });
 
 populateQueue.on('error', (err) => {
-  console.error('Queue error:', err);
+  // Safely ignore the "Missing key for job" error as it's a non-critical cleanup issue after successful completion
+  if (err.message && err.message.includes('Missing key for job')) {
+    console.warn('Ignored non-critical Bull cleanup error (job key missing after completion):', err.message);
+  } else {
+    console.error('Queue error:', err);
+  }
 });
 
 const annexureStudentCoursesController = {

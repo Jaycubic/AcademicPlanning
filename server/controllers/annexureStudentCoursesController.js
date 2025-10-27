@@ -59,6 +59,7 @@ populateQueue.process('populate', async (job) => {
       if (academicYears.length > 0) {
         whereExt = ` AND a.academic_year IN (:academicYears)`;
         replacements.academicYears = academicYears;
+        console.log(`Job ${job.id}: Applying criteria for academic years:`, academicYears);
       }
     }
 
@@ -146,7 +147,7 @@ const annexureStudentCoursesController = {
         await redisClient.set('population_criteria', JSON.stringify(academicYears));
       }
       console.log('Queuing new population job...');
-      const job = await populateQueue.add('populate', {}, { removeOnComplete: 1, removeOnFail: 3 });
+      const job = await populateQueue.add('populate', {}, { removeOnComplete: false, removeOnFail: 3 });
       console.log(`Population job queued successfully with ID: ${job.id}`);
       res.json({ 
         message: 'Population job queued successfully', 

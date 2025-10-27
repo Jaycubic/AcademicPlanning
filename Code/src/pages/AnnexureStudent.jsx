@@ -57,7 +57,7 @@ import {
 import { TableVirtuoso, Virtuoso } from 'react-virtuoso';
 import { annexureStudentCoursesService } from '../services/annexureStudentCoursesService';
 
-const SOCKET_URL = 'https://flameprogramoffice.in:3030'; // Adjusted for CSP compliance
+const SOCKET_URL = 'https://flameprogramoffice.in:5050';
 
 function AnnexureStudent() {
   const [data, setData] = useState({ data: [], total: 0, page: 1, pages: 1 });

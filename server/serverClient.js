@@ -29,7 +29,8 @@ app.use(
         connectSrc: [
           "'self'",
           "https://flameprogramoffice.in:5050",
-          "wss://flameprogramoffice.in:3030"
+          "wss://flameprogramoffice.in:3030",
+          "wss://flameprogramoffice.in:5050"
         ],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],

@@ -44,7 +44,6 @@ import {
   PopoverBody,
   Portal,
   Checkbox,
-  CheckboxGroup,
 } from '@chakra-ui/react';
 import {
   ChevronLeftIcon,
@@ -55,14 +54,13 @@ import {
   XMarkIcon,
   PlayIcon,
 } from '@heroicons/react/24/outline';
-import { TableVirtuoso } from 'react-virtuoso';
+import { TableVirtuoso, Virtuoso } from 'react-virtuoso';
 import { annexureStudentCoursesService } from '../services/annexureStudentCoursesService';
 
 const SOCKET_URL = 'https://flameprogramoffice.in:5050'; // Adjust if needed
 
 function AnnexureStudent() {
   const [data, setData] = useState({ data: [], total: 0, page: 1, pages: 1 });
-  const [displayedData, setDisplayedData] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedRecord, setSelectedRecord] = useState(null);
   const [editForm, setEditForm] = useState({
@@ -90,7 +88,7 @@ function AnnexureStudent() {
     department: [],
     area: [],
   };
-  const [clientColumnFilters, setClientColumnFilters] = useState(initialColumnFilters);
+  const [columnFilters, setColumnFilters] = useState(initialColumnFilters);
   const [sortField, setSortField] = useState('');
   const [sortDir, setSortDir] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -108,7 +106,6 @@ function AnnexureStudent() {
   const [isPopulating, setIsPopulating] = useState(false);
   const [jobId, setJobId] = useState(null);
   const [searchInput, setSearchInput] = useState('');
-  const [loadingFilters, setLoadingFilters] = useState({});
   const [socket, setSocket] = useState(null);
 
   const toast = useToast();
@@ -123,7 +120,7 @@ function AnnexureStudent() {
 
   const filterableColumns = ['batch', 'academic_year', 'semester', 'course_code', 'year', 'attribute', 'department', 'area'];
 
-  const hasFilters = Object.values(clientColumnFilters).some(arr => arr.length > 0);
+  const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
 
   // Socket setup
   useEffect(() => {
@@ -140,7 +137,7 @@ function AnnexureStudent() {
       });
       // Reset to unfiltered page 1
       setSearchInput('');
-      setClientColumnFilters(initialColumnFilters);
+      setColumnFilters(initialColumnFilters);
       setSortField('');
       setSortDir('');
       setCurrentPage(1);
@@ -163,7 +160,12 @@ function AnnexureStudent() {
   const refreshData = async () => {
     try {
       const filters = { ...globalFilters };
-      const refreshedData = await annexureStudentCoursesService.getAllAnnexureStudentCourses(currentPage, 100, filters);
+      for (const col in columnFilters) {
+        if (columnFilters[col].length > 0) {
+          filters[col] = columnFilters[col].join(',');
+        }
+      }
+      const refreshedData = await annexureStudentCoursesService.getAllAnnexureStudentCourses(currentPage, 100, filters, sortField, sortDir);
       setData(refreshedData);
     } catch (error) {
       console.error('Error refreshing data:', error);
@@ -178,15 +180,12 @@ function AnnexureStudent() {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  // Reset client filters and sort, and page to 1 when global search changes
+  // Reset page to 1 when filters or sort change
   useEffect(() => {
-    setClientColumnFilters(initialColumnFilters);
-    setSortField('');
-    setSortDir('');
     setCurrentPage(1);
-  }, [globalFilters.search]);
+  }, [globalFilters, columnFilters, sortField, sortDir]);
 
-  // Fetch unique values for filterable columns
+  // Fetch unique values for filterable columns (initial load without search)
   useEffect(() => {
     const fetchUniques = async () => {
       const uniques = {};
@@ -202,13 +201,18 @@ function AnnexureStudent() {
     fetchUniques();
   }, []);
 
-  // Fetch data (server-side only for pagination and global search)
+  // Fetch data
   useEffect(() => {
     const fetchData = async () => {
       setIsLoading(true);
       try {
         const filters = { ...globalFilters };
-        const fetchedData = await annexureStudentCoursesService.getAllAnnexureStudentCourses(currentPage, 100, filters);
+        for (const col in columnFilters) {
+          if (columnFilters[col].length > 0) {
+            filters[col] = columnFilters[col].join(',');
+          }
+        }
+        const fetchedData = await annexureStudentCoursesService.getAllAnnexureStudentCourses(currentPage, 100, filters, sortField, sortDir);
         setData(fetchedData);
       } catch (error) {
         toast({
@@ -223,46 +227,7 @@ function AnnexureStudent() {
     };
 
     fetchData();
-  }, [currentPage, globalFilters.search]);
-
-  // Apply client-side filters and sorting to fetched data for current page efficiency
-  useEffect(() => {
-    let processed = [...(data.data || [])];
-
-    // Apply column filters (client-side, AND between columns, OR within column)
-    const hasClientFilters = Object.values(clientColumnFilters).some(arr => arr.length > 0);
-    if (hasClientFilters) {
-      processed = processed.filter(record => {
-        for (const [col, vals] of Object.entries(clientColumnFilters)) {
-          if (vals.length === 0) continue;
-          const recordVal = record[col] ?? '';
-          const nonBlankVals = vals.filter(v => v !== '');
-          const includesBlank = vals.includes('');
-          let colMatches = false;
-          if (nonBlankVals.length > 0 && nonBlankVals.includes(recordVal)) {
-            colMatches = true;
-          }
-          if (includesBlank && (!recordVal || recordVal === '')) {
-            colMatches = true;
-          }
-          if (!colMatches) return false;
-        }
-        return true;
-      });
-    }
-
-    // Apply sorting (client-side)
-    if (sortField && sortDir) {
-      processed.sort((a, b) => {
-        let aVal = a[sortField] ?? '';
-        let bVal = b[sortField] ?? '';
-        if (sortDir === 'DESC') [aVal, bVal] = [bVal, aVal];
-        return aVal.localeCompare(bVal);
-      });
-    }
-
-    setDisplayedData(processed);
-  }, [data.data, clientColumnFilters, sortField, sortDir]);
+  }, [currentPage, globalFilters, columnFilters, sortField, sortDir]);
 
   // Handle edit click
   const handleEditClick = (record) => {
@@ -324,22 +289,15 @@ function AnnexureStudent() {
 
   // Handle individual checkbox change
   const handleCheckboxChange = (column, val, isChecked) => {
-    setLoadingFilters(prev => ({
-      ...prev,
-      [column]: {
-        ...prev[column],
-        [val || 'blank']: true,
-      }
-    }));
-
-    setClientColumnFilters(prev => {
+    setColumnFilters(prev => {
       const current = [...(prev[column] || [])];
+      const valToUse = val || '';
       if (isChecked) {
-        if (!current.includes(val)) {
-          current.push(val);
+        if (!current.includes(valToUse)) {
+          current.push(valToUse);
         }
       } else {
-        const index = current.indexOf(val);
+        const index = current.indexOf(valToUse);
         if (index > -1) {
           current.splice(index, 1);
         }
@@ -413,19 +371,17 @@ function AnnexureStudent() {
 
       const timer = setTimeout(async () => {
         try {
-          const vals = uniqueValues[column] || [];
-          const sorted = vals
-            .filter(val => (val || '').toLowerCase().includes(lcFilter))
-            .sort((a, b) => {
-              const aStr = a || '';
-              const bStr = b || '';
-              const aLc = aStr.toLowerCase();
-              const bLc = bStr.toLowerCase();
-              const aStarts = aLc.startsWith(lcFilter);
-              const bStarts = bLc.startsWith(lcFilter);
-              if (aStarts !== bStarts) return aStarts ? -1 : 1;
-              return aStr.localeCompare(bStr);
-            });
+          const vals = await annexureStudentCoursesService.getUnique(column, filterText);
+          const sorted = vals.sort((a, b) => {
+            const aStr = '' + a;
+            const bStr = '' + b;
+            const aLc = aStr.toLowerCase();
+            const bLc = bStr.toLowerCase();
+            const aStarts = aLc.startsWith(lcFilter);
+            const bStarts = bLc.startsWith(lcFilter);
+            if (aStarts !== bStarts) return aStarts ? -1 : 1;
+            return aStr.localeCompare(bStr);
+          });
           setFilteredValues(sorted);
         } catch (error) {
           console.error(`Error fetching filtered unique for ${column}:`, error);
@@ -436,35 +392,14 @@ function AnnexureStudent() {
     }, [filterText, column]);
 
     const handleSelectAll = () => {
-      const loadObj = {};
-      filteredValues.forEach(item => {
-        loadObj[String(item)] = true;
-      });
-      if (blanksMatch) loadObj['blank'] = true;
-      setLoadingFilters(prev => ({
-        ...prev,
-        [column]: loadObj,
-      }));
-
-      const fullFiltered = [...filteredValues];
+      const fullFiltered = filteredValues.map(val => '' + val);
       if (blanksMatch) fullFiltered.push('');
-      setClientColumnFilters(prev => ({ ...prev, [column]: fullFiltered }));
+      setColumnFilters(prev => ({ ...prev, [column]: fullFiltered }));
     };
 
     const handleClear = () => {
-      const current = clientColumnFilters[column] || [];
-      const loadObj = {};
-      current.forEach(val => {
-        loadObj[val || 'blank'] = true;
-      });
-      setLoadingFilters(prev => ({
-        ...prev,
-        [column]: loadObj,
-      }));
-      setClientColumnFilters(prev => ({ ...prev, [column]: [] }));
+      setColumnFilters(prev => ({ ...prev, [column]: [] }));
     };
-
-    const data = [...(blanksMatch ? [''] : []), ...filteredValues];
 
     return (
       <VStack align="stretch" spacing={2}>
@@ -480,32 +415,25 @@ function AnnexureStudent() {
         <Flex justify="space-between" align="center">
           <Button variant="link" size="sm" onClick={handleSelectAll}>Select all</Button>
           <Button variant="link" size="sm" onClick={handleClear}>Clear</Button>
-          <Text fontSize="sm">{data.length}</Text>
+          <Text fontSize="sm">{filteredValues.length + (blanksMatch ? 1 : 0)}</Text>
         </Flex>
-        <TableVirtuoso
+        <Virtuoso
           style={{ height: '150px', width: '100%' }}
-          data={data}
-          components={{
-            Table: ({ style, ...props }) => <Table {...props} style={{ ...style }} />,
-            TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
-          }}
-          itemContent={(index, val) => {
-            const key = val || 'blank';
+          data={[...(blanksMatch ? ['blank'] : []), ...filteredValues]}
+          itemContent={(index, item) => {
+            const isBlank = item === 'blank';
+            const val = isBlank ? '' : item;
+            const label = isBlank ? '(Blank)' : item;
             return (
-              <Tr key={key}>
-                <Td>
-                  <Flex align="center" w="full">
-                    <Checkbox 
-                      value={val}
-                      isChecked={clientColumnFilters[column]?.includes(val)}
-                      onChange={e => handleCheckboxChange(column, val, e.target.checked)}
-                    >
-                      {val || '(Blank)'}
-                    </Checkbox>
-                    {loadingFilters[column]?.[val || 'blank'] && <Spinner size="xs" ml="auto" />}
-                  </Flex>
-                </Td>
-              </Tr>
+              <Flex key={item} align="center" w="full" p={2}>
+                <Checkbox 
+                  value={val}
+                  isChecked={columnFilters[column]?.includes(val)}
+                  onChange={e => handleCheckboxChange(column, val, e.target.checked)}
+                >
+                  {label}
+                </Checkbox>
+              </Flex>
             );
           }}
         />
@@ -582,7 +510,7 @@ function AnnexureStudent() {
                   <IconButton
                     icon={<XMarkIcon className="h-5 w-5" />}
                     variant="ghost"
-                    onClick={() => setClientColumnFilters(initialColumnFilters)}
+                    onClick={() => setColumnFilters(initialColumnFilters)}
                     aria-label="Clear all filters"
                   />
                 </Tooltip>
@@ -608,7 +536,7 @@ function AnnexureStudent() {
           </Flex>
 
           <Text color={textColor} fontSize="sm" mb={4}>
-            Showing {displayedData.length} of {data.data.length} records on page {currentPage} of {data.pages} {hasFilters && '(filtered)'}
+            Showing {data.data.length} of {data.total} records {hasFilters && '(filtered)'}
           </Text>
         </Box>
 
@@ -622,7 +550,7 @@ function AnnexureStudent() {
                 </Flex>
               ) : (
                 <TableVirtuoso
-                  data={displayedData || []}
+                  data={data.data || []}
                   style={{ height: 'calc(100vh - 300px)' }}
                   components={{
                     Table: ({ style, ...props }) => <Table {...props} style={{ ...style }} />,
@@ -632,7 +560,7 @@ function AnnexureStudent() {
                     EmptyPlaceholder: () => (
                       <Tr>
                         <Td colSpan={13} textAlign="center" py={8} borderColor={borderColor}>
-                          {data.data.length === 0 ? 'No records found' : 'No matching records on this page'}
+                          No records found
                         </Td>
                       </Tr>
                     ),
@@ -785,19 +713,17 @@ function AnnexureStudent() {
               )}
             </Box>
           ) : (
-            <VStack spacing={4} px={4} py={2}>
+            <Stack spacing={4} px={4} py={2}>
               {isLoading ? (
                 <Flex justify="center" align="center" py={8}>
                   <Spinner size="sm" mr={2} /><Text>Loading...</Text>
                 </Flex>
-              ) : displayedData.length === 0 ? (
-                <Text color={textColor}>
-                  {data.data.length === 0 ? 'No records found' : 'No matching records on this page'}
-                </Text>
+              ) : data.data.length === 0 ? (
+                <Text color={textColor}>No records found</Text>
               ) : (
-                displayedData.map(record => (
+                data.data.map(record => (
                   <Card key={record.id} bg={bgColor} w="100%" p={4}>
-                    <VStack align="start" spacing={2}>
+                    <Stack direction="column" align="start" spacing={2}>
                       <Text fontWeight="bold" color={textColor}>ID: {record.id}</Text>
                       <Text fontSize="sm" color={textColor}>Student ID: {record.student_id || 'N/A'}</Text>
                       <Text fontSize="sm" color={textColor}>Student Name: {record.student_name || 'N/A'}</Text>
@@ -820,11 +746,11 @@ function AnnexureStudent() {
                           onClick={() => handleEditClick(record)}
                         />
                       </HStack>
-                    </VStack>
+                    </Stack>
                   </Card>
                 ))
               )}
-            </VStack>
+            </Stack>
           )}
         </Box>
       </Card>

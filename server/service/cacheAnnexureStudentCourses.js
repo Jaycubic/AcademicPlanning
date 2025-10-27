@@ -1,4 +1,4 @@
-// server/cron/cacheAnnexureStudentCourses.js
+// server/service/cacheAnnexureStudentCourses.js
 const cron = require('node-cron');
 const { fn, col } = require('sequelize');
 const AnnexureStudentCourses = require('../models/AnnexureStudentCourses');
@@ -41,22 +41,14 @@ async function cacheAnnexureStudentCourses() {
 
     // Similar aggregates can be added for other columns if needed
 
-    // Paginated Caching for All Records
-    const totalPages = Math.ceil(totalCount / PAGE_SIZE);
-    for (let page = 1; page <= totalPages; page++) {
-      const offset = (page - 1) * PAGE_SIZE;
-      const records = await AnnexureStudentCourses.findAll({
-        limit: PAGE_SIZE,
-        offset,
-        order: [['id', 'ASC']],
-        raw: true,
-      });
-      await redisClient.setEx(`annexurestudentcourses:page:${page}`, 600, JSON.stringify(records));
-      console.log(`Cached annexurestudentcourses page ${page}:`, { count: records.length });
-    }
+    // Paginated Caching for All Records - Removed for efficiency with massive records (116k+); use on-demand fetching instead
+    // const totalPages = Math.ceil(totalCount / PAGE_SIZE);
+    // for (let page = 1; page <= totalPages; page++) {
+    //   ...
+    // }
+    // await redisClient.setEx('totalPagesAnnexureStudentCourses', 600, totalPages.toString());
 
-    await redisClient.setEx('totalPagesAnnexureStudentCourses', 600, totalPages.toString());
-    console.log('Cached totalPagesAnnexureStudentCourses:', totalPages);
+    console.log('Caching completed (aggregates only for efficiency).');
 
   } catch (error) {
     console.error('Error in cacheAnnexureStudentCourses:', error);
@@ -64,11 +56,9 @@ async function cacheAnnexureStudentCourses() {
 }
 
 function startCronJob() {
-  console.log('Cron job started: Caching annexure student courses data every 5 seconds.');
-  // node-cron supports an optional seconds field as the first field.
-  // Use '*/5 * * * * *' to run every 5 seconds.
-  cron.schedule('*/5 * * * * *', cacheAnnexureStudentCourses);
+  console.log('Cron job started: Caching annexure student courses data every 5 minutes.');
+  cron.schedule('*/5 * * * *', cacheAnnexureStudentCourses);
   cacheAnnexureStudentCourses(); // Run immediately on start
 }
 
-module.exports = startCronJob;
+module.exports = { cacheAnnexureStudentCourses, startCronJob };

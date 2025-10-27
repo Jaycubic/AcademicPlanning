@@ -1,5 +1,5 @@
 // server/controllers/annexureStudentCoursesController.js
-const { Op, fn, col } = require('sequelize');
+const { Op, fn, col, QueryTypes } = require('sequelize');
 const sequelize = require('../config/connection');
 const StudentsMajorMinor = require('../models/StudentsMajorMinor');
 const Annexure = require('../models/Annexure');
@@ -17,7 +17,7 @@ redisClient.on('error', (err) => console.error('Redis Client Error:', err));
 redisClient.connect();
 
 // Import the cache function
-const cacheAnnexureStudentCourses = require('../service/cacheAnnexureStudentCourses');
+const { cacheAnnexureStudentCourses } = require('../service/cacheAnnexureStudentCourses');
 
 // Function to clear cache
 async function clearCache() {
@@ -174,70 +174,93 @@ const annexureStudentCoursesController = {
       const limit = parseInt(req.query.limit) || 100;
       const offset = (page - 1) * limit;
       const search = req.query.search || '';
-      const sortField = req.query.sortField || 'id';
+      const sortField = req.query.sortField || '';
       const sortDir = req.query.sortDir || 'ASC';
 
       console.log('Fetching annexure student courses with params:', { page, limit, search, sortField, sortDir });
 
-      // Build filters
-      const filters = {};
+      const searchFields = ['student_id', 'student_name', 'batch', 'academic_year', 'semester', 'course_code', 'course_title', 'credits', 'year', 'attribute', 'department', 'area'];
+      const filterColumns = ['student_id', 'batch', 'academic_year', 'semester', 'course_code', 'course_title', 'credits', 'year', 'attribute', 'department', 'area'];
 
-      // Global search across all text columns - using iLike for partial matching (efficient with trigram indexes)
+      let whereConditions = [];
+      let params = [];
+
+      // Global search across all text columns using raw SQL for efficiency
       if (search) {
         console.log('Applying global search:', search);
-        filters[Op.or] = [
-          { student_id: { [Op.iLike]: `%${search}%` } },
-          { student_name: { [Op.iLike]: `%${search}%` } },
-          { batch: { [Op.iLike]: `%${search}%` } },
-          { academic_year: { [Op.iLike]: `%${search}%` } },
-          { semester: { [Op.iLike]: `%${search}%` } },
-          { course_code: { [Op.iLike]: `%${search}%` } },
-          { course_title: { [Op.iLike]: `%${search}%` } },
-          { credits: { [Op.iLike]: `%${search}%` } },
-          { year: { [Op.iLike]: `%${search}%` } },
-          { attribute: { [Op.iLike]: `%${search}%` } },
-          { department: { [Op.iLike]: `%${search}%` } },
-          { area: { [Op.iLike]: `%${search}%` } },
-        ];
+        const searchParam = `%${search}%`;
+        const orConditions = searchFields.map(field => `${field} ILIKE $${params.length + 1}`).join(' OR ');
+        whereConditions.push(`(${orConditions})`);
+        params.push(...searchFields.map(() => searchParam));
       }
 
-      // Column filters (exact matches or comma-separated)
-      const columns = ['student_id', 'batch', 'academic_year', 'semester', 'course_code', 'course_title', 'credits', 'year', 'attribute', 'department', 'area'];
-      for (const column of columns) {
+      // Column filters (exact matches or comma-separated) - kept for backward compatibility, but frontend won't send
+      for (const column of filterColumns) {
         if (req.query[column]) {
           console.log(`Applying column filter for ${column}:`, req.query[column]);
           const vals = req.query[column].split(',');
-          const nonEmpty = vals.filter(v => v.trim() !== '');
+          const nonEmpty = vals.filter(v => v.trim() !== '').map(v => v.trim());
           const hasBlank = vals.includes('');
-          const colFilter = [];
-          if (nonEmpty.length > 0) {
-            colFilter.push({ [Op.in]: nonEmpty });
-          }
-          if (hasBlank) {
-            colFilter.push({ [Op.is]: null });
-          }
-          if (colFilter.length > 0) {
-            filters[column] = { [Op.or]: colFilter };
+          if (nonEmpty.length > 0 || hasBlank) {
+            let colConditions = [];
+            if (nonEmpty.length > 0) {
+              const placeholders = nonEmpty.map((_, i) => `$${params.length + i + 1}`).join(', ');
+              colConditions.push(`${column} IN (${placeholders})`);
+              params.push(...nonEmpty);
+            }
+            if (hasBlank) {
+              colConditions.push(`${column} IS NULL`);
+            }
+            const colWhere = colConditions.length > 1 ? `(${colConditions.join(' OR ')})` : colConditions[0];
+            whereConditions.push(colWhere);
           }
         }
       }
 
-      console.log('Final filters:', filters);
+      let whereSql = '';
+      if (whereConditions.length > 0) {
+        whereSql = ' WHERE ' + whereConditions.join(' AND ');
+      }
 
-      // Order
-      const order = [[sortField, sortDir]];
+      console.log('Final WHERE conditions:', whereConditions);
 
-      const whereClause = Object.keys(filters).length > 0 ? filters : undefined;
-      console.log('Executing query with where:', !!whereClause);
+      let orderSql = 'ORDER BY "id" ASC';
+      if (sortField && sortDir) {
+        orderSql = `ORDER BY "${sortField}" ${sortDir.toUpperCase()}`;
+      }
 
-      const { count, rows } = await AnnexureStudentCourses.findAndCountAll({
-        where: whereClause,
-        limit,
-        offset,
-        order,
-      });
+      // Count query
+      const countQuery = `
+        SELECT COUNT(*) as count
+        FROM app.annexurestudentcourses
+        ${whereSql}
+      `;
+      const [countResult] = await sequelize.query(countQuery, { replacements: params, type: QueryTypes.SELECT });
+      const count = parseInt(countResult.count);
 
-      console.log('Query result:', { count, rowsLength: rows.length });
+      console.log('Query count result:', { count });
+
+      if (count === 0) {
+        return res.json({
+          data: [],
+          total: 0,
+          page,
+          pages: 1,
+        });
+      }
+
+      // Data query
+      const dataQuery = `
+        SELECT *
+        FROM app.annexurestudentcourses
+        ${whereSql}
+        ${orderSql}
+        LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+      `;
+      params.push(limit, offset);
+      const rows = await sequelize.query(dataQuery, { replacements: params, type: QueryTypes.SELECT });
+
+      console.log('Query data result:', { rowsLength: rows.length });
 
       res.json({
         data: rows,

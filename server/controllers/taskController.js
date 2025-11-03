@@ -25,7 +25,7 @@ const oAuth2Client = new google.auth.OAuth2(
 
 // Nodemailer transporter setup (reuse from authController)
 const nodemailer = require('nodemailer');
-const transporter = nodemailer.createTransporter({
+const transporter = nodemailer.createTransport({
   host: 'smtp.gmail.com',
   port: 587,
   secure: false,
@@ -63,6 +63,9 @@ const addToGoogleCalendar = async (userEmail, taskTitle, startDate, endDate, des
       console.error('No refresh token for user:', userEmail);
       return false;
     }
+
+    // Set credentials with refresh_token for potential refresh
+    oAuth2Client.setCredentials({ refresh_token: user.refresh_token });
 
     // Refresh access token if expired
     if (user.expiry_date && new Date() > user.expiry_date) {
@@ -119,12 +122,8 @@ const getTaskStats = async () => {
 
   const statsData = await Task.findAll({
     attributes: [
-      [fn('COUNT', col('id')), 'total'],
-      [fn('COUNT', col('status')), 'assigned_count'],
-      [fn('COUNT', col('status')), 'in_progress_count'],
-      [fn('COUNT', col('status')), 'pending_review_count'],
-      [fn('COUNT', col('status')), 'completed_count'],
-      [fn('COUNT', col('status')), 'rejected_redo_count'],
+      'status',
+      [fn('COUNT', col('id')), 'count'],
     ],
     where: { status: { [Op.in]: ['assigned', 'in_progress', 'pending_review', 'completed', 'rejected_redo'] } },
     group: ['status'],
@@ -220,15 +219,7 @@ const taskController = {
           limit,
           offset,
           order,
-          include: [
-            // Manual join for comments count
-            {
-              model: TaskComment,
-              as: 'comments', // Note: Since no associations, this would need manual query or adjust
-              attributes: [[fn('COUNT', col('task_comments.id')), 'comment_count']],
-              group: ['task.id'],
-            },
-          ],
+          // Removed include due to no associations; fetch comments separately if needed
           raw: true,
         });
 

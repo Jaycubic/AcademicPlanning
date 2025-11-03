@@ -134,7 +134,7 @@ const TaskCard = ({ task, onStatusUpdate, onDelete, onComment }) => {
           <Badge colorScheme={isOverdue ? 'red' : 'gray'}>{isOverdue ? 'Overdue' : ''}</Badge>
         </Flex>
         <HStack spacing={2} mt={1}>
-          <Badge color={statusColors[task.status]}>{task.status.replace('_', ' ').toUpperCase()}</Badge>
+          <Badge bg={statusColors[task.status]} color="white">{task.status.replace('_', ' ').toUpperCase()}</Badge>
           <Text fontSize="sm" color={COLORS.textSecondary}>Due: {task.end_date}</Text>
         </HStack>
       </CardHeader>
@@ -187,12 +187,12 @@ const TaskCard = ({ task, onStatusUpdate, onDelete, onComment }) => {
 };
 
 const StatusColumn = ({ title, tasks, onStatusUpdate, onDelete, onComment, color }) => (
-  <MotionBox
+  <MotionCard
     bg={COLORS.white}
     border="1px solid"
     borderColor={COLORS.border}
     borderRadius="lg"
-    p={4}
+    p={0}
     minH="400px"
     flex={1}
     whileHover={{ shadow: 'md' }}
@@ -200,37 +200,39 @@ const StatusColumn = ({ title, tasks, onStatusUpdate, onDelete, onComment, color
     <CardHeader pb={2}>
       <Flex justify="space-between">
         <Text fontWeight="bold" color={color}>{title}</Text>
-        <Badge color={color}>{tasks.length}</Badge>
+        <Badge bg={color} color="white" rounded="full">{tasks.length}</Badge>
       </Flex>
     </CardHeader>
-    <VStack spacing={2} align="stretch" overflowY="auto" maxH="500px">
-      <AnimatePresence>
-        {tasks.map(task => (
-          <motion.div
-            key={task.id}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            transition={{ duration: 0.3 }}
-          >
-            <TaskCard
-              task={task}
-              onStatusUpdate={onStatusUpdate}
-              onDelete={onDelete}
-              onComment={onComment}
-            />
-          </motion.div>
-        ))}
-      </AnimatePresence>
-    </VStack>
-  </MotionBox>
+    <CardBody p={4}>
+      <VStack spacing={2} align="stretch" overflowY="auto" maxH="500px">
+        <AnimatePresence>
+          {tasks.map(task => (
+            <motion.div
+              key={task.id}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              transition={{ duration: 0.3 }}
+            >
+              <TaskCard
+                task={task}
+                onStatusUpdate={onStatusUpdate}
+                onDelete={onDelete}
+                onComment={onComment}
+              />
+            </motion.div>
+          ))}
+        </AnimatePresence>
+      </VStack>
+    </CardBody>
+  </MotionCard>
 );
 
 function TaskManager() {
   const user = JSON.parse(localStorage.getItem('user'));
   const toast = useToast();
   const [activeTab, setActiveTab] = useState(0);
-  const [tasks, setTasks] = useState({ data: [], total: 0, stats: {} });
+  const [tasks, setTasks] = useState({ data: [], total: 0, stats: {}, recentTasks: [] });
   const [loading, setLoading] = useState(false);
   const [createModal, setCreateModal] = useState(false);
   const [formData, setFormData] = useState({ title: '', description: '', assignee_email: '', start_date: '', end_date: '' });
@@ -273,7 +275,7 @@ function TaskManager() {
     setLoading(true);
     try {
       const data = await taskService.getDashboard();
-      setTasks(prev => ({ ...prev, stats: data.userStats || data.globalStats }));
+      setTasks(prev => ({ ...prev, stats: data.globalStats, userStats: data.userStats, recentTasks: data.recentTasks }));
     } catch (error) {
       toast({ title: 'Error Fetching Dashboard', status: 'error' });
     }
@@ -281,9 +283,12 @@ function TaskManager() {
   };
 
   useEffect(() => {
-    if (activeTab === 0) fetchDashboard();
-    else fetchTasks(activeTab === 1 ? {} : { assignee_email: user.email });
-  }, [activeTab]);
+    if (activeTab === 0) {
+      fetchDashboard();
+    } else {
+      fetchTasks(activeTab === 1 ? {} : { assignee_email: user.email });
+    }
+  }, [activeTab, user.email]);
 
   const handleCreateTask = async (e) => {
     e.preventDefault();
@@ -291,7 +296,7 @@ function TaskManager() {
       await taskService.createTask(formData);
       setCreateModal(false);
       setFormData({ title: '', description: '', assignee_email: '', start_date: '', end_date: '' });
-      fetchTasks();
+      if (activeTab === 1) fetchTasks();
       toast({ title: 'Task Created', status: 'success' });
     } catch (error) {
       toast({ title: 'Error Creating Task', status: 'error' });
@@ -333,7 +338,13 @@ function TaskManager() {
   const pieData = {
     labels: Object.keys(statusColors),
     datasets: [{
-      data: Object.values(groupedTasks).map(g => g.length),
+      data: [
+        tasks.stats?.assigned || 0,
+        tasks.stats?.in_progress || 0,
+        tasks.stats?.pending_review || 0,
+        tasks.stats?.completed || 0,
+        tasks.stats?.rejected_redo || 0,
+      ],
       backgroundColor: Object.values(statusColors),
     }],
   };
@@ -387,7 +398,7 @@ function TaskManager() {
                     <Icon as={MagnifyingGlassIcon} boxSize={8} color={COLORS.accent} />
                     <VStack align="start">
                       <Text fontSize="sm" color={COLORS.textSecondary}>Assigned to Me</Text>
-                      <Text fontSize="2xl" fontWeight="bold">{tasks.stats?.totalAssigned || 0}</Text>
+                      <Text fontSize="2xl" fontWeight="bold">{tasks.userStats?.totalAssigned || 0}</Text>
                     </VStack>
                   </HStack>
                 </CardBody>
@@ -406,12 +417,12 @@ function TaskManager() {
                 <CardHeader>Recent Tasks</CardHeader>
                 <CardBody>
                   <VStack spacing={2}>
-                    {tasks.data.slice(0, 5).map(task => (
+                    {tasks.recentTasks?.slice(0, 5).map(task => (
                       <HStack key={task.id} justify="space-between">
                         <Text>{task.title}</Text>
                         <Badge colorScheme={task.status}>{task.status}</Badge>
                       </HStack>
-                    ))}
+                    )) || <Text>No recent tasks</Text>}
                   </VStack>
                 </CardBody>
               </MotionCard>
@@ -517,8 +528,8 @@ function TaskManager() {
               <Textarea placeholder="Description" value={formData.description} onChange={(e) => setFormData({...formData, description: e.target.value})} />
               <Input type="email" placeholder="Assignee Email" value={formData.assignee_email} onChange={(e) => setFormData({...formData, assignee_email: e.target.value})} />
               <HStack>
-                <Input type="date" placeholder="Start Date" value={formData.start_date} onChange={(e) => setFormData({...formData, start_date: e.target.value})} />
-                <Input type="date" placeholder="End Date" value={formData.end_date} onChange={(e) => setFormData({...formData, end_date: e.target.value})} />
+                <Input type="date" value={formData.start_date} onChange={(e) => setFormData({...formData, start_date: e.target.value})} />
+                <Input type="date" value={formData.end_date} onChange={(e) => setFormData({...formData, end_date: e.target.value})} />
               </HStack>
             </VStack>
           </ModalBody>

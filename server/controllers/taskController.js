@@ -443,7 +443,12 @@ const taskController = {
 
   async getDashboard(req, res) {
     try {
-      const userEmail = req.user.email; // From middleware
+      const userId = req.user.userId; // From middleware
+      const currentUser = await User.findByPk(userId);
+      if (!currentUser) {
+        return res.status(404).json({ message: 'User not found' });
+      }
+      const userEmail = currentUser.email; // Safe email fetch
       const stats = await getTaskStats();
 
       // User-specific tasks

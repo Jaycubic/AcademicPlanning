@@ -1,0 +1,123 @@
+// src/services/taskService.js
+import axios from 'axios';
+import { load } from '@fingerprintjs/fingerprintjs';
+
+const API_URL = 'https://flameprogramoffice.in:5050/api/tasks';
+
+class TaskService {
+  async getDeviceId() {
+    let deviceId = localStorage.getItem('deviceId');
+    if (!deviceId) {
+      const fp = await load();
+      const result = await fp.get();
+      deviceId = result.visitorId;
+      localStorage.setItem('deviceId', deviceId);
+    }
+    return deviceId;
+  }
+
+  async getAllTasks(page = 1, limit = 50, filters = {}, sortField = 'created_at', sortDir = 'DESC') {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    const params = { page, limit, ...filters };
+    if (sortField) {
+      params.sortField = sortField;
+      params.sortDir = sortDir;
+    }
+    try {
+      const response = await axios.get(API_URL, { params, headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  async createTask(taskData) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.post(API_URL, taskData, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  async getTaskById(id) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.get(`${API_URL}/${id}`, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  async updateTask(id, updates) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.put(`${API_URL}/${id}`, updates, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  async updateTaskStatus(id, status) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.put(`${API_URL}/${id}/status`, { status }, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  async addComment(id, comment) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.post(`${API_URL}/${id}/comments`, { comment }, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  async deleteTask(id) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.delete(`${API_URL}/${id}`, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  async getDashboard() {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.get(`${API_URL}/dashboard`, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  handleError(error) {
+    const errorDetails = {
+      message: error.message,
+      status: error.response?.status,
+      data: error.response?.data,
+    };
+    console.error('API Error:', errorDetails);
+    throw error;
+  }
+}
+
+export const taskService = new TaskService();

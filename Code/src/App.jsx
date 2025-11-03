@@ -26,7 +26,7 @@ const ParentInfo = lazy(() => import('./pages/SDAHManager'))
 const AnnexureStudent = lazy(() => import('./pages/AnnexureStudent'))
 const QueueDashboard = lazy(() => import('./pages/QueueDashboard'))
 const QueueGrabber = lazy(() => import('./pages/QueueGrabber'))
-const DeclarationForm = lazy(() => import('./pages/DeclarationForm'))
+const TaskManager = lazy(() => import('./pages/TaskManager'))
 const ReportDay = lazy(() => import('./pages/ReportDay'))
 const QueueCounterDashboard = lazy(() => import('./pages/QueueCounterDashboard'))
 const StudentStatus = lazy(() => import('./pages/StudentStatusTracking'))
@@ -81,7 +81,7 @@ function App() {
                   </ProtectedRoute>
                 }
               >
-                <Route path="/declaration-form" element={<DeclarationForm />} />
+                <Route path="/task-manager" element={<TaskManager />} />
                 <Route path="/users" element={<Users />} />
                 <Route path="/majorminor" element={<MajorMinor />} />
                 <Route path="/faculty" element={<Faculty />} />

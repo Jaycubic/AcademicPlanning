@@ -1,0 +1,534 @@
+// src/components/TaskManager.jsx
+import { useState, useEffect } from 'react';
+import { io } from "socket.io-client";
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  Box,
+  Tabs,
+  TabList,
+  TabPanels,
+  Tab,
+  TabPanel,
+  SimpleGrid,
+  Card,
+  CardBody,
+  CardHeader,
+  IconButton,
+  Table as ChakraTable,
+  Thead,
+  Tbody,
+  Tr,
+  Th,
+  Td,
+  Modal,
+  ModalOverlay,
+  ModalContent,
+  ModalHeader,
+  ModalCloseButton,
+  ModalBody,
+  ModalFooter,
+  Button,
+  Icon,
+  Text,
+  VStack,
+  HStack,
+  Input,
+  Textarea,
+  Select,
+  useDisclosure,
+  useColorModeValue,
+  useToast,
+  Badge,
+  Flex,
+  Grid,
+  GridItem,
+} from '@chakra-ui/react';
+import {
+  PlusIcon,
+  UserIcon,
+  ClipboardDocumentCheckIcon,
+  MagnifyingGlassIcon,
+  ArrowsPointingOutIcon,
+  CheckIcon,
+  XMarkIcon,
+  PencilSquareIcon,
+} from '@heroicons/react/24/outline';
+import { Pie } from 'react-chartjs-2';
+import { Chart as ChartJS, ArcElement, Tooltip, Legend } from 'chart.js';
+import PageHeader from '../components/layout/PageHeader'; // Assume this exists from your setup
+import { taskService } from '../services/taskService';
+
+ChartJS.register(ArcElement, Tooltip, Legend);
+
+const MotionCard = motion(Card);
+const MotionBox = motion(Box);
+
+const COLORS = {
+  primary: '#2563eb', // Blue for assigned
+  secondary: '#10b981', // Green for in progress
+  accent: '#6366f1', // Purple for pending review
+  success: '#059669', // Dark green for completed
+  warning: '#f97316', // Orange for rejected redo
+  danger: '#dc2626', // Red for overdue
+  lightBg: '#f9fafb',
+  textPrimary: '#111827',
+  textSecondary: '#6b7280',
+  white: '#ffffff',
+  border: '#e5e7eb',
+  gray: '#6b7280',
+};
+
+const statusColors = {
+  assigned: COLORS.primary,
+  'in_progress': COLORS.secondary,
+  'pending_review': COLORS.accent,
+  completed: COLORS.success,
+  'rejected_redo': COLORS.warning,
+};
+
+const TaskCard = ({ task, onStatusUpdate, onDelete, onComment }) => {
+  const [isEditing, setIsEditing] = useState(false);
+  const [commentOpen, setCommentOpen] = useState(false);
+  const [newComment, setNewComment] = useState('');
+  const toast = useToast();
+
+  const handleStatusChange = async (newStatus) => {
+    try {
+      await taskService.updateTaskStatus(task.id, newStatus);
+      onStatusUpdate(task.id, newStatus);
+      toast({ title: 'Status Updated', status: 'success', duration: 2000 });
+    } catch (error) {
+      toast({ title: 'Error Updating Status', status: 'error', duration: 2000 });
+    }
+  };
+
+  const handleCommentSubmit = async () => {
+    if (!newComment.trim()) return;
+    try {
+      await taskService.addComment(task.id, newComment);
+      setNewComment('');
+      setCommentOpen(false);
+      onComment(task.id, newComment);
+      toast({ title: 'Comment Added', status: 'success', duration: 2000 });
+    } catch (error) {
+      toast({ title: 'Error Adding Comment', status: 'error', duration: 2000 });
+    }
+  };
+
+  const isOverdue = task.end_date && new Date(task.end_date) < new Date() && task.status !== 'completed';
+
+  return (
+    <MotionCard
+      bg={COLORS.white}
+      border="1px solid"
+      borderColor={COLORS.border}
+      borderRadius="lg"
+      shadow="sm"
+      whileHover={{ y: -2, scale: 1.02 }}
+      transition={{ duration: 0.2 }}
+      mb={4}
+    >
+      <CardHeader pb={2}>
+        <Flex justify="space-between" align="center">
+          <Text fontSize="lg" fontWeight="bold" color={COLORS.textPrimary}>{task.title}</Text>
+          <Badge colorScheme={isOverdue ? 'red' : 'gray'}>{isOverdue ? 'Overdue' : ''}</Badge>
+        </Flex>
+        <HStack spacing={2} mt={1}>
+          <Badge color={statusColors[task.status]}>{task.status.replace('_', ' ').toUpperCase()}</Badge>
+          <Text fontSize="sm" color={COLORS.textSecondary}>Due: {task.end_date}</Text>
+        </HStack>
+      </CardHeader>
+      <CardBody pt={0}>
+        <Text fontSize="sm" color={COLORS.textSecondary} mb={2}>{task.description}</Text>
+        <HStack spacing={2} wrap="wrap">
+          {['in_progress', 'pending_review', 'completed', 'rejected_redo'].map(s => (
+            <Button
+              key={s}
+              size="xs"
+              colorScheme={task.status === s ? 'blue' : 'gray'}
+              onClick={() => handleStatusChange(s)}
+              leftIcon={<Icon as={CheckIcon} boxSize={3} />}
+            >
+              {s.replace('_', ' ')}
+            </Button>
+          ))}
+          <IconButton
+            aria-label="Comment"
+            icon={<Icon as={PencilSquareIcon} />}
+            size="xs"
+            onClick={() => setCommentOpen(true)}
+          />
+          <IconButton
+            aria-label="Delete"
+            icon={<Icon as={XMarkIcon} />}
+            size="xs"
+            colorScheme="red"
+            variant="ghost"
+            onClick={() => onDelete(task.id)}
+          />
+        </HStack>
+      </CardBody>
+
+      <Modal isOpen={commentOpen} onClose={() => setCommentOpen(false)}>
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader>Add Comment</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            <Textarea value={newComment} onChange={(e) => setNewComment(e.target.value)} placeholder="Enter comment..." />
+          </ModalBody>
+          <ModalFooter>
+            <Button onClick={handleCommentSubmit}>Submit</Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+    </MotionCard>
+  );
+};
+
+const StatusColumn = ({ title, tasks, onStatusUpdate, onDelete, onComment, color }) => (
+  <MotionBox
+    bg={COLORS.white}
+    border="1px solid"
+    borderColor={COLORS.border}
+    borderRadius="lg"
+    p={4}
+    minH="400px"
+    flex={1}
+    whileHover={{ shadow: 'md' }}
+  >
+    <CardHeader pb={2}>
+      <Flex justify="space-between">
+        <Text fontWeight="bold" color={color}>{title}</Text>
+        <Badge color={color}>{tasks.length}</Badge>
+      </Flex>
+    </CardHeader>
+    <VStack spacing={2} align="stretch" overflowY="auto" maxH="500px">
+      <AnimatePresence>
+        {tasks.map(task => (
+          <motion.div
+            key={task.id}
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            transition={{ duration: 0.3 }}
+          >
+            <TaskCard
+              task={task}
+              onStatusUpdate={onStatusUpdate}
+              onDelete={onDelete}
+              onComment={onComment}
+            />
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </VStack>
+  </MotionBox>
+);
+
+function TaskManager() {
+  const user = JSON.parse(localStorage.getItem('user'));
+  const toast = useToast();
+  const [activeTab, setActiveTab] = useState(0);
+  const [tasks, setTasks] = useState({ data: [], total: 0, stats: {} });
+  const [loading, setLoading] = useState(false);
+  const [createModal, setCreateModal] = useState(false);
+  const [formData, setFormData] = useState({ title: '', description: '', assignee_email: '', start_date: '', end_date: '' });
+
+  // Socket for real-time updates
+  useEffect(() => {
+    const socket = io("https://flameprogramoffice.in:5050");
+    socket.on("connect", () => {
+      console.log("Connected to Socket.IO server:", socket.id);
+      socket.emit("join_tasks"); // Assume backend rooms
+    });
+    socket.on("task_updated", (updatedTask) => {
+      setTasks(prev => ({
+        ...prev,
+        data: prev.data.map(t => t.id === updatedTask.id ? updatedTask : t)
+      }));
+      toast({ title: 'Task Updated in Real-Time', status: 'info', duration: 2000 });
+    });
+    socket.on("task_created", (newTask) => {
+      setTasks(prev => ({ ...prev, data: [newTask, ...prev.data], total: prev.total + 1 }));
+    });
+    socket.on("task_deleted", (taskId) => {
+      setTasks(prev => ({ ...prev, data: prev.data.filter(t => t.id !== taskId), total: prev.total - 1 }));
+    });
+    return () => socket.disconnect();
+  }, [toast]);
+
+  const fetchTasks = async (filters = {}) => {
+    setLoading(true);
+    try {
+      const data = await taskService.getAllTasks(1, 50, filters);
+      setTasks(data);
+    } catch (error) {
+      toast({ title: 'Error Fetching Tasks', status: 'error' });
+    }
+    setLoading(false);
+  };
+
+  const fetchDashboard = async () => {
+    setLoading(true);
+    try {
+      const data = await taskService.getDashboard();
+      setTasks(prev => ({ ...prev, stats: data.userStats || data.globalStats }));
+    } catch (error) {
+      toast({ title: 'Error Fetching Dashboard', status: 'error' });
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    if (activeTab === 0) fetchDashboard();
+    else fetchTasks(activeTab === 1 ? {} : { assignee_email: user.email });
+  }, [activeTab]);
+
+  const handleCreateTask = async (e) => {
+    e.preventDefault();
+    try {
+      await taskService.createTask(formData);
+      setCreateModal(false);
+      setFormData({ title: '', description: '', assignee_email: '', start_date: '', end_date: '' });
+      fetchTasks();
+      toast({ title: 'Task Created', status: 'success' });
+    } catch (error) {
+      toast({ title: 'Error Creating Task', status: 'error' });
+    }
+  };
+
+  const handleDelete = async (id) => {
+    try {
+      await taskService.deleteTask(id);
+      fetchTasks();
+    } catch (error) {
+      toast({ title: 'Error Deleting Task', status: 'error' });
+    }
+  };
+
+  const handleStatusUpdate = (id, status) => {
+    setTasks(prev => ({
+      ...prev,
+      data: prev.data.map(t => t.id === id ? { ...t, status } : t)
+    }));
+  };
+
+  const handleComment = (id, comment) => {
+    setTasks(prev => ({
+      ...prev,
+      data: prev.data.map(t => t.id === id ? { ...t, comments: [...(t.comments || []), { comment }] } : t)
+    }));
+  };
+
+  // Group tasks by status for Trello-like board
+  const groupedTasks = {
+    assigned: tasks.data.filter(t => t.status === 'assigned'),
+    in_progress: tasks.data.filter(t => t.status === 'in_progress'),
+    pending_review: tasks.data.filter(t => t.status === 'pending_review'),
+    completed: tasks.data.filter(t => t.status === 'completed'),
+    rejected_redo: tasks.data.filter(t => t.status === 'rejected_redo'),
+  };
+
+  const pieData = {
+    labels: Object.keys(statusColors),
+    datasets: [{
+      data: Object.values(groupedTasks).map(g => g.length),
+      backgroundColor: Object.values(statusColors),
+    }],
+  };
+
+  const pieOptions = {
+    responsive: true,
+    plugins: { legend: { position: 'top' } },
+  };
+
+  return (
+    <Box p={8}>
+      <PageHeader
+        title={`Task Management - Welcome, ${user?.username || 'User'}`}
+        description="Manage tasks efficiently with real-time updates"
+      />
+      <Tabs index={activeTab} onChange={setActiveTab} colorScheme="blue" mb={6}>
+        <TabList>
+          <Tab>Dashboard</Tab>
+          <Tab>Allocations (All Tasks)</Tab>
+          <Tab>My Tasks</Tab>
+        </TabList>
+        <TabPanels>
+          {/* Dashboard Tab */}
+          <TabPanel>
+            <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={6} mb={6}>
+              <MotionCard whileHover={{ y: -5 }}>
+                <CardBody>
+                  <HStack spacing={4}>
+                    <Icon as={UserIcon} boxSize={8} color={COLORS.primary} />
+                    <VStack align="start">
+                      <Text fontSize="sm" color={COLORS.textSecondary}>Total Tasks</Text>
+                      <Text fontSize="2xl" fontWeight="bold">{tasks.stats?.total || 0}</Text>
+                    </VStack>
+                  </HStack>
+                </CardBody>
+              </MotionCard>
+              <MotionCard whileHover={{ y: -5 }}>
+                <CardBody>
+                  <HStack spacing={4}>
+                    <Icon as={ClipboardDocumentCheckIcon} boxSize={8} color={COLORS.secondary} />
+                    <VStack align="start">
+                      <Text fontSize="sm" color={COLORS.textSecondary}>Overdue</Text>
+                      <Text fontSize="2xl" fontWeight="bold">{tasks.stats?.overdue || 0}</Text>
+                    </VStack>
+                  </HStack>
+                </CardBody>
+              </MotionCard>
+              <MotionCard whileHover={{ y: -5 }}>
+                <CardBody>
+                  <HStack spacing={4}>
+                    <Icon as={MagnifyingGlassIcon} boxSize={8} color={COLORS.accent} />
+                    <VStack align="start">
+                      <Text fontSize="sm" color={COLORS.textSecondary}>Assigned to Me</Text>
+                      <Text fontSize="2xl" fontWeight="bold">{tasks.stats?.totalAssigned || 0}</Text>
+                    </VStack>
+                  </HStack>
+                </CardBody>
+              </MotionCard>
+            </SimpleGrid>
+            <Grid templateColumns="repeat(2, 1fr)" gap={6}>
+              <MotionCard whileHover={{ y: -5 }}>
+                <CardHeader>Task Status Distribution</CardHeader>
+                <CardBody>
+                  <Box height="300px">
+                    <Pie data={pieData} options={pieOptions} />
+                  </Box>
+                </CardBody>
+              </MotionCard>
+              <MotionCard whileHover={{ y: -5 }}>
+                <CardHeader>Recent Tasks</CardHeader>
+                <CardBody>
+                  <VStack spacing={2}>
+                    {tasks.data.slice(0, 5).map(task => (
+                      <HStack key={task.id} justify="space-between">
+                        <Text>{task.title}</Text>
+                        <Badge colorScheme={task.status}>{task.status}</Badge>
+                      </HStack>
+                    ))}
+                  </VStack>
+                </CardBody>
+              </MotionCard>
+            </Grid>
+          </TabPanel>
+
+          {/* Allocations Tab - Trello-like Board */}
+          <TabPanel>
+            <Flex justify="space-between" mb={4}>
+              <Text fontSize="xl" fontWeight="bold">Task Allocations Board</Text>
+              <Button leftIcon={<PlusIcon />} colorScheme="blue" onClick={() => setCreateModal(true)}>
+                Create Task
+              </Button>
+            </Flex>
+            {loading ? <Text>Loading...</Text> : (
+              <Grid templateColumns="repeat(auto-fit, minmax(250px, 1fr))" gap={4}>
+                <StatusColumn
+                  title="Assigned"
+                  tasks={groupedTasks.assigned}
+                  onStatusUpdate={handleStatusUpdate}
+                  onDelete={handleDelete}
+                  onComment={handleComment}
+                  color={COLORS.primary}
+                />
+                <StatusColumn
+                  title="In Progress"
+                  tasks={groupedTasks.in_progress}
+                  onStatusUpdate={handleStatusUpdate}
+                  onDelete={handleDelete}
+                  onComment={handleComment}
+                  color={COLORS.secondary}
+                />
+                <StatusColumn
+                  title="Pending Review"
+                  tasks={groupedTasks.pending_review}
+                  onStatusUpdate={handleStatusUpdate}
+                  onDelete={handleDelete}
+                  onComment={handleComment}
+                  color={COLORS.accent}
+                />
+                <StatusColumn
+                  title="Completed"
+                  tasks={groupedTasks.completed}
+                  onStatusUpdate={handleStatusUpdate}
+                  onDelete={handleDelete}
+                  onComment={handleComment}
+                  color={COLORS.success}
+                />
+                <StatusColumn
+                  title="Redo"
+                  tasks={groupedTasks.rejected_redo}
+                  onStatusUpdate={handleStatusUpdate}
+                  onDelete={handleDelete}
+                  onComment={handleComment}
+                  color={COLORS.warning}
+                />
+              </Grid>
+            )}
+          </TabPanel>
+
+          {/* My Tasks Tab */}
+          <TabPanel>
+            <Text fontSize="xl" fontWeight="bold" mb={4}>My Assigned Tasks</Text>
+            {loading ? <Text>Loading...</Text> : (
+              <ChakraTable>
+                <Thead>
+                  <Tr>
+                    <Th>Title</Th>
+                    <Th>Description</Th>
+                    <Th>Due Date</Th>
+                    <Th>Status</Th>
+                    <Th>Actions</Th>
+                  </Tr>
+                </Thead>
+                <Tbody>
+                  {tasks.data.map(task => (
+                    <Tr key={task.id}>
+                      <Td>{task.title}</Td>
+                      <Td>{task.description}</Td>
+                      <Td>{task.end_date}</Td>
+                      <Td><Badge colorScheme="blue">{task.status}</Badge></Td>
+                      <Td>
+                        <Button size="sm" onClick={() => handleStatusUpdate(task.id, 'in_progress')}>Start</Button>
+                      </Td>
+                    </Tr>
+                  ))}
+                </Tbody>
+              </ChakraTable>
+            )}
+          </TabPanel>
+        </TabPanels>
+      </Tabs>
+
+      {/* Create Task Modal */}
+      <Modal isOpen={createModal} onClose={() => setCreateModal(false)}>
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader>Create New Task</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            <VStack spacing={4}>
+              <Input placeholder="Title" value={formData.title} onChange={(e) => setFormData({...formData, title: e.target.value})} />
+              <Textarea placeholder="Description" value={formData.description} onChange={(e) => setFormData({...formData, description: e.target.value})} />
+              <Input type="email" placeholder="Assignee Email" value={formData.assignee_email} onChange={(e) => setFormData({...formData, assignee_email: e.target.value})} />
+              <HStack>
+                <Input type="date" placeholder="Start Date" value={formData.start_date} onChange={(e) => setFormData({...formData, start_date: e.target.value})} />
+                <Input type="date" placeholder="End Date" value={formData.end_date} onChange={(e) => setFormData({...formData, end_date: e.target.value})} />
+              </HStack>
+            </VStack>
+          </ModalBody>
+          <ModalFooter>
+            <Button onClick={handleCreateTask}>Create</Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+    </Box>
+  );
+}
+
+export default TaskManager;

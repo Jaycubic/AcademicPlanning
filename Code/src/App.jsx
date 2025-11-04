@@ -1,3 +1,4 @@
+// src/App.jsx
 import { Suspense, lazy } from 'react'
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
 import { 
@@ -11,6 +12,7 @@ import Layout from './components/layout/Layout'
 import ProtectedRoute from './components/auth/ProtectedRoute'
 import Login from './pages/Login'
 import NotFound from './pages/NotFound'
+import { UserProvider } from './contexts/UserContext'
 
 // Lazy load components
 const Dashboard = lazy(() => import('./pages/Dashboard'))
@@ -69,41 +71,43 @@ function App() {
     <>
       <ColorModeScript initialColorMode={theme.config.initialColorMode} />
       <ChakraProvider theme={theme}>
-        <Router>
-          <Suspense fallback={<LoadingFallback />}>
-            <Routes>
-              <Route path="/login" element={<Login />} />
-              
-              <Route
-                element={
-                  <ProtectedRoute>
-                    <Layout />
-                  </ProtectedRoute>
-                }
-              >
-                <Route path="/task-manager" element={<TaskManager />} />
-                <Route path="/users" element={<Users />} />
-                <Route path="/majorminor" element={<MajorMinor />} />
-                <Route path="/faculty" element={<Faculty />} />
-                <Route path="/acadedmic" element={<Academic />} />
-                <Route path="/profile" element={<Profile />} />
-                <Route path="/annexure" element={<Annexure />} />
-                <Route path="/academic-cluster" element={<ParentInfo />} />
-                <Route path="/annexureStudent" element={<AnnexureStudent />} />
-                <Route path="/employee" element={<EmployeeDashboard />} />
-                <Route path="/settings" element={<Settings />} />
-                <Route path="/queue-dashboard" element={<QueueDashboard />} />
-                <Route path="/queue-grabber" element={<QueueGrabber />} />
-                <Route path="/report-day" element={<ReportDay />} />
-                <Route path="/report-day-dashboard" element={<QueueCounterDashboard />} />
-                <Route path="/studentStatus" element={<StudentStatus />} />
-                <Route path="/" element={<Dashboard />} />
-              </Route>
+        <UserProvider>
+          <Router>
+            <Suspense fallback={<LoadingFallback />}>
+              <Routes>
+                <Route path="/login" element={<Login />} />
+                
+                <Route
+                  element={
+                    <ProtectedRoute>
+                      <Layout />
+                    </ProtectedRoute>
+                  }
+                >
+                  <Route path="/task-manager" element={<TaskManager />} />
+                  <Route path="/users" element={<Users />} />
+                  <Route path="/majorminor" element={<MajorMinor />} />
+                  <Route path="/faculty" element={<Faculty />} />
+                  <Route path="/acadedmic" element={<Academic />} />
+                  <Route path="/profile" element={<Profile />} />
+                  <Route path="/annexure" element={<Annexure />} />
+                  <Route path="/academic-cluster" element={<ParentInfo />} />
+                  <Route path="/annexureStudent" element={<AnnexureStudent />} />
+                  <Route path="/employee" element={<EmployeeDashboard />} />
+                  <Route path="/settings" element={<Settings />} />
+                  <Route path="/queue-dashboard" element={<QueueDashboard />} />
+                  <Route path="/queue-grabber" element={<QueueGrabber />} />
+                  <Route path="/report-day" element={<ReportDay />} />
+                  <Route path="/report-day-dashboard" element={<QueueCounterDashboard />} />
+                  <Route path="/studentStatus" element={<StudentStatus />} />
+                  <Route path="/" element={<Dashboard />} />
+                </Route>
 
-              <Route path="*" element={<NotFound />} />
-            </Routes>
-          </Suspense>
-        </Router>
+                <Route path="*" element={<NotFound />} />
+              </Routes>
+            </Suspense>
+          </Router>
+        </UserProvider>
       </ChakraProvider>
     </>
   )

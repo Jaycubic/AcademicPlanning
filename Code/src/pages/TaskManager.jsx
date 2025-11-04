@@ -98,6 +98,13 @@ const statusColors = {
   completed: COLORS.success,
   'rejected_redo': COLORS.warning,
 };
+const statusBadgeScheme = {
+  assigned: 'blue',
+  'in_progress': 'green',
+  'pending_review': 'purple',
+  completed: 'teal',
+  'rejected_redo': 'orange',
+};
 const statusIcons = {
   assigned: ClockIcon,
   'in_progress': CheckIcon,
@@ -132,7 +139,7 @@ function TaskListModal({ isOpen, onClose, status, tasks, user }) {
                   <Td>{task.description || 'N/A'}</Td>
                   <Td>{task.assignee_name}</Td>
                   <Td>{task.end_date}</Td>
-                  <Td><Badge colorScheme={task.status}>{task.status}</Badge></Td>
+                  <Td><Badge colorScheme={statusBadgeScheme[task.status] || 'gray'}>{task.status}</Badge></Td>
                   <Td>
                     <HStack spacing={2}>
                       <IconButton
@@ -257,7 +264,7 @@ const TaskCard = ({ task, onStatusUpdate, onDelete, onComment, isAllocator, user
           </HStack>
         </Flex>
         <Flex align="center" mt={2}>
-          <Icon as={statusIcons[localStatus] || DocumentTextIcon} boxSize={5} color="white" mr={2} />
+          <Icon as={statusIcons[localStatus] || DocumentTextIcon} boxSize={4} color={statusColors[localStatus]} mr={2} />
           <Badge bg={statusColors[localStatus]} color="white" px={3} py={1} borderRadius="md">
             {localStatus.replace('_', ' ').toUpperCase()}
           </Badge>
@@ -399,6 +406,7 @@ const PieChartWithModal = ({ stats, tasksByStatus, onSectionClick }) => {
   };
   const pieOptions = {
     responsive: true,
+    maintainAspectRatio: false,
     plugins: {
       legend: { position: 'top' },
     },
@@ -416,12 +424,16 @@ const PieChartWithModal = ({ stats, tasksByStatus, onSectionClick }) => {
   };
   if (stats.total === 0) {
     return (
-      <Skeleton height="300px" borderRadius="md">
+      <Skeleton height="250px" borderRadius="md">
         <SkeletonText mt="4" noOfLines={4} spacing="4" skeletonHeight="2" />
       </Skeleton>
     );
   }
-  return <Pie data={pieData} options={pieOptions} />;
+  return (
+    <Box height={{ base: '200px', md: '250px' }} position="relative">
+      <Pie data={pieData} options={pieOptions} />
+    </Box>
+  );
 };
 function TaskManager() {
   const [user, setUser] = useState(null); // State for user details fetched from authService
@@ -580,6 +592,24 @@ function TaskManager() {
       };
     });
   };
+  const handleMyTaskStatusUpdate = async (taskId, newStatus, action) => {
+    try {
+      await taskService.updateTaskStatus(taskId, newStatus);
+      handleStatusUpdate(taskId, newStatus);
+      toast({
+        title: `${action} successfully`,
+        status: 'success',
+        duration: 2000,
+      });
+    } catch (error) {
+      toast({
+        title: 'Failed to update status',
+        description: error.response?.data?.message || 'Please try again.',
+        status: 'error',
+        duration: 4000,
+      });
+    }
+  };
   const handleComment = (id, comment) => {
     setTasks(prev => ({
       ...prev,
@@ -593,23 +623,6 @@ function TaskManager() {
     pending_review: (tasks.data || []).filter(t => t.status === 'pending_review'),
     completed: (tasks.data || []).filter(t => t.status === 'completed'),
     rejected_redo: (tasks.data || []).filter(t => t.status === 'rejected_redo'),
-  };
-  const pieData = {
-    labels: Object.keys(statusColors),
-    datasets: [{
-      data: [
-        tasks.stats?.assigned || 0,
-        tasks.stats?.in_progress || 0,
-        tasks.stats?.pending_review || 0,
-        tasks.stats?.completed || 0,
-        tasks.stats?.rejected_redo || 0,
-      ],
-      backgroundColor: Object.values(statusColors),
-    }],
-  };
-  const pieOptions = {
-    responsive: true,
-    plugins: { legend: { position: 'top' } },
   };
   const isAllocator = user?.role === 'allocator';
   if (!user) {
@@ -676,7 +689,7 @@ function TaskManager() {
             <Grid templateColumns="repeat(2, 1fr)" gap={6}>
               <MotionCard whileHover={{ y: -5 }} bg={bgColor}>
                 <CardHeader>Task Status Distribution</CardHeader>
-                <CardBody>
+                <CardBody p={4}>
                   <PieChartWithModal
                     stats={tasks.stats}
                     tasksByStatus={tasks.tasksByStatus}
@@ -692,7 +705,7 @@ function TaskManager() {
                       tasks.recentTasks.slice(0, 5).map(task => (
                         <HStack key={task.id} justify="space-between" w="full" p={3} bg="gray.50" borderRadius="md">
                           <Text color={useColorModeValue(COLORS.textPrimary, 'white')} fontWeight="medium">{task.title}</Text>
-                          <Badge colorScheme={task.status} variant="subtle">{task.status}</Badge>
+                          <Badge colorScheme={statusBadgeScheme[task.status] || 'gray'} variant="subtle">{task.status}</Badge>
                         </HStack>
                       ))
                     ) : (
@@ -721,63 +734,73 @@ function TaskManager() {
               </HStack>
             </Flex>
             {loading ? (
-              <SimpleGrid columns={5} spacing={4}>
+              <SimpleGrid columns={3} spacing={6}>
                 {[...Array(5)].map((_, i) => (
                   <Skeleton key={i} height="400px" />
                 ))}
               </SimpleGrid>
             ) : (
-              <Grid templateColumns="repeat(auto-fit, minmax(280px, 1fr))" gap={6}>
-                <StatusColumn
-                  title="Assigned"
-                  tasks={groupedTasks.assigned}
-                  onStatusUpdate={handleStatusUpdate}
-                  onDelete={handleDelete}
-                  onComment={handleComment}
-                  color={COLORS.primary}
-                  isAllocator={isAllocator}
-                  user={user}
-                />
-                <StatusColumn
-                  title="In Progress"
-                  tasks={groupedTasks.in_progress}
-                  onStatusUpdate={handleStatusUpdate}
-                  onDelete={handleDelete}
-                  onComment={handleComment}
-                  color={COLORS.secondary}
-                  isAllocator={isAllocator}
-                  user={user}
-                />
-                <StatusColumn
-                  title="Pending Review"
-                  tasks={groupedTasks.pending_review}
-                  onStatusUpdate={handleStatusUpdate}
-                  onDelete={handleDelete}
-                  onComment={handleComment}
-                  color={COLORS.accent}
-                  isAllocator={isAllocator}
-                  user={user}
-                />
-                <StatusColumn
-                  title="Completed"
-                  tasks={groupedTasks.completed}
-                  onStatusUpdate={handleStatusUpdate}
-                  onDelete={handleDelete}
-                  onComment={handleComment}
-                  color={COLORS.success}
-                  isAllocator={isAllocator}
-                  user={user}
-                />
-                <StatusColumn
-                  title="Redo"
-                  tasks={groupedTasks.rejected_redo}
-                  onStatusUpdate={handleStatusUpdate}
-                  onDelete={handleDelete}
-                  onComment={handleComment}
-                  color={COLORS.warning}
-                  isAllocator={isAllocator}
-                  user={user}
-                />
+              <Grid templateColumns="repeat(3, 1fr)" gap={6}>
+                <GridItem rowSpan={1}>
+                  <StatusColumn
+                    title="Assigned"
+                    tasks={groupedTasks.assigned}
+                    onStatusUpdate={handleStatusUpdate}
+                    onDelete={handleDelete}
+                    onComment={handleComment}
+                    color={COLORS.primary}
+                    isAllocator={isAllocator}
+                    user={user}
+                  />
+                </GridItem>
+                <GridItem rowSpan={1}>
+                  <StatusColumn
+                    title="In Progress"
+                    tasks={groupedTasks.in_progress}
+                    onStatusUpdate={handleStatusUpdate}
+                    onDelete={handleDelete}
+                    onComment={handleComment}
+                    color={COLORS.secondary}
+                    isAllocator={isAllocator}
+                    user={user}
+                  />
+                </GridItem>
+                <GridItem rowSpan={2}>
+                  <StatusColumn
+                    title="Completed"
+                    tasks={groupedTasks.completed}
+                    onStatusUpdate={handleStatusUpdate}
+                    onDelete={handleDelete}
+                    onComment={handleComment}
+                    color={COLORS.success}
+                    isAllocator={isAllocator}
+                    user={user}
+                  />
+                </GridItem>
+                <GridItem rowStart={2}>
+                  <StatusColumn
+                    title="Pending Review"
+                    tasks={groupedTasks.pending_review}
+                    onStatusUpdate={handleStatusUpdate}
+                    onDelete={handleDelete}
+                    onComment={handleComment}
+                    color={COLORS.accent}
+                    isAllocator={isAllocator}
+                    user={user}
+                  />
+                </GridItem>
+                <GridItem rowStart={2}>
+                  <StatusColumn
+                    title="Redo"
+                    tasks={groupedTasks.rejected_redo}
+                    onStatusUpdate={handleStatusUpdate}
+                    onDelete={handleDelete}
+                    onComment={handleComment}
+                    color={COLORS.warning}
+                    isAllocator={isAllocator}
+                    user={user}
+                  />
+                </GridItem>
               </Grid>
             )}
           </TabPanel>
@@ -802,15 +825,27 @@ function TaskManager() {
                       <Td>{task.title}</Td>
                       <Td>{task.description}</Td>
                       <Td>{task.end_date}</Td>
-                      <Td><Badge colorScheme={task.status}>{task.status}</Badge></Td>
+                      <Td><Badge colorScheme={statusBadgeScheme[task.status] || 'gray'}>{task.status}</Badge></Td>
                       <Td>
                         <HStack spacing={2}>
-                          <Button size="sm" colorScheme="blue" onClick={() => handleStatusUpdate(task.id, 'in_progress')}>
-                            Start
-                          </Button>
-                          <Button size="sm" colorScheme="green" onClick={() => handleStatusUpdate(task.id, 'completed')}>
-                            Complete
-                          </Button>
+                          {task.status === 'assigned' && (
+                            <Button
+                              size="sm"
+                              colorScheme="blue"
+                              onClick={() => handleMyTaskStatusUpdate(task.id, 'in_progress', 'Task started')}
+                            >
+                              Start
+                            </Button>
+                          )}
+                          {task.status === 'in_progress' && (
+                            <Button
+                              size="sm"
+                              colorScheme="yellow"
+                              onClick={() => handleMyTaskStatusUpdate(task.id, 'pending_review', 'Task submitted for review')}
+                            >
+                              Submit for Review
+                            </Button>
+                          )}
                         </HStack>
                       </Td>
                     </Tr>

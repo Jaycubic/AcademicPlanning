@@ -1,5 +1,5 @@
 // src/components/TaskManager.jsx
-import { useState, useEffect, useContext } from 'react';
+import { useState, useEffect } from 'react';
 import { io } from "socket.io-client";
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -73,13 +73,10 @@ import { Chart as ChartJS, ArcElement, Tooltip, Legend } from 'chart.js';
 import { TableVirtuoso } from 'react-virtuoso';
 import PageHeader from '../components/layout/PageHeader';
 import { taskService } from '../services/taskService';
-import { useUser } from '../contexts/UserContext'; // Assume UserContext is set up
-
+import { authService } from '../services/authService'; // Import authService to fetch user details
 ChartJS.register(ArcElement, Tooltip, Legend);
-
 const MotionCard = motion(Card);
 const MotionBox = motion(Box);
-
 const COLORS = {
   primary: '#2563eb',
   secondary: '#10b981',
@@ -94,7 +91,6 @@ const COLORS = {
   border: '#e5e7eb',
   gray: '#6b7280',
 };
-
 const statusColors = {
   assigned: COLORS.primary,
   'in_progress': COLORS.secondary,
@@ -102,7 +98,6 @@ const statusColors = {
   completed: COLORS.success,
   'rejected_redo': COLORS.warning,
 };
-
 const statusIcons = {
   assigned: <ClockIcon className="h-5 w-5" />,
   'in_progress': <CheckIcon className="h-5 w-5" />,
@@ -110,10 +105,8 @@ const statusIcons = {
   completed: <CheckIcon className="h-5 w-5" />,
   'rejected_redo': <XMarkIcon className="h-5 w-5" />,
 };
-
 function TaskListModal({ isOpen, onClose, status, tasks, user }) {
   const toast = useToast();
-
   return (
     <Modal isOpen={isOpen} onClose={onClose} size="6xl" scrollBehavior="inside">
       <ModalOverlay />
@@ -172,7 +165,6 @@ function TaskListModal({ isOpen, onClose, status, tasks, user }) {
     </Modal>
   );
 }
-
 const TaskCard = ({ task, onStatusUpdate, onDelete, onComment, isAllocator, user, isOptimistic = false }) => {
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [commentOpen, setCommentOpen] = useState(false);
@@ -180,15 +172,11 @@ const TaskCard = ({ task, onStatusUpdate, onDelete, onComment, isAllocator, user
   const [localStatus, setLocalStatus] = useState(task.status);
   const [isLoading, setIsLoading] = useState(false);
   const toast = useToast();
-
   const availableStatuses = isAllocator ? ['completed', 'rejected_redo'] : ['in_progress', 'pending_review'];
-
   const handleStatusChange = async (newStatus) => {
     if (isLoading) return;
-
     setLocalStatus(newStatus);
     setIsLoading(true);
-
     try {
       await taskService.updateTaskStatus(task.id, newStatus);
       onStatusUpdate(task.id, newStatus);
@@ -203,10 +191,10 @@ const TaskCard = ({ task, onStatusUpdate, onDelete, onComment, isAllocator, user
       const errorMsg = error.response?.data?.message || 'Failed to update status';
       toast({
         title: 'Status update failed',
-        description: errorMsg.includes('Unauthorized') 
-          ? 'As the task allocator, you cannot update to assignee-only statuses. Only assignees can mark as in progress or pending review.' 
-          : errorMsg.includes('Only allocator') 
-          ? 'Only the task allocator can approve or reject tasks. Please submit your work for review first.' 
+        description: errorMsg.includes('Unauthorized')
+          ? 'As the task allocator, you cannot update to assignee-only statuses. Only assignees can mark as in progress or pending review.'
+          : errorMsg.includes('Only allocator')
+          ? 'Only the task allocator can approve or reject tasks. Please submit your work for review first.'
           : errorMsg,
         status: 'warning',
         duration: 4000,
@@ -216,7 +204,6 @@ const TaskCard = ({ task, onStatusUpdate, onDelete, onComment, isAllocator, user
       setPopoverOpen(false);
     }
   };
-
   const handleCommentSubmit = async () => {
     if (!newComment.trim()) return;
     try {
@@ -229,9 +216,7 @@ const TaskCard = ({ task, onStatusUpdate, onDelete, onComment, isAllocator, user
       toast({ title: 'Failed to add comment', status: 'error', duration: 2000 });
     }
   };
-
   const isOverdue = task.end_date && new Date(task.end_date) < new Date() && localStatus !== 'completed';
-
   return (
     <MotionCard
       initial={{ opacity: 0, y: 20 }}
@@ -323,7 +308,6 @@ const TaskCard = ({ task, onStatusUpdate, onDelete, onComment, isAllocator, user
           <Badge colorScheme="red" mt={2}>Overdue</Badge>
         )}
       </CardBody>
-
       <Modal isOpen={commentOpen} onClose={() => setCommentOpen(false)}>
         <ModalOverlay />
         <ModalContent>
@@ -347,7 +331,6 @@ const TaskCard = ({ task, onStatusUpdate, onDelete, onComment, isAllocator, user
     </MotionCard>
   );
 };
-
 const StatusColumn = ({ title, tasks, onStatusUpdate, onDelete, onComment, color, isAllocator, user }) => (
   <MotionCard
     bg={useColorModeValue(COLORS.white, 'gray.700')}
@@ -400,7 +383,6 @@ const StatusColumn = ({ title, tasks, onStatusUpdate, onDelete, onComment, color
     </CardBody>
   </MotionCard>
 );
-
 const PieChartWithModal = ({ stats, tasksByStatus, onSectionClick }) => {
   const pieData = {
     labels: Object.keys(statusColors),
@@ -415,7 +397,6 @@ const PieChartWithModal = ({ stats, tasksByStatus, onSectionClick }) => {
       backgroundColor: Object.values(statusColors),
     }],
   };
-
   const pieOptions = {
     responsive: true,
     plugins: {
@@ -433,7 +414,6 @@ const PieChartWithModal = ({ stats, tasksByStatus, onSectionClick }) => {
       duration: 2000,
     },
   };
-
   if (stats.total === 0) {
     return (
       <Skeleton height="300px" borderRadius="md">
@@ -441,12 +421,10 @@ const PieChartWithModal = ({ stats, tasksByStatus, onSectionClick }) => {
       </Skeleton>
     );
   }
-
   return <Pie data={pieData} options={pieOptions} />;
 };
-
 function TaskManager() {
-  const user = useUser(); // From UserContext
+  const [user, setUser] = useState(null); // State for user details fetched from authService
   const toast = useToast();
   const [activeTab, setActiveTab] = useState(0);
   const [tasks, setTasks] = useState({ data: [], total: 0, stats: {}, userStats: {}, recentTasks: [], tasksByStatus: {} });
@@ -457,12 +435,15 @@ function TaskManager() {
   const [createModal, setCreateModal] = useState(false);
   const [statusModal, setStatusModal] = useState({ open: false, status: '', tasks: [] });
   const [formData, setFormData] = useState({ title: '', description: '', assignee_id: null, assignee_email: '', assignee_name: '', start_date: '', end_date: '' });
-
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
   const bgColor = useColorModeValue('white', 'gray.800');
   const textColor = useColorModeValue('gray.600', 'gray.300');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
-
+  // Load user from authService on mount
+  useEffect(() => {
+    const currentUser = authService.getCurrentUser();
+    setUser(currentUser);
+  }, []);
   // Socket for real-time updates
   useEffect(() => {
     const socket = io("wss://flameprogramoffice.in:5050");
@@ -485,7 +466,6 @@ function TaskManager() {
     });
     return () => socket.disconnect();
   }, [toast]);
-
   const fetchTasks = async (filters = {}) => {
     setLoading(true);
     try {
@@ -497,7 +477,6 @@ function TaskManager() {
       setLoading(false);
     }
   };
-
   const fetchDashboard = async () => {
     setLoading(true);
     try {
@@ -515,19 +494,17 @@ function TaskManager() {
       setLoading(false);
     }
   };
-
   useEffect(() => {
+    if (!user) return; // Wait for user to be loaded
     if (activeTab === 0) {
       fetchDashboard();
     } else {
       fetchTasks(activeTab === 1 ? { search: searchQuery } : { assignee_email: user.email });
     }
-  }, [activeTab, user.email, searchQuery]);
-
+  }, [activeTab, user, searchQuery]); // Depend on user
   const handlePieSectionClick = (status, tasks) => {
     setStatusModal({ open: true, status, tasks });
   };
-
   const handleAssigneeSearch = async (query) => {
     setAssigneeSearchQuery(query);
     if (query.length < 2) {
@@ -542,7 +519,6 @@ function TaskManager() {
       setAssignees([]);
     }
   };
-
   const handleAssigneeSelect = (assignee) => {
     setFormData({
       ...formData,
@@ -553,7 +529,6 @@ function TaskManager() {
     setAssigneeSearchQuery(assignee.username);
     setAssignees([]);
   };
-
   const handleCreateTask = async (e) => {
     e.preventDefault();
     if (!formData.assignee_id) {
@@ -571,7 +546,6 @@ function TaskManager() {
       toast({ title: 'Failed to create task', description: 'Please check your input and try again.', status: 'error' });
     }
   };
-
   const handleDelete = async (id) => {
     if (!confirm('Are you sure you want to delete this task?')) return;
     try {
@@ -582,7 +556,6 @@ function TaskManager() {
       toast({ title: 'Failed to delete task', status: 'error' });
     }
   };
-
   const handleStatusUpdate = (id, status) => {
     setTasks(prev => ({
       ...prev,
@@ -593,14 +566,12 @@ function TaskManager() {
       },
     }));
   };
-
   const handleComment = (id, comment) => {
     setTasks(prev => ({
       ...prev,
       data: prev.data.map(t => t.id === id ? { ...t, comments: [...(t.comments || []), { comment }] } : t)
     }));
   };
-
   // Group tasks by status for Trello-like board
   const groupedTasks = {
     assigned: tasks.data.filter(t => t.status === 'assigned'),
@@ -609,7 +580,6 @@ function TaskManager() {
     completed: tasks.data.filter(t => t.status === 'completed'),
     rejected_redo: tasks.data.filter(t => t.status === 'rejected_redo'),
   };
-
   const pieData = {
     labels: Object.keys(statusColors),
     datasets: [{
@@ -623,14 +593,23 @@ function TaskManager() {
       backgroundColor: Object.values(statusColors),
     }],
   };
-
   const pieOptions = {
     responsive: true,
     plugins: { legend: { position: 'top' } },
   };
-
-  const isAllocator = user.role === 'allocator';
-
+  const isAllocator = user?.role === 'allocator';
+  if (!user) {
+    return (
+      <Box p={8} bg={useColorModeValue('gray.50', 'gray.900')} minH="100vh">
+        <Skeleton height="100px" mb={6} />
+        <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={6}>
+          {[...Array(3)].map((_, i) => (
+            <Skeleton key={i} height="150px" />
+          ))}
+        </SimpleGrid>
+      </Box>
+    );
+  }
   return (
     <Box p={8} bg={useColorModeValue('gray.50', 'gray.900')} minH="100vh">
       <PageHeader
@@ -710,7 +689,6 @@ function TaskManager() {
               </MotionCard>
             </Grid>
           </TabPanel>
-
           <TabPanel>
             <Flex justify="space-between" mb={4} align="center">
               <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>Task Allocations Board</Text>
@@ -721,9 +699,11 @@ function TaskManager() {
                   onChange={(e) => setSearchQuery(e.target.value)}
                   maxW="250px"
                 />
-                <Button leftIcon={<PlusIcon />} colorScheme="blue" onClick={() => setCreateModal(true)}>
-                  Create Task
-                </Button>
+                {isAllocator && (
+                  <Button leftIcon={<PlusIcon />} colorScheme="blue" onClick={() => setCreateModal(true)}>
+                    Create Task
+                  </Button>
+                )}
               </HStack>
             </Flex>
             {loading ? (
@@ -787,7 +767,6 @@ function TaskManager() {
               </Grid>
             )}
           </TabPanel>
-
           <TabPanel>
             <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')} mb={4}>My Assigned Tasks</Text>
             {loading ? (
@@ -828,7 +807,6 @@ function TaskManager() {
           </TabPanel>
         </TabPanels>
       </Tabs>
-
       <TaskListModal
         isOpen={statusModal.open}
         onClose={() => setStatusModal({ open: false, status: '', tasks: [] })}
@@ -836,7 +814,6 @@ function TaskManager() {
         tasks={statusModal.tasks}
         user={user}
       />
-
       <Modal isOpen={createModal} onClose={() => setCreateModal(false)} size="lg">
         <ModalOverlay />
         <ModalContent bg={bgColor}>
@@ -920,5 +897,4 @@ function TaskManager() {
     </Box>
   );
 }
-
 export default TaskManager;

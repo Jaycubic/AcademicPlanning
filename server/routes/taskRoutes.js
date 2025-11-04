@@ -7,6 +7,7 @@ const { validateToken } = require('../middleware/auth');
 // Task management routes - Specific routes before parameterized ones
 router.get('/', validateToken, taskController.getAllTasks);
 router.get('/dashboard', validateToken, taskController.getDashboard);
+router.get('/search-assignees', validateToken, taskController.getSearchAssignees);
 router.post('/', validateToken, taskController.createTask);
 router.get('/:id', validateToken, taskController.getTaskById);
 router.put('/:id', validateToken, taskController.updateTask);

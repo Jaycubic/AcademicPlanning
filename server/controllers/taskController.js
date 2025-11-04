@@ -6,6 +6,7 @@ const TaskComment = require('../models/TaskComment');
 const User = require('../models/User');
 const redis = require('redis');
 const { google } = require('googleapis');
+const { getIo } = require('../socket');
 require('dotenv').config();
 
 // Reuse from authController patterns
@@ -165,7 +166,39 @@ const getTaskStats = async () => {
   return aggregated;
 };
 
+// Helper: Enrich tasks with assignee name
+const enrichTasksWithAssigneeName = async (tasks) => {
+  const enriched = tasks.map(async (task) => {
+    if (task.assignee_id) {
+      const assignee = await User.findByPk(task.assignee_id, { attributes: ['username'] });
+      return { ...task, assignee_name: assignee ? assignee.username : 'Unknown' };
+    }
+    return task;
+  });
+  return Promise.all(enriched);
+};
+
 const taskController = {
+  async getSearchAssignees(req, res) {
+    try {
+      const { query } = req.query;
+      if (!query) {
+        return res.status(400).json({ message: 'Query parameter is required' });
+      }
+      const users = await User.findAll({
+        where: {
+          username: { [Op.iLike]: `%${query}%` }
+        },
+        attributes: ['id', 'username', 'email'],
+        limit: 10,
+      });
+      res.json(users);
+    } catch (error) {
+      console.error('Error searching assignees:', error);
+      res.status(500).json({ message: 'Error searching assignees', error: error.message });
+    }
+  },
+
   async getAllTasks(req, res) {
     try {
       const page = parseInt(req.query.page) || 1;
@@ -223,12 +256,15 @@ const taskController = {
           raw: true,
         });
 
+        // Enrich with assignee name
+        const enrichedRows = await enrichTasksWithAssigneeName(rows);
+
         // Since no associations, adjust to manual aggregation if needed; for simplicity, fetch separately if required
         total = count;
-        await redisClient.set(cacheKey, JSON.stringify({ data: rows, total }), { EX: 300 }); // 5 min cache
+        await redisClient.set(cacheKey, JSON.stringify({ data: enrichedRows, total }), { EX: 300 }); // 5 min cache
 
         res.json({
-          data: rows,
+          data: enrichedRows,
           total,
           page,
           pages: Math.ceil(total / limit),
@@ -243,14 +279,14 @@ const taskController = {
 
   async createTask(req, res) {
     try {
-      const { title, description, start_date, end_date, assignee_email } = req.body;
+      const { title, description, start_date, end_date, assignee_id } = req.body;
       const allocator_id = req.user.userId; // From middleware
 
-      if (!title || !assignee_email || !start_date || !end_date) {
-        return res.status(400).json({ message: 'Title, assignee email, start_date, and end_date are required' });
+      if (!title || !assignee_id || !start_date || !end_date) {
+        return res.status(400).json({ message: 'Title, assignee_id, start_date, and end_date are required' });
       }
 
-      const assignee = await User.findOne({ where: { email: assignee_email } });
+      const assignee = await User.findByPk(assignee_id);
       if (!assignee) {
         return res.status(404).json({ message: 'Assignee not found' });
       }
@@ -261,13 +297,14 @@ const taskController = {
         start_date,
         end_date,
         allocator_id,
-        assignee_email,
+        assignee_id,
+        assignee_email: assignee.email,
         status: 'assigned',
       });
 
       // Notify assignee
       const emailSent = await sendTaskEmail(
-        assignee_email,
+        assignee.email,
         `New Task Assigned: ${title}`,
         `
           <h2>New Task: ${title}</h2>
@@ -279,13 +316,17 @@ const taskController = {
         `
       );
 
-      const calendarAdded = await addToGoogleCalendar(assignee_email, title, start_date, end_date, description);
+      const calendarAdded = await addToGoogleCalendar(assignee.email, title, start_date, end_date, description);
 
       if (!emailSent || !calendarAdded) {
         console.error('Notification failed for task:', task.id);
       }
 
       await invalidateTaskCache();
+
+      // Emit via socket for real-time
+      const io = getIo();
+      io.emit('task_created', task);
 
       res.status(201).json({ message: 'Task created and assignee notified', task });
     } catch (error) {
@@ -308,7 +349,14 @@ const taskController = {
         order: [['created_at', 'ASC']],
       });
 
-      res.json({ ...task.toJSON(), comments });
+      // Enrich with assignee name
+      let enrichedTask = task.toJSON();
+      if (task.assignee_id) {
+        const assignee = await User.findByPk(task.assignee_id, { attributes: ['username'] });
+        enrichedTask.assignee_name = assignee ? assignee.username : 'Unknown';
+      }
+
+      res.json({ ...enrichedTask, comments });
     } catch (error) {
       console.error('Error fetching task:', error);
       res.status(500).json({ message: 'Error fetching task', error: error.message });
@@ -373,6 +421,10 @@ const taskController = {
 
       await invalidateTaskCache();
 
+      // Emit via socket for real-time
+      const io = getIo();
+      io.emit('task_updated', task);
+
       res.json({ message: 'Status updated successfully', task: { ...task.toJSON(), status: newStatus } });
     } catch (error) {
       console.error('Error updating task status:', error);
@@ -434,6 +486,10 @@ const taskController = {
 
       await invalidateTaskCache();
 
+      // Emit via socket for real-time
+      const io = getIo();
+      io.emit('task_updated', task);
+
       res.status(201).json({ message: 'Comment added successfully', comment: taskComment });
     } catch (error) {
       console.error('Error adding comment:', error);
@@ -457,23 +513,26 @@ const taskController = {
         order: [['end_date', 'ASC']],
       });
 
+      // Enrich with assignee name
+      const enrichedUserTasks = await enrichTasksWithAssigneeName(userTasks);
+
       // Overdue for user
-      const overdueUser = userTasks.filter(t => new Date(t.end_date) < new Date() && t.status !== 'completed').length;
+      const overdueUser = enrichedUserTasks.filter(t => new Date(t.end_date) < new Date() && t.status !== 'completed').length;
 
       res.json({
         globalStats: stats,
         userStats: {
-          totalAssigned: userTasks.length,
+          totalAssigned: enrichedUserTasks.length,
           overdue: overdueUser,
           byStatus: {
-            assigned: userTasks.filter(t => t.status === 'assigned').length,
-            in_progress: userTasks.filter(t => t.status === 'in_progress').length,
-            pending_review: userTasks.filter(t => t.status === 'pending_review').length,
-            completed: userTasks.filter(t => t.status === 'completed').length,
-            rejected_redo: userTasks.filter(t => t.status === 'rejected_redo').length,
+            assigned: enrichedUserTasks.filter(t => t.status === 'assigned').length,
+            in_progress: enrichedUserTasks.filter(t => t.status === 'in_progress').length,
+            pending_review: enrichedUserTasks.filter(t => t.status === 'pending_review').length,
+            completed: enrichedUserTasks.filter(t => t.status === 'completed').length,
+            rejected_redo: enrichedUserTasks.filter(t => t.status === 'rejected_redo').length,
           },
         },
-        recentTasks: userTasks.slice(0, 10),
+        recentTasks: enrichedUserTasks.slice(0, 10),
       });
     } catch (error) {
       console.error('Error fetching dashboard:', error);
@@ -496,6 +555,10 @@ const taskController = {
 
       await task.destroy();
       await invalidateTaskCache();
+
+      // Emit via socket for real-time
+      const io = getIo();
+      io.emit('task_deleted', id);
 
       res.json({ message: 'Task deleted successfully' });
     } catch (error) {
@@ -533,6 +596,10 @@ const taskController = {
       }
 
       await invalidateTaskCache();
+
+      // Emit via socket for real-time
+      const io = getIo();
+      io.emit('task_updated', task);
 
       res.json({ message: 'Task updated successfully', task });
     } catch (error) {

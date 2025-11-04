@@ -33,6 +33,14 @@ const Task = sequelize.define('task', {
       key: 'id',
     },
   },
+  assignee_id: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    references: {
+      model: 'users',
+      key: 'id',
+    },
+  },
   assignee_email: {
     type: DataTypes.TEXT,
     allowNull: false,
@@ -55,12 +63,13 @@ const Task = sequelize.define('task', {
   underscored: true,
   indexes: [
     { fields: ['allocator_id'] },
+    { fields: ['assignee_id'] },
     { fields: ['assignee_email'] },
     { fields: ['status'] },
     { fields: ['start_date'] },
     { fields: ['end_date'] },
     { fields: ['allocator_id', 'status'] },
-    { fields: ['assignee_email', 'status'] },
+    { fields: ['assignee_id', 'status'] },
     { fields: ['start_date', 'end_date'] },
   ],
 });

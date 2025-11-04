@@ -272,13 +272,14 @@ function TaskManager() {
   const [tasks, setTasks] = useState({ data: [], total: 0, stats: {}, recentTasks: [] });
   const [assignees, setAssignees] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [assigneeSearchQuery, setAssigneeSearchQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [createModal, setCreateModal] = useState(false);
   const [formData, setFormData] = useState({ title: '', description: '', assignee_id: null, assignee_email: '', assignee_name: '', start_date: '', end_date: '' });
 
   // Socket for real-time updates
   useEffect(() => {
-    const socket = io("https://flameprogramoffice.in:5050");
+    const socket = io("wss://flameprogramoffice.in:5050");
     socket.on("connect", () => {
       console.log("Connected to Socket.IO server:", socket.id);
       socket.emit("join_tasks"); // Assume backend rooms
@@ -339,6 +340,7 @@ function TaskManager() {
   }, [activeTab, user.email, searchQuery]);
 
   const handleAssigneeSearch = async (query) => {
+    setAssigneeSearchQuery(query);
     if (query.length < 2) {
       setAssignees([]);
       return;
@@ -361,6 +363,8 @@ function TaskManager() {
       assignee_email: assignee.email,
       assignee_name: assignee.username,
     });
+    setAssigneeSearchQuery(assignee.username);
+    setAssignees([]);
   };
 
   const handleCreateTask = async (e) => {
@@ -372,7 +376,8 @@ function TaskManager() {
     try {
       await taskService.createTask(formData);
       setCreateModal(false);
-      setFormData({ title: '', description: '', assignee_id: null, assignee_email: '', assignee_name: '', start_date: '', end_date: '' });
+      setFormData({ title: '', description: '', assignee_id: null, assignee_email: '', assignee_name: '', start_date: '', end_date: '', });
+      setAssigneeSearchQuery('');
       if (activeTab === 1) fetchTasks();
       toast({ title: 'Task Created', status: 'success' });
     } catch (error) {
@@ -512,12 +517,12 @@ function TaskManager() {
           <TabPanel>
             <Flex justify="space-between" mb={4}>
               <Text fontSize="xl" fontWeight="bold">Task Allocations Board</Text>
-              <HStack>
+              <HStack spacing={4}>
                 <Input
                   placeholder="Search tasks..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  maxW="300px"
+                  maxW="250px"
                 />
                 <Button leftIcon={<PlusIcon />} colorScheme="blue" onClick={() => setCreateModal(true)}>
                   Create Task
@@ -620,10 +625,11 @@ function TaskManager() {
               <Textarea placeholder="Description" value={formData.description} onChange={(e) => setFormData({...formData, description: e.target.value})} />
               <Input 
                 placeholder="Search Assignee by Name" 
+                value={assigneeSearchQuery}
                 onChange={(e) => handleAssigneeSearch(e.target.value)} 
               />
               <VStack align="start">
-                {Array.isArray(assignees) && assignees.map((assignee) => (
+                {Array.isArray(assignees) && assignees.length > 0 && assignees.map((assignee) => (
                   <Button 
                     key={assignee.id} 
                     variant="ghost" 

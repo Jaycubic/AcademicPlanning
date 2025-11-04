@@ -42,6 +42,13 @@ import {
   Flex,
   Grid,
   GridItem,
+  FormLabel,
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+  PopoverArrow,
+  PopoverBody,
+  Portal,
 } from '@chakra-ui/react';
 import {
   PlusIcon,
@@ -135,9 +142,9 @@ const TaskCard = ({ task, onStatusUpdate, onDelete, onComment, isAllocator, isOp
 
   return (
     <MotionCard
-      bg={COLORS.white}
+      bg={useColorModeValue(COLORS.white, 'gray.700')}
       border="1px solid"
-      borderColor={COLORS.border}
+      borderColor={useColorModeValue(COLORS.border, 'gray.600')}
       borderRadius="lg"
       shadow="sm"
       whileHover={{ y: -2, scale: 1.02 }}
@@ -148,17 +155,17 @@ const TaskCard = ({ task, onStatusUpdate, onDelete, onComment, isAllocator, isOp
     >
       <CardHeader pb={2}>
         <Flex justify="space-between" align="center">
-          <Text fontSize="lg" fontWeight="bold" color={COLORS.textPrimary}>{task.title}</Text>
+          <Text fontSize="lg" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>{task.title}</Text>
           <Badge colorScheme={isOverdue ? 'red' : 'gray'}>{isOverdue ? 'Overdue' : ''}</Badge>
         </Flex>
         <HStack spacing={2} mt={1}>
           <Badge bg={statusColors[localStatus]} color="white">{localStatus.replace('_', ' ').toUpperCase()}</Badge>
-          <Text fontSize="sm" color={COLORS.textSecondary}>Due: {task.end_date}</Text>
-          {task.assignee_name && <Text fontSize="sm" color={COLORS.textSecondary}>To: {task.assignee_name}</Text>}
+          <Text fontSize="sm" color={useColorModeValue(COLORS.textSecondary, 'gray.300')}>Due: {task.end_date}</Text>
+          {task.assignee_name && <Text fontSize="sm" color={useColorModeValue(COLORS.textSecondary, 'gray.300')}>To: {task.assignee_name}</Text>}
         </HStack>
       </CardHeader>
       <CardBody pt={0}>
-        <Text fontSize="sm" color={COLORS.textSecondary} mb={2}>{task.description}</Text>
+        <Text fontSize="sm" color={useColorModeValue(COLORS.textSecondary, 'gray.300')} mb={2}>{task.description}</Text>
         <HStack spacing={2} wrap="wrap">
           {['in_progress', 'pending_review'].map(s => (
             <Button
@@ -222,9 +229,9 @@ const TaskCard = ({ task, onStatusUpdate, onDelete, onComment, isAllocator, isOp
 
 const StatusColumn = ({ title, tasks, onStatusUpdate, onDelete, onComment, color, isAllocator }) => (
   <MotionCard
-    bg={COLORS.white}
+    bg={useColorModeValue(COLORS.white, 'gray.700')}
     border="1px solid"
-    borderColor={COLORS.border}
+    borderColor={useColorModeValue(COLORS.border, 'gray.600')}
     borderRadius="lg"
     p={0}
     minH="400px"
@@ -276,6 +283,11 @@ function TaskManager() {
   const [loading, setLoading] = useState(false);
   const [createModal, setCreateModal] = useState(false);
   const [formData, setFormData] = useState({ title: '', description: '', assignee_id: null, assignee_email: '', assignee_name: '', start_date: '', end_date: '' });
+
+  const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
+  const bgColor = useColorModeValue('white', 'gray.800');
+  const textColor = useColorModeValue('gray.600', 'gray.300');
+  const borderColor = useColorModeValue('gray.200', 'gray.600');
 
   // Socket for real-time updates
   useEffect(() => {
@@ -439,57 +451,57 @@ function TaskManager() {
   const isAllocator = true; // Assume for demo; in real, check role
 
   return (
-    <Box p={8}>
+    <Box p={8} bg={useColorModeValue('gray.50', 'gray.900')} minH="100vh">
       <PageHeader
         title={`Task Management - Welcome, ${user?.username || 'User'}`}
         description="Manage tasks efficiently with real-time updates"
       />
-      <Tabs index={activeTab} onChange={setActiveTab} colorScheme="blue" mb={6}>
-        <TabList>
-          <Tab>Dashboard</Tab>
-          <Tab>Allocations (All Tasks)</Tab>
-          <Tab>My Tasks</Tab>
+      <Tabs index={activeTab} onChange={setActiveTab} variant="enclosed-colored" mb={6}>
+        <TabList justifyContent="center">
+          <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Dashboard</Tab>
+          <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Allocation</Tab>
+          <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>My Tasks</Tab>
         </TabList>
         <TabPanels>
           {/* Dashboard Tab */}
           <TabPanel>
             <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={6} mb={6}>
-              <MotionCard whileHover={{ y: -5 }}>
+              <MotionCard whileHover={{ y: -5 }} bg={bgColor}>
                 <CardBody>
                   <HStack spacing={4}>
                     <Icon as={UserIcon} boxSize={8} color={COLORS.primary} />
                     <VStack align="start">
-                      <Text fontSize="sm" color={COLORS.textSecondary}>Total Tasks</Text>
-                      <Text fontSize="2xl" fontWeight="bold">{tasks.stats?.total || 0}</Text>
+                      <Text fontSize="sm" color={textColor}>Total Tasks</Text>
+                      <Text fontSize="2xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>{tasks.stats?.total || 0}</Text>
                     </VStack>
                   </HStack>
                 </CardBody>
               </MotionCard>
-              <MotionCard whileHover={{ y: -5 }}>
+              <MotionCard whileHover={{ y: -5 }} bg={bgColor}>
                 <CardBody>
                   <HStack spacing={4}>
                     <Icon as={ClipboardDocumentCheckIcon} boxSize={8} color={COLORS.secondary} />
                     <VStack align="start">
-                      <Text fontSize="sm" color={COLORS.textSecondary}>Overdue</Text>
-                      <Text fontSize="2xl" fontWeight="bold">{tasks.stats?.overdue || 0}</Text>
+                      <Text fontSize="sm" color={textColor}>Overdue</Text>
+                      <Text fontSize="2xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>{tasks.stats?.overdue || 0}</Text>
                     </VStack>
                   </HStack>
                 </CardBody>
               </MotionCard>
-              <MotionCard whileHover={{ y: -5 }}>
+              <MotionCard whileHover={{ y: -5 }} bg={bgColor}>
                 <CardBody>
                   <HStack spacing={4}>
                     <Icon as={MagnifyingGlassIcon} boxSize={8} color={COLORS.accent} />
                     <VStack align="start">
-                      <Text fontSize="sm" color={COLORS.textSecondary}>Assigned to Me</Text>
-                      <Text fontSize="2xl" fontWeight="bold">{tasks.userStats?.totalAssigned || 0}</Text>
+                      <Text fontSize="sm" color={textColor}>Assigned to Me</Text>
+                      <Text fontSize="2xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>{tasks.userStats?.totalAssigned || 0}</Text>
                     </VStack>
                   </HStack>
                 </CardBody>
               </MotionCard>
             </SimpleGrid>
             <Grid templateColumns="repeat(2, 1fr)" gap={6}>
-              <MotionCard whileHover={{ y: -5 }}>
+              <MotionCard whileHover={{ y: -5 }} bg={bgColor}>
                 <CardHeader>Task Status Distribution</CardHeader>
                 <CardBody>
                   <Box height="300px">
@@ -497,16 +509,16 @@ function TaskManager() {
                   </Box>
                 </CardBody>
               </MotionCard>
-              <MotionCard whileHover={{ y: -5 }}>
+              <MotionCard whileHover={{ y: -5 }} bg={bgColor}>
                 <CardHeader>Recent Tasks</CardHeader>
                 <CardBody>
                   <VStack spacing={2}>
                     {tasks.recentTasks?.slice(0, 5).map(task => (
                       <HStack key={task.id} justify="space-between">
-                        <Text>{task.title}</Text>
+                        <Text color={useColorModeValue(COLORS.textPrimary, 'white')}>{task.title}</Text>
                         <Badge colorScheme={task.status}>{task.status}</Badge>
                       </HStack>
-                    )) || <Text>No recent tasks</Text>}
+                    )) || <Text color={textColor}>No recent tasks</Text>}
                   </VStack>
                 </CardBody>
               </MotionCard>
@@ -516,7 +528,7 @@ function TaskManager() {
           {/* Allocations Tab - Trello-like Board */}
           <TabPanel>
             <Flex justify="space-between" mb={4}>
-              <Text fontSize="xl" fontWeight="bold">Task Allocations Board</Text>
+              <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>Task Allocations Board</Text>
               <HStack spacing={4}>
                 <Input
                   placeholder="Search tasks..."
@@ -529,7 +541,7 @@ function TaskManager() {
                 </Button>
               </HStack>
             </Flex>
-            {loading ? <Text>Loading...</Text> : (
+            {loading ? <Text color={textColor}>Loading...</Text> : (
               <Grid templateColumns="repeat(auto-fit, minmax(250px, 1fr))" gap={4}>
                 <StatusColumn
                   title="Assigned"
@@ -582,9 +594,9 @@ function TaskManager() {
 
           {/* My Tasks Tab */}
           <TabPanel>
-            <Text fontSize="xl" fontWeight="bold" mb={4}>My Assigned Tasks</Text>
-            {loading ? <Text>Loading...</Text> : (
-              <ChakraTable>
+            <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')} mb={4}>My Assigned Tasks</Text>
+            {loading ? <Text color={textColor}>Loading...</Text> : (
+              <ChakraTable variant="simple" colorScheme="gray">
                 <Thead>
                   <Tr>
                     <Th>Title</Th>
@@ -614,41 +626,72 @@ function TaskManager() {
       </Tabs>
 
       {/* Create Task Modal */}
-      <Modal isOpen={createModal} onClose={() => setCreateModal(false)}>
+      <Modal isOpen={createModal} onClose={() => setCreateModal(false)} size="lg">
         <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>Create New Task</ModalHeader>
+        <ModalContent bg={bgColor}>
+          <ModalHeader color={useColorModeValue(COLORS.textPrimary, 'white')}>Create New Task</ModalHeader>
           <ModalCloseButton />
           <ModalBody>
             <VStack spacing={4}>
               <Input placeholder="Title" value={formData.title} onChange={(e) => setFormData({...formData, title: e.target.value})} />
               <Textarea placeholder="Description" value={formData.description} onChange={(e) => setFormData({...formData, description: e.target.value})} />
-              <Input 
-                placeholder="Search Assignee by Name" 
-                value={assigneeSearchQuery}
-                onChange={(e) => handleAssigneeSearch(e.target.value)} 
-              />
-              <VStack align="start">
-                {Array.isArray(assignees) && assignees.length > 0 && assignees.map((assignee) => (
-                  <Button 
-                    key={assignee.id} 
-                    variant="ghost" 
-                    onClick={() => handleAssigneeSelect(assignee)}
-                    size="sm"
-                  >
-                    {assignee.username} ({assignee.email})
-                  </Button>
-                ))}
-              </VStack>
-              <Text fontSize="sm">Selected: {formData.assignee_name || 'None'}</Text>
-              <HStack>
-                <Input type="date" value={formData.start_date} onChange={(e) => setFormData({...formData, start_date: e.target.value})} />
-                <Input type="date" value={formData.end_date} onChange={(e) => setFormData({...formData, end_date: e.target.value})} />
+              <FormControl>
+                <FormLabel color={useColorModeValue(COLORS.textPrimary, 'white')}>Assignee</FormLabel>
+                <Popover placement="bottom-start" isOpen={assignees.length > 0} onClose={() => setAssignees([])}>
+                  <PopoverTrigger>
+                    <Input 
+                      placeholder="Search Assignee by Name" 
+                      value={assigneeSearchQuery}
+                      onChange={(e) => handleAssigneeSearch(e.target.value)} 
+                    />
+                  </PopoverTrigger>
+                  <Portal>
+                    <PopoverContent bg={bgColor} borderColor={borderColor}>
+                      <PopoverArrow />
+                      <PopoverBody maxH="200px" overflowY="auto">
+                        {assignees.map((assignee) => (
+                          <Button 
+                            key={assignee.id} 
+                            variant="ghost" 
+                            w="full"
+                            justifyContent="flex-start"
+                            onClick={() => handleAssigneeSelect(assignee)}
+                            size="sm"
+                            color={useColorModeValue(COLORS.textPrimary, 'white')}
+                          >
+                            <Text fontWeight="bold" mr={2}>{assignee.username}</Text>
+                            <Text fontSize="sm" color={textColor}>({assignee.email})</Text>
+                          </Button>
+                        ))}
+                      </PopoverBody>
+                    </PopoverContent>
+                  </Portal>
+                </Popover>
+                {formData.assignee_name && (
+                  <Text fontSize="sm" mt={1} color={useColorModeValue(COLORS.primary, 'blue.300')}>
+                    Selected: {formData.assignee_name} ({formData.assignee_email})
+                  </Text>
+                )}
+              </FormControl>
+              <HStack w="full" spacing={4}>
+                <FormControl flex={1}>
+                  <FormLabel color={useColorModeValue(COLORS.textPrimary, 'white')}>Start Date</FormLabel>
+                  <Input type="date" value={formData.start_date} onChange={(e) => setFormData({...formData, start_date: e.target.value})} />
+                </FormControl>
+                <FormControl flex={1}>
+                  <FormLabel color={useColorModeValue(COLORS.textPrimary, 'white')}>End Date</FormLabel>
+                  <Input type="date" value={formData.end_date} onChange={(e) => setFormData({...formData, end_date: e.target.value})} />
+                </FormControl>
               </HStack>
             </VStack>
           </ModalBody>
           <ModalFooter>
-            <Button onClick={handleCreateTask} isDisabled={!formData.assignee_id}>Create</Button>
+            <Button variant="outline" mr={3} onClick={() => setCreateModal(false)}>
+              Cancel
+            </Button>
+            <Button colorScheme="blue" onClick={handleCreateTask} isDisabled={!formData.assignee_id}>
+              Create
+            </Button>
           </ModalFooter>
         </ModalContent>
       </Modal>

@@ -26,7 +26,7 @@ const oAuth2Client = new google.auth.OAuth2(
 
 // Nodemailer transporter setup (reuse from authController)
 const nodemailer = require('nodemailer');
-const transporter = nodemailer.createTransport({
+const transporter = nodemailer.createTransporter({
   host: 'smtp.gmail.com',
   port: 587,
   secure: false,
@@ -192,12 +192,17 @@ const taskController = {
       if (!query) {
         return res.status(400).json({ message: 'Query parameter is required' });
       }
-      const users = await User.findAll({
-        where: {
-          username: { [Op.iLike]: `%${query}%` }
-        },
-        attributes: ['id', 'username', 'email'],
-        limit: 10,
+      const sql = `
+        SELECT id, username, email 
+        FROM app.users 
+        WHERE username ILIKE :query 
+        AND is_active = true
+        LIMIT 10
+      `;
+      const replacements = { query: `%${query}%` };
+      const users = await sequelize.query(sql, { 
+        replacements, 
+        type: require('sequelize').QueryTypes.SELECT 
       });
       res.json(users);
     } catch (error) {

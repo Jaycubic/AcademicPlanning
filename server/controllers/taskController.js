@@ -26,7 +26,7 @@ const oAuth2Client = new google.auth.OAuth2(
 
 // Nodemailer transporter setup (reuse from authController)
 const nodemailer = require('nodemailer');
-const transporter = nodemailer.createTransport({
+const transporter = nodemailer.createTransporter({
   host: 'smtp.gmail.com',
   port: 587,
   secure: false,
@@ -190,7 +190,7 @@ const taskController = {
     try {
       const { query } = req.query;
       if (!query) {
-        return res.status(400).json({ message: 'Query parameter is required' });
+        return res.status(400).json({ message: 'Search query is required to find assignees' });
       }
       const sql = `
         SELECT id, username, email 
@@ -207,7 +207,7 @@ const taskController = {
       res.json(users);
     } catch (error) {
       console.error('Error searching assignees:', error);
-      res.status(500).json({ message: 'Error searching assignees', error: error.message });
+      res.status(500).json({ message: 'Failed to search for assignees. Please try again later.' });
     }
   },
 
@@ -271,7 +271,6 @@ const taskController = {
         // Enrich with assignee name
         const enrichedRows = await enrichTasksWithAssigneeName(rows);
 
-        // Since no associations, adjust to manual aggregation if needed; for simplicity, fetch separately if required
         total = count;
         await redisClient.set(cacheKey, JSON.stringify({ data: enrichedRows, total }), { EX: 300 }); // 5 min cache
 
@@ -285,7 +284,7 @@ const taskController = {
       }
     } catch (error) {
       console.error('Error fetching tasks:', error);
-      res.status(500).json({ message: 'Error fetching tasks', error: error.message });
+      res.status(500).json({ message: 'Failed to fetch tasks. Please try refreshing the page.' });
     }
   },
 
@@ -295,12 +294,12 @@ const taskController = {
       const allocator_id = req.user.userId; // From middleware
 
       if (!title || !assignee_id || !start_date || !end_date) {
-        return res.status(400).json({ message: 'Title, assignee_id, start_date, and end_date are required' });
+        return res.status(400).json({ message: 'Please provide title, assignee, start date, and end date to create the task.' });
       }
 
       const assignee = await User.findByPk(assignee_id);
       if (!assignee) {
-        return res.status(404).json({ message: 'Assignee not found' });
+        return res.status(404).json({ message: 'Selected assignee not found. Please choose a valid user.' });
       }
 
       const task = await Task.create({
@@ -340,10 +339,10 @@ const taskController = {
       const io = getIo();
       io.emit('task_created', task);
 
-      res.status(201).json({ message: 'Task created and assignee notified', task });
+      res.status(201).json({ message: 'Task created successfully and assignee notified via email and calendar.' , task });
     } catch (error) {
       console.error('Error creating task:', error);
-      res.status(500).json({ message: 'Error creating task', error: error.message });
+      res.status(500).json({ message: 'Failed to create task. Please check your input and try again.' });
     }
   },
 
@@ -352,7 +351,7 @@ const taskController = {
       const { id } = req.params;
       const task = await Task.findByPk(id);
       if (!task) {
-        return res.status(404).json({ message: 'Task not found' });
+        return res.status(404).json({ message: 'Task not found. It may have been deleted.' });
       }
 
       // Fetch comments manually
@@ -371,7 +370,7 @@ const taskController = {
       res.json({ ...enrichedTask, comments });
     } catch (error) {
       console.error('Error fetching task:', error);
-      res.status(500).json({ message: 'Error fetching task', error: error.message });
+      res.status(500).json({ message: 'Failed to fetch task details. Please try again.' });
     }
   },
 
@@ -379,55 +378,73 @@ const taskController = {
     try {
       const { id } = req.params;
       const { status } = req.body;
-      const userId = req.user.userId; // From middleware
-      const currentUserEmail = req.user.email; // Assume middleware adds email
+      const userId = req.user.userId;
+      const currentUserEmail = req.user.email;
 
       const task = await Task.findByPk(id);
       if (!task) {
-        return res.status(404).json({ message: 'Task not found' });
+        return res.status(404).json({ message: 'Task not found. It may have been deleted.' });
       }
 
-      // Authorization: Only assignee can update to in_progress/pending_review, allocator for others
-      if (['in_progress', 'pending_review'].includes(status) && task.assignee_email !== currentUserEmail) {
-        return res.status(403).json({ message: 'Unauthorized to update status' });
+      // Check if user is assignee or allocator
+      const isAssignee = task.assignee_email === currentUserEmail;
+      const isAllocator = task.allocator_id === userId;
+
+      if (!isAssignee && !isAllocator) {
+        return res.status(403).json({ message: 'You do not have permission to update this task.' });
       }
-      if (['completed', 'rejected_redo'].includes(status) && task.allocator_id !== userId) {
-        return res.status(403).json({ message: 'Only allocator can verify status' });
+
+      // Assignee-specific statuses
+      if (['in_progress', 'pending_review'].includes(status) && !isAssignee) {
+        return res.status(403).json({ 
+          message: 'As the task allocator, you cannot update to assignee-only statuses (In Progress or Pending Review). Only the assignee can mark these.' 
+        });
+      }
+
+      // Allocator-specific statuses
+      if (['completed', 'rejected_redo'].includes(status) && !isAllocator) {
+        return res.status(403).json({ 
+          message: 'Only the task allocator can approve (Completed) or reject (Rejected/Redo) tasks. Please submit your work for review first.' 
+        });
       }
 
       let notifyAllocator = false;
       let notifyAssignee = false;
       let newStatus = status;
+      let updateMessage = '';
 
-      if (status === 'completed' && task.assignee_email === currentUserEmail) {
-        // Assignee marks completed -> notify allocator
+      if (status === 'completed' && isAssignee) {
         notifyAllocator = true;
         newStatus = 'pending_review';
-      } else if (status === 'rejected_redo' && task.allocator_id === userId) {
-        // Allocator rejects -> notify assignee to redo
+        updateMessage = 'Task submitted for review. Allocator will be notified.';
+      } else if (status === 'rejected_redo' && isAllocator) {
         notifyAssignee = true;
-        newStatus = 'in_progress'; // Or 'assigned' if needed
-      } else if (status === 'completed' && task.allocator_id === userId) {
-        // Allocator approves
-        newStatus = 'completed';
+        newStatus = 'in_progress';
+        updateMessage = 'Task rejected for redo. Assignee has been notified.';
+      } else if (status === 'completed' && isAllocator) {
+        updateMessage = 'Task approved and marked as completed.';
+      } else if (status === 'in_progress' && isAssignee) {
+        updateMessage = 'Task marked as in progress.';
+      } else if (status === 'pending_review' && isAssignee) {
+        updateMessage = 'Task marked as pending review.';
       }
 
       await task.update({ status: newStatus, updated_at: new Date() });
 
       // Notifications
       if (notifyAllocator) {
-        const allocator = await User.findByPk(task.allocator_id);
+        const allocator = await User.findByPk(task.allocator_id, { attributes: ['email'] });
         await sendTaskEmail(
           allocator.email,
           `Task Ready for Review: ${task.title}`,
-          `<p>Task "${task.title}" is pending your review.</p>`
+          `<p>Task "${task.title}" is pending your review from ${currentUserEmail}.</p>`
         );
       }
       if (notifyAssignee) {
         await sendTaskEmail(
           task.assignee_email,
           `Task Needs Redo: ${task.title}`,
-          `<p>Task "${task.title}" needs to be redone. Please review comments.</p>`
+          `<p>Task "${task.title}" has been rejected for redo. Please review the comments and update.</p>`
         );
       }
 
@@ -435,12 +452,15 @@ const taskController = {
 
       // Emit via socket for real-time
       const io = getIo();
-      io.emit('task_updated', task);
+      io.emit('task_updated', { ...task.toJSON(), status: newStatus });
 
-      res.json({ message: 'Status updated successfully', task: { ...task.toJSON(), status: newStatus } });
+      res.json({ 
+        message: updateMessage || `Status updated to ${newStatus.replace('_', ' ')} successfully.`,
+        task: { ...task.toJSON(), status: newStatus } 
+      });
     } catch (error) {
       console.error('Error updating task status:', error);
-      res.status(500).json({ message: 'Error updating status', error: error.message });
+      res.status(500).json({ message: 'Failed to update task status. Please try again.' });
     }
   },
 
@@ -449,43 +469,46 @@ const taskController = {
       const { id } = req.params;
       const { comment } = req.body;
       const commenter_id = req.user.userId;
+      const commenter_email = req.user.email;
 
-      if (!comment) {
-        return res.status(400).json({ message: 'Comment is required' });
+      if (!comment || comment.trim().length < 3) {
+        return res.status(400).json({ message: 'Comment must be at least 3 characters long.' });
       }
 
       const task = await Task.findByPk(id);
       if (!task) {
-        return res.status(404).json({ message: 'Task not found' });
+        return res.status(404).json({ message: 'Task not found.' });
       }
 
-      // Only allocator can comment (as per prompt)
+      // Only allocator can comment
       if (task.allocator_id !== commenter_id) {
-        return res.status(403).json({ message: 'Only allocator can add comments' });
+        return res.status(403).json({ message: 'Only the task allocator can add comments.' });
       }
 
       const taskComment = await TaskComment.create({
         task_id: id,
         commenter_id,
-        comment,
+        comment: comment.trim(),
       });
 
       // If comment implies redo, update status
       const lowerComment = comment.toLowerCase();
       if (lowerComment.includes('redo') || lowerComment.includes('reject')) {
         await task.update({ status: 'rejected_redo', updated_at: new Date() });
-        // Notify assignee
         await sendTaskEmail(
           task.assignee_email,
-          `Comment on Task: ${task.title}`,
+          `Feedback on Task: ${task.title}`,
           `
-            <h2>New Comment from Allocator</h2>
+            <h2>New Feedback from Allocator</h2>
             <p>${comment}</p>
-            <p>Status updated to: rejected_redo. Please redo the task.</p>
+            <p>The task status has been updated to "Rejected/Redo". Please review and update accordingly.</p>
           `
         );
+        res.status(201).json({ 
+          message: 'Comment added and task status updated to Rejected/Redo. Assignee notified.',
+          comment: taskComment 
+        });
       } else {
-        // Notify assignee of comment
         await sendTaskEmail(
           task.assignee_email,
           `Comment on Task: ${task.title}`,
@@ -494,6 +517,10 @@ const taskController = {
             <p>${comment}</p>
           `
         );
+        res.status(201).json({ 
+          message: 'Comment added successfully. Assignee notified via email.',
+          comment: taskComment 
+        });
       }
 
       await invalidateTaskCache();
@@ -502,31 +529,37 @@ const taskController = {
       const io = getIo();
       io.emit('task_updated', task);
 
-      res.status(201).json({ message: 'Comment added successfully', comment: taskComment });
     } catch (error) {
       console.error('Error adding comment:', error);
-      res.status(500).json({ message: 'Error adding comment', error: error.message });
+      res.status(500).json({ message: 'Failed to add comment. Please try again.' });
     }
   },
 
   async getDashboard(req, res) {
     try {
-      const userId = req.user.userId; // From middleware
+      const userId = req.user.userId;
       const currentUser = await User.findByPk(userId);
       if (!currentUser) {
-        return res.status(404).json({ message: 'User not found' });
+        return res.status(404).json({ message: 'User not found. Please log in again.' });
       }
-      const userEmail = currentUser.email; // Safe email fetch
+      const userEmail = currentUser.email;
       const stats = await getTaskStats();
 
-      // User-specific tasks
+      // Fetch user-specific tasks, ordered by created_at DESC for recent
       const userTasks = await Task.findAll({
         where: { assignee_email: userEmail },
-        order: [['end_date', 'ASC']],
+        order: [['created_at', 'DESC']],
+        limit: 50, // Fetch more for grouping
       });
 
-      // Enrich with assignee name
       const enrichedUserTasks = await enrichTasksWithAssigneeName(userTasks);
+
+      // Group tasks by status for pie modal
+      const tasksByStatus = enrichedUserTasks.reduce((acc, task) => {
+        acc[task.status] = acc[task.status] || [];
+        acc[task.status].push(task);
+        return acc;
+      }, {});
 
       // Overdue for user
       const overdueUser = enrichedUserTasks.filter(t => new Date(t.end_date) < new Date() && t.status !== 'completed').length;
@@ -545,10 +578,11 @@ const taskController = {
           },
         },
         recentTasks: enrichedUserTasks.slice(0, 10),
+        tasksByStatus,
       });
     } catch (error) {
       console.error('Error fetching dashboard:', error);
-      res.status(500).json({ message: 'Error fetching dashboard', error: error.message });
+      res.status(500).json({ message: 'Failed to load dashboard. Please refresh and try again.' });
     }
   },
 
@@ -559,10 +593,10 @@ const taskController = {
 
       const task = await Task.findByPk(id);
       if (!task) {
-        return res.status(404).json({ message: 'Task not found' });
+        return res.status(404).json({ message: 'Task not found.' });
       }
       if (task.allocator_id !== allocator_id) {
-        return res.status(403).json({ message: 'Only allocator can delete task' });
+        return res.status(403).json({ message: 'Only the task allocator can delete this task.' });
       }
 
       await task.destroy();
@@ -572,10 +606,10 @@ const taskController = {
       const io = getIo();
       io.emit('task_deleted', id);
 
-      res.json({ message: 'Task deleted successfully' });
+      res.json({ message: 'Task deleted successfully.' });
     } catch (error) {
       console.error('Error deleting task:', error);
-      res.status(500).json({ message: 'Error deleting task', error: error.message });
+      res.status(500).json({ message: 'Failed to delete task. Please try again.' });
     }
   },
 
@@ -587,10 +621,10 @@ const taskController = {
 
       const task = await Task.findByPk(id);
       if (!task) {
-        return res.status(404).json({ message: 'Task not found' });
+        return res.status(404).json({ message: 'Task not found.' });
       }
       if (task.allocator_id !== allocator_id) {
-        return res.status(403).json({ message: 'Only allocator can update task details' });
+        return res.status(403).json({ message: 'Only the task allocator can update task details.' });
       }
 
       // Prevent updating assignee or status here; use specific methods
@@ -598,6 +632,10 @@ const taskController = {
       const validUpdates = {};
       for (const key of allowedUpdates) {
         if (updates[key] !== undefined) validUpdates[key] = updates[key];
+      }
+
+      if (Object.keys(validUpdates).length === 0) {
+        return res.status(400).json({ message: 'No valid updates provided.' });
       }
 
       await task.update({ ...validUpdates, updated_at: new Date() });
@@ -613,10 +651,10 @@ const taskController = {
       const io = getIo();
       io.emit('task_updated', task);
 
-      res.json({ message: 'Task updated successfully', task });
+      res.json({ message: 'Task updated successfully.', task });
     } catch (error) {
       console.error('Error updating task:', error);
-      res.status(500).json({ message: 'Error updating task', error: error.message });
+      res.status(500).json({ message: 'Failed to update task. Please try again.' });
     }
   },
 };

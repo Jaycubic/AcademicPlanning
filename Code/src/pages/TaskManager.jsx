@@ -112,7 +112,7 @@ const statusIcons = {
   completed: CheckIcon,
   'rejected_redo': XMarkIcon,
 };
-function TaskListModal({ isOpen, onClose, status, tasks, user }) {
+function TaskListModal({ isOpen, onClose, status, tasks, user, onView, onDelete }) {
   const toast = useToast();
   return (
     <Modal isOpen={isOpen} onClose={onClose} size="6xl" scrollBehavior="inside">
@@ -143,10 +143,10 @@ function TaskListModal({ isOpen, onClose, status, tasks, user }) {
                   <Td>
                     <HStack spacing={2}>
                       <IconButton
-                        aria-label="Comment"
-                        icon={<PencilSquareIcon className="h-4 w-4" />}
+                        aria-label="View details"
+                        icon={<ArrowsPointingOutIcon className="h-4 w-4" />}
                         size="sm"
-                        onClick={() => {/* handle comment */}}
+                        onClick={() => onView(task.id)}
                       />
                       {user.role === 'allocator' && task.allocator_id === user.userId ? (
                         <IconButton
@@ -155,7 +155,7 @@ function TaskListModal({ isOpen, onClose, status, tasks, user }) {
                           size="sm"
                           colorScheme="red"
                           variant="ghost"
-                          onClick={() => {/* handle delete */}}
+                          onClick={() => onDelete(task.id)}
                         />
                       ) : null}
                     </HStack>
@@ -172,7 +172,7 @@ function TaskListModal({ isOpen, onClose, status, tasks, user }) {
     </Modal>
   );
 }
-const TaskCard = ({ task, onStatusUpdate, onDelete, onComment, isAllocator, user, isOptimistic = false }) => {
+const TaskCard = ({ task, onStatusUpdate, onDelete, onComment, isAllocator, user, isOptimistic = false, onView }) => {
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [commentOpen, setCommentOpen] = useState(false);
   const [newComment, setNewComment] = useState('');
@@ -244,6 +244,13 @@ const TaskCard = ({ task, onStatusUpdate, onDelete, onComment, isAllocator, user
             {task.title}
           </Text>
           <HStack spacing={2}>
+            <IconButton
+              aria-label="View details"
+              icon={<ArrowsPointingOutIcon className="h-4 w-4" />}
+              size="sm"
+              onClick={() => onView(task.id)}
+              variant="ghost"
+            />
             <IconButton
               aria-label="Comment"
               icon={<PencilSquareIcon className="h-4 w-4" />}
@@ -338,7 +345,7 @@ const TaskCard = ({ task, onStatusUpdate, onDelete, onComment, isAllocator, user
     </MotionCard>
   );
 };
-const StatusColumn = ({ title, tasks, onStatusUpdate, onDelete, onComment, color, isAllocator, user }) => (
+const StatusColumn = ({ title, tasks, onStatusUpdate, onDelete, onComment, color, isAllocator, user, onView }) => (
   <MotionCard
     bg={useColorModeValue(COLORS.white, 'gray.700')}
     border="1px solid"
@@ -379,6 +386,7 @@ const StatusColumn = ({ title, tasks, onStatusUpdate, onDelete, onComment, color
                       onComment={onComment}
                       isAllocator={isAllocator}
                       user={user}
+                      onView={onView}
                     />
                   </Td>
                 </Tr>
@@ -446,6 +454,8 @@ function TaskManager() {
   const [loading, setLoading] = useState(false);
   const [createModal, setCreateModal] = useState(false);
   const [statusModal, setStatusModal] = useState({ open: false, status: '', tasks: [] });
+  const [selectedTask, setSelectedTask] = useState(null);
+  const [newComment, setNewComment] = useState('');
   const [formData, setFormData] = useState({ title: '', description: '', assignee_id: null, assignee_email: '', assignee_name: '', start_date: '', end_date: '' });
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
   const bgColor = useColorModeValue('white', 'gray.800');
@@ -559,7 +569,13 @@ function TaskManager() {
       setCreateModal(false);
       setFormData({ title: '', description: '', assignee_id: null, assignee_email: '', assignee_name: '', start_date: '', end_date: '' });
       setAssigneeSearchQuery('');
-      if (activeTab === 1) fetchTasks();
+      if (activeTab === 0) {
+        await fetchDashboard();
+      } else if (activeTab === 1) {
+        await fetchTasks({ search: searchQuery });
+      } else {
+        await fetchTasks({ assignee_email: user.email });
+      }
       toast({ title: 'Task created successfully', description: 'The assignee has been notified.', status: 'success' });
     } catch (error) {
       toast({ title: 'Failed to create task', description: 'Please check your input and try again.', status: 'error' });
@@ -569,7 +585,13 @@ function TaskManager() {
     if (!confirm('Are you sure you want to delete this task?')) return;
     try {
       await taskService.deleteTask(id);
-      fetchTasks();
+      if (activeTab === 0) {
+        await fetchDashboard();
+      } else if (activeTab === 1) {
+        await fetchTasks({ search: searchQuery });
+      } else {
+        await fetchTasks({ assignee_email: user.email });
+      }
       toast({ title: 'Task deleted successfully', status: 'success' });
     } catch (error) {
       toast({ title: 'Failed to delete task', status: 'error' });
@@ -616,6 +638,14 @@ function TaskManager() {
       data: (prev.data || []).map(t => t.id === id ? { ...t, comments: [...(t.comments || []), { comment }] } : t)
     }));
   };
+  const handleViewTask = async (id) => {
+    try {
+      const data = await taskService.getTaskById(id);
+      setSelectedTask(data);
+    } catch (error) {
+      toast({ title: 'Failed to load task details', status: 'error' });
+    }
+  };
   // Group tasks by status for Trello-like board
   const groupedTasks = {
     assigned: (tasks.data || []).filter(t => t.status === 'assigned'),
@@ -651,6 +681,13 @@ function TaskManager() {
         </TabList>
         <TabPanels>
           <TabPanel>
+            {isAllocator && (
+              <Flex justify="end" mb={4}>
+                <Button leftIcon={<PlusIcon />} colorScheme="blue" onClick={() => setCreateModal(true)}>
+                  Create Task
+                </Button>
+              </Flex>
+            )}
             <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={6} mb={6}>
               <MotionCard whileHover={{ y: -5 }} bg={bgColor}>
                 <CardBody>
@@ -703,7 +740,7 @@ function TaskManager() {
                   <VStack spacing={3}>
                     {tasks.recentTasks && tasks.recentTasks.length > 0 ? (
                       tasks.recentTasks.slice(0, 5).map(task => (
-                        <HStack key={task.id} justify="space-between" w="full" p={3} bg="gray.50" borderRadius="md">
+                        <HStack key={task.id} justify="space-between" w="full" p={3} bg="gray.50" borderRadius="md" cursor="pointer" onClick={() => handleViewTask(task.id)}>
                           <Text color={useColorModeValue(COLORS.textPrimary, 'white')} fontWeight="medium">{task.title}</Text>
                           <Badge colorScheme={statusBadgeScheme[task.status] || 'gray'} variant="subtle">{task.status}</Badge>
                         </HStack>
@@ -751,6 +788,7 @@ function TaskManager() {
                     color={COLORS.primary}
                     isAllocator={isAllocator}
                     user={user}
+                    onView={handleViewTask}
                   />
                 </GridItem>
                 <GridItem rowSpan={1}>
@@ -763,6 +801,7 @@ function TaskManager() {
                     color={COLORS.secondary}
                     isAllocator={isAllocator}
                     user={user}
+                    onView={handleViewTask}
                   />
                 </GridItem>
                 <GridItem rowSpan={2}>
@@ -775,6 +814,7 @@ function TaskManager() {
                     color={COLORS.success}
                     isAllocator={isAllocator}
                     user={user}
+                    onView={handleViewTask}
                   />
                 </GridItem>
                 <GridItem rowStart={2}>
@@ -787,6 +827,7 @@ function TaskManager() {
                     color={COLORS.accent}
                     isAllocator={isAllocator}
                     user={user}
+                    onView={handleViewTask}
                   />
                 </GridItem>
                 <GridItem rowStart={2}>
@@ -799,13 +840,21 @@ function TaskManager() {
                     color={COLORS.warning}
                     isAllocator={isAllocator}
                     user={user}
+                    onView={handleViewTask}
                   />
                 </GridItem>
               </Grid>
             )}
           </TabPanel>
           <TabPanel>
-            <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')} mb={4}>My Assigned Tasks</Text>
+            <Flex justify="space-between" mb={4} align="center">
+              <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>My Assigned Tasks</Text>
+              {isAllocator && (
+                <Button leftIcon={<PlusIcon />} colorScheme="blue" onClick={() => setCreateModal(true)}>
+                  Create Task
+                </Button>
+              )}
+            </Flex>
             {loading ? (
               <Skeleton height="400px" />
             ) : (
@@ -846,6 +895,12 @@ function TaskManager() {
                               Submit for Review
                             </Button>
                           )}
+                          <IconButton
+                            aria-label="View details"
+                            icon={<ArrowsPointingOutIcon className="h-4 w-4" />}
+                            size="sm"
+                            onClick={() => handleViewTask(task.id)}
+                          />
                         </HStack>
                       </Td>
                     </Tr>
@@ -862,7 +917,87 @@ function TaskManager() {
         status={statusModal.status}
         tasks={statusModal.tasks}
         user={user}
+        onView={handleViewTask}
+        onDelete={handleDelete}
       />
+      <Modal isOpen={!!selectedTask} onClose={() => setSelectedTask(null)} size="xl">
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader>Task Details: {selectedTask?.title}</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            <VStack align="start" spacing={4}>
+              <FormControl>
+                <FormLabel>Assignee</FormLabel>
+                <Text>{selectedTask?.assignee_name}</Text>
+              </FormControl>
+              <FormControl>
+                <FormLabel>Description</FormLabel>
+                <Text>{selectedTask?.description || 'N/A'}</Text>
+              </FormControl>
+              <HStack w="full">
+                <FormControl flex={1}>
+                  <FormLabel>Start Date</FormLabel>
+                  <Text>{selectedTask?.start_date}</Text>
+                </FormControl>
+                <FormControl flex={1}>
+                  <FormLabel>End Date</FormLabel>
+                  <Text>{selectedTask?.end_date}</Text>
+                </FormControl>
+              </HStack>
+              <FormControl>
+                <FormLabel>Status</FormLabel>
+                <Badge colorScheme={statusBadgeScheme[selectedTask?.status]}>{selectedTask?.status?.replace('_', ' ')}</Badge>
+              </FormControl>
+              <FormControl>
+                <FormLabel>Comments</FormLabel>
+                <VStack spacing={2} w="full">
+                  {selectedTask?.comments?.length > 0 ? (
+                    selectedTask.comments.map((c, i) => (
+                      <Box key={i} p={3} bg="gray.100" borderRadius="md" w="full">
+                        <Text fontSize="sm">{c.comment}</Text>
+                        <Text fontSize="xs" color="gray.500">{new Date(c.created_at).toLocaleString()} by Allocator</Text>
+                      </Box>
+                    ))
+                  ) : (
+                    <Text>No comments yet.</Text>
+                  )}
+                </VStack>
+              </FormControl>
+              {selectedTask?.allocator_id === user.userId && (
+                <FormControl>
+                  <FormLabel>Add Comment</FormLabel>
+                  <Textarea
+                    value={newComment}
+                    onChange={(e) => setNewComment(e.target.value)}
+                  />
+                  <Button
+                    mt={2}
+                    onClick={async () => {
+                      if (!newComment.trim()) return;
+                      try {
+                        await taskService.addComment(selectedTask.id, newComment);
+                        const updated = await taskService.getTaskById(selectedTask.id);
+                        setSelectedTask(updated);
+                        setNewComment('');
+                        handleComment(selectedTask.id, newComment);
+                        toast({ title: 'Comment added', status: 'success' });
+                      } catch (error) {
+                        toast({ title: 'Failed to add comment', status: 'error' });
+                      }
+                    }}
+                  >
+                    Submit
+                  </Button>
+                </FormControl>
+              )}
+            </VStack>
+          </ModalBody>
+          <ModalFooter>
+            <Button onClick={() => setSelectedTask(null)}>Close</Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
       <Modal isOpen={createModal} onClose={() => setCreateModal(false)} size="lg">
         <ModalOverlay />
         <ModalContent bg={bgColor}>

@@ -419,7 +419,7 @@ const taskController = {
         updateMessage = 'Task submitted for review. Allocator will be notified.';
       } else if (status === 'rejected_redo' && isAllocator) {
         notifyAssignee = true;
-        newStatus = 'in_progress';
+        newStatus = 'rejected_redo';
         updateMessage = 'Task rejected for redo. Assignee has been notified.';
       } else if (status === 'completed' && isAllocator) {
         updateMessage = 'Task approved and marked as completed.';
@@ -545,11 +545,15 @@ const taskController = {
       const userEmail = currentUser.email;
       const stats = await getTaskStats();
 
+      // Determine if user is allocator
+      const isAllocator = currentUser.role === 'allocator';
+      const where = isAllocator ? {} : { assignee_email: userEmail };
+
       // Fetch user-specific tasks, ordered by created_at DESC for recent
       const userTasks = await Task.findAll({
-        where: { assignee_email: userEmail },
+        where,
         order: [['created_at', 'DESC']],
-        limit: 50, // Fetch more for grouping
+        limit: 200, // Increased limit for better coverage in tasksByStatus
       });
 
       const enrichedUserTasks = await enrichTasksWithAssigneeName(userTasks);

@@ -39,6 +39,23 @@ const transporter = nodemailer.createTransport({
 // Google Calendar service
 const calendar = google.calendar({ version: 'v3', auth: oAuth2Client });
 
+// Helper: Get central refresh token
+async function getCentralRefreshToken() {
+  const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
+  const replacements = { email: "jofrey.joseph@flame.edu.in" };
+  try {
+    const rows = await sequelize.query(sql, { replacements, type: require('sequelize').QueryTypes.SELECT });
+    if (rows.length === 0) {
+      console.error('No user found with refresh_token for central email');
+      return null;
+    }
+    return rows[0].refresh_token;
+  } catch (error) {
+    console.error('Error querying for refresh_token:', error);
+    return null;
+  }
+}
+
 // Helper: Send email notification
 const sendTaskEmail = async (to, subject, html) => {
   try {
@@ -55,35 +72,21 @@ const sendTaskEmail = async (to, subject, html) => {
   }
 };
 
-// Helper: Add event to Google Calendar
-const addToGoogleCalendar = async (userEmail, taskTitle, startDate, endDate, description = '') => {
+// Helper: Add event to Google Calendar using central token
+const addToGoogleCalendar = async (assigneeEmail, taskTitle, startDate, endDate, description = '') => {
   try {
-    // Get user from DB to fetch tokens
-    const user = await User.findOne({ where: { email: userEmail } });
-    if (!user || !user.refresh_token) {
-      console.error('No refresh token for user:', userEmail);
+    const centralRefreshToken = await getCentralRefreshToken();
+    if (!centralRefreshToken) {
+      console.error('No central refresh token found');
       return false;
     }
 
-    // Set credentials with refresh_token for potential refresh
-    oAuth2Client.setCredentials({ refresh_token: user.refresh_token });
+    // Set credentials with central refresh token
+    oAuth2Client.setCredentials({ refresh_token: centralRefreshToken });
 
-    // Refresh access token if expired
-    if (user.expiry_date && new Date() > user.expiry_date) {
-      const { credentials } = await oAuth2Client.refreshAccessToken();
-      await user.update({
-        access_token: credentials.access_token,
-        refresh_token: credentials.refresh_token || user.refresh_token,
-        expiry_date: credentials.expiry_date ? new Date(credentials.expiry_date) : null,
-        updated_at: new Date(),
-      });
-      oAuth2Client.setCredentials(credentials);
-    } else {
-      oAuth2Client.setCredentials({
-        access_token: user.access_token,
-        refresh_token: user.refresh_token,
-      });
-    }
+    // Refresh access token if needed (assuming it's always refreshed)
+    const { token } = await oAuth2Client.getAccessToken();
+    oAuth2Client.setCredentials({ access_token: token });
 
     const event = {
       summary: taskTitle,
@@ -93,7 +96,11 @@ const addToGoogleCalendar = async (userEmail, taskTitle, startDate, endDate, des
       reminders: { useDefault: false, overrides: [{ method: 'email', minutes: 24 * 60 }, { method: 'popup', minutes: 10 }] },
     };
 
-    await calendar.events.insert({ calendarId: 'primary', resource: event });
+    // Insert into assignee's calendar using central auth (assumes permissions)
+    await calendar.events.insert({ 
+      calendarId: assigneeEmail, 
+      resource: event 
+    });
     return true;
   } catch (error) {
     console.error('❌ Google Calendar error:', error);

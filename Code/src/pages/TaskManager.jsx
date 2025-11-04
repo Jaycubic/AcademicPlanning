@@ -42,6 +42,9 @@ import {
   Flex,
   Grid,
   GridItem,
+  AutoComplete,
+  AutoCompleteInput,
+  AutoCompleteItem,
 } from '@chakra-ui/react';
 import {
   PlusIcon,
@@ -55,6 +58,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { Pie } from 'react-chartjs-2';
 import { Chart as ChartJS, ArcElement, Tooltip, Legend } from 'chart.js';
+import { TableVirtuoso } from 'react-virtuoso';
 import PageHeader from '../components/layout/PageHeader'; // Assume this exists from your setup
 import { taskService } from '../services/taskService';
 
@@ -86,19 +90,32 @@ const statusColors = {
   'rejected_redo': COLORS.warning,
 };
 
-const TaskCard = ({ task, onStatusUpdate, onDelete, onComment }) => {
+const TaskCard = ({ task, onStatusUpdate, onDelete, onComment, isAllocator, isOptimistic = false }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [commentOpen, setCommentOpen] = useState(false);
   const [newComment, setNewComment] = useState('');
+  const [localStatus, setLocalStatus] = useState(task.status);
+  const [isLoading, setIsLoading] = useState(false);
   const toast = useToast();
 
   const handleStatusChange = async (newStatus) => {
+    if (isLoading) return; // Prevent multiple clicks
+
+    // Optimistic update
+    const previousStatus = localStatus;
+    setLocalStatus(newStatus);
+    setIsLoading(true);
+
     try {
       await taskService.updateTaskStatus(task.id, newStatus);
       onStatusUpdate(task.id, newStatus);
       toast({ title: 'Status Updated', status: 'success', duration: 2000 });
     } catch (error) {
+      // Revert on error
+      setLocalStatus(previousStatus);
       toast({ title: 'Error Updating Status', status: 'error', duration: 2000 });
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -115,7 +132,9 @@ const TaskCard = ({ task, onStatusUpdate, onDelete, onComment }) => {
     }
   };
 
-  const isOverdue = task.end_date && new Date(task.end_date) < new Date() && task.status !== 'completed';
+  const isOverdue = task.end_date && new Date(task.end_date) < new Date() && localStatus !== 'completed';
+
+  const isAllocatorView = isAllocator; // Assume passed from parent
 
   return (
     <MotionCard
@@ -125,8 +144,10 @@ const TaskCard = ({ task, onStatusUpdate, onDelete, onComment }) => {
       borderRadius="lg"
       shadow="sm"
       whileHover={{ y: -2, scale: 1.02 }}
+      whileTap={{ scale: 0.98 }}
       transition={{ duration: 0.2 }}
       mb={4}
+      animate={isOptimistic ? { y: [-10, 0, 10, 0] } : {}}
     >
       <CardHeader pb={2}>
         <Flex justify="space-between" align="center">
@@ -134,18 +155,32 @@ const TaskCard = ({ task, onStatusUpdate, onDelete, onComment }) => {
           <Badge colorScheme={isOverdue ? 'red' : 'gray'}>{isOverdue ? 'Overdue' : ''}</Badge>
         </Flex>
         <HStack spacing={2} mt={1}>
-          <Badge bg={statusColors[task.status]} color="white">{task.status.replace('_', ' ').toUpperCase()}</Badge>
+          <Badge bg={statusColors[localStatus]} color="white">{localStatus.replace('_', ' ').toUpperCase()}</Badge>
           <Text fontSize="sm" color={COLORS.textSecondary}>Due: {task.end_date}</Text>
+          {task.assignee_name && <Text fontSize="sm" color={COLORS.textSecondary}>To: {task.assignee_name}</Text>}
         </HStack>
       </CardHeader>
       <CardBody pt={0}>
         <Text fontSize="sm" color={COLORS.textSecondary} mb={2}>{task.description}</Text>
         <HStack spacing={2} wrap="wrap">
-          {['in_progress', 'pending_review', 'completed', 'rejected_redo'].map(s => (
+          {['in_progress', 'pending_review'].map(s => (
             <Button
               key={s}
               size="xs"
-              colorScheme={task.status === s ? 'blue' : 'gray'}
+              colorScheme={localStatus === s ? 'blue' : 'gray'}
+              isDisabled={isLoading}
+              onClick={() => handleStatusChange(s)}
+              leftIcon={<Icon as={CheckIcon} boxSize={3} />}
+            >
+              {s.replace('_', ' ')}
+            </Button>
+          ))}
+          {isAllocatorView && ['completed', 'rejected_redo'].map(s => (
+            <Button
+              key={s}
+              size="xs"
+              colorScheme={localStatus === s ? 'blue' : 'gray'}
+              isDisabled={isLoading}
               onClick={() => handleStatusChange(s)}
               leftIcon={<Icon as={CheckIcon} boxSize={3} />}
             >
@@ -156,6 +191,7 @@ const TaskCard = ({ task, onStatusUpdate, onDelete, onComment }) => {
             aria-label="Comment"
             icon={<Icon as={PencilSquareIcon} />}
             size="xs"
+            isDisabled={isLoading}
             onClick={() => setCommentOpen(true)}
           />
           <IconButton
@@ -164,6 +200,7 @@ const TaskCard = ({ task, onStatusUpdate, onDelete, onComment }) => {
             size="xs"
             colorScheme="red"
             variant="ghost"
+            isDisabled={isLoading}
             onClick={() => onDelete(task.id)}
           />
         </HStack>
@@ -178,7 +215,7 @@ const TaskCard = ({ task, onStatusUpdate, onDelete, onComment }) => {
             <Textarea value={newComment} onChange={(e) => setNewComment(e.target.value)} placeholder="Enter comment..." />
           </ModalBody>
           <ModalFooter>
-            <Button onClick={handleCommentSubmit}>Submit</Button>
+            <Button onClick={handleCommentSubmit} isDisabled={isLoading}>Submit</Button>
           </ModalFooter>
         </ModalContent>
       </Modal>
@@ -186,7 +223,7 @@ const TaskCard = ({ task, onStatusUpdate, onDelete, onComment }) => {
   );
 };
 
-const StatusColumn = ({ title, tasks, onStatusUpdate, onDelete, onComment, color }) => (
+const StatusColumn = ({ title, tasks, onStatusUpdate, onDelete, onComment, color, isAllocator }) => (
   <MotionCard
     bg={COLORS.white}
     border="1px solid"
@@ -204,25 +241,27 @@ const StatusColumn = ({ title, tasks, onStatusUpdate, onDelete, onComment, color
       </Flex>
     </CardHeader>
     <CardBody p={4}>
-      <VStack spacing={2} align="stretch" overflowY="auto" maxH="500px">
-        <AnimatePresence>
-          {tasks.map(task => (
-            <motion.div
-              key={task.id}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              transition={{ duration: 0.3 }}
-            >
-              <TaskCard
-                task={task}
-                onStatusUpdate={onStatusUpdate}
-                onDelete={onDelete}
-                onComment={onComment}
-              />
-            </motion.div>
-          ))}
-        </AnimatePresence>
+      <VStack spacing={2} align="stretch">
+        <TableVirtuoso
+          data={tasks}
+          style={{ height: '500px' }}
+          components={{
+            Table: (props) => <ChakraTable {...props} />,
+            TableHead: Thead,
+            TableBody: Tbody,
+            TableRow: ({ item: task, ...props }) => (
+              <Tr {...props}>
+                <TaskCard 
+                  task={task}
+                  onStatusUpdate={onStatusUpdate}
+                  onDelete={onDelete}
+                  onComment={onComment}
+                  isAllocator={isAllocator}
+                />
+              </Tr>
+            ),
+          }}
+        />
       </VStack>
     </CardBody>
   </MotionCard>
@@ -233,9 +272,10 @@ function TaskManager() {
   const toast = useToast();
   const [activeTab, setActiveTab] = useState(0);
   const [tasks, setTasks] = useState({ data: [], total: 0, stats: {}, recentTasks: [] });
+  const [assignees, setAssignees] = useState([]);
   const [loading, setLoading] = useState(false);
   const [createModal, setCreateModal] = useState(false);
-  const [formData, setFormData] = useState({ title: '', description: '', assignee_email: '', start_date: '', end_date: '' });
+  const [formData, setFormData] = useState({ title: '', description: '', assignee_id: null, assignee_email: '', assignee_name: '', start_date: '', end_date: '' });
 
   // Socket for real-time updates
   useEffect(() => {
@@ -245,10 +285,19 @@ function TaskManager() {
       socket.emit("join_tasks"); // Assume backend rooms
     });
     socket.on("task_updated", (updatedTask) => {
-      setTasks(prev => ({
-        ...prev,
-        data: prev.data.map(t => t.id === updatedTask.id ? updatedTask : t)
-      }));
+      // Enrich updated task with name if needed
+      if (updatedTask.assignee_id) {
+        // Assume we fetch name here or from cache, but for simplicity, use existing
+        setTasks(prev => ({
+          ...prev,
+          data: prev.data.map(t => t.id === updatedTask.id ? { ...updatedTask, assignee_name: t.assignee_name } : t)
+        }));
+      } else {
+        setTasks(prev => ({
+          ...prev,
+          data: prev.data.map(t => t.id === updatedTask.id ? updatedTask : t)
+        }));
+      }
       toast({ title: 'Task Updated in Real-Time', status: 'info', duration: 2000 });
     });
     socket.on("task_created", (newTask) => {
@@ -290,12 +339,41 @@ function TaskManager() {
     }
   }, [activeTab, user.email]);
 
+  const handleAssigneeSearch = async (query) => {
+    if (query.length < 2) {
+      setAssignees([]);
+      return;
+    }
+    try {
+      const response = await fetch(`https://flameprogramoffice.in:5050/api/tasks/search-assignees?query=${encodeURIComponent(query)}`, {
+        credentials: 'include',
+      });
+      const data = await response.json();
+      setAssignees(data);
+    } catch (error) {
+      toast({ title: 'Error Searching Assignees', status: 'error' });
+    }
+  };
+
+  const handleAssigneeSelect = (assignee) => {
+    setFormData({
+      ...formData,
+      assignee_id: assignee.id,
+      assignee_email: assignee.email,
+      assignee_name: assignee.username,
+    });
+  };
+
   const handleCreateTask = async (e) => {
     e.preventDefault();
+    if (!formData.assignee_id) {
+      toast({ title: 'Please select an assignee', status: 'warning' });
+      return;
+    }
     try {
       await taskService.createTask(formData);
       setCreateModal(false);
-      setFormData({ title: '', description: '', assignee_email: '', start_date: '', end_date: '' });
+      setFormData({ title: '', description: '', assignee_id: null, assignee_email: '', assignee_name: '', start_date: '', end_date: '' });
       if (activeTab === 1) fetchTasks();
       toast({ title: 'Task Created', status: 'success' });
     } catch (error) {
@@ -353,6 +431,8 @@ function TaskManager() {
     responsive: true,
     plugins: { legend: { position: 'top' } },
   };
+
+  const isAllocator = true; // Assume for demo; in real, check role
 
   return (
     <Box p={8}>
@@ -446,6 +526,7 @@ function TaskManager() {
                   onDelete={handleDelete}
                   onComment={handleComment}
                   color={COLORS.primary}
+                  isAllocator={isAllocator}
                 />
                 <StatusColumn
                   title="In Progress"
@@ -454,6 +535,7 @@ function TaskManager() {
                   onDelete={handleDelete}
                   onComment={handleComment}
                   color={COLORS.secondary}
+                  isAllocator={isAllocator}
                 />
                 <StatusColumn
                   title="Pending Review"
@@ -462,6 +544,7 @@ function TaskManager() {
                   onDelete={handleDelete}
                   onComment={handleComment}
                   color={COLORS.accent}
+                  isAllocator={isAllocator}
                 />
                 <StatusColumn
                   title="Completed"
@@ -470,6 +553,7 @@ function TaskManager() {
                   onDelete={handleDelete}
                   onComment={handleComment}
                   color={COLORS.success}
+                  isAllocator={isAllocator}
                 />
                 <StatusColumn
                   title="Redo"
@@ -478,6 +562,7 @@ function TaskManager() {
                   onDelete={handleDelete}
                   onComment={handleComment}
                   color={COLORS.warning}
+                  isAllocator={isAllocator}
                 />
               </Grid>
             )}
@@ -526,7 +611,20 @@ function TaskManager() {
             <VStack spacing={4}>
               <Input placeholder="Title" value={formData.title} onChange={(e) => setFormData({...formData, title: e.target.value})} />
               <Textarea placeholder="Description" value={formData.description} onChange={(e) => setFormData({...formData, description: e.target.value})} />
-              <Input type="email" placeholder="Assignee Email" value={formData.assignee_email} onChange={(e) => setFormData({...formData, assignee_email: e.target.value})} />
+              <AutoComplete openOnFocus onLoadItems={() => {}} onSelectItem={handleAssigneeSelect}>
+                <AutoCompleteInput
+                  placeholder="Search Assignee by Name"
+                  onChange={(e) => handleAssigneeSearch(e.target.value)}
+                />
+                <AutoCompleteItem>
+                  {assignees.map((assignee) => (
+                    <AutoCompleteItem key={assignee.id} value={assignee.username}>
+                      <Text>{assignee.username} ({assignee.email})</Text>
+                    </AutoCompleteItem>
+                  ))}
+                </AutoCompleteItem>
+              </AutoComplete>
+              <Text fontSize="sm">Selected: {formData.assignee_name || 'None'}</Text>
               <HStack>
                 <Input type="date" value={formData.start_date} onChange={(e) => setFormData({...formData, start_date: e.target.value})} />
                 <Input type="date" value={formData.end_date} onChange={(e) => setFormData({...formData, end_date: e.target.value})} />
@@ -534,7 +632,7 @@ function TaskManager() {
             </VStack>
           </ModalBody>
           <ModalFooter>
-            <Button onClick={handleCreateTask}>Create</Button>
+            <Button onClick={handleCreateTask} isDisabled={!formData.assignee_id}>Create</Button>
           </ModalFooter>
         </ModalContent>
       </Modal>

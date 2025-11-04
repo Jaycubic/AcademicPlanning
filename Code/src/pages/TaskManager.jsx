@@ -359,10 +359,7 @@ function TaskManager() {
       return;
     }
     try {
-      const response = await fetch(`https://flameprogramoffice.in:5050/api/tasks/search-assignees?query=${encodeURIComponent(query)}`, {
-        credentials: 'include',
-      });
-      const data = await response.json();
+      const data = await taskService.searchAssignees(query);
       setAssignees(Array.isArray(data) ? data : []);
     } catch (error) {
       toast({ title: 'Error Searching Assignees', status: 'error' });

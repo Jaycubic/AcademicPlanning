@@ -16,6 +16,23 @@ class TaskService {
     return deviceId;
   }
 
+  async searchAssignees(query) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    console.log('Searching assignees with headers:', headers);
+    try {
+      const response = await axios.get(`${API_URL}/search-assignees`, { 
+        params: { query }, 
+        headers, 
+        withCredentials: true 
+      });
+      return response.data;
+    } catch (error) {
+      console.error('Error searching assignees:', error.response?.data || error.message);
+      this.handleError(error);
+    }
+  }
+
   async getAllTasks(page = 1, limit = 50, filters = {}, sortField = 'created_at', sortDir = 'DESC') {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };

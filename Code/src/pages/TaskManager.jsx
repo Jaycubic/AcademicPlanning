@@ -34,7 +34,6 @@ import {
   HStack,
   Input,
   Textarea,
-  Select,
   useDisclosure,
   useColorModeValue,
   useToast,
@@ -42,9 +41,6 @@ import {
   Flex,
   Grid,
   GridItem,
-  AutoComplete,
-  AutoCompleteInput,
-  AutoCompleteItem,
 } from '@chakra-ui/react';
 import {
   PlusIcon,
@@ -241,28 +237,29 @@ const StatusColumn = ({ title, tasks, onStatusUpdate, onDelete, onComment, color
       </Flex>
     </CardHeader>
     <CardBody p={4}>
-      <VStack spacing={2} align="stretch">
+      <Box height="500px">
         <TableVirtuoso
           data={tasks}
-          style={{ height: '500px' }}
           components={{
-            Table: (props) => <ChakraTable {...props} />,
+            Table: ({ style, ...props }) => <ChakraTable style={{ ...style }} {...props} />,
             TableHead: Thead,
             TableBody: Tbody,
             TableRow: ({ item: task, ...props }) => (
               <Tr {...props}>
-                <TaskCard 
-                  task={task}
-                  onStatusUpdate={onStatusUpdate}
-                  onDelete={onDelete}
-                  onComment={onComment}
-                  isAllocator={isAllocator}
-                />
+                <Td colSpan={1}>
+                  <TaskCard 
+                    task={task}
+                    onStatusUpdate={onStatusUpdate}
+                    onDelete={onDelete}
+                    onComment={onComment}
+                    isAllocator={isAllocator}
+                  />
+                </Td>
               </Tr>
             ),
           }}
         />
-      </VStack>
+      </Box>
     </CardBody>
   </MotionCard>
 );
@@ -611,19 +608,22 @@ function TaskManager() {
             <VStack spacing={4}>
               <Input placeholder="Title" value={formData.title} onChange={(e) => setFormData({...formData, title: e.target.value})} />
               <Textarea placeholder="Description" value={formData.description} onChange={(e) => setFormData({...formData, description: e.target.value})} />
-              <AutoComplete openOnFocus onLoadItems={() => {}} onSelectItem={handleAssigneeSelect}>
-                <AutoCompleteInput
-                  placeholder="Search Assignee by Name"
-                  onChange={(e) => handleAssigneeSearch(e.target.value)}
-                />
-                <AutoCompleteItem>
-                  {assignees.map((assignee) => (
-                    <AutoCompleteItem key={assignee.id} value={assignee.username}>
-                      <Text>{assignee.username} ({assignee.email})</Text>
-                    </AutoCompleteItem>
-                  ))}
-                </AutoCompleteItem>
-              </AutoComplete>
+              <Input 
+                placeholder="Search Assignee by Name" 
+                onChange={(e) => handleAssigneeSearch(e.target.value)} 
+              />
+              <VStack align="start">
+                {assignees.map((assignee) => (
+                  <Button 
+                    key={assignee.id} 
+                    variant="ghost" 
+                    onClick={() => handleAssigneeSelect(assignee)}
+                    size="sm"
+                  >
+                    {assignee.username} ({assignee.email})
+                  </Button>
+                ))}
+              </VStack>
               <Text fontSize="sm">Selected: {formData.assignee_name || 'None'}</Text>
               <HStack>
                 <Input type="date" value={formData.start_date} onChange={(e) => setFormData({...formData, start_date: e.target.value})} />

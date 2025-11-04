@@ -19,6 +19,7 @@ class TaskService {
   async getAllTasks(page = 1, limit = 50, filters = {}, sortField = 'created_at', sortDir = 'DESC') {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
+    console.log('Fetching tasks with headers:', headers);
     const params = { page, limit, ...filters };
     if (sortField) {
       params.sortField = sortField;
@@ -28,6 +29,7 @@ class TaskService {
       const response = await axios.get(API_URL, { params, headers, withCredentials: true });
       return response.data;
     } catch (error) {
+      console.error('Error fetching tasks:', error.response?.data || error.message);
       this.handleError(error);
     }
   }
@@ -35,10 +37,12 @@ class TaskService {
   async createTask(taskData) {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
+    console.log('Creating task with headers:', headers);
     try {
       const response = await axios.post(API_URL, taskData, { headers, withCredentials: true });
       return response.data;
     } catch (error) {
+      console.error('Error creating task:', error.response?.data || error.message);
       this.handleError(error);
     }
   }
@@ -46,10 +50,12 @@ class TaskService {
   async getTaskById(id) {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
+    console.log('Fetching task by ID with headers:', headers);
     try {
       const response = await axios.get(`${API_URL}/${id}`, { headers, withCredentials: true });
       return response.data;
     } catch (error) {
+      console.error(`Error fetching task ${id}:`, error.response?.data || error.message);
       this.handleError(error);
     }
   }
@@ -57,10 +63,12 @@ class TaskService {
   async updateTask(id, updates) {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
+    console.log('Updating task with headers:', headers);
     try {
       const response = await axios.put(`${API_URL}/${id}`, updates, { headers, withCredentials: true });
       return response.data;
     } catch (error) {
+      console.error(`Error updating task ${id}:`, error.response?.data || error.message);
       this.handleError(error);
     }
   }
@@ -68,10 +76,12 @@ class TaskService {
   async updateTaskStatus(id, status) {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
+    console.log('Updating task status with headers:', headers);
     try {
       const response = await axios.put(`${API_URL}/${id}/status`, { status }, { headers, withCredentials: true });
       return response.data;
     } catch (error) {
+      console.error(`Error updating task status ${id}:`, error.response?.data || error.message);
       this.handleError(error);
     }
   }
@@ -79,10 +89,12 @@ class TaskService {
   async addComment(id, comment) {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
+    console.log('Adding comment to task with headers:', headers);
     try {
       const response = await axios.post(`${API_URL}/${id}/comments`, { comment }, { headers, withCredentials: true });
       return response.data;
     } catch (error) {
+      console.error(`Error adding comment to task ${id}:`, error.response?.data || error.message);
       this.handleError(error);
     }
   }
@@ -90,10 +102,12 @@ class TaskService {
   async deleteTask(id) {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
+    console.log('Deleting task with headers:', headers);
     try {
       const response = await axios.delete(`${API_URL}/${id}`, { headers, withCredentials: true });
       return response.data;
     } catch (error) {
+      console.error(`Error deleting task ${id}:`, error.response?.data || error.message);
       this.handleError(error);
     }
   }
@@ -101,10 +115,12 @@ class TaskService {
   async getDashboard() {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
+    console.log('Fetching dashboard with headers:', headers);
     try {
       const response = await axios.get(`${API_URL}/dashboard`, { headers, withCredentials: true });
       return response.data;
     } catch (error) {
+      console.error('Error fetching dashboard:', error.response?.data || error.message);
       this.handleError(error);
     }
   }

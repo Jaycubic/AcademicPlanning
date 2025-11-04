@@ -99,11 +99,11 @@ const statusColors = {
   'rejected_redo': COLORS.warning,
 };
 const statusIcons = {
-  assigned: <ClockIcon className="h-5 w-5" />,
-  'in_progress': <CheckIcon className="h-5 w-5" />,
-  'pending_review': <ExclamationTriangleIcon className="h-5 w-5" />,
-  completed: <CheckIcon className="h-5 w-5" />,
-  'rejected_redo': <XMarkIcon className="h-5 w-5" />,
+  assigned: ClockIcon,
+  'in_progress': CheckIcon,
+  'pending_review': ExclamationTriangleIcon,
+  completed: CheckIcon,
+  'rejected_redo': XMarkIcon,
 };
 function TaskListModal({ isOpen, onClose, status, tasks, user }) {
   const toast = useToast();
@@ -257,7 +257,7 @@ const TaskCard = ({ task, onStatusUpdate, onDelete, onComment, isAllocator, user
           </HStack>
         </Flex>
         <Flex align="center" mt={2}>
-          <Icon as={statusIcons[localStatus] || DocumentTextIcon} boxSize={4} color="white" mr={2} />
+          <Icon as={statusIcons[localStatus] || DocumentTextIcon} boxSize={5} color="white" mr={2} />
           <Badge bg={statusColors[localStatus]} color="white" px={3} py={1} borderRadius="md">
             {localStatus.replace('_', ' ').toUpperCase()}
           </Badge>
@@ -564,14 +564,21 @@ function TaskManager() {
     }
   };
   const handleStatusUpdate = (id, status) => {
-    setTasks(prev => ({
-      ...prev,
-      data: (prev.data || []).map(t => t.id === id ? { ...t, status } : t),
-      tasksByStatus: {
-        ...prev.tasksByStatus,
-        [status]: [...(prev.tasksByStatus[status] || []), (prev.data || []).find(t => t.id === id)],
-      },
-    }));
+    setTasks(prev => {
+      const oldData = prev.data || [];
+      const oldTask = oldData.find(t => t.id === id);
+      const updatedTask = oldTask ? { ...oldTask, status } : null;
+      const oldStatus = oldTask ? oldTask.status : null;
+      return {
+        ...prev,
+        data: oldData.map(t => t.id === id ? updatedTask : t),
+        tasksByStatus: {
+          ...(prev.tasksByStatus || {}),
+          ...(oldStatus && oldStatus !== status ? { [oldStatus]: (prev.tasksByStatus?.[oldStatus] || []).filter(t => t.id !== id) } : {}),
+          [status]: [...(prev.tasksByStatus?.[status] || []), updatedTask].filter(Boolean),
+        },
+      };
+    });
   };
   const handleComment = (id, comment) => {
     setTasks(prev => ({

@@ -414,7 +414,7 @@ const PieChartWithModal = ({ stats, tasksByStatus, onSectionClick }) => {
       duration: 2000,
     },
   };
-  if ((stats.total || 0) === 0) {
+  if (stats.total === 0) {
     return (
       <Skeleton height="300px" borderRadius="md">
         <SkeletonText mt="4" noOfLines={4} spacing="4" skeletonHeight="2" />
@@ -459,10 +459,10 @@ function TaskManager() {
       toast({ title: 'Task updated in real-time', status: 'info', duration: 2000 });
     });
     socket.on("task_created", (newTask) => {
-      setTasks(prev => ({ ...prev, data: [newTask, ...(prev.data || [])], total: prev.total + 1 }));
+      setTasks(prev => ({ ...prev, data: [...(prev.data || []), newTask], total: (prev.total || 0) + 1 }));
     });
     socket.on("task_deleted", (taskId) => {
-      setTasks(prev => ({ ...prev, data: (prev.data || []).filter(t => t.id !== taskId), total: prev.total - 1 }));
+      setTasks(prev => ({ ...prev, data: (prev.data || []).filter(t => t.id !== taskId), total: (prev.total || 0) - 1 }));
     });
     return () => socket.disconnect();
   }, [toast]);
@@ -482,18 +482,19 @@ function TaskManager() {
     try {
       const data = await taskService.getDashboard();
       // Group tasks by status for pie chart modal
-      const tasksByStatus = (data.recentTasks || []).reduce((acc, task) => {
+      const tasksByStatus = data.recentTasks.reduce((acc, task) => {
         acc[task.status] = acc[task.status] || [];
         acc[task.status].push(task);
         return acc;
       }, {});
-      setTasks({ 
-        ...data, 
+      const processedData = {
+        data: data.recentTasks || [],
         stats: data.globalStats || {},
+        userStats: data.userStats || {},
+        recentTasks: data.recentTasks || [],
         tasksByStatus,
-        data: [],
-        total: data.globalStats?.total || 0
-      });
+      };
+      setTasks(processedData);
     } catch (error) {
       toast({ title: 'Failed to load dashboard', description: 'Please check your connection and try again.', status: 'error' });
     } finally {

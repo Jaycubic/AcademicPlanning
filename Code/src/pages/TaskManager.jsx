@@ -363,9 +363,10 @@ function TaskManager() {
         credentials: 'include',
       });
       const data = await response.json();
-      setAssignees(data);
+      setAssignees(Array.isArray(data) ? data : []);
     } catch (error) {
       toast({ title: 'Error Searching Assignees', status: 'error' });
+      setAssignees([]);
     }
   };
 

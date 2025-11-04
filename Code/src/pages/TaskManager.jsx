@@ -34,6 +34,7 @@ import {
   HStack,
   Input,
   Textarea,
+  Select,
   useDisclosure,
   useColorModeValue,
   useToast,
@@ -270,6 +271,7 @@ function TaskManager() {
   const [activeTab, setActiveTab] = useState(0);
   const [tasks, setTasks] = useState({ data: [], total: 0, stats: {}, recentTasks: [] });
   const [assignees, setAssignees] = useState([]);
+  const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [createModal, setCreateModal] = useState(false);
   const [formData, setFormData] = useState({ title: '', description: '', assignee_id: null, assignee_email: '', assignee_name: '', start_date: '', end_date: '' });
@@ -332,9 +334,9 @@ function TaskManager() {
     if (activeTab === 0) {
       fetchDashboard();
     } else {
-      fetchTasks(activeTab === 1 ? {} : { assignee_email: user.email });
+      fetchTasks(activeTab === 1 ? { search: searchQuery } : { assignee_email: user.email });
     }
-  }, [activeTab, user.email]);
+  }, [activeTab, user.email, searchQuery]);
 
   const handleAssigneeSearch = async (query) => {
     if (query.length < 2) {
@@ -510,9 +512,17 @@ function TaskManager() {
           <TabPanel>
             <Flex justify="space-between" mb={4}>
               <Text fontSize="xl" fontWeight="bold">Task Allocations Board</Text>
-              <Button leftIcon={<PlusIcon />} colorScheme="blue" onClick={() => setCreateModal(true)}>
-                Create Task
-              </Button>
+              <HStack>
+                <Input
+                  placeholder="Search tasks..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  maxW="300px"
+                />
+                <Button leftIcon={<PlusIcon />} colorScheme="blue" onClick={() => setCreateModal(true)}>
+                  Create Task
+                </Button>
+              </HStack>
             </Flex>
             {loading ? <Text>Loading...</Text> : (
               <Grid templateColumns="repeat(auto-fit, minmax(250px, 1fr))" gap={4}>
@@ -613,7 +623,7 @@ function TaskManager() {
                 onChange={(e) => handleAssigneeSearch(e.target.value)} 
               />
               <VStack align="start">
-                {assignees.map((assignee) => (
+                {Array.isArray(assignees) && assignees.map((assignee) => (
                   <Button 
                     key={assignee.id} 
                     variant="ghost" 

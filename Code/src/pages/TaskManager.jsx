@@ -414,7 +414,7 @@ const PieChartWithModal = ({ stats, tasksByStatus, onSectionClick }) => {
       duration: 2000,
     },
   };
-  if (stats.total === 0) {
+  if ((stats.total || 0) === 0) {
     return (
       <Skeleton height="300px" borderRadius="md">
         <SkeletonText mt="4" noOfLines={4} spacing="4" skeletonHeight="2" />
@@ -454,15 +454,15 @@ function TaskManager() {
     socket.on("task_updated", (updatedTask) => {
       setTasks(prev => ({
         ...prev,
-        data: prev.data.map(t => t.id === updatedTask.id ? { ...updatedTask, assignee_name: t.assignee_name } : t)
+        data: (prev.data || []).map(t => t.id === updatedTask.id ? { ...updatedTask, assignee_name: t.assignee_name } : t)
       }));
       toast({ title: 'Task updated in real-time', status: 'info', duration: 2000 });
     });
     socket.on("task_created", (newTask) => {
-      setTasks(prev => ({ ...prev, data: [newTask, ...prev.data], total: prev.total + 1 }));
+      setTasks(prev => ({ ...prev, data: [newTask, ...(prev.data || [])], total: prev.total + 1 }));
     });
     socket.on("task_deleted", (taskId) => {
-      setTasks(prev => ({ ...prev, data: prev.data.filter(t => t.id !== taskId), total: prev.total - 1 }));
+      setTasks(prev => ({ ...prev, data: (prev.data || []).filter(t => t.id !== taskId), total: prev.total - 1 }));
     });
     return () => socket.disconnect();
   }, [toast]);
@@ -482,12 +482,18 @@ function TaskManager() {
     try {
       const data = await taskService.getDashboard();
       // Group tasks by status for pie chart modal
-      const tasksByStatus = data.recentTasks.reduce((acc, task) => {
+      const tasksByStatus = (data.recentTasks || []).reduce((acc, task) => {
         acc[task.status] = acc[task.status] || [];
         acc[task.status].push(task);
         return acc;
       }, {});
-      setTasks({ ...data, tasksByStatus });
+      setTasks({ 
+        ...data, 
+        stats: data.globalStats || {},
+        tasksByStatus,
+        data: [],
+        total: data.globalStats?.total || 0
+      });
     } catch (error) {
       toast({ title: 'Failed to load dashboard', description: 'Please check your connection and try again.', status: 'error' });
     } finally {
@@ -559,26 +565,26 @@ function TaskManager() {
   const handleStatusUpdate = (id, status) => {
     setTasks(prev => ({
       ...prev,
-      data: prev.data.map(t => t.id === id ? { ...t, status } : t),
+      data: (prev.data || []).map(t => t.id === id ? { ...t, status } : t),
       tasksByStatus: {
         ...prev.tasksByStatus,
-        [status]: [...(prev.tasksByStatus[status] || []), prev.data.find(t => t.id === id)],
+        [status]: [...(prev.tasksByStatus[status] || []), (prev.data || []).find(t => t.id === id)],
       },
     }));
   };
   const handleComment = (id, comment) => {
     setTasks(prev => ({
       ...prev,
-      data: prev.data.map(t => t.id === id ? { ...t, comments: [...(t.comments || []), { comment }] } : t)
+      data: (prev.data || []).map(t => t.id === id ? { ...t, comments: [...(t.comments || []), { comment }] } : t)
     }));
   };
   // Group tasks by status for Trello-like board
   const groupedTasks = {
-    assigned: tasks.data.filter(t => t.status === 'assigned'),
-    in_progress: tasks.data.filter(t => t.status === 'in_progress'),
-    pending_review: tasks.data.filter(t => t.status === 'pending_review'),
-    completed: tasks.data.filter(t => t.status === 'completed'),
-    rejected_redo: tasks.data.filter(t => t.status === 'rejected_redo'),
+    assigned: (tasks.data || []).filter(t => t.status === 'assigned'),
+    in_progress: (tasks.data || []).filter(t => t.status === 'in_progress'),
+    pending_review: (tasks.data || []).filter(t => t.status === 'pending_review'),
+    completed: (tasks.data || []).filter(t => t.status === 'completed'),
+    rejected_redo: (tasks.data || []).filter(t => t.status === 'rejected_redo'),
   };
   const pieData = {
     labels: Object.keys(statusColors),
@@ -783,7 +789,7 @@ function TaskManager() {
                   </Tr>
                 </Thead>
                 <Tbody>
-                  {tasks.data.map(task => (
+                  {(tasks.data || []).map(task => (
                     <Tr key={task.id}>
                       <Td>{task.title}</Td>
                       <Td>{task.description}</Td>

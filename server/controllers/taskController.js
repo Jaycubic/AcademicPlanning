@@ -553,7 +553,7 @@ const taskController = {
       const userTasks = await Task.findAll({
         where,
         order: [['created_at', 'DESC']],
-        limit: 200, // Increased limit for better coverage in tasksByStatus
+        limit: 500, // Increased to show more in tasksByStatus
       });
 
       const enrichedUserTasks = await enrichTasksWithAssigneeName(userTasks);

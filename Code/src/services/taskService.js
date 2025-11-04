@@ -1,8 +1,9 @@
 // src/services/taskService.js
 import axios from 'axios';
 import { load } from '@fingerprintjs/fingerprintjs';
-import { authService } from './authService'; // Import authService to ensure authentication
+
 const API_URL = 'https://flameprogramoffice.in:5050/api/tasks';
+
 class TaskService {
   async getDeviceId() {
     let deviceId = localStorage.getItem('deviceId');
@@ -14,22 +15,16 @@ class TaskService {
     }
     return deviceId;
   }
-  // Helper to ensure authenticated before API calls
-  async ensureAuthenticated() {
-    if (!authService.isAuthenticated()) {
-      throw new Error('User not authenticated. Please log in.');
-    }
-  }
+
   async searchAssignees(query) {
-    await this.ensureAuthenticated();
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
     console.log('Searching assignees with headers:', headers);
     try {
-      const response = await axios.get(`${API_URL}/search-assignees`, {
-        params: { query },
-        headers,
-        withCredentials: true
+      const response = await axios.get(`${API_URL}/search-assignees`, { 
+        params: { query }, 
+        headers, 
+        withCredentials: true 
       });
       return response.data;
     } catch (error) {
@@ -37,8 +32,8 @@ class TaskService {
       this.handleError(error);
     }
   }
+
   async getAllTasks(page = 1, limit = 50, filters = {}, sortField = 'created_at', sortDir = 'DESC') {
-    await this.ensureAuthenticated();
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
     console.log('Fetching tasks with headers:', headers);
@@ -55,8 +50,8 @@ class TaskService {
       this.handleError(error);
     }
   }
+
   async createTask(taskData) {
-    await this.ensureAuthenticated();
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
     console.log('Creating task with headers:', headers);
@@ -68,8 +63,8 @@ class TaskService {
       this.handleError(error);
     }
   }
+
   async getTaskById(id) {
-    await this.ensureAuthenticated();
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
     console.log('Fetching task by ID with headers:', headers);
@@ -81,8 +76,8 @@ class TaskService {
       this.handleError(error);
     }
   }
+
   async updateTask(id, updates) {
-    await this.ensureAuthenticated();
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
     console.log('Updating task with headers:', headers);
@@ -94,8 +89,8 @@ class TaskService {
       this.handleError(error);
     }
   }
+
   async updateTaskStatus(id, status) {
-    await this.ensureAuthenticated();
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
     console.log('Updating task status with headers:', headers);
@@ -107,8 +102,8 @@ class TaskService {
       this.handleError(error);
     }
   }
+
   async addComment(id, comment) {
-    await this.ensureAuthenticated();
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
     console.log('Adding comment to task with headers:', headers);
@@ -120,8 +115,8 @@ class TaskService {
       this.handleError(error);
     }
   }
+
   async deleteTask(id) {
-    await this.ensureAuthenticated();
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
     console.log('Deleting task with headers:', headers);
@@ -133,8 +128,8 @@ class TaskService {
       this.handleError(error);
     }
   }
+
   async getDashboard() {
-    await this.ensureAuthenticated();
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
     console.log('Fetching dashboard with headers:', headers);
@@ -146,6 +141,7 @@ class TaskService {
       this.handleError(error);
     }
   }
+
   handleError(error) {
     const errorDetails = {
       message: error.message,
@@ -156,4 +152,5 @@ class TaskService {
     throw error;
   }
 }
+
 export const taskService = new TaskService();

@@ -110,12 +110,10 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, isAllocat
   const [showStatusPopover, setShowStatusPopover] = useState(false);
   const toast = useToast();
 
-  const availableStatuses = isAllocator 
-    ? ['completed', 'rejected_redo'] 
-    : ['in_progress', 'pending_review'];
+  const availableStatuses = ['assigned', 'in_progress', 'pending_review', 'completed', 'rejected_redo'];
 
   const handleStatusChange = async (newStatus) => {
-    if (isLoading || !availableStatuses.includes(newStatus)) return;
+    if (isLoading) return;
 
     // Optimistic update
     const previousStatus = localStatus;
@@ -180,7 +178,7 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, isAllocat
                 aria-label="Update Status"
                 icon={<Icon as={InformationCircleIcon} />}
                 size="sm"
-                isDisabled={isLoading || availableStatuses.length === 0}
+                isDisabled={isLoading}
                 onClick={() => setShowStatusPopover(!showStatusPopover)}
               />
             </PopoverTrigger>
@@ -216,7 +214,7 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, isAllocat
             size="sm"
             colorScheme="red"
             variant="ghost"
-            isDisabled={isLoading}
+            isDisabled={isLoading || !isAllocator}
             onClick={() => onDelete(activity.id)}
           />
         </Flex>
@@ -239,7 +237,7 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, isAllocat
   );
 };
 
-const StatusColumn = ({ title, activities, onStatusUpdate, onDelete, onComment, color, isAllocator, showLatest = 3, onViewMore }) => {
+const StatusColumn = ({ title, activities = [], onStatusUpdate, onDelete, onComment, color, isAllocator, showLatest = 3, onViewMore }) => {
   const [expanded, setExpanded] = useState(false);
   const visibleActivities = expanded ? activities : activities.slice(0, showLatest);
   const { isOpen, onOpen, onClose } = useDisclosure();
@@ -334,7 +332,7 @@ const StatusColumn = ({ title, activities, onStatusUpdate, onDelete, onComment, 
                 </Tr>
               </Thead>
               <Tbody>
-                {activities.map(activity => (
+                {(activities || []).map(activity => (
                   <Tr key={activity.id}>
                     <Td>{activity.title}</Td>
                     <Td>{activity.description}</Td>
@@ -380,17 +378,17 @@ function TaskManager() {
     socket.on("activity_updated", (updatedActivity) => {
       setActivities(prev => ({
         ...prev,
-        data: prev.data.map(a => a.id === updatedActivity.id ? updatedActivity : a),
-        recentInProgress: prev.recentInProgress.map(a => a.id === updatedActivity.id ? updatedActivity : a)
+        data: (prev.data || []).map(a => a.id === updatedActivity.id ? updatedActivity : a),
+        recentInProgress: (prev.recentInProgress || []).map(a => a.id === updatedActivity.id ? updatedActivity : a)
       }));
       toast({ title: 'Activity Updated in Real-Time', status: 'info', duration: 2000 });
     });
     socket.on("activity_created", (newActivity) => {
       setActivities(prev => ({ 
         ...prev, 
-        data: [newActivity, ...prev.data], 
+        data: [newActivity, ...(prev.data || [])], 
         total: prev.total + 1,
-        recentInProgress: [newActivity, ...prev.recentInProgress].filter(a => a.status === 'in_progress').slice(0, 5)
+        recentInProgress: [newActivity, ...(prev.recentInProgress || [])].filter(a => a.status === 'in_progress').slice(0, 5)
       }));
       if (activeTab === 1) {
         // Refresh allocation board
@@ -400,9 +398,9 @@ function TaskManager() {
     socket.on("activity_deleted", (activityId) => {
       setActivities(prev => ({ 
         ...prev, 
-        data: prev.data.filter(a => a.id !== activityId), 
+        data: (prev.data || []).filter(a => a.id !== activityId), 
         total: prev.total - 1,
-        recentInProgress: prev.recentInProgress.filter(a => a.id !== activityId)
+        recentInProgress: (prev.recentInProgress || []).filter(a => a.id !== activityId)
       }));
     });
     return () => socket.disconnect();
@@ -441,9 +439,9 @@ function TaskManager() {
     } else if (activeTab === 1) {
       fetchActivities({ search: searchQuery });
     } else {
-      fetchActivities({ assignee_email: user.email });
+      fetchActivities({ assignee_email: user?.email || '' });
     }
-  }, [activeTab, user.email, searchQuery]);
+  }, [activeTab, user?.email, searchQuery]);
 
   const handleAssigneeSearch = async (query) => {
     setAssigneeSearchQuery(query);
@@ -509,25 +507,25 @@ function TaskManager() {
   const handleStatusUpdate = (id, status) => {
     setActivities(prev => ({
       ...prev,
-      data: prev.data.map(a => a.id === id ? { ...a, status } : a),
-      recentInProgress: prev.recentInProgress.map(a => a.id === id ? { ...a, status } : a).filter(a => a.status === 'in_progress')
+      data: (prev.data || []).map(a => a.id === id ? { ...a, status } : a),
+      recentInProgress: ((prev.recentInProgress || []).map(a => a.id === id ? { ...a, status } : a)).filter(a => a.status === 'in_progress')
     }));
   };
 
   const handleComment = (id, comment) => {
     setActivities(prev => ({
       ...prev,
-      data: prev.data.map(a => a.id === id ? { ...a, comments: [...(a.comments || []), { comment }] } : a)
+      data: (prev.data || []).map(a => a.id === id ? { ...a, comments: [...(a.comments || []), { comment }] } : a)
     }));
   };
 
   // Group activities by status for Trello-like board
   const groupedActivities = {
-    assigned: activities.data.filter(a => a.status === 'assigned'),
-    in_progress: activities.data.filter(a => a.status === 'in_progress'),
-    pending_review: activities.data.filter(a => a.status === 'pending_review'),
-    completed: activities.data.filter(a => a.status === 'completed'),
-    rejected_redo: activities.data.filter(a => a.status === 'rejected_redo'),
+    assigned: (activities.data || []).filter(a => a.status === 'assigned'),
+    in_progress: (activities.data || []).filter(a => a.status === 'in_progress'),
+    pending_review: (activities.data || []).filter(a => a.status === 'pending_review'),
+    completed: (activities.data || []).filter(a => a.status === 'completed'),
+    rejected_redo: (activities.data || []).filter(a => a.status === 'rejected_redo'),
   };
 
   const pieData = {
@@ -548,6 +546,8 @@ function TaskManager() {
     responsive: true,
     plugins: { legend: { position: 'top' } },
   };
+
+  const assigneeAvailableStatuses = ['assigned', 'in_progress', 'pending_review'];
 
   return (
     <Box p={8} bg={useColorModeValue('gray.50', 'gray.900')} minH="100vh">
@@ -612,7 +612,7 @@ function TaskManager() {
                 <CardHeader>In Progress Activities</CardHeader>
                 <CardBody>
                   <VStack spacing={2}>
-                    {activities.recentInProgress?.map(activity => (
+                    {(activities.recentInProgress || []).map(activity => (
                       <HStack key={activity.id} justify="space-between">
                         <Text color={useColorModeValue(COLORS.textPrimary, 'white')}>{activity.title}</Text>
                         <Badge colorScheme={activity.status}>{activity.status}</Badge>
@@ -708,22 +708,39 @@ function TaskManager() {
                   </Tr>
                 </Thead>
                 <Tbody>
-                  {activities.data.map(activity => (
+                  {(activities.data || []).map(activity => (
                     <Tr key={activity.id}>
                       <Td>{activity.title}</Td>
                       <Td>{activity.description}</Td>
                       <Td>{activity.end_date}</Td>
                       <Td><Badge colorScheme={activity.status}>{activity.status}</Badge></Td>
                       <Td>
-                        {activity.status === 'assigned' && (
-                          <Button 
-                            size="sm" 
-                            leftIcon={<Icon as={PlayIcon} />}
-                            onClick={() => handleStatusUpdate(activity.id, 'in_progress')}
-                          >
-                            Start
-                          </Button>
-                        )}
+                        <Popover>
+                          <PopoverTrigger>
+                            <IconButton
+                              aria-label="Update Status"
+                              icon={<Icon as={InformationCircleIcon} />}
+                              size="sm"
+                            />
+                          </PopoverTrigger>
+                          <Portal>
+                            <PopoverContent>
+                              <PopoverArrow />
+                              <PopoverBody>
+                                {assigneeAvailableStatuses.map(s => (
+                                  <Button
+                                    key={s}
+                                    variant="ghost"
+                                    w="full"
+                                    onClick={() => handleStatusUpdate(activity.id, s)}
+                                  >
+                                    {s.replace('_', ' ')}
+                                  </Button>
+                                ))}
+                              </PopoverBody>
+                            </PopoverContent>
+                          </Portal>
+                        </Popover>
                       </Td>
                     </Tr>
                   ))}

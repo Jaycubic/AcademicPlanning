@@ -72,12 +72,9 @@ import { TableVirtuoso } from 'react-virtuoso';
 import PageHeader from '../components/layout/PageHeader'; // Assume this exists from your setup
 import { taskService } from '../services/taskService';
 import { authService } from '../services/authService';
-
 ChartJS.register(ArcElement, Tooltip, Legend);
-
 const MotionCard = motion(Card);
 const MotionBox = motion(Box);
-
 const COLORS = {
   primary: '#2563eb', // Blue for assigned
   secondary: '#10b981', // Green for in progress
@@ -92,7 +89,6 @@ const COLORS = {
   border: '#e5e7eb',
   gray: '#6b7280',
 };
-
 const statusColors = {
   assigned: COLORS.primary,
   'in_progress': COLORS.secondary,
@@ -100,8 +96,7 @@ const statusColors = {
   completed: COLORS.success,
   'rejected_redo': COLORS.warning,
 };
-
-const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, isAllocator, isOptimistic = false, onViewMore }) => {
+const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, isAllocator, isOptimistic = false }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [commentOpen, setCommentOpen] = useState(false);
   const [newComment, setNewComment] = useState('');
@@ -109,17 +104,13 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, isAllocat
   const [isLoading, setIsLoading] = useState(false);
   const [showStatusPopover, setShowStatusPopover] = useState(false);
   const toast = useToast();
-
   const availableStatuses = ['assigned', 'in_progress', 'pending_review', 'completed', 'rejected_redo'];
-
   const handleStatusChange = async (newStatus) => {
     if (isLoading) return;
-
     // Optimistic update
     const previousStatus = localStatus;
     setLocalStatus(newStatus);
     setIsLoading(true);
-
     try {
       await taskService.updateTaskStatus(activity.id, newStatus);
       onStatusUpdate(activity.id, newStatus);
@@ -127,13 +118,13 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, isAllocat
     } catch (error) {
       // Revert on error
       setLocalStatus(previousStatus);
-      toast({ title: 'Error Updating Status', status: 'error', duration: 2000 });
+      const errorMsg = error.response?.data?.message || 'Error Updating Status';
+      toast({ title: errorMsg, status: 'error', duration: 3000 });
     } finally {
       setIsLoading(false);
     }
     setShowStatusPopover(false);
   };
-
   const handleCommentSubmit = async () => {
     if (!newComment.trim()) return;
     try {
@@ -146,9 +137,7 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, isAllocat
       toast({ title: 'Error Adding Comment', status: 'error', duration: 2000 });
     }
   };
-
   const isOverdue = activity.end_date && new Date(activity.end_date) < new Date() && localStatus !== 'completed';
-
   return (
     <MotionCard
       bg={useColorModeValue(COLORS.white, 'gray.700')}
@@ -219,7 +208,6 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, isAllocat
           />
         </Flex>
       </CardBody>
-
       <Modal isOpen={commentOpen} onClose={() => setCommentOpen(false)}>
         <ModalOverlay />
         <ModalContent>
@@ -236,12 +224,10 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, isAllocat
     </MotionCard>
   );
 };
-
-const StatusColumn = ({ title, activities = [], onStatusUpdate, onDelete, onComment, color, isAllocator, showLatest = 3, onViewMore }) => {
+const StatusColumn = ({ title, activities = [], onStatusUpdate, onDelete, onComment, color, isAllocator, showLatest = 3 }) => {
   const [expanded, setExpanded] = useState(false);
   const visibleActivities = expanded ? activities : activities.slice(0, showLatest);
   const { isOpen, onOpen, onClose } = useDisclosure();
-
   return (
     <MotionCard
       bg={useColorModeValue(COLORS.white, 'gray.700')}
@@ -299,7 +285,7 @@ const StatusColumn = ({ title, activities = [], onStatusUpdate, onDelete, onComm
               TableRow: ({ item: activity, ...props }) => (
                 <Tr {...props}>
                   <Td colSpan={1}>
-                    <ActivityCard 
+                    <ActivityCard
                       activity={activity}
                       onStatusUpdate={onStatusUpdate}
                       onDelete={onDelete}
@@ -313,7 +299,6 @@ const StatusColumn = ({ title, activities = [], onStatusUpdate, onDelete, onComm
           />
         </Box>
       </CardBody>
-
       {/* Modal for View More */}
       <Modal isOpen={isOpen} onClose={onClose} size="6xl">
         <ModalOverlay />
@@ -349,7 +334,6 @@ const StatusColumn = ({ title, activities = [], onStatusUpdate, onDelete, onComm
     </MotionCard>
   );
 };
-
 function TaskManager() {
   const user = authService.getCurrentUser();
   const isAllocator = user && user.role === 'allocator';
@@ -362,12 +346,10 @@ function TaskManager() {
   const [loading, setLoading] = useState(false);
   const [createModal, setCreateModal] = useState(false);
   const [formData, setFormData] = useState({ title: '', description: '', assignee_id: null, assignee_email: '', assignee_name: '', start_date: '', end_date: '' });
-
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
   const bgColor = useColorModeValue('white', 'gray.800');
   const textColor = useColorModeValue('gray.600', 'gray.300');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
-
   // Socket for real-time updates
   useEffect(() => {
     const socket = io("wss://flameprogramoffice.in:5050");
@@ -384,9 +366,9 @@ function TaskManager() {
       toast({ title: 'Activity Updated in Real-Time', status: 'info', duration: 2000 });
     });
     socket.on("activity_created", (newActivity) => {
-      setActivities(prev => ({ 
-        ...prev, 
-        data: [newActivity, ...(prev.data || [])], 
+      setActivities(prev => ({
+        ...prev,
+        data: [newActivity, ...(prev.data || [])],
         total: prev.total + 1,
         recentInProgress: [newActivity, ...(prev.recentInProgress || [])].filter(a => a.status === 'in_progress').slice(0, 5)
       }));
@@ -396,16 +378,15 @@ function TaskManager() {
       }
     });
     socket.on("activity_deleted", (activityId) => {
-      setActivities(prev => ({ 
-        ...prev, 
-        data: (prev.data || []).filter(a => a.id !== activityId), 
+      setActivities(prev => ({
+        ...prev,
+        data: (prev.data || []).filter(a => a.id !== activityId),
         total: prev.total - 1,
         recentInProgress: (prev.recentInProgress || []).filter(a => a.id !== activityId)
       }));
     });
     return () => socket.disconnect();
   }, [toast, activeTab]);
-
   const fetchActivities = async (filters = {}) => {
     setLoading(true);
     try {
@@ -416,23 +397,21 @@ function TaskManager() {
     }
     setLoading(false);
   };
-
   const fetchDashboard = async () => {
     setLoading(true);
     try {
       const data = await taskService.getDashboard();
-      setActivities(prev => ({ 
-        ...prev, 
-        stats: data.globalStats, 
-        userStats: data.userStats, 
-        recentInProgress: data.recentInProgress || [] 
+      setActivities(prev => ({
+        ...prev,
+        stats: data.globalStats,
+        userStats: data.userStats,
+        recentInProgress: data.recentInProgress || []
       }));
     } catch (error) {
       toast({ title: 'Error Fetching Dashboard', status: 'error' });
     }
     setLoading(false);
   };
-
   useEffect(() => {
     if (activeTab === 0) {
       fetchDashboard();
@@ -442,7 +421,6 @@ function TaskManager() {
       fetchActivities({ assignee_email: user?.email || '' });
     }
   }, [activeTab, user?.email, searchQuery]);
-
   const handleAssigneeSearch = async (query) => {
     setAssigneeSearchQuery(query);
     if (query.length < 2) {
@@ -457,7 +435,6 @@ function TaskManager() {
       setAssignees([]);
     }
   };
-
   const handleAssigneeSelect = (assignee) => {
     setFormData({
       ...formData,
@@ -468,7 +445,6 @@ function TaskManager() {
     setAssigneeSearchQuery(assignee.username);
     setAssignees([]);
   };
-
   const handleCreateTask = async (e) => {
     e.preventDefault();
     if (!formData.assignee_id) {
@@ -494,7 +470,6 @@ function TaskManager() {
     }
     setLoading(false);
   };
-
   const handleDelete = async (id) => {
     try {
       await taskService.deleteTask(id);
@@ -503,7 +478,6 @@ function TaskManager() {
       toast({ title: 'Error Deleting Activity', status: 'error' });
     }
   };
-
   const handleStatusUpdate = (id, status) => {
     setActivities(prev => ({
       ...prev,
@@ -511,14 +485,12 @@ function TaskManager() {
       recentInProgress: ((prev.recentInProgress || []).map(a => a.id === id ? { ...a, status } : a)).filter(a => a.status === 'in_progress')
     }));
   };
-
   const handleComment = (id, comment) => {
     setActivities(prev => ({
       ...prev,
       data: (prev.data || []).map(a => a.id === id ? { ...a, comments: [...(a.comments || []), { comment }] } : a)
     }));
   };
-
   // Group activities by status for Trello-like board
   const groupedActivities = {
     assigned: (activities.data || []).filter(a => a.status === 'assigned'),
@@ -527,7 +499,6 @@ function TaskManager() {
     completed: (activities.data || []).filter(a => a.status === 'completed'),
     rejected_redo: (activities.data || []).filter(a => a.status === 'rejected_redo'),
   };
-
   const pieData = {
     labels: Object.keys(statusColors),
     datasets: [{
@@ -541,14 +512,11 @@ function TaskManager() {
       backgroundColor: Object.values(statusColors),
     }],
   };
-
   const pieOptions = {
     responsive: true,
     plugins: { legend: { position: 'top' } },
   };
-
   const assigneeAvailableStatuses = ['assigned', 'in_progress', 'pending_review'];
-
   return (
     <Box p={8} bg={useColorModeValue('gray.50', 'gray.900')} minH="100vh">
       <PageHeader
@@ -623,7 +591,6 @@ function TaskManager() {
               </MotionCard>
             </Grid>
           </TabPanel>
-
           {/* Allocation Board Tab */}
           <TabPanel>
             <Flex justify="space-between" mb={4}>
@@ -692,7 +659,6 @@ function TaskManager() {
               </Grid>
             )}
           </TabPanel>
-
           {/* My Activities Tab */}
           <TabPanel>
             <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')} mb={4}>My Assigned Activities</Text>
@@ -732,7 +698,16 @@ function TaskManager() {
                                     key={s}
                                     variant="ghost"
                                     w="full"
-                                    onClick={() => handleStatusUpdate(activity.id, s)}
+                                    onClick={async () => {
+                                      try {
+                                        await taskService.updateTaskStatus(activity.id, s);
+                                        handleStatusUpdate(activity.id, s);
+                                        toast({ title: 'Status Updated', status: 'success', duration: 2000 });
+                                      } catch (error) {
+                                        const errorMsg = error.response?.data?.message || 'Error Updating Status';
+                                        toast({ title: errorMsg, status: 'error', duration: 3000 });
+                                      }
+                                    }}
                                   >
                                     {s.replace('_', ' ')}
                                   </Button>
@@ -750,7 +725,6 @@ function TaskManager() {
           </TabPanel>
         </TabPanels>
       </Tabs>
-
       {/* Create Activity Modal */}
       <Modal isOpen={createModal} onClose={() => setCreateModal(false)} size="lg">
         <ModalOverlay />
@@ -765,10 +739,10 @@ function TaskManager() {
                 <FormLabel color={useColorModeValue(COLORS.textPrimary, 'white')}>Assignee</FormLabel>
                 <Popover placement="bottom-start" isOpen={assignees.length > 0} onClose={() => setAssignees([])}>
                   <PopoverTrigger>
-                    <Input 
-                      placeholder="Search Assignee by Name" 
+                    <Input
+                      placeholder="Search Assignee by Name"
                       value={assigneeSearchQuery}
-                      onChange={(e) => handleAssigneeSearch(e.target.value)} 
+                      onChange={(e) => handleAssigneeSearch(e.target.value)}
                     />
                   </PopoverTrigger>
                   <Portal>
@@ -776,9 +750,9 @@ function TaskManager() {
                       <PopoverArrow />
                       <PopoverBody maxH="200px" overflowY="auto">
                         {assignees.map((assignee) => (
-                          <Button 
-                            key={assignee.id} 
-                            variant="ghost" 
+                          <Button
+                            key={assignee.id}
+                            variant="ghost"
                             w="full"
                             justifyContent="flex-start"
                             onClick={() => handleAssigneeSelect(assignee)}
@@ -824,5 +798,4 @@ function TaskManager() {
     </Box>
   );
 }
-
 export default TaskManager;

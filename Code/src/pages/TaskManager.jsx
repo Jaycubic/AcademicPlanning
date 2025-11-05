@@ -243,7 +243,7 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, userEmail
     </MotionCard>
   );
 };
-const StatusColumn = ({ title, activities = [], onStatusUpdate, onDelete, onComment, color, userEmail, userId, toast, showLatest = 3 }) => {
+const StatusColumn = ({ title, activities = [], onStatusUpdate, onDelete, onComment, color, userEmail, userId, toast, showLatest = 2 }) => {
   const [expanded, setExpanded] = useState(false);
   const visibleActivities = expanded ? activities : activities.slice(0, showLatest);
   const { isOpen, onOpen, onClose } = useDisclosure();
@@ -295,7 +295,12 @@ const StatusColumn = ({ title, activities = [], onStatusUpdate, onDelete, onComm
         </Flex>
       </CardHeader>
       <CardBody p={4}>
-        <Box height="500px" width="100%" sx={{ '& table': { width: '100%' } }}>
+        <Box height="500px" width="100%" overflowY="auto" sx={{ 
+          '&::-webkit-scrollbar': { display: 'none' },
+          'scrollbar-width': 'none',
+          'ms-overflow-style': 'none',
+          '& table': { width: '100%' } 
+        }}>
           <TableVirtuoso
             data={visibleActivities}
             components={{
@@ -744,14 +749,29 @@ function TaskManager() {
               <MotionCard whileHover={{ y: -5 }} bg={bgColor}>
                 <CardHeader>In Progress Activities</CardHeader>
                 <CardBody>
-                  <VStack spacing={2}>
-                    {(activities.recentInProgress || []).map(activity => (
-                      <HStack key={activity.id} justify="space-between">
-                        <Text color={useColorModeValue(COLORS.textPrimary, 'white')}>{activity.title}</Text>
-                        <Badge colorScheme={activity.status}>{activity.status}</Badge>
-                      </HStack>
-                    )) || <Text color={textColor}>No in-progress activities</Text>}
-                  </VStack>
+                  <ChakraTable variant="striped" colorScheme="orange">
+                    <Thead>
+                      <Tr>
+                        <Th color="orange.600" fontWeight="bold">Title</Th>
+                        <Th color="orange.600" fontWeight="bold">Due Date</Th>
+                        <Th color="orange.600" fontWeight="bold">Assignee</Th>
+                      </Tr>
+                    </Thead>
+                    <Tbody>
+                      {(activities.recentInProgress || []).map(activity => (
+                        <Tr key={activity.id}>
+                          <Td color={useColorModeValue(COLORS.textPrimary, 'white')}>{activity.title}</Td>
+                          <Td>{activity.end_date}</Td>
+                          <Td>{activity.assignee_name}</Td>
+                        </Tr>
+                      ))}
+                      {(!activities.recentInProgress || activities.recentInProgress.length === 0) && (
+                        <Tr>
+                          <Td colSpan={3} textAlign="center" color={textColor}>No in-progress activities</Td>
+                        </Tr>
+                      )}
+                    </Tbody>
+                  </ChakraTable>
                 </CardBody>
               </MotionCard>
             </Grid>

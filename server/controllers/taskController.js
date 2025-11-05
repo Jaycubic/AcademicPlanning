@@ -396,25 +396,19 @@ const taskController = {
         return res.status(404).json({ message: 'Activity not found. It may have been deleted.' });
       }
 
-      // Check if user is assignee or allocator for this specific task
-      const isAssignee = task.assignee_email === currentUserEmail;
       const isAllocator = task.allocator_id === userId;
 
-      if (!isAssignee && !isAllocator) {
-        return res.status(403).json({ message: 'You do not have permission to update this activity.' });
-      }
-
-      // Assignee-specific statuses
-      if (['in_progress', 'pending_review'].includes(status) && !isAssignee) {
+      // Non-allocator-specific statuses (in_progress, pending_review): only allow if not allocator
+      if (['in_progress', 'pending_review'].includes(status) && isAllocator) {
         return res.status(403).json({ 
-          message: 'As the activity allocator, you cannot update to assignee-only statuses (In Progress or Pending Review). Only the assignee can mark these.' 
+          message: 'As the activity allocator, you cannot update to non-allocator statuses (In Progress or Pending Review).' 
         });
       }
 
-      // Allocator-specific statuses
+      // Allocator-specific statuses (completed, rejected_redo): only allow if allocator
       if (['completed', 'rejected_redo'].includes(status) && !isAllocator) {
         return res.status(403).json({ 
-          message: 'Only the activity allocator can approve (Completed) or reject (Rejected/Redo) activities. Please submit your work for review first.' 
+          message: 'Only the activity allocator can approve (Completed) or reject (Rejected/Redo) activities.' 
         });
       }
 
@@ -423,7 +417,7 @@ const taskController = {
       let newStatus = status;
       let updateMessage = '';
 
-      if (status === 'completed' && isAssignee) {
+      if (status === 'completed' && !isAllocator) {
         notifyAllocator = true;
         newStatus = 'pending_review';
         updateMessage = 'Activity submitted for review. Allocator will be notified.';
@@ -433,9 +427,9 @@ const taskController = {
         updateMessage = 'Activity rejected for redo. Assignee has been notified.';
       } else if (status === 'completed' && isAllocator) {
         updateMessage = 'Activity approved and marked as completed.';
-      } else if (status === 'in_progress' && isAssignee) {
+      } else if (status === 'in_progress' && !isAllocator) {
         updateMessage = 'Activity marked as in progress.';
-      } else if (status === 'pending_review' && isAssignee) {
+      } else if (status === 'pending_review' && !isAllocator) {
         updateMessage = 'Activity marked as pending review.';
       }
 

@@ -1,10 +1,15 @@
 // src/services/taskService.js
 import axios from 'axios';
 import { load } from '@fingerprintjs/fingerprintjs';
+import { io } from "socket.io-client";
 
 const API_URL = 'https://flameprogramoffice.in:5050/api/tasks';
 
 class TaskService {
+  constructor() {
+    this.socket = null;
+  }
+
   async getDeviceId() {
     let deviceId = localStorage.getItem('deviceId');
     if (!deviceId) {
@@ -14,6 +19,33 @@ class TaskService {
       localStorage.setItem('deviceId', deviceId);
     }
     return deviceId;
+  }
+
+  connectSocket(onActivityUpdated, onActivityCreated, onActivityDeleted) {
+    if (this.socket) {
+      this.socket.disconnect();
+    }
+    this.socket = io("wss://flameprogramoffice.in:5050");
+    this.socket.on("connect", () => {
+      console.log("Connected to Socket.IO server:", this.socket.id);
+      this.socket.emit("join_activities");
+    });
+    if (onActivityUpdated) {
+      this.socket.on("activity_updated", onActivityUpdated);
+    }
+    if (onActivityCreated) {
+      this.socket.on("activity_created", onActivityCreated);
+    }
+    if (onActivityDeleted) {
+      this.socket.on("activity_deleted", onActivityDeleted);
+    }
+  }
+
+  disconnectSocket() {
+    if (this.socket) {
+      this.socket.disconnect();
+      this.socket = null;
+    }
   }
 
   async searchAssignees(query) {

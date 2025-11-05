@@ -96,20 +96,18 @@ const statusColors = {
   completed: COLORS.success,
   'rejected_redo': COLORS.warning,
 };
-const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, userEmail, userId, isOptimistic = false }) => {
+const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, userEmail, userId, toast, isOptimistic = false }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [commentOpen, setCommentOpen] = useState(false);
   const [newComment, setNewComment] = useState('');
   const [localStatus, setLocalStatus] = useState(activity.status);
   const [isLoading, setIsLoading] = useState(false);
   const [showStatusPopover, setShowStatusPopover] = useState(false);
-  const toast = useToast();
 
   // Determine permissions for this specific activity
-  const isAssigneeForActivity = activity.assignee_email === userEmail;
   const isAllocatorForActivity = activity.allocator_id === userId;
   const canEditDelete = isAllocatorForActivity;
-  const canChangeToAssigneeStatuses = isAssigneeForActivity;
+  const canChangeToAssigneeStatuses = !isAllocatorForActivity;
   const canChangeToAllocatorStatuses = isAllocatorForActivity;
 
   const availableStatuses = [];
@@ -245,7 +243,7 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, userEmail
     </MotionCard>
   );
 };
-const StatusColumn = ({ title, activities = [], onStatusUpdate, onDelete, onComment, color, userEmail, userId, showLatest = 3 }) => {
+const StatusColumn = ({ title, activities = [], onStatusUpdate, onDelete, onComment, color, userEmail, userId, toast, showLatest = 3 }) => {
   const [expanded, setExpanded] = useState(false);
   const visibleActivities = expanded ? activities : activities.slice(0, showLatest);
   const { isOpen, onOpen, onClose } = useDisclosure();
@@ -257,7 +255,8 @@ const StatusColumn = ({ title, activities = [], onStatusUpdate, onDelete, onComm
       borderRadius="lg"
       p={0}
       minH="400px"
-      flex={1}
+      flexShrink={0}
+      minW="280px"
       whileHover={{ shadow: 'md' }}
     >
       <CardHeader pb={2}>
@@ -313,6 +312,7 @@ const StatusColumn = ({ title, activities = [], onStatusUpdate, onDelete, onComm
                       onComment={onComment}
                       userEmail={userEmail}
                       userId={userId}
+                      toast={toast}
                     />
                   </Td>
                 </Tr>
@@ -341,8 +341,9 @@ const StatusColumn = ({ title, activities = [], onStatusUpdate, onDelete, onComm
               </Thead>
               <Tbody>
                 {(activities || []).map(activity => {
-                  const isAssigneeForActivity = activity.assignee_email === userEmail;
                   const isAllocatorForActivity = activity.allocator_id === userId;
+                  const canChangeToAssigneeStatuses = !isAllocatorForActivity;
+                  const canChangeToAllocatorStatuses = isAllocatorForActivity;
                   return (
                     <Tr key={activity.id}>
                       <Td>{activity.title}</Td>
@@ -351,7 +352,7 @@ const StatusColumn = ({ title, activities = [], onStatusUpdate, onDelete, onComm
                       <Td><Badge colorScheme={activity.status}>{activity.status}</Badge></Td>
                       <Td>{activity.assignee_name}</Td>
                       <Td>
-                        {(isAssigneeForActivity || isAllocatorForActivity) && (
+                        {(canChangeToAssigneeStatuses || canChangeToAllocatorStatuses) && (
                           <Popover>
                             <PopoverTrigger>
                               <IconButton
@@ -364,7 +365,7 @@ const StatusColumn = ({ title, activities = [], onStatusUpdate, onDelete, onComm
                               <PopoverContent>
                                 <PopoverArrow />
                                 <PopoverBody>
-                                  {isAssigneeForActivity && (
+                                  {canChangeToAssigneeStatuses && (
                                     <>
                                       <Button
                                         key="in_progress"
@@ -402,7 +403,7 @@ const StatusColumn = ({ title, activities = [], onStatusUpdate, onDelete, onComm
                                       </Button>
                                     </>
                                   )}
-                                  {isAllocatorForActivity && (
+                                  {canChangeToAllocatorStatuses && (
                                     <>
                                       <Button
                                         key="completed"
@@ -482,11 +483,6 @@ function TaskManager() {
   }, [activeTab]);
   // Socket for real-time updates
   useEffect(() => {
-    const socket = io("wss://flameprogramoffice.in:5050");
-    socket.on("connect", () => {
-      console.log("Connected to Socket.IO server:", socket.id);
-      socket.emit("join_activities"); // Assume backend rooms
-    });
     const handleActivityUpdated = (updatedActivity) => {
       setActivities(prev => ({
         ...prev,
@@ -524,14 +520,11 @@ function TaskManager() {
         fetchDashboard();
       }
     };
-    socket.on("activity_updated", handleActivityUpdated);
-    socket.on("activity_created", handleActivityCreated);
-    socket.on("activity_deleted", handleActivityDeleted);
+
+    taskService.connectSocket(handleActivityUpdated, handleActivityCreated, handleActivityDeleted);
+
     return () => {
-      socket.off("activity_updated", handleActivityUpdated);
-      socket.off("activity_created", handleActivityCreated);
-      socket.off("activity_deleted", handleActivityDeleted);
-      socket.disconnect();
+      taskService.disconnectSocket();
     };
   }, [toast]);
   const fetchActivities = async (filters = {}) => {
@@ -780,7 +773,7 @@ function TaskManager() {
               </HStack>
             </Flex>
             {loading ? <Text color={textColor}>Loading...</Text> : (
-              <Grid templateColumns="repeat(auto-fit, minmax(280px, 1fr))" gap={4}>
+              <Flex overflowX="auto" gap={4} pb={4}>
                 <StatusColumn
                   title="Assigned"
                   activities={groupedActivities.assigned}
@@ -790,6 +783,7 @@ function TaskManager() {
                   color={COLORS.primary}
                   userEmail={userEmail}
                   userId={userId}
+                  toast={toast}
                 />
                 <StatusColumn
                   title="In Progress"
@@ -800,6 +794,7 @@ function TaskManager() {
                   color={COLORS.secondary}
                   userEmail={userEmail}
                   userId={userId}
+                  toast={toast}
                 />
                 <StatusColumn
                   title="Pending Review"
@@ -810,6 +805,7 @@ function TaskManager() {
                   color={COLORS.accent}
                   userEmail={userEmail}
                   userId={userId}
+                  toast={toast}
                 />
                 <StatusColumn
                   title="Completed"
@@ -820,6 +816,7 @@ function TaskManager() {
                   color={COLORS.success}
                   userEmail={userEmail}
                   userId={userId}
+                  toast={toast}
                 />
                 <StatusColumn
                   title="Redo"
@@ -830,8 +827,9 @@ function TaskManager() {
                   color={COLORS.warning}
                   userEmail={userEmail}
                   userId={userId}
+                  toast={toast}
                 />
-              </Grid>
+              </Flex>
             )}
           </TabPanel>
           {/* My Activities Tab */}
@@ -850,10 +848,9 @@ function TaskManager() {
                 </Thead>
                 <Tbody>
                   {(activities.data || []).map(activity => {
-                    const isAssigneeForActivity = activity.assignee_email === userEmail;
                     const isAllocatorForActivity = activity.allocator_id === userId;
                     const availableStatusesForActivity = [];
-                    if (isAssigneeForActivity) {
+                    if (!isAllocatorForActivity) {
                       availableStatusesForActivity.push('in_progress', 'pending_review');
                     }
                     if (isAllocatorForActivity) {

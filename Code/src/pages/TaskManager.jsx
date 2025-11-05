@@ -96,7 +96,7 @@ const statusColors = {
   completed: COLORS.success,
   'rejected_redo': COLORS.warning,
 };
-const ActivityCard = ({ activity, user, onStatusUpdate, onDelete, onComment, isOptimistic = false }) => {
+const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, userEmail, userId, isOptimistic = false }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [commentOpen, setCommentOpen] = useState(false);
   const [newComment, setNewComment] = useState('');
@@ -105,15 +105,23 @@ const ActivityCard = ({ activity, user, onStatusUpdate, onDelete, onComment, isO
   const [showStatusPopover, setShowStatusPopover] = useState(false);
   const toast = useToast();
 
-  const isAssignee = activity.assignee_email === user.email;
-  const isAllocator = activity.allocator_id === parseInt(user.id);
+  // Determine permissions for this specific activity
+  const isAssigneeForActivity = activity.assignee_email === userEmail;
+  const isAllocatorForActivity = activity.allocator_id === userId;
+  const canEditDelete = isAllocatorForActivity;
+  const canChangeToAssigneeStatuses = isAssigneeForActivity;
+  const canChangeToAllocatorStatuses = isAllocatorForActivity;
 
-  const availableStatuses = isAssignee 
-    ? ['in_progress', 'pending_review'] 
-    : (isAllocator ? ['completed', 'rejected_redo'] : []);
+  const availableStatuses = [];
+  if (canChangeToAssigneeStatuses) {
+    availableStatuses.push('in_progress', 'pending_review');
+  }
+  if (canChangeToAllocatorStatuses) {
+    availableStatuses.push('completed', 'rejected_redo');
+  }
 
   const handleStatusChange = async (newStatus) => {
-    if (isLoading || availableStatuses.length === 0) return;
+    if (isLoading || availableStatuses.indexOf(newStatus) === -1) return;
     // Optimistic update
     const previousStatus = localStatus;
     setLocalStatus(newStatus);
@@ -133,7 +141,7 @@ const ActivityCard = ({ activity, user, onStatusUpdate, onDelete, onComment, isO
     setShowStatusPopover(false);
   };
   const handleCommentSubmit = async () => {
-    if (!newComment.trim() || !isAllocator) return;
+    if (!newComment.trim()) return;
     try {
       await taskService.addComment(activity.id, newComment);
       setNewComment('');
@@ -168,51 +176,57 @@ const ActivityCard = ({ activity, user, onStatusUpdate, onDelete, onComment, isO
       <CardBody pt={0}>
         <Text fontSize="sm" color={useColorModeValue(COLORS.textSecondary, 'gray.300')} mb={2}>{activity.description}</Text>
         <Flex justify="center" gap={2}>
-          <Popover isOpen={showStatusPopover} onClose={() => setShowStatusPopover(false)}>
-            <PopoverTrigger>
+          {availableStatuses.length > 0 && (
+            <Popover isOpen={showStatusPopover} onClose={() => setShowStatusPopover(false)}>
+              <PopoverTrigger>
+                <IconButton
+                  aria-label="Update Status"
+                  icon={<Icon as={InformationCircleIcon} />}
+                  size="sm"
+                  isDisabled={isLoading}
+                  onClick={() => setShowStatusPopover(!showStatusPopover)}
+                />
+              </PopoverTrigger>
+              <Portal>
+                <PopoverContent>
+                  <PopoverArrow />
+                  <PopoverBody>
+                    {availableStatuses.map(s => (
+                      <Button
+                        key={s}
+                        variant="ghost"
+                        w="full"
+                        onClick={() => handleStatusChange(s)}
+                        isDisabled={isLoading}
+                      >
+                        {s.replace('_', ' ')}
+                      </Button>
+                    ))}
+                  </PopoverBody>
+                </PopoverContent>
+              </Portal>
+            </Popover>
+          )}
+          {canEditDelete && (
+            <>
               <IconButton
-                aria-label="Update Status"
-                icon={<Icon as={InformationCircleIcon} />}
+                aria-label="Comment"
+                icon={<Icon as={PencilSquareIcon} />}
                 size="sm"
-                isDisabled={isLoading || availableStatuses.length === 0}
-                onClick={() => setShowStatusPopover(!showStatusPopover)}
+                isDisabled={isLoading}
+                onClick={() => setCommentOpen(true)}
               />
-            </PopoverTrigger>
-            <Portal>
-              <PopoverContent>
-                <PopoverArrow />
-                <PopoverBody>
-                  {availableStatuses.map(s => (
-                    <Button
-                      key={s}
-                      variant="ghost"
-                      w="full"
-                      onClick={() => handleStatusChange(s)}
-                      isDisabled={isLoading}
-                    >
-                      {s.replace('_', ' ')}
-                    </Button>
-                  ))}
-                </PopoverBody>
-              </PopoverContent>
-            </Portal>
-          </Popover>
-          <IconButton
-            aria-label="Comment"
-            icon={<Icon as={PencilSquareIcon} />}
-            size="sm"
-            isDisabled={isLoading || !isAllocator}
-            onClick={() => setCommentOpen(true)}
-          />
-          <IconButton
-            aria-label="Delete"
-            icon={<Icon as={XMarkIcon} />}
-            size="sm"
-            colorScheme="red"
-            variant="ghost"
-            isDisabled={isLoading || !isAllocator}
-            onClick={() => onDelete(activity.id)}
-          />
+              <IconButton
+                aria-label="Delete"
+                icon={<Icon as={XMarkIcon} />}
+                size="sm"
+                colorScheme="red"
+                variant="ghost"
+                isDisabled={isLoading}
+                onClick={() => onDelete(activity.id)}
+              />
+            </>
+          )}
         </Flex>
       </CardBody>
       <Modal isOpen={commentOpen} onClose={() => setCommentOpen(false)}>
@@ -231,47 +245,10 @@ const ActivityCard = ({ activity, user, onStatusUpdate, onDelete, onComment, isO
     </MotionCard>
   );
 };
-const StatusColumn = ({ title, activities = [], user, onStatusUpdate, onDelete, onComment, color, showLatest = 3 }) => {
+const StatusColumn = ({ title, activities = [], onStatusUpdate, onDelete, onComment, color, userEmail, userId, showLatest = 3 }) => {
   const [expanded, setExpanded] = useState(false);
   const visibleActivities = expanded ? activities : activities.slice(0, showLatest);
   const { isOpen, onOpen, onClose } = useDisclosure();
-  const [selectedActivityForComment, setSelectedActivityForComment] = useState(null);
-  const [commentModalOpen, setCommentModalOpen] = useState(false);
-  const [newComment, setNewComment] = useState('');
-  const toast = useToast();
-
-  const handleCommentSubmitInModal = async (activityId) => {
-    if (!newComment.trim()) return;
-    try {
-      await taskService.addComment(activityId, newComment);
-      setNewComment('');
-      setCommentModalOpen(false);
-      onComment(activityId, newComment);
-      toast({ title: 'Comment Added', status: 'success', duration: 2000 });
-    } catch (error) {
-      toast({ title: 'Error Adding Comment', status: 'error', duration: 2000 });
-    }
-  };
-
-  const handleStatusChangeInModal = async (activityId, newStatus) => {
-    try {
-      await taskService.updateTaskStatus(activityId, newStatus);
-      onStatusUpdate(activityId, newStatus);
-      toast({ title: 'Status Updated', status: 'success', duration: 2000 });
-    } catch (error) {
-      const errorMsg = error.response?.data?.message || 'Error Updating Status';
-      toast({ title: errorMsg, status: 'error', duration: 3000 });
-    }
-  };
-
-  const getAvailableStatusesForActivity = (activity) => {
-    const isAssignee = activity.assignee_email === user.email;
-    const isAllocator = activity.allocator_id === parseInt(user.id);
-    return isAssignee 
-      ? ['in_progress', 'pending_review'] 
-      : (isAllocator ? ['completed', 'rejected_redo'] : []);
-  };
-
   return (
     <MotionCard
       bg={useColorModeValue(COLORS.white, 'gray.700')}
@@ -319,7 +296,7 @@ const StatusColumn = ({ title, activities = [], user, onStatusUpdate, onDelete, 
         </Flex>
       </CardHeader>
       <CardBody p={4}>
-        <Box height="500px" width="100%">
+        <Box height="500px" width="100%" sx={{ '& table': { width: '100%' } }}>
           <TableVirtuoso
             data={visibleActivities}
             components={{
@@ -331,10 +308,11 @@ const StatusColumn = ({ title, activities = [], user, onStatusUpdate, onDelete, 
                   <Td colSpan={1}>
                     <ActivityCard
                       activity={activity}
-                      user={user}
                       onStatusUpdate={onStatusUpdate}
                       onDelete={onDelete}
                       onComment={onComment}
+                      userEmail={userEmail}
+                      userId={userId}
                     />
                   </Td>
                 </Tr>
@@ -363,8 +341,8 @@ const StatusColumn = ({ title, activities = [], user, onStatusUpdate, onDelete, 
               </Thead>
               <Tbody>
                 {(activities || []).map(activity => {
-                  const availableStatuses = getAvailableStatusesForActivity(activity);
-                  const isAllocator = activity.allocator_id === parseInt(user.id);
+                  const isAssigneeForActivity = activity.assignee_email === userEmail;
+                  const isAllocatorForActivity = activity.allocator_id === userId;
                   return (
                     <Tr key={activity.id}>
                       <Td>{activity.title}</Td>
@@ -373,58 +351,100 @@ const StatusColumn = ({ title, activities = [], user, onStatusUpdate, onDelete, 
                       <Td><Badge colorScheme={activity.status}>{activity.status}</Badge></Td>
                       <Td>{activity.assignee_name}</Td>
                       <Td>
-                        <HStack spacing={1}>
+                        {(isAssigneeForActivity || isAllocatorForActivity) && (
                           <Popover>
                             <PopoverTrigger>
                               <IconButton
-                                aria-label="Update Status"
+                                aria-label="Actions"
                                 icon={<Icon as={InformationCircleIcon} />}
-                                size="xs"
-                                isDisabled={availableStatuses.length === 0}
+                                size="sm"
                               />
                             </PopoverTrigger>
                             <Portal>
                               <PopoverContent>
                                 <PopoverArrow />
                                 <PopoverBody>
-                                  {availableStatuses.map(s => (
-                                    <Button
-                                      key={s}
-                                      variant="ghost"
-                                      w="full"
-                                      onClick={() => handleStatusChangeInModal(activity.id, s)}
-                                      size="sm"
-                                    >
-                                      {s.replace('_', ' ')}
-                                    </Button>
-                                  ))}
+                                  {isAssigneeForActivity && (
+                                    <>
+                                      <Button
+                                        key="in_progress"
+                                        variant="ghost"
+                                        w="full"
+                                        onClick={async () => {
+                                          try {
+                                            await taskService.updateTaskStatus(activity.id, 'in_progress');
+                                            onStatusUpdate(activity.id, 'in_progress');
+                                            toast({ title: 'Status Updated', status: 'success', duration: 2000 });
+                                          } catch (error) {
+                                            const errorMsg = error.response?.data?.message || 'Error Updating Status';
+                                            toast({ title: errorMsg, status: 'error', duration: 3000 });
+                                          }
+                                        }}
+                                      >
+                                        In Progress
+                                      </Button>
+                                      <Button
+                                        key="pending_review"
+                                        variant="ghost"
+                                        w="full"
+                                        onClick={async () => {
+                                          try {
+                                            await taskService.updateTaskStatus(activity.id, 'pending_review');
+                                            onStatusUpdate(activity.id, 'pending_review');
+                                            toast({ title: 'Status Updated', status: 'success', duration: 2000 });
+                                          } catch (error) {
+                                            const errorMsg = error.response?.data?.message || 'Error Updating Status';
+                                            toast({ title: errorMsg, status: 'error', duration: 3000 });
+                                          }
+                                        }}
+                                      >
+                                        Pending Review
+                                      </Button>
+                                    </>
+                                  )}
+                                  {isAllocatorForActivity && (
+                                    <>
+                                      <Button
+                                        key="completed"
+                                        variant="ghost"
+                                        w="full"
+                                        onClick={async () => {
+                                          try {
+                                            await taskService.updateTaskStatus(activity.id, 'completed');
+                                            onStatusUpdate(activity.id, 'completed');
+                                            toast({ title: 'Status Updated', status: 'success', duration: 2000 });
+                                          } catch (error) {
+                                            const errorMsg = error.response?.data?.message || 'Error Updating Status';
+                                            toast({ title: errorMsg, status: 'error', duration: 3000 });
+                                          }
+                                        }}
+                                      >
+                                        Completed
+                                      </Button>
+                                      <Button
+                                        key="rejected_redo"
+                                        variant="ghost"
+                                        w="full"
+                                        onClick={async () => {
+                                          try {
+                                            await taskService.updateTaskStatus(activity.id, 'rejected_redo');
+                                            onStatusUpdate(activity.id, 'rejected_redo');
+                                            toast({ title: 'Status Updated', status: 'success', duration: 2000 });
+                                          } catch (error) {
+                                            const errorMsg = error.response?.data?.message || 'Error Updating Status';
+                                            toast({ title: errorMsg, status: 'error', duration: 3000 });
+                                          }
+                                        }}
+                                      >
+                                        Rejected/Redo
+                                      </Button>
+                                    </>
+                                  )}
                                 </PopoverBody>
                               </PopoverContent>
                             </Portal>
                           </Popover>
-                          {isAllocator && (
-                            <>
-                              <IconButton
-                                aria-label="Comment"
-                                icon={<Icon as={PencilSquareIcon} />}
-                                size="xs"
-                                onClick={() => {
-                                  setSelectedActivityForComment(activity);
-                                  setNewComment('');
-                                  setCommentModalOpen(true);
-                                }}
-                              />
-                              <IconButton
-                                aria-label="Delete"
-                                icon={<Icon as={XMarkIcon} />}
-                                size="xs"
-                                colorScheme="red"
-                                variant="ghost"
-                                onClick={() => onDelete(activity.id)}
-                              />
-                            </>
-                          )}
-                        </HStack>
+                        )}
                       </Td>
                     </Tr>
                   );
@@ -434,34 +454,13 @@ const StatusColumn = ({ title, activities = [], user, onStatusUpdate, onDelete, 
           </ModalBody>
         </ModalContent>
       </Modal>
-      {/* Comment Modal for Modal Actions */}
-      <Modal isOpen={commentModalOpen} onClose={() => setCommentModalOpen(false)}>
-        <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>Add Comment to {selectedActivityForComment?.title}</ModalHeader>
-          <ModalCloseButton />
-          <ModalBody>
-            <Textarea 
-              value={newComment} 
-              onChange={(e) => setNewComment(e.target.value)} 
-              placeholder="Enter comment..." 
-            />
-          </ModalBody>
-          <ModalFooter>
-            <Button 
-              onClick={() => handleCommentSubmitInModal(selectedActivityForComment?.id)} 
-              isDisabled={!newComment.trim()}
-            >
-              Submit
-            </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
     </MotionCard>
   );
 };
 function TaskManager() {
   const user = authService.getCurrentUser();
+  const userEmail = user?.email;
+  const userId = user?.id;
   const isAllocator = user && user.role === 'allocator';
   const toast = useToast();
   const [activeTab, setActiveTab] = useState(0);
@@ -563,10 +562,12 @@ function TaskManager() {
   useEffect(() => {
     if (activeTab === 0) {
       fetchDashboard();
-    } else {
+    } else if (activeTab === 1) {
       fetchActivities({ search: searchQuery });
+    } else {
+      fetchActivities({ assignee_email: user?.email || '' });
     }
-  }, [activeTab, searchQuery]);
+  }, [activeTab, user?.email, searchQuery]);
   const handleAssigneeSearch = async (query) => {
     setAssigneeSearchQuery(query);
     if (query.length < 2) {
@@ -645,8 +646,6 @@ function TaskManager() {
     completed: (activities.data || []).filter(a => a.status === 'completed'),
     rejected_redo: (activities.data || []).filter(a => a.status === 'rejected_redo'),
   };
-  // Filter for My Activities
-  const myActivities = (activities.data || []).filter(a => a.assignee_email === user?.email || []);
   const pieData = {
     labels: Object.keys(statusColors),
     datasets: [{
@@ -689,7 +688,7 @@ function TaskManager() {
       } 
     },
   };
-  const assigneeAvailableStatuses = ['in_progress', 'pending_review'];
+  const assigneeAvailableStatuses = ['assigned', 'in_progress', 'pending_review'];
   return (
     <Box p={8} bg={useColorModeValue('gray.50', 'gray.900')} minH="100vh">
       <PageHeader
@@ -785,47 +784,52 @@ function TaskManager() {
                 <StatusColumn
                   title="Assigned"
                   activities={groupedActivities.assigned}
-                  user={user}
                   onStatusUpdate={handleStatusUpdate}
                   onDelete={handleDelete}
                   onComment={handleComment}
                   color={COLORS.primary}
+                  userEmail={userEmail}
+                  userId={userId}
                 />
                 <StatusColumn
                   title="In Progress"
                   activities={groupedActivities.in_progress}
-                  user={user}
                   onStatusUpdate={handleStatusUpdate}
                   onDelete={handleDelete}
                   onComment={handleComment}
                   color={COLORS.secondary}
+                  userEmail={userEmail}
+                  userId={userId}
                 />
                 <StatusColumn
                   title="Pending Review"
                   activities={groupedActivities.pending_review}
-                  user={user}
                   onStatusUpdate={handleStatusUpdate}
                   onDelete={handleDelete}
                   onComment={handleComment}
                   color={COLORS.accent}
+                  userEmail={userEmail}
+                  userId={userId}
                 />
                 <StatusColumn
                   title="Completed"
                   activities={groupedActivities.completed}
-                  user={user}
                   onStatusUpdate={handleStatusUpdate}
                   onDelete={handleDelete}
                   onComment={handleComment}
                   color={COLORS.success}
+                  userEmail={userEmail}
+                  userId={userId}
                 />
                 <StatusColumn
                   title="Redo"
                   activities={groupedActivities.rejected_redo}
-                  user={user}
                   onStatusUpdate={handleStatusUpdate}
                   onDelete={handleDelete}
                   onComment={handleComment}
                   color={COLORS.warning}
+                  userEmail={userEmail}
+                  userId={userId}
                 />
               </Grid>
             )}
@@ -845,51 +849,64 @@ function TaskManager() {
                   </Tr>
                 </Thead>
                 <Tbody>
-                  {myActivities.map(activity => (
-                    <Tr key={activity.id}>
-                      <Td>{activity.title}</Td>
-                      <Td>{activity.description}</Td>
-                      <Td>{activity.end_date}</Td>
-                      <Td><Badge colorScheme={activity.status}>{activity.status}</Badge></Td>
-                      <Td>
-                        <Popover>
-                          <PopoverTrigger>
-                            <IconButton
-                              aria-label="Update Status"
-                              icon={<Icon as={InformationCircleIcon} />}
-                              size="sm"
-                            />
-                          </PopoverTrigger>
-                          <Portal>
-                            <PopoverContent>
-                              <PopoverArrow />
-                              <PopoverBody>
-                                {assigneeAvailableStatuses.map(s => (
-                                  <Button
-                                    key={s}
-                                    variant="ghost"
-                                    w="full"
-                                    onClick={async () => {
-                                      try {
-                                        await taskService.updateTaskStatus(activity.id, s);
-                                        handleStatusUpdate(activity.id, s);
-                                        toast({ title: 'Status Updated', status: 'success', duration: 2000 });
-                                      } catch (error) {
-                                        const errorMsg = error.response?.data?.message || 'Error Updating Status';
-                                        toast({ title: errorMsg, status: 'error', duration: 3000 });
-                                      }
-                                    }}
-                                  >
-                                    {s.replace('_', ' ')}
-                                  </Button>
-                                ))}
-                              </PopoverBody>
-                            </PopoverContent>
-                          </Portal>
-                        </Popover>
-                      </Td>
-                    </Tr>
-                  ))}
+                  {(activities.data || []).map(activity => {
+                    const isAssigneeForActivity = activity.assignee_email === userEmail;
+                    const isAllocatorForActivity = activity.allocator_id === userId;
+                    const availableStatusesForActivity = [];
+                    if (isAssigneeForActivity) {
+                      availableStatusesForActivity.push('in_progress', 'pending_review');
+                    }
+                    if (isAllocatorForActivity) {
+                      availableStatusesForActivity.push('completed', 'rejected_redo');
+                    }
+                    return (
+                      <Tr key={activity.id}>
+                        <Td>{activity.title}</Td>
+                        <Td>{activity.description}</Td>
+                        <Td>{activity.end_date}</Td>
+                        <Td><Badge colorScheme={activity.status}>{activity.status}</Badge></Td>
+                        <Td>
+                          {availableStatusesForActivity.length > 0 && (
+                            <Popover>
+                              <PopoverTrigger>
+                                <IconButton
+                                  aria-label="Update Status"
+                                  icon={<Icon as={InformationCircleIcon} />}
+                                  size="sm"
+                                />
+                              </PopoverTrigger>
+                              <Portal>
+                                <PopoverContent>
+                                  <PopoverArrow />
+                                  <PopoverBody>
+                                    {availableStatusesForActivity.map(s => (
+                                      <Button
+                                        key={s}
+                                        variant="ghost"
+                                        w="full"
+                                        onClick={async () => {
+                                          try {
+                                            await taskService.updateTaskStatus(activity.id, s);
+                                            handleStatusUpdate(activity.id, s);
+                                            toast({ title: 'Status Updated', status: 'success', duration: 2000 });
+                                          } catch (error) {
+                                            const errorMsg = error.response?.data?.message || 'Error Updating Status';
+                                            toast({ title: errorMsg, status: 'error', duration: 3000 });
+                                          }
+                                        }}
+                                      >
+                                        {s.replace('_', ' ')}
+                                      </Button>
+                                    ))}
+                                  </PopoverBody>
+                                </PopoverContent>
+                              </Portal>
+                            </Popover>
+                          )}
+                        </Td>
+                      </Tr>
+                    );
+                  })}
                 </Tbody>
               </ChakraTable>
             )}

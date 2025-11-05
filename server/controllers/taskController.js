@@ -26,7 +26,7 @@ const oAuth2Client = new google.auth.OAuth2(
 
 // Nodemailer transporter setup (reuse from authController)
 const nodemailer = require('nodemailer');
-const transporter = nodemailer.createTransporter({
+const transporter = nodemailer.createTransport({
   host: 'smtp.gmail.com',
   port: 587,
   secure: false,
@@ -396,7 +396,7 @@ const taskController = {
         return res.status(404).json({ message: 'Activity not found. It may have been deleted.' });
       }
 
-      // Check if user is assignee or allocator
+      // Check if user is assignee or allocator for this specific task
       const isAssignee = task.assignee_email === currentUserEmail;
       const isAllocator = task.allocator_id === userId;
 

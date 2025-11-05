@@ -185,6 +185,18 @@ const enrichTasksWithAssigneeName = async (tasks) => {
   return Promise.all(enriched);
 };
 
+// Helper: Get recent in-progress activities (global for allocators, user-specific otherwise)
+const getRecentInProgress = async (isAllocator, userEmail) => {
+  const where = isAllocator ? { status: 'in_progress' } : { status: 'in_progress', assignee_email: userEmail };
+  const recentInProgress = await Task.findAll({
+    where,
+    order: [['created_at', 'DESC']],
+    limit: 5,
+    raw: true,
+  });
+  return await enrichTasksWithAssigneeName(recentInProgress);
+};
+
 const taskController = {
   async getSearchAssignees(req, res) {
     try {
@@ -568,10 +580,7 @@ const taskController = {
       const overdueUser = enrichedUserTasks.filter(t => new Date(t.end_date) < new Date() && t.status !== 'completed').length;
 
       // Recent In Progress tasks: top 5, sorted by created_at DESC
-      const recentInProgress = enrichedUserTasks
-        .filter(t => t.status === 'in_progress')
-        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
-        .slice(0, 5);
+      const recentInProgress = await getRecentInProgress(isAllocator, userEmail);
 
       res.json({
         globalStats: stats,

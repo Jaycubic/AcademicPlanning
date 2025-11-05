@@ -1,5 +1,5 @@
 // src/components/TaskManager.jsx
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { io } from "socket.io-client";
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -77,7 +77,7 @@ const MotionCard = motion(Card);
 const MotionBox = motion(Box);
 const COLORS = {
   primary: '#2563eb', // Blue for assigned
-  secondary: '#10b981', // Green for in progress
+  secondary: '#f59e0b', // Amber for in progress
   accent: '#6366f1', // Purple for pending review
   success: '#059669', // Dark green for completed
   warning: '#f97316', // Orange for rejected redo
@@ -350,6 +350,11 @@ function TaskManager() {
   const bgColor = useColorModeValue('white', 'gray.800');
   const textColor = useColorModeValue('gray.600', 'gray.300');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
+  const activeTabRef = useRef(activeTab);
+  // Update ref when activeTab changes
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
   // Socket for real-time updates
   useEffect(() => {
     const socket = io("wss://flameprogramoffice.in:5050");
@@ -357,36 +362,53 @@ function TaskManager() {
       console.log("Connected to Socket.IO server:", socket.id);
       socket.emit("join_activities"); // Assume backend rooms
     });
-    socket.on("activity_updated", (updatedActivity) => {
+    const handleActivityUpdated = (updatedActivity) => {
       setActivities(prev => ({
         ...prev,
         data: (prev.data || []).map(a => a.id === updatedActivity.id ? updatedActivity : a),
         recentInProgress: (prev.recentInProgress || []).map(a => a.id === updatedActivity.id ? updatedActivity : a)
       }));
       toast({ title: 'Activity Updated in Real-Time', status: 'info', duration: 2000 });
-    });
-    socket.on("activity_created", (newActivity) => {
+      if (activeTabRef.current === 0) {
+        fetchDashboard();
+      }
+    };
+    const handleActivityCreated = (newActivity) => {
       setActivities(prev => ({
         ...prev,
         data: [newActivity, ...(prev.data || [])],
         total: prev.total + 1,
         recentInProgress: [newActivity, ...(prev.recentInProgress || [])].filter(a => a.status === 'in_progress').slice(0, 5)
       }));
-      if (activeTab === 1) {
+      if (activeTabRef.current === 1) {
         // Refresh allocation board
         fetchActivities();
       }
-    });
-    socket.on("activity_deleted", (activityId) => {
+      if (activeTabRef.current === 0) {
+        fetchDashboard();
+      }
+    };
+    const handleActivityDeleted = (activityId) => {
       setActivities(prev => ({
         ...prev,
         data: (prev.data || []).filter(a => a.id !== activityId),
         total: prev.total - 1,
         recentInProgress: (prev.recentInProgress || []).filter(a => a.id !== activityId)
       }));
-    });
-    return () => socket.disconnect();
-  }, [toast, activeTab]);
+      if (activeTabRef.current === 0) {
+        fetchDashboard();
+      }
+    };
+    socket.on("activity_updated", handleActivityUpdated);
+    socket.on("activity_created", handleActivityCreated);
+    socket.on("activity_deleted", handleActivityDeleted);
+    return () => {
+      socket.off("activity_updated", handleActivityUpdated);
+      socket.off("activity_created", handleActivityCreated);
+      socket.off("activity_deleted", handleActivityDeleted);
+      socket.disconnect();
+    };
+  }, [toast]);
   const fetchActivities = async (filters = {}) => {
     setLoading(true);
     try {
@@ -514,7 +536,32 @@ function TaskManager() {
   };
   const pieOptions = {
     responsive: true,
-    plugins: { legend: { position: 'top' } },
+    plugins: { 
+      legend: { 
+        position: 'bottom',
+        labels: {
+          usePointStyle: true,
+          padding: 20,
+          generateLabels: (chart) => {
+            const data = chart.data;
+            if (data.labels.length && data.datasets.length) {
+              return data.labels.map((label, i) => {
+                const value = data.datasets[0].data[i];
+                return {
+                  text: `${label}: ${value}`,
+                  fillStyle: data.datasets[0].backgroundColor[i],
+                  strokeStyle: data.datasets[0].borderColor ? data.datasets[0].borderColor[i] : data.datasets[0].backgroundColor[i],
+                  lineWidth: data.datasets[0].borderWidth ? data.datasets[0].borderWidth[i] : 1,
+                  hidden: false,
+                  index: i,
+                };
+              });
+            }
+            return [];
+          }
+        }
+      } 
+    },
   };
   const assigneeAvailableStatuses = ['assigned', 'in_progress', 'pending_review'];
   return (
@@ -571,9 +618,9 @@ function TaskManager() {
               <MotionCard whileHover={{ y: -5 }} bg={bgColor}>
                 <CardHeader>Activity Status Distribution</CardHeader>
                 <CardBody>
-                  <Box height="300px">
+                  <Flex justify="center" align="center" height="300px">
                     <Pie data={pieData} options={pieOptions} />
-                  </Box>
+                  </Flex>
                 </CardBody>
               </MotionCard>
               <MotionCard whileHover={{ y: -5 }} bg={bgColor}>
@@ -602,11 +649,9 @@ function TaskManager() {
                   onChange={(e) => setSearchQuery(e.target.value)}
                   maxW="250px"
                 />
-                {isAllocator && (
-                  <Button leftIcon={<PlusIcon />} colorScheme="blue" onClick={() => setCreateModal(true)}>
-                    Create Activity
-                  </Button>
-                )}
+                <Button leftIcon={<PlusIcon />} colorScheme="blue" onClick={() => setCreateModal(true)}>
+                  Create Activity
+                </Button>
               </HStack>
             </Flex>
             {loading ? <Text color={textColor}>Loading...</Text> : (

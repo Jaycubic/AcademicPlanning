@@ -26,7 +26,7 @@ const oAuth2Client = new google.auth.OAuth2(
 
 // Nodemailer transporter setup (reuse from authController)
 const nodemailer = require('nodemailer');
-const transporter = nodemailer.createTransporter({
+const transporter = nodemailer.createTransport({
   host: 'smtp.gmail.com',
   port: 587,
   secure: false,

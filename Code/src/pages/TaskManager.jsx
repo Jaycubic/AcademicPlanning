@@ -52,8 +52,6 @@ import {
   Portal,
   ChevronDownIcon,
   ChevronUpIcon,
-  EyeIcon,
-  ArrowsPointingInIcon,
 } from '@chakra-ui/react';
 import {
   PlusIcon,
@@ -66,6 +64,7 @@ import {
   PencilSquareIcon,
   PlayIcon,
   InformationCircleIcon,
+  EyeIcon,
 } from '@heroicons/react/24/outline';
 import { Pie } from 'react-chartjs-2';
 import { Chart as ChartJS, ArcElement, Tooltip, Legend } from 'chart.js';

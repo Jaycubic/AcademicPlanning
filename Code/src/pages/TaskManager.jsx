@@ -96,7 +96,7 @@ const statusColors = {
   completed: COLORS.success,
   'rejected_redo': COLORS.warning,
 };
-const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, isAllocator, isOptimistic = false }) => {
+const ActivityCard = ({ activity, user, onStatusUpdate, onDelete, onComment, isOptimistic = false }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [commentOpen, setCommentOpen] = useState(false);
   const [newComment, setNewComment] = useState('');
@@ -104,9 +104,16 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, isAllocat
   const [isLoading, setIsLoading] = useState(false);
   const [showStatusPopover, setShowStatusPopover] = useState(false);
   const toast = useToast();
-  const availableStatuses = ['assigned', 'in_progress', 'pending_review', 'completed', 'rejected_redo'];
+
+  const isAssignee = activity.assignee_email === user.email;
+  const isAllocator = activity.allocator_id === parseInt(user.id);
+
+  const availableStatuses = isAssignee 
+    ? ['in_progress', 'pending_review'] 
+    : (isAllocator ? ['completed', 'rejected_redo'] : []);
+
   const handleStatusChange = async (newStatus) => {
-    if (isLoading) return;
+    if (isLoading || availableStatuses.length === 0) return;
     // Optimistic update
     const previousStatus = localStatus;
     setLocalStatus(newStatus);
@@ -126,7 +133,7 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, isAllocat
     setShowStatusPopover(false);
   };
   const handleCommentSubmit = async () => {
-    if (!newComment.trim()) return;
+    if (!newComment.trim() || !isAllocator) return;
     try {
       await taskService.addComment(activity.id, newComment);
       setNewComment('');
@@ -167,7 +174,7 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, isAllocat
                 aria-label="Update Status"
                 icon={<Icon as={InformationCircleIcon} />}
                 size="sm"
-                isDisabled={isLoading}
+                isDisabled={isLoading || availableStatuses.length === 0}
                 onClick={() => setShowStatusPopover(!showStatusPopover)}
               />
             </PopoverTrigger>
@@ -224,10 +231,47 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, isAllocat
     </MotionCard>
   );
 };
-const StatusColumn = ({ title, activities = [], onStatusUpdate, onDelete, onComment, color, isAllocator, showLatest = 3 }) => {
+const StatusColumn = ({ title, activities = [], user, onStatusUpdate, onDelete, onComment, color, showLatest = 3 }) => {
   const [expanded, setExpanded] = useState(false);
   const visibleActivities = expanded ? activities : activities.slice(0, showLatest);
   const { isOpen, onOpen, onClose } = useDisclosure();
+  const [selectedActivityForComment, setSelectedActivityForComment] = useState(null);
+  const [commentModalOpen, setCommentModalOpen] = useState(false);
+  const [newComment, setNewComment] = useState('');
+  const toast = useToast();
+
+  const handleCommentSubmitInModal = async (activityId) => {
+    if (!newComment.trim()) return;
+    try {
+      await taskService.addComment(activityId, newComment);
+      setNewComment('');
+      setCommentModalOpen(false);
+      onComment(activityId, newComment);
+      toast({ title: 'Comment Added', status: 'success', duration: 2000 });
+    } catch (error) {
+      toast({ title: 'Error Adding Comment', status: 'error', duration: 2000 });
+    }
+  };
+
+  const handleStatusChangeInModal = async (activityId, newStatus) => {
+    try {
+      await taskService.updateTaskStatus(activityId, newStatus);
+      onStatusUpdate(activityId, newStatus);
+      toast({ title: 'Status Updated', status: 'success', duration: 2000 });
+    } catch (error) {
+      const errorMsg = error.response?.data?.message || 'Error Updating Status';
+      toast({ title: errorMsg, status: 'error', duration: 3000 });
+    }
+  };
+
+  const getAvailableStatusesForActivity = (activity) => {
+    const isAssignee = activity.assignee_email === user.email;
+    const isAllocator = activity.allocator_id === parseInt(user.id);
+    return isAssignee 
+      ? ['in_progress', 'pending_review'] 
+      : (isAllocator ? ['completed', 'rejected_redo'] : []);
+  };
+
   return (
     <MotionCard
       bg={useColorModeValue(COLORS.white, 'gray.700')}
@@ -275,11 +319,11 @@ const StatusColumn = ({ title, activities = [], onStatusUpdate, onDelete, onComm
         </Flex>
       </CardHeader>
       <CardBody p={4}>
-        <Box height="500px">
+        <Box height="500px" width="100%">
           <TableVirtuoso
             data={visibleActivities}
             components={{
-              Table: ({ style, ...props }) => <ChakraTable style={{ ...style }} {...props} />,
+              Table: ({ style, ...props }) => <ChakraTable style={{ ...style, width: '100%' }} {...props} />,
               TableHead: Thead,
               TableBody: Tbody,
               TableRow: ({ item: activity, ...props }) => (
@@ -287,10 +331,10 @@ const StatusColumn = ({ title, activities = [], onStatusUpdate, onDelete, onComm
                   <Td colSpan={1}>
                     <ActivityCard
                       activity={activity}
+                      user={user}
                       onStatusUpdate={onStatusUpdate}
                       onDelete={onDelete}
                       onComment={onComment}
-                      isAllocator={isAllocator}
                     />
                   </Td>
                 </Tr>
@@ -314,21 +358,103 @@ const StatusColumn = ({ title, activities = [], onStatusUpdate, onDelete, onComm
                   <Th>Due Date</Th>
                   <Th>Status</Th>
                   <Th>Assignee</Th>
+                  <Th>Actions</Th>
                 </Tr>
               </Thead>
               <Tbody>
-                {(activities || []).map(activity => (
-                  <Tr key={activity.id}>
-                    <Td>{activity.title}</Td>
-                    <Td>{activity.description}</Td>
-                    <Td>{activity.end_date}</Td>
-                    <Td><Badge colorScheme={activity.status}>{activity.status}</Badge></Td>
-                    <Td>{activity.assignee_name}</Td>
-                  </Tr>
-                ))}
+                {(activities || []).map(activity => {
+                  const availableStatuses = getAvailableStatusesForActivity(activity);
+                  const isAllocator = activity.allocator_id === parseInt(user.id);
+                  return (
+                    <Tr key={activity.id}>
+                      <Td>{activity.title}</Td>
+                      <Td>{activity.description}</Td>
+                      <Td>{activity.end_date}</Td>
+                      <Td><Badge colorScheme={activity.status}>{activity.status}</Badge></Td>
+                      <Td>{activity.assignee_name}</Td>
+                      <Td>
+                        <HStack spacing={1}>
+                          <Popover>
+                            <PopoverTrigger>
+                              <IconButton
+                                aria-label="Update Status"
+                                icon={<Icon as={InformationCircleIcon} />}
+                                size="xs"
+                                isDisabled={availableStatuses.length === 0}
+                              />
+                            </PopoverTrigger>
+                            <Portal>
+                              <PopoverContent>
+                                <PopoverArrow />
+                                <PopoverBody>
+                                  {availableStatuses.map(s => (
+                                    <Button
+                                      key={s}
+                                      variant="ghost"
+                                      w="full"
+                                      onClick={() => handleStatusChangeInModal(activity.id, s)}
+                                      size="sm"
+                                    >
+                                      {s.replace('_', ' ')}
+                                    </Button>
+                                  ))}
+                                </PopoverBody>
+                              </PopoverContent>
+                            </Portal>
+                          </Popover>
+                          {isAllocator && (
+                            <>
+                              <IconButton
+                                aria-label="Comment"
+                                icon={<Icon as={PencilSquareIcon} />}
+                                size="xs"
+                                onClick={() => {
+                                  setSelectedActivityForComment(activity);
+                                  setNewComment('');
+                                  setCommentModalOpen(true);
+                                }}
+                              />
+                              <IconButton
+                                aria-label="Delete"
+                                icon={<Icon as={XMarkIcon} />}
+                                size="xs"
+                                colorScheme="red"
+                                variant="ghost"
+                                onClick={() => onDelete(activity.id)}
+                              />
+                            </>
+                          )}
+                        </HStack>
+                      </Td>
+                    </Tr>
+                  );
+                })}
               </Tbody>
             </ChakraTable>
           </ModalBody>
+        </ModalContent>
+      </Modal>
+      {/* Comment Modal for Modal Actions */}
+      <Modal isOpen={commentModalOpen} onClose={() => setCommentModalOpen(false)}>
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader>Add Comment to {selectedActivityForComment?.title}</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            <Textarea 
+              value={newComment} 
+              onChange={(e) => setNewComment(e.target.value)} 
+              placeholder="Enter comment..." 
+            />
+          </ModalBody>
+          <ModalFooter>
+            <Button 
+              onClick={() => handleCommentSubmitInModal(selectedActivityForComment?.id)} 
+              isDisabled={!newComment.trim()}
+            >
+              Submit
+            </Button>
+          </ModalFooter>
         </ModalContent>
       </Modal>
     </MotionCard>
@@ -437,12 +563,10 @@ function TaskManager() {
   useEffect(() => {
     if (activeTab === 0) {
       fetchDashboard();
-    } else if (activeTab === 1) {
-      fetchActivities({ search: searchQuery });
     } else {
-      fetchActivities({ assignee_email: user?.email || '' });
+      fetchActivities({ search: searchQuery });
     }
-  }, [activeTab, user?.email, searchQuery]);
+  }, [activeTab, searchQuery]);
   const handleAssigneeSearch = async (query) => {
     setAssigneeSearchQuery(query);
     if (query.length < 2) {
@@ -521,6 +645,8 @@ function TaskManager() {
     completed: (activities.data || []).filter(a => a.status === 'completed'),
     rejected_redo: (activities.data || []).filter(a => a.status === 'rejected_redo'),
   };
+  // Filter for My Activities
+  const myActivities = (activities.data || []).filter(a => a.assignee_email === user?.email || []);
   const pieData = {
     labels: Object.keys(statusColors),
     datasets: [{
@@ -563,7 +689,7 @@ function TaskManager() {
       } 
     },
   };
-  const assigneeAvailableStatuses = ['assigned', 'in_progress', 'pending_review'];
+  const assigneeAvailableStatuses = ['in_progress', 'pending_review'];
   return (
     <Box p={8} bg={useColorModeValue('gray.50', 'gray.900')} minH="100vh">
       <PageHeader
@@ -655,51 +781,51 @@ function TaskManager() {
               </HStack>
             </Flex>
             {loading ? <Text color={textColor}>Loading...</Text> : (
-              <Grid templateColumns="repeat(auto-fit, minmax(250px, 1fr))" gap={4}>
+              <Grid templateColumns="repeat(auto-fit, minmax(280px, 1fr))" gap={4}>
                 <StatusColumn
                   title="Assigned"
                   activities={groupedActivities.assigned}
+                  user={user}
                   onStatusUpdate={handleStatusUpdate}
                   onDelete={handleDelete}
                   onComment={handleComment}
                   color={COLORS.primary}
-                  isAllocator={isAllocator}
                 />
                 <StatusColumn
                   title="In Progress"
                   activities={groupedActivities.in_progress}
+                  user={user}
                   onStatusUpdate={handleStatusUpdate}
                   onDelete={handleDelete}
                   onComment={handleComment}
                   color={COLORS.secondary}
-                  isAllocator={isAllocator}
                 />
                 <StatusColumn
                   title="Pending Review"
                   activities={groupedActivities.pending_review}
+                  user={user}
                   onStatusUpdate={handleStatusUpdate}
                   onDelete={handleDelete}
                   onComment={handleComment}
                   color={COLORS.accent}
-                  isAllocator={isAllocator}
                 />
                 <StatusColumn
                   title="Completed"
                   activities={groupedActivities.completed}
+                  user={user}
                   onStatusUpdate={handleStatusUpdate}
                   onDelete={handleDelete}
                   onComment={handleComment}
                   color={COLORS.success}
-                  isAllocator={isAllocator}
                 />
                 <StatusColumn
                   title="Redo"
                   activities={groupedActivities.rejected_redo}
+                  user={user}
                   onStatusUpdate={handleStatusUpdate}
                   onDelete={handleDelete}
                   onComment={handleComment}
                   color={COLORS.warning}
-                  isAllocator={isAllocator}
                 />
               </Grid>
             )}
@@ -719,7 +845,7 @@ function TaskManager() {
                   </Tr>
                 </Thead>
                 <Tbody>
-                  {(activities.data || []).map(activity => (
+                  {myActivities.map(activity => (
                     <Tr key={activity.id}>
                       <Td>{activity.title}</Td>
                       <Td>{activity.description}</Td>

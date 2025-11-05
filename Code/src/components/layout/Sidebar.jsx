@@ -105,7 +105,7 @@ function Sidebar() {
     { name: 'Annexure', href: '/annexure', icon: DocumentIcon, roles: ['admin', 'Faculty', 'user'] },
     //{ name: 'Parent Info', href: '/parentsinfo', icon: UsersIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
     //{ name: 'Tracking Info', href: '/trackinginfo', icon: MapPinIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
-    { name: 'TaskManger', href: '/task-manager', icon: BuildingOfficeIcon, roles: ['admin', 'Student', 'user', 'AdminLite'] },
+    { name: 'TaskManger', href: '/task-manager', icon: BuildingOfficeIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'] },
     { name: 'Course Allocation', href: '/annexureStudent', icon: CalendarIcon, roles: ['admin', 'Faculty'] },
     { name: 'Faculty Info', href: '/faculty', icon: IdentificationIcon, roles: ['admin', 'AdminLite'] },
     { name: 'Academic Cluster', href: '/academic-cluster', icon: FolderOpenIcon, roles: ['admin', 'AdminLite'] },

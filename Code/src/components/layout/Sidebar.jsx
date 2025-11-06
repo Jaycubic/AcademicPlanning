@@ -18,6 +18,7 @@ import {
   useDisclosure,
   Tooltip,
   useBreakpointValue,
+  Skeleton,
 } from '@chakra-ui/react'
 
 import {
@@ -53,10 +54,82 @@ function Sidebar() {
 
   if (!user) {
     return (
-      <Box textAlign="center" p={4}>
-        <Text color="red.500">User not logged in. Please log in to access the sidebar.</Text>
+      <Box
+        bgGradient={useColorModeValue(
+          'linear-gradient(135deg, #1E3C72 0%, #2563eb 100%, #2A5298 50%)',
+          'linear(to-b, purple.700, pink.500)'
+        )}
+        backdropFilter="blur(12px)"
+        color="white"
+        py={useBreakpointValue({ base: 1, md: 2, lg: 3 })}
+        px={useBreakpointValue({ base: 2, md: 3, lg: 4 })}
+        position="relative"
+        transition="all 0.28s ease-in-out"
+        w={useBreakpointValue({ base: '64px', md: '220px', lg: '240px' })}
+        borderRadius={useBreakpointValue({ base: '20px', md: '24px' })}
+        boxShadow="xl"
+        border="1px solid"
+        borderColor={useColorModeValue('blue.800', 'pink.600')}
+        h="100%"
+        overflowY="auto"
+        overflowX="hidden"
+        sx={{
+          scrollbarWidth: 'none',
+          msOverflowStyle: 'none',
+          '&::-webkit-scrollbar': { display: 'none' },
+        }}
+        css={{ scrollBehavior: 'smooth', WebkitOverflowScrolling: 'touch' }}
+      >
+        <Flex direction="column" minH="full">
+          <Flex
+            justify="center"
+            align="center"
+            mb={2} 
+            overflow="hidden"
+            transition="all 0.2s ease-in-out"
+          >
+            <Skeleton height={useBreakpointValue({ base: '36px', md: '64px', lg: '72px' })} width={useBreakpointValue({ base: '36px', md: '64px', lg: '72px' })} borderRadius="lg" />
+          </Flex>
+          <VStack spacing={1} align='stretch' flex="1" minH={0}>
+            <Box>
+              {[...Array(6)].map((_, i) => (
+                <Flex
+                  key={i}
+                  align="center"
+                  justify="center"
+                  px={2}
+                  py={2}
+                  rounded="full"
+                  transition="all 0.18s ease-in-out"
+                  mb={1}
+                >
+                  <Skeleton height="20px" width="20px" borderRadius="full" mr={3} />
+                  {!useBreakpointValue({ base: true, md: false }) && <Skeleton height="16px" width="100px" />}
+                </Flex>
+              ))}
+            </Box>
+            <Box mt="auto">
+              <Skeleton height="1px" width="full" mb={2} />
+              {[...Array(2)].map((_, i) => (
+                <Flex
+                  key={i}
+                  align="center"
+                  justify="center"
+                  px={2}
+                  py={2}
+                  rounded="full"
+                  transition="all 0.18s ease-in-out"
+                  mb={1}
+                >
+                  <Skeleton height="20px" width="20px" borderRadius="full" mr={3} />
+                  {!useBreakpointValue({ base: true, md: false }) && <Skeleton height="16px" width="80px" />}
+                </Flex>
+              ))}
+            </Box>
+          </VStack>
+        </Flex>
       </Box>
-    )
+    );
   }
 
   const { isOpen, onOpen, onClose } = useDisclosure()

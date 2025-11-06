@@ -22,6 +22,7 @@ import {
   Circle,
   Icon,
   Portal,
+  Skeleton,
 } from '@chakra-ui/react'
 import { BellIcon, MoonIcon, SunIcon, UserIcon, ArrowLeftOnRectangleIcon } from '@heroicons/react/24/outline'
 import { useNavigate } from 'react-router-dom'
@@ -56,11 +57,7 @@ function Header() {
   const iconBg = useColorModeValue('blue.50', 'whiteAlpha.100')
   const markAllColor = useColorModeValue('blue.500', 'purple.500')
 
-  const handleLogout = () => {
-    authService.logout()
-    navigate('/login')
-  }
-
+  const [isLoading, setIsLoading] = useState(true);
   const [notifications, setNotifications] = useState([])
 
   const fetchNotifications = async () => {
@@ -73,8 +70,41 @@ function Header() {
   };
 
   useEffect(() => {
-    fetchNotifications();
+    const timer = setTimeout(() => {
+      fetchNotifications();
+      setIsLoading(false);
+    }, 1000);
+    return () => clearTimeout(timer);
   }, []);
+
+  if (isLoading) {
+    return (
+      <Box bg="transparent" px={{ base: 3, md: 4, lg: 6 }} py={{ base: 2, md: 3 }}>
+        <Flex 
+          h={{ base: 14, md: 16 }} 
+          alignItems="center" 
+          justifyContent="space-between" 
+          maxW="container.xl" 
+          mx="auto"
+        >
+          <Box>
+            <Skeleton height="24px" width="120px" mb={1} />
+            <Skeleton height="16px" width="200px" />
+          </Box>
+          <HStack spacing={3}>
+            <Skeleton height="40px" width="40px" borderRadius="full" />
+            <Skeleton height="40px" width="40px" borderRadius="full" />
+            <Skeleton height="40px" width="40px" borderRadius="full" />
+          </HStack>
+        </Flex>
+      </Box>
+    );
+  }
+
+  const handleLogout = () => {
+    authService.logout()
+    navigate('/login')
+  }
 
   const unreadCount = notifications.filter(n => !n.isRead).length
 

@@ -19,6 +19,7 @@ import {
   InputRightElement,
   IconButton,
   Image,
+  Skeleton,
 } from '@chakra-ui/react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { authService } from '../services/authService';
@@ -54,6 +55,7 @@ function Login() {
   const [forgotPasswordStep, setForgotPasswordStep] = useState(null);
   const [resetUserId, setResetUserId] = useState(null);
   const [resetToken, setResetToken] = useState(null);
+  const [isNavigating, setIsNavigating] = useState(false);
 
   const navigate = useNavigate();
   const toast = useToast();
@@ -70,7 +72,8 @@ function Login() {
       localStorage.setItem('user', user);
       localStorage.setItem('expiresAt', expiresAt);
       toast({ title: 'Login Successful', status: 'success', duration: 3000 });
-      navigate('/');
+      setIsNavigating(true);
+      setTimeout(() => navigate('/'), 1500);
     } else if (errorMsg) {
       setError(decodeURIComponent(errorMsg));
       setIsProcessing(false);
@@ -92,6 +95,47 @@ function Login() {
     return <Box textAlign="center">Processing login...</Box>;
   }
 
+  if (isNavigating) {
+    return (
+      <Box
+        h="100vh"
+        w="100vw"
+        display="flex"
+        alignItems="center"
+        justifyContent="center"
+        bg={bgGradient}
+        p={4}
+      >
+        <Card
+          bg={bgColor}
+          w={{ base: 'full', md: 'md' }}
+          maxW="400px"
+          boxShadow="xl"
+          borderRadius="xl"
+          border="1px solid"
+          borderColor={borderColor}
+          p={6}
+        >
+          <CardBody>
+            <Stack spacing={6}>
+              <Box textAlign="center">
+                <Skeleton height="100px" width="100px" mb={4} borderRadius="full" />
+                <Skeleton height="32px" width="200px" mb={2} />
+                <Skeleton height="20px" width="150px" />
+              </Box>
+              <Stack spacing={4}>
+                <Skeleton height="50px" />
+                <Skeleton height="50px" />
+                <Skeleton height="50px" />
+                <Skeleton height="50px" />
+              </Stack>
+            </Stack>
+          </CardBody>
+        </Card>
+      </Box>
+    );
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -108,7 +152,8 @@ function Login() {
         localStorage.setItem('expiresAt', response.expiresAt);
         localStorage.setItem('user', JSON.stringify(response.user));
         toast({ title: 'Login Successful', status: 'success', duration: 3000 });
-        navigate('/');
+        setIsNavigating(true);
+        setTimeout(() => navigate('/'), 1500);
       } else {
         setError(response.message || 'Login failed');
       }
@@ -138,7 +183,8 @@ function Login() {
         localStorage.setItem('expiresAt', response.expiresAt);
         localStorage.setItem('user', JSON.stringify(response.user));
         toast({ title: 'Login Successful', status: 'success', duration: 3000 });
-        navigate('/');
+        setIsNavigating(true);
+        setTimeout(() => navigate('/'), 1500);
       } else {
         setError(response.message || 'Invalid verification code');
       }
@@ -174,7 +220,8 @@ function Login() {
         localStorage.setItem('expiresAt', response.expiresAt);
         localStorage.setItem('user', JSON.stringify(response.user));
         toast({ title: 'Login Successful', status: 'success', duration: 3000 });
-        navigate('/');
+        setIsNavigating(true);
+        setTimeout(() => navigate('/'), 1500);
       } else {
         setError(response.message || 'Invalid 2FA code');
       }

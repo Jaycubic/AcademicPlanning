@@ -492,6 +492,26 @@ const authController = {
       if (!role) {
         return res.status(404).json({ message: 'Role not found' });
       }
+      if (role.name !== 'admin') {
+        if (!user.access_token || new Date() > user.expiry_date) {
+          if (!user.refresh_token) {
+            return res.status(401).json({ message: 'No Google authorization. Please log in again.' });
+          }
+          oAuth2Client.setCredentials({ refresh_token: user.refresh_token });
+          try {
+            const { tokens } = await oAuth2Client.refreshAccessToken();
+            await user.update({
+              access_token: tokens.access_token,
+              refresh_token: tokens.refresh_token || user.refresh_token,
+              expiry_date: tokens.expiry_date ? new Date(tokens.expiry_date) : null,
+              updated_at: new Date()
+            });
+          } catch (refreshError) {
+            console.error('Failed to refresh Google token:', refreshError);
+            return res.status(401).json({ message: 'Google authorization expired. Please log in again.' });
+          }
+        }
+      }
       const { encryptedToken, exp, fingerprintHash } = generateEncryptedAccessToken(user, role.name, req);
       const newRefreshToken = generateRefreshToken();
       await redisClient.del(`refresh:${refreshToken}`);
@@ -528,7 +548,6 @@ const authController = {
     const deviceId = req.query.deviceId || 'unknown';
     const authUrl = oAuth2Client.generateAuthUrl({
       access_type: 'offline',
-      prompt: 'consent',
       scope: [
         'https://www.googleapis.com/auth/userinfo.email',
         'https://www.googleapis.com/auth/userinfo.profile',
@@ -570,7 +589,7 @@ const authController = {
       }
       await user.update({
         access_token: tokens.access_token,
-        refresh_token: tokens.refresh_token || null,
+        refresh_token: tokens.refresh_token || user.refresh_token,
         expiry_date: tokens.expiry_date ? new Date(tokens.expiry_date) : null,
         updated_at: new Date()
       });
@@ -878,9 +897,9 @@ const authController = {
 
   async verifyGoogleSignInCode(req, res) {
     try {
-      const { userId, code } = req.body;
-      if (!userId || !code) {
-        return res.status(400).json({ message: 'User ID and code are required' });
+      const { userId, code, deviceId } = req.body;
+      if (!userId || !code || !deviceId) {
+        return res.status(400).json({ message: 'User ID, code, and device ID are required' });
       }
       const user = await User.findByPk(userId);
       if (!user) {
@@ -897,7 +916,77 @@ const authController = {
         token_expires: null,
         updated_at: new Date()
       });
-      return res.json({ status: 'proceed' });
+      const role = await Role.findByPk(user.role_id);
+      if (!role) {
+        return res.status(404).json({ message: 'Role not found' });
+      }
+      if (role.name === 'admin') {
+        return res.status(403).json({ message: 'Admins cannot use Google Sign-In' });
+      }
+      let needsRedirect = false;
+      if (!user.access_token || new Date() > user.expiry_date) {
+        if (user.refresh_token) {
+          oAuth2Client.setCredentials({ refresh_token: user.refresh_token });
+          try {
+            const { tokens } = await oAuth2Client.refreshAccessToken();
+            await user.update({
+              access_token: tokens.access_token,
+              refresh_token: tokens.refresh_token || user.refresh_token,
+              expiry_date: tokens.expiry_date ? new Date(tokens.expiry_date) : null,
+              updated_at: new Date()
+            });
+          } catch (err) {
+            console.error('Refresh failed:', err);
+            needsRedirect = true;
+          }
+        } else {
+          needsRedirect = true;
+        }
+      }
+      if (needsRedirect) {
+        const authUrl = oAuth2Client.generateAuthUrl({
+          access_type: 'offline',
+          prompt: 'consent',
+          scope: [
+            'https://www.googleapis.com/auth/userinfo.email',
+            'https://www.googleapis.com/auth/userinfo.profile',
+            'https://www.googleapis.com/auth/gmail.readonly',
+            'https://www.googleapis.com/auth/spreadsheets',
+            'https://www.googleapis.com/auth/calendar',
+          ],
+          state: JSON.stringify({ googleSignIn: true, deviceId })
+        });
+        return res.json({ message: 'redirect', url: authUrl });
+      }
+      if (!process.env.JWT_SECRET) {
+        console.error('JWT_SECRET is not set');
+        return res.status(500).json({ message: 'Server configuration error: JWT_SECRET is missing' });
+      }
+      const { encryptedToken, exp, fingerprintHash } = generateEncryptedAccessToken(user, role.name, req, deviceId);
+      const refreshToken = generateRefreshToken();
+      await redisClient.set(`refresh:${refreshToken}`, JSON.stringify({ userId: user.id, fpHash: fingerprintHash }), { EX: 604800 });
+      res.cookie('refreshToken', refreshToken, {
+        httpOnly: true,
+        secure: true,
+        sameSite: 'strict',
+        maxAge: 604800000 // 7 days in ms
+      });
+      res.cookie('accessToken', encryptedToken, {
+        httpOnly: true,
+        secure: true,
+        sameSite: 'strict',
+        maxAge: (exp * 1000 - Date.now())
+      });
+      return res.json({
+        message: 'success',
+        expiresAt: exp,
+        user: {
+          id: user.id,
+          username: user.username,
+          email: user.email,
+          role: role.name,
+        },
+      });
     } catch (error) {
       console.error('Verify Google Sign-In code error:', error);
       res.status(500).json({ message: 'Error verifying code', error: error.message });

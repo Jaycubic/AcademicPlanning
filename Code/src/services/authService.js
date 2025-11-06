@@ -135,6 +135,52 @@ class AuthService {
     }
   }
 
+  async initiateGoogleSignIn(email) {
+    try {
+      const response = await fetch('https://flameprogramoffice.in:5050/api/auth/initiate-google-signin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+        credentials: 'include',
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to initiate Google Sign-In');
+      }
+      return data;
+    } catch (error) {
+      throw error;
+    }
+  }
+
+  async verifyGoogleSignInCode(userId, code) {
+    try {
+      const deviceId = await this.getDeviceId();
+      const response = await fetch('https://flameprogramoffice.in:5050/api/auth/verify-google-signin-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId, code, deviceId }),
+        credentials: 'include',
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to verify code');
+      }
+      if (data.message === 'redirect') {
+        return data;
+      } else if (data.message === 'success') {
+        localStorage.setItem('expiresAt', data.expiresAt);
+        localStorage.setItem('user', JSON.stringify(data.user));
+        this.setAutoLogout();
+        return data;
+      } else {
+        throw new Error('Unexpected response');
+      }
+    } catch (error) {
+      throw error;
+    }
+  }
+
   async refresh() {
     try {
       const deviceId = await this.getDeviceId();

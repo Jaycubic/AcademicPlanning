@@ -8,7 +8,6 @@ const redis = require('redis');
 const { google } = require('googleapis');
 const { getIo } = require('../socket');
 require('dotenv').config();
-
 // Reuse from authController patterns
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
@@ -16,14 +15,12 @@ const redisClient = redis.createClient({
 });
 redisClient.on('error', (err) => console.error('Redis Client Error:', err));
 redisClient.connect().catch(console.error);
-
 // Google OAuth2 setup (reuse from authController)
 const oAuth2Client = new google.auth.OAuth2(
   process.env.GOOGLE_CLIENT_ID,
   process.env.GOOGLE_CLIENT_SECRET,
   process.env.GOOGLE_REDIRECT_URI
 );
-
 // Nodemailer transporter setup (reuse from authController)
 const nodemailer = require('nodemailer');
 const transporter = nodemailer.createTransport({
@@ -35,14 +32,14 @@ const transporter = nodemailer.createTransport({
     pass: process.env.EMAIL_PASS,
   },
 });
-
 // Google Calendar service
 const calendar = google.calendar({ version: 'v3', auth: oAuth2Client });
-
+// Central email
+const centralEmail = "jofrey.joseph@flame.edu.in";
 // Helper: Get central refresh token
 async function getCentralRefreshToken() {
   const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
-  const replacements = { email: "jofrey.joseph@flame.edu.in" };
+  const replacements = { email: centralEmail };
   try {
     const rows = await sequelize.query(sql, { replacements, type: require('sequelize').QueryTypes.SELECT });
     if (rows.length === 0) {
@@ -55,7 +52,6 @@ async function getCentralRefreshToken() {
     return null;
   }
 }
-
 // Helper: Send email notification (async, non-blocking)
 const sendTaskEmail = async (to, subject, html) => {
   // Fire and forget - no await in caller
@@ -69,7 +65,6 @@ const sendTaskEmail = async (to, subject, html) => {
   });
   return true; // Assume success for async
 };
-
 // Helper: Sync event to Google Calendar (insert or update)
 const syncGoogleCalendar = async (taskId) => {
   (async () => {
@@ -79,38 +74,36 @@ const syncGoogleCalendar = async (taskId) => {
         console.error('Task not found for calendar sync:', taskId);
         return;
       }
-
       const centralRefreshToken = await getCentralRefreshToken();
       if (!centralRefreshToken) {
         console.error('No central refresh token found for calendar sync');
         return;
       }
-
       // Set credentials with central refresh token
       oAuth2Client.setCredentials({ refresh_token: centralRefreshToken });
-
       // Refresh access token if needed
       const { token } = await oAuth2Client.getAccessToken();
       oAuth2Client.setCredentials({ access_token: token });
-
       const event = {
         summary: task.title,
         description: task.description || '',
         start: { date: task.start_date },
         end: { date: task.end_date },
+        attendees: [{ email: task.assignee_email }],
         reminders: { useDefault: false, overrides: [{ method: 'email', minutes: 24 * 60 }, { method: 'popup', minutes: 10 }] },
       };
-
       if (task.google_event_id) {
         await calendar.events.patch({
-          calendarId: task.assignee_email,
+          calendarId: centralEmail,
           eventId: task.google_event_id,
           resource: event,
+          sendUpdates: 'all',
         });
       } else {
         const inserted = await calendar.events.insert({
-          calendarId: task.assignee_email,
+          calendarId: centralEmail,
           resource: event,
+          sendUpdates: 'all',
         });
         await task.update({ google_event_id: inserted.data.id });
       }
@@ -119,7 +112,6 @@ const syncGoogleCalendar = async (taskId) => {
     }
   })();
 };
-
 // Helper: Update calendar event (async, non-blocking)
 const updateCalendarEvent = async (calendarId, eventId, updates) => {
   (async () => {
@@ -129,37 +121,32 @@ const updateCalendarEvent = async (calendarId, eventId, updates) => {
         console.error('No central refresh token found for calendar update');
         return;
       }
-
       // Set credentials with central refresh token
       oAuth2Client.setCredentials({ refresh_token: centralRefreshToken });
-
       // Refresh access token if needed
       const { token } = await oAuth2Client.getAccessToken();
       oAuth2Client.setCredentials({ access_token: token });
-
       await calendar.events.patch({
-        calendarId,
+        calendarId: centralEmail,
         eventId,
         resource: updates,
+        sendUpdates: 'all',
       });
     } catch (error) {
       console.error('❌ Google Calendar update error:', error);
     }
   })();
 };
-
 // Helper: Send redo email with all comments
 const sendRedoEmail = async (task) => {
   (async () => {
     try {
       const assignee = await User.findByPk(task.assignee_id, { attributes: ['username'] });
       const assigneeName = assignee ? assignee.username : '';
-
       const comments = await TaskComment.findAll({
         where: { task_id: task.id },
         order: [['created_at', 'DESC']],
       });
-
       let commentsHtml = '';
       if (comments.length > 0) {
         commentsHtml = '<h3>All Comments:</h3>';
@@ -169,7 +156,6 @@ const sendRedoEmail = async (task) => {
           commentsHtml += `<p><strong>${commenterName}</strong>: ${c.comment} <em>(${c.created_at.toLocaleString()})</em></p>`;
         }
       }
-
       sendTaskEmail(
         task.assignee_email,
         `You Have an Activity to Redo: ${task.title}`,
@@ -187,7 +173,6 @@ const sendRedoEmail = async (task) => {
     }
   })();
 };
-
 // Helper: Invalidate and refresh cache
 const invalidateTaskCache = async () => {
   await redisClient.del('allTasksCount');
@@ -199,7 +184,6 @@ const invalidateTaskCache = async () => {
   }
   console.log('Task caches invalidated');
 };
-
 // Helper: Get task statistics (cached)
 const getTaskStats = async () => {
   const cacheKey = 'taskStats:global';
@@ -207,7 +191,6 @@ const getTaskStats = async () => {
   if (stats) {
     return JSON.parse(stats);
   }
-
   const statsData = await Task.findAll({
     attributes: [
       'status',
@@ -217,7 +200,6 @@ const getTaskStats = async () => {
     group: ['status'],
     raw: true,
   });
-
   // Aggregate
   const aggregated = {
     total: 0,
@@ -228,7 +210,6 @@ const getTaskStats = async () => {
     rejected_redo: 0,
     overdue: 0, // Calculate overdue
   };
-
   statsData.forEach(row => {
     aggregated.total += parseInt(row.count);
     switch (row.status) {
@@ -239,7 +220,6 @@ const getTaskStats = async () => {
       case 'rejected_redo': aggregated.rejected_redo = parseInt(row.count); break;
     }
   });
-
   // Overdue count
   const overdueCount = await Task.count({
     where: {
@@ -248,11 +228,9 @@ const getTaskStats = async () => {
     },
   });
   aggregated.overdue = overdueCount;
-
   await redisClient.set(cacheKey, JSON.stringify(aggregated), { EX: 300 }); // 5 min cache
   return aggregated;
 };
-
 // Helper: Enrich tasks with assignee name
 const enrichTasksWithAssigneeName = async (tasks) => {
   const enriched = tasks.map(async (task) => {
@@ -264,7 +242,6 @@ const enrichTasksWithAssigneeName = async (tasks) => {
   });
   return Promise.all(enriched);
 };
-
 // Helper: Get recent in-progress activities (global for allocators, user-specific otherwise)
 const getRecentInProgress = async (isAllocator, userEmail) => {
   const where = isAllocator ? { status: 'in_progress' } : { status: 'in_progress', assignee_email: userEmail };
@@ -276,7 +253,6 @@ const getRecentInProgress = async (isAllocator, userEmail) => {
   });
   return await enrichTasksWithAssigneeName(recentInProgress);
 };
-
 const taskController = {
   async getSearchAssignees(req, res) {
     try {
@@ -285,16 +261,16 @@ const taskController = {
         return res.status(400).json({ message: 'Search query is required to find assignees' });
       }
       const sql = `
-        SELECT id, username, email 
-        FROM app.users 
-        WHERE username ILIKE :query 
+        SELECT id, username, email
+        FROM app.users
+        WHERE username ILIKE :query
         AND is_active = true
         LIMIT 10
       `;
       const replacements = { query: `%${query}%` };
-      const users = await sequelize.query(sql, { 
-        replacements, 
-        type: require('sequelize').QueryTypes.SELECT 
+      const users = await sequelize.query(sql, {
+        replacements,
+        type: require('sequelize').QueryTypes.SELECT
       });
       res.json(users);
     } catch (error) {
@@ -302,7 +278,6 @@ const taskController = {
       res.status(500).json({ message: 'Failed to search for assignees. Please try again later.' });
     }
   },
-
   async getAllTasks(req, res) {
     try {
       const page = parseInt(req.query.page) || 1;
@@ -313,10 +288,8 @@ const taskController = {
       const status = req.query.status || ''; // Optional filter
       const sortField = req.query.sortField || 'created_at';
       const sortDir = req.query.sortDir || 'DESC';
-
       // Build filters
       const filters = {};
-
       if (search) {
         filters[Op.or] = [
           { title: { [Op.iLike]: `%${search}%` } },
@@ -324,21 +297,16 @@ const taskController = {
           { assignee_email: { [Op.iLike]: `%${search}%` } },
         ];
       }
-
       if (assigneeEmail) {
         filters.assignee_email = assigneeEmail;
       }
-
       if (status) {
         filters.status = status;
       }
-
       const order = [[sortField, sortDir]];
-
       const cacheKey = `tasks:page:${page}:${limit}:${assigneeEmail || 'all'}:${status || 'all'}:${search || 'no'}`;
       let cachedData = await redisClient.get(cacheKey);
       let total;
-
       if (cachedData) { // Cache even with search now
         const parsed = JSON.parse(cachedData);
         total = parsed.total;
@@ -359,14 +327,11 @@ const taskController = {
           // Removed include due to no associations; fetch comments separately if needed
           raw: true,
         });
-
         // Enrich with assignee name
         const enrichedRows = await enrichTasksWithAssigneeName(rows);
-
         total = count;
         const ttl = search ? 60 : 300; // Shorter cache for search
         await redisClient.set(cacheKey, JSON.stringify({ data: enrichedRows, total }), { EX: ttl });
-
         res.json({
           data: enrichedRows,
           total,
@@ -380,21 +345,17 @@ const taskController = {
       res.status(500).json({ message: 'Failed to fetch tasks. Please try refreshing the page.' });
     }
   },
-
   async createTask(req, res) {
     try {
       const { title, description, start_date, end_date, assignee_id } = req.body;
       const allocator_id = req.user.userId; // From middleware
-
       if (!title || !assignee_id || !start_date || !end_date) {
         return res.status(400).json({ message: 'Please provide title, assignee, start date, and end date to create the activity.' });
       }
-
       const assignee = await User.findByPk(assignee_id);
       if (!assignee) {
         return res.status(404).json({ message: 'Selected assignee not found. Please choose a valid user.' });
       }
-
       const task = await Task.create({
         title,
         description,
@@ -405,7 +366,6 @@ const taskController = {
         assignee_email: assignee.email,
         status: 'assigned',
       });
-
       // Async notifications - fire and forget
       sendTaskEmail(
         assignee.email,
@@ -421,15 +381,11 @@ const taskController = {
           <p>Activities Management System</p>
         `
       );
-
       syncGoogleCalendar(task.id);
-
       await invalidateTaskCache();
-
       // Emit via socket for real-time
       const io = getIo();
       io.emit('activity_created', task);
-
       // Quick response
       res.status(201).json({ message: 'Activity created successfully.', activity: task });
     } catch (error) {
@@ -437,7 +393,6 @@ const taskController = {
       res.status(500).json({ message: 'Failed to create activity. Please check your input and try again.' });
     }
   },
-
   async getTaskById(req, res) {
     try {
       const { id } = req.params;
@@ -445,59 +400,49 @@ const taskController = {
       if (!task) {
         return res.status(404).json({ message: 'Activity not found. It may have been deleted.' });
       }
-
       // Fetch comments manually
       const comments = await TaskComment.findAll({
         where: { task_id: id },
         order: [['created_at', 'ASC']],
       });
-
       // Enrich with assignee name
       let enrichedTask = task.toJSON();
       if (task.assignee_id) {
         const assignee = await User.findByPk(task.assignee_id, { attributes: ['username'] });
         enrichedTask.assignee_name = assignee ? assignee.username : 'Unknown';
       }
-
       res.json({ ...enrichedTask, comments });
     } catch (error) {
       console.error('Error fetching activity:', error);
       res.status(500).json({ message: 'Failed to fetch activity details. Please try again.' });
     }
   },
-
   async updateTaskStatus(req, res) {
     try {
       const { id } = req.params;
       const { status } = req.body;
       const userId = req.user.userId;
       const currentUserEmail = req.user.email;
-
       const task = await Task.findByPk(id);
       if (!task) {
         return res.status(404).json({ message: 'Activity not found. It may have been deleted.' });
       }
-
       const isAllocator = task.allocator_id === userId;
-
       // Non-allocator-specific statuses (in_progress, pending_review): only allow if not allocator
       if (['in_progress', 'pending_review'].includes(status) && isAllocator) {
-        return res.status(403).json({ 
-          message: 'As the activity allocator, you cannot update to non-allocator statuses (In Progress or Pending Review).' 
+        return res.status(403).json({
+          message: 'As the activity allocator, you cannot update to non-allocator statuses (In Progress or Pending Review).'
         });
       }
-
       // Allocator-specific statuses (completed, rejected_redo): only allow if allocator
       if (['completed', 'rejected_redo'].includes(status) && !isAllocator) {
-        return res.status(403).json({ 
-          message: 'Only the activity allocator can approve (Completed) or reject (Rejected/Redo) activities.' 
+        return res.status(403).json({
+          message: 'Only the activity allocator can approve (Completed) or reject (Rejected/Redo) activities.'
         });
       }
-
       let notifyAssignee = false;
       let newStatus = status;
       let updateMessage = '';
-
       if (status === 'completed' && !isAllocator) {
         newStatus = 'pending_review';
         updateMessage = 'Activity submitted for review.';
@@ -512,77 +457,64 @@ const taskController = {
       } else if (status === 'pending_review' && !isAllocator) {
         updateMessage = 'Activity marked as pending review.';
       }
-
       await task.update({ status: newStatus, updated_at: new Date() });
-
       // Notifications
       if (notifyAssignee) {
         sendRedoEmail(task);
       }
-
       // Update calendar on completed
       if (newStatus === 'completed' && task.google_event_id) {
-        updateCalendarEvent(task.assignee_email, task.google_event_id, {
+        updateCalendarEvent(centralEmail, task.google_event_id, {
           summary: `Completed: ${task.title}`,
           colorId: '8',
         });
       }
-
       await invalidateTaskCache();
-
       // Emit via socket for real-time updates across all clients
       const io = getIo();
       const enrichedTask = await enrichTasksWithAssigneeName([task.toJSON()])[0];
       io.emit('activity_updated', { ...enrichedTask, status: newStatus });
-
-      res.json({ 
+      res.json({
         message: updateMessage || `Status updated to ${newStatus.replace('_', ' ')} successfully.`,
-        activity: { ...task.toJSON(), status: newStatus } 
+        activity: { ...task.toJSON(), status: newStatus }
       });
     } catch (error) {
       console.error('Error updating activity status:', error);
       res.status(500).json({ message: 'Failed to update activity status. Please try again.' });
     }
   },
-
   async addComment(req, res) {
     try {
       const { id } = req.params;
       const { comment } = req.body;
       const commenter_id = req.user.userId;
       const commenter_email = req.user.email;
-
       if (!comment || comment.trim().length < 3) {
         return res.status(400).json({ message: 'Comment must be at least 3 characters long.' });
       }
-
       const task = await Task.findByPk(id);
       if (!task) {
         return res.status(404).json({ message: 'Activity not found.' });
       }
-
       // Only allocator can comment
       if (task.allocator_id !== commenter_id) {
         return res.status(403).json({ message: 'Only the activity allocator can add comments.' });
       }
-
       const taskComment = await TaskComment.create({
         task_id: id,
         commenter_id,
         comment: comment.trim(),
       });
-
       const assignee = await User.findByPk(task.assignee_id, { attributes: ['username'] });
       const assigneeName = assignee ? assignee.username : '';
-
       // If comment implies redo, update status
       const lowerComment = comment.toLowerCase();
       if (lowerComment.includes('redo') || lowerComment.includes('reject')) {
         await task.update({ status: 'rejected_redo', updated_at: new Date() });
         sendRedoEmail(task);
-        res.status(201).json({ 
+        res.status(201).json({
           message: 'Comment added and activity status updated to Rejected/Redo. Assignee notified.',
-          comment: taskComment 
+          comment: taskComment
         });
       } else {
         sendTaskEmail(
@@ -597,24 +529,20 @@ const taskController = {
             <p>Activities Management System</p>
           `
         );
-        res.status(201).json({ 
+        res.status(201).json({
           message: 'Comment added successfully. Assignee notified via email.',
-          comment: taskComment 
+          comment: taskComment
         });
       }
-
       await invalidateTaskCache();
-
       // Emit via socket for real-time
       const io = getIo();
       io.emit('activity_updated', task);
-
     } catch (error) {
       console.error('Error adding comment:', error);
       res.status(500).json({ message: 'Failed to add comment. Please try again.' });
     }
   },
-
   async getDashboard(req, res) {
     try {
       const userId = req.user.userId;
@@ -624,33 +552,26 @@ const taskController = {
       }
       const userEmail = currentUser.email;
       const stats = await getTaskStats();
-
       // Determine if user is allocator
       const isAllocator = currentUser.role === 'allocator';
       const where = isAllocator ? {} : { assignee_email: userEmail };
-
       // Fetch user-specific tasks, ordered by created_at DESC for recent
       const userTasks = await Task.findAll({
         where,
         order: [['created_at', 'DESC']],
         limit: 500, // Increased to show more in tasksByStatus
       });
-
       const enrichedUserTasks = await enrichTasksWithAssigneeName(userTasks);
-
       // Group tasks by status for pie modal
       const tasksByStatus = enrichedUserTasks.reduce((acc, task) => {
         acc[task.status] = acc[task.status] || [];
         acc[task.status].push(task);
         return acc;
       }, {});
-
       // Overdue for user
       const overdueUser = enrichedUserTasks.filter(t => new Date(t.end_date) < new Date() && t.status !== 'completed').length;
-
       // Recent In Progress tasks: top 5, sorted by created_at DESC
       const recentInProgress = await getRecentInProgress(isAllocator, userEmail);
-
       res.json({
         globalStats: stats,
         userStats: {
@@ -672,12 +593,10 @@ const taskController = {
       res.status(500).json({ message: 'Failed to load dashboard. Please refresh and try again.' });
     }
   },
-
   async deleteTask(req, res) {
     try {
       const { id } = req.params;
       const allocator_id = req.user.userId;
-
       const task = await Task.findByPk(id);
       if (!task) {
         return res.status(404).json({ message: 'Activity not found.' });
@@ -685,27 +604,22 @@ const taskController = {
       if (task.allocator_id !== allocator_id) {
         return res.status(403).json({ message: 'Only the activity allocator can delete this activity.' });
       }
-
       await task.destroy();
       await invalidateTaskCache();
-
       // Emit via socket for real-time
       const io = getIo();
       io.emit('activity_deleted', id);
-
       res.json({ message: 'Activity deleted successfully.' });
     } catch (error) {
       console.error('Error deleting activity:', error);
       res.status(500).json({ message: 'Failed to delete activity. Please try again.' });
     }
   },
-
   async updateTask(req, res) {
     try {
       const { id } = req.params;
       const updates = req.body;
       const allocator_id = req.user.userId;
-
       const task = await Task.findByPk(id);
       if (!task) {
         return res.status(404).json({ message: 'Activity not found.' });
@@ -713,31 +627,24 @@ const taskController = {
       if (task.allocator_id !== allocator_id) {
         return res.status(403).json({ message: 'Only the activity allocator can update activity details.' });
       }
-
       // Prevent updating assignee or status here; use specific methods
       const allowedUpdates = ['title', 'description', 'start_date', 'end_date'];
       const validUpdates = {};
       for (const key of allowedUpdates) {
         if (updates[key] !== undefined) validUpdates[key] = updates[key];
       }
-
       if (Object.keys(validUpdates).length === 0) {
         return res.status(400).json({ message: 'No valid updates provided.' });
       }
-
       await task.update({ ...validUpdates, updated_at: new Date() });
-
       // If dates, title, or description changed, sync calendar async
       if (updates.start_date || updates.end_date || updates.title || updates.description) {
         syncGoogleCalendar(id);
       }
-
       await invalidateTaskCache();
-
       // Emit via socket for real-time
       const io = getIo();
       io.emit('activity_updated', task);
-
       res.json({ message: 'Activity updated successfully.', activity: task });
     } catch (error) {
       console.error('Error updating activity:', error);
@@ -745,5 +652,4 @@ const taskController = {
     }
   },
 };
-
 module.exports = taskController;

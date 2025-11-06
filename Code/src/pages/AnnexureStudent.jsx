@@ -44,6 +44,7 @@ import {
   PopoverBody,
   Portal,
   Checkbox,
+  Skeleton,
 } from '@chakra-ui/react';
 import {
   ChevronLeftIcon,
@@ -56,6 +57,44 @@ import {
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso, Virtuoso } from 'react-virtuoso';
 import { annexureStudentCoursesService } from '../services/annexureStudentCoursesService';
+
+// Shimmer Animation
+const Shimmer = () => (
+  <Box
+    position="absolute"
+    top={0}
+    left="-150%"
+    height="100%"
+    width="150%"
+    background="linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent)"
+    animation="shimmer 2s infinite"
+  />
+);
+
+const SkeletonRow = () => (
+  <Tr>
+    {[...Array(13)].map((_, i) => (
+      <Td key={i} borderColor="gray.200">
+        <Box position="relative" overflow="hidden" borderRadius="md">
+          <Skeleton height="20px" />
+          <Shimmer />
+        </Box>
+      </Td>
+    ))}
+  </Tr>
+);
+
+const SkeletonMobileCard = () => (
+  <Card p={4} mb={4}>
+    <VStack align="start" spacing={3}>
+      <Skeleton height="16px" width="60%" />
+      <Skeleton height="14px" width="80%" />
+      <Skeleton height="14px" width="70%" />
+      <Skeleton height="14px" width="50%" />
+      <Skeleton height="32px" width="40px" borderRadius="full" />
+    </VStack>
+  </Card>
+);
 
 function AnnexureStudent() {
   const [data, setData] = useState({ data: [], total: 0, page: 1, pages: 1 });
@@ -542,16 +581,33 @@ function AnnexureStudent() {
 
   return (
     <Box p={8}>
+      <style jsx>{`
+        @keyframes shimmer {
+          0% { transform: translateX(-150%); }
+          100% { transform: translateX(150%); }
+        }
+      `}</style>
+
       <Card variant="outline" bg={bgColor} overflow="hidden">
         <Box px={6} py={4}>
+          {/* Header */}
           <Flex justify="space-between" align="center" mb={4}>
             <Box>
-              <Text fontSize="2xl" fontWeight="bold" color={titleColor}>
-                Annexure Student Courses
-              </Text>
-              <Text color={textColor} fontSize="sm">
-                Manage student course records based on majors/minors
-              </Text>
+              {isLoading ? (
+                <>
+                  <Skeleton height="32px" width="280px" mb={2} />
+                  <Skeleton height="20px" width="200px" />
+                </>
+              ) : (
+                <>
+                  <Text fontSize="2xl" fontWeight="bold" color={titleColor}>
+                    Annexure Student Courses
+                  </Text>
+                  <Text color={textColor} fontSize="sm">
+                    Manage student course records based on majors/minors
+                  </Text>
+                </>
+              )}
             </Box>
 
             <VStack align="flex-end" spacing={2}>
@@ -573,14 +629,18 @@ function AnnexureStudent() {
                 <InputLeftElement pointerEvents="none">
                   <MagnifyingGlassIcon className="h-5 w-5 text-gray.400" />
                 </InputLeftElement>
-                <Input
-                  placeholder="Search records..."
-                  value={searchInput}
-                  onChange={e => setSearchInput(e.target.value)}
-                />
-                {(isLoading || searchInput !== globalFilters.search) && <InputRightElement><Spinner size="sm" /></InputRightElement>}
+                {isLoading ? (
+                  <Skeleton height="40px" flex="1" />
+                ) : (
+                  <Input
+                    placeholder="Search records..."
+                    value={searchInput}
+                    onChange={e => setSearchInput(e.target.value)}
+                  />
+                )}
+                {(!isLoading && searchInput !== globalFilters.search) && <InputRightElement><Spinner size="sm" /></InputRightElement>}
               </InputGroup>
-              {hasFilters && (
+              {hasFilters && !isLoading && (
                 <Tooltip label="Clear all filters" hasArrow>
                   <IconButton
                     icon={<XMarkIcon className="h-5 w-5" />}
@@ -591,27 +651,31 @@ function AnnexureStudent() {
                 </Tooltip>
               )}
             </HStack>
-            <ButtonGroup isAttached>
-              <IconButton
-                icon={<ChevronLeftIcon className="h-5 w-5" />}
-                onClick={goToPreviousPage}
-                isDisabled={currentPage === 1}
-                aria-label="Previous page"
-              />
-              <Button minWidth="100px">
-                Page {currentPage} of {data.pages}
-              </Button>
-              <IconButton
-                icon={<ChevronRightIcon className="h-5 w-5" />}
-                onClick={goToNextPage}
-                isDisabled={currentPage === data.pages}
-                aria-label="Next page"
-              />
-            </ButtonGroup>
+            {isLoading ? (
+              <Skeleton height="40px" width="200px" borderRadius="md" />
+            ) : (
+              <ButtonGroup isAttached>
+                <IconButton
+                  icon={<ChevronLeftIcon className="h-5 w-5" />}
+                  onClick={goToPreviousPage}
+                  isDisabled={currentPage === 1}
+                  aria-label="Previous page"
+                />
+                <Button minWidth="100px">
+                  Page {currentPage} of {data.pages}
+                </Button>
+                <IconButton
+                  icon={<ChevronRightIcon className="h-5 w-5" />}
+                  onClick={goToNextPage}
+                  isDisabled={currentPage === data.pages}
+                  aria-label="Next page"
+                />
+              </ButtonGroup>
+            )}
           </Flex>
 
           <Text color={textColor} fontSize="sm" mb={4}>
-            Showing {data.data.length} of {data.total} records {hasFilters && '(filtered)'}
+            {isLoading ? <Skeleton height="20px" width="180px" /> : `Showing ${data.data.length} of ${data.total} records ${hasFilters && '(filtered)'}`}
           </Text>
         </Box>
 
@@ -620,9 +684,22 @@ function AnnexureStudent() {
           {displayMode === 'desktop' ? (
             <Box overflowX="auto">
               {isLoading ? (
-                <Flex justify="center" align="center" py={8}>
-                  <Spinner size="sm" mr={2} /> Loading...
-                </Flex>
+                <Table>
+                  <Thead>
+                    <Tr bg={gradientBg}>
+                      {[...Array(13)].map((_, i) => (
+                        <Th key={i} color="white">
+                          <Skeleton height="20px" width="80%" />
+                        </Th>
+                      ))}
+                    </Tr>
+                  </Thead>
+                  <Tbody>
+                    {[...Array(8)].map((_, i) => (
+                      <SkeletonRow key={i} />
+                    ))}
+                  </Tbody>
+                </Table>
               ) : (
                 <TableVirtuoso
                   data={data.data || []}
@@ -790,9 +867,7 @@ function AnnexureStudent() {
           ) : (
             <Stack spacing={4} px={4} py={2}>
               {isLoading ? (
-                <Flex justify="center" align="center" py={8}>
-                  <Spinner size="sm" mr={2} /><Text>Loading...</Text>
-                </Flex>
+                [...Array(6)].map((_, i) => <SkeletonMobileCard key={i} />)
               ) : data.data.length === 0 ? (
                 <Text color={textColor}>No records found</Text>
               ) : (

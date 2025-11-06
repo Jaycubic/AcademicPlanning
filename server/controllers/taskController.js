@@ -70,14 +70,19 @@ const sendTaskEmail = async (to, subject, html) => {
   return true; // Assume success for async
 };
 
-// Helper: Add event to Google Calendar using central token (async, non-blocking)
-const addToGoogleCalendar = async (assigneeEmail, taskTitle, startDate, endDate, description = '') => {
-  // Fire and forget
+// Helper: Sync event to Google Calendar (insert or update)
+const syncGoogleCalendar = async (taskId) => {
   (async () => {
     try {
+      const task = await Task.findByPk(taskId);
+      if (!task) {
+        console.error('Task not found for calendar sync:', taskId);
+        return;
+      }
+
       const centralRefreshToken = await getCentralRefreshToken();
       if (!centralRefreshToken) {
-        console.error('No central refresh token found');
+        console.error('No central refresh token found for calendar sync');
         return;
       }
 
@@ -89,23 +94,98 @@ const addToGoogleCalendar = async (assigneeEmail, taskTitle, startDate, endDate,
       oAuth2Client.setCredentials({ access_token: token });
 
       const event = {
-        summary: taskTitle,
-        description,
-        start: { date: startDate },
-        end: { date: endDate },
+        summary: task.title,
+        description: task.description || '',
+        start: { date: task.start_date },
+        end: { date: task.end_date },
         reminders: { useDefault: false, overrides: [{ method: 'email', minutes: 24 * 60 }, { method: 'popup', minutes: 10 }] },
       };
 
-      // Insert into assignee's calendar
-      await calendar.events.insert({ 
-        calendarId: assigneeEmail, 
-        resource: event 
-      });
+      if (task.google_event_id) {
+        await calendar.events.patch({
+          calendarId: task.assignee_email,
+          eventId: task.google_event_id,
+          resource: event,
+        });
+      } else {
+        const inserted = await calendar.events.insert({
+          calendarId: task.assignee_email,
+          resource: event,
+        });
+        await task.update({ google_event_id: inserted.data.id });
+      }
     } catch (error) {
-      console.error('❌ Google Calendar error:', error);
+      console.error('❌ Google Calendar sync error for task ' + taskId + ':', error);
     }
   })();
-  return true; // Assume success for async
+};
+
+// Helper: Update calendar event (async, non-blocking)
+const updateCalendarEvent = async (calendarId, eventId, updates) => {
+  (async () => {
+    try {
+      const centralRefreshToken = await getCentralRefreshToken();
+      if (!centralRefreshToken) {
+        console.error('No central refresh token found for calendar update');
+        return;
+      }
+
+      // Set credentials with central refresh token
+      oAuth2Client.setCredentials({ refresh_token: centralRefreshToken });
+
+      // Refresh access token if needed
+      const { token } = await oAuth2Client.getAccessToken();
+      oAuth2Client.setCredentials({ access_token: token });
+
+      await calendar.events.patch({
+        calendarId,
+        eventId,
+        resource: updates,
+      });
+    } catch (error) {
+      console.error('❌ Google Calendar update error:', error);
+    }
+  })();
+};
+
+// Helper: Send redo email with all comments
+const sendRedoEmail = async (task) => {
+  (async () => {
+    try {
+      const assignee = await User.findByPk(task.assignee_id, { attributes: ['username'] });
+      const assigneeName = assignee ? assignee.username : '';
+
+      const comments = await TaskComment.findAll({
+        where: { task_id: task.id },
+        order: [['created_at', 'DESC']],
+      });
+
+      let commentsHtml = '';
+      if (comments.length > 0) {
+        commentsHtml = '<h3>All Comments:</h3>';
+        for (const c of comments) {
+          const commenter = await User.findByPk(c.commenter_id, { attributes: ['username'] });
+          const commenterName = commenter ? commenter.username : 'Unknown';
+          commentsHtml += `<p><strong>${commenterName}</strong>: ${c.comment} <em>(${c.created_at.toLocaleString()})</em></p>`;
+        }
+      }
+
+      sendTaskEmail(
+        task.assignee_email,
+        `You Have an Activity to Redo: ${task.title}`,
+        `
+          <p>Hello ${assigneeName},</p>
+          <p>The activity "${task.title}" has been marked for redo.</p>
+          ${commentsHtml}
+          <p>Please review and update accordingly in the dashboard.</p>
+          <p>Best,</p>
+          <p>Activities Management System</p>
+        `
+      );
+    } catch (error) {
+      console.error('❌ Error preparing redo email:', error);
+    }
+  })();
 };
 
 // Helper: Invalidate and refresh cache
@@ -259,7 +339,7 @@ const taskController = {
       let cachedData = await redisClient.get(cacheKey);
       let total;
 
-      if (cachedData) { // Cache even with search now, but shorter TTL if search
+      if (cachedData) { // Cache even with search now
         const parsed = JSON.parse(cachedData);
         total = parsed.total;
         const data = parsed.data;
@@ -329,18 +409,20 @@ const taskController = {
       // Async notifications - fire and forget
       sendTaskEmail(
         assignee.email,
-        `New Activity Assigned: ${title}`,
+        `You Have an Upcoming Activity: ${title}`,
         `
-          <h2>New Activity: ${title}</h2>
+          <p>Hello ${assignee.username},</p>
+          <p>You have been assigned a new activity: ${title}</p>
           <p><strong>Description:</strong> ${description || 'N/A'}</p>
           <p><strong>Start Date:</strong> ${start_date}</p>
           <p><strong>End Date:</strong> ${end_date}</p>
-          <p><strong>Status:</strong> Assigned</p>
-          <p>Please check the dashboard for details.</p>
+          <p>Please check the dashboard for more details.</p>
+          <p>Best,</p>
+          <p>Activities Management System</p>
         `
       );
 
-      addToGoogleCalendar(assignee.email, title, start_date, end_date, description);
+      syncGoogleCalendar(task.id);
 
       await invalidateTaskCache();
 
@@ -412,15 +494,13 @@ const taskController = {
         });
       }
 
-      let notifyAllocator = false;
       let notifyAssignee = false;
       let newStatus = status;
       let updateMessage = '';
 
       if (status === 'completed' && !isAllocator) {
-        notifyAllocator = true;
         newStatus = 'pending_review';
-        updateMessage = 'Activity submitted for review. Allocator will be notified.';
+        updateMessage = 'Activity submitted for review.';
       } else if (status === 'rejected_redo' && isAllocator) {
         notifyAssignee = true;
         newStatus = 'rejected_redo';
@@ -436,20 +516,16 @@ const taskController = {
       await task.update({ status: newStatus, updated_at: new Date() });
 
       // Notifications
-      if (notifyAllocator) {
-        const allocator = await User.findByPk(task.allocator_id, { attributes: ['email'] });
-        sendTaskEmail(
-          allocator.email,
-          `Activity Ready for Review: ${task.title}`,
-          `<p>Activity "${task.title}" is pending your review from ${currentUserEmail}.</p>`
-        );
-      }
       if (notifyAssignee) {
-        sendTaskEmail(
-          task.assignee_email,
-          `Activity Needs Redo: ${task.title}`,
-          `<p>Activity "${task.title}" has been rejected for redo. Please review the comments and update.</p>`
-        );
+        sendRedoEmail(task);
+      }
+
+      // Update calendar on completed
+      if (newStatus === 'completed' && task.google_event_id) {
+        updateCalendarEvent(task.assignee_email, task.google_event_id, {
+          summary: `Completed: ${task.title}`,
+          colorId: '8',
+        });
       }
 
       await invalidateTaskCache();
@@ -496,19 +572,14 @@ const taskController = {
         comment: comment.trim(),
       });
 
+      const assignee = await User.findByPk(task.assignee_id, { attributes: ['username'] });
+      const assigneeName = assignee ? assignee.username : '';
+
       // If comment implies redo, update status
       const lowerComment = comment.toLowerCase();
       if (lowerComment.includes('redo') || lowerComment.includes('reject')) {
         await task.update({ status: 'rejected_redo', updated_at: new Date() });
-        sendTaskEmail(
-          task.assignee_email,
-          `Feedback on Activity: ${task.title}`,
-          `
-            <h2>New Feedback from Allocator</h2>
-            <p>${comment}</p>
-            <p>The activity status has been updated to "Rejected/Redo". Please review and update accordingly.</p>
-          `
-        );
+        sendRedoEmail(task);
         res.status(201).json({ 
           message: 'Comment added and activity status updated to Rejected/Redo. Assignee notified.',
           comment: taskComment 
@@ -516,10 +587,14 @@ const taskController = {
       } else {
         sendTaskEmail(
           task.assignee_email,
-          `Comment on Activity: ${task.title}`,
+          `New Comment on Your Activity: ${task.title}`,
           `
-            <h2>New Comment from Allocator</h2>
+            <p>Hello ${assigneeName},</p>
+            <p>A new comment has been added to your activity "${task.title}":</p>
             <p>${comment}</p>
+            <p>Please check the dashboard.</p>
+            <p>Best,</p>
+            <p>Activities Management System</p>
           `
         );
         res.status(201).json({ 
@@ -652,9 +727,9 @@ const taskController = {
 
       await task.update({ ...validUpdates, updated_at: new Date() });
 
-      // If dates changed, update calendar async
-      if (updates.start_date || updates.end_date) {
-        addToGoogleCalendar(task.assignee_email, task.title, task.start_date, task.end_date, task.description);
+      // If dates, title, or description changed, sync calendar async
+      if (updates.start_date || updates.end_date || updates.title || updates.description) {
+        syncGoogleCalendar(id);
       }
 
       await invalidateTaskCache();

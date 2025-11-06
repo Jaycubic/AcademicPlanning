@@ -49,6 +49,7 @@ import {
   TabPanels,
   Tab,
   TabPanel,
+  Skeleton,
 } from '@chakra-ui/react';
 import {
   ChevronLeftIcon,
@@ -66,6 +67,44 @@ import { schoolService } from '../services/schoolService';
 import { departmentService } from '../services/departmentService';
 import { areaService } from '../services/areaService';
 import { hodService } from '../services/hodService';
+
+// Shimmer Animation
+const Shimmer = () => (
+  <Box
+    position="absolute"
+    top={0}
+    left="-150%"
+    height="100%"
+    width="150%"
+    background="linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent)"
+    animation="shimmer 2s infinite"
+  />
+);
+
+const SkeletonRow = ({ numCols }) => (
+  <Tr>
+    {[...Array(numCols)].map((_, i) => (
+      <Td key={i} borderColor="gray.200">
+        <Box position="relative" overflow="hidden" borderRadius="md">
+          <Skeleton height="20px" />
+          <Shimmer />
+        </Box>
+      </Td>
+    ))}
+  </Tr>
+);
+
+const SkeletonMobileCard = () => (
+  <Card p={4} mb={4}>
+    <VStack align="start" spacing={3}>
+      <Skeleton height="16px" width="60%" />
+      <Skeleton height="14px" width="80%" />
+      <Skeleton height="14px" width="70%" />
+      <Skeleton height="14px" width="50%" />
+      <Skeleton height="32px" width="40px" borderRadius="full" />
+    </VStack>
+  </Card>
+);
 
 function SDAHManager() {
   const [activeTab, setActiveTab] = useState(0);
@@ -607,12 +646,21 @@ function SDAHManager() {
   const renderTabHeader = () => (
     <Flex justify="space-between" align="center" mb={4}>
       <Box>
-        <Text fontSize="2xl" fontWeight="bold" color="gray.700">
-          {tabData[activeTab].key.charAt(0).toUpperCase() + tabData[activeTab].key.slice(1)} Information
-        </Text>
-        <Text color={textColor} fontSize="sm">
-          Manage {tabData[activeTab].key} records
-        </Text>
+        {currentIsLoading ? (
+          <>
+            <Skeleton height="32px" width="280px" mb={2} />
+            <Skeleton height="20px" width="200px" />
+          </>
+        ) : (
+          <>
+            <Text fontSize="2xl" fontWeight="bold" color="gray.700">
+              {tabData[activeTab].key.charAt(0).toUpperCase() + tabData[activeTab].key.slice(1)} Information
+            </Text>
+            <Text color={textColor} fontSize="sm">
+              Manage {tabData[activeTab].key} records
+            </Text>
+          </>
+        )}
       </Box>
       <HStack spacing={2}>
         {tabData[activeTab].key === 'school' && (
@@ -644,14 +692,18 @@ function SDAHManager() {
           <InputLeftElement pointerEvents="none">
             <MagnifyingGlassIcon className="h-5 w-5 text-gray.400" />
           </InputLeftElement>
-          <Input
-            placeholder={`Search ${tabData[activeTab].key}...`}
-            value={searchInput}
-            onChange={e => setSearchInput(e.target.value)}
-          />
-          {(currentIsLoading || searchInput !== globalFilters.search) && <InputRightElement><Spinner size="sm" /></InputRightElement>}
+          {currentIsLoading ? (
+            <Skeleton height="40px" flex="1" />
+          ) : (
+            <Input
+              placeholder={`Search ${tabData[activeTab].key}...`}
+              value={searchInput}
+              onChange={e => setSearchInput(e.target.value)}
+            />
+          )}
+          {(!currentIsLoading && searchInput !== globalFilters.search) && <InputRightElement><Spinner size="sm" /></InputRightElement>}
         </InputGroup>
-        {hasFilters && (
+        {hasFilters && !currentIsLoading && (
           <Tooltip label="Clear all filters" hasArrow>
             <IconButton
               icon={<XMarkIcon className="h-5 w-5" />}
@@ -662,132 +714,153 @@ function SDAHManager() {
           </Tooltip>
         )}
       </HStack>
-      <ButtonGroup isAttached>
-        <IconButton
-          icon={<ChevronLeftIcon className="h-5 w-5" />}
-          onClick={goToPreviousPage}
-          isDisabled={currentPageNum === 1}
-          aria-label="Previous page"
-        />
-        <Button minWidth="100px">
-          Page {currentPageNum} of {currentData.pages}
-        </Button>
-        <IconButton
-          icon={<ChevronRightIcon className="h-5 w-5" />}
-          onClick={goToNextPage}
-          isDisabled={currentPageNum === currentData.pages}
-          aria-label="Next page"
-        />
-      </ButtonGroup>
+      {currentIsLoading ? (
+        <Skeleton height="40px" width="200px" borderRadius="md" />
+      ) : (
+        <ButtonGroup isAttached>
+          <IconButton
+            icon={<ChevronLeftIcon className="h-5 w-5" />}
+            onClick={goToPreviousPage}
+            isDisabled={currentPageNum === 1}
+            aria-label="Previous page"
+          />
+          <Button minWidth="100px">
+            Page {currentPageNum} of {currentData.pages}
+          </Button>
+          <IconButton
+            icon={<ChevronRightIcon className="h-5 w-5" />}
+            onClick={goToNextPage}
+            isDisabled={currentPageNum === currentData.pages}
+            aria-label="Next page"
+          />
+        </ButtonGroup>
+      )}
     </Flex>
   );
 
   // Render table for current tab
-  const renderTable = () => (
-    <Box overflowX="auto">
-      {currentIsLoading ? (
-        <Flex justify="center" align="center" py={8}>
-          <Spinner size="sm" mr={2} /> Loading...
-        </Flex>
-      ) : (
-        <TableVirtuoso
-          data={currentData.data || []}
-          style={{ height: '50vh' }}
-          components={{
-            Table: ({ style, ...props }) => <Table {...props} style={{ ...style }} />,
-            TableHead: Thead,
-            TableRow: ({ item: record, ...props }) => <Tr {...props} _hover={{ bg: 'gray.50' }} />,
-            TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
-            EmptyPlaceholder: () => (
-              <Tr>
-                <Td colSpan={tabData[activeTab].columns.length + 1} textAlign="center" py={8} borderColor={borderColor}>
-                  No records found
-                </Td>
-              </Tr>
-            ),
-          }}
-          fixedHeaderContent={() => (
-            <Tr bg={gradientBg}>
-              {tabData[activeTab].columns.map((col, idx) => (
-                <Th key={idx} color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                  <Flex justify="space-between" align="center">
-                    <Text>{col}</Text>
-                    {tabData[activeTab].filterable.includes(col.toLowerCase().replace(' ', '')) && renderFilterPopover(col.toLowerCase().replace(' ', ''))}
-                  </Flex>
+  const renderTable = () => {
+    const numCols = tabData[activeTab].columns.length;
+    return (
+      <Box overflowX="auto">
+        {currentIsLoading ? (
+          <Table>
+            <Thead>
+              <Tr bg={gradientBg}>
+                {[...Array(numCols)].map((_, i) => (
+                  <Th key={i} color="white">
+                    <Skeleton height="20px" width="80%" />
+                  </Th>
+                ))}
+                <Th color="white">
+                  <Skeleton height="20px" width="80px" />
                 </Th>
+              </Tr>
+            </Thead>
+            <Tbody>
+              {[...Array(8)].map((_, i) => (
+                <SkeletonRow key={i} numCols={numCols + 1} />
               ))}
-              <Th color="white" borderBottom="1px solid white">Actions</Th>
-            </Tr>
-          )}
-          itemContent={(index, record) => (
-            <>
-              {tabData[activeTab].columns.map((col, idx) => {
-                const field = col.toLowerCase().replace(' ', '');
-                let value;
-                const currentTabKey = tabData[activeTab].key;
-                if (field === 'code') {
-                  value = record.code || 'N/A';
-                } else if (field === 'name') {
-                  value = record.name || 'N/A';
-                } else if (field === 'school') {
-                  value = record.school && typeof record.school === 'object' ? (record.school.name || 'N/A') : (record.school || 'N/A');
-                } else if (field === 'department') {
-                  value = record.department && typeof record.department === 'object' ? (record.department.name || 'N/A') : (record.department || 'N/A');
-                } else if (currentTabKey === 'hod') {
-                  if (field === 'email') {
-                    value = record.email || 'N/A';
-                  } else if (field === 'active') {
-                    value = record.active ? 'Yes' : 'No';
-                  } else {
-                    value = record[field] || 'N/A';
-                  }
-                } else {
-                  value = record[`${field}_name`] || record[field] || 'N/A';
-                }
-                return (
-                  <Td key={idx} py={1} px={3} borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                    <Text fontSize="sm" color={textColor}>
-                      {value}
-                    </Text>
+            </Tbody>
+          </Table>
+        ) : (
+          <TableVirtuoso
+            data={currentData.data || []}
+            style={{ height: '50vh' }}
+            components={{
+              Table: ({ style, ...props }) => <Table {...props} style={{ ...style }} />,
+              TableHead: Thead,
+              TableRow: ({ item: record, ...props }) => <Tr {...props} _hover={{ bg: 'gray.50' }} />,
+              TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
+              EmptyPlaceholder: () => (
+                <Tr>
+                  <Td colSpan={tabData[activeTab].columns.length + 1} textAlign="center" py={8} borderColor={borderColor}>
+                    No records found
                   </Td>
-                );
-              })}
-              <Td py={1} px={3} borderColor={borderColor}>
-                <HStack spacing={2}>
-                  <Tooltip label="Edit record" hasArrow>
-                    <IconButton
-                      icon={<PencilSquareIcon className="h-4 w-4" />}
-                      variant="ghost"
-                      colorScheme="blue"
-                      size="sm"
-                      onClick={() => handleEditClick(record)}
-                    />
-                  </Tooltip>
-                  <Tooltip label="Delete record" hasArrow>
-                    <IconButton
-                      icon={<TrashIcon className="h-4 w-4" />}
-                      variant="ghost"
-                      colorScheme="red"
-                      size="sm"
-                      onClick={() => handleDelete(record.id)}
-                    />
-                  </Tooltip>
-                </HStack>
-              </Td>
-            </>
-          )}
-        />
-      )}
-    </Box>
-  );
+                </Tr>
+              ),
+            }}
+            fixedHeaderContent={() => (
+              <Tr bg={gradientBg}>
+                {tabData[activeTab].columns.map((col, idx) => (
+                  <Th key={idx} color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                    <Flex justify="space-between" align="center">
+                      <Text>{col}</Text>
+                      {tabData[activeTab].filterable.includes(col.toLowerCase().replace(' ', '')) && renderFilterPopover(col.toLowerCase().replace(' ', ''))}
+                    </Flex>
+                  </Th>
+                ))}
+                <Th color="white" borderBottom="1px solid white">Actions</Th>
+              </Tr>
+            )}
+            itemContent={(index, record) => (
+              <>
+                {tabData[activeTab].columns.map((col, idx) => {
+                  const field = col.toLowerCase().replace(' ', '');
+                  let value;
+                  const currentTabKey = tabData[activeTab].key;
+                  if (field === 'code') {
+                    value = record.code || 'N/A';
+                  } else if (field === 'name') {
+                    value = record.name || 'N/A';
+                  } else if (field === 'school') {
+                    value = record.school && typeof record.school === 'object' ? (record.school.name || 'N/A') : (record.school || 'N/A');
+                  } else if (field === 'department') {
+                    value = record.department && typeof record.department === 'object' ? (record.department.name || 'N/A') : (record.department || 'N/A');
+                  } else if (currentTabKey === 'hod') {
+                    if (field === 'email') {
+                      value = record.email || 'N/A';
+                    } else if (field === 'active') {
+                      value = record.active ? 'Yes' : 'No';
+                    } else {
+                      value = record[field] || 'N/A';
+                    }
+                  } else {
+                    value = record[`${field}_name`] || record[field] || 'N/A';
+                  }
+                  return (
+                    <Td key={idx} py={1} px={3} borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                      <Text fontSize="sm" color={textColor}>
+                        {value}
+                      </Text>
+                    </Td>
+                  );
+                })}
+                <Td py={1} px={3} borderColor={borderColor}>
+                  <HStack spacing={2}>
+                    <Tooltip label="Edit record" hasArrow>
+                      <IconButton
+                        icon={<PencilSquareIcon className="h-4 w-4" />}
+                        variant="ghost"
+                        colorScheme="blue"
+                        size="sm"
+                        onClick={() => handleEditClick(record)}
+                      />
+                    </Tooltip>
+                    <Tooltip label="Delete record" hasArrow>
+                      <IconButton
+                        icon={<TrashIcon className="h-4 w-4" />}
+                        variant="ghost"
+                        colorScheme="red"
+                        size="sm"
+                        onClick={() => handleDelete(record.id)}
+                      />
+                    </Tooltip>
+                  </HStack>
+                </Td>
+              </>
+            )}
+          />
+        )}
+      </Box>
+    );
+  };
 
   // Render mobile cards
   const renderMobileCards = () => (
     <Stack spacing={4} px={4} py={2}>
       {currentIsLoading ? (
-        <Flex justify="center" align="center" py={8}>
-          <Spinner size="sm" mr={2} /><Text>Loading...</Text>
-        </Flex>
+        [...Array(6)].map((_, i) => <SkeletonMobileCard key={i} />)
       ) : currentData.data.length === 0 ? (
         <Text color={textColor}>No records found</Text>
       ) : (
@@ -847,7 +920,7 @@ function SDAHManager() {
   // Global Search and Clear Filters text
   const renderShowingText = () => (
     <Text color={textColor} fontSize="sm" mb={4}>
-      Showing {currentData.data.length} of {currentData.total} records
+      {currentIsLoading ? <Skeleton height="20px" width="180px" /> : `Showing ${currentData.data.length} of ${currentData.total} records`}
     </Text>
   );
 
@@ -984,6 +1057,12 @@ function SDAHManager() {
 
   return (
     <Box p={8}>
+      <style jsx>{`
+        @keyframes shimmer {
+          0% { transform: translateX(-150%); }
+          100% { transform: translateX(150%); }
+        }
+      `}</style>
       <Tabs index={activeTab} onChange={handleTabChange} variant="enclosed-colored">
         <TabList justifyContent="center">
           <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>School</Tab>

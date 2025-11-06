@@ -335,13 +335,13 @@ const StatusColumn = ({ title, activities = [], onStatusUpdate, onDelete, onComm
           <ModalBody>
             <ChakraTable variant="simple">
               <Thead>
-                <Tr>
-                  <Th>Title</Th>
-                  <Th>Description</Th>
-                  <Th>Due Date</Th>
-                  <Th>Status</Th>
-                  <Th>Assignee</Th>
-                  <Th>Actions</Th>
+                <Tr bg="linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)">
+                  <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Title</Th>
+                  <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Description</Th>
+                  <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Due Date</Th>
+                  <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Status</Th>
+                  <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Assignee</Th>
+                  <Th color="white" borderBottom="1px solid white">Actions</Th>
                 </Tr>
               </Thead>
               <Tbody>
@@ -682,8 +682,8 @@ function TaskManager() {
             }
             return [];
           }
-        }
-      } 
+        } 
+      },
     },
   };
   const assigneeAvailableStatuses = ['assigned', 'in_progress', 'pending_review'];
@@ -751,10 +751,10 @@ function TaskManager() {
                 <CardBody>
                   <ChakraTable variant="striped" colorScheme="orange">
                     <Thead>
-                      <Tr>
-                        <Th color="orange.600" fontWeight="bold">Title</Th>
-                        <Th color="orange.600" fontWeight="bold">Due Date</Th>
-                        <Th color="orange.600" fontWeight="bold">Assignee</Th>
+                      <Tr bg="linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)">
+                        <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Title</Th>
+                        <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Due Date</Th>
+                        <Th color="white" borderBottom="1px solid white">Assignee</Th>
                       </Tr>
                     </Thead>
                     <Tbody>
@@ -858,12 +858,12 @@ function TaskManager() {
             {loading ? <Text color={textColor}>Loading...</Text> : (
               <ChakraTable variant="simple" colorScheme="gray">
                 <Thead>
-                  <Tr>
-                    <Th>Title</Th>
-                    <Th>Description</Th>
-                    <Th>Due Date</Th>
-                    <Th>Status</Th>
-                    <Th>Actions</Th>
+                  <Tr bg="linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)">
+                    <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Title</Th>
+                    <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Description</Th>
+                    <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Due Date</Th>
+                    <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Status</Th>
+                    <Th color="white" borderBottom="1px solid white">Actions</Th>
                   </Tr>
                 </Thead>
                 <Tbody>

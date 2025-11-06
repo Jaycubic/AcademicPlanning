@@ -43,7 +43,8 @@ import {
   Portal,
   VStack,
   Checkbox,
-  CheckboxGroup,
+  Skeleton,
+  SkeletonText,
 } from '@chakra-ui/react';
 import {
   ChevronLeftIcon,
@@ -54,8 +55,46 @@ import {
   CloudArrowDownIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
-import { TableVirtuoso, Virtuoso } from 'react-virtuoso';
+import { TableVirtuoso } from 'react-virtuoso';
 import { annexureService } from '../services/annexureService';
+
+// Shimmer Animation
+const Shimmer = () => (
+  <Box
+    position="absolute"
+    top={0}
+    left="-150%"
+    height="100%"
+    width="150%"
+    background="linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent)"
+    animation="shimmer 2s infinite"
+  />
+);
+
+const SkeletonRow = () => (
+  <Tr>
+    {[...Array(14)].map((_, i) => (
+      <Td key={i} borderColor="gray.200">
+        <Box position="relative" overflow="hidden" borderRadius="md">
+          <Skeleton height="20px" />
+          <Shimmer />
+        </Box>
+      </Td>
+    ))}
+  </Tr>
+);
+
+const SkeletonMobileCard = () => (
+  <Card p={4} mb={4}>
+    <VStack align="start" spacing={3}>
+      <Skeleton height="16px" width="70%" />
+      <Skeleton height="14px" width="60%" />
+      <Skeleton height="14px" width="80%" />
+      <Skeleton height="14px" width="50%" />
+      <Skeleton height="32px" width="40px" borderRadius="full" />
+    </VStack>
+  </Card>
+);
 
 function Annexure() {
   const [annexureData, setAnnexureData] = useState({ data: [], total: 0, page: 1, pages: 1 });
@@ -64,26 +103,14 @@ function Annexure() {
   const [editForm, setEditForm] = useState({ code: '', academic_year: '', batch: '', semester: '', course_code: '', course_title: '', credits: '', capacity: '', year: '', attribute: '', category: '', short_name: '', department: '', area: '' });
   const [globalFilters, setGlobalFilters] = useState({ search: '' });
   const initialColumnFilters = {
-    academic_year: [],
-    batch: [],
-    semester: [],
-    course_code: [],
-    course_title: [],
-    credits: [],
-    capacity: [],
-    year: [],
-    attribute: [],
-    category: [],
-    short_name: [],
-    department: [],
-    area: [],
+    academic_year: [], batch: [], semester: [], course_code: [], course_title: [], credits: [], capacity: [], year: [], attribute: [], category: [], short_name: [], department: [], area: [],
   };
   const [columnFilters, setColumnFilters] = useState(initialColumnFilters);
   const [sortField, setSortField] = useState('');
   const [sortDir, setSortDir] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [isImporting, setIsImporting] = useState(false);
-  const [loadingFilters, setLoadingFilters] = useState({}); // {column: {val: true}}
+  const [loadingFilters, setLoadingFilters] = useState({});
   const [searchInput, setSearchInput] = useState('');
 
   const toast = useToast();
@@ -97,10 +124,8 @@ function Annexure() {
   const hoverBg = useColorModeValue('gray.50', 'gray.700');
 
   const filterableColumns = ['academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'year', 'attribute', 'category', 'short_name', 'department', 'area'];
-
   const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
 
-  // Debounce search input
   useEffect(() => {
     const timer = setTimeout(() => {
       setGlobalFilters(prev => ({ ...prev, search: searchInput }));
@@ -108,12 +133,10 @@ function Annexure() {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  // Reset page to 1 when filters or sort change
   useEffect(() => {
     setCurrentPage(1);
   }, [globalFilters, columnFilters, sortField, sortDir]);
 
-  // Fetch data
   useEffect(() => {
     const fetchData = async () => {
       setIsLoading(true);
@@ -135,14 +158,13 @@ function Annexure() {
         });
       } finally {
         setIsLoading(false);
-        setLoadingFilters({}); // Clear all loading after fetch
+        setLoadingFilters({});
       }
     };
 
     fetchData();
   }, [currentPage, globalFilters, columnFilters, sortField, sortDir]);
 
-  // Handle edit click
   const handleEditClick = (annexure) => {
     setSelectedAnnexure(annexure);
     setEditForm({
@@ -164,12 +186,9 @@ function Annexure() {
     onOpen();
   };
 
-  // Handle form submit
   const handleSubmit = async () => {
     try {
-      if (!selectedAnnexure?.id) {
-        throw new Error('Invalid annexure ID');
-      }
+      if (!selectedAnnexure?.id) throw new Error('Invalid annexure ID');
       const updated = await annexureService.updateAnnexure(selectedAnnexure.id, editForm);
       const updatedData = {
         ...annexureData,
@@ -177,98 +196,56 @@ function Annexure() {
       };
       setAnnexureData(updatedData);
       onClose();
-      toast({
-        title: 'Success',
-        description: 'Annexure updated successfully',
-        status: 'success',
-        duration: 2000,
-      });
+      toast({ title: 'Success', description: 'Annexure updated successfully', status: 'success', duration: 2000 });
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: error.message,
-        status: 'error',
-        duration: 3000,
-      });
+      toast({ title: 'Error', description: error.message, status: 'error', duration: 3000 });
     }
   };
 
-  // Pagination handlers
-  const goToPreviousPage = () => {
-    if (currentPage > 1) setCurrentPage(currentPage - 1);
-  };
+  const goToPreviousPage = () => { if (currentPage > 1) setCurrentPage(currentPage - 1); };
+  const goToNextPage = () => { if (currentPage < annexureData.pages) setCurrentPage(currentPage + 1); };
 
-  const goToNextPage = () => {
-    if (currentPage < annexureData.pages) setCurrentPage(currentPage + 1);
-  };
-
-  // Handle individual checkbox change
   const handleCheckboxChange = (column, val, isChecked) => {
-    // Start loading for this value
     setLoadingFilters(prev => ({
       ...prev,
-      [column]: {
-        ...prev[column],
-        [val || 'blank']: true,
-      }
+      [column]: { ...prev[column], [val || 'blank']: true }
     }));
 
-    // Update filters immediately for visual feedback
     setColumnFilters(prev => {
       const current = [...(prev[column] || [])];
       if (isChecked) {
-        if (!current.includes(val || '')) {
-          current.push(val || '');
-        }
+        if (!current.includes(val || '')) current.push(val || '');
       } else {
         const index = current.indexOf(val || '');
-        if (index > -1) {
-          current.splice(index, 1);
-        }
+        if (index > -1) current.splice(index, 1);
       }
       return { ...prev, [column]: current };
     });
   };
 
-  // Handle sort
   const handleSort = (column, dir) => {
     setSortField(column);
     setSortDir(dir);
   };
 
-  // Handle import
   const handleImport = async () => {
     setIsImporting(true);
     try {
       const result = await annexureService.importFromSheet();
-      toast({
-        title: 'Success',
-        description: result.message,
-        status: 'success',
-        duration: 3000,
-      });
-      // Refresh data
+      toast({ title: 'Success', description: result.message, status: 'success', duration: 3000 });
       const filters = { ...globalFilters };
       for (const col in columnFilters) {
-        if (columnFilters[col].length > 0) {
-          filters[col] = columnFilters[col].join(',');
-        }
+        if (columnFilters[col].length > 0) filters[col] = columnFilters[col].join(',');
       }
       const data = await annexureService.getAnnexure(currentPage, 100, filters, sortField, sortDir);
       setAnnexureData(data);
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: error.response?.data?.message || error.message,
-        status: 'error',
-        duration: 3000,
-      });
+      toast({ title: 'Error', description: error.response?.data?.message || error.message, status: 'error', duration: 3000 });
     } finally {
       setIsImporting(false);
     }
   };
 
-  // Filter Popover Content Component
   const FilterPopoverContent = ({ column }) => {
     const [filterText, setFilterText] = useState('');
     const [filteredValues, setFilteredValues] = useState([]);
@@ -281,16 +258,7 @@ function Annexure() {
       const timer = setTimeout(async () => {
         try {
           const vals = await annexureService.getUnique(column, filterText);
-          const sorted = vals.sort((a, b) => {
-            const aStr = '' + a;
-            const bStr = '' + b;
-            const aLc = aStr.toLowerCase();
-            const bLc = bStr.toLowerCase();
-            const aStarts = aLc.startsWith(lcFilter);
-            const bStarts = bLc.startsWith(lcFilter);
-            if (aStarts !== bStarts) return aStarts ? -1 : 1;
-            return aStr.localeCompare(bStr);
-          });
+          const sorted = vals.sort((a, b) => ('' + a).localeCompare('' + b));
           setFilteredValues(sorted);
         } catch (error) {
           console.error(`Error fetching filtered unique for ${column}:`, error);
@@ -303,11 +271,7 @@ function Annexure() {
     const handleSelectAll = () => {
       const loadObj = filteredValues.reduce((acc, val) => ({ ...acc, [val]: true }), {});
       if (blanksMatch) loadObj['blank'] = true;
-      setLoadingFilters(prev => ({
-        ...prev,
-        [column]: loadObj,
-      }));
-
+      setLoadingFilters(prev => ({ ...prev, [column]: loadObj }));
       const fullFiltered = filteredValues.map(val => '' + val);
       if (blanksMatch) fullFiltered.push('');
       setColumnFilters(prev => ({ ...prev, [column]: fullFiltered }));
@@ -316,10 +280,7 @@ function Annexure() {
     const handleClear = () => {
       const current = columnFilters[column] || [];
       const loadObj = current.reduce((acc, val) => ({ ...acc, [val || 'blank']: true }), {});
-      setLoadingFilters(prev => ({
-        ...prev,
-        [column]: loadObj,
-      }));
+      setLoadingFilters(prev => ({ ...prev, [column]: loadObj }));
       setColumnFilters(prev => ({ ...prev, [column]: [] }));
     };
 
@@ -327,80 +288,80 @@ function Annexure() {
       <VStack align="stretch" spacing={2}>
         <Button size="sm" onClick={() => handleSort(column, 'asc')}>Sort A to Z</Button>
         <Button size="sm" onClick={() => handleSort(column, 'desc')}>Sort Z to A</Button>
-        {/* Skip Filter by color and condition for simplicity */}
         <Text fontSize="sm" fontWeight="bold">Filter by values</Text>
-        <Input 
-          placeholder="Search" 
-          size="sm" 
-          value={filterText}
-          onChange={e => setFilterText(e.target.value)}
-        />
+        <Input placeholder="Search" size="sm" value={filterText} onChange={e => setFilterText(e.target.value)} />
         <Flex justify="space-between" align="center">
           <Button variant="link" size="sm" onClick={handleSelectAll}>Select all</Button>
           <Button variant="link" size="sm" onClick={handleClear}>Clear</Button>
           <Text fontSize="sm">{filteredValues.length + (blanksMatch ? 1 : 0)}</Text>
         </Flex>
-        <Virtuoso
-          style={{ height: '150px', width: '100%' }}
-          data={[...(blanksMatch ? ['blank'] : []), ...filteredValues]}
-          itemContent={(index, item) => {
-            const isBlank = item === 'blank';
-            const val = isBlank ? '' : item;
-            const label = isBlank ? '(Blanks)' : item;
-            return (
-              <Flex key={item} align="center" w="full">
-                <Checkbox 
-                  value={val}
-                  isChecked={columnFilters[column]?.includes(val)}
-                  onChange={e => handleCheckboxChange(column, val, e.target.checked)}
-                >
-                  {label}
-                </Checkbox>
-                {loadingFilters[column]?.[isBlank ? 'blank' : val] && <Spinner size="xs" ml="auto" />}
-              </Flex>
-            );
-          }}
-        />
+        <Box height="150px" overflowY="auto" border="1px solid" borderColor="gray.200" borderRadius="md" p={1}>
+          {blanksMatch && (
+            <Flex align="center" p={1}>
+              <Checkbox isChecked={columnFilters[column]?.includes('')} onChange={e => handleCheckboxChange(column, '', e.target.checked)}>
+                (Blanks)
+              </Checkbox>
+              {loadingFilters[column]?.['blank'] && <Spinner size="xs" ml="auto" />}
+            </Flex>
+          )}
+          {filteredValues.map(val => (
+            <Flex key={val} align="center" p={1}>
+              <Checkbox isChecked={columnFilters[column]?.includes(val)} onChange={e => handleCheckboxChange(column, val, e.target.checked)}>
+                {val}
+              </Checkbox>
+              {loadingFilters[column]?.[val] && <Spinner size="xs" ml="auto" />}
+            </Flex>
+          ))}
+        </Box>
       </VStack>
     );
   };
 
-  // Render filter popover
-  const renderFilterPopover = (column) => {
-    return (
-      <Popover placement="bottom-end">
-        <PopoverTrigger>
-          <IconButton
-            icon={<FunnelIcon className="h-4 w-4" />}
-            variant="ghost"
-            size="sm"
-            aria-label={`Filter ${column}`}
-          />
-        </PopoverTrigger>
-        <Portal>
-          <PopoverContent>
-            <PopoverArrow />
-            <PopoverBody>
-              <FilterPopoverContent column={column} />
-            </PopoverBody>
-          </PopoverContent>
-        </Portal>
-      </Popover>
-    );
-  };
+  const renderFilterPopover = (column) => (
+    <Popover placement="bottom-end">
+      <PopoverTrigger>
+        <IconButton icon={<FunnelIcon className="h-4 w-4" />} variant="ghost" size="sm" aria-label={`Filter ${column}`} />
+      </PopoverTrigger>
+      <Portal>
+        <PopoverContent>
+          <PopoverArrow />
+          <PopoverBody>
+            <FilterPopoverContent column={column} />
+          </PopoverBody>
+        </PopoverContent>
+      </Portal>
+    </Popover>
+  );
 
   return (
     <Box p={8}>
+      <style jsx>{`
+        @keyframes shimmer {
+          0% { transform: translateX(-150%); }
+          100% { transform: translateX(150%); }
+        }
+      `}</style>
+
       <Card variant="outline" bg={bgColor} overflow="hidden">
         <Box px={6} py={4}>
+          {/* Header */}
           <Flex justify="space-between" align="center" mb={4}>
             <Box>
-              <Text fontSize="2xl" fontWeight="bold" color={titleColor}>
-                Annexure Information
-              </Text>
-              <Text color={textColor} fontSize="sm">
-                Manage annexure records
-              </Text>
+              {isLoading ? (
+                <>
+                  <Skeleton height="32px" width="280px" mb={2} />
+                  <Skeleton height="20px" width="200px" />
+                </>
+              ) : (
+                <>
+                  <Text fontSize="2xl" fontWeight="bold" color={titleColor}>
+                    Annexure Information
+                  </Text>
+                  <Text color={textColor} fontSize="sm">
+                    Manage annexure records
+                  </Text>
+                </>
+              )}
             </Box>
 
             <VStack align="flex-end" spacing={2}>
@@ -415,21 +376,25 @@ function Annexure() {
             </VStack>
           </Flex>
 
-          {/* Search, Clear, and Pagination in one row */}
+          {/* Controls */}
           <Flex justify="space-between" align="center" mb={4}>
             <HStack spacing={2}>
               <InputGroup maxW="300px">
                 <InputLeftElement pointerEvents="none">
                   <MagnifyingGlassIcon className="h-5 w-5 text-gray.400" />
                 </InputLeftElement>
-                <Input
-                  placeholder="Search annexure..."
-                  value={searchInput}
-                  onChange={e => setSearchInput(e.target.value)}
-                />
+                {isLoading ? (
+                  <Skeleton height="40px" width="100%" borderRadius="md" />
+                ) : (
+                  <Input
+                    placeholder="Search annexure..."
+                    value={searchInput}
+                    onChange={e => setSearchInput(e.target.value)}
+                  />
+                )}
                 {(isLoading || searchInput !== globalFilters.search) && <InputRightElement><Spinner size="sm" /></InputRightElement>}
               </InputGroup>
-              {hasFilters && (
+              {hasFilters && !isLoading && (
                 <Tooltip label="Clear all filters" hasArrow>
                   <IconButton
                     icon={<XMarkIcon className="h-5 w-5" />}
@@ -440,38 +405,43 @@ function Annexure() {
                 </Tooltip>
               )}
             </HStack>
-            <ButtonGroup isAttached>
-              <IconButton
-                icon={<ChevronLeftIcon className="h-5 w-5" />}
-                onClick={goToPreviousPage}
-                isDisabled={currentPage === 1}
-                aria-label="Previous page"
-              />
-              <Button minWidth="100px">
-                Page {currentPage} of {annexureData.pages}
-              </Button>
-              <IconButton
-                icon={<ChevronRightIcon className="h-5 w-5" />}
-                onClick={goToNextPage}
-                isDisabled={currentPage === annexureData.pages}
-                aria-label="Next page"
-              />
-            </ButtonGroup>
+            {isLoading ? (
+              <Skeleton height="40px" width="200px" borderRadius="md" />
+            ) : (
+              <ButtonGroup isAttached>
+                <IconButton icon={<ChevronLeftIcon className="h-5 w-5" />} onClick={goToPreviousPage} isDisabled={currentPage === 1} />
+                <Button minWidth="100px">Page {currentPage} of {annexureData.pages}</Button>
+                <IconButton icon={<ChevronRightIcon className="h-5 w-5" />} onClick={goToNextPage} isDisabled={currentPage === annexureData.pages} />
+              </ButtonGroup>
+            )}
           </Flex>
 
           <Text color={textColor} fontSize="sm" mb={4}>
-            Showing {annexureData.data.length} of {annexureData.total} records
+            {isLoading ? <Skeleton height="20px" width="180px" /> : `Showing ${annexureData.data.length} of ${annexureData.total} records`}
           </Text>
         </Box>
 
-        {/* Annexure Table */}
+        {/* Table */}
         <Box>
           {displayMode === 'desktop' ? (
             <Box overflowX="auto">
               {isLoading ? (
-                <Flex justify="center" align="center" py={8}>
-                  <Spinner size="sm" mr={2} /> Loading...
-                </Flex>
+                <Table>
+                  <Thead>
+                    <Tr bg={gradientBg}>
+                      {[...Array(14)].map((_, i) => (
+                        <Th key={i} color="white">
+                          <Skeleton height="20px" width="80%" />
+                        </Th>
+                      ))}
+                    </Tr>
+                  </Thead>
+                  <Tbody>
+                    {[...Array(8)].map((_, i) => (
+                      <SkeletonRow key={i} />
+                    ))}
+                  </Tbody>
+                </Table>
               ) : (
                 <TableVirtuoso
                   data={annexureData.data || []}
@@ -575,69 +545,43 @@ function Annexure() {
                   itemContent={(index, record) => (
                     <>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.academic_year || 'N/A'}
-                        </Text>
+                        <Text fontSize="sm" color={textColor}>{record.academic_year || 'N/A'}</Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.batch || 'N/A'}
-                        </Text>
+                        <Text fontSize="sm" color={textColor}>{record.batch || 'N/A'}</Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.semester || 'N/A'}
-                        </Text>
+                        <Text fontSize="sm" color={textColor}>{record.semester || 'N/A'}</Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.course_code || 'N/A'}
-                        </Text>
+                        <Text fontSize="sm" color={textColor}>{record.course_code || 'N/A'}</Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.course_title || 'N/A'}
-                        </Text>
+                        <Text fontSize="sm" color={textColor}>{record.course_title || 'N/A'}</Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.credits || 'N/A'}
-                        </Text>
+                        <Text fontSize="sm" color={textColor}>{record.credits || 'N/A'}</Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.capacity || 'N/A'}
-                        </Text>
+                        <Text fontSize="sm" color={textColor}>{record.capacity || 'N/A'}</Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.year || 'N/A'}
-                        </Text>
+                        <Text fontSize="sm" color={textColor}>{record.year || 'N/A'}</Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.attribute || 'N/A'}
-                        </Text>
+                        <Text fontSize="sm" color={textColor}>{record.attribute || 'N/A'}</Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.category || 'N/A'}
-                        </Text>
+                        <Text fontSize="sm" color={textColor}>{record.category || 'N/A'}</Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.short_name || 'N/A'}
-                        </Text>
+                        <Text fontSize="sm" color={textColor}>{record.short_name || 'N/A'}</Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.department || 'N/A'}
-                        </Text>
+                        <Text fontSize="sm" color={textColor}>{record.department || 'N/A'}</Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>
-                          {record.area || 'N/A'}
-                        </Text>
+                        <Text fontSize="sm" color={textColor}>{record.area || 'N/A'}</Text>
                       </Td>
                       <Td borderColor={borderColor}>
                         <HStack spacing={2}>
@@ -660,9 +604,7 @@ function Annexure() {
           ) : (
             <Stack spacing={4} px={4} py={2}>
               {isLoading ? (
-                <Flex justify="center" align="center" py={8}>
-                  <Spinner size="sm" mr={2} /><Text>Loading...</Text>
-                </Flex>
+                [...Array(6)].map((_, i) => <SkeletonMobileCard key={i} />)
               ) : annexureData.data.length === 0 ? (
                 <Text color={textColor}>No records found</Text>
               ) : (
@@ -700,7 +642,7 @@ function Annexure() {
         </Box>
       </Card>
 
-      {/* Edit Modal */}
+      {/* Edit Modal - unchanged */}
       <Modal isOpen={isOpen} onClose={onClose}>
         <ModalOverlay />
         <ModalContent>
@@ -709,141 +651,26 @@ function Annexure() {
           <ModalBody>
             {selectedAnnexure && (
               <Stack direction="column" spacing={4}>
-                <FormControl>
-                  <FormLabel>Code</FormLabel>
-                  <Input
-                    value={editForm.code}
-                    onChange={e => setEditForm({ ...editForm, code: e.target.value })}
-                    placeholder="Enter code"
-                  />
-                </FormControl>
-
-                <FormControl>
-                  <FormLabel>Academic Year</FormLabel>
-                  <Input
-                    value={editForm.academic_year}
-                    onChange={e => setEditForm({ ...editForm, academic_year: e.target.value })}
-                    placeholder="Enter academic year"
-                  />
-                </FormControl>
-
-                <FormControl>
-                  <FormLabel>Batch</FormLabel>
-                  <Input
-                    value={editForm.batch}
-                    onChange={e => setEditForm({ ...editForm, batch: e.target.value })}
-                    placeholder="Enter batch"
-                  />
-                </FormControl>
-
-                <FormControl>
-                  <FormLabel>Semester</FormLabel>
-                  <Input
-                    value={editForm.semester}
-                    onChange={e => setEditForm({ ...editForm, semester: e.target.value })}
-                    placeholder="Enter semester"
-                  />
-                </FormControl>
-
-                <FormControl>
-                  <FormLabel>Course Code</FormLabel>
-                  <Input
-                    value={editForm.course_code}
-                    onChange={e => setEditForm({ ...editForm, course_code: e.target.value })}
-                    placeholder="Enter course code"
-                  />
-                </FormControl>
-
-                <FormControl>
-                  <FormLabel>Course Title</FormLabel>
-                  <Input
-                    value={editForm.course_title}
-                    onChange={e => setEditForm({ ...editForm, course_title: e.target.value })}
-                    placeholder="Enter course title"
-                  />
-                </FormControl>
-
-                <FormControl>
-                  <FormLabel>Credits</FormLabel>
-                  <Input
-                    value={editForm.credits}
-                    onChange={e => setEditForm({ ...editForm, credits: e.target.value })}
-                    placeholder="Enter credits"
-                  />
-                </FormControl>
-
-                <FormControl>
-                  <FormLabel>Capacity</FormLabel>
-                  <Input
-                    value={editForm.capacity}
-                    onChange={e => setEditForm({ ...editForm, capacity: e.target.value })}
-                    placeholder="Enter capacity"
-                  />
-                </FormControl>
-
-                <FormControl>
-                  <FormLabel>Year</FormLabel>
-                  <Input
-                    value={editForm.year}
-                    onChange={e => setEditForm({ ...editForm, year: e.target.value })}
-                    placeholder="Enter year"
-                  />
-                </FormControl>
-
-                <FormControl>
-                  <FormLabel>Attribute</FormLabel>
-                  <Input
-                    value={editForm.attribute}
-                    onChange={e => setEditForm({ ...editForm, attribute: e.target.value })}
-                    placeholder="Enter attribute"
-                  />
-                </FormControl>
-
-                <FormControl>
-                  <FormLabel>Category</FormLabel>
-                  <Input
-                    value={editForm.category}
-                    onChange={e => setEditForm({ ...editForm, category: e.target.value })}
-                    placeholder="Enter category"
-                  />
-                </FormControl>
-
-                <FormControl>
-                  <FormLabel>Short Name</FormLabel>
-                  <Input
-                    value={editForm.short_name}
-                    onChange={e => setEditForm({ ...editForm, short_name: e.target.value })}
-                    placeholder="Enter short name"
-                  />
-                </FormControl>
-
-                <FormControl>
-                  <FormLabel>Department</FormLabel>
-                  <Input
-                    value={editForm.department}
-                    onChange={e => setEditForm({ ...editForm, department: e.target.value })}
-                    placeholder="Enter department"
-                  />
-                </FormControl>
-
-                <FormControl>
-                  <FormLabel>Area</FormLabel>
-                  <Input
-                    value={editForm.area}
-                    onChange={e => setEditForm({ ...editForm, area: e.target.value })}
-                    placeholder="Enter area"
-                  />
-                </FormControl>
+                <FormControl><FormLabel>Code</FormLabel><Input value={editForm.code} onChange={e => setEditForm({ ...editForm, code: e.target.value })} /></FormControl>
+                <FormControl><FormLabel>Academic Year</FormLabel><Input value={editForm.academic_year} onChange={e => setEditForm({ ...editForm, academic_year: e.target.value })} /></FormControl>
+                <FormControl><FormLabel>Batch</FormLabel><Input value={editForm.batch} onChange={e => setEditForm({ ...editForm, batch: e.target.value })} /></FormControl>
+                <FormControl><FormLabel>Semester</FormLabel><Input value={editForm.semester} onChange={e => setEditForm({ ...editForm, semester: e.target.value })} /></FormControl>
+                <FormControl><FormLabel>Course Code</FormLabel><Input value={editForm.course_code} onChange={e => setEditForm({ ...editForm, course_code: e.target.value })} /></FormControl>
+                <FormControl><FormLabel>Course Title</FormLabel><Input value={editForm.course_title} onChange={e => setEditForm({ ...editForm, course_title: e.target.value })} /></FormControl>
+                <FormControl><FormLabel>Credits</FormLabel><Input value={editForm.credits} onChange={e => setEditForm({ ...editForm, credits: e.target.value })} /></FormControl>
+                <FormControl><FormLabel>Capacity</FormLabel><Input value={editForm.capacity} onChange={e => setEditForm({ ...editForm, capacity: e.target.value })} /></FormControl>
+                <FormControl><FormLabel>Year</FormLabel><Input value={editForm.year} onChange={e => setEditForm({ ...editForm, year: e.target.value })} /></FormControl>
+                <FormControl><FormLabel>Attribute</FormLabel><Input value={editForm.attribute} onChange={e => setEditForm({ ...editForm, attribute: e.target.value })} /></FormControl>
+                <FormControl><FormLabel>Category</FormLabel><Input value={editForm.category} onChange={e => setEditForm({ ...editForm, category: e.target.value })} /></FormControl>
+                <FormControl><FormLabel>Short Name</FormLabel><Input value={editForm.short_name} onChange={e => setEditForm({ ...editForm, short_name: e.target.value })} /></FormControl>
+                <FormControl><FormLabel>Department</FormLabel><Input value={editForm.department} onChange={e => setEditForm({ ...editForm, department: e.target.value })} /></FormControl>
+                <FormControl><FormLabel>Area</FormLabel><Input value={editForm.area} onChange={e => setEditForm({ ...editForm, area: e.target.value })} /></FormControl>
               </Stack>
             )}
           </ModalBody>
           <ModalFooter>
-            <Button variant="outline" mr={3} onClick={onClose}>
-              Cancel
-            </Button>
-            <Button colorScheme="blue" onClick={handleSubmit}>
-              Save Changes
-            </Button>
+            <Button variant="outline" mr={3} onClick={onClose}>Cancel</Button>
+            <Button colorScheme="blue" onClick={handleSubmit}>Save Changes</Button>
           </ModalFooter>
         </ModalContent>
       </Modal>

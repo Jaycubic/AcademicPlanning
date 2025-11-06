@@ -384,7 +384,7 @@ function Annexure() {
                   <MagnifyingGlassIcon className="h-5 w-5 text-gray.400" />
                 </InputLeftElement>
                 {isLoading ? (
-                  <Skeleton height="40px" width="100%" borderRadius="md" />
+                  <Skeleton height="40px" flex="1" />
                 ) : (
                   <Input
                     placeholder="Search annexure..."
@@ -392,7 +392,7 @@ function Annexure() {
                     onChange={e => setSearchInput(e.target.value)}
                   />
                 )}
-                {(isLoading || searchInput !== globalFilters.search) && <InputRightElement><Spinner size="sm" /></InputRightElement>}
+                {(!isLoading && searchInput !== globalFilters.search) && <InputRightElement><Spinner size="sm" /></InputRightElement>}
               </InputGroup>
               {hasFilters && !isLoading && (
                 <Tooltip label="Clear all filters" hasArrow>

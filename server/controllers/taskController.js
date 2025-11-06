@@ -36,14 +36,13 @@ const transporter = nodemailer.createTransport({
 const calendar = google.calendar({ version: 'v3', auth: oAuth2Client });
 // Central email
 const centralEmail = "poams@flame.edu.in";
-// Helper: Get central refresh token
-async function getCentralRefreshToken() {
+// Helper: Get refresh token for a given email
+async function getRefreshToken(email) {
   const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
-  const replacements = { email: centralEmail };
+  const replacements = { email };
   try {
     const rows = await sequelize.query(sql, { replacements, type: require('sequelize').QueryTypes.SELECT });
     if (rows.length === 0) {
-      console.error('No user found with refresh_token for central email');
       return null;
     }
     return rows[0].refresh_token;
@@ -74,13 +73,25 @@ const syncGoogleCalendar = async (taskId) => {
         console.error('Task not found for calendar sync:', taskId);
         return;
       }
-      const centralRefreshToken = await getCentralRefreshToken();
-      if (!centralRefreshToken) {
-        console.error('No central refresh token found for calendar sync');
+      const assigneeRefreshToken = await getRefreshToken(task.assignee_email);
+      let calendarId, refreshTokenUsed, attendees = [], sendUpdates = null;
+      if (assigneeRefreshToken) {
+        calendarId = task.assignee_email;
+        refreshTokenUsed = assigneeRefreshToken;
+        attendees = [];
+        sendUpdates = null;
+      } else {
+        calendarId = centralEmail;
+        refreshTokenUsed = await getRefreshToken(centralEmail);
+        attendees = [{ email: task.assignee_email }];
+        sendUpdates = 'all';
+      }
+      if (!refreshTokenUsed) {
+        console.error('No refresh token available for calendar sync');
         return;
       }
-      // Set credentials with central refresh token
-      oAuth2Client.setCredentials({ refresh_token: centralRefreshToken });
+      // Set credentials with the refresh token
+      oAuth2Client.setCredentials({ refresh_token: refreshTokenUsed });
       // Refresh access token if needed
       const { token } = await oAuth2Client.getAccessToken();
       oAuth2Client.setCredentials({ access_token: token });
@@ -89,46 +100,55 @@ const syncGoogleCalendar = async (taskId) => {
         description: task.description || '',
         start: { date: task.start_date },
         end: { date: task.end_date },
-        attendees: [{ email: task.assignee_email }],
+        attendees,
         reminders: { useDefault: false, overrides: [{ method: 'email', minutes: 24 * 60 }, { method: 'popup', minutes: 10 }] },
       };
+      let googleEventId;
       if (task.google_event_id) {
         await calendar.events.patch({
-          calendarId: centralEmail,
+          calendarId,
           eventId: task.google_event_id,
           resource: event,
-          sendUpdates: 'all',
+          sendUpdates,
         });
+        googleEventId = task.google_event_id;
       } else {
         const inserted = await calendar.events.insert({
-          calendarId: centralEmail,
+          calendarId,
           resource: event,
-          sendUpdates: 'all',
+          sendUpdates,
         });
-        await task.update({ google_event_id: inserted.data.id });
+        googleEventId = inserted.data.id;
       }
+      await task.update({ google_event_id: googleEventId, google_calendar_id: calendarId });
     } catch (error) {
       console.error('❌ Google Calendar sync error for task ' + taskId + ':', error);
     }
   })();
 };
 // Helper: Update calendar event (async, non-blocking)
-const updateCalendarEvent = async (calendarId, eventId, updates) => {
+const updateCalendarEvent = async (taskId, updates) => {
   (async () => {
     try {
-      const centralRefreshToken = await getCentralRefreshToken();
-      if (!centralRefreshToken) {
-        console.error('No central refresh token found for calendar update');
+      const task = await Task.findByPk(taskId);
+      if (!task || !task.google_event_id) return;
+      let calendarId = task.google_calendar_id || centralEmail;
+      let refreshTokenUsed = await getRefreshToken(calendarId);
+      if (!refreshTokenUsed) {
+        // Fall back to central
+        calendarId = centralEmail;
+        refreshTokenUsed = await getRefreshToken(centralEmail);
+      }
+      if (!refreshTokenUsed) {
+        console.error('No refresh token for calendar update');
         return;
       }
-      // Set credentials with central refresh token
-      oAuth2Client.setCredentials({ refresh_token: centralRefreshToken });
-      // Refresh access token if needed
+      oAuth2Client.setCredentials({ refresh_token: refreshTokenUsed });
       const { token } = await oAuth2Client.getAccessToken();
       oAuth2Client.setCredentials({ access_token: token });
       await calendar.events.patch({
-        calendarId: centralEmail,
-        eventId,
+        calendarId,
+        eventId: task.google_event_id,
         resource: updates,
         sendUpdates: 'all',
       });
@@ -366,21 +386,25 @@ const taskController = {
         assignee_email: assignee.email,
         status: 'assigned',
       });
-      // Async notifications - fire and forget
-      sendTaskEmail(
-        assignee.email,
-        `You Have an Upcoming Activity: ${title}`,
-        `
-          <p>Hello ${assignee.username},</p>
-          <p>You have been assigned a new activity: ${title}</p>
-          <p><strong>Description:</strong> ${description || 'N/A'}</p>
-          <p><strong>Start Date:</strong> ${start_date}</p>
-          <p><strong>End Date:</strong> ${end_date}</p>
-          <p>Please check the dashboard for more details.</p>
-          <p>Best,</p>
-          <p>Activities Management System</p>
-        `
-      );
+      // Check if assignee has refresh token
+      const assigneeRefreshToken = await getRefreshToken(assignee.email);
+      if (assigneeRefreshToken) {
+        // Send SMTP email if direct write
+        sendTaskEmail(
+          assignee.email,
+          `You Have an Upcoming Activity: ${title}`,
+          `
+            <p>Hello ${assignee.username},</p>
+            <p>You have been assigned a new activity: ${title}</p>
+            <p><strong>Description:</strong> ${description || 'N/A'}</p>
+            <p><strong>Start Date:</strong> ${start_date}</p>
+            <p><strong>End Date:</strong> ${end_date}</p>
+            <p>Please check the dashboard for more details.</p>
+            <p>Best,</p>
+            <p>Activities Management System</p>
+          `
+        );
+      }
       syncGoogleCalendar(task.id);
       await invalidateTaskCache();
       // Emit via socket for real-time
@@ -464,7 +488,7 @@ const taskController = {
       }
       // Update calendar on completed
       if (newStatus === 'completed' && task.google_event_id) {
-        updateCalendarEvent(centralEmail, task.google_event_id, {
+        updateCalendarEvent(task.id, {
           summary: `Completed: ${task.title}`,
           colorId: '8',
         });

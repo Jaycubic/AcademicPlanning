@@ -50,6 +50,7 @@ import {
   PopoverArrow,
   PopoverBody,
   Portal,
+  Skeleton,
 } from '@chakra-ui/react';
 import {
   PlusIcon,
@@ -96,6 +97,73 @@ const statusColors = {
   completed: COLORS.success,
   'rejected_redo': COLORS.warning,
 };
+
+// Shimmer Animation
+const Shimmer = () => (
+  <Box
+    position="absolute"
+    top={0}
+    left="-150%"
+    height="100%"
+    width="150%"
+    background="linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent)"
+    animation="shimmer 2s infinite"
+  />
+);
+
+const SkeletonRow = ({ numCols }) => (
+  <Tr>
+    {[...Array(numCols)].map((_, i) => (
+      <Td key={i} borderColor="gray.200">
+        <Box position="relative" overflow="hidden" borderRadius="md">
+          <Skeleton height="20px" />
+          <Shimmer />
+        </Box>
+      </Td>
+    ))}
+  </Tr>
+);
+
+const SkeletonStatusColumn = () => (
+  <MotionCard
+    bg={useColorModeValue(COLORS.white, 'gray.700')}
+    border="1px solid"
+    borderColor={useColorModeValue(COLORS.border, 'gray.600')}
+    borderRadius="lg"
+    p={0}
+    minH="400px"
+    flexShrink={0}
+    minW="280px"
+    whileHover={{ shadow: 'md' }}
+  >
+    <CardHeader pb={2}>
+      <Flex justify="space-between">
+        <Skeleton height="20px" width="100px" />
+        <HStack>
+          <Skeleton height="20px" width="20px" borderRadius="full" />
+          <Skeleton height="20px" width="20px" />
+        </HStack>
+      </Flex>
+    </CardHeader>
+    <CardBody p={4}>
+      <Box height="500px" width="100%" overflowY="auto">
+        <ChakraTable>
+          <Thead>
+            <Tr>
+              <Th><Skeleton height="20px" /></Th>
+            </Tr>
+          </Thead>
+          <Tbody>
+            {[...Array(3)].map((_, i) => (
+              <SkeletonRow key={i} numCols={1} />
+            ))}
+          </Tbody>
+        </ChakraTable>
+      </Box>
+    </CardBody>
+  </MotionCard>
+);
+
 const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, userEmail, userId, toast, isOptimistic = false }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [commentOpen, setCommentOpen] = useState(false);
@@ -689,6 +757,12 @@ function TaskManager() {
   const assigneeAvailableStatuses = ['assigned', 'in_progress', 'pending_review'];
   return (
     <Box p={8} bg={useColorModeValue('gray.50', 'gray.900')} minH="100vh">
+      <style jsx>{`
+        @keyframes shimmer {
+          0% { transform: translateX(-150%); }
+          100% { transform: translateX(150%); }
+        }
+      `}</style>
       <PageHeader
         title="Activities Management"
         description="Manage activities and events efficiently with real-time updates"
@@ -702,76 +776,121 @@ function TaskManager() {
         <TabPanels>
           {/* Dashboard Tab */}
           <TabPanel>
-            <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={6} mb={6}>
-              <MotionCard whileHover={{ y: -5 }} bg={bgColor}>
-                <CardBody>
-                  <HStack spacing={4}>
-                    <Icon as={UserIcon} boxSize={8} color={COLORS.primary} />
-                    <VStack align="start">
-                      <Text fontSize="sm" color={textColor}>Total Activities</Text>
-                      <Text fontSize="2xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>{activities.stats?.total || 0}</Text>
-                    </VStack>
-                  </HStack>
-                </CardBody>
-              </MotionCard>
-              <MotionCard whileHover={{ y: -5 }} bg={bgColor}>
-                <CardBody>
-                  <HStack spacing={4}>
-                    <Icon as={ClipboardDocumentCheckIcon} boxSize={8} color={COLORS.secondary} />
-                    <VStack align="start">
-                      <Text fontSize="sm" color={textColor}>Overdue</Text>
-                      <Text fontSize="2xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>{activities.stats?.overdue || 0}</Text>
-                    </VStack>
-                  </HStack>
-                </CardBody>
-              </MotionCard>
-              <MotionCard whileHover={{ y: -5 }} bg={bgColor}>
-                <CardBody>
-                  <HStack spacing={4}>
-                    <Icon as={MagnifyingGlassIcon} boxSize={8} color={COLORS.accent} />
-                    <VStack align="start">
-                      <Text fontSize="sm" color={textColor}>Assigned to Me</Text>
-                      <Text fontSize="2xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>{activities.userStats?.totalAssigned || 0}</Text>
-                    </VStack>
-                  </HStack>
-                </CardBody>
-              </MotionCard>
-            </SimpleGrid>
+            {loading ? (
+              <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={6} mb={6}>
+                {[...Array(3)].map((_, i) => (
+                  <MotionCard key={i} whileHover={{ y: -5 }} bg={bgColor}>
+                    <CardBody>
+                      <HStack spacing={4}>
+                        <Skeleton height="32px" width="32px" borderRadius="full" />
+                        <VStack align="start">
+                          <Skeleton height="16px" width="100px" />
+                          <Skeleton height="24px" width="60px" />
+                        </VStack>
+                      </HStack>
+                    </CardBody>
+                  </MotionCard>
+                ))}
+              </SimpleGrid>
+            ) : (
+              <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={6} mb={6}>
+                <MotionCard whileHover={{ y: -5 }} bg={bgColor}>
+                  <CardBody>
+                    <HStack spacing={4}>
+                      <Icon as={UserIcon} boxSize={8} color={COLORS.primary} />
+                      <VStack align="start">
+                        <Text fontSize="sm" color={textColor}>Total Activities</Text>
+                        <Text fontSize="2xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>{activities.stats?.total || 0}</Text>
+                      </VStack>
+                    </HStack>
+                  </CardBody>
+                </MotionCard>
+                <MotionCard whileHover={{ y: -5 }} bg={bgColor}>
+                  <CardBody>
+                    <HStack spacing={4}>
+                      <Icon as={ClipboardDocumentCheckIcon} boxSize={8} color={COLORS.secondary} />
+                      <VStack align="start">
+                        <Text fontSize="sm" color={textColor}>Overdue</Text>
+                        <Text fontSize="2xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>{activities.stats?.overdue || 0}</Text>
+                      </VStack>
+                    </HStack>
+                  </CardBody>
+                </MotionCard>
+                <MotionCard whileHover={{ y: -5 }} bg={bgColor}>
+                  <CardBody>
+                    <HStack spacing={4}>
+                      <Icon as={MagnifyingGlassIcon} boxSize={8} color={COLORS.accent} />
+                      <VStack align="start">
+                        <Text fontSize="sm" color={textColor}>Assigned to Me</Text>
+                        <Text fontSize="2xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>{activities.userStats?.totalAssigned || 0}</Text>
+                      </VStack>
+                    </HStack>
+                  </CardBody>
+                </MotionCard>
+              </SimpleGrid>
+            )}
             <Grid templateColumns="repeat(2, 1fr)" gap={6}>
               <MotionCard whileHover={{ y: -5 }} bg={bgColor}>
-                <CardHeader>Activity Status Distribution</CardHeader>
+                <CardHeader>{loading ? <Skeleton height="20px" width="200px" /> : 'Activity Status Distribution'}</CardHeader>
                 <CardBody>
                   <Flex justify="center" align="center" height="300px">
-                    <Pie data={pieData} options={pieOptions} />
+                    {loading ? (
+                      <Skeleton height="300px" width="300px" borderRadius="full" />
+                    ) : (
+                      <Pie data={pieData} options={pieOptions} />
+                    )}
                   </Flex>
                 </CardBody>
               </MotionCard>
               <MotionCard whileHover={{ y: -5 }} bg={bgColor}>
-                <CardHeader>In Progress Activities</CardHeader>
+                <CardHeader>{loading ? <Skeleton height="20px" width="200px" /> : 'In Progress Activities'}</CardHeader>
                 <CardBody>
-                  <ChakraTable variant="striped" colorScheme="orange">
-                    <Thead>
-                      <Tr bg="linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)">
-                        <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Title</Th>
-                        <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Due Date</Th>
-                        <Th color="white" borderBottom="1px solid white">Assignee</Th>
-                      </Tr>
-                    </Thead>
-                    <Tbody>
-                      {(activities.recentInProgress || []).map(activity => (
-                        <Tr key={activity.id}>
-                          <Td color={useColorModeValue(COLORS.textPrimary, 'white')}>{activity.title}</Td>
-                          <Td>{activity.end_date}</Td>
-                          <Td>{activity.assignee_name}</Td>
+                  {loading ? (
+                    <ChakraTable variant="striped" colorScheme="gray">
+                      <Thead>
+                        <Tr bg={gradientBg}>
+                          <Th color="white">
+                            <Skeleton height="20px" width="80%" />
+                          </Th>
+                          <Th color="white">
+                            <Skeleton height="20px" width="80%" />
+                          </Th>
+                          <Th color="white">
+                            <Skeleton height="20px" width="80%" />
+                          </Th>
                         </Tr>
-                      ))}
-                      {(!activities.recentInProgress || activities.recentInProgress.length === 0) && (
-                        <Tr>
-                          <Td colSpan={3} textAlign="center" color={textColor}>No in-progress activities</Td>
+                      </Thead>
+                      <Tbody>
+                        {[...Array(5)].map((_, i) => (
+                          <SkeletonRow key={i} numCols={3} />
+                        ))}
+                      </Tbody>
+                    </ChakraTable>
+                  ) : (
+                    <ChakraTable variant="striped" colorScheme="gray">
+                      <Thead>
+                        <Tr bg="linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)">
+                          <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Title</Th>
+                          <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Due Date</Th>
+                          <Th color="white" borderBottom="1px solid white">Assignee</Th>
                         </Tr>
-                      )}
-                    </Tbody>
-                  </ChakraTable>
+                      </Thead>
+                      <Tbody>
+                        {(activities.recentInProgress || []).map(activity => (
+                          <Tr key={activity.id}>
+                            <Td color={useColorModeValue(COLORS.textPrimary, 'white')}>{activity.title}</Td>
+                            <Td>{activity.end_date}</Td>
+                            <Td>{activity.assignee_name}</Td>
+                          </Tr>
+                        ))}
+                        {(!activities.recentInProgress || activities.recentInProgress.length === 0) && (
+                          <Tr>
+                            <Td colSpan={3} textAlign="center" color={textColor}>No in-progress activities</Td>
+                          </Tr>
+                        )}
+                      </Tbody>
+                    </ChakraTable>
+                  )}
                 </CardBody>
               </MotionCard>
             </Grid>
@@ -792,7 +911,13 @@ function TaskManager() {
                 </Button>
               </HStack>
             </Flex>
-            {loading ? <Text color={textColor}>Loading...</Text> : (
+            {loading ? (
+              <Flex overflowX="auto" gap={4} pb={4}>
+                {[...Array(5)].map((_, i) => (
+                  <SkeletonStatusColumn key={i} />
+                ))}
+              </Flex>
+            ) : (
               <Flex overflowX="auto" gap={4} pb={4}>
                 <StatusColumn
                   title="Assigned"
@@ -855,7 +980,34 @@ function TaskManager() {
           {/* My Activities Tab */}
           <TabPanel>
             <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')} mb={4}>My Assigned Activities</Text>
-            {loading ? <Text color={textColor}>Loading...</Text> : (
+            {loading ? (
+              <ChakraTable variant="simple" colorScheme="gray">
+                <Thead>
+                  <Tr bg={gradientBg}>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                  </Tr>
+                </Thead>
+                <Tbody>
+                  {[...Array(5)].map((_, i) => (
+                    <SkeletonRow key={i} numCols={5} />
+                  ))}
+                </Tbody>
+              </ChakraTable>
+            ) : (
               <ChakraTable variant="simple" colorScheme="gray">
                 <Thead>
                   <Tr bg="linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)">

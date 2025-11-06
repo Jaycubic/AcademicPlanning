@@ -35,7 +35,7 @@ const transporter = nodemailer.createTransport({
 // Google Calendar service
 const calendar = google.calendar({ version: 'v3', auth: oAuth2Client });
 // Central email
-const centralEmail = "jofrey.joseph@flame.edu.in";
+const centralEmail = "poams@flame.edu.in";
 // Helper: Get central refresh token
 async function getCentralRefreshToken() {
   const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;

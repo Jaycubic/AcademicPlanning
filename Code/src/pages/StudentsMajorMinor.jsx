@@ -367,7 +367,7 @@ function MajorMinor() {
             </VStack>
           </Flex>
 
-          {/* Controls */}
+          {/* Controls
           <Flex justify="space-between" align="center" mb={4}>
             <HStack spacing={2}>
               <InputGroup maxW="300px">
@@ -405,7 +405,62 @@ function MajorMinor() {
                 <IconButton icon={<ChevronRightIcon className="h-5 w-5" />} onClick={goToNextPage} isDisabled={currentPage === studentsData.pages} />
               </ButtonGroup>
             )}
+          </Flex> */}
+
+          {/* Controls */}
+          <Flex justify="space-between" align="center" mb={4}>
+            <HStack spacing={2}>
+              <InputGroup maxW="300px">
+                <InputLeftElement pointerEvents="none">
+                  <MagnifyingGlassIcon className="h-5 w-5 text-gray.400" />
+                </InputLeftElement>
+
+                {isLoading ? (
+                  <Skeleton height="40px" width="100%" borderRadius="md" />
+                ) : (
+                  <Input
+                    placeholder="Search students..."
+                    value={searchInput}
+                    onChange={e => setSearchInput(e.target.value)}
+                  />
+                )}
+
+                {/* FIXED SPINNER – now sits inside the Input */}
+                {(isLoading || searchInput !== globalFilters.search) && (
+                  <InputRightElement
+                    pointerEvents="none"
+                    children={<Spinner size="sm" />}
+                    // ensures perfect centering
+                    top="50%"
+                    transform="translateY(-50%)"
+                  />
+                )}
+              </InputGroup>
+
+              {hasFilters && !isLoading && (
+                <Tooltip label="Clear all filters" hasArrow>
+                  <IconButton
+                    icon={<XMarkIcon className="h-5 w-5" />}
+                    variant="ghost"
+                    onClick={() => setColumnFilters(initialColumnFilters)}
+                    aria-label="Clear all filters"
+                  />
+                </Tooltip>
+              )}
+            </HStack>
+
+            {/* Pagination – unchanged */}
+            {isLoading ? (
+              <Skeleton height="40px" width="200px" borderRadius="md" />
+            ) : (
+              <ButtonGroup isAttached>
+                <IconButton icon={<ChevronLeftIcon className="h-5 w-5" />} onClick={goToPreviousPage} isDisabled={currentPage === 1} />
+                <Button minWidth="100px">Page {currentPage} of {studentsData.pages}</Button>
+                <IconButton icon={<ChevronRightIcon className="h-5 w-5" />} onClick={goToNextPage} isDisabled={currentPage === studentsData.pages} />
+              </ButtonGroup>
+            )}
           </Flex>
+
 
           <Text color={textColor} fontSize="sm" mb={4}>
             {isLoading ? <Skeleton height="20px" width="180px" /> : `Showing ${studentsData.data.length} of ${studentsData.total} students`}

@@ -1,5 +1,6 @@
 import { Suspense, lazy } from 'react'
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
+import { Center, Spinner } from '@chakra-ui/react'
 import Layout from './components/layout/Layout'
 import ProtectedRoute from './components/auth/ProtectedRoute'
 import Login from './pages/Login'
@@ -24,12 +25,11 @@ const ReportDay = lazy(() => import('./pages/ReportDay'))
 const QueueCounterDashboard = lazy(() => import('./pages/QueueCounterDashboard'))
 const StudentStatus = lazy(() => import('./pages/StudentStatusTracking'))
 
-// Loading fallback component
+// Loading fallback component (restored to Chakra for theme consistency)
 const LoadingFallback = () => (
-  <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
-    <div style={{ width: 40, height: 40, border: '4px solid #f3f3f3', borderTop: '4px solid #3498db', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
-    <style>{`@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
-  </div>
+  <Center h="100vh">
+    <Spinner size="xl" color="vrv.500" thickness="4px" />
+  </Center>
 )
 
 function App() {

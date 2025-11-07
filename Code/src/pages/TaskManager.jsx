@@ -709,6 +709,36 @@ function TaskManager() {
     setSelectedAssignees(selected);
     setFormData(prev => ({ ...prev, assignee_ids: selected.map(s => s.value) }));
   };
+  // Time parsing helpers
+  const getTimeDate = useCallback((timeStr) => {
+    if (!timeStr) return null;
+    try {
+      const lowerTime = timeStr.toLowerCase();
+      const match = lowerTime.match(/(\d{1,2}):(\d{2})\s*(am|pm)/);
+      if (!match) return null;
+      let hour = parseInt(match[1]);
+      const min = parseInt(match[2]);
+      const ampm = match[3];
+      if (ampm === 'pm' && hour !== 12) hour += 12;
+      if (ampm === 'am' && hour === 12) hour = 0;
+      const date = new Date(2000, 0, 1, hour, min);
+      return isNaN(date.getTime()) ? null : date;
+    } catch {
+      return null;
+    }
+  }, []);
+  const handleTimeChange = useCallback((time, field) => {
+    if (time && !isNaN(time.getTime())) {
+      const hour = time.getHours();
+      const minutes = time.getMinutes();
+      const ampm = hour >= 12 ? 'pm' : 'am';
+      const hour12 = hour % 12 || 12;
+      const timeStr = `${hour12}:${minutes.toString().padStart(2, '0')}${ampm}`;
+      setFormData(prev => ({ ...prev, [field]: timeStr }));
+    } else {
+      setFormData(prev => ({ ...prev, [field]: '' }));
+    }
+  }, []);
   // Recurrence change handler
   const handleRruleChange = (nextConfig) => {
     try {
@@ -1021,6 +1051,35 @@ function TaskManager() {
           0% { transform: translateX(-150%); }
           100% { transform: translateX(150%); }
         }
+        .react-datepicker-wrapper {
+          width: 100%;
+        }
+        .react-datepicker__input-container input {
+          width: 100%;
+          border: 1px solid ${COLORS.border};
+          border-radius: 6px;
+          padding: 8px 12px;
+          font-size: 14px;
+          color: ${COLORS.textPrimary};
+          background-color: ${COLORS.white};
+        }
+        .react-datepicker {
+          border: 1px solid ${COLORS.border};
+          border-radius: 8px;
+          font-family: inherit;
+        }
+        .react-datepicker__time-container {
+          width: 100px;
+        }
+        .react-datepicker__time-box {
+          width: 100%;
+        }
+        .react-datepicker__time {
+          width: 100%;
+        }
+        .react-datepicker__time-list-item {
+          padding: 4px 8px;
+        }
       `}</style>
       <PageHeader
         title="Activity Management System"
@@ -1127,7 +1186,7 @@ function TaskManager() {
           <ModalHeader color={useColorModeValue(COLORS.textPrimary, 'white')}>Create New Activity</ModalHeader>
           <ModalCloseButton />
           <ModalBody>
-            <VStack spacing={6} align="stretch">
+            <VStack spacing={4} align="stretch">
               <FormControl>
                 <FormLabel>Title</FormLabel>
                 <Input 
@@ -1147,7 +1206,7 @@ function TaskManager() {
                 />
               </FormControl>
               <FormControl>
-                <FormLabel>Assignees (Multi-Select)</FormLabel>
+                <FormLabel>Assignees</FormLabel>
                 <AsyncSelect
                   isMulti
                   name="assignees"
@@ -1162,72 +1221,80 @@ function TaskManager() {
                     multiValue: (base) => ({ ...base, backgroundColor: COLORS.primary }),
                   }}
                 />
-                <FormHelperText>Select multiple users; they will all receive notifications.</FormHelperText>
+                <FormHelperText>Select one or more users; they will all receive notifications.</FormHelperText>
               </FormControl>
               <Grid templateColumns={{ base: '1fr', md: '1fr 1fr' }} gap={4}>
                 {/* Start Date & Time */}
                 <FormControl>
-                  <FormLabel>Start Date</FormLabel>
-                  <HStack spacing={2} align="flex-end">
-                    <DatePicker
-                      selected={formData.start_date ? new Date(formData.start_date) : null}
-                      onChange={(date) => setFormData({...formData, start_date: date.toISOString().split('T')[0]})}
-                      dateFormat="MMMM d, yyyy"
-                      placeholderText="Select start date"
-                      className="chakra-input"
-                      wrapperClassName="w-full"
-                    />
-                    <DatePicker
-                      selected={formData.start_time ? new Date(`2000-01-01T${formData.start_time}:00`) : null}
-                      onChange={(time) => {
-                        if (time) {
-                          const timeStr = time.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }).toLowerCase();
-                          setFormData({...formData, start_time: timeStr.replace(' ', '')});
-                        }
-                      }}
-                      showTimeSelect
-                      showTimeSelectOnly
-                      timeIntervals={15}
-                      timeFormat="h:mm aa"
-                      dateFormat="h:mm aa"
-                      placeholderText="Start time"
-                      className="chakra-input"
-                      wrapperClassName="w-32"
-                    />
+                  <FormLabel>Start Date & Time</FormLabel>
+                  <HStack spacing={3} align="flex-start">
+                    <Box flex={1}>
+                      <DatePicker
+                        selected={formData.start_date ? new Date(formData.start_date) : null}
+                        onChange={(date) => {
+                          if (date) {
+                            setFormData({...formData, start_date: date.toISOString().split('T')[0]});
+                          }
+                        }}
+                        dateFormat="MMMM d, yyyy"
+                        placeholderText="Select start date"
+                        className="chakra-input"
+                        wrapperClassName="w-full"
+                        calendarClassName="bg-white rounded-lg shadow-lg border border-gray-200"
+                      />
+                    </Box>
+                    <Box flex={0.6}>
+                      <DatePicker
+                        selected={getTimeDate(formData.start_time)}
+                        onChange={(time) => handleTimeChange(time, 'start_time')}
+                        showTimeSelect
+                        showTimeSelectOnly
+                        timeIntervals={1}
+                        timeFormat="h:mm aa"
+                        dateFormat="h:mm aa"
+                        placeholderText="Start time"
+                        className="chakra-input"
+                        wrapperClassName="w-full"
+                      />
+                    </Box>
                   </HStack>
-                  <FormHelperText>Calendar picker for date, time selector for precise timing.</FormHelperText>
+                  <FormHelperText>Select date from calendar, then time (12-hour format with AM/PM).</FormHelperText>
                 </FormControl>
                 {/* End Date & Time */}
                 <FormControl>
-                  <FormLabel>End Date</FormLabel>
-                  <HStack spacing={2} align="flex-end">
-                    <DatePicker
-                      selected={formData.end_date ? new Date(formData.end_date) : null}
-                      onChange={(date) => setFormData({...formData, end_date: date.toISOString().split('T')[0]})}
-                      dateFormat="MMMM d, yyyy"
-                      placeholderText="Select end date"
-                      className="chakra-input"
-                      wrapperClassName="w-full"
-                    />
-                    <DatePicker
-                      selected={formData.end_time ? new Date(`2000-01-01T${formData.end_time}:00`) : null}
-                      onChange={(time) => {
-                        if (time) {
-                          const timeStr = time.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }).toLowerCase();
-                          setFormData({...formData, end_time: timeStr.replace(' ', '')});
-                        }
-                      }}
-                      showTimeSelect
-                      showTimeSelectOnly
-                      timeIntervals={15}
-                      timeFormat="h:mm aa"
-                      dateFormat="h:mm aa"
-                      placeholderText="End time"
-                      className="chakra-input"
-                      wrapperClassName="w-32"
-                    />
+                  <FormLabel>End Date & Time</FormLabel>
+                  <HStack spacing={3} align="flex-start">
+                    <Box flex={1}>
+                      <DatePicker
+                        selected={formData.end_date ? new Date(formData.end_date) : null}
+                        onChange={(date) => {
+                          if (date) {
+                            setFormData({...formData, end_date: date.toISOString().split('T')[0]});
+                          }
+                        }}
+                        dateFormat="MMMM d, yyyy"
+                        placeholderText="Select end date"
+                        className="chakra-input"
+                        wrapperClassName="w-full"
+                        calendarClassName="bg-white rounded-lg shadow-lg border border-gray-200"
+                      />
+                    </Box>
+                    <Box flex={0.6}>
+                      <DatePicker
+                        selected={getTimeDate(formData.end_time)}
+                        onChange={(time) => handleTimeChange(time, 'end_time')}
+                        showTimeSelect
+                        showTimeSelectOnly
+                        timeIntervals={1}
+                        timeFormat="h:mm aa"
+                        dateFormat="h:mm aa"
+                        placeholderText="End time"
+                        className="chakra-input"
+                        wrapperClassName="w-full"
+                      />
+                    </Box>
                   </HStack>
-                  <FormHelperText>Calendar picker for date, time selector for precise timing.</FormHelperText>
+                  <FormHelperText>Select date from calendar, then time (12-hour format with AM/PM).</FormHelperText>
                 </FormControl>
               </Grid>
               <FormControl>
@@ -1248,33 +1315,55 @@ function TaskManager() {
                 {formData.is_recurring && (
                   <Box 
                     bg={useColorModeValue('gray.50', 'gray.700')} 
-                    p={4} 
-                    borderRadius="md" 
+                    p={6} 
+                    borderRadius="lg" 
                     border="1px solid" 
                     borderColor={COLORS.border}
-                    mt={2}
+                    mt={3}
+                    boxShadow="sm"
                   >
-                    <Flex align="center" mb={3} color={COLORS.accent}>
-                      <Icon as={ArrowPathIcon} boxSize={5} mr={2} />
-                      <Text fontWeight="semibold">Recurrence Settings</Text>
-                    </Flex>
-                    <Box w="full" minH="200px">
+                    <Grid templateColumns="1fr auto 1fr" gap={6} alignItems="start">
+                      <Box>
+                        <Text fontWeight="semibold" color={COLORS.accent} mb={2}>
+                          Frequency & Interval
+                        </Text>
+                        <Text fontSize="sm" color={COLORS.textSecondary}>
+                          Set how often the activity repeats (daily, weekly, etc.).
+                        </Text>
+                      </Box>
+                      <Flex align="center" justify="center" direction="column" bg={COLORS.accent} color="white" rounded="full" w={12} h={12} mx="auto">
+                        <Icon as={ArrowPathIcon} boxSize={6} />
+                      </Flex>
+                      <Box>
+                        <Text fontWeight="semibold" color={COLORS.accent} mb={2}>
+                          End Condition
+                        </Text>
+                        <Text fontSize="sm" color={COLORS.textSecondary}>
+                          Define when the recurrence stops (after X occurrences or on a date).
+                        </Text>
+                      </Box>
+                    </Grid>
+                    <Box mt={4} p={4} bg="white" borderRadius="md" border="1px solid" borderColor={COLORS.border} minH="250px">
                       <RRuleGenerator 
                         config={rruleConfig} 
                         onChange={handleRruleChange} 
-                        style={{ width: '100%' }}
+                        style={{ width: '100%', border: 'none', background: 'transparent' }}
                       />
                     </Box>
-                    {formData.recurrence_rule && (
-                      <FormHelperText mt={2} color={COLORS.textSecondary}>
-                        Generated Rule: <Badge colorScheme="purple" variant="subtle">{formData.recurrence_rule}</Badge>
-                      </FormHelperText>
-                    )}
-                    {formData.recurrence_until && (
-                      <FormHelperText color={COLORS.textSecondary}>
-                        Ends on: {formData.recurrence_until}
-                      </FormHelperText>
-                    )}
+                    <HStack mt={3} spacing={4} justify="space-between" flexWrap="wrap">
+                      {formData.recurrence_rule && (
+                        <FormHelperText color={COLORS.primary} fontWeight="medium">
+                          <Icon as={CheckIcon} boxSize={3} mr={1} />
+                          Rule: <Badge colorScheme="blue" variant="solid">{formData.recurrence_rule}</Badge>
+                        </FormHelperText>
+                      )}
+                      {formData.recurrence_until && (
+                        <FormHelperText color={COLORS.warning} fontWeight="medium">
+                          <Icon as={ClockIcon} boxSize={3} mr={1} />
+                          Ends: <Badge colorScheme="orange" variant="solid">{formData.recurrence_until}</Badge>
+                        </FormHelperText>
+                      )}
+                    </HStack>
                   </Box>
                 )}
               </FormControl>

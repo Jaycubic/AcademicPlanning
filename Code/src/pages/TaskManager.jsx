@@ -1,9 +1,7 @@
-// src/components/TaskManager.jsx (FULL CORRECTED CODE)
+// src/components/TaskManager.jsx (FULL CORRECTED CODE WITH CUSTOM CHAKRA RRULE GENERATOR)
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { CacheProvider } from '@emotion/react';
-import createCache from '@emotion/cache';
+import { motion } from 'framer-motion';
 import { io } from "socket.io-client";
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   Box,
   Tabs,
@@ -57,6 +55,21 @@ import {
   TagLabel,
   Switch,
   FormHelperText,
+  Accordion,
+  AccordionItem,
+  AccordionButton,
+  AccordionPanel,
+  AccordionIcon,
+  RadioGroup,
+  Radio,
+  NumberInput,
+  NumberInputField,
+  NumberInputStepper,
+  NumberIncrementStepper,
+  NumberDecrementStepper,
+  Checkbox,
+  CheckboxGroup,
+  FormErrorMessage,
 } from '@chakra-ui/react';
 import {
   PlusIcon,
@@ -74,7 +87,7 @@ import {
   ChevronUpIcon,
   ClockIcon,
   CalendarIcon,
-  ArrowPathIcon, // Replaced RepeatIcon with ArrowPathIcon (exists in outline)
+  ArrowPathIcon,
 } from '@heroicons/react/24/outline';
 import { Pie } from 'react-chartjs-2';
 import { Chart as ChartJS, ArcElement, Tooltip, Legend } from 'chart.js';
@@ -89,17 +102,20 @@ import { CSS } from '@dnd-kit/utilities';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import AsyncSelect from 'react-select/async';
-import RRuleGenerator from 'react-rrule-generator';
-import '../styles/rrule-overrides.css'; // Import Chakra-like overrides (create this file as instructed)
-import 'react-rrule-generator/build/styles.css'; // Library base styles
+import { RRule } from 'rrule'; // Core RRULE library for generation/parsing
+import { useFormik } from 'formik';
+import * as Yup from 'yup'; // Validation schema
 import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
-import PageHeader from '../components/layout/PageHeader'; // Assume this exists
+import PageHeader from '../components/layout/PageHeader';
 import { taskService } from '../services/taskService';
 import { authService } from '../services/authService';
+
 ChartJS.register(ArcElement, Tooltip, Legend);
+
 const MotionCard = motion(Card);
 const MotionBox = motion(Box);
+
 const COLORS = {
   primary: '#2563eb',
   secondary: '#f59e0b',
@@ -114,6 +130,7 @@ const COLORS = {
   border: '#e5e7eb',
   gray: '#6b7280',
 };
+
 const statusColors = {
   assigned: COLORS.primary,
   'in_progress': COLORS.secondary,
@@ -121,11 +138,14 @@ const statusColors = {
   completed: COLORS.success,
   'rejected_redo': COLORS.warning,
 };
+
 const statusOrder = ['assigned', 'in_progress', 'pending_review', 'completed', 'rejected_redo'];
+
 // Sensors for drag-drop
 function DragHandle() {
   return <Icon as={ArrowsPointingOutIcon} boxSize={4} cursor="grab" />;
 }
+
 const SortableItem = ({ id, children, ...props }) => {
   const {
     attributes,
@@ -145,6 +165,7 @@ const SortableItem = ({ id, children, ...props }) => {
     </Box>
   );
 };
+
 const Shimmer = () => (
   <Box
     position="absolute"
@@ -156,6 +177,7 @@ const Shimmer = () => (
     animation="shimmer 2s infinite"
   />
 );
+
 const SkeletonRow = ({ numCols }) => (
   <Tr>
     {[...Array(numCols)].map((_, i) => (
@@ -168,6 +190,7 @@ const SkeletonRow = ({ numCols }) => (
     ))}
   </Tr>
 );
+
 const SkeletonStatusColumn = () => (
   <MotionCard
     bg={useColorModeValue(COLORS.white, 'gray.700')}
@@ -207,6 +230,7 @@ const SkeletonStatusColumn = () => (
     </CardBody>
   </MotionCard>
 );
+
 const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, userEmail, userId, toast, isOptimistic = false, isDragging = false }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [commentOpen, setCommentOpen] = useState(false);
@@ -365,6 +389,7 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, userEmail
     </MotionCard>
   );
 };
+
 const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, onComment, color, userEmail, userId, toast, items, showLatest = 2 }) => {
   const { isOpen, onOpen, onClose } = useDisclosure();
   const droppable = useDroppable({ id });
@@ -472,7 +497,6 @@ const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, on
                           </PopoverTrigger>
                           <PopoverContent>
                             <PopoverBody>
-                              {/* Status buttons with keys */}
                               {['in_progress', 'pending_review', 'completed', 'rejected_redo'].map((s) => (
                                 <Button
                                   key={`modal-status-${s}`}
@@ -507,6 +531,26 @@ const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, on
     </SortableContext>
   );
 };
+
+// Custom RRULE Frequency Map for RRule lib
+const FREQUENCY_MAP = {
+  DAILY: RRule.DAILY,
+  WEEKLY: RRule.WEEKLY,
+  MONTHLY: RRule.MONTHLY,
+  YEARLY: RRule.YEARLY,
+};
+
+// Custom RRULE Day Map
+const DAY_MAP = {
+  SU: RRule.SU,
+  MO: RRule.MO,
+  TU: RRule.TU,
+  WE: RRule.WE,
+  TH: RRule.TH,
+  FR: RRule.FR,
+  SA: RRule.SA,
+};
+
 function TaskManager() {
   const user = authService.getCurrentUser();
   const userEmail = user?.email;
@@ -530,35 +574,33 @@ function TaskManager() {
     is_recurring: false,
     recurrence_rule: '',
     recurrence_until: '',
+    // RRULE-specific fields
+    frequency: 'WEEKLY',
+    interval: 1,
+    ends: 'never',
+    until: '',
+    count: 10,
+    byday: [], // Array of day strings, e.g., ['MO', 'WE']
   });
   const [selectedAssignees, setSelectedAssignees] = useState([]);
-  const [rrule, setRrule] = useState(''); // Controlled state for RRuleGenerator
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
   const bgColor = useColorModeValue('white', 'gray.800');
   const textColor = useColorModeValue('gray.600', 'gray.300');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const activeTabRef = useRef(activeTab);
-  // Create Emotion cache with prepend: false (default append) to ensure custom styles load after Chakra for overrides
-  const emotionCache = useMemo(() => createCache({ key: 'rrule-override', prepend: false }), []);
-  // RRule config (UI options)
-  const rruleConfig = useMemo(() => ({
-    hideStart: true, // Hide since we control start_date separately
-    hideEnd: false,
-    hideError: true,
-    end: ['Never', 'On date', 'After'],
-    frequency: ['Yearly', 'Monthly', 'Weekly', 'Daily'], // Task-appropriate options
-    weekStartsOnSunday: false,
-  }), []);
+
   useEffect(() => {
     activeTabRef.current = activeTab;
   }, [activeTab]);
+
   useEffect(() => {
     setGrouped(statusOrder.reduce((acc, s) => {
       acc[s] = activities.data.filter(a => a.status === s).map(a => a.id).sort((a, b) => (a - b));
       return acc;
     }, {}));
   }, [activities.data]);
-  // Socket - unchanged, but ensure URL is secure (wss:// backend)
+
+  // Socket handlers (unchanged)
   useEffect(() => {
     const handleActivityUpdated = (updatedActivity) => {
       setActivities(prev => ({
@@ -591,6 +633,7 @@ function TaskManager() {
     taskService.connectSocket(handleActivityUpdated, handleActivityCreated, handleActivityDeleted);
     return () => taskService.disconnectSocket();
   }, [toast]);
+
   const fetchActivities = async (filters = {}) => {
     setLoading(true);
     try {
@@ -601,6 +644,7 @@ function TaskManager() {
     }
     setLoading(false);
   };
+
   const fetchDashboard = async () => {
     setLoading(true);
     try {
@@ -616,21 +660,22 @@ function TaskManager() {
     }
     setLoading(false);
   };
+
   useEffect(() => {
     if (activeTab === 0) {
       fetchDashboard();
     } else if (activeTab === 1) {
       fetchActivities({ search: searchQuery });
     } else {
-      fetchActivities({ assignee_id: userId }); // Filter by user ID for "My Activities"
+      fetchActivities({ assignee_id: userId });
     }
   }, [activeTab, userId, searchQuery]);
+
   const handleDragEnd = (event) => {
     const { active, over } = event;
     if (!over) return;
     const activeId = active.id;
     const overId = over.id;
-    // Find source
     let sourceStatus = null;
     let sourceIndex = -1;
     for (const status of statusOrder) {
@@ -645,7 +690,6 @@ function TaskManager() {
     let targetStatus = overId;
     let insertIndex = -1;
     if (!statusOrder.includes(overId)) {
-      // over an item
       for (const status of statusOrder) {
         const index = grouped[status]?.indexOf(overId);
         if (index > -1) {
@@ -656,12 +700,10 @@ function TaskManager() {
       }
     }
     if (sourceStatus === targetStatus) {
-      // Reorder within
       if (insertIndex === -1) return;
       const newItems = arrayMove(grouped[sourceStatus], sourceIndex, insertIndex);
       setGrouped(prev => ({ ...prev, [sourceStatus]: newItems }));
     } else {
-      // Move to new status
       const optimisticUpdate = (newStatus) => {
         setActivities(prev => ({
           ...prev,
@@ -673,7 +715,6 @@ function TaskManager() {
       taskService.updateTaskStatus(activeId, targetStatus).catch((error) => {
         optimisticUpdate(sourceStatus);
         toast({ title: error.response?.data?.message || 'Error Updating Status', status: 'error', duration: 3000 });
-        // Revert grouped
         setGrouped(prev => {
           const reverted = { ...prev };
           const targetItems = [...(reverted[targetStatus] || [])];
@@ -688,7 +729,6 @@ function TaskManager() {
           return reverted;
         });
       });
-      // Update grouped optimistically
       setGrouped(prev => {
         const sourceItems = [...prev[sourceStatus]];
         sourceItems.splice(sourceIndex, 1);
@@ -706,6 +746,7 @@ function TaskManager() {
       });
     }
   };
+
   // Assignee search for React Select (async)
   const loadAssigneesOptions = useCallback(async (inputValue, callback) => {
     if (inputValue.length < 2) {
@@ -720,10 +761,12 @@ function TaskManager() {
       callback([]);
     }
   }, []);
+
   const handleAssigneesChange = (selected) => {
     setSelectedAssignees(selected);
     setFormData(prev => ({ ...prev, assignee_ids: selected.map(s => s.value) }));
   };
+
   // Time parsing helpers
   const getTimeDate = useCallback((timeStr) => {
     if (!timeStr) return null;
@@ -742,6 +785,7 @@ function TaskManager() {
       return null;
     }
   }, []);
+
   const handleTimeChange = useCallback((time, field) => {
     if (time && !isNaN(time.getTime())) {
       const hour = time.getHours();
@@ -754,55 +798,131 @@ function TaskManager() {
       setFormData(prev => ({ ...prev, [field]: '' }));
     }
   }, []);
-  // RRule change handler (fixed: receives string, overrides DTSTART, parses UNTIL)
-  const handleRruleChange = useCallback((rruleStr) => {
-    setRrule(rruleStr);
-    let finalRule = rruleStr;
-    // Override DTSTART with task's start_date (UTC, no time assumed)
-    if (formData.start_date && rruleStr) {
-      const formatDateForRrule = (dateStr) => {
-        const date = new Date(dateStr + 'T00:00:00');
-        const year = date.getUTCFullYear();
-        const month = String(date.getUTCMonth() + 1).padStart(2, '0');
-        const day = String(date.getUTCDate()).padStart(2, '0');
-        return `${year}${month}${day}T000000Z`;
+
+  // Generate RRULE string from form data
+  const generateRRuleString = useCallback((values, startDate) => {
+    try {
+      const dtstart = startDate ? new Date(startDate + 'T00:00:00') : new Date();
+      const ruleOptions = {
+        freq: FREQUENCY_MAP[values.frequency],
+        interval: values.interval || 1,
+        dtstart,
       };
-      const dtstartStr = formatDateForRrule(formData.start_date);
-      const dtstartRegex = /DTSTART:?[^;\s]+/i;
-      if (dtstartRegex.test(rruleStr)) {
-        finalRule = rruleStr.replace(dtstartRegex, `DTSTART:${dtstartStr}`);
-      } else {
-        finalRule = `DTSTART:${dtstartStr} ${rruleStr}`;
+
+      if (values.ends === 'until' && values.until) {
+        ruleOptions.until = new Date(values.until + 'T23:59:59');
+      } else if (values.ends === 'count' && values.count) {
+        ruleOptions.count = values.count;
       }
-    }
-    // Parse UNTIL for recurrence_until
-    let until = '';
-    if (finalRule) {
-      const untilMatch = finalRule.match(/UNTIL=([^;]+)/i);
-      if (untilMatch) {
-        let untilStr = untilMatch[1].replace('Z', '');
-        if (untilStr.length >= 8) {
-          untilStr = untilStr.substring(0, 8);
-          until = untilStr.replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3');
-        }
+
+      if (values.frequency === 'WEEKLY' && values.byday.length > 0) {
+        ruleOptions.byweekday = values.byday.map(day => DAY_MAP[day]);
       }
+
+      const rule = new RRule(ruleOptions);
+      return rule.toString().replace(/^RRULE:/, ''); // Strip prefix for iCal format
+    } catch (error) {
+      toast({ title: 'Invalid Recurrence Rule', status: 'error', duration: 3000 });
+      return '';
     }
-    setFormData(prev => ({
-      ...prev,
-      recurrence_rule: finalRule,
-      recurrence_until: until,
-    }));
-  }, [formData.start_date]);
-  // Sync start_date changes to RRule (if recurring)
+  }, [toast]);
+
+  // Parse UNTIL for display
+  const parseUntil = useCallback((rruleStr) => {
+    if (!rruleStr) return '';
+    try {
+      const rule = RRule.fromString(`RRULE:${rruleStr}`);
+      if (rule.options.until) {
+        const untilDate = new Date(rule.options.until);
+        return untilDate.toISOString().split('T')[0];
+      }
+      return '';
+    } catch {
+      return '';
+    }
+  }, []);
+
+  // RRULE Formik setup with Yup validation
+  const rruleFormik = useFormik({
+    initialValues: {
+      frequency: formData.frequency,
+      interval: formData.interval,
+      ends: formData.ends,
+      until: formData.until,
+      count: formData.count,
+      byday: formData.byday,
+    },
+    validationSchema: Yup.object({
+      frequency: Yup.string().oneOf(['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY']).required('Frequency is required'),
+      interval: Yup.number().min(1, 'Interval must be at least 1').required('Interval is required'),
+      ends: Yup.string().oneOf(['never', 'until', 'count']).required('End type is required'),
+      until: Yup.string().when('ends', {
+        is: 'until',
+        then: (schema) => schema.required('End date is required'),
+        otherwise: (schema) => schema.notRequired(),
+      }).test('is-future-date', 'End date must be after start date', function (value) {
+        const { start_date } = formData;
+        if (!value || !start_date) return true;
+        return new Date(value) > new Date(start_date);
+      }),
+      count: Yup.number().when('ends', {
+        is: 'count',
+        then: (schema) => schema.min(1, 'Count must be at least 1').required('Count is required'),
+        otherwise: (schema) => schema.notRequired(),
+      }),
+      byday: Yup.array().when('frequency', {
+        is: 'WEEKLY',
+        then: (schema) => schema.min(1, 'At least one day must be selected for weekly recurrence'),
+        otherwise: (schema) => schema.notRequired(),
+      }),
+    }),
+    onSubmit: (values) => {
+      // Generate on submit or change
+      const ruleStr = generateRRuleString(values, formData.start_date);
+      const until = parseUntil(ruleStr);
+      setFormData(prev => ({
+        ...prev,
+        recurrence_rule: ruleStr,
+        recurrence_until: until,
+        frequency: values.frequency,
+        interval: values.interval,
+        ends: values.ends,
+        until: values.until,
+        count: values.count,
+        byday: values.byday,
+      }));
+      toast({ title: 'Recurrence Rule Generated', status: 'success', duration: 2000 });
+    },
+    validateOnChange: true,
+    validateOnBlur: true,
+  });
+
+  // Sync start_date to trigger re-generation
   useEffect(() => {
-    if (formData.is_recurring && formData.start_date && rrule) {
-      handleRruleChange(rrule);
+    if (formData.is_recurring && formData.start_date) {
+      rruleFormik.handleSubmit();
     }
-  }, [formData.start_date, formData.is_recurring, rrule, handleRruleChange]);
+  }, [formData.start_date, formData.is_recurring, rruleFormik]);
+
+  // Toggle recurring resets form
+  const handleRecurringToggle = (isEnabled) => {
+    setFormData(prev => ({ ...prev, is_recurring: isEnabled }));
+    if (!isEnabled) {
+      rruleFormik.resetForm();
+      setFormData(prev => ({ ...prev, recurrence_rule: '', recurrence_until: '', frequency: 'WEEKLY', interval: 1, ends: 'never', until: '', count: 10, byday: [] }));
+    }
+  };
+
   const handleCreateTask = async (e) => {
     e.preventDefault();
     if (formData.assignee_ids.length === 0) {
       toast({ title: 'Please select at least one assignee', status: 'warning' });
+      return;
+    }
+    // Validate RRULE if recurring
+    if (formData.is_recurring && !rruleFormik.isValid) {
+      toast({ title: 'Please fix recurrence rule errors', status: 'warning' });
+      rruleFormik.handleSubmit();
       return;
     }
     setLoading(true);
@@ -818,16 +938,18 @@ function TaskManager() {
       setCreateModal(false);
       setFormData({
         title: '', description: '', assignee_ids: [], start_date: '', end_date: '',
-        start_time: '', end_time: '', is_recurring: false, recurrence_rule: '', recurrence_until: ''
+        start_time: '', end_time: '', is_recurring: false, recurrence_rule: '', recurrence_until: '',
+        frequency: 'WEEKLY', interval: 1, ends: 'never', until: '', count: 10, byday: [],
       });
       setSelectedAssignees([]);
-      setRrule('');
+      rruleFormik.resetForm();
       if (activeTab === 1) fetchActivities();
     } catch (error) {
       toast({ title: 'Error Creating Activity', status: 'error' });
     }
     setLoading(false);
   };
+
   const handleDelete = async (id) => {
     try {
       await taskService.deleteTask(id);
@@ -836,6 +958,7 @@ function TaskManager() {
       toast({ title: 'Error Deleting Activity', status: 'error' });
     }
   };
+
   const handleStatusUpdate = (id, status) => {
     setActivities(prev => ({
       ...prev,
@@ -843,12 +966,14 @@ function TaskManager() {
       recentInProgress: ((prev.recentInProgress || []).map(a => a.id === id ? { ...a, status } : a)).filter(a => a.status === 'in_progress')
     }));
   };
+
   const handleComment = (id, comment) => {
     setActivities(prev => ({
       ...prev,
       data: (prev.data || []).map(a => a.id === id ? { ...a, comments: [...(a.comments || []), { comment }] } : a)
     }));
   };
+
   const pieData = {
     labels: Object.keys(statusColors),
     datasets: [{
@@ -862,6 +987,7 @@ function TaskManager() {
       backgroundColor: Object.values(statusColors),
     }],
   };
+
   const pieOptions = {
     responsive: true,
     plugins: {
@@ -891,6 +1017,7 @@ function TaskManager() {
       },
     },
   };
+
   // Dashboard stats cards (full)
   const renderDashboardStats = () => (
     <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={6} mb={6}>
@@ -929,6 +1056,7 @@ function TaskManager() {
       </MotionCard>
     </SimpleGrid>
   );
+
   // Dashboard pie and table (full)
   const renderDashboardContent = () => (
     <Grid templateColumns="repeat(2, 1fr)" gap={6}>
@@ -1005,6 +1133,7 @@ function TaskManager() {
       </MotionCard>
     </Grid>
   );
+
   // My Activities table (full, with assignees)
   const renderMyActivities = () => (
     <ChakraTable variant="simple" colorScheme="gray">
@@ -1088,512 +1217,459 @@ function TaskManager() {
       </Tbody>
     </ChakraTable>
   );
+
   const sensors = useSensors(useSensor(PointerSensor));
+
   return (
-    <CacheProvider value={emotionCache}>
-      <Box p={8} bg={useColorModeValue('gray.50', 'gray.900')} minH="100vh">
-        <style jsx>{`
-          @keyframes shimmer {
-            0% { transform: translateX(-150%); }
-            100% { transform: translateX(150%); }
-          }
-          .react-datepicker-wrapper {
-            width: 100%;
-          }
-          .react-datepicker__input-container input {
-            width: 100%;
-            border: 1px solid ${COLORS.border};
-            border-radius: 6px;
-            padding: 8px 12px;
-            font-size: 14px;
-            color: ${COLORS.textPrimary};
-            background-color: ${COLORS.white};
-          }
-          .react-datepicker {
-            border: 1px solid ${COLORS.border};
-            border-radius: 8px;
-            font-family: inherit;
-          }
-          .react-datepicker__time-container {
-            width: 100px;
-          }
-          .react-datepicker__time-box {
-            width: 100%;
-          }
-          .react-datepicker__time {
-            width: 100%;
-          }
-          .react-datepicker__time-list-item {
-            padding: 4px 8px;
-          }
-          .rrule-generator-container {
-            /* Scoped container for RRuleGenerator - ensures compact, professional layout */
-            display: grid;
-            grid-template-columns: 1fr;
-            gap: 0.75rem; /* Reduced gap for vertical compactness */
-            align-items: start;
-            width: 100%;
-          }
-          /* Scoped overrides: Higher specificity by prefixing with .rrule-generator-container */
-          .rrule-generator-container .rrule-generator,
-          .rrule-generator-container .rrule-generator > div,
-          .rrule-generator-container .rrule-generator .rrule-generator {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
-            color: #1f2937 !important; /* Chakra gray-800 */
-            padding: 0 !important;
-            margin: 0 !important;
-            box-sizing: border-box !important;
-          }
-          .rrule-generator-container .rrule-generator .form-group,
-          .rrule-generator-container .rrule-generator > div > .form-group {
-            margin-bottom: 0.375rem !important; /* Further reduced for compactness */
-            padding: 0 !important;
-          }
-          .rrule-generator-container .rrule-generator .form-control,
-          .rrule-generator-container .rrule-generator .form-control[readonly],
-          .rrule-generator-container .rrule-generator input.form-control,
-          .rrule-generator-container .rrule-generator select {
-            display: block !important;
-            width: 100% !important;
-            padding: 0.3125rem 0.4375rem !important; /* Slightly reduced padding */
-            font-size: 0.8125rem !important; /* Slightly smaller font for compactness */
-            line-height: 1.2 !important;
-            color: #1a202c !important; /* Chakra gray-800 */
-            background-color: #ffffff !important;
-            border: 1px solid #e2e8f0 !important; /* Chakra gray-200 */
-            border-radius: 0.3125rem !important; /* Slightly smaller radius */
-            transition: all 0.15s ease-in-out !important;
-            box-sizing: border-box !important;
-            min-height: 36px !important; /* Consistent, compact height */
-          }
-          .rrule-generator-container .rrule-generator .form-control:focus,
-          .rrule-generator-container .rrule-generator input:focus,
-          .rrule-generator-container .rrule-generator select:focus {
-            color: #1a202c !important;
-            background-color: #ffffff !important;
-            border-color: #2563eb !important; /* Chakra blue-500 */
-            outline: 0 !important;
-            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.1) !important; /* Subtler focus ring */
-          }
-          .rrule-generator-container .rrule-generator .form-control[readonly] {
-            background-color: #f7fafc !important; /* Chakra gray-50 */
-            opacity: 1 !important;
-            cursor: default !important;
-          }
-          .rrule-generator-container .rrule-generator select.form-control {
-            cursor: pointer !important;
-            background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3e%3c/svg%3e") !important; /* Chakra chevron */
-            background-position: right 0.4375rem center !important;
-            background-repeat: no-repeat !important;
-            background-size: 1.25em 1.25em !important;
-            padding-right: 2.25rem !important;
-            appearance: none !important;
-          }
-          .rrule-generator-container .rrule-generator .btn,
-          .rrule-generator-container .rrule-generator button,
-          .rrule-generator-container .rrule-generator .btn-group > .btn {
-            display: inline-flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-            font-weight: 500 !important;
-            text-align: center !important;
-            cursor: pointer !important;
-            border: 1px solid transparent !important;
-            padding: 0.3125rem 0.625rem !important; /* Reduced padding */
-            font-size: 0.8125rem !important;
-            line-height: 1.4 !important;
-            border-radius: 0.3125rem !important;
-            transition: all 0.15s ease-in-out !important;
-            color: #ffffff !important;
-            background-color: #2563eb !important; /* Chakra blue-500 */
-            border-color: #2563eb !important;
-            min-height: 36px !important;
-            box-sizing: border-box !important;
-          }
-          .rrule-generator-container .rrule-generator .btn:hover,
-          .rrule-generator-container .rrule-generator button:hover {
-            background-color: #1d4ed8 !important; /* Chakra blue-600 */
-            border-color: #1d4ed8 !important;
-            transform: translateY(-0.5px) !important; /* Subtle lift */
-          }
-          .rrule-generator-container .rrule-generator .btn:active,
-          .rrule-generator-container .rrule-generator button:active {
-            transform: translateY(0) !important;
-          }
-          .rrule-generator-container .rrule-generator .btn-secondary,
-          .rrule-generator-container .rrule-generator .btn-outline-primary {
-            color: #4a5568 !important; /* Chakra gray-600 */
-            background-color: #edf2f7 !important; /* Chakra gray-100 */
-            border-color: #e2e8f0 !important; /* Chakra gray-200 */
-          }
-          .rrule-generator-container .rrule-generator .btn-secondary:hover,
-          .rrule-generator-container .rrule-generator .btn-outline-primary:hover {
-            background-color: #e2e8f0 !important; /* Chakra gray-200 */
-            border-color: #cbd5e0 !important; /* Chakra gray-300 */
-            color: #2d3748 !important; /* Chakra gray-700 */
-          }
-          .rrule-generator-container .rrule-generator .alert,
-          .rrule-generator-container .rrule-generator .alert-danger {
-            padding: 0.5rem 0.75rem !important; /* Reduced padding */
-            margin-bottom: 0.5rem !important;
-            border: 1px solid transparent !important;
-            border-radius: 0.3125rem !important;
-            font-size: 0.8125rem !important;
-            color: #dc2626 !important; /* Chakra red-600 */
-            background-color: #fef2f2 !important; /* Chakra red-50 */
-            border-color: #fecaca !important; /* Chakra red-200 */
-          }
-          .rrule-generator-container .rrule-generator label,
-          .rrule-generator-container .rrule-generator .control-label {
-            font-weight: 500 !important;
-            color: #374151 !important; /* Chakra gray-700 */
-            margin-bottom: 0.1875rem !important; /* Reduced margin */
-            display: block !important;
-            font-size: 0.8125rem !important;
-          }
-          .rrule-generator-container .rrule-generator .radio input[type="radio"],
-          .rrule-generator-container .rrule-generator .checkbox input[type="checkbox"],
-          .rrule-generator-container .rrule-generator input[type="radio"],
-          .rrule-generator-container .rrule-generator input[type="checkbox"] {
-            margin-right: 0.375rem !important; /* Reduced margin */
-            accent-color: #2563eb !important; /* Chakra blue-500 for native radio/checkbox */
-            width: auto !important;
-            height: auto !important;
-          }
-          .rrule-generator-container .rrule-generator .radio label,
-          .rrule-generator-container .rrule-generator .checkbox label {
-            display: flex !important;
-            align-items: center !important;
-            cursor: pointer !important;
-            margin-bottom: 0.1875rem !important; /* Reduced margin */
-          }
-          /* Layout tweaks for responsiveness and compactness - scoped */
-          .rrule-generator-container .rrule-generator .row,
-          .rrule-generator-container .rrule-generator > div.row {
-            display: flex !important;
-            flex-wrap: wrap !important;
-            margin: -0.1875rem !important; /* Further reduced */
-            gap: 0.375rem !important; /* Reduced gap */
-          }
-          .rrule-generator-container .rrule-generator .col-md-6,
-          .rrule-generator-container .rrule-generator [class*="col-"] {
-            flex: 1 1 48% !important; /* Slightly wider for better fit */
-            max-width: 48% !important;
-            padding: 0.1875rem !important; /* Reduced padding */
-            box-sizing: border-box !important;
-          }
-          .rrule-generator-container .rrule-generator .form-group:last-child {
-            margin-bottom: 0 !important;
-          }
-          @media (max-width: 640px) {
-            .rrule-generator-container .rrule-generator .col-md-6,
-            .rrule-generator-container .rrule-generator [class*="col-"] {
-              flex: 1 1 100% !important;
-              max-width: 100% !important;
-            }
-          }
-          /* Ensure minimal spacing in the container */
-          .rrule-generator-container > * {
-            margin-bottom: 0.375rem !important;
-          }
-          .rrule-generator-container > *:last-child {
-            margin-bottom: 0 !important;
-          }
-        `}</style>
-        <PageHeader
-          title="Activity Management System"
-          description="Streamline your team's productivity with intuitive task management."
-        />
-        <Tabs index={activeTab} onChange={setActiveTab} variant="enclosed-colored" mb={6}>
-          <TabList justifyContent="center">
-            <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Dashboard</Tab>
-            <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Allocation Board</Tab>
-            <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>My Activities</Tab>
-          </TabList>
-          <TabPanels>
-            {/* Dashboard Tab */}
-            <TabPanel>
-              {loading ? renderDashboardStats() /* with skeletons */ : renderDashboardStats()}
-              {renderDashboardContent()}
-            </TabPanel>
-            {/* Allocation Board Tab */}
-            <TabPanel>
-              <Flex justify="space-between" mb={4}>
-                <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>Drag & Drop Allocation Board</Text>
-                <HStack spacing={4}>
-                  <Input
-                    placeholder="Search activities..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    maxW="250px"
-                  />
-                  <Button leftIcon={<PlusIcon />} colorScheme="blue" onClick={() => setCreateModal(true)}>
-                    Create Activity
-                  </Button>
-                </HStack>
+    <Box p={8} bg={useColorModeValue('gray.50', 'gray.900')} minH="100vh">
+      <PageHeader
+        title="Activity Management System"
+        description="Streamline your team's productivity with intuitive task management."
+      />
+      <Tabs index={activeTab} onChange={setActiveTab} variant="enclosed-colored" mb={6}>
+        <TabList justifyContent="center">
+          <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Dashboard</Tab>
+          <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Allocation Board</Tab>
+          <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>My Activities</Tab>
+        </TabList>
+        <TabPanels>
+          {/* Dashboard Tab */}
+          <TabPanel>
+            {loading ? renderDashboardStats() : renderDashboardStats()}
+            {renderDashboardContent()}
+          </TabPanel>
+          {/* Allocation Board Tab */}
+          <TabPanel>
+            <Flex justify="space-between" mb={4}>
+              <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>Drag & Drop Allocation Board</Text>
+              <HStack spacing={4}>
+                <Input
+                  placeholder="Search activities..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  maxW="250px"
+                />
+                <Button leftIcon={<PlusIcon />} colorScheme="blue" onClick={() => setCreateModal(true)}>
+                  Create Activity
+                </Button>
+              </HStack>
+            </Flex>
+            {loading ? (
+              <Flex overflowX="auto" gap={4} pb={4}>
+                {[...Array(5)].map((_, i) => <SkeletonStatusColumn key={`load-col-${i}`} />)}
               </Flex>
-              {loading ? (
+            ) : (
+              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
                 <Flex overflowX="auto" gap={4} pb={4}>
-                  {[...Array(5)].map((_, i) => <SkeletonStatusColumn key={`load-col-${i}`} />)}
-                </Flex>
-              ) : (
-                <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-                  <Flex overflowX="auto" gap={4} pb={4}>
-                    {statusOrder.map((status) => (
-                      <StatusColumn
-                        key={`col-${status}`}
-                        id={status}
-                        title={status.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}
-                        activities={(activities.data || []).filter(a => a.status === status)}
-                        items={grouped[status] || []}
-                        onStatusUpdate={handleStatusUpdate}
-                        onDelete={handleDelete}
-                        onComment={handleComment}
-                        color={statusColors[status]}
-                        userEmail={userEmail}
-                        userId={userId}
-                        toast={toast}
-                      />
-                    ))}
-                  </Flex>
-                </DndContext>
-              )}
-            </TabPanel>
-            {/* My Activities Tab */}
-            <TabPanel>
-              <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')} mb={4}>My Assigned Activities</Text>
-              {loading ? (
-                <ChakraTable variant="simple" colorScheme="gray">
-                  <Thead>
-                    <Tr bg={gradientBg}>
-                      <Th color="white">
-                        <Skeleton height="20px" width="80%" />
-                      </Th>
-                      <Th color="white">
-                        <Skeleton height="20px" width="80%" />
-                      </Th>
-                      <Th color="white">
-                        <Skeleton height="20px" width="80%" />
-                      </Th>
-                      <Th color="white">
-                        <Skeleton height="20px" width="80%" />
-                      </Th>
-                      <Th color="white">
-                        <Skeleton height="20px" width="80%" />
-                      </Th>
-                      <Th color="white">
-                        <Skeleton height="20px" width="80%" />
-                      </Th>
-                    </Tr>
-                  </Thead>
-                  <Tbody>
-                    {[...Array(5)].map((_, i) => (
-                      <SkeletonRow key={`my-load-${i}`} numCols={6} />
-                    ))}
-                  </Tbody>
-                </ChakraTable>
-              ) : (
-                renderMyActivities()
-              )}
-            </TabPanel>
-          </TabPanels>
-        </Tabs>
-        {/* Create Modal */}
-        <Modal isOpen={createModal} onClose={() => setCreateModal(false)} size="2xl">
-          <ModalOverlay />
-            <ModalContent bg={bgColor} maxH="90vh" overflow="hidden" borderRadius="lg">
-            <ModalHeader
-              bg={gradientBg}
-              color="white"
-              px={5}
-              py={3}
-              borderTopLeftRadius="lg"
-              borderTopRightRadius="lg"
-            >
-              Create New Activity
-            </ModalHeader>
-            <ModalCloseButton />
-            <ModalBody maxH="60vh" overflowY="auto" p={6}>
-              <VStack spacing={3} align="stretch">
-                <FormControl mb={3}>
-                  <FormLabel>Title</FormLabel>
-                  <Input
-                    placeholder="Enter activity title"
-                    value={formData.title}
-                    onChange={(e) => setFormData({...formData, title: e.target.value})}
-                  />
-                </FormControl>
-                <FormControl mb={3}>
-                  <FormLabel>Description</FormLabel>
-                  <ReactQuill
-                    theme="snow"
-                    value={formData.description}
-                    onChange={(val) => setFormData({...formData, description: val})}
-                    placeholder="Enter description..."
-                    style={{ minHeight: '100px' }}
-                  />
-                </FormControl>
-                <FormControl mb={4}>
-                  <FormLabel>Assignees</FormLabel>
-                  <AsyncSelect
-                    isMulti
-                    name="assignees"
-                    value={selectedAssignees}
-                    onChange={handleAssigneesChange}
-                    loadOptions={loadAssigneesOptions}
-                    placeholder="Search and select assignees..."
-                    isSearchable
-                    closeMenuOnSelect={false}
-                    styles={{
-                      control: (base) => ({ ...base, borderColor: COLORS.border, minHeight: '40px' }),
-                      multiValue: (base) => ({ ...base, backgroundColor: COLORS.primary }),
-                    }}
-                  />
-                  <FormHelperText>Select one or more users; they will all receive notifications.</FormHelperText>
-                </FormControl>
-                <Grid templateColumns={{ base: '1fr', md: '1fr 1fr' }} gap={2}>
-                  {/* Start Date & Time */}
-                  <FormControl>
-                    <FormLabel>Start Date & Time</FormLabel>
-                    <HStack spacing={2} align="flex-start">
-                      <Box flex={1}>
-                        <DatePicker
-                          selected={formData.start_date ? new Date(formData.start_date) : null}
-                          onChange={(date) => {
-                            if (date) {
-                              setFormData({...formData, start_date: date.toISOString().split('T')[0]});
-                            }
-                          }}
-                          dateFormat="MMMM d, yyyy"
-                          placeholderText="Select start date"
-                          className="chakra-input"
-                          wrapperClassName="w-full"
-                          calendarClassName="bg-white rounded-lg shadow-lg border border-gray-200"
-                        />
-                      </Box>
-                      <Box flex={0.6}>
-                        <DatePicker
-                          selected={getTimeDate(formData.start_time)}
-                          onChange={(time) => handleTimeChange(time, 'start_time')}
-                          showTimeSelect
-                          showTimeSelectOnly
-                          timeIntervals={1}
-                          timeFormat="h:mm aa"
-                          dateFormat="h:mm aa"
-                          placeholderText="Start time"
-                          className="chakra-input"
-                          wrapperClassName="w-full"
-                        />
-                      </Box>
-                    </HStack>
-                  </FormControl>
-                  {/* End Date & Time */}
-                  <FormControl>
-                    <FormLabel>End Date & Time</FormLabel>
-                    <HStack spacing={2} align="flex-start">
-                      <Box flex={1}>
-                        <DatePicker
-                          selected={formData.end_date ? new Date(formData.end_date) : null}
-                          onChange={(date) => {
-                            if (date) {
-                              setFormData({...formData, end_date: date.toISOString().split('T')[0]});
-                            }
-                          }}
-                          dateFormat="MMMM d, yyyy"
-                          placeholderText="Select end date"
-                          className="chakra-input"
-                          wrapperClassName="w-full"
-                          calendarClassName="bg-white rounded-lg shadow-lg border border-gray-200"
-                        />
-                      </Box>
-                      <Box flex={0.6}>
-                        <DatePicker
-                          selected={getTimeDate(formData.end_time)}
-                          onChange={(time) => handleTimeChange(time, 'end_time')}
-                          showTimeSelect
-                          showTimeSelectOnly
-                          timeIntervals={1}
-                          timeFormat="h:mm aa"
-                          dateFormat="h:mm aa"
-                          placeholderText="End time"
-                          className="chakra-input"
-                          wrapperClassName="w-full"
-                        />
-                      </Box>
-                    </HStack>
-                  </FormControl>
-                </Grid>
-                <FormControl>
-                  <Flex justify="space-between" align="center" mb={2}>
-                    <FormLabel>Make Recurring?</FormLabel>
-                    <Switch
-                      isChecked={formData.is_recurring}
-                      onChange={(e) => {
-                        const isEnabled = e.target.checked;
-                        setFormData({...formData, is_recurring: isEnabled});
-                        if (!isEnabled) {
-                          setRrule('');
-                          setFormData(prev => ({ ...prev, recurrence_rule: '', recurrence_until: '' }));
-                        }
-                      }}
+                  {statusOrder.map((status) => (
+                    <StatusColumn
+                      key={`col-${status}`}
+                      id={status}
+                      title={status.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}
+                      activities={(activities.data || []).filter(a => a.status === status)}
+                      items={grouped[status] || []}
+                      onStatusUpdate={handleStatusUpdate}
+                      onDelete={handleDelete}
+                      onComment={handleComment}
+                      color={statusColors[status]}
+                      userEmail={userEmail}
+                      userId={userId}
+                      toast={toast}
                     />
-                  </Flex>
-                  <FormHelperText>Enable to set up repeating schedules with advanced options.</FormHelperText>
-                  {formData.is_recurring && (
-                    <MotionBox
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      transition={{ duration: 0.3 }}
-                      bg={useColorModeValue('gray.50', 'gray.700')}
-                      p={3} /* Reduced padding for compactness */
-                      borderRadius="lg"
-                      border="1px solid"
-                      borderColor={COLORS.border}
-                      mt={2}
-                      boxShadow="sm"
-                      className="rrule-generator-container"
-                    >
-                      {/* Row 2: Repeat Setup (RRuleGenerator) - polished panel, further reduced height */}
-                      <Box mb={1.5} p={2.5} bg={useColorModeValue('white', 'gray.800')} borderRadius="md" border="1px solid" borderColor={COLORS.border} minH="140px" maxH="240px" overflowY="auto" boxShadow="xs" sx={{ '& .rrule-generator': { padding: '0 !important' } }}>
-                        <RRuleGenerator
-                          config={rruleConfig}
-                          value={rrule}
-                          onChange={handleRruleChange}
-                          style={{ width: '100%', border: 'none', background: 'transparent' }}
-                        />
-                      </Box>
-                      {/* Row 3: End (Rule and Until info) - even smaller font and spacing */}
-                      <HStack spacing={1.5} justify="space-between" flexWrap="wrap">
-                        {formData.recurrence_rule && (
-                          <FormHelperText color={COLORS.primary} fontWeight="medium" fontSize="2xs" m={0} w="full" md={{ w: 'auto' }}>
-                            <Icon as={CheckIcon} boxSize={1.5} mr={1} color={COLORS.primary} />
-                            <Badge colorScheme="blue" variant="solid" ml={1} fontSize="2xs" maxW="180px" overflow="hidden" textOverflow="ellipsis">{formData.recurrence_rule}</Badge>
-                          </FormHelperText>
-                        )}
-                        {formData.recurrence_until && (
-                          <FormHelperText color={COLORS.warning} fontWeight="medium" fontSize="2xs" m={0} w="full" md={{ w: 'auto' }}>
-                            <Icon as={CalendarIcon} boxSize={1.5} mr={1} color={COLORS.warning} />
-                            <Badge colorScheme="orange" variant="solid" ml={1} fontSize="2xs">{formData.recurrence_until}</Badge>
-                          </FormHelperText>
-                        )}
-                      </HStack>
-                    </MotionBox>
-                  )}
+                  ))}
+                </Flex>
+              </DndContext>
+            )}
+          </TabPanel>
+          {/* My Activities Tab */}
+          <TabPanel>
+            <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')} mb={4}>My Assigned Activities</Text>
+            {loading ? (
+              <ChakraTable variant="simple" colorScheme="gray">
+                <Thead>
+                  <Tr bg={gradientBg}>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                  </Tr>
+                </Thead>
+                <Tbody>
+                  {[...Array(5)].map((_, i) => (
+                    <SkeletonRow key={`my-load-${i}`} numCols={6} />
+                  ))}
+                </Tbody>
+              </ChakraTable>
+            ) : (
+              renderMyActivities()
+            )}
+          </TabPanel>
+        </TabPanels>
+      </Tabs>
+      {/* Create Modal */}
+      <Modal isOpen={createModal} onClose={() => setCreateModal(false)} size="2xl">
+        <ModalOverlay />
+        <ModalContent bg={bgColor} maxH="90vh" overflow="hidden" borderRadius="lg">
+          <ModalHeader
+            bg={gradientBg}
+            color="white"
+            px={5}
+            py={3}
+            borderTopLeftRadius="lg"
+            borderTopRightRadius="lg"
+          >
+            Create New Activity
+          </ModalHeader>
+          <ModalCloseButton />
+          <ModalBody maxH="60vh" overflowY="auto" p={6}>
+            <VStack spacing={3} align="stretch">
+              <FormControl mb={3} isRequired>
+                <FormLabel>Title</FormLabel>
+                <Input
+                  placeholder="Enter activity title"
+                  value={formData.title}
+                  onChange={(e) => setFormData({...formData, title: e.target.value})}
+                />
+              </FormControl>
+              <FormControl mb={3}>
+                <FormLabel>Description</FormLabel>
+                <ReactQuill
+                  theme="snow"
+                  value={formData.description}
+                  onChange={(val) => setFormData({...formData, description: val})}
+                  placeholder="Enter description..."
+                  style={{ minHeight: '100px' }}
+                />
+              </FormControl>
+              <FormControl mb={4} isRequired>
+                <FormLabel>Assignees</FormLabel>
+                <AsyncSelect
+                  isMulti
+                  name="assignees"
+                  value={selectedAssignees}
+                  onChange={handleAssigneesChange}
+                  loadOptions={loadAssigneesOptions}
+                  placeholder="Search and select assignees..."
+                  isSearchable
+                  closeMenuOnSelect={false}
+                  styles={{
+                    control: (base) => ({ ...base, borderColor: COLORS.border, minHeight: '40px' }),
+                    multiValue: (base) => ({ ...base, backgroundColor: COLORS.primary }),
+                  }}
+                />
+                <FormHelperText>Select one or more users; they will all receive notifications.</FormHelperText>
+              </FormControl>
+              <Grid templateColumns={{ base: '1fr', md: '1fr 1fr' }} gap={2}>
+                {/* Start Date & Time */}
+                <FormControl isRequired>
+                  <FormLabel>Start Date & Time</FormLabel>
+                  <HStack spacing={2} align="flex-start">
+                    <Box flex={1}>
+                      <DatePicker
+                        selected={formData.start_date ? new Date(formData.start_date) : null}
+                        onChange={(date) => {
+                          if (date) {
+                            setFormData({...formData, start_date: date.toISOString().split('T')[0]});
+                          }
+                        }}
+                        dateFormat="MMMM d, yyyy"
+                        placeholderText="Select start date"
+                        className="chakra-input"
+                        wrapperClassName="w-full"
+                        calendarClassName="bg-white rounded-lg shadow-lg border border-gray-200"
+                      />
+                    </Box>
+                    <Box flex={0.6}>
+                      <DatePicker
+                        selected={getTimeDate(formData.start_time)}
+                        onChange={(time) => handleTimeChange(time, 'start_time')}
+                        showTimeSelect
+                        showTimeSelectOnly
+                        timeIntervals={1}
+                        timeFormat="h:mm aa"
+                        dateFormat="h:mm aa"
+                        placeholderText="Start time"
+                        className="chakra-input"
+                        wrapperClassName="w-full"
+                      />
+                    </Box>
+                  </HStack>
                 </FormControl>
-              </VStack>
-            </ModalBody>
-            <ModalFooter>
-              <Button variant="outline" mr={3} onClick={() => setCreateModal(false)}>
-                Cancel
-              </Button>
-              <Button colorScheme="blue" onClick={handleCreateTask} isDisabled={formData.assignee_ids.length === 0 || loading}>
-                {loading ? 'Creating...' : 'Create'}
-              </Button>
-            </ModalFooter>
-          </ModalContent>
-        </Modal>
-      </Box>
-    </CacheProvider>
+                {/* End Date & Time */}
+                <FormControl isRequired>
+                  <FormLabel>End Date & Time</FormLabel>
+                  <HStack spacing={2} align="flex-start">
+                    <Box flex={1}>
+                      <DatePicker
+                        selected={formData.end_date ? new Date(formData.end_date) : null}
+                        onChange={(date) => {
+                          if (date) {
+                            setFormData({...formData, end_date: date.toISOString().split('T')[0]});
+                          }
+                        }}
+                        dateFormat="MMMM d, yyyy"
+                        placeholderText="Select end date"
+                        className="chakra-input"
+                        wrapperClassName="w-full"
+                        calendarClassName="bg-white rounded-lg shadow-lg border border-gray-200"
+                      />
+                    </Box>
+                    <Box flex={0.6}>
+                      <DatePicker
+                        selected={getTimeDate(formData.end_time)}
+                        onChange={(time) => handleTimeChange(time, 'end_time')}
+                        showTimeSelect
+                        showTimeSelectOnly
+                        timeIntervals={1}
+                        timeFormat="h:mm aa"
+                        dateFormat="h:mm aa"
+                        placeholderText="End time"
+                        className="chakra-input"
+                        wrapperClassName="w-full"
+                      />
+                    </Box>
+                  </HStack>
+                </FormControl>
+              </Grid>
+              <FormControl>
+                <Flex justify="space-between" align="center" mb={2}>
+                  <FormLabel>Make Recurring?</FormLabel>
+                  <Switch
+                    isChecked={formData.is_recurring}
+                    onChange={(e) => handleRecurringToggle(e.target.checked)}
+                  />
+                </Flex>
+                <FormHelperText>Enable to set up repeating schedules with advanced options.</FormHelperText>
+                {formData.is_recurring && (
+                  <MotionBox
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.3 }}
+                    bg={useColorModeValue('gray.50', 'gray.700')}
+                    p={4}
+                    borderRadius="lg"
+                    border="1px solid"
+                    borderColor={COLORS.border}
+                    mt={2}
+                    boxShadow="md"
+                  >
+                    <Text fontSize="sm" fontWeight="semibold" mb={3} color={COLORS.primary}>
+                      <Icon as={ArrowPathIcon} boxSize={4} mr={2} /> Recurrence Schedule
+                    </Text>
+                    <form onSubmit={rruleFormik.handleSubmit}>
+                      <Accordion defaultIndex={[0]} allowMultiple allowToggle>
+                        {/* Frequency */}
+                        <AccordionItem border="none" bg="white" borderRadius="md" mb={2} boxShadow="sm">
+                          <AccordionButton p={3} _hover={{ bg: 'gray.100' }}>
+                            <Box flex="1" textAlign="left" fontWeight="semibold">
+                              Repeat Frequency
+                            </Box>
+                            <AccordionIcon />
+                          </AccordionButton>
+                          <AccordionPanel pb={4}>
+                            <RadioGroup
+                              name="frequency"
+                              value={rruleFormik.values.frequency}
+                              onChange={(val) => rruleFormik.setFieldValue('frequency', val)}
+                            >
+                              <HStack spacing={4} wrap="wrap">
+                                <Radio value="DAILY" colorScheme="blue">
+                                  <Text ml={2} fontSize="sm">Daily</Text>
+                                </Radio>
+                                <Radio value="WEEKLY" colorScheme="blue">
+                                  <Text ml={2} fontSize="sm">Weekly</Text>
+                                </Radio>
+                                <Radio value="MONTHLY" colorScheme="blue">
+                                  <Text ml={2} fontSize="sm">Monthly</Text>
+                                </Radio>
+                                <Radio value="YEARLY" colorScheme="blue">
+                                  <Text ml={2} fontSize="sm">Yearly</Text>
+                                </Radio>
+                              </HStack>
+                            </RadioGroup>
+                            <FormErrorMessage mt={1}>{rruleFormik.errors.frequency}</FormErrorMessage>
+                          </AccordionPanel>
+                        </AccordionItem>
+
+                        {/* Interval */}
+                        <AccordionItem border="none" bg="white" borderRadius="md" mb={2} boxShadow="sm">
+                          <AccordionButton p={3} _hover={{ bg: 'gray.100' }}>
+                            <Box flex="1" textAlign="left" fontWeight="semibold">
+                              Interval
+                            </Box>
+                            <AccordionIcon />
+                          </AccordionButton>
+                          <AccordionPanel pb={4}>
+                            <Text fontSize="sm" color={COLORS.textSecondary} mb={2}>
+                              Every <strong>{rruleFormik.values.interval}</strong> {rruleFormik.values.frequency?.toLowerCase()}s
+                            </Text>
+                            <NumberInput
+                              name="interval"
+                              value={rruleFormik.values.interval}
+                              onChange={(val) => rruleFormik.setFieldValue('interval', parseInt(val))}
+                              min={1}
+                              max={99}
+                            >
+                              <NumberInputField />
+                              <NumberInputStepper>
+                                <NumberIncrementStepper />
+                                <NumberDecrementStepper />
+                              </NumberInputStepper>
+                            </NumberInput>
+                            <FormErrorMessage mt={1}>{rruleFormik.errors.interval}</FormErrorMessage>
+                          </AccordionPanel>
+                        </AccordionItem>
+
+                        {/* Ends */}
+                        <AccordionItem border="none" bg="white" borderRadius="md" mb={2} boxShadow="sm">
+                          <AccordionButton p={3} _hover={{ bg: 'gray.100' }}>
+                            <Box flex="1" textAlign="left" fontWeight="semibold">
+                              Ends
+                            </Box>
+                            <AccordionIcon />
+                          </AccordionButton>
+                          <AccordionPanel pb={4}>
+                            <RadioGroup
+                              name="ends"
+                              value={rruleFormik.values.ends}
+                              onChange={(val) => rruleFormik.setFieldValue('ends', val)}
+                            >
+                              <VStack align="start" spacing={3}>
+                                <Radio value="never" colorScheme="blue">
+                                  <Text ml={2} fontSize="sm">Never</Text>
+                                </Radio>
+                                <Radio value="until" colorScheme="blue">
+                                  <HStack ml={2}>
+                                    <Text fontSize="sm">On date:</Text>
+                                    <DatePicker
+                                      selected={rruleFormik.values.until ? new Date(rruleFormik.values.until) : null}
+                                      onChange={(date) => rruleFormik.setFieldValue('until', date?.toISOString().split('T')[0] || '')}
+                                      dateFormat="MMMM d, yyyy"
+                                      placeholderText="Select end date"
+                                      className="chakra-input ml-2"
+                                      wrapperClassName="w-48"
+                                      minDate={new Date(formData.start_date || Date.now())}
+                                    />
+                                  </HStack>
+                                  <FormErrorMessage>{rruleFormik.errors.until}</FormErrorMessage>
+                                </Radio>
+                                <Radio value="count" colorScheme="blue">
+                                  <HStack ml={2}>
+                                    <Text fontSize="sm">After:</Text>
+                                    <NumberInput
+                                      name="count"
+                                      value={rruleFormik.values.count}
+                                      onChange={(val) => rruleFormik.setFieldValue('count', parseInt(val))}
+                                      min={1}
+                                      max={999}
+                                      ml={2}
+                                      w={20}
+                                    >
+                                      <NumberInputField />
+                                      <NumberInputStepper>
+                                        <NumberIncrementStepper />
+                                        <NumberDecrementStepper />
+                                      </NumberInputStepper>
+                                    </NumberInput>
+                                    <Text fontSize="sm">occurrences</Text>
+                                  </HStack>
+                                  <FormErrorMessage>{rruleFormik.errors.count}</FormErrorMessage>
+                                </Radio>
+                              </VStack>
+                            </RadioGroup>
+                            <FormErrorMessage mt={1}>{rruleFormik.errors.ends}</FormErrorMessage>
+                          </AccordionPanel>
+                        </AccordionItem>
+
+                        {/* By Day (Weekly Only) */}
+                        {rruleFormik.values.frequency === 'WEEKLY' && (
+                          <AccordionItem border="none" bg="white" borderRadius="md" mb={2} boxShadow="sm">
+                            <AccordionButton p={3} _hover={{ bg: 'gray.100' }}>
+                              <Box flex="1" textAlign="left" fontWeight="semibold">
+                                Repeat On Days (Weekly)
+                              </Box>
+                              <AccordionIcon />
+                            </AccordionButton>
+                            <AccordionPanel pb={4}>
+                              <CheckboxGroup
+                                value={rruleFormik.values.byday}
+                                onChange={(val) => rruleFormik.setFieldValue('byday', val)}
+                              >
+                                <Grid templateColumns="repeat(4, 1fr)" gap={2}>
+                                  {['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'].map((day) => (
+                                    <Checkbox key={day} value={day} colorScheme="blue" size="sm">
+                                      {day}
+                                    </Checkbox>
+                                  ))}
+                                </Grid>
+                              </CheckboxGroup>
+                              <FormErrorMessage mt={1}>{rruleFormik.errors.byday}</FormErrorMessage>
+                            </AccordionPanel>
+                          </AccordionItem>
+                        )}
+                      </Accordion>
+                      <Button
+                        type="submit"
+                        colorScheme="blue"
+                        mt={4}
+                        leftIcon={<Icon as={CheckIcon} />}
+                        size="sm"
+                        isLoading={rruleFormik.isSubmitting}
+                        isDisabled={!rruleFormik.isValid || rruleFormik.isSubmitting}
+                      >
+                        Generate Recurrence Rule
+                      </Button>
+                      {formData.recurrence_rule && (
+                        <HStack mt={3} spacing={2}>
+                          <Icon as={CheckIcon} boxSize={4} color={COLORS.success} />
+                          <Badge colorScheme="blue" fontSize="xs" maxW="full">
+                            {formData.recurrence_rule}
+                          </Badge>
+                          {formData.recurrence_until && (
+                            <Badge colorScheme="orange" fontSize="xs">
+                              Until: {formData.recurrence_until}
+                            </Badge>
+                          )}
+                        </HStack>
+                      )}
+                    </form>
+                  </MotionBox>
+                )}
+              </FormControl>
+            </VStack>
+          </ModalBody>
+          <ModalFooter>
+            <Button variant="outline" mr={3} onClick={() => setCreateModal(false)}>
+              Cancel
+            </Button>
+            <Button
+              colorScheme="blue"
+              onClick={handleCreateTask}
+              isDisabled={formData.assignee_ids.length === 0 || loading || (formData.is_recurring && !rruleFormik.isValid)}
+              isLoading={loading}
+            >
+              {loading ? 'Creating...' : 'Create'}
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+    </Box>
   );
 }
+
 export default TaskManager;

@@ -1,4 +1,4 @@
-// server/controllers/taskController.js (UPDATED - Fixed nodemailer.createTransport; removed email on task creation; kept email for redo and comments; calendar delete only on task delete; added basic RRULE generator from JSON rule)
+// server/controllers/taskController.js (UPDATED - Fixed nodemailer.createTransport; removed email on task creation; kept email for redo and comments; calendar delete only on task delete; added basic RRULE generator from JSON rule; FIXED date/time validation in syncGoogleCalendar to prevent Invalid time value error)
 const { Op, fn, col } = require('sequelize');
 const sequelize = require('../config/connection');
 const Task = require('../models/Task');
@@ -86,6 +86,35 @@ function generateRRULE(rule) {
   // For yearly, similar to monthly but FREQ=YEARLY; omitted advanced for simplicity
   return rrule;
 }
+// Helper: Validate date string (YYYY-MM-DD)
+function validateDateStr(dateStr) {
+  if (!dateStr || typeof dateStr !== 'string') return false;
+  const d = new Date(dateStr + 'T00:00:00Z');
+  return !isNaN(d.getTime()) && d.toISOString().split('T')[0] === dateStr;
+}
+// Helper: Create ISO datetime string from date and time
+function createDateTimeISO(dateStr, timeStr) {
+  if (!dateStr || !timeStr || typeof timeStr !== 'string' || timeStr.length !== 5 || timeStr[2] !== ':') {
+    return null;
+  }
+  const [hours, minutes] = timeStr.split(':').map(Number);
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
+    return null;
+  }
+  const dateTimeStr = `${dateStr}T${timeStr}:00`;
+  const date = new Date(dateTimeStr);
+  if (isNaN(date.getTime())) {
+    return null;
+  }
+  return date.toISOString();
+}
+// Helper: Get next day date string
+function nextDay(dateStr) {
+  const d = new Date(dateStr + 'T00:00:00');
+  if (isNaN(d.getTime())) return dateStr; // Fallback
+  d.setDate(d.getDate() + 1);
+  return d.toISOString().split('T')[0];
+}
 // Helper: Sync event to Google Calendar (master only, invites assignees; handles multi-assignee, times, RRULE)
 const syncGoogleCalendar = async (taskId) => {
   (async () => {
@@ -99,6 +128,11 @@ const syncGoogleCalendar = async (taskId) => {
       }
       const assignees = task.assignees || [];
       if (assignees.length === 0) return; // No assignees, skip
+      // Validate start_date
+      if (!validateDateStr(task.start_date)) {
+        console.error('Invalid start_date for calendar sync, task:', taskId);
+        return;
+      }
       const refreshToken = await getMasterRefreshToken();
       if (!refreshToken) {
         console.error('No master refresh token available for calendar sync');
@@ -118,30 +152,34 @@ const syncGoogleCalendar = async (taskId) => {
         reminders: { useDefault: false, overrides: [{ method: 'email', minutes: 24 * 60 }, { method: 'popup', minutes: 10 }] },
         sendUpdates,
       };
-      // Handle dates/times
       const timeZone = 'Asia/Kolkata'; // Adjust as needed
-      if (task.start_time) {
-        event.start = {
-          dateTime: new Date(`${task.start_date}T${task.start_time}:00`).toISOString(),
-          timeZone,
-        };
-        if (task.end_time) {
-          event.end = {
-            dateTime: new Date(`${task.end_date || task.start_date}T${task.end_time}:00`).toISOString(),
-            timeZone,
-          };
+      // Handle dates/times with validation
+      let start, end;
+      const startISO = task.start_time ? createDateTimeISO(task.start_date, task.start_time) : null;
+      if (startISO) {
+        start = { dateTime: startISO, timeZone };
+        const endDateStr = task.end_date && validateDateStr(task.end_date) ? task.end_date : task.start_date;
+        const endISO = task.end_time ? createDateTimeISO(endDateStr, task.end_time) : null;
+        if (endISO) {
+          end = { dateTime: endISO, timeZone };
         } else {
-          let endDateTime = new Date(event.start.dateTime);
+          // Default 1hr from start
+          let endDateTime = new Date(startISO);
           endDateTime.setHours(endDateTime.getHours() + 1);
-          event.end = { dateTime: endDateTime.toISOString(), timeZone }; // Default 1hr
+          end = { dateTime: endDateTime.toISOString(), timeZone };
         }
       } else {
-        event.start = { date: task.start_date };
-        event.end = { date: task.end_date || task.start_date };
+        // All-day event
+        const endDateStr = task.end_date && validateDateStr(task.end_date) ? task.end_date : nextDay(task.start_date);
+        start = { date: task.start_date };
+        end = { date: endDateStr };
       }
+      event.start = start;
+      event.end = end;
       // Handle recurrence
       if (task.is_recurring && task.recurrence_rule) {
-        const rruleStr = generateRRULE(JSON.parse(task.recurrence_rule));
+        const rule = JSON.parse(task.recurrence_rule);
+        const rruleStr = generateRRULE(rule);
         if (rruleStr) {
           event.recurrence = [rruleStr];
         }

@@ -1,4 +1,4 @@
-// src/pages/TaskManager.jsx (FULL CORRECTED CODE)
+// src/components/TaskManager.jsx (FULL CORRECTED CODE)
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { io } from "socket.io-client";
 import { motion, AnimatePresence } from 'framer-motion';
@@ -86,7 +86,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
-import { AsyncSelect } from 'react-select/async';
+import AsyncSelect from 'react-select/async';
 import RRuleGenerator from 'react-rrule-generator';
 import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';

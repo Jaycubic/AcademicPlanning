@@ -1,5 +1,7 @@
 // src/components/TaskManager.jsx (FULL CORRECTED CODE)
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { CacheProvider } from '@emotion/react';
+import createCache from '@emotion/cache';
 import { io } from "socket.io-client";
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -536,6 +538,8 @@ function TaskManager() {
   const textColor = useColorModeValue('gray.600', 'gray.300');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const activeTabRef = useRef(activeTab);
+  // Create Emotion cache with prepend: false (default append) to ensure custom styles load after Chakra for overrides
+  const emotionCache = useMemo(() => createCache({ key: 'rrule-override', prepend: false }), []);
   // RRule config (UI options)
   const rruleConfig = useMemo(() => ({
     hideStart: true, // Hide since we control start_date separately
@@ -1086,516 +1090,510 @@ function TaskManager() {
   );
   const sensors = useSensors(useSensor(PointerSensor));
   return (
-    <Box p={8} bg={useColorModeValue('gray.50', 'gray.900')} minH="100vh">
-      <style jsx>{`
-        @keyframes shimmer {
-          0% { transform: translateX(-150%); }
-          100% { transform: translateX(150%); }
-        }
-        .react-datepicker-wrapper {
-          width: 100%;
-        }
-        .react-datepicker__input-container input {
-          width: 100%;
-          border: 1px solid ${COLORS.border};
-          border-radius: 6px;
-          padding: 8px 12px;
-          font-size: 14px;
-          color: ${COLORS.textPrimary};
-          background-color: ${COLORS.white};
-        }
-        .react-datepicker {
-          border: 1px solid ${COLORS.border};
-          border-radius: 8px;
-          font-family: inherit;
-        }
-        .react-datepicker__time-container {
-          width: 100px;
-        }
-        .react-datepicker__time-box {
-          width: 100%;
-        }
-        .react-datepicker__time {
-          width: 100%;
-        }
-        .react-datepicker__time-list-item {
-          padding: 4px 8px;
-        }
-        .rrule-generator-container {
-          /* Force a single-column stacked layout for clear row-wise sections
-             First row contains two short instruction blocks (handled by inner Grid).
-             Second row contains the full-width repeat setup (RRuleGenerator).
-             Third row contains end/rule summary. */
-          display: grid;
-          grid-template-columns: 1fr; /* single column -> three stacked rows */
-          gap: 1rem;
-          align-items: start;
-          width: 100%;
-        }
-        .rrule-section {
-          display: flex;
-          flex-direction: column;
-        }
-        /* Enhanced Inline CSS overrides for rrule-generator to prevent Chakra overwrite - more specific selectors for Bootstrap-like structure */
-        .rrule-generator,
-        .rrule-generator > div,
-        .rrule-generator .rrule-generator {
-          font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
-          color: #1f2937 !important; /* Chakra gray-800 */
-          padding: 0 !important;
-          margin: 0 !important;
-          box-sizing: border-box !important;
-        }
-        .rrule-generator .form-group,
-        .rrule-generator > div > .form-group {
-          margin-bottom: 0.5rem !important; /* Reduced from 0.75rem for compactness */
-          padding: 0 !important;
-        }
-        .rrule-generator .form-control,
-        .rrule-generator .form-control[readonly],
-        .rrule-generator input.form-control,
-        .rrule-generator select {
-          display: block !important;
-          width: 100% !important;
-          padding: 0.375rem 0.5rem !important;
-          font-size: 0.875rem !important;
-          line-height: 1.25 !important;
-          color: #1a202c !important; /* Chakra gray-800 */
-          background-color: #ffffff !important;
-          border: 1px solid #e2e8f0 !important; /* Chakra gray-200 */
-          border-radius: 0.375rem !important;
-          transition: all 0.15s ease-in-out !important;
-          box-sizing: border-box !important;
-          min-height: 38px !important; /* Consistent height */
-        }
-        .rrule-generator .form-control:focus,
-        .rrule-generator input:focus,
-        .rrule-generator select:focus {
-          color: #1a202c !important;
-          background-color: #ffffff !important;
-          border-color: #2563eb !important; /* Chakra blue-500 */
-          outline: 0 !important;
-          box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1) !important; /* Subtle focus ring */
-        }
-        .rrule-generator .form-control[readonly] {
-          background-color: #f7fafc !important; /* Chakra gray-50 */
-          opacity: 1 !important;
-          cursor: default !important;
-        }
-        .rrule-generator select.form-control {
-          cursor: pointer !important;
-          background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3e%3c/svg%3e") !important; /* Chakra chevron */
-          background-position: right 0.5rem center !important;
-          background-repeat: no-repeat !important;
-          background-size: 1.5em 1.5em !important;
-          padding-right: 2.5rem !important;
-          appearance: none !important;
-        }
-        .rrule-generator .btn,
-        .rrule-generator button,
-        .rrule-generator .btn-group > .btn {
-          display: inline-flex !important;
-          align-items: center !important;
-          justify-content: center !important;
-          font-weight: 500 !important;
-          text-align: center !important;
-          cursor: pointer !important;
-          border: 1px solid transparent !important;
-          padding: 0.375rem 0.75rem !important;
-          font-size: 0.875rem !important;
-          line-height: 1.5 !important;
-          border-radius: 0.375rem !important;
-          transition: all 0.15s ease-in-out !important;
-          color: #ffffff !important;
-          background-color: #2563eb !important; /* Chakra blue-500 */
-          border-color: #2563eb !important;
-          min-height: 38px !important;
-          box-sizing: border-box !important;
-        }
-        .rrule-generator .btn:hover,
-        .rrule-generator button:hover {
-          background-color: #1d4ed8 !important; /* Chakra blue-600 */
-          border-color: #1d4ed8 !important;
-          transform: translateY(-1px) !important; /* Subtle lift */
-        }
-        .rrule-generator .btn:active,
-        .rrule-generator button:active {
-          transform: translateY(0) !important;
-        }
-        .rrule-generator .btn-secondary,
-        .rrule-generator .btn-outline-primary {
-          color: #4a5568 !important; /* Chakra gray-600 */
-          background-color: #edf2f7 !important; /* Chakra gray-100 */
-          border-color: #e2e8f0 !important; /* Chakra gray-200 */
-        }
-        .rrule-generator .btn-secondary:hover,
-        .rrule-generator .btn-outline-primary:hover {
-          background-color: #e2e8f0 !important; /* Chakra gray-200 */
-          border-color: #cbd5e0 !important; /* Chakra gray-300 */
-          color: #2d3748 !important; /* Chakra gray-700 */
-        }
-        .rrule-generator .alert,
-        .rrule-generator .alert-danger {
-          padding: 0.75rem 1rem !important;
-          margin-bottom: 0.75rem !important;
-          border: 1px solid transparent !important;
-          border-radius: 0.375rem !important;
-          font-size: 0.875rem !important;
-          color: #dc2626 !important; /* Chakra red-600 */
-          background-color: #fef2f2 !important; /* Chakra red-50 */
-          border-color: #fecaca !important; /* Chakra red-200 */
-        }
-        .rrule-generator label,
-        .rrule-generator .control-label {
-          font-weight: 500 !important;
-          color: #374151 !important; /* Chakra gray-700 */
-          margin-bottom: 0.25rem !important;
-          display: block !important;
-          font-size: 0.875rem !important;
-        }
-        .rrule-generator .radio input[type="radio"],
-        .rrule-generator .checkbox input[type="checkbox"],
-        .rrule-generator input[type="radio"],
-        .rrule-generator input[type="checkbox"] {
-          margin-right: 0.5rem !important;
-          accent-color: #2563eb !important; /* Chakra blue-500 for native radio/checkbox */
-          width: auto !important;
-          height: auto !important;
-        }
-        .rrule-generator .radio label,
-        .rrule-generator .checkbox label {
-          display: flex !important;
-          align-items: center !important;
-          cursor: pointer !important;
-          margin-bottom: 0.25rem !important;
-        }
-        /* Layout tweaks for responsiveness and compactness */
-        .rrule-generator .row,
-        .rrule-generator > div.row {
-          display: flex !important;
-          flex-wrap: wrap !important;
-          margin: -0.25rem !important; /* Reduced margin for compactness */
-          gap: 0.5rem !important;
-        }
-        .rrule-generator .col-md-6,
-        .rrule-generator [class*="col-"] {
-          flex: 1 1 45% !important;
-          max-width: 45% !important;
-          padding: 0.25rem !important; /* Reduced padding */
-          box-sizing: border-box !important;
-        }
-        .rrule-generator .form-group:last-child {
-          margin-bottom: 0 !important;
-        }
-        @media (max-width: 640px) {
-          .rrule-generator .col-md-6,
-          .rrule-generator [class*="col-"] {
-            flex: 1 1 100% !important;
-            max-width: 100% !important;
+    <CacheProvider value={emotionCache}>
+      <Box p={8} bg={useColorModeValue('gray.50', 'gray.900')} minH="100vh">
+        <style jsx>{`
+          @keyframes shimmer {
+            0% { transform: translateX(-150%); }
+            100% { transform: translateX(150%); }
           }
-        }
-        /* Ensure no extra spacing in the container */
-        .rrule-generator-container > * {
-          margin-bottom: 0.5rem !important;
-        }
-        .rrule-generator-container > *:last-child {
-          margin-bottom: 0 !important;
-        }
-      `}</style>
-      <PageHeader
-        title="Activity Management System"
-        description="Streamline your team's productivity with intuitive task management."
-      />
-      <Tabs index={activeTab} onChange={setActiveTab} variant="enclosed-colored" mb={6}>
-        <TabList justifyContent="center">
-          <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Dashboard</Tab>
-          <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Allocation Board</Tab>
-          <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>My Activities</Tab>
-        </TabList>
-        <TabPanels>
-          {/* Dashboard Tab */}
-          <TabPanel>
-            {loading ? renderDashboardStats() /* with skeletons */ : renderDashboardStats()}
-            {renderDashboardContent()}
-          </TabPanel>
-          {/* Allocation Board Tab */}
-          <TabPanel>
-            <Flex justify="space-between" mb={4}>
-              <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>Drag & Drop Allocation Board</Text>
-              <HStack spacing={4}>
-                <Input
-                  placeholder="Search activities..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  maxW="250px"
-                />
-                <Button leftIcon={<PlusIcon />} colorScheme="blue" onClick={() => setCreateModal(true)}>
-                  Create Activity
-                </Button>
-              </HStack>
-            </Flex>
-            {loading ? (
-              <Flex overflowX="auto" gap={4} pb={4}>
-                {[...Array(5)].map((_, i) => <SkeletonStatusColumn key={`load-col-${i}`} />)}
+          .react-datepicker-wrapper {
+            width: 100%;
+          }
+          .react-datepicker__input-container input {
+            width: 100%;
+            border: 1px solid ${COLORS.border};
+            border-radius: 6px;
+            padding: 8px 12px;
+            font-size: 14px;
+            color: ${COLORS.textPrimary};
+            background-color: ${COLORS.white};
+          }
+          .react-datepicker {
+            border: 1px solid ${COLORS.border};
+            border-radius: 8px;
+            font-family: inherit;
+          }
+          .react-datepicker__time-container {
+            width: 100px;
+          }
+          .react-datepicker__time-box {
+            width: 100%;
+          }
+          .react-datepicker__time {
+            width: 100%;
+          }
+          .react-datepicker__time-list-item {
+            padding: 4px 8px;
+          }
+          .rrule-generator-container {
+            /* Scoped container for RRuleGenerator - ensures compact, professional layout */
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 0.75rem; /* Reduced gap for vertical compactness */
+            align-items: start;
+            width: 100%;
+          }
+          /* Scoped overrides: Higher specificity by prefixing with .rrule-generator-container */
+          .rrule-generator-container .rrule-generator,
+          .rrule-generator-container .rrule-generator > div,
+          .rrule-generator-container .rrule-generator .rrule-generator {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+            color: #1f2937 !important; /* Chakra gray-800 */
+            padding: 0 !important;
+            margin: 0 !important;
+            box-sizing: border-box !important;
+          }
+          .rrule-generator-container .rrule-generator .form-group,
+          .rrule-generator-container .rrule-generator > div > .form-group {
+            margin-bottom: 0.375rem !important; /* Further reduced for compactness */
+            padding: 0 !important;
+          }
+          .rrule-generator-container .rrule-generator .form-control,
+          .rrule-generator-container .rrule-generator .form-control[readonly],
+          .rrule-generator-container .rrule-generator input.form-control,
+          .rrule-generator-container .rrule-generator select {
+            display: block !important;
+            width: 100% !important;
+            padding: 0.3125rem 0.4375rem !important; /* Slightly reduced padding */
+            font-size: 0.8125rem !important; /* Slightly smaller font for compactness */
+            line-height: 1.2 !important;
+            color: #1a202c !important; /* Chakra gray-800 */
+            background-color: #ffffff !important;
+            border: 1px solid #e2e8f0 !important; /* Chakra gray-200 */
+            border-radius: 0.3125rem !important; /* Slightly smaller radius */
+            transition: all 0.15s ease-in-out !important;
+            box-sizing: border-box !important;
+            min-height: 36px !important; /* Consistent, compact height */
+          }
+          .rrule-generator-container .rrule-generator .form-control:focus,
+          .rrule-generator-container .rrule-generator input:focus,
+          .rrule-generator-container .rrule-generator select:focus {
+            color: #1a202c !important;
+            background-color: #ffffff !important;
+            border-color: #2563eb !important; /* Chakra blue-500 */
+            outline: 0 !important;
+            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.1) !important; /* Subtler focus ring */
+          }
+          .rrule-generator-container .rrule-generator .form-control[readonly] {
+            background-color: #f7fafc !important; /* Chakra gray-50 */
+            opacity: 1 !important;
+            cursor: default !important;
+          }
+          .rrule-generator-container .rrule-generator select.form-control {
+            cursor: pointer !important;
+            background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3e%3c/svg%3e") !important; /* Chakra chevron */
+            background-position: right 0.4375rem center !important;
+            background-repeat: no-repeat !important;
+            background-size: 1.25em 1.25em !important;
+            padding-right: 2.25rem !important;
+            appearance: none !important;
+          }
+          .rrule-generator-container .rrule-generator .btn,
+          .rrule-generator-container .rrule-generator button,
+          .rrule-generator-container .rrule-generator .btn-group > .btn {
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            font-weight: 500 !important;
+            text-align: center !important;
+            cursor: pointer !important;
+            border: 1px solid transparent !important;
+            padding: 0.3125rem 0.625rem !important; /* Reduced padding */
+            font-size: 0.8125rem !important;
+            line-height: 1.4 !important;
+            border-radius: 0.3125rem !important;
+            transition: all 0.15s ease-in-out !important;
+            color: #ffffff !important;
+            background-color: #2563eb !important; /* Chakra blue-500 */
+            border-color: #2563eb !important;
+            min-height: 36px !important;
+            box-sizing: border-box !important;
+          }
+          .rrule-generator-container .rrule-generator .btn:hover,
+          .rrule-generator-container .rrule-generator button:hover {
+            background-color: #1d4ed8 !important; /* Chakra blue-600 */
+            border-color: #1d4ed8 !important;
+            transform: translateY(-0.5px) !important; /* Subtle lift */
+          }
+          .rrule-generator-container .rrule-generator .btn:active,
+          .rrule-generator-container .rrule-generator button:active {
+            transform: translateY(0) !important;
+          }
+          .rrule-generator-container .rrule-generator .btn-secondary,
+          .rrule-generator-container .rrule-generator .btn-outline-primary {
+            color: #4a5568 !important; /* Chakra gray-600 */
+            background-color: #edf2f7 !important; /* Chakra gray-100 */
+            border-color: #e2e8f0 !important; /* Chakra gray-200 */
+          }
+          .rrule-generator-container .rrule-generator .btn-secondary:hover,
+          .rrule-generator-container .rrule-generator .btn-outline-primary:hover {
+            background-color: #e2e8f0 !important; /* Chakra gray-200 */
+            border-color: #cbd5e0 !important; /* Chakra gray-300 */
+            color: #2d3748 !important; /* Chakra gray-700 */
+          }
+          .rrule-generator-container .rrule-generator .alert,
+          .rrule-generator-container .rrule-generator .alert-danger {
+            padding: 0.5rem 0.75rem !important; /* Reduced padding */
+            margin-bottom: 0.5rem !important;
+            border: 1px solid transparent !important;
+            border-radius: 0.3125rem !important;
+            font-size: 0.8125rem !important;
+            color: #dc2626 !important; /* Chakra red-600 */
+            background-color: #fef2f2 !important; /* Chakra red-50 */
+            border-color: #fecaca !important; /* Chakra red-200 */
+          }
+          .rrule-generator-container .rrule-generator label,
+          .rrule-generator-container .rrule-generator .control-label {
+            font-weight: 500 !important;
+            color: #374151 !important; /* Chakra gray-700 */
+            margin-bottom: 0.1875rem !important; /* Reduced margin */
+            display: block !important;
+            font-size: 0.8125rem !important;
+          }
+          .rrule-generator-container .rrule-generator .radio input[type="radio"],
+          .rrule-generator-container .rrule-generator .checkbox input[type="checkbox"],
+          .rrule-generator-container .rrule-generator input[type="radio"],
+          .rrule-generator-container .rrule-generator input[type="checkbox"] {
+            margin-right: 0.375rem !important; /* Reduced margin */
+            accent-color: #2563eb !important; /* Chakra blue-500 for native radio/checkbox */
+            width: auto !important;
+            height: auto !important;
+          }
+          .rrule-generator-container .rrule-generator .radio label,
+          .rrule-generator-container .rrule-generator .checkbox label {
+            display: flex !important;
+            align-items: center !important;
+            cursor: pointer !important;
+            margin-bottom: 0.1875rem !important; /* Reduced margin */
+          }
+          /* Layout tweaks for responsiveness and compactness - scoped */
+          .rrule-generator-container .rrule-generator .row,
+          .rrule-generator-container .rrule-generator > div.row {
+            display: flex !important;
+            flex-wrap: wrap !important;
+            margin: -0.1875rem !important; /* Further reduced */
+            gap: 0.375rem !important; /* Reduced gap */
+          }
+          .rrule-generator-container .rrule-generator .col-md-6,
+          .rrule-generator-container .rrule-generator [class*="col-"] {
+            flex: 1 1 48% !important; /* Slightly wider for better fit */
+            max-width: 48% !important;
+            padding: 0.1875rem !important; /* Reduced padding */
+            box-sizing: border-box !important;
+          }
+          .rrule-generator-container .rrule-generator .form-group:last-child {
+            margin-bottom: 0 !important;
+          }
+          @media (max-width: 640px) {
+            .rrule-generator-container .rrule-generator .col-md-6,
+            .rrule-generator-container .rrule-generator [class*="col-"] {
+              flex: 1 1 100% !important;
+              max-width: 100% !important;
+            }
+          }
+          /* Ensure minimal spacing in the container */
+          .rrule-generator-container > * {
+            margin-bottom: 0.375rem !important;
+          }
+          .rrule-generator-container > *:last-child {
+            margin-bottom: 0 !important;
+          }
+        `}</style>
+        <PageHeader
+          title="Activity Management System"
+          description="Streamline your team's productivity with intuitive task management."
+        />
+        <Tabs index={activeTab} onChange={setActiveTab} variant="enclosed-colored" mb={6}>
+          <TabList justifyContent="center">
+            <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Dashboard</Tab>
+            <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Allocation Board</Tab>
+            <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>My Activities</Tab>
+          </TabList>
+          <TabPanels>
+            {/* Dashboard Tab */}
+            <TabPanel>
+              {loading ? renderDashboardStats() /* with skeletons */ : renderDashboardStats()}
+              {renderDashboardContent()}
+            </TabPanel>
+            {/* Allocation Board Tab */}
+            <TabPanel>
+              <Flex justify="space-between" mb={4}>
+                <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>Drag & Drop Allocation Board</Text>
+                <HStack spacing={4}>
+                  <Input
+                    placeholder="Search activities..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    maxW="250px"
+                  />
+                  <Button leftIcon={<PlusIcon />} colorScheme="blue" onClick={() => setCreateModal(true)}>
+                    Create Activity
+                  </Button>
+                </HStack>
               </Flex>
-            ) : (
-              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+              {loading ? (
                 <Flex overflowX="auto" gap={4} pb={4}>
-                  {statusOrder.map((status) => (
-                    <StatusColumn
-                      key={`col-${status}`}
-                      id={status}
-                      title={status.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}
-                      activities={(activities.data || []).filter(a => a.status === status)}
-                      items={grouped[status] || []}
-                      onStatusUpdate={handleStatusUpdate}
-                      onDelete={handleDelete}
-                      onComment={handleComment}
-                      color={statusColors[status]}
-                      userEmail={userEmail}
-                      userId={userId}
-                      toast={toast}
-                    />
-                  ))}
+                  {[...Array(5)].map((_, i) => <SkeletonStatusColumn key={`load-col-${i}`} />)}
                 </Flex>
-              </DndContext>
-            )}
-          </TabPanel>
-          {/* My Activities Tab */}
-          <TabPanel>
-            <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')} mb={4}>My Assigned Activities</Text>
-            {loading ? (
-              <ChakraTable variant="simple" colorScheme="gray">
-                <Thead>
-                  <Tr bg={gradientBg}>
-                    <Th color="white">
-                      <Skeleton height="20px" width="80%" />
-                    </Th>
-                    <Th color="white">
-                      <Skeleton height="20px" width="80%" />
-                    </Th>
-                    <Th color="white">
-                      <Skeleton height="20px" width="80%" />
-                    </Th>
-                    <Th color="white">
-                      <Skeleton height="20px" width="80%" />
-                    </Th>
-                    <Th color="white">
-                      <Skeleton height="20px" width="80%" />
-                    </Th>
-                    <Th color="white">
-                      <Skeleton height="20px" width="80%" />
-                    </Th>
-                  </Tr>
-                </Thead>
-                <Tbody>
-                  {[...Array(5)].map((_, i) => (
-                    <SkeletonRow key={`my-load-${i}`} numCols={6} />
-                  ))}
-                </Tbody>
-              </ChakraTable>
-            ) : (
-              renderMyActivities()
-            )}
-          </TabPanel>
-        </TabPanels>
-      </Tabs>
-      {/* Create Modal */}
-      <Modal isOpen={createModal} onClose={() => setCreateModal(false)} size="2xl">
-        <ModalOverlay />
-          <ModalContent bg={bgColor} maxH="90vh" overflow="hidden" borderRadius="lg">
-          <ModalHeader
-            bg={gradientBg}
-            color="white"
-            px={5}
-            py={3}
-            borderTopLeftRadius="lg"
-            borderTopRightRadius="lg"
-          >
-            Create New Activity
-          </ModalHeader>
-          <ModalCloseButton />
-          <ModalBody maxH="60vh" overflowY="auto" p={6}>
-            <VStack spacing={3} align="stretch">
-              <FormControl mb={3}>
-                <FormLabel>Title</FormLabel>
-                <Input
-                  placeholder="Enter activity title"
-                  value={formData.title}
-                  onChange={(e) => setFormData({...formData, title: e.target.value})}
-                />
-              </FormControl>
-              <FormControl mb={3}>
-                <FormLabel>Description</FormLabel>
-                <ReactQuill
-                  theme="snow"
-                  value={formData.description}
-                  onChange={(val) => setFormData({...formData, description: val})}
-                  placeholder="Enter description..."
-                  style={{ minHeight: '100px' }}
-                />
-              </FormControl>
-              <FormControl mb={4}>
-                <FormLabel>Assignees</FormLabel>
-                <AsyncSelect
-                  isMulti
-                  name="assignees"
-                  value={selectedAssignees}
-                  onChange={handleAssigneesChange}
-                  loadOptions={loadAssigneesOptions}
-                  placeholder="Search and select assignees..."
-                  isSearchable
-                  closeMenuOnSelect={false}
-                  styles={{
-                    control: (base) => ({ ...base, borderColor: COLORS.border, minHeight: '40px' }),
-                    multiValue: (base) => ({ ...base, backgroundColor: COLORS.primary }),
-                  }}
-                />
-                <FormHelperText>Select one or more users; they will all receive notifications.</FormHelperText>
-              </FormControl>
-              <Grid templateColumns={{ base: '1fr', md: '1fr 1fr' }} gap={2}>
-                {/* Start Date & Time */}
-                <FormControl>
-                  <FormLabel>Start Date & Time</FormLabel>
-                  <HStack spacing={2} align="flex-start">
-                    <Box flex={1}>
-                      <DatePicker
-                        selected={formData.start_date ? new Date(formData.start_date) : null}
-                        onChange={(date) => {
-                          if (date) {
-                            setFormData({...formData, start_date: date.toISOString().split('T')[0]});
-                          }
-                        }}
-                        dateFormat="MMMM d, yyyy"
-                        placeholderText="Select start date"
-                        className="chakra-input"
-                        wrapperClassName="w-full"
-                        calendarClassName="bg-white rounded-lg shadow-lg border border-gray-200"
+              ) : (
+                <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+                  <Flex overflowX="auto" gap={4} pb={4}>
+                    {statusOrder.map((status) => (
+                      <StatusColumn
+                        key={`col-${status}`}
+                        id={status}
+                        title={status.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}
+                        activities={(activities.data || []).filter(a => a.status === status)}
+                        items={grouped[status] || []}
+                        onStatusUpdate={handleStatusUpdate}
+                        onDelete={handleDelete}
+                        onComment={handleComment}
+                        color={statusColors[status]}
+                        userEmail={userEmail}
+                        userId={userId}
+                        toast={toast}
                       />
-                    </Box>
-                    <Box flex={0.6}>
-                      <DatePicker
-                        selected={getTimeDate(formData.start_time)}
-                        onChange={(time) => handleTimeChange(time, 'start_time')}
-                        showTimeSelect
-                        showTimeSelectOnly
-                        timeIntervals={1}
-                        timeFormat="h:mm aa"
-                        dateFormat="h:mm aa"
-                        placeholderText="Start time"
-                        className="chakra-input"
-                        wrapperClassName="w-full"
-                      />
-                    </Box>
-                  </HStack>
+                    ))}
+                  </Flex>
+                </DndContext>
+              )}
+            </TabPanel>
+            {/* My Activities Tab */}
+            <TabPanel>
+              <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')} mb={4}>My Assigned Activities</Text>
+              {loading ? (
+                <ChakraTable variant="simple" colorScheme="gray">
+                  <Thead>
+                    <Tr bg={gradientBg}>
+                      <Th color="white">
+                        <Skeleton height="20px" width="80%" />
+                      </Th>
+                      <Th color="white">
+                        <Skeleton height="20px" width="80%" />
+                      </Th>
+                      <Th color="white">
+                        <Skeleton height="20px" width="80%" />
+                      </Th>
+                      <Th color="white">
+                        <Skeleton height="20px" width="80%" />
+                      </Th>
+                      <Th color="white">
+                        <Skeleton height="20px" width="80%" />
+                      </Th>
+                      <Th color="white">
+                        <Skeleton height="20px" width="80%" />
+                      </Th>
+                    </Tr>
+                  </Thead>
+                  <Tbody>
+                    {[...Array(5)].map((_, i) => (
+                      <SkeletonRow key={`my-load-${i}`} numCols={6} />
+                    ))}
+                  </Tbody>
+                </ChakraTable>
+              ) : (
+                renderMyActivities()
+              )}
+            </TabPanel>
+          </TabPanels>
+        </Tabs>
+        {/* Create Modal */}
+        <Modal isOpen={createModal} onClose={() => setCreateModal(false)} size="2xl">
+          <ModalOverlay />
+            <ModalContent bg={bgColor} maxH="90vh" overflow="hidden" borderRadius="lg">
+            <ModalHeader
+              bg={gradientBg}
+              color="white"
+              px={5}
+              py={3}
+              borderTopLeftRadius="lg"
+              borderTopRightRadius="lg"
+            >
+              Create New Activity
+            </ModalHeader>
+            <ModalCloseButton />
+            <ModalBody maxH="60vh" overflowY="auto" p={6}>
+              <VStack spacing={3} align="stretch">
+                <FormControl mb={3}>
+                  <FormLabel>Title</FormLabel>
+                  <Input
+                    placeholder="Enter activity title"
+                    value={formData.title}
+                    onChange={(e) => setFormData({...formData, title: e.target.value})}
+                  />
                 </FormControl>
-                {/* End Date & Time */}
-                <FormControl>
-                  <FormLabel>End Date & Time</FormLabel>
-                  <HStack spacing={2} align="flex-start">
-                    <Box flex={1}>
-                      <DatePicker
-                        selected={formData.end_date ? new Date(formData.end_date) : null}
-                        onChange={(date) => {
-                          if (date) {
-                            setFormData({...formData, end_date: date.toISOString().split('T')[0]});
-                          }
-                        }}
-                        dateFormat="MMMM d, yyyy"
-                        placeholderText="Select end date"
-                        className="chakra-input"
-                        wrapperClassName="w-full"
-                        calendarClassName="bg-white rounded-lg shadow-lg border border-gray-200"
-                      />
-                    </Box>
-                    <Box flex={0.6}>
-                      <DatePicker
-                        selected={getTimeDate(formData.end_time)}
-                        onChange={(time) => handleTimeChange(time, 'end_time')}
-                        showTimeSelect
-                        showTimeSelectOnly
-                        timeIntervals={1}
-                        timeFormat="h:mm aa"
-                        dateFormat="h:mm aa"
-                        placeholderText="End time"
-                        className="chakra-input"
-                        wrapperClassName="w-full"
-                      />
-                    </Box>
-                  </HStack>
+                <FormControl mb={3}>
+                  <FormLabel>Description</FormLabel>
+                  <ReactQuill
+                    theme="snow"
+                    value={formData.description}
+                    onChange={(val) => setFormData({...formData, description: val})}
+                    placeholder="Enter description..."
+                    style={{ minHeight: '100px' }}
+                  />
                 </FormControl>
-              </Grid>
-              <FormControl>
-                <Flex justify="space-between" align="center" mb={2}>
-                  <FormLabel>Make Recurring?</FormLabel>
-                  <Switch
-                    isChecked={formData.is_recurring}
-                    onChange={(e) => {
-                      const isEnabled = e.target.checked;
-                      setFormData({...formData, is_recurring: isEnabled});
-                      if (!isEnabled) {
-                        setRrule('');
-                        setFormData(prev => ({ ...prev, recurrence_rule: '', recurrence_until: '' }));
-                      }
+                <FormControl mb={4}>
+                  <FormLabel>Assignees</FormLabel>
+                  <AsyncSelect
+                    isMulti
+                    name="assignees"
+                    value={selectedAssignees}
+                    onChange={handleAssigneesChange}
+                    loadOptions={loadAssigneesOptions}
+                    placeholder="Search and select assignees..."
+                    isSearchable
+                    closeMenuOnSelect={false}
+                    styles={{
+                      control: (base) => ({ ...base, borderColor: COLORS.border, minHeight: '40px' }),
+                      multiValue: (base) => ({ ...base, backgroundColor: COLORS.primary }),
                     }}
                   />
-                </Flex>
-                <FormHelperText>Enable to set up repeating schedules with advanced options.</FormHelperText>
-                {formData.is_recurring && (
-                  <MotionBox
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    transition={{ duration: 0.3 }}
-                    bg={useColorModeValue('gray.50', 'gray.700')}
-                    p={4}
-                    borderRadius="lg"
-                    border="1px solid"
-                    borderColor={COLORS.border}
-                    mt={2}
-                    boxShadow="sm"
-                    className="rrule-generator-container"
-                  >
-                    {/* Row 2: Repeat Setup (RRuleGenerator) - polished panel, reduced height for compactness */}
-                    <Box mb={2} p={3} bg={useColorModeValue('white', 'gray.800')} borderRadius="md" border="1px solid" borderColor={COLORS.border} minH="160px" maxH="280px" overflowY="auto" boxShadow="xs" sx={{ '& .rrule-generator': { padding: '0 !important' } }}>
-                      <RRuleGenerator
-                        config={rruleConfig}
-                        value={rrule}
-                        onChange={handleRruleChange}
-                        style={{ width: '100%', border: 'none', background: 'transparent' }}
-                      />
-                    </Box>
-
-                    {/* Row 3: End (Rule and Until info) - smaller font and spacing */}
-                    <HStack spacing={2} justify="space-between" flexWrap="wrap">
-                      {formData.recurrence_rule && (
-                        <FormHelperText color={COLORS.primary} fontWeight="medium" fontSize="2xs" m={0} w="full" md={{ w: 'auto' }}>
-                          <Icon as={CheckIcon} boxSize={2} mr={1} color={COLORS.primary} />
-                          <Badge colorScheme="blue" variant="solid" ml={1} fontSize="2xs" maxW="200px" overflow="hidden" textOverflow="ellipsis">{formData.recurrence_rule}</Badge>
-                        </FormHelperText>
-                      )}
-                      {formData.recurrence_until && (
-                        <FormHelperText color={COLORS.warning} fontWeight="medium" fontSize="2xs" m={0} w="full" md={{ w: 'auto' }}>
-                          <Icon as={CalendarIcon} boxSize={2} mr={1} color={COLORS.warning} />
-                          <Badge colorScheme="orange" variant="solid" ml={1} fontSize="2xs">{formData.recurrence_until}</Badge>
-                        </FormHelperText>
-                      )}
+                  <FormHelperText>Select one or more users; they will all receive notifications.</FormHelperText>
+                </FormControl>
+                <Grid templateColumns={{ base: '1fr', md: '1fr 1fr' }} gap={2}>
+                  {/* Start Date & Time */}
+                  <FormControl>
+                    <FormLabel>Start Date & Time</FormLabel>
+                    <HStack spacing={2} align="flex-start">
+                      <Box flex={1}>
+                        <DatePicker
+                          selected={formData.start_date ? new Date(formData.start_date) : null}
+                          onChange={(date) => {
+                            if (date) {
+                              setFormData({...formData, start_date: date.toISOString().split('T')[0]});
+                            }
+                          }}
+                          dateFormat="MMMM d, yyyy"
+                          placeholderText="Select start date"
+                          className="chakra-input"
+                          wrapperClassName="w-full"
+                          calendarClassName="bg-white rounded-lg shadow-lg border border-gray-200"
+                        />
+                      </Box>
+                      <Box flex={0.6}>
+                        <DatePicker
+                          selected={getTimeDate(formData.start_time)}
+                          onChange={(time) => handleTimeChange(time, 'start_time')}
+                          showTimeSelect
+                          showTimeSelectOnly
+                          timeIntervals={1}
+                          timeFormat="h:mm aa"
+                          dateFormat="h:mm aa"
+                          placeholderText="Start time"
+                          className="chakra-input"
+                          wrapperClassName="w-full"
+                        />
+                      </Box>
                     </HStack>
-                  </MotionBox>
-                )}
-              </FormControl>
-            </VStack>
-          </ModalBody>
-          <ModalFooter>
-            <Button variant="outline" mr={3} onClick={() => setCreateModal(false)}>
-              Cancel
-            </Button>
-            <Button colorScheme="blue" onClick={handleCreateTask} isDisabled={formData.assignee_ids.length === 0 || loading}>
-              {loading ? 'Creating...' : 'Create'}
-            </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
-    </Box>
+                  </FormControl>
+                  {/* End Date & Time */}
+                  <FormControl>
+                    <FormLabel>End Date & Time</FormLabel>
+                    <HStack spacing={2} align="flex-start">
+                      <Box flex={1}>
+                        <DatePicker
+                          selected={formData.end_date ? new Date(formData.end_date) : null}
+                          onChange={(date) => {
+                            if (date) {
+                              setFormData({...formData, end_date: date.toISOString().split('T')[0]});
+                            }
+                          }}
+                          dateFormat="MMMM d, yyyy"
+                          placeholderText="Select end date"
+                          className="chakra-input"
+                          wrapperClassName="w-full"
+                          calendarClassName="bg-white rounded-lg shadow-lg border border-gray-200"
+                        />
+                      </Box>
+                      <Box flex={0.6}>
+                        <DatePicker
+                          selected={getTimeDate(formData.end_time)}
+                          onChange={(time) => handleTimeChange(time, 'end_time')}
+                          showTimeSelect
+                          showTimeSelectOnly
+                          timeIntervals={1}
+                          timeFormat="h:mm aa"
+                          dateFormat="h:mm aa"
+                          placeholderText="End time"
+                          className="chakra-input"
+                          wrapperClassName="w-full"
+                        />
+                      </Box>
+                    </HStack>
+                  </FormControl>
+                </Grid>
+                <FormControl>
+                  <Flex justify="space-between" align="center" mb={2}>
+                    <FormLabel>Make Recurring?</FormLabel>
+                    <Switch
+                      isChecked={formData.is_recurring}
+                      onChange={(e) => {
+                        const isEnabled = e.target.checked;
+                        setFormData({...formData, is_recurring: isEnabled});
+                        if (!isEnabled) {
+                          setRrule('');
+                          setFormData(prev => ({ ...prev, recurrence_rule: '', recurrence_until: '' }));
+                        }
+                      }}
+                    />
+                  </Flex>
+                  <FormHelperText>Enable to set up repeating schedules with advanced options.</FormHelperText>
+                  {formData.is_recurring && (
+                    <MotionBox
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      transition={{ duration: 0.3 }}
+                      bg={useColorModeValue('gray.50', 'gray.700')}
+                      p={3} /* Reduced padding for compactness */
+                      borderRadius="lg"
+                      border="1px solid"
+                      borderColor={COLORS.border}
+                      mt={2}
+                      boxShadow="sm"
+                      className="rrule-generator-container"
+                    >
+                      {/* Row 2: Repeat Setup (RRuleGenerator) - polished panel, further reduced height */}
+                      <Box mb={1.5} p={2.5} bg={useColorModeValue('white', 'gray.800')} borderRadius="md" border="1px solid" borderColor={COLORS.border} minH="140px" maxH="240px" overflowY="auto" boxShadow="xs" sx={{ '& .rrule-generator': { padding: '0 !important' } }}>
+                        <RRuleGenerator
+                          config={rruleConfig}
+                          value={rrule}
+                          onChange={handleRruleChange}
+                          style={{ width: '100%', border: 'none', background: 'transparent' }}
+                        />
+                      </Box>
+                      {/* Row 3: End (Rule and Until info) - even smaller font and spacing */}
+                      <HStack spacing={1.5} justify="space-between" flexWrap="wrap">
+                        {formData.recurrence_rule && (
+                          <FormHelperText color={COLORS.primary} fontWeight="medium" fontSize="2xs" m={0} w="full" md={{ w: 'auto' }}>
+                            <Icon as={CheckIcon} boxSize={1.5} mr={1} color={COLORS.primary} />
+                            <Badge colorScheme="blue" variant="solid" ml={1} fontSize="2xs" maxW="180px" overflow="hidden" textOverflow="ellipsis">{formData.recurrence_rule}</Badge>
+                          </FormHelperText>
+                        )}
+                        {formData.recurrence_until && (
+                          <FormHelperText color={COLORS.warning} fontWeight="medium" fontSize="2xs" m={0} w="full" md={{ w: 'auto' }}>
+                            <Icon as={CalendarIcon} boxSize={1.5} mr={1} color={COLORS.warning} />
+                            <Badge colorScheme="orange" variant="solid" ml={1} fontSize="2xs">{formData.recurrence_until}</Badge>
+                          </FormHelperText>
+                        )}
+                      </HStack>
+                    </MotionBox>
+                  )}
+                </FormControl>
+              </VStack>
+            </ModalBody>
+            <ModalFooter>
+              <Button variant="outline" mr={3} onClick={() => setCreateModal(false)}>
+                Cancel
+              </Button>
+              <Button colorScheme="blue" onClick={handleCreateTask} isDisabled={formData.assignee_ids.length === 0 || loading}>
+                {loading ? 'Creating...' : 'Create'}
+              </Button>
+            </ModalFooter>
+          </ModalContent>
+        </Modal>
+      </Box>
+    </CacheProvider>
   );
 }
 export default TaskManager;

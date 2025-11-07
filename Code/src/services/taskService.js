@@ -1,4 +1,4 @@
-// src/services/taskService.js
+// src/services/taskService.js (UPDATED - Added updateAssignees)
 import axios from 'axios';
 import { load } from '@fingerprintjs/fingerprintjs';
 import { io } from "socket.io-client";
@@ -118,6 +118,20 @@ class TaskService {
       return response.data;
     } catch (error) {
       console.error(`Error updating task ${id}:`, error.response?.data || error.message);
+      this.handleError(error);
+    }
+  }
+
+  // NEW: For updating assignees (multi)
+  async updateAssignees(id, assigneeIds) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    console.log('Updating assignees with headers:', headers);
+    try {
+      const response = await axios.put(`${API_URL}/${id}/assignees`, { assignee_ids: assigneeIds }, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      console.error(`Error updating assignees for task ${id}:`, error.response?.data || error.message);
       this.handleError(error);
     }
   }

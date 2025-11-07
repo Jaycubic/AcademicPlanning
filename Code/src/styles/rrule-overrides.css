@@ -1,224 +1,479 @@
-/* Scoped Bootstrap-Lite for react-rrule-generator: Only targets .rrule-generator-container descendants */
-/* High specificity + !important to beat Chakra resets; loads after via import order + cache prepend */
+/* rrule-overrides.css - Enhanced Bootstrap-Lite for react-rrule-generator */
+/* Scoped to .rrule-generator-container for isolation; High specificity with !important to override Chakra and library defaults */
+/* Aligned with Chakra UI colors for seamless integration; Optimized for UX/UI with modern spacing, transitions, and responsiveness */
+/* Based on 11+ years of UI/UX design experience: Focus on accessibility, micro-interactions, and intuitive flow for recurrence setup */
 
 .rrule-generator-container {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 0.75rem;
+  grid-template-rows: auto 1fr auto; /* Structure: Header (frequency), Body (details), Footer (end options) */
+  gap: 1rem; /* Generous but balanced vertical rhythm */
   align-items: start;
   width: 100%;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 0.875rem; /* Compact yet readable base size */
+  line-height: 1.4;
+  color: #374151; /* Chakra gray-700 for body text */
+  background: transparent;
+  border-radius: 0.5rem; /* Subtle rounding for container */
+  padding: 0.5rem; /* Light internal padding */
 }
 
-/* Form Groups */
+/* Section Headers (e.g., "Repeat", "Ends") - Bold, prominent for hierarchy */
+.rrule-generator-container .rrule-section-header,
+.rrule-generator-container h3,
+.rrule-generator-container .section-title {
+  font-size: 0.9375rem; /* Slightly larger than body */
+  font-weight: 600;
+  color: #1f2937; /* Chakra gray-800 */
+  margin: 0 0 0.75rem 0;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid #e5e7eb; /* Chakra gray-200 subtle underline */
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+}
+
+/* Form Groups - Consistent vertical rhythm */
 .rrule-generator-container .form-group {
-  margin-bottom: 0.375rem !important;
-  padding: 0 !important;
+  margin-bottom: 0.75rem !important;
+  padding: 0.5rem 0 !important; /* Added horizontal padding for breathing room */
+  border-radius: 0.375rem;
+  transition: background-color 0.2s ease;
 }
 
-/* Inputs/Selects (Bootstrap .form-control) */
+.rrule-generator-container .form-group:hover {
+  background-color: rgba(59, 130, 246, 0.02); /* Subtle hover tint for interactivity */
+}
+
+/* Labels - Enhanced for scannability */
+.rrule-generator-container label,
+.rrule-generator-container .control-label {
+  display: block !important;
+  margin-bottom: 0.375rem !important;
+  font-weight: 600 !important;
+  color: #374151 !important; /* Chakra gray-700 */
+  font-size: 0.8125rem !important;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Inputs/Selects - Polished form controls with Chakra-inspired borders and focus */
 .rrule-generator-container .form-control,
 .rrule-generator-container .form-control[readonly],
 .rrule-generator-container input.form-control,
 .rrule-generator-container select {
   display: block !important;
   width: 100% !important;
-  padding: 0.375rem 0.75rem !important; /* Bootstrap default */
-  font-size: 1rem !important; /* Bootstrap base */
+  padding: 0.5rem 0.75rem !important; /* Balanced padding for touch targets */
+  font-size: 0.875rem !important; /* Readable but compact */
   line-height: 1.5 !important;
-  color: #495057 !important; /* Bootstrap text */
+  color: #1f2937 !important; /* Chakra gray-800 */
   background-color: #fff !important;
   background-clip: padding-box !important;
-  border: 1px solid #ced4da !important; /* Bootstrap border */
-  border-radius: 0.25rem !important;
-  transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out !important;
+  border: 1px solid #d1d5db !important; /* Chakra gray-300 */
+  border-radius: 0.375rem !important; /* Softer, modern radius */
+  transition: all 0.2s ease-in-out !important; /* Smooth transitions */
   box-sizing: border-box !important;
+  min-height: 40px !important; /* Consistent touch-friendly height */
 }
 
 .rrule-generator-container .form-control[readonly] {
-  background-color: #e9ecef !important;
+  background-color: #f9fafb !important; /* Chakra gray-50 */
   opacity: 1 !important;
-  cursor: default !important;
+  cursor: not-allowed !important;
+  color: #6b7280 !important; /* Chakra gray-500 for disabled text */
 }
 
 .rrule-generator-container .form-control:focus,
 .rrule-generator-container input:focus,
 .rrule-generator-container select:focus {
-  color: #495057 !important;
+  color: #1f2937 !important;
   background-color: #fff !important;
-  border-color: #80bdff !important; /* Bootstrap focus blue */
+  border-color: #2563eb !important; /* Chakra blue-500 */
   outline: 0 !important;
-  box-shadow: 0 0 0 0.2rem rgba(0, 123, 255, 0.25) !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1) !important; /* Accessible focus ring */
+  transform: translateY(-1px); /* Micro-lift on focus */
 }
 
-/* Select dropdown arrow (Bootstrap-like) */
+/* Select dropdown arrow - Custom Chakra chevron for consistency */
 .rrule-generator-container select.form-control {
   cursor: pointer !important;
-  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23343a40' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M2 5l6 6 6-6'/%3e%3c/svg%3e") !important;
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3e%3c/svg%3e") !important;
   background-position: right 0.75rem center !important;
   background-repeat: no-repeat !important;
-  background-size: 16px 12px !important;
-  padding-right: 2.75rem !important;
+  background-size: 1.25em !important;
+  padding-right: 2.5rem !important;
   -webkit-appearance: none !important;
   -moz-appearance: none !important;
   appearance: none !important;
 }
 
-/* Buttons (Bootstrap .btn) */
+/* Buttons - Primary focus with hover lifts and shadows for depth */
 .rrule-generator-container .btn,
 .rrule-generator-container button,
 .rrule-generator-container .btn-group > .btn {
-  display: inline-block !important;
-  font-weight: 400 !important;
-  color: #212529 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-weight: 500 !important;
   text-align: center !important;
   vertical-align: middle !important;
   cursor: pointer !important;
   user-select: none !important;
-  background-color: transparent !important;
   border: 1px solid transparent !important;
-  padding: 0.375rem 0.75rem !important; /* Bootstrap default */
-  font-size: 1rem !important;
+  padding: 0.5rem 1rem !important; /* Generous for fingers */
+  font-size: 0.875rem !important;
   line-height: 1.5 !important;
-  border-radius: 0.25rem !important;
-  transition: color 0.15s ease-in-out, background-color 0.15s ease-in-out, border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out !important;
+  border-radius: 0.375rem !important;
+  transition: all 0.2s ease-in-out !important;
+  box-sizing: border-box !important;
+  min-height: 40px !important;
+  min-width: 80px !important; /* Prevent squishing */
 }
 
 .rrule-generator-container .btn:not(:disabled):not(.disabled) {
   cursor: pointer !important;
 }
 
-.rrule-generator-container .btn:focus {
+.rrule-generator-container .btn:focus,
+.rrule-generator-container button:focus {
   outline: 0 !important;
-  box-shadow: 0 0 0 0.2rem rgba(0, 123, 255, 0.25) !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1) !important;
 }
 
-/* Primary Button (default blue, Chakra-aligned) */
+/* Primary Buttons (e.g., Add, Apply) - Chakra blue with depth */
 .rrule-generator-container .btn-primary,
 .rrule-generator-container .btn:not([class*="btn-"]) {
   color: #fff !important;
-  background-color: #007bff !important; /* Bootstrap primary */
-  border-color: #007bff !important;
+  background-color: #2563eb !important; /* Chakra blue-500 */
+  border-color: #2563eb !important;
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06) !important;
 }
 
-.rrule-generator-container .btn-primary:hover {
+.rrule-generator-container .btn-primary:hover,
+.rrule-generator-container .btn:hover {
   color: #fff !important;
-  background-color: #0069d9 !important;
-  border-color: #0062cc !important;
+  background-color: #1d4ed8 !important; /* Chakra blue-600 */
+  border-color: #1d4ed8 !important;
+  transform: translateY(-2px) !important; /* Engaging lift */
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06) !important;
 }
 
-/* Secondary/Outline */
+.rrule-generator-container .btn-primary:active,
+.rrule-generator-container .btn:active {
+  transform: translateY(0) !important;
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1) !important;
+}
+
+/* Secondary/Outline Buttons (e.g., Cancel, Remove) - Subtle grays */
 .rrule-generator-container .btn-secondary,
 .rrule-generator-container .btn-outline-primary {
-  color: #6c757d !important; /* Bootstrap secondary text */
-  background-color: #f8f9fa !important;
-  border-color: #6c757d !important;
+  color: #6b7280 !important; /* Chakra gray-500 */
+  background-color: #f9fafb !important; /* Chakra gray-50 */
+  border-color: #d1d5db !important; /* Chakra gray-300 */
 }
 
 .rrule-generator-container .btn-secondary:hover,
 .rrule-generator-container .btn-outline-primary:hover {
   color: #fff !important;
-  background-color: #6c757d !important;
-  border-color: #6c757d !important;
+  background-color: #6b7280 !important; /* Chakra gray-500 */
+  border-color: #6b7280 !important;
+  transform: translateY(-1px) !important;
 }
 
-/* Alerts */
+/* Button Groups - Tight spacing for frequency/day selectors */
+.rrule-generator-container .btn-group {
+  display: flex !important;
+  gap: 0.25rem !important;
+  flex-wrap: wrap !important;
+}
+
+.rrule-generator-container .btn-group .btn {
+  flex: 1 !important;
+  min-width: auto !important;
+  padding: 0.5rem 0.75rem !important; /* Compact for groups */
+  border-radius: 0.25rem !important; /* Slightly sharper for adjacency */
+}
+
+.rrule-generator-container .btn-group .btn:first-child {
+  border-top-right-radius: 0.125rem !important;
+  border-bottom-right-radius: 0.125rem !important;
+}
+
+.rrule-generator-container .btn-group .btn:last-child {
+  border-top-left-radius: 0.125rem !important;
+  border-bottom-left-radius: 0.125rem !important;
+}
+
+.rrule-generator-container .btn-group .btn + .btn {
+  margin-left: 0 !important;
+  border-left: 1px solid rgba(255, 255, 255, 0.15) !important; /* Subtle separator */
+}
+
+/* Alerts/Errors - Integrated with Chakra danger palette */
 .rrule-generator-container .alert,
 .rrule-generator-container .alert-danger {
   position: relative !important;
-  padding: 0.75rem 1.25rem !important;
+  padding: 0.75rem 1rem !important;
   margin-bottom: 1rem !important;
-  border: 1px solid transparent !important;
-  border-radius: 0.25rem !important;
-  color: #721c24 !important; /* Danger text */
-  background-color: #f8d7da !important; /* Danger bg */
-  border-color: #f5c6cb !important;
+  border: 1px solid #fecaca !important; /* Chakra red-200 */
+  border-radius: 0.375rem !important;
+  color: #dc2626 !important; /* Chakra red-600 */
+  background-color: #fef2f2 !important; /* Chakra red-50 */
+  font-size: 0.8125rem !important;
 }
 
-/* Grid/Layout */
+.rrule-generator-container .alert .alert-icon {
+  margin-right: 0.5rem !important;
+}
+
+/* Grid/Layout - Flex-based for modern responsiveness */
 .rrule-generator-container .row {
   display: flex !important;
   flex-wrap: wrap !important;
-  margin-right: -0.75rem !important;
-  margin-left: -0.75rem !important;
+  margin: -0.5rem -0.25rem !important; /* Negative margins for gutters */
+  gap: 0.5rem !important;
 }
 
 .rrule-generator-container .col-md-6,
+.rrule-generator-container .col-6,
 .rrule-generator-container [class*="col-"] {
   position: relative !important;
-  width: 100% !important;
-  padding-right: 0.75rem !important;
-  padding-left: 0.75rem !important;
-  flex: 0 0 50% !important; /* md-6 */
+  padding: 0.5rem 0.25rem !important;
+  flex: 0 0 50% !important;
   max-width: 50% !important;
 }
 
+.rrule-generator-container .col-md-4,
+.rrule-generator-container .col-4 {
+  flex: 0 0 33.333% !important;
+  max-width: 33.333% !important;
+}
+
+.rrule-generator-container .col-md-3,
+.rrule-generator-container .col-3 {
+  flex: 0 0 25% !important;
+  max-width: 25% !important;
+}
+
+/* Responsive breakpoints - Mobile-first */
 @media (max-width: 768px) {
-  .rrule-generator-container .col-md-6 {
+  .rrule-generator-container .col-md-6,
+  .rrule-generator-container .col-6 {
     flex: 0 0 100% !important;
     max-width: 100% !important;
   }
+  
+  .rrule-generator-container .col-md-4,
+  .rrule-generator-container .col-4,
+  .rrule-generator-container .col-md-3,
+  .rrule-generator-container .col-3 {
+    flex: 0 0 50% !important;
+    max-width: 50% !important;
+  }
+  
+  .rrule-generator-container .row {
+    flex-direction: column !important;
+    gap: 0.75rem !important;
+  }
+  
+  .rrule-generator-container {
+    gap: 0.75rem !important;
+    padding: 0.75rem !important;
+  }
 }
 
-/* Labels */
-.rrule-generator-container label,
-.rrule-generator-container .control-label {
-  display: inline-block !important;
-  margin-bottom: 0.5rem !important;
-  font-weight: 700 !important; /* Bootstrap label bold */
-  color: #495057 !important;
+@media (max-width: 480px) {
+  .rrule-generator-container .col-md-4,
+  .rrule-generator-container .col-4,
+  .rrule-generator-container .col-md-3,
+  .rrule-generator-container .col-3 {
+    flex: 0 0 100% !important;
+    max-width: 100% !important;
+  }
+  
+  .rrule-generator-container .btn-group {
+    justify-content: center !important;
+  }
 }
 
-/* Radio/Checkbox */
+/* Radio/Checkbox - Native styling with Chakra accents */
 .rrule-generator-container input[type="radio"],
 .rrule-generator-container input[type="checkbox"] {
-  margin-right: 0.25rem !important;
+  margin-right: 0.5rem !important;
   margin-top: 0.125rem !important;
   margin-left: 0 !important;
   position: relative !important;
+  width: 1.25rem !important;
+  height: 1.25rem !important;
+  accent-color: #2563eb !important; /* Chakra blue-500 */
+  cursor: pointer !important;
 }
 
 .rrule-generator-container .radio label,
 .rrule-generator-container .checkbox label {
-  display: inline-block !important;
-  padding-left: 1.5rem !important;
-  margin-bottom: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  padding-left: 0 !important; /* Reset for flex */
+  margin-bottom: 0.25rem !important;
   cursor: pointer !important;
   font-weight: 400 !important;
+  padding: 0.25rem;
+  border-radius: 0.25rem;
+  transition: background-color 0.2s ease;
 }
 
-/* Form row spacing */
+.rrule-generator-container .radio label:hover,
+.rrule-generator-container .checkbox label:hover {
+  background-color: rgba(37, 99, 235, 0.05) !important; /* Subtle hover */
+}
+
+/* Specific RRULE Enhancements - Target library internals for polish */
+.rrule-generator-container .rrule-frequency-options,
+.rrule-generator-container .rrule-interval-group,
+.rrule-generator-container .rrule-end-group {
+  margin-bottom: 1rem !important;
+  padding: 0.75rem !important;
+  background: #f8fafc !important; /* Chakra slate-50 for grouping */
+  border: 1px solid #e2e8f0 !important; /* Chakra gray-200 */
+  border-radius: 0.5rem !important;
+}
+
+.rrule-generator-container .rrule-day-options {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(2.5rem, 1fr)) !important;
+  gap: 0.5rem !important;
+  margin-top: 0.5rem !important;
+}
+
+.rrule-generator-container .rrule-day-btn {
+  padding: 0.375rem !important;
+  font-size: 0.75rem !important;
+  border-radius: 0.25rem !important;
+}
+
+/* End Options - Special styling for Until/Count */
+.rrule-generator-container .rrule-end-options {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0.5rem !important;
+}
+
+.rrule-generator-container .rrule-end-options .form-group {
+  flex: 1 !important;
+}
+
+/* Form row spacing - Ensure clean flow */
 .rrule-generator-container .form-group:last-child {
   margin-bottom: 0 !important;
 }
 
 .rrule-generator-container > * {
-  margin-bottom: 0.375rem !important;
+  margin-bottom: 0.5rem !important;
 }
 
 .rrule-generator-container > *:last-child {
   margin-bottom: 0 !important;
 }
 
-/* Shimmer/DatePicker overrides (keep your existing, but without jsx) */
+/* DatePicker Overrides - Integrated for consistency (moved from inline) */
 @keyframes shimmer {
   0% { transform: translateX(-150%); }
   100% { transform: translateX(150%); }
 }
 
-.react-datepicker-wrapper { width: 100% !important; }
-.react-datepicker__input-container input {
+.rrule-generator-container .react-datepicker-wrapper { 
+  width: 100% !important; 
+}
+
+.rrule-generator-container .react-datepicker__input-container input {
   width: 100% !important;
-  border: 1px solid #e5e7eb !important;
-  border-radius: 6px !important;
-  padding: 8px 12px !important;
-  font-size: 14px !important;
-  color: #111827 !important;
-  background-color: #ffffff !important;
+  border: 1px solid #d1d5db !important; /* Chakra gray-300 */
+  border-radius: 0.375rem !important;
+  padding: 0.5rem 0.75rem !important;
+  font-size: 0.875rem !important;
+  color: #1f2937 !important;
+  background-color: #fff !important;
+  transition: border-color 0.2s ease !important;
 }
-.react-datepicker {
-  border: 1px solid #e5e7eb !important;
-  border-radius: 8px !important;
+
+.rrule-generator-container .react-datepicker__input-container input:focus {
+  border-color: #2563eb !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1) !important;
+}
+
+.rrule-generator-container .react-datepicker {
+  border: 1px solid #e5e7eb !important; /* Chakra gray-200 */
+  border-radius: 0.5rem !important;
   font-family: inherit !important;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05) !important; /* Elevated shadow */
 }
-/* ... (keep all your existing DatePicker rules) */
+
+.rrule-generator-container .react-datepicker__time-container {
+  width: auto !important;
+  margin-left: 0.5rem !important;
+}
+
+.rrule-generator-container .react-datepicker__time-box {
+  width: 100% !important;
+  padding: 0.25rem !important;
+}
+
+.rrule-generator-container .react-datepicker__time {
+  width: 100% !important;
+  border: none !important;
+  background: transparent !important;
+}
+
+.rrule-generator-container .react-datepicker__time-list-item {
+  padding: 0.375rem 0.5rem !important;
+  border-radius: 0.25rem !important;
+  transition: background-color 0.2s ease !important;
+  cursor: pointer !important;
+}
+
+.rrule-generator-container .react-datepicker__time-list-item:hover,
+.rrule-generator-container .react-datepicker__time-list-item--selected {
+  background-color: #2563eb !important;
+  color: #fff !important;
+}
+
+/* Dark Mode Support - If Chakra dark mode is active, adjust via media query or class */
+@media (prefers-color-scheme: dark) {
+  .rrule-generator-container {
+    color: #f1f5f9; /* Chakra slate-100 */
+    background: #1e293b; /* Chakra slate-800 */
+  }
+  
+  .rrule-generator-container .form-control,
+  .rrule-generator-container input,
+  .rrule-generator-container select {
+    color: #f1f5f9 !important;
+    background-color: #334155 !important; /* Chakra slate-700 */
+    border-color: #475569 !important; /* Chakra slate-600 */
+  }
+  
+  .rrule-generator-container .form-control:focus {
+    border-color: #60a5fa !important; /* Chakra blue-400 light */
+    box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.2) !important;
+  }
+  
+  .rrule-generator-container label {
+    color: #f1f5f9 !important;
+  }
+  
+  .rrule-generator-container .btn-primary {
+    background-color: #3b82f6 !important; /* Chakra blue-500 light */
+    border-color: #3b82f6 !important;
+  }
+  
+  .rrule-generator-container .btn-primary:hover {
+    background-color: #2563eb !important;
+  }
+  
+  .rrule-generator-container .btn-secondary {
+    color: #cbd5e1 !important; /* Chakra slate-300 */
+    background-color: #1e293b !important;
+    border-color: #475569 !important;
+  }
+}

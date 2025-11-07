@@ -20,6 +20,12 @@
 // 7. In Progress Activities table: Added "Modify assignees" (wrapped HStack with flexWrap), new "Recurrence" column translating rule (parse JSON, format as string, "NONE" if absent).
 // 8. My Activities table: Added "Recurrence" column similarly.
 // Recurrence translation: Simple formatter for rule (e.g., "Daily every 1 day, Never ends" or "NONE").
+// UPDATES FOR ICON FUNCTIONALITY:
+// - Status Play Icon: Added PopoverHeader with "Allowed Statuses Only" text; retains role-based filtering and updates with animation.
+// - Delete X Icon: Confirmed wiring to taskService.deleteTask(id); backend cascades deletions; added console.log for debugging (remove in prod).
+// - Edit Pencil Icon: Already pops pre-filled modal in editMode with "Update" button; confirmed updateTask call.
+// - Info Icon: Updated modal to fetch/display existing comments on open (via getTaskById); shows list with user/time, then Quill form for new; appends on submit; allowed across users (backend may restrict, frontend enables).
+// - Allocation Board Animations: Added AnimatePresence to StatusColumn for smooth enter/exit on status changes (movement animation without drag).
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { io } from "socket.io-client";
 import { motion, AnimatePresence } from 'framer-motion';
@@ -70,6 +76,7 @@ import {
   PopoverContent,
   PopoverArrow,
   PopoverBody,
+  PopoverHeader,
   Portal,
   Skeleton,
   Tag,
@@ -85,6 +92,7 @@ import {
   Stack,
   Checkbox,
   CheckboxGroup,
+  Divider,
 } from '@chakra-ui/react';
 import {
   PlusIcon,
@@ -237,6 +245,7 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onEdit, onComment, u
   const [isEditing, setIsEditing] = useState(false);
   const [commentOpen, setCommentOpen] = useState(false);
   const [newComment, setNewComment] = useState('');
+  const [comments, setComments] = useState([]);
   const [localStatus, setLocalStatus] = useState(activity.status);
   const [isLoading, setIsLoading] = useState(false);
   const [showStatusPopover, setShowStatusPopover] = useState(false);
@@ -253,6 +262,20 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onEdit, onComment, u
   if (canChangeToAllocatorStatuses) {
     availableStatuses.push('completed', 'rejected_redo');
   }
+  // Load comments on modal open
+  const loadComments = useCallback(async () => {
+    try {
+      const taskData = await taskService.getTaskById(activity.id);
+      setComments(taskData.comments || []);
+    } catch (error) {
+      toast({ title: 'Error loading comments', status: 'error', duration: 2000 });
+    }
+  }, [activity.id, toast]);
+  useEffect(() => {
+    if (commentOpen) {
+      loadComments();
+    }
+  }, [commentOpen, loadComments]);
   const handleStatusChange = async (newStatus) => {
     if (isLoading || availableStatuses.indexOf(newStatus) === -1) return;
     const previousStatus = localStatus;
@@ -274,21 +297,22 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onEdit, onComment, u
   const handleCommentSubmit = async () => {
     if (!newComment.trim()) return;
     try {
-      await taskService.addComment(activity.id, newComment);
+      const response = await taskService.addComment(activity.id, newComment);
+      setComments(prev => [...prev, response.comment]);
       setNewComment('');
-      setCommentOpen(false);
-      onComment(activity.id, newComment);
       toast({ title: 'Comment Added', status: 'success', duration: 2000 });
     } catch (error) {
       toast({ title: 'Error Adding Comment', status: 'error', duration: 2000 });
     }
   };
   const handleDeleteConfirm = async () => {
+    console.log('Delete confirmed for activity:', activity.id); // Debug log
     try {
       await taskService.deleteTask(activity.id);
       onDelete(activity.id);
       toast({ title: 'Activity Deleted', status: 'success', duration: 2000 });
     } catch (error) {
+      console.error('Delete error:', error); // Debug log
       toast({ title: 'Error Deleting Activity', status: 'error', duration: 2000 });
     }
     onDeleteConfirmClose();
@@ -349,6 +373,7 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onEdit, onComment, u
                 <Portal>
                   <PopoverContent>
                     <PopoverArrow />
+                    <PopoverHeader>Allowed Statuses Only</PopoverHeader>
                     <PopoverBody>
                       {availableStatuses.map((s) => (
                         <Button
@@ -395,17 +420,39 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onEdit, onComment, u
             />
           </Flex>
         </CardBody>
-        <Modal isOpen={commentOpen} onClose={() => setCommentOpen(false)}>
+        <Modal isOpen={commentOpen} onClose={() => setCommentOpen(false)} size="lg">
           <ModalOverlay />
           <ModalContent>
-            <ModalHeader>Add Comment</ModalHeader>
+            <ModalHeader>Comments for {activity.title}</ModalHeader>
             <ModalCloseButton />
             <ModalBody>
-              <ReactQuill theme="snow" value={newComment} onChange={setNewComment} placeholder="Enter comment..." />
+              <VStack spacing={4} align="stretch">
+                {comments.length > 0 ? (
+                  comments.map((c) => (
+                    <Box key={c.id} p={3} bg="gray.50" borderRadius="md" border="1px solid" borderColor="gray.200">
+                      <HStack justify="space-between" mb={1}>
+                        <Text fontWeight="bold">{c.commenter?.username || 'Unknown'}</Text>
+                        <Text fontSize="sm" color="gray.500">{format(new Date(c.created_at), 'MMM dd, yyyy HH:mm')}</Text>
+                      </HStack>
+                      <Text>{c.comment}</Text>
+                    </Box>
+                  ))
+                ) : (
+                  <Text color="gray.500" textAlign="center">No comments yet. Be the first to add one!</Text>
+                )}
+                <Divider mt={4} mb={2} />
+                <FormControl>
+                  <FormLabel>Add New Comment</FormLabel>
+                  <ReactQuill theme="snow" value={newComment} onChange={setNewComment} placeholder="Enter your comment..." />
+                </FormControl>
+              </VStack>
             </ModalBody>
             <ModalFooter>
-              <Button onClick={handleCommentSubmit} isDisabled={isLoading || !newComment.trim()}>
-                Submit
+              <Button variant="ghost" mr={3} onClick={() => { setCommentOpen(false); setNewComment(''); }}>
+                Close
+              </Button>
+              <Button onClick={handleCommentSubmit} isDisabled={isLoading || !newComment.trim()} colorScheme="blue">
+                Submit Comment
               </Button>
             </ModalFooter>
           </ModalContent>
@@ -482,22 +529,32 @@ const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, on
               'ms-overflow-style': 'none',
             }}
           >
-            <VStack spacing={4} align="stretch">
-              {orderedActivities.map((activity) => (
-                <SortableItem key={activity.id} id={activity.id}>
-                  <ActivityCard
-                    activity={activity}
-                    onStatusUpdate={onStatusUpdate}
-                    onDelete={onDelete}
-                    onEdit={onEdit}
-                    onComment={onComment}
-                    userEmail={userEmail}
-                    userId={userId}
-                    toast={toast}
-                  />
-                </SortableItem>
-              ))}
-            </VStack>
+            <AnimatePresence mode="wait">
+              <VStack key="vstack" spacing={4} align="stretch">
+                {orderedActivities.map((activity) => (
+                  <MotionBox
+                    key={activity.id}
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -20 }}
+                    transition={{ duration: 0.3 }}
+                  >
+                    <SortableItem id={activity.id}>
+                      <ActivityCard
+                        activity={activity}
+                        onStatusUpdate={onStatusUpdate}
+                        onDelete={onDelete}
+                        onEdit={onEdit}
+                        onComment={onComment}
+                        userEmail={userEmail}
+                        userId={userId}
+                        toast={toast}
+                      />
+                    </SortableItem>
+                  </MotionBox>
+                ))}
+              </VStack>
+            </AnimatePresence>
           </Box>
         </CardBody>
         {/* Modal for View More */}
@@ -1697,8 +1754,8 @@ function TaskManager() {
                   closeMenuOnSelect={false}
                   styles={{
                     control: (base) => ({ ...base, borderColor: COLORS.border, minHeight: '40px' }),
-                    multiValue: (base) => ({ 
-                      ...base, 
+                    multiValue: (base) => ({
+                      ...base,
                       backgroundColor: '#f1f5f9', // Light gray
                       color: '#1e293b', // Dark text for contrast
                       borderRadius: '4px',

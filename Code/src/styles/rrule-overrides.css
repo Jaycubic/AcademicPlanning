@@ -2,8 +2,9 @@
 /* Scoped to .rrule-generator-container for isolation; High specificity with !important to override Chakra and library defaults */
 /* Aligned with Chakra UI colors for seamless integration; Optimized for UX/UI with modern spacing, transitions, and responsiveness */
 /* Based on 11+ years of UI/UX design experience: Focus on accessibility, micro-interactions, and intuitive flow for recurrence setup */
-/* Adjustments: Dark text (#1f2937) on white backgrounds for readability; Specific grid layouts for rows as requested (2-col for repeat/frequency, 3-col for monthly options with consolidated "on"/checkbox, 3-col for ordinal/day dropdowns) */
-/* Integrated react-datetime CSS for professional date/time picker styling; Forced dark text overrides for all nested elements including .rdt* classes */
+/* Adjustments: Dark text (#1a202c from legacy for better contrast) on white backgrounds for readability; Broad overrides for library text visibility */
+/* Layout: 3-column grid on main form for horizontal efficiency (fills columns before rows via repeat(3, 1fr)); Checkbox+text consolidated in single grid cell via flex */
+/* Integrated react-datetime CSS; Forced dark text on all nested elements with higher specificity */
 
 @import 'react-datetime.css';
 
@@ -17,30 +18,38 @@
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   font-size: 0.875rem; /* Compact yet readable base size */
   line-height: 1.4;
-  color: #1f2937 !important; /* Dark gray-800 for excellent readability on white backgrounds */
+  color: #1a202c !important; /* Legacy dark gray-800 for maximum visibility on white backgrounds */
   background: transparent;
   border-radius: 0.5rem; /* Subtle rounding for container */
   padding: 0.5rem; /* Light internal padding */
 }
 
-/* Force dark text inheritance with higher specificity for all elements, including library overrides like .rdt* */
+/* Broad, high-specificity dark text overrides for entire subtree, including library defaults and legacy .rrule-generator */
 .rrule-generator-container,
 .rrule-generator-container *,
-.rrule-generator-container .rdt *,
-.rrule-generator-container .rdt .form-control,
+.rrule-generator-container .rrule-generator *,
+.rrule-generator-container .rrule-generator-container *,
 .rrule-generator-container input,
 .rrule-generator-container select,
+.rrule-generator-container textarea,
 .rrule-generator-container label,
+.rrule-generator-container .control-label,
+.rrule-generator-container .form-control,
+.rrule-generator-container .rdt *,
+.rrule-generator-container .rdt .form-control,
+.rrule-generator-container .rdtPicker *,
 .rrule-generator-container .rdtPicker td,
 .rrule-generator-container .rdtPicker th,
-.rrule-generator-container .rdtPicker span {
-  color: #1f2937 !important; /* Override any white text to dark for visibility on white bg */
+.rrule-generator-container .rdtPicker span,
+.rrule-generator-container .rdtCounter *,
+.rrule-generator-container .rdtMilli * {
+  color: #1a202c !important; /* Force legacy dark text everywhere for visibility */
 }
 
 /* React-Datetime Specific Overrides - Ensure dark text and professional integration */
 .rrule-generator-container .rdt .form-control {
   background-color: #fff !important;
-  color: #1f2937 !important;
+  color: #1a202c !important;
 }
 .rrule-generator-container .rdtPicker {
   background: #fff !important;
@@ -58,7 +67,7 @@
 .rrule-generator-container .rdtPicker td.rdtSecond:hover,
 .rrule-generator-container .rdtPicker .rdtTimeToggle:hover {
   background: #f3f4f6 !important; /* Chakra gray-100 */
-  color: #1f2937 !important;
+  color: #1a202c !important;
 }
 .rrule-generator-container .rdtPicker th {
   border-bottom: 1px solid #d1d5db !important;
@@ -79,60 +88,85 @@
   background: none !important;
 }
 .rrule-generator-container .rdtCounter .rdtCount {
-  color: #1f2937 !important;
+  color: #1a202c !important;
 }
 .rrule-generator-container .rdtMilli input {
-  color: #1f2937 !important;
+  color: #1a202c !important;
 }
 
-/* Section Headers (e.g., "Repeat", "Ends") - Bold, prominent for hierarchy */
-.rrule-generator-container .rrule-section-header,
-.rrule-generator-container h3,
-.rrule-generator-container .section-title {
-  font-size: 0.9375rem; /* Slightly larger than body */
-  font-weight: 600;
-  color: #111827 !important; /* Darker gray-900 for headers */
-  margin: 0 0 0.75rem 0;
-  padding: 0.25rem 0;
-  border-bottom: 1px solid #d1d5db; /* Chakra gray-300 subtle underline */
-  text-transform: uppercase;
-  letter-spacing: 0.025em;
+/* Main Form Layout: 3-Column Grid for Horizontal Efficiency - Fills columns first, wraps only if needed */
+.rrule-generator-container .rrule-generator,
+.rrule-generator-container form,
+.rrule-generator-container .rrule-options-container {
+  display: grid !important;
+  grid-template-columns: repeat(3, 1fr) !important; /* Fixed 3 columns to utilize horizontal space fully before vertical */
+  gap: 0.5rem !important; /* Tight horizontal/vertical gaps for compactness */
+  align-items: start !important; /* Align to top for even flow */
 }
 
-/* Form Groups - Consistent vertical rhythm */
+/* Form Groups: Span full column width, flex for internal checkbox+text consolidation */
 .rrule-generator-container .form-group {
-  margin-bottom: 0.75rem !important;
-  padding: 0.5rem 0 !important; /* Added horizontal padding for breathing room */
+  margin-bottom: 0 !important; /* Remove vertical margins for grid flow */
+  padding: 0.25rem !important; /* Minimal padding for compactness */
   border-radius: 0.375rem;
   transition: background-color 0.2s ease;
+  grid-column: span 1 !important; /* Each group takes one full column */
+  display: flex !important; /* Flex for internal alignment */
+  align-items: center !important;
+  justify-content: space-between !important; /* Distribute content horizontally within cell */
+  flex-wrap: nowrap !important; /* Prevent wrapping inside cell */
 }
 .rrule-generator-container .form-group:hover {
   background-color: rgba(59, 130, 246, 0.04); /* Very subtle blue tint for interactivity on white */
 }
 
-/* Labels - Enhanced for scannability */
+/* Specific Checkbox Consolidation: Checkbox + Adjacent Text in Single Flex Cell (One Grid Column) */
+.rrule-generator-container .form-group .checkbox,
+.rrule-generator-container .form-group:has(input[type="checkbox"]),
+.rrule-generator-container label:has(input[type="checkbox"]) {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 0.5rem !important; /* Tight, professional spacing between checkbox and text */
+  width: 100% !important; /* Full cell width */
+  grid-column: span 1 !important; /* Force entire checkbox+text into one column */
+}
+.rrule-generator-container .form-group input[type="checkbox"] + label,
+.rrule-generator-container .checkbox label {
+  display: flex !important;
+  align-items: center !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  white-space: nowrap !important; /* Keep text inline with checkbox */
+  font-weight: 500 !important; /* Bold text for "on"/"on the" clarity */
+  color: #374151 !important; /* Dark label text */
+}
+
+/* Labels - Enhanced for scannability, dark text enforced */
 .rrule-generator-container label,
 .rrule-generator-container .control-label {
-  display: block !important;
-  margin-bottom: 0.375rem !important;
+  display: inline-block !important; /* Inline for better flow with checkbox */
+  margin-bottom: 0 !important;
+  margin-right: 0.5rem !important; /* Space from next element */
   font-weight: 600 !important;
-  color: #374151 !important; /* Medium gray-700 for labels */
+  color: #1a202c !important; /* Legacy dark for visibility */
   font-size: 0.8125rem !important;
   text-align: left;
   cursor: pointer;
 }
 
-/* Inputs/Selects - Polished form controls with Chakra-inspired borders and focus */
+/* Inputs/Selects - Polished form controls with Chakra-inspired borders and focus, dark text */
 .rrule-generator-container .form-control,
 .rrule-generator-container .form-control[readonly],
 .rrule-generator-container input.form-control,
 .rrule-generator-container select {
+  flex: 1 !important; /* Grow to fill remaining space in flex cell */
   display: block !important;
-  width: 100% !important;
+  width: auto !important; /* Auto in flex for efficiency */
   padding: 0.5rem 0.75rem !important; /* Balanced padding for touch targets */
   font-size: 0.875rem !important; /* Readable but compact */
   line-height: 1.5 !important;
-  color: #1f2937 !important; /* Dark text for white bg */
+  color: #1a202c !important; /* Legacy dark text for white bg */
   background-color: #fff !important;
   background-clip: padding-box !important;
   border: 1px solid #d1d5db !important; /* Chakra gray-300 */
@@ -150,7 +184,7 @@
 .rrule-generator-container .form-control:focus,
 .rrule-generator-container input:focus,
 .rrule-generator-container select:focus {
-  color: #1f2937 !important;
+  color: #1a202c !important;
   background-color: #fff !important;
   border-color: #3b82f6 !important; /* Softer blue-500 variant */
   outline: 0 !important;
@@ -171,7 +205,7 @@
   appearance: none !important;
 }
 
-/* Buttons - Primary focus with hover lifts and shadows for depth; Professional muted blues */
+/* Buttons - Primary focus with hover lifts and shadows for depth; Professional muted blues, dark text where applicable */
 .rrule-generator-container .btn,
 .rrule-generator-container button,
 .rrule-generator-container .btn-group > .btn {
@@ -192,7 +226,7 @@
   box-sizing: border-box !important;
   min-height: 40px !important;
   min-width: 80px !important; /* Prevent squishing */
-  color: #1f2937 !important; /* Ensure dark text */
+  color: #1a202c !important; /* Legacy dark text */
 }
 .rrule-generator-container .btn:not(:disabled):not(.disabled) {
   cursor: pointer !important;
@@ -226,7 +260,7 @@
 /* Secondary/Outline Buttons (e.g., Cancel, Remove) - Subtle professional grays */
 .rrule-generator-container .btn-secondary,
 .rrule-generator-container .btn-outline-primary {
-  color: #374151 !important; /* Dark gray-700 for visibility */
+  color: #1a202c !important; /* Legacy dark for visibility */
   background-color: #f9fafb !important; /* Chakra gray-50 */
   border-color: #d1d5db !important; /* Chakra gray-300 */
 }
@@ -238,13 +272,14 @@
   transform: translateY(-1px) !important;
 }
 
-/* Button Groups - Tight spacing for frequency/day selectors; Force 3-column horizontal distribution */
+/* Button Groups - Tight spacing for frequency/day selectors; 3-column horizontal distribution */
 .rrule-generator-container .btn-group {
   display: grid !important;
   grid-template-columns: repeat(3, 1fr) !important; /* Three-column grid for horizontal distribution */
   gap: 0.25rem !important;
   flex-wrap: nowrap !important; /* Prevent wrapping for horizontal priority */
   justify-items: stretch !important;
+  grid-column: span 3 !important; /* Span full width for button groups */
 }
 .rrule-generator-container .btn-group .btn {
   flex: none !important;
@@ -252,7 +287,7 @@
   padding: 0.5rem 0.75rem !important; /* Compact for groups */
   border-radius: 0.25rem !important; /* Slightly sharper for adjacency */
   font-size: 0.8125rem !important; /* Slightly smaller for multi-column fit */
-  color: #1f2937 !important;
+  color: #1a202c !important;
 }
 .rrule-generator-container .btn-group .btn:first-child {
   border-top-right-radius: 0.125rem !important;
@@ -278,146 +313,39 @@
   color: #dc2626 !important; /* Chakra red-600 */
   background-color: #fef2f2 !important; /* Chakra red-50 */
   font-size: 0.8125rem !important;
+  grid-column: span 3 !important; /* Full width for alerts */
 }
 .rrule-generator-container .alert .alert-icon {
   margin-right: 0.5rem !important;
 }
 
-/* Grid/Layout - Flex-based for modern responsiveness; Specific row configurations as requested */
+/* Legacy Row Overrides: Ensure compatibility, but defer to main 3-col grid */
 .rrule-generator-container .row {
-  display: grid !important; /* Use grid for better column control */
-  margin: 0 !important; /* Remove margins for tighter layout */
-  gap: 0.5rem !important; /* Tight spacing between columns as requested */
-}
-
-/* Row 1: Repeat label and frequency dropdown - 2-column grid, minimal distance */
-.rrule-generator-container .rrule-frequency-row,
-.rrule-generator-container .row:first-of-type,
-.rrule-generator-container [class*="frequency"] {
-  grid-template-columns: auto 1fr !important; /* Label auto-width, dropdown full remaining */
-  gap: 0.5rem !important; /* Small distance between label and dropdown */
-  align-items: center !important; /* Vertical alignment */
-}
-.rrule-generator-container .rrule-frequency-row label,
-.rrule-generator-container .row:first-of-type label {
-  grid-column: 1 !important;
+  display: contents !important; /* Let children flow into parent grid for horizontal efficiency */
   margin: 0 !important;
-  padding-right: 0.5rem !important; /* Extra tight spacing */
+  gap: 0 !important;
 }
-.rrule-generator-container .rrule-frequency-row select,
-.rrule-generator-container .row:first-of-type select {
-  grid-column: 2 !important;
-  width: auto !important; /* Fit content */
-}
-
-/* Row 2: Monthly options - Checkbox in col1, consolidated "on" + checkbox in col1 (spaced), Month in col2, Date value in col3 */
-.rrule-generator-container .rrule-monthly-row,
-.rrule-generator-container .row:nth-of-type(2),
-.rrule-generator-container [class*="monthly"] {
-  grid-template-columns: auto 1fr auto !important; /* 3 columns: checkbox/col1, month/col2, date/col3 */
-  gap: 0.75rem !important; /* Proper separation */
-  align-items: center !important;
-}
-.rrule-generator-container .rrule-monthly-row .checkbox:first-child,
-.rrule-generator-container .row:nth-of-type(2) input[type="checkbox"]:first-child {
-  grid-column: 1 !important;
-  margin-right: 0 !important; /* Flush to edge */
-}
-.rrule-generator-container .rrule-monthly-row .monthly-on-group,
-.rrule-generator-container .row:nth-of-type(2) .form-group:nth-child(2) {
-  grid-column: 1 !important; /* Consolidate "on" + checkbox into col1 */
-  display: flex !important;
-  align-items: center !important;
-  gap: 0.5rem !important; /* Professional spacing between "on" text and checkbox */
-  margin: 0 !important;
-  padding: 0 !important;
-}
-.rrule-generator-container .rrule-monthly-row .monthly-on-group label,
-.rrule-generator-container .row:nth-of-type(2) .form-group:nth-child(2) label {
-  margin: 0 !important;
-  font-weight: 500 !important; /* "on" text bold for clarity */
-}
-.rrule-generator-container .rrule-monthly-row select.month,
-.rrule-generator-container .row:nth-of-type(2) select:nth-of-type(2) {
-  grid-column: 2 !important; /* Month dropdown in col2 */
-}
-.rrule-generator-container .rrule-monthly-row input.date-value,
-.rrule-generator-container .row:nth-of-type(2) input[type="text"]:last-child,
-.rrule-generator-container .rrule-monthly-row .form-control:last-child {
-  grid-column: 3 !important; /* Date value moved from row3 to col3 */
-  width: auto !important;
-}
-
-/* Row 3: Ordinal + Day dropdowns - Checkbox + "on the" consolidated in col1 (spaced professionally), Ordinal dropdown in col2, Day dropdown in col3 */
-.rrule-generator-container .rrule-ordinal-row,
-.rrule-generator-container .row:nth-of-type(3),
-.rrule-generator-container [class*="ordinal"] {
-  grid-template-columns: auto 1fr auto !important; /* 3 columns: consolidated checkbox/"on the"/col1, ordinal/col2, day/col3 */
-  gap: 0.75rem !important;
-  align-items: center !important;
-}
-.rrule-generator-container .rrule-ordinal-row .checkbox:first-child,
-.rrule-generator-container .row:nth-of-type(3) input[type="checkbox"]:first-child {
-  grid-column: 1 !important;
-}
-.rrule-generator-container .rrule-ordinal-row .ordinal-on-group,
-.rrule-generator-container .row:nth-of-type(3) .form-group:nth-child(2) {
-  grid-column: 1 !important; /* Consolidate checkbox + "on the" into col1 */
-  display: flex !important;
-  align-items: center !important;
-  gap: 0.75rem !important; /* Professional, balanced spacing */
-  margin: 0 !important;
-  padding: 0 !important;
-  white-space: nowrap !important; /* Prevent wrapping */
-}
-.rrule-generator-container .rrule-ordinal-row .ordinal-on-group label:first-child,
-.rrule-generator-container .row:nth-of-type(3) .form-group:nth-child(2) label:first-of-type {
-  margin-right: 0.25rem !important; /* Tight to checkbox */
-}
-.rrule-generator-container .rrule-ordinal-row .ordinal-on-group label:last-child,
-.rrule-generator-container .row:nth-of-type(3) .form-group:nth-child(2) label:last-of-type {
-  font-weight: 500 !important; /* "on the" bold */
-}
-.rrule-generator-container .rrule-ordinal-row select.ordinal,
-.rrule-generator-container .row:nth-of-type(3) select:nth-of-type(1) {
-  grid-column: 2 !important; /* First/Second/etc dropdown in col2 */
-}
-.rrule-generator-container .rrule-ordinal-row select.day,
-.rrule-generator-container .row:nth-of-type(3) select:nth-of-type(2) {
-  grid-column: 3 !important; /* Monday/etc dropdown in col3 */
-}
-
 .rrule-generator-container .col-md-6,
 .rrule-generator-container .col-6,
 .rrule-generator-container [class*="col-"] {
-  position: relative !important;
-  padding: 0.25rem !important; /* Reduced padding for more horizontal space */
-  flex: none !important;
-  width: 100% !important; /* Full width in grid cells */
-}
-.rrule-generator-container .col-md-4,
-.rrule-generator-container .col-4 {
-  grid-column: span 1 !important; /* Span one in three-column grid */
-}
-.rrule-generator-container .col-md-3,
-.rrule-generator-container .col-3 {
   grid-column: span 1 !important;
+  padding: 0 !important;
+  width: 100% !important;
 }
 
-/* Responsive breakpoints - Mobile-first; Stack to one column on small screens */
+/* Responsive: Stack to 1-col on small screens, maintain 2-col for simple rows */
 @media (max-width: 768px) {
-  .rrule-generator-container .row,
-  .rrule-generator-container .rrule-frequency-row,
-  .rrule-generator-container .rrule-monthly-row,
-  .rrule-generator-container .rrule-ordinal-row {
+  .rrule-generator-container .rrule-generator,
+  .rrule-generator-container form,
+  .rrule-generator-container .rrule-options-container {
     grid-template-columns: 1fr !important; /* Stack vertically on tablet/mobile */
     gap: 0.75rem !important;
   }
-  .rrule-generator-container .rrule-frequency-row {
-    grid-template-columns: auto 1fr !important; /* Keep 2-col for repeat on mobile */
-  }
   .rrule-generator-container .btn-group {
     grid-template-columns: repeat(2, 1fr) !important; /* Two columns on mobile for balance */
+  }
+  .rrule-generator-container .form-group {
+    justify-content: flex-start !important; /* Left-align on mobile */
   }
   .rrule-generator-container {
     gap: 0.75rem !important;
@@ -428,12 +356,9 @@
   .rrule-generator-container .btn-group {
     grid-template-columns: 1fr !important; /* Single column on very small */
   }
-  .rrule-generator-container .rrule-frequency-row {
-    grid-template-columns: 1fr !important; /* Stack even repeat on very small */
-  }
 }
 
-/* Radio/Checkbox - Native styling with Chakra accents */
+/* Radio/Checkbox - Native styling with Chakra accents, dark text */
 .rrule-generator-container input[type="radio"],
 .rrule-generator-container input[type="checkbox"] {
   margin-right: 0.5rem !important;
@@ -444,46 +369,50 @@
   height: 1.25rem !important;
   accent-color: #3b82f6 !important; /* Muted blue */
   cursor: pointer !important;
+  flex-shrink: 0 !important; /* Prevent shrinking in flex */
 }
 .rrule-generator-container .radio label,
 .rrule-generator-container .checkbox label {
   display: flex !important;
   align-items: center !important;
   padding-left: 0 !important; /* Reset for flex */
-  margin-bottom: 0.25rem !important;
+  margin-bottom: 0 !important;
   cursor: pointer !important;
   font-weight: 400 !important;
-  padding: 0.25rem;
+  padding: 0.25rem 0 !important;
   border-radius: 0.25rem;
   transition: background-color 0.2s ease;
-  color: #374151 !important; /* Dark label text */
+  color: #1a202c !important; /* Legacy dark label text */
+  flex: 1 !important; /* Grow text in cell */
 }
 .rrule-generator-container .radio label:hover,
 .rrule-generator-container .checkbox label:hover {
   background-color: rgba(59, 130, 246, 0.04) !important; /* Subtle hover */
 }
 
-/* Specific RRULE Enhancements - Target library internals for polish; Three-column for options */
+/* Specific RRULE Enhancements - Target library internals for polish; Defer to main 3-col grid */
 .rrule-generator-container .rrule-frequency-options,
 .rrule-generator-container .rrule-interval-group,
 .rrule-generator-container .rrule-end-group {
-  margin-bottom: 1rem !important;
+  margin-bottom: 0 !important;
   padding: 0.75rem !important;
   background: #f8fafc !important; /* Chakra slate-50 for grouping */
   border: 1px solid #e2e8f0 !important; /* Chakra gray-200 */
   border-radius: 0.5rem !important;
+  grid-column: span 3 !important; /* Full width for sections */
 }
 .rrule-generator-container .rrule-day-options {
   display: grid !important;
   grid-template-columns: repeat(3, 1fr) !important; /* Fixed three columns for horizontal day distribution */
   gap: 0.5rem !important;
   margin-top: 0.5rem !important;
+  grid-column: span 3 !important;
 }
 .rrule-generator-container .rrule-day-btn {
   padding: 0.375rem !important;
   font-size: 0.75rem !important;
   border-radius: 0.25rem !important;
-  color: #1f2937 !important;
+  color: #1a202c !important;
 }
 
 /* End Options - Special styling for Until/Count; Horizontal where possible */
@@ -491,12 +420,13 @@
   display: grid !important;
   grid-template-columns: repeat(3, 1fr) !important; /* Three columns for end options */
   gap: 0.5rem !important;
+  grid-column: span 3 !important;
 }
 .rrule-generator-container .rrule-end-options .form-group {
   grid-column: span 1 !important;
 }
 
-/* Form row spacing - Ensure clean flow */
+/* Form row spacing - Ensure clean flow in grid */
 .rrule-generator-container .form-group:last-child {
   margin-bottom: 0 !important;
 }
@@ -507,13 +437,14 @@
   margin-bottom: 0 !important;
 }
 
-/* DatePicker Overrides - Integrated for consistency (moved from inline) */
+/* DatePicker Overrides - Integrated for consistency */
 @keyframes shimmer {
   0% { transform: translateX(-150%); }
   100% { transform: translateX(150%); }
 }
 .rrule-generator-container .react-datepicker-wrapper {
   width: 100% !important;
+  grid-column: span 1 !important; /* Fit in grid */
 }
 .rrule-generator-container .react-datepicker__input-container input {
   width: 100% !important;
@@ -521,7 +452,7 @@
   border-radius: 0.375rem !important;
   padding: 0.5rem 0.75rem !important;
   font-size: 0.875rem !important;
-  color: #1f2937 !important; /* Dark text */
+  color: #1a202c !important; /* Legacy dark text */
   background-color: #fff !important;
   transition: border-color 0.2s ease !important;
 }
@@ -534,7 +465,7 @@
   border-radius: 0.5rem !important;
   font-family: inherit !important;
   box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05) !important; /* Elevated shadow */
-  color: #1f2937 !important;
+  color: #1a202c !important;
 }
 .rrule-generator-container .react-datepicker__time-container {
   width: auto !important;
@@ -548,14 +479,14 @@
   width: 100% !important;
   border: none !important;
   background: transparent !important;
-  color: #1f2937 !important; /* Ensure dark text in time picker */
+  color: #1a202c !important; /* Legacy dark text in time picker */
 }
 .rrule-generator-container .react-datepicker__time-list-item {
   padding: 0.375rem 0.5rem !important;
   border-radius: 0.25rem !important;
   transition: background-color 0.2s ease !important;
   cursor: pointer !important;
-  color: #1f2937 !important; /* Dark text for options */
+  color: #1a202c !important; /* Legacy dark text for options */
 }
 .rrule-generator-container .react-datepicker__time-list-item:hover,
 .rrule-generator-container .react-datepicker__time-list-item--selected {
@@ -567,6 +498,7 @@
 @media (prefers-color-scheme: dark) {
   .rrule-generator-container,
   .rrule-generator-container *,
+  .rrule-generator-container .rrule-generator *,
   .rrule-generator-container .rdt * {
     color: #f1f5f9 !important; /* Light text on dark */
   }

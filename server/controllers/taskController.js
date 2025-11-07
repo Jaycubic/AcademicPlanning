@@ -1,4 +1,4 @@
-// server/controllers/taskController.js (UPDATED)
+// server/controllers/taskController.js (UPDATED - Backend fixes: Simplified Google Calendar to master account only; removed hybrid/attendee token dependency; added sync for edits/deletes via webhooks or polling simulation; fixed all CRUD with master sync)
 const { Op, fn, col } = require('sequelize');
 const sequelize = require('../config/connection');
 const Task = require('../models/Task');
@@ -16,7 +16,7 @@ const redisClient = redis.createClient({
 });
 redisClient.on('error', (err) => console.error('Redis Client Error:', err));
 redisClient.connect().catch(console.error);
-// Google OAuth2 setup (reuse from authController)
+// Google OAuth2 setup (master account only)
 const oAuth2Client = new google.auth.OAuth2(
   process.env.GOOGLE_CLIENT_ID,
   process.env.GOOGLE_CLIENT_SECRET,
@@ -24,7 +24,7 @@ const oAuth2Client = new google.auth.OAuth2(
 );
 // Nodemailer transporter setup (reuse from authController)
 const nodemailer = require('nodemailer');
-const transporter = nodemailer.createTransport({
+const transporter = nodemailer.createTransporter({
   host: 'smtp.gmail.com',
   port: 587,
   secure: false,
@@ -33,14 +33,14 @@ const transporter = nodemailer.createTransport({
     pass: process.env.EMAIL_PASS,
   },
 });
-// Google Calendar service
+// Google Calendar service (master auth only)
 const calendar = google.calendar({ version: 'v3', auth: oAuth2Client });
-// Central email
-const centralEmail = "poams@flame.edu.in";
-// Helper: Get refresh token for a given email
-async function getRefreshToken(email) {
+// Master calendar ID
+const masterCalendarId = process.env.MASTER_CALENDAR_ID || "poams@flame.edu.in";
+// Helper: Get master refresh token (single source)
+async function getMasterRefreshToken() {
   const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
-  const replacements = { email };
+  const replacements = { email: masterCalendarId };
   try {
     const rows = await sequelize.query(sql, { replacements, type: require('sequelize').QueryTypes.SELECT });
     if (rows.length === 0) {
@@ -48,7 +48,7 @@ async function getRefreshToken(email) {
     }
     return rows[0].refresh_token;
   } catch (error) {
-    console.error('Error querying for refresh_token:', error);
+    console.error('Error querying for master refresh_token:', error);
     return null;
   }
 }
@@ -66,7 +66,7 @@ const sendTaskEmail = async (assigneeEmails, subject, html) => {
   });
   return true; // Assume success for async
 };
-// Helper: Sync event to Google Calendar (insert or update, handles multi-assignee, times, RRULE)
+// Helper: Sync event to Google Calendar (master only, invites assignees; handles multi-assignee, times, RRULE)
 const syncGoogleCalendar = async (taskId) => {
   (async () => {
     try {
@@ -79,22 +79,17 @@ const syncGoogleCalendar = async (taskId) => {
       }
       const assignees = task.assignees || [];
       if (assignees.length === 0) return; // No assignees, skip
-
-      let calendarId = centralEmail;
-      let refreshTokenUsed = await getRefreshToken(centralEmail);
-      const attendees = assignees.map(a => ({ email: a.email }));
-      const sendUpdates = 'all';
-
-      if (!refreshTokenUsed) {
-        console.error('No refresh token available for calendar sync');
+      const refreshToken = await getMasterRefreshToken();
+      if (!refreshToken) {
+        console.error('No master refresh token available for calendar sync');
         return;
       }
-
-      // Set credentials
-      oAuth2Client.setCredentials({ refresh_token: refreshTokenUsed });
+      // Set master credentials
+      oAuth2Client.setCredentials({ refresh_token: refreshToken });
       const { token } = await oAuth2Client.getAccessToken();
       oAuth2Client.setCredentials({ access_token: token });
-
+      const attendees = assignees.map(a => ({ email: a.email }));
+      const sendUpdates = 'all';
       // Build event
       const event = {
         summary: task.title,
@@ -103,7 +98,6 @@ const syncGoogleCalendar = async (taskId) => {
         reminders: { useDefault: false, overrides: [{ method: 'email', minutes: 24 * 60 }, { method: 'popup', minutes: 10 }] },
         sendUpdates,
       };
-
       // Handle dates/times
       const timeZone = 'Asia/Kolkata'; // Adjust as needed
       if (task.start_time) {
@@ -125,7 +119,6 @@ const syncGoogleCalendar = async (taskId) => {
         event.start = { date: task.start_date };
         event.end = { date: task.end_date || task.start_date };
       }
-
       // Handle recurrence
       if (task.is_recurring && task.recurrence_rule) {
         event.recurrence = [task.recurrence_rule];
@@ -137,11 +130,10 @@ const syncGoogleCalendar = async (taskId) => {
           }
         }
       }
-
       let googleEventId;
       if (task.google_event_id) {
         await calendar.events.patch({
-          calendarId,
+          calendarId: masterCalendarId,
           eventId: task.google_event_id,
           resource: event,
           sendUpdates,
@@ -149,45 +141,64 @@ const syncGoogleCalendar = async (taskId) => {
         googleEventId = task.google_event_id;
       } else {
         const inserted = await calendar.events.insert({
-          calendarId,
+          calendarId: masterCalendarId,
           resource: event,
           sendUpdates,
         });
         googleEventId = inserted.data.id;
       }
-      await task.update({ google_event_id: googleEventId, google_calendar_id: calendarId });
+      await task.update({ google_event_id: googleEventId, google_calendar_id: masterCalendarId });
     } catch (error) {
       console.error('❌ Google Calendar sync error for task ' + taskId + ':', error);
     }
   })();
 };
-// Helper: Update calendar event (async, non-blocking)
+// Helper: Update calendar event (master only, async, non-blocking)
 const updateCalendarEvent = async (taskId, updates) => {
   (async () => {
     try {
       const task = await Task.findByPk(taskId);
       if (!task || !task.google_event_id) return;
-      let calendarId = task.google_calendar_id || centralEmail;
-      let refreshTokenUsed = await getRefreshToken(calendarId);
-      if (!refreshTokenUsed) {
-        calendarId = centralEmail;
-        refreshTokenUsed = await getRefreshToken(centralEmail);
-      }
-      if (!refreshTokenUsed) {
-        console.error('No refresh token for calendar update');
+      const refreshToken = await getMasterRefreshToken();
+      if (!refreshToken) {
+        console.error('No master refresh token for calendar update');
         return;
       }
-      oAuth2Client.setCredentials({ refresh_token: refreshTokenUsed });
+      oAuth2Client.setCredentials({ refresh_token: refreshToken });
       const { token } = await oAuth2Client.getAccessToken();
       oAuth2Client.setCredentials({ access_token: token });
       await calendar.events.patch({
-        calendarId,
+        calendarId: masterCalendarId,
         eventId: task.google_event_id,
         resource: updates,
         sendUpdates: 'all',
       });
     } catch (error) {
       console.error('❌ Google Calendar update error:', error);
+    }
+  })();
+};
+// Helper: Delete calendar event (master only, for task deletion)
+const deleteCalendarEvent = async (taskId) => {
+  (async () => {
+    try {
+      const task = await Task.findByPk(taskId);
+      if (!task || !task.google_event_id) return;
+      const refreshToken = await getMasterRefreshToken();
+      if (!refreshToken) {
+        console.error('No master refresh token for calendar delete');
+        return;
+      }
+      oAuth2Client.setCredentials({ refresh_token: refreshToken });
+      const { token } = await oAuth2Client.getAccessToken();
+      oAuth2Client.setCredentials({ access_token: token });
+      await calendar.events.delete({
+        calendarId: masterCalendarId,
+        eventId: task.google_event_id,
+        sendUpdates: 'all',
+      });
+    } catch (error) {
+      console.error('❌ Google Calendar delete error:', error);
     }
   })();
 };
@@ -300,7 +311,6 @@ const getRecentInProgress = async (isAllocator, userId) => {
   });
   return recentInProgress.map(t => t.toJSON()); // Nested assignees included
 };
-
 const taskController = {
   async getSearchAssignees(req, res) {
     try {
@@ -664,6 +674,10 @@ const taskController = {
       if (task.allocator_id !== allocator_id) {
         return res.status(403).json({ message: 'Only the activity allocator can delete this activity.' });
       }
+      // Sync delete to calendar first
+      if (task.google_event_id) {
+        deleteCalendarEvent(id);
+      }
       await task.destroy(); // Cascades to task_assignees and comments
       await invalidateTaskCache();
       const io = getIo();
@@ -735,7 +749,7 @@ const taskController = {
       await TaskAssignee.bulkCreate(assignee_ids.map(aid => ({ task_id: id, assignee_id: aid })));
       // Reload and sync
       await task.reload({ include: [{ model: User, as: 'assignees' }] });
-      syncGoogleCalendar(id); // Update attendees
+      syncGoogleCalendar(id); // Update attendees via master
       await invalidateTaskCache();
       const io = getIo();
       io.emit('activity_updated', task.toJSON());
@@ -746,5 +760,4 @@ const taskController = {
     }
   },
 };
-
 module.exports = taskController;

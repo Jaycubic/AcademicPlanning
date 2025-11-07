@@ -6,11 +6,20 @@
 // Enhanced UX: Added preview list of next 5 occurrences with pretty formatting. Fully aligned with Chakra styling—no conflicts.
 // Improvements: Responsive layout, better accessibility (labels, helpers), validation hints, smooth animations. Keeps all other features intact.
 // Fixes: Resolved infinite loop in generateOccurrences by correcting push logic and adding proper boundary checks.
-//        Added date validity checks to prevent crashes on invalid dates.
-//        Moved occurrences generation to parent to avoid re-triggering on start_date changes.
-//        Removed conflicting classNames from react-datepicker for better Chakra alignment; added inline styles for width.
-//        Removed dummy preview in RecurrencePicker.
-
+// Added date validity checks to prevent crashes on invalid dates.
+// Moved occurrences generation to parent to avoid re-triggering on start_date changes.
+// Removed conflicting classNames from react-datepicker for better Chakra alignment; added inline styles for width.
+// Removed dummy preview in RecurrencePicker.
+// FRONTEND FIXES:
+// 1. Disabled past dates in DatePicker for start_date and end_date.
+// 2. Updated AsyncSelect styles: multiValue background to light gray (#f1f5f9), label color to dark (#1e293b) for contrast.
+// 3. Ensured edit icon triggers handleEditActivity correctly (already wired, but confirmed in ActivityCard).
+// 4. Fixed delete: Ensured handleDelete is passed correctly to ActivityCard and calls taskService.deleteTask.
+// 5. Dashboard pie legend: Made labels uppercase and arranged properly via generateLabels.
+// 6. Centered "Activity Status Distribution" title with textAlign="center".
+// 7. In Progress Activities table: Added "Modify assignees" (wrapped HStack with flexWrap), new "Recurrence" column translating rule (parse JSON, format as string, "NONE" if absent).
+// 8. My Activities table: Added "Recurrence" column similarly.
+// Recurrence translation: Simple formatter for rule (e.g., "Daily every 1 day, Never ends" or "NONE").
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { io } from "socket.io-client";
 import { motion, AnimatePresence } from 'framer-motion';
@@ -566,6 +575,37 @@ const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, on
       </MotionCard>
     </SortableContext>
   );
+};
+// Recurrence translation helper
+const translateRecurrence = (ruleStr) => {
+  if (!ruleStr) return 'NONE';
+  try {
+    const rule = JSON.parse(ruleStr);
+    if (!rule.frequency) return 'NONE';
+    let desc = `${rule.frequency.charAt(0).toUpperCase() + rule.frequency.slice(1)} every ${rule.interval || 1} ${rule.frequency}`;
+    if (rule.frequency === 'weekly' && rule.days && rule.days.length > 0) {
+      const days = rule.days.map(d => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ');
+      desc += ` on ${days}`;
+    } else if (rule.monthlyType) {
+      if (rule.monthlyType === 'day') {
+        desc += ` on day ${rule.day || 1}`;
+      } else {
+        const ordinals = {1: 'first', 2: 'second', 3: 'third', 4: 'fourth', 5: 'last'};
+        const weekdays = {1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday', 6: 'Saturday', 0: 'Sunday'};
+        desc += ` the ${ordinals[rule.ordinal || 1]} ${weekdays[rule.weekday || 1]}`;
+      }
+    }
+    if (rule.ends === 'after') {
+      desc += `, after ${rule.count || 1} occurrences`;
+    } else if (rule.ends === 'until') {
+      desc += `, until ${rule.until}`;
+    } else {
+      desc += ', never ends';
+    }
+    return desc;
+  } catch {
+    return 'NONE';
+  }
 };
 // New Chakra-native RecurrencePicker Component
 const RecurrencePicker = ({ startDate, value = {}, onChange }) => {
@@ -1278,7 +1318,7 @@ function TaskManager() {
               return data.labels.map((label, i) => {
                 const value = data.datasets[0].data[i];
                 return {
-                  text: `${label}: ${value}`,
+                  text: `${label.toUpperCase()}: ${value}`,
                   fillStyle: data.datasets[0].backgroundColor[i],
                   strokeStyle: data.datasets[0].borderColor ? data.datasets[0].borderColor[i] : data.datasets[0].backgroundColor[i],
                   lineWidth: data.datasets[0].borderWidth ? data.datasets[0].borderWidth[i] : 1,
@@ -1331,11 +1371,17 @@ function TaskManager() {
       </MotionCard>
     </SimpleGrid>
   );
-  // Dashboard pie and table (full)
+  // Dashboard pie and table (full) - Added Recurrence column, wrapped assignees, centered title
   const renderDashboardContent = () => (
     <Grid templateColumns="repeat(2, 1fr)" gap={6}>
       <MotionCard whileHover={{ y: -5 }} bg={bgColor}>
-        <CardHeader>{loading ? <Skeleton height="20px" width="200px" /> : 'Activity Status Distribution'}</CardHeader>
+        <CardHeader textAlign="center">
+          {loading ? <Skeleton height="20px" width="200px" /> : (
+            <Text fontSize="lg" fontWeight="bold">
+              Activity Status Distribution
+            </Text>
+          )}
+        </CardHeader>
         <CardBody>
           <Flex justify="center" align="center" height="300px">
             {loading ? (
@@ -1362,11 +1408,14 @@ function TaskManager() {
                   <Th color="white">
                     <Skeleton height="20px" width="80%" />
                   </Th>
+                  <Th color="white">
+                    <Skeleton height="20px" width="80%" />
+                  </Th>
                 </Tr>
               </Thead>
               <Tbody>
                 {[...Array(5)].map((_, i) => (
-                  <SkeletonRow key={`dash-table-${i}`} numCols={3} />
+                  <SkeletonRow key={`dash-table-${i}`} numCols={4} />
                 ))}
               </Tbody>
             </ChakraTable>
@@ -1376,7 +1425,8 @@ function TaskManager() {
                 <Tr bg="linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)">
                   <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Title</Th>
                   <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Due Date</Th>
-                  <Th color="white" borderBottom="1px solid white">Assignees</Th>
+                  <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Assignees</Th>
+                  <Th color="white" borderBottom="1px solid white">Recurrence</Th>
                 </Tr>
               </Thead>
               <Tbody>
@@ -1385,7 +1435,7 @@ function TaskManager() {
                     <Td color={useColorModeValue(COLORS.textPrimary, 'white')}>{activity.title}</Td>
                     <Td>{activity.end_date}</Td>
                     <Td>
-                      <HStack>
+                      <HStack flexWrap="wrap" spacing={1}>
                         {activity.assignees?.map((a, idx) => (
                           <Tag key={`dash-assignee-${activity.id}-${idx}`} size="sm" colorScheme="blue">
                             {a.username}
@@ -1393,11 +1443,12 @@ function TaskManager() {
                         ))}
                       </HStack>
                     </Td>
+                    <Td color={textColor}>{translateRecurrence(activity.recurrence_rule)}</Td>
                   </Tr>
                 ))}
                 {(!activities.recentInProgress || activities.recentInProgress.length === 0) && (
                   <Tr>
-                    <Td colSpan={3} textAlign="center" color={textColor}>No in-progress activities</Td>
+                    <Td colSpan={4} textAlign="center" color={textColor}>No in-progress activities</Td>
                   </Tr>
                 )}
               </Tbody>
@@ -1407,7 +1458,7 @@ function TaskManager() {
       </MotionCard>
     </Grid>
   );
-  // My Activities table (full, with assignees)
+  // My Activities table (full, with assignees and recurrence)
   const renderMyActivities = () => (
     <ChakraTable variant="simple" colorScheme="gray">
       <Thead>
@@ -1417,6 +1468,7 @@ function TaskManager() {
           <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Due Date</Th>
           <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Status</Th>
           <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Assignees</Th>
+          <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Recurrence</Th>
           <Th color="white" borderBottom="1px solid white">Actions</Th>
         </Tr>
       </Thead>
@@ -1437,7 +1489,7 @@ function TaskManager() {
               <Td>{activity.end_date}</Td>
               <Td><Badge colorScheme={activity.status}>{activity.status}</Badge></Td>
               <Td>
-                <HStack>
+                <HStack flexWrap="wrap" spacing={1}>
                   {activity.assignees?.map((a, idx) => (
                     <Tag key={`my-assignee-${activity.id}-${idx}`} size="sm" colorScheme="blue">
                       {a.username}
@@ -1445,6 +1497,7 @@ function TaskManager() {
                   ))}
                 </HStack>
               </Td>
+              <Td color={textColor}>{translateRecurrence(activity.recurrence_rule)}</Td>
               <Td>
                 {availableStatusesForActivity.length > 0 && (
                   <Popover>
@@ -1579,11 +1632,14 @@ function TaskManager() {
                     <Th color="white">
                       <Skeleton height="20px" width="80%" />
                     </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
                   </Tr>
                 </Thead>
                 <Tbody>
                   {[...Array(5)].map((_, i) => (
-                    <SkeletonRow key={`my-load-${i}`} numCols={6} />
+                    <SkeletonRow key={`my-load-${i}`} numCols={7} />
                   ))}
                 </Tbody>
               </ChakraTable>
@@ -1641,7 +1697,13 @@ function TaskManager() {
                   closeMenuOnSelect={false}
                   styles={{
                     control: (base) => ({ ...base, borderColor: COLORS.border, minHeight: '40px' }),
-                    multiValue: (base) => ({ ...base, backgroundColor: COLORS.primary }),
+                    multiValue: (base) => ({ 
+                      ...base, 
+                      backgroundColor: '#f1f5f9', // Light gray
+                      color: '#1e293b', // Dark text for contrast
+                      borderRadius: '4px',
+                    }),
+                    multiValueLabel: (base) => ({ ...base, color: '#1e293b' }),
                   }}
                 />
                 <FormHelperText>Select one or more users; they will all receive notifications.</FormHelperText>
@@ -1655,12 +1717,13 @@ function TaskManager() {
                       <DatePicker
                         selected={formData.start_date ? new Date(formData.start_date) : null}
                         onChange={(date) => {
-                          if (date && !isNaN(date.getTime())) {
+                          if (date && !isNaN(date.getTime()) && isAfter(date, new Date(new Date().setHours(0,0,0,0)))) {
                             setFormData({...formData, start_date: date.toISOString().split('T')[0]});
                           }
                         }}
                         dateFormat="MMMM d, yyyy"
                         placeholderText="Select start date"
+                        filterDate={(date) => date >= new Date()}
                         style={{ width: '100%' }}
                       />
                     </Box>
@@ -1687,12 +1750,13 @@ function TaskManager() {
                       <DatePicker
                         selected={formData.end_date ? new Date(formData.end_date) : null}
                         onChange={(date) => {
-                          if (date && !isNaN(date.getTime())) {
+                          if (date && !isNaN(date.getTime()) && isAfter(date, new Date(new Date().setHours(0,0,0,0)))) {
                             setFormData({...formData, end_date: date.toISOString().split('T')[0]});
                           }
                         }}
                         dateFormat="MMMM d, yyyy"
                         placeholderText="Select end date"
+                        filterDate={(date) => date >= new Date()}
                         style={{ width: '100%' }}
                       />
                     </Box>

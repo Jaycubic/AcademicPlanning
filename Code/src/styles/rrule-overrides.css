@@ -2,21 +2,28 @@
 /* Scoped to .rrule-generator-container for isolation; High specificity with !important to override Chakra and library defaults */
 /* Aligned with Chakra UI colors for seamless integration; Optimized for UX/UI with modern spacing, transitions, and responsiveness */
 /* Based on 11+ years of UI/UX design experience: Focus on accessibility, micro-interactions, and intuitive flow for recurrence setup */
+/* Adjustments: Dark text (#1f2937) on white backgrounds for readability; Three-column layout for repeat options (e.g., days, frequencies) for horizontal distribution */
 
 .rrule-generator-container {
   display: grid;
   grid-template-columns: 1fr;
   grid-template-rows: auto 1fr auto; /* Structure: Header (frequency), Body (details), Footer (end options) */
-  gap: 1rem; /* Generous but balanced vertical rhythm */
+  gap: 0.75rem; /* Balanced vertical rhythm, reduced for more horizontal feel */
   align-items: start;
   width: 100%;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   font-size: 0.875rem; /* Compact yet readable base size */
   line-height: 1.4;
-  color: #374151; /* Chakra gray-700 for body text */
+  color: #1f2937; /* Dark gray-800 for excellent readability on white backgrounds */
   background: transparent;
   border-radius: 0.5rem; /* Subtle rounding for container */
   padding: 0.5rem; /* Light internal padding */
+}
+
+/* Ensure all text elements inherit dark color for white bg compatibility */
+.rrule-generator-container,
+.rrule-generator-container * {
+  color: #1f2937 !important; /* Override any white text to dark for visibility on white bg */
 }
 
 /* Section Headers (e.g., "Repeat", "Ends") - Bold, prominent for hierarchy */
@@ -25,10 +32,10 @@
 .rrule-generator-container .section-title {
   font-size: 0.9375rem; /* Slightly larger than body */
   font-weight: 600;
-  color: #1f2937; /* Chakra gray-800 */
+  color: #111827 !important; /* Darker gray-900 for headers */
   margin: 0 0 0.75rem 0;
   padding: 0.25rem 0;
-  border-bottom: 1px solid #e5e7eb; /* Chakra gray-200 subtle underline */
+  border-bottom: 1px solid #d1d5db; /* Chakra gray-300 subtle underline */
   text-transform: uppercase;
   letter-spacing: 0.025em;
 }
@@ -42,7 +49,7 @@
 }
 
 .rrule-generator-container .form-group:hover {
-  background-color: rgba(59, 130, 246, 0.02); /* Subtle hover tint for interactivity */
+  background-color: rgba(59, 130, 246, 0.04); /* Very subtle blue tint for interactivity on white */
 }
 
 /* Labels - Enhanced for scannability */
@@ -51,7 +58,7 @@
   display: block !important;
   margin-bottom: 0.375rem !important;
   font-weight: 600 !important;
-  color: #374151 !important; /* Chakra gray-700 */
+  color: #374151 !important; /* Medium gray-700 for labels */
   font-size: 0.8125rem !important;
   text-align: left;
   cursor: pointer;
@@ -67,7 +74,7 @@
   padding: 0.5rem 0.75rem !important; /* Balanced padding for touch targets */
   font-size: 0.875rem !important; /* Readable but compact */
   line-height: 1.5 !important;
-  color: #1f2937 !important; /* Chakra gray-800 */
+  color: #1f2937 !important; /* Dark text for white bg */
   background-color: #fff !important;
   background-clip: padding-box !important;
   border: 1px solid #d1d5db !important; /* Chakra gray-300 */
@@ -89,9 +96,9 @@
 .rrule-generator-container select:focus {
   color: #1f2937 !important;
   background-color: #fff !important;
-  border-color: #2563eb !important; /* Chakra blue-500 */
+  border-color: #3b82f6 !important; /* Softer blue-500 variant */
   outline: 0 !important;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1) !important; /* Accessible focus ring */
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1) !important; /* Accessible, professional focus ring */
   transform: translateY(-1px); /* Micro-lift on focus */
 }
 
@@ -108,7 +115,7 @@
   appearance: none !important;
 }
 
-/* Buttons - Primary focus with hover lifts and shadows for depth */
+/* Buttons - Primary focus with hover lifts and shadows for depth; Professional muted blues */
 .rrule-generator-container .btn,
 .rrule-generator-container button,
 .rrule-generator-container .btn-group > .btn {
@@ -138,23 +145,23 @@
 .rrule-generator-container .btn:focus,
 .rrule-generator-container button:focus {
   outline: 0 !important;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1) !important;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1) !important;
 }
 
-/* Primary Buttons (e.g., Add, Apply) - Chakra blue with depth */
+/* Primary Buttons (e.g., Add, Apply) - Muted professional blue with white text (fine on blue bg) */
 .rrule-generator-container .btn-primary,
 .rrule-generator-container .btn:not([class*="btn-"]) {
   color: #fff !important;
-  background-color: #2563eb !important; /* Chakra blue-500 */
-  border-color: #2563eb !important;
+  background-color: #3b82f6 !important; /* Muted Chakra blue-500 */
+  border-color: #3b82f6 !important;
   box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06) !important;
 }
 
 .rrule-generator-container .btn-primary:hover,
 .rrule-generator-container .btn:hover {
   color: #fff !important;
-  background-color: #1d4ed8 !important; /* Chakra blue-600 */
-  border-color: #1d4ed8 !important;
+  background-color: #2563eb !important; /* Slightly darker on hover */
+  border-color: #2563eb !important;
   transform: translateY(-2px) !important; /* Engaging lift */
   box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06) !important;
 }
@@ -165,10 +172,10 @@
   box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1) !important;
 }
 
-/* Secondary/Outline Buttons (e.g., Cancel, Remove) - Subtle grays */
+/* Secondary/Outline Buttons (e.g., Cancel, Remove) - Subtle professional grays */
 .rrule-generator-container .btn-secondary,
 .rrule-generator-container .btn-outline-primary {
-  color: #6b7280 !important; /* Chakra gray-500 */
+  color: #374151 !important; /* Dark gray-700 for visibility */
   background-color: #f9fafb !important; /* Chakra gray-50 */
   border-color: #d1d5db !important; /* Chakra gray-300 */
 }
@@ -181,18 +188,21 @@
   transform: translateY(-1px) !important;
 }
 
-/* Button Groups - Tight spacing for frequency/day selectors */
+/* Button Groups - Tight spacing for frequency/day selectors; Force 3-column horizontal distribution */
 .rrule-generator-container .btn-group {
-  display: flex !important;
+  display: grid !important;
+  grid-template-columns: repeat(3, 1fr) !important; /* Three-column grid for horizontal distribution */
   gap: 0.25rem !important;
-  flex-wrap: wrap !important;
+  flex-wrap: nowrap !important; /* Prevent wrapping for horizontal priority */
+  justify-items: stretch !important;
 }
 
 .rrule-generator-container .btn-group .btn {
-  flex: 1 !important;
+  flex: none !important;
   min-width: auto !important;
   padding: 0.5rem 0.75rem !important; /* Compact for groups */
   border-radius: 0.25rem !important; /* Slightly sharper for adjacency */
+  font-size: 0.8125rem !important; /* Slightly smaller for multi-column fit */
 }
 
 .rrule-generator-container .btn-group .btn:first-child {
@@ -227,54 +237,42 @@
   margin-right: 0.5rem !important;
 }
 
-/* Grid/Layout - Flex-based for modern responsiveness */
+/* Grid/Layout - Flex-based for modern responsiveness; Encourage horizontal spread */
 .rrule-generator-container .row {
-  display: flex !important;
-  flex-wrap: wrap !important;
-  margin: -0.5rem -0.25rem !important; /* Negative margins for gutters */
+  display: grid !important; /* Use grid for better column control */
+  grid-template-columns: repeat(3, 1fr) !important; /* Default to three columns for horizontal distribution */
   gap: 0.5rem !important;
+  margin: 0 !important; /* Remove margins for tighter layout */
 }
 
 .rrule-generator-container .col-md-6,
 .rrule-generator-container .col-6,
 .rrule-generator-container [class*="col-"] {
   position: relative !important;
-  padding: 0.5rem 0.25rem !important;
-  flex: 0 0 50% !important;
-  max-width: 50% !important;
+  padding: 0.25rem !important; /* Reduced padding for more horizontal space */
+  flex: none !important;
+  width: 100% !important; /* Full width in grid cells */
 }
 
 .rrule-generator-container .col-md-4,
 .rrule-generator-container .col-4 {
-  flex: 0 0 33.333% !important;
-  max-width: 33.333% !important;
+  grid-column: span 1 !important; /* Span one in three-column grid */
 }
 
 .rrule-generator-container .col-md-3,
 .rrule-generator-container .col-3 {
-  flex: 0 0 25% !important;
-  max-width: 25% !important;
+  grid-column: span 1 !important;
 }
 
-/* Responsive breakpoints - Mobile-first */
+/* Responsive breakpoints - Mobile-first; Stack to one column on small screens */
 @media (max-width: 768px) {
-  .rrule-generator-container .col-md-6,
-  .rrule-generator-container .col-6 {
-    flex: 0 0 100% !important;
-    max-width: 100% !important;
-  }
-  
-  .rrule-generator-container .col-md-4,
-  .rrule-generator-container .col-4,
-  .rrule-generator-container .col-md-3,
-  .rrule-generator-container .col-3 {
-    flex: 0 0 50% !important;
-    max-width: 50% !important;
-  }
-  
   .rrule-generator-container .row {
-    flex-direction: column !important;
+    grid-template-columns: 1fr !important; /* Stack vertically on tablet/mobile */
     gap: 0.75rem !important;
+  }
+  
+  .rrule-generator-container .btn-group {
+    grid-template-columns: repeat(2, 1fr) !important; /* Two columns on mobile for balance */
   }
   
   .rrule-generator-container {
@@ -284,16 +282,12 @@
 }
 
 @media (max-width: 480px) {
-  .rrule-generator-container .col-md-4,
-  .rrule-generator-container .col-4,
-  .rrule-generator-container .col-md-3,
-  .rrule-generator-container .col-3 {
-    flex: 0 0 100% !important;
-    max-width: 100% !important;
+  .rrule-generator-container .btn-group {
+    grid-template-columns: 1fr !important; /* Single column on very small */
   }
   
-  .rrule-generator-container .btn-group {
-    justify-content: center !important;
+  .rrule-generator-container .row {
+    grid-template-columns: 1fr !important;
   }
 }
 
@@ -306,7 +300,7 @@
   position: relative !important;
   width: 1.25rem !important;
   height: 1.25rem !important;
-  accent-color: #2563eb !important; /* Chakra blue-500 */
+  accent-color: #3b82f6 !important; /* Muted blue */
   cursor: pointer !important;
 }
 
@@ -325,10 +319,10 @@
 
 .rrule-generator-container .radio label:hover,
 .rrule-generator-container .checkbox label:hover {
-  background-color: rgba(37, 99, 235, 0.05) !important; /* Subtle hover */
+  background-color: rgba(59, 130, 246, 0.04) !important; /* Subtle hover */
 }
 
-/* Specific RRULE Enhancements - Target library internals for polish */
+/* Specific RRULE Enhancements - Target library internals for polish; Three-column for options */
 .rrule-generator-container .rrule-frequency-options,
 .rrule-generator-container .rrule-interval-group,
 .rrule-generator-container .rrule-end-group {
@@ -341,7 +335,7 @@
 
 .rrule-generator-container .rrule-day-options {
   display: grid !important;
-  grid-template-columns: repeat(auto-fit, minmax(2.5rem, 1fr)) !important;
+  grid-template-columns: repeat(3, 1fr) !important; /* Fixed three columns for horizontal day distribution */
   gap: 0.5rem !important;
   margin-top: 0.5rem !important;
 }
@@ -352,15 +346,15 @@
   border-radius: 0.25rem !important;
 }
 
-/* End Options - Special styling for Until/Count */
+/* End Options - Special styling for Until/Count; Horizontal where possible */
 .rrule-generator-container .rrule-end-options {
-  display: flex !important;
-  flex-direction: column !important;
+  display: grid !important;
+  grid-template-columns: repeat(3, 1fr) !important; /* Three columns for end options */
   gap: 0.5rem !important;
 }
 
 .rrule-generator-container .rrule-end-options .form-group {
-  flex: 1 !important;
+  grid-column: span 1 !important;
 }
 
 /* Form row spacing - Ensure clean flow */
@@ -392,14 +386,14 @@
   border-radius: 0.375rem !important;
   padding: 0.5rem 0.75rem !important;
   font-size: 0.875rem !important;
-  color: #1f2937 !important;
+  color: #1f2937 !important; /* Dark text */
   background-color: #fff !important;
   transition: border-color 0.2s ease !important;
 }
 
 .rrule-generator-container .react-datepicker__input-container input:focus {
-  border-color: #2563eb !important;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1) !important;
+  border-color: #3b82f6 !important;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1) !important;
 }
 
 .rrule-generator-container .react-datepicker {
@@ -423,6 +417,7 @@
   width: 100% !important;
   border: none !important;
   background: transparent !important;
+  color: #1f2937 !important; /* Ensure dark text in time picker */
 }
 
 .rrule-generator-container .react-datepicker__time-list-item {
@@ -430,25 +425,29 @@
   border-radius: 0.25rem !important;
   transition: background-color 0.2s ease !important;
   cursor: pointer !important;
+  color: #1f2937 !important; /* Dark text for options */
 }
 
 .rrule-generator-container .react-datepicker__time-list-item:hover,
 .rrule-generator-container .react-datepicker__time-list-item--selected {
-  background-color: #2563eb !important;
+  background-color: #3b82f6 !important;
   color: #fff !important;
 }
 
 /* Dark Mode Support - If Chakra dark mode is active, adjust via media query or class */
 @media (prefers-color-scheme: dark) {
+  .rrule-generator-container,
+  .rrule-generator-container * {
+    color: #f1f5f9 !important; /* Light text on dark */
+  }
+  
   .rrule-generator-container {
-    color: #f1f5f9; /* Chakra slate-100 */
     background: #1e293b; /* Chakra slate-800 */
   }
   
   .rrule-generator-container .form-control,
   .rrule-generator-container input,
   .rrule-generator-container select {
-    color: #f1f5f9 !important;
     background-color: #334155 !important; /* Chakra slate-700 */
     border-color: #475569 !important; /* Chakra slate-600 */
   }
@@ -459,7 +458,7 @@
   }
   
   .rrule-generator-container label {
-    color: #f1f5f9 !important;
+    color: #e2e8f0 !important; /* Light gray */
   }
   
   .rrule-generator-container .btn-primary {

@@ -1,4 +1,4 @@
-// server/models/TaskComment.js
+// server/models/TaskComment.js (UNCHANGED)
 const { DataTypes } = require('sequelize');
 const sequelize = require('../config/connection');
 

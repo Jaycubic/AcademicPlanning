@@ -1,6 +1,8 @@
-// server/models/Task.js
+// server/models/Task.js (UPDATED)
 const { DataTypes } = require('sequelize');
 const sequelize = require('../config/connection');
+const User = require('./User'); // Assume User model exists
+const TaskAssignee = require('./TaskAssignee');
 
 const Task = sequelize.define('task', {
   id: {
@@ -25,6 +27,14 @@ const Task = sequelize.define('task', {
     type: DataTypes.DATEONLY,
     allowNull: true,
   },
+  start_time: {
+    type: DataTypes.TIME,
+    allowNull: true,
+  },
+  end_time: {
+    type: DataTypes.TIME,
+    allowNull: true,
+  },
   allocator_id: {
     type: DataTypes.INTEGER,
     allowNull: false,
@@ -32,18 +42,6 @@ const Task = sequelize.define('task', {
       model: 'users',
       key: 'id',
     },
-  },
-  assignee_id: {
-    type: DataTypes.INTEGER,
-    allowNull: false,
-    references: {
-      model: 'users',
-      key: 'id',
-    },
-  },
-  assignee_email: {
-    type: DataTypes.TEXT,
-    allowNull: false,
   },
   status: {
     type: DataTypes.ENUM(
@@ -56,6 +54,27 @@ const Task = sequelize.define('task', {
     allowNull: false,
     defaultValue: 'assigned',
   },
+  is_recurring: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false,
+  },
+  recurrence_rule: {
+    type: DataTypes.TEXT,
+    allowNull: true, // e.g., "FREQ=WEEKLY;BYDAY=MO"
+  },
+  recurrence_until: {
+    type: DataTypes.DATEONLY,
+    allowNull: true,
+  },
+  google_event_id: { // Existing, assuming you added it previously
+    type: DataTypes.STRING,
+    allowNull: true,
+  },
+  google_calendar_id: { // Existing
+    type: DataTypes.STRING,
+    allowNull: true,
+  },
 }, {
   schema: 'app',
   tableName: 'tasks',
@@ -63,15 +82,30 @@ const Task = sequelize.define('task', {
   underscored: true,
   indexes: [
     { fields: ['allocator_id'] },
-    { fields: ['assignee_id'] },
-    { fields: ['assignee_email'] },
     { fields: ['status'] },
     { fields: ['start_date'] },
     { fields: ['end_date'] },
+    { fields: ['start_time'] },
+    { fields: ['end_time'] },
+    { fields: ['is_recurring'] },
     { fields: ['allocator_id', 'status'] },
-    { fields: ['assignee_id', 'status'] },
     { fields: ['start_date', 'end_date'] },
   ],
+});
+
+// Associations
+Task.belongsTo(User, { as: 'allocator', foreignKey: 'allocator_id' });
+Task.belongsToMany(User, {
+  through: TaskAssignee,
+  as: 'assignees',
+  foreignKey: 'task_id',
+  otherKey: 'assignee_id',
+});
+User.belongsToMany(Task, {
+  through: TaskAssignee,
+  as: 'assigned_tasks',
+  foreignKey: 'assignee_id',
+  otherKey: 'task_id',
 });
 
 module.exports = Task;

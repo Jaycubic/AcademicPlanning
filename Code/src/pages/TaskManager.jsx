@@ -57,6 +57,10 @@ import {
   TagLabel,
   Switch,
   FormHelperText,
+  Alert,
+  AlertIcon,
+  AlertDescription,
+  AlertTitle,
 } from '@chakra-ui/react';
 import {
   PlusIcon,
@@ -207,13 +211,14 @@ const SkeletonStatusColumn = () => (
     </CardBody>
   </MotionCard>
 );
-const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, userEmail, userId, toast, isOptimistic = false, isDragging = false }) => {
+const ActivityCard = ({ activity, onStatusUpdate, onDelete, onEdit, onComment, userEmail, userId, toast, isOptimistic = false, isDragging = false }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [commentOpen, setCommentOpen] = useState(false);
   const [newComment, setNewComment] = useState('');
   const [localStatus, setLocalStatus] = useState(activity.status);
   const [isLoading, setIsLoading] = useState(false);
   const [showStatusPopover, setShowStatusPopover] = useState(false);
+  const { isOpen: deleteConfirmOpen, onOpen: onDeleteConfirmOpen, onClose: onDeleteConfirmClose } = useDisclosure();
   // Permissions
   const isAllocatorForActivity = activity.allocator_id === userId;
   const canEditDelete = isAllocatorForActivity;
@@ -256,116 +261,157 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, userEmail
       toast({ title: 'Error Adding Comment', status: 'error', duration: 2000 });
     }
   };
+  const handleDeleteConfirm = async () => {
+    try {
+      await taskService.deleteTask(activity.id);
+      onDelete(activity.id);
+      toast({ title: 'Activity Deleted', status: 'success', duration: 2000 });
+    } catch (error) {
+      toast({ title: 'Error Deleting Activity', status: 'error', duration: 2000 });
+    }
+    onDeleteConfirmClose();
+  };
+  const handleEdit = () => {
+    onEdit(activity);
+  };
   const isOverdue = activity.end_date && new Date(`${activity.end_date}T${activity.end_time || '23:59'}:00`) < new Date() && localStatus !== 'completed';
   return (
-    <MotionCard
-      bg={useColorModeValue(COLORS.white, 'gray.700')}
-      border="1px solid"
-      borderColor={useColorModeValue(COLORS.border, 'gray.600')}
-      borderRadius="lg"
-      shadow={isDragging ? 'lg' : 'sm'}
-      whileHover={{ y: -2, scale: 1.02 }}
-      whileTap={{ scale: 0.98 }}
-      transition={{ duration: 0.2 }}
-      mb={4}
-      animate={isOptimistic ? { y: [-10, 0, 10, 0] } : {}}
-      opacity={isDragging ? 0.8 : 1}
-      textAlign="left"
-      position="relative"
-    >
-      {isDragging && <Box position="absolute" top={0} left={0} right={0} bottom={0} bg="blue.500" opacity={0.2} borderRadius="lg" />}
-      <CardHeader pb={2}>
-        <Text fontSize="lg" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>{activity.title}</Text>
-        <Badge mt={2} bg={statusColors[localStatus]} color="white">{localStatus.replace('_', ' ').toUpperCase()}</Badge>
-        {isOverdue && <Badge ml={2} bg={COLORS.danger} color="white">Overdue</Badge>}
-        <Text mt={2} fontSize="sm" color={useColorModeValue(COLORS.textSecondary, 'gray.300')}>
-          <Icon as={CalendarIcon} boxSize={3} mr={1} />Due: {activity.end_date} {activity.end_time && `at ${activity.end_time}`}
-        </Text>
-        {activity.assignees && activity.assignees.length > 0 && (
-          <HStack mt={1} wrap="wrap">
-            {activity.assignees.map((assignee, idx) => (
-              <Tag key={`assignee-tag-${activity.id}-${idx}`} size="sm" bg={COLORS.primary} color="white">
-                <TagLabel>{assignee.username}</TagLabel>
-              </Tag>
-            ))}
-          </HStack>
-        )}
-      </CardHeader>
-      <CardBody pt={0}>
-        <Text fontSize="sm" color={useColorModeValue(COLORS.textSecondary, 'gray.300')} mb={2}>{activity.description}</Text>
-        <Flex justify="center" gap={2}>
-          {availableStatuses.length > 0 && (
-            <Popover isOpen={showStatusPopover} onClose={() => setShowStatusPopover(false)}>
-              <PopoverTrigger>
+    <>
+      <MotionCard
+        bg={useColorModeValue(COLORS.white, 'gray.700')}
+        border="1px solid"
+        borderColor={useColorModeValue(COLORS.border, 'gray.600')}
+        borderRadius="lg"
+        shadow={isDragging ? 'lg' : 'sm'}
+        whileHover={{ y: -2, scale: 1.02 }}
+        whileTap={{ scale: 0.98 }}
+        transition={{ duration: 0.2 }}
+        mb={4}
+        animate={isOptimistic ? { y: [-10, 0, 10, 0] } : {}}
+        opacity={isDragging ? 0.8 : 1}
+        textAlign="left"
+        position="relative"
+      >
+        {isDragging && <Box position="absolute" top={0} left={0} right={0} bottom={0} bg="blue.500" opacity={0.2} borderRadius="lg" />}
+        <CardHeader pb={2}>
+          <Text fontSize="lg" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>{activity.title}</Text>
+          <Badge mt={2} bg={statusColors[localStatus]} color="white">{localStatus.replace('_', ' ').toUpperCase()}</Badge>
+          {isOverdue && <Badge ml={2} bg={COLORS.danger} color="white">Overdue</Badge>}
+          <Text mt={2} fontSize="sm" color={useColorModeValue(COLORS.textSecondary, 'gray.300')}>
+            <Icon as={CalendarIcon} boxSize={3} mr={1} />Due: {activity.end_date} {activity.end_time && `at ${activity.end_time}`}
+          </Text>
+          {activity.assignees && activity.assignees.length > 0 && (
+            <HStack mt={1} wrap="wrap">
+              {activity.assignees.map((assignee, idx) => (
+                <Tag key={`assignee-tag-${activity.id}-${idx}`} size="sm" bg={COLORS.primary} color="white">
+                  <TagLabel>{assignee.username}</TagLabel>
+                </Tag>
+              ))}
+            </HStack>
+          )}
+        </CardHeader>
+        <CardBody pt={0}>
+          <div dangerouslySetInnerHTML={{ __html: activity.description || '' }} style={{ fontSize: '0.875rem', color: useColorModeValue(COLORS.textSecondary, 'gray.300'), marginBottom: '0.5rem' }} />
+          <Flex justify="center" gap={2}>
+            {availableStatuses.length > 0 && (
+              <Popover isOpen={showStatusPopover} onClose={() => setShowStatusPopover(false)}>
+                <PopoverTrigger>
+                  <IconButton
+                    aria-label="Update Status"
+                    icon={<Icon as={PlayIcon} />}
+                    size="sm"
+                    isDisabled={isLoading}
+                    onClick={() => setShowStatusPopover(!showStatusPopover)}
+                  />
+                </PopoverTrigger>
+                <Portal>
+                  <PopoverContent>
+                    <PopoverArrow />
+                    <PopoverBody>
+                      {availableStatuses.map((s) => (
+                        <Button
+                          key={`status-btn-${s}`}
+                          variant="ghost"
+                          w="full"
+                          onClick={() => handleStatusChange(s)}
+                          isDisabled={isLoading}
+                        >
+                          {s.replace('_', ' ')}
+                        </Button>
+                      ))}
+                    </PopoverBody>
+                  </PopoverContent>
+                </Portal>
+              </Popover>
+            )}
+            {canEditDelete && (
+              <>
                 <IconButton
-                  aria-label="Update Status"
-                  icon={<Icon as={PlayIcon} />}
+                  aria-label="Edit"
+                  icon={<Icon as={PencilSquareIcon} />}
                   size="sm"
                   isDisabled={isLoading}
-                  onClick={() => setShowStatusPopover(!showStatusPopover)}
+                  onClick={handleEdit}
                 />
-              </PopoverTrigger>
-              <Portal>
-                <PopoverContent>
-                  <PopoverArrow />
-                  <PopoverBody>
-                    {availableStatuses.map((s) => (
-                      <Button
-                        key={`status-btn-${s}`}
-                        variant="ghost"
-                        w="full"
-                        onClick={() => handleStatusChange(s)}
-                        isDisabled={isLoading}
-                      >
-                        {s.replace('_', ' ')}
-                      </Button>
-                    ))}
-                  </PopoverBody>
-                </PopoverContent>
-              </Portal>
-            </Popover>
-          )}
-          {canEditDelete && (
-            <>
-              <IconButton
-                aria-label="Comment"
-                icon={<Icon as={PencilSquareIcon} />}
-                size="sm"
-                isDisabled={isLoading}
-                onClick={() => setCommentOpen(true)}
-              />
-              <IconButton
-                aria-label="Delete"
-                icon={<Icon as={XMarkIcon} />}
-                size="sm"
-                colorScheme="red"
-                variant="ghost"
-                isDisabled={isLoading}
-                onClick={() => onDelete(activity.id)}
-              />
-            </>
-          )}
-        </Flex>
-      </CardBody>
-      <Modal isOpen={commentOpen} onClose={() => setCommentOpen(false)}>
-        <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>Add Comment</ModalHeader>
-          <ModalCloseButton />
-          <ModalBody>
-            <ReactQuill theme="snow" value={newComment} onChange={setNewComment} placeholder="Enter comment..." />
-          </ModalBody>
-          <ModalFooter>
-            <Button onClick={handleCommentSubmit} isDisabled={isLoading || !newComment.trim()}>
-              Submit
-            </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
-    </MotionCard>
+                <IconButton
+                  aria-label="Delete"
+                  icon={<Icon as={XMarkIcon} />}
+                  size="sm"
+                  colorScheme="red"
+                  variant="ghost"
+                  isDisabled={isLoading}
+                  onClick={onDeleteConfirmOpen}
+                />
+              </>
+            )}
+            <IconButton
+              aria-label="Comment"
+              icon={<Icon as={InformationCircleIcon} />}
+              size="sm"
+              isDisabled={isLoading}
+              onClick={() => setCommentOpen(true)}
+            />
+          </Flex>
+        </CardBody>
+        <Modal isOpen={commentOpen} onClose={() => setCommentOpen(false)}>
+          <ModalOverlay />
+          <ModalContent>
+            <ModalHeader>Add Comment</ModalHeader>
+            <ModalCloseButton />
+            <ModalBody>
+              <ReactQuill theme="snow" value={newComment} onChange={setNewComment} placeholder="Enter comment..." />
+            </ModalBody>
+            <ModalFooter>
+              <Button onClick={handleCommentSubmit} isDisabled={isLoading || !newComment.trim()}>
+                Submit
+              </Button>
+            </ModalFooter>
+          </ModalContent>
+        </Modal>
+        {/* Delete Confirmation */}
+        <Modal isOpen={deleteConfirmOpen} onClose={onDeleteConfirmClose}>
+          <ModalOverlay />
+          <ModalContent>
+            <ModalHeader>Confirm Delete</ModalHeader>
+            <ModalCloseButton />
+            <ModalBody>
+              <Text>Are you sure you want to delete "{activity.title}"? This action cannot be undone.</Text>
+            </ModalBody>
+            <ModalFooter>
+              <Button variant="ghost" mr={3} onClick={onDeleteConfirmClose}>
+                Cancel
+              </Button>
+              <Button colorScheme="red" onClick={handleDeleteConfirm} isLoading={isLoading}>
+                Delete
+              </Button>
+            </ModalFooter>
+          </ModalContent>
+        </Modal>
+      </MotionCard>
+    </>
   );
 };
-const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, onComment, color, userEmail, userId, toast, items, showLatest = 2 }) => {
+const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, onEdit, onComment, color, userEmail, userId, toast, items, showLatest = 2 }) => {
   const { isOpen, onOpen, onClose } = useDisclosure();
   const droppable = useDroppable({ id });
   const orderedActivities = useMemo(() => {
@@ -421,6 +467,7 @@ const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, on
                     activity={activity}
                     onStatusUpdate={onStatusUpdate}
                     onDelete={onDelete}
+                    onEdit={onEdit}
                     onComment={onComment}
                     userEmail={userEmail}
                     userId={userId}
@@ -453,7 +500,7 @@ const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, on
                   {activities.map((activity) => (
                     <Tr key={`modal-row-${activity.id}`}>
                       <Td>{activity.title}</Td>
-                      <Td>{activity.description}</Td>
+                      <Td><div dangerouslySetInnerHTML={{ __html: activity.description || '' }} /></Td>
                       <Td>{activity.start_date} - {activity.end_date} {activity.start_time && `(${activity.start_time} - ${activity.end_time})`}</Td>
                       <Td><Badge colorScheme={activity.status}>{activity.status}</Badge></Td>
                       <Td>
@@ -519,6 +566,8 @@ function TaskManager() {
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [createModal, setCreateModal] = useState(false);
+  const [editMode, setEditMode] = useState(false);
+  const [editingActivityId, setEditingActivityId] = useState(null);
   const [formData, setFormData] = useState({
     title: '',
     description: '',
@@ -799,39 +848,115 @@ function TaskManager() {
       handleRruleChange(rrule);
     }
   }, [formData.start_date, formData.is_recurring, rrule, handleRruleChange]);
-  const handleCreateTask = async (e) => {
-    e.preventDefault();
+  const validateForm = () => {
+    const { title, description, start_date, end_date, start_time, end_time } = formData;
+    if (!title.trim()) {
+      toast({ title: 'Title is required', status: 'warning' });
+      return false;
+    }
+    if (!description.trim()) {
+      toast({ title: 'Description is required', status: 'warning' });
+      return false;
+    }
+    if (!start_date) {
+      toast({ title: 'Start date is required', status: 'warning' });
+      return false;
+    }
+    if (!end_date) {
+      toast({ title: 'End date is required', status: 'warning' });
+      return false;
+    }
+    if (!start_time) {
+      toast({ title: 'Start time is required', status: 'warning' });
+      return false;
+    }
+    if (!end_time) {
+      toast({ title: 'End time is required', status: 'warning' });
+      return false;
+    }
     if (formData.assignee_ids.length === 0) {
       toast({ title: 'Please select at least one assignee', status: 'warning' });
-      return;
+      return false;
     }
+    return true;
+  };
+  const handleCreateOrUpdateTask = async (e) => {
+    e.preventDefault();
+    if (!validateForm()) return;
     setLoading(true);
     try {
-      await taskService.createTask(formData);
-      toast({
-        title: 'Activity Created Successfully',
-        description: 'Notifications and calendar sync in progress.',
-        status: 'success',
-        duration: 3000,
-        isClosable: true,
-      });
+      if (editMode) {
+        await taskService.updateTask(editingActivityId, formData);
+        toast({
+          title: 'Activity Updated Successfully',
+          status: 'success',
+          duration: 3000,
+        });
+        setEditMode(false);
+        setEditingActivityId(null);
+      } else {
+        await taskService.createTask(formData);
+        toast({
+          title: 'Activity Created Successfully',
+          description: 'Notifications and calendar sync in progress.',
+          status: 'success',
+          duration: 3000,
+          isClosable: true,
+        });
+      }
       setCreateModal(false);
-      setFormData({
-        title: '', description: '', assignee_ids: [], start_date: '', end_date: '',
-        start_time: '', end_time: '', is_recurring: false, recurrence_rule: '', recurrence_until: ''
-      });
-      setSelectedAssignees([]);
-      setRrule('');
+      resetForm();
       if (activeTab === 1) fetchActivities();
     } catch (error) {
-      toast({ title: 'Error Creating Activity', status: 'error' });
+      toast({ title: editMode ? 'Error Updating Activity' : 'Error Creating Activity', status: 'error' });
     }
     setLoading(false);
+  };
+  const resetForm = () => {
+    setFormData({
+      title: '', description: '', assignee_ids: [], start_date: '', end_date: '',
+      start_time: '', end_time: '', is_recurring: false, recurrence_rule: '', recurrence_until: ''
+    });
+    setSelectedAssignees([]);
+    setRrule('');
+    setEditMode(false);
+    setEditingActivityId(null);
+  };
+  const handleEditActivity = (activity) => {
+    setFormData({
+      title: activity.title,
+      description: activity.description,
+      assignee_ids: activity.assignees?.map(a => a.id) || [],
+      start_date: activity.start_date,
+      end_date: activity.end_date,
+      start_time: activity.start_time,
+      end_time: activity.end_time,
+      is_recurring: !!activity.recurrence_rule,
+      recurrence_rule: activity.recurrence_rule || '',
+      recurrence_until: activity.recurrence_until || '',
+    });
+    setSelectedAssignees(activity.assignees?.map(a => ({ value: a.id, label: `${a.username} (${a.email})` })) || []);
+    setRrule(activity.recurrence_rule || '');
+    setEditMode(true);
+    setEditingActivityId(activity.id);
+    setCreateModal(true);
   };
   const handleDelete = async (id) => {
     try {
       await taskService.deleteTask(id);
-      fetchActivities();
+      setActivities(prev => ({
+        ...prev,
+        data: prev.data.filter(a => a.id !== id),
+        total: prev.total - 1,
+      }));
+      setGrouped(prev => {
+        const newGrouped = { ...prev };
+        Object.keys(newGrouped).forEach(status => {
+          newGrouped[status] = newGrouped[status].filter(itemId => itemId !== id);
+        });
+        return newGrouped;
+      });
+      if (activeTab === 1) fetchActivities();
     } catch (error) {
       toast({ title: 'Error Deleting Activity', status: 'error' });
     }
@@ -1031,7 +1156,7 @@ function TaskManager() {
           return (
             <Tr key={`my-row-${activity.id}`}>
               <Td>{activity.title}</Td>
-              <Td>{activity.description}</Td>
+              <Td><div dangerouslySetInnerHTML={{ __html: activity.description || '' }} /></Td>
               <Td>{activity.end_date}</Td>
               <Td><Badge colorScheme={activity.status}>{activity.status}</Badge></Td>
               <Td>
@@ -1126,173 +1251,186 @@ function TaskManager() {
           .react-datepicker__time-list-item {
             padding: 4px 8px;
           }
+          /* Enhanced RRULE CSS with Chakra-aligned colors for better UX/UI */
           .rrule-generator-container {
-            /* Scoped container for RRuleGenerator - ensures compact, professional layout */
             display: grid;
             grid-template-columns: 1fr;
-            gap: 0.75rem; /* Reduced gap for vertical compactness */
+            gap: 0.75rem;
             align-items: start;
             width: 100%;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
           }
-          /* Scoped overrides: Higher specificity by prefixing with .rrule-generator-container */
-          .rrule-generator-container .rrule-generator,
-          .rrule-generator-container .rrule-generator > div,
-          .rrule-generator-container .rrule-generator .rrule-generator {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
-            color: #1f2937 !important; /* Chakra gray-800 */
-            padding: 0 !important;
-            margin: 0 !important;
-            box-sizing: border-box !important;
-          }
-          .rrule-generator-container .rrule-generator .form-group,
-          .rrule-generator-container .rrule-generator > div > .form-group {
-            margin-bottom: 0.375rem !important; /* Further reduced for compactness */
+          /* Form Groups */
+          .rrule-generator-container .form-group {
+            margin-bottom: 0.375rem !important;
             padding: 0 !important;
           }
-          .rrule-generator-container .rrule-generator .form-control,
-          .rrule-generator-container .rrule-generator .form-control[readonly],
-          .rrule-generator-container .rrule-generator input.form-control,
-          .rrule-generator-container .rrule-generator select {
+          /* Inputs/Selects */
+          .rrule-generator-container .form-control,
+          .rrule-generator-container .form-control[readonly],
+          .rrule-generator-container input.form-control,
+          .rrule-generator-container select {
             display: block !important;
             width: 100% !important;
-            padding: 0.3125rem 0.4375rem !important; /* Slightly reduced padding */
-            font-size: 0.8125rem !important; /* Slightly smaller font for compactness */
-            line-height: 1.2 !important;
-            color: #1a202c !important; /* Chakra gray-800 */
-            background-color: #ffffff !important;
+            padding: 0.375rem 0.75rem !important;
+            font-size: 1rem !important;
+            line-height: 1.5 !important;
+            color: #495057 !important;
+            background-color: #fff !important;
+            background-clip: padding-box !important;
             border: 1px solid #e2e8f0 !important; /* Chakra gray-200 */
-            border-radius: 0.3125rem !important; /* Slightly smaller radius */
-            transition: all 0.15s ease-in-out !important;
+            border-radius: 0.375rem !important; /* Slightly softer */
+            transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out !important;
             box-sizing: border-box !important;
-            min-height: 36px !important; /* Consistent, compact height */
           }
-          .rrule-generator-container .rrule-generator .form-control:focus,
-          .rrule-generator-container .rrule-generator input:focus,
-          .rrule-generator-container .rrule-generator select:focus {
-            color: #1a202c !important;
-            background-color: #ffffff !important;
-            border-color: #2563eb !important; /* Chakra blue-500 */
-            outline: 0 !important;
-            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.1) !important; /* Subtler focus ring */
-          }
-          .rrule-generator-container .rrule-generator .form-control[readonly] {
+          .rrule-generator-container .form-control[readonly] {
             background-color: #f7fafc !important; /* Chakra gray-50 */
             opacity: 1 !important;
             cursor: default !important;
           }
-          .rrule-generator-container .rrule-generator select.form-control {
+          .rrule-generator-container .form-control:focus,
+          .rrule-generator-container input:focus,
+          .rrule-generator-container select:focus {
+            color: #495057 !important;
+            background-color: #fff !important;
+            border-color: #2563eb !important; /* Chakra blue-500 */
+            outline: 0 !important;
+            box-shadow: 0 0 0 0.2rem rgba(37, 99, 235, 0.15) !important; /* Softer focus */
+          }
+          /* Select dropdown arrow */
+          .rrule-generator-container select.form-control {
             cursor: pointer !important;
             background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3e%3c/svg%3e") !important; /* Chakra chevron */
-            background-position: right 0.4375rem center !important;
+            background-position: right 0.75rem center !important;
             background-repeat: no-repeat !important;
-            background-size: 1.25em 1.25em !important;
-            padding-right: 2.25rem !important;
+            background-size: 16px 12px !important;
+            padding-right: 2.75rem !important;
+            -webkit-appearance: none !important;
+            -moz-appearance: none !important;
             appearance: none !important;
           }
-          .rrule-generator-container .rrule-generator .btn,
-          .rrule-generator-container .rrule-generator button,
-          .rrule-generator-container .rrule-generator .btn-group > .btn {
+          /* Buttons - Enhanced arrangement and colors */
+          .rrule-generator-container .btn,
+          .rrule-generator-container button,
+          .rrule-generator-container .btn-group > .btn {
             display: inline-flex !important;
             align-items: center !important;
             justify-content: center !important;
             font-weight: 500 !important;
+            color: #fff !important;
             text-align: center !important;
+            vertical-align: middle !important;
             cursor: pointer !important;
-            border: 1px solid transparent !important;
-            padding: 0.3125rem 0.625rem !important; /* Reduced padding */
-            font-size: 0.8125rem !important;
-            line-height: 1.4 !important;
-            border-radius: 0.3125rem !important;
-            transition: all 0.15s ease-in-out !important;
-            color: #ffffff !important;
+            user-select: none !important;
             background-color: #2563eb !important; /* Chakra blue-500 */
-            border-color: #2563eb !important;
+            border: 1px solid #2563eb !important;
+            padding: 0.375rem 0.75rem !important;
+            font-size: 0.875rem !important;
+            line-height: 1.5 !important;
+            border-radius: 0.375rem !important;
+            transition: all 0.15s ease-in-out !important;
+            box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important; /* Subtle shadow for depth */
             min-height: 36px !important;
             box-sizing: border-box !important;
           }
-          .rrule-generator-container .rrule-generator .btn:hover,
-          .rrule-generator-container .rrule-generator button:hover {
+          .rrule-generator-container .btn:not(:disabled):not(.disabled) {
+            cursor: pointer !important;
+          }
+          .rrule-generator-container .btn:focus {
+            outline: 0 !important;
+            box-shadow: 0 0 0 0.2rem rgba(37, 99, 235, 0.25) !important;
+          }
+          .rrule-generator-container .btn:hover {
             background-color: #1d4ed8 !important; /* Chakra blue-600 */
             border-color: #1d4ed8 !important;
-            transform: translateY(-0.5px) !important; /* Subtle lift */
+            transform: translateY(-1px) !important; /* Lift effect for better interaction */
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1) !important;
           }
-          .rrule-generator-container .rrule-generator .btn:active,
-          .rrule-generator-container .rrule-generator button:active {
+          .rrule-generator-container .btn:active {
             transform: translateY(0) !important;
           }
-          .rrule-generator-container .rrule-generator .btn-secondary,
-          .rrule-generator-container .rrule-generator .btn-outline-primary {
-            color: #4a5568 !important; /* Chakra gray-600 */
-            background-color: #edf2f7 !important; /* Chakra gray-100 */
-            border-color: #e2e8f0 !important; /* Chakra gray-200 */
+          /* Secondary/Outline - Better contrast */
+          .rrule-generator-container .btn-secondary,
+          .rrule-generator-container .btn-outline-primary {
+            color: #374151 !important; /* Chakra gray-700 */
+            background-color: #f9fafb !important; /* Chakra gray-50 */
+            border-color: #d1d5db !important; /* Chakra gray-300 */
           }
-          .rrule-generator-container .rrule-generator .btn-secondary:hover,
-          .rrule-generator-container .rrule-generator .btn-outline-primary:hover {
-            background-color: #e2e8f0 !important; /* Chakra gray-200 */
-            border-color: #cbd5e0 !important; /* Chakra gray-300 */
-            color: #2d3748 !important; /* Chakra gray-700 */
+          .rrule-generator-container .btn-secondary:hover,
+          .rrule-generator-container .btn-outline-primary:hover {
+            color: #fff !important;
+            background-color: #6b7280 !important; /* Chakra gray-500 */
+            border-color: #6b7280 !important;
+            transform: translateY(-1px) !important;
           }
-          .rrule-generator-container .rrule-generator .alert,
-          .rrule-generator-container .rrule-generator .alert-danger {
-            padding: 0.5rem 0.75rem !important; /* Reduced padding */
-            margin-bottom: 0.5rem !important;
+          /* Alerts - Softer danger */
+          .rrule-generator-container .alert,
+          .rrule-generator-container .alert-danger {
+            position: relative !important;
+            padding: 0.75rem 1.25rem !important;
+            margin-bottom: 1rem !important;
             border: 1px solid transparent !important;
-            border-radius: 0.3125rem !important;
-            font-size: 0.8125rem !important;
+            border-radius: 0.375rem !important;
             color: #dc2626 !important; /* Chakra red-600 */
             background-color: #fef2f2 !important; /* Chakra red-50 */
             border-color: #fecaca !important; /* Chakra red-200 */
           }
-          .rrule-generator-container .rrule-generator label,
-          .rrule-generator-container .rrule-generator .control-label {
-            font-weight: 500 !important;
-            color: #374151 !important; /* Chakra gray-700 */
-            margin-bottom: 0.1875rem !important; /* Reduced margin */
-            display: block !important;
-            font-size: 0.8125rem !important;
-          }
-          .rrule-generator-container .rrule-generator .radio input[type="radio"],
-          .rrule-generator-container .rrule-generator .checkbox input[type="checkbox"],
-          .rrule-generator-container .rrule-generator input[type="radio"],
-          .rrule-generator-container .rrule-generator input[type="checkbox"] {
-            margin-right: 0.375rem !important; /* Reduced margin */
-            accent-color: #2563eb !important; /* Chakra blue-500 for native radio/checkbox */
-            width: auto !important;
-            height: auto !important;
-          }
-          .rrule-generator-container .rrule-generator .radio label,
-          .rrule-generator-container .rrule-generator .checkbox label {
-            display: flex !important;
-            align-items: center !important;
-            cursor: pointer !important;
-            margin-bottom: 0.1875rem !important; /* Reduced margin */
-          }
-          /* Layout tweaks for responsiveness and compactness - scoped */
-          .rrule-generator-container .rrule-generator .row,
-          .rrule-generator-container .rrule-generator > div.row {
+          /* Grid/Layout - Improved responsiveness */
+          .rrule-generator-container .row {
             display: flex !important;
             flex-wrap: wrap !important;
-            margin: -0.1875rem !important; /* Further reduced */
-            gap: 0.375rem !important; /* Reduced gap */
+            margin-right: -0.75rem !important;
+            margin-left: -0.75rem !important;
+            gap: 0.5rem !important; /* Added gap for better button spacing */
           }
-          .rrule-generator-container .rrule-generator .col-md-6,
-          .rrule-generator-container .rrule-generator [class*="col-"] {
-            flex: 1 1 48% !important; /* Slightly wider for better fit */
-            max-width: 48% !important;
-            padding: 0.1875rem !important; /* Reduced padding */
-            box-sizing: border-box !important;
+          .rrule-generator-container .col-md-6,
+          .rrule-generator-container [class*="col-"] {
+            position: relative !important;
+            width: 100% !important;
+            padding-right: 0.75rem !important;
+            padding-left: 0.75rem !important;
+            flex: 0 0 50% !important;
+            max-width: 50% !important;
           }
-          .rrule-generator-container .rrule-generator .form-group:last-child {
-            margin-bottom: 0 !important;
-          }
-          @media (max-width: 640px) {
-            .rrule-generator-container .rrule-generator .col-md-6,
-            .rrule-generator-container .rrule-generator [class*="col-"] {
-              flex: 1 1 100% !important;
+          @media (max-width: 768px) {
+            .rrule-generator-container .col-md-6 {
+              flex: 0 0 100% !important;
               max-width: 100% !important;
             }
+            .rrule-generator-container .row {
+              flex-direction: column !important; /* Stack on mobile for better UX */
+            }
           }
-          /* Ensure minimal spacing in the container */
+          /* Labels - Bolder for hierarchy */
+          .rrule-generator-container label,
+          .rrule-generator-container .control-label {
+            display: inline-block !important;
+            margin-bottom: 0.5rem !important;
+            font-weight: 600 !important;
+            color: #374151 !important; /* Chakra gray-700 */
+          }
+          /* Radio/Checkbox - Aligned */
+          .rrule-generator-container input[type="radio"],
+          .rrule-generator-container input[type="checkbox"] {
+            margin-right: 0.25rem !important;
+            margin-top: 0.125rem !important;
+            margin-left: 0 !important;
+            position: relative !important;
+            accent-color: #2563eb !important; /* Chakra blue */
+          }
+          .rrule-generator-container .radio label,
+          .rrule-generator-container .checkbox label {
+            display: flex !important;
+            align-items: center !important;
+            padding-left: 1.5rem !important;
+            margin-bottom: 0 !important;
+            cursor: pointer !important;
+            font-weight: 400 !important;
+          }
+          /* Form row spacing */
+          .rrule-generator-container .form-group:last-child {
+            margin-bottom: 0 !important;
+          }
           .rrule-generator-container > * {
             margin-bottom: 0.375rem !important;
           }
@@ -1327,7 +1465,7 @@ function TaskManager() {
                     onChange={(e) => setSearchQuery(e.target.value)}
                     maxW="250px"
                   />
-                  <Button leftIcon={<PlusIcon />} colorScheme="blue" onClick={() => setCreateModal(true)}>
+                  <Button leftIcon={<PlusIcon />} colorScheme="blue" onClick={() => { resetForm(); setCreateModal(true); }}>
                     Create Activity
                   </Button>
                 </HStack>
@@ -1348,6 +1486,7 @@ function TaskManager() {
                         items={grouped[status] || []}
                         onStatusUpdate={handleStatusUpdate}
                         onDelete={handleDelete}
+                        onEdit={handleEditActivity}
                         onComment={handleComment}
                         color={statusColors[status]}
                         userEmail={userEmail}
@@ -1398,10 +1537,10 @@ function TaskManager() {
             </TabPanel>
           </TabPanels>
         </Tabs>
-        {/* Create Modal */}
-        <Modal isOpen={createModal} onClose={() => setCreateModal(false)} size="2xl">
+        {/* Create/Edit Modal */}
+        <Modal isOpen={createModal} onClose={() => { setCreateModal(false); resetForm(); }} size="2xl">
           <ModalOverlay />
-            <ModalContent bg={bgColor} maxH="90vh" overflow="hidden" borderRadius="lg">
+          <ModalContent bg={bgColor} maxH="90vh" overflow="hidden" borderRadius="lg">
             <ModalHeader
               bg={gradientBg}
               color="white"
@@ -1410,12 +1549,12 @@ function TaskManager() {
               borderTopLeftRadius="lg"
               borderTopRightRadius="lg"
             >
-              Create New Activity
+              {editMode ? 'Edit Activity' : 'Create New Activity'}
             </ModalHeader>
             <ModalCloseButton />
             <ModalBody maxH="60vh" overflowY="auto" p={6}>
               <VStack spacing={3} align="stretch">
-                <FormControl mb={3}>
+                <FormControl isRequired mb={3}>
                   <FormLabel>Title</FormLabel>
                   <Input
                     placeholder="Enter activity title"
@@ -1423,7 +1562,7 @@ function TaskManager() {
                     onChange={(e) => setFormData({...formData, title: e.target.value})}
                   />
                 </FormControl>
-                <FormControl mb={3}>
+                <FormControl isRequired mb={3}>
                   <FormLabel>Description</FormLabel>
                   <ReactQuill
                     theme="snow"
@@ -1433,7 +1572,7 @@ function TaskManager() {
                     style={{ minHeight: '100px' }}
                   />
                 </FormControl>
-                <FormControl mb={4}>
+                <FormControl isRequired mb={4}>
                   <FormLabel>Assignees</FormLabel>
                   <AsyncSelect
                     isMulti
@@ -1453,7 +1592,7 @@ function TaskManager() {
                 </FormControl>
                 <Grid templateColumns={{ base: '1fr', md: '1fr 1fr' }} gap={2}>
                   {/* Start Date & Time */}
-                  <FormControl>
+                  <FormControl isRequired>
                     <FormLabel>Start Date & Time</FormLabel>
                     <HStack spacing={2} align="flex-start">
                       <Box flex={1}>
@@ -1488,7 +1627,7 @@ function TaskManager() {
                     </HStack>
                   </FormControl>
                   {/* End Date & Time */}
-                  <FormControl>
+                  <FormControl isRequired>
                     <FormLabel>End Date & Time</FormLabel>
                     <HStack spacing={2} align="flex-start">
                       <Box flex={1}>
@@ -1545,7 +1684,7 @@ function TaskManager() {
                       animate={{ opacity: 1, height: 'auto' }}
                       transition={{ duration: 0.3 }}
                       bg={useColorModeValue('gray.50', 'gray.700')}
-                      p={3} /* Reduced padding for compactness */
+                      p={3}
                       borderRadius="lg"
                       border="1px solid"
                       borderColor={COLORS.border}
@@ -1553,7 +1692,7 @@ function TaskManager() {
                       boxShadow="sm"
                       className="rrule-generator-container"
                     >
-                      {/* Row 2: Repeat Setup (RRuleGenerator) - polished panel, further reduced height */}
+                      {/* Row 2: Repeat Setup (RRuleGenerator) - polished panel */}
                       <Box mb={1.5} p={2.5} bg={useColorModeValue('white', 'gray.800')} borderRadius="md" border="1px solid" borderColor={COLORS.border} minH="140px" maxH="240px" overflowY="auto" boxShadow="xs" sx={{ '& .rrule-generator': { padding: '0 !important' } }}>
                         <RRuleGenerator
                           config={rruleConfig}
@@ -1562,7 +1701,7 @@ function TaskManager() {
                           style={{ width: '100%', border: 'none', background: 'transparent' }}
                         />
                       </Box>
-                      {/* Row 3: End (Rule and Until info) - even smaller font and spacing */}
+                      {/* Row 3: End (Rule and Until info) */}
                       <HStack spacing={1.5} justify="space-between" flexWrap="wrap">
                         {formData.recurrence_rule && (
                           <FormHelperText color={COLORS.primary} fontWeight="medium" fontSize="2xs" m={0} w="full" md={{ w: 'auto' }}>
@@ -1583,11 +1722,11 @@ function TaskManager() {
               </VStack>
             </ModalBody>
             <ModalFooter>
-              <Button variant="outline" mr={3} onClick={() => setCreateModal(false)}>
+              <Button variant="outline" mr={3} onClick={() => { setCreateModal(false); resetForm(); }}>
                 Cancel
               </Button>
-              <Button colorScheme="blue" onClick={handleCreateTask} isDisabled={formData.assignee_ids.length === 0 || loading}>
-                {loading ? 'Creating...' : 'Create'}
+              <Button colorScheme="blue" onClick={handleCreateOrUpdateTask} isDisabled={loading || formData.assignee_ids.length === 0}>
+                {loading ? 'Saving...' : (editMode ? 'Update' : 'Create')}
               </Button>
             </ModalFooter>
           </ModalContent>

@@ -1,11 +1,12 @@
-/* rrule-overrides.css - Enhanced with Bootstrap 4 Integration for react-rrule-generator */
+/* rrule-overrides.css - Enhanced with Local Bootstrap 4.6.2 Integration for react-rrule-generator */
 /* Scoped to .rrule-generator-container for isolation; High specificity with !important to override Chakra, library, and Bootstrap defaults */
-/* Bootstrap 4 CSS should be imported separately via npm module (e.g., import 'bootstrap/dist/css/bootstrap.min.css'; in your JS/TS entry point) to avoid preload/CDN issues */
+/* Local Bootstrap 4.6.2 loaded via @import (adjust path as needed); No global theme impact */
 /* Optimized for horizontal space efficiency: Use Bootstrap's responsive grid with auto-fit to fill columns before wrapping vertically */
 /* Checkbox + text consolidation: Force flex in single grid cell for professional grouping */
 /* Dark text overrides strengthened with Bootstrap class specificity for visibility on white/light backgrounds */
 /* Based on 11+ years of UI/UX design experience: Prioritize horizontal flow, accessibility, and compact layouts */
 
+@import '../assets/bootstrap/css/bootstrap.min.css'; /* Local Bootstrap CSS—adjust relative path to your dist/css/bootstrap.min.css */
 @import 'react-datetime.css';
 
 .rrule-generator-container {

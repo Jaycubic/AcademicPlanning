@@ -4,6 +4,8 @@ import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
 import './index.css'
 import { ChakraProvider, ColorModeScript } from '@chakra-ui/react'
+import 'bootstrap/dist/css/bootstrap.min.css';
+import 'react-rrule-generator/build/styles.css';
 import theme from './theme'
 
 

@@ -1136,16 +1136,25 @@ function TaskManager() {
           display: flex;
           flex-direction: column;
         }
-        /* Inline CSS overrides for rrule-generator to prevent Chakra overwrite */
-        .rrule-generator {
+        /* Enhanced Inline CSS overrides for rrule-generator to prevent Chakra overwrite - more specific selectors for Bootstrap-like structure */
+        .rrule-generator,
+        .rrule-generator > div,
+        .rrule-generator .rrule-generator {
           font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
           color: #1f2937 !important; /* Chakra gray-800 */
+          padding: 0 !important;
+          margin: 0 !important;
+          box-sizing: border-box !important;
         }
-        .rrule-generator .form-group {
-          margin-bottom: 0.75rem !important;
+        .rrule-generator .form-group,
+        .rrule-generator > div > .form-group {
+          margin-bottom: 0.5rem !important; /* Reduced from 0.75rem for compactness */
+          padding: 0 !important;
         }
         .rrule-generator .form-control,
-        .rrule-generator .form-control[readonly] {
+        .rrule-generator .form-control[readonly],
+        .rrule-generator input.form-control,
+        .rrule-generator select {
           display: block !important;
           width: 100% !important;
           padding: 0.375rem 0.5rem !important;
@@ -1157,8 +1166,11 @@ function TaskManager() {
           border-radius: 0.375rem !important;
           transition: all 0.15s ease-in-out !important;
           box-sizing: border-box !important;
+          min-height: 38px !important; /* Consistent height */
         }
-        .rrule-generator .form-control:focus {
+        .rrule-generator .form-control:focus,
+        .rrule-generator input:focus,
+        .rrule-generator select:focus {
           color: #1a202c !important;
           background-color: #ffffff !important;
           border-color: #2563eb !important; /* Chakra blue-500 */
@@ -1177,8 +1189,11 @@ function TaskManager() {
           background-repeat: no-repeat !important;
           background-size: 1.5em 1.5em !important;
           padding-right: 2.5rem !important;
+          appearance: none !important;
         }
-        .rrule-generator .btn {
+        .rrule-generator .btn,
+        .rrule-generator button,
+        .rrule-generator .btn-group > .btn {
           display: inline-flex !important;
           align-items: center !important;
           justify-content: center !important;
@@ -1194,38 +1209,44 @@ function TaskManager() {
           color: #ffffff !important;
           background-color: #2563eb !important; /* Chakra blue-500 */
           border-color: #2563eb !important;
+          min-height: 38px !important;
+          box-sizing: border-box !important;
         }
-        .rrule-generator .btn:hover {
+        .rrule-generator .btn:hover,
+        .rrule-generator button:hover {
           background-color: #1d4ed8 !important; /* Chakra blue-600 */
           border-color: #1d4ed8 !important;
           transform: translateY(-1px) !important; /* Subtle lift */
         }
-        .rrule-generator .btn:active {
+        .rrule-generator .btn:active,
+        .rrule-generator button:active {
           transform: translateY(0) !important;
         }
-        .rrule-generator .btn-secondary {
+        .rrule-generator .btn-secondary,
+        .rrule-generator .btn-outline-primary {
           color: #4a5568 !important; /* Chakra gray-600 */
           background-color: #edf2f7 !important; /* Chakra gray-100 */
           border-color: #e2e8f0 !important; /* Chakra gray-200 */
         }
-        .rrule-generator .btn-secondary:hover {
+        .rrule-generator .btn-secondary:hover,
+        .rrule-generator .btn-outline-primary:hover {
           background-color: #e2e8f0 !important; /* Chakra gray-200 */
           border-color: #cbd5e0 !important; /* Chakra gray-300 */
           color: #2d3748 !important; /* Chakra gray-700 */
         }
-        .rrule-generator .alert {
+        .rrule-generator .alert,
+        .rrule-generator .alert-danger {
           padding: 0.75rem 1rem !important;
-          margin-bottom: 1rem !important;
+          margin-bottom: 0.75rem !important;
           border: 1px solid transparent !important;
           border-radius: 0.375rem !important;
           font-size: 0.875rem !important;
-        }
-        .rrule-generator .alert-danger {
           color: #dc2626 !important; /* Chakra red-600 */
           background-color: #fef2f2 !important; /* Chakra red-50 */
           border-color: #fecaca !important; /* Chakra red-200 */
         }
-        .rrule-generator label {
+        .rrule-generator label,
+        .rrule-generator .control-label {
           font-weight: 500 !important;
           color: #374151 !important; /* Chakra gray-700 */
           margin-bottom: 0.25rem !important;
@@ -1233,27 +1254,52 @@ function TaskManager() {
           font-size: 0.875rem !important;
         }
         .rrule-generator .radio input[type="radio"],
-        .rrule-generator .checkbox input[type="checkbox"] {
+        .rrule-generator .checkbox input[type="checkbox"],
+        .rrule-generator input[type="radio"],
+        .rrule-generator input[type="checkbox"] {
           margin-right: 0.5rem !important;
           accent-color: #2563eb !important; /* Chakra blue-500 for native radio/checkbox */
+          width: auto !important;
+          height: auto !important;
         }
-        /* Layout tweaks for responsiveness */
-        .rrule-generator .row {
+        .rrule-generator .radio label,
+        .rrule-generator .checkbox label {
+          display: flex !important;
+          align-items: center !important;
+          cursor: pointer !important;
+          margin-bottom: 0.25rem !important;
+        }
+        /* Layout tweaks for responsiveness and compactness */
+        .rrule-generator .row,
+        .rrule-generator > div.row {
           display: flex !important;
           flex-wrap: wrap !important;
-          margin: -0.5rem !important;
+          margin: -0.25rem !important; /* Reduced margin for compactness */
+          gap: 0.5rem !important;
         }
-        .rrule-generator .col-md-6 {
+        .rrule-generator .col-md-6,
+        .rrule-generator [class*="col-"] {
           flex: 1 1 45% !important;
           max-width: 45% !important;
-          padding: 0.5rem !important;
+          padding: 0.25rem !important; /* Reduced padding */
           box-sizing: border-box !important;
         }
+        .rrule-generator .form-group:last-child {
+          margin-bottom: 0 !important;
+        }
         @media (max-width: 640px) {
-          .rrule-generator .col-md-6 {
+          .rrule-generator .col-md-6,
+          .rrule-generator [class*="col-"] {
             flex: 1 1 100% !important;
             max-width: 100% !important;
           }
+        }
+        /* Ensure no extra spacing in the container */
+        .rrule-generator-container > * {
+          margin-bottom: 0.5rem !important;
+        }
+        .rrule-generator-container > *:last-child {
+          margin-bottom: 0 !important;
         }
       `}</style>
       <PageHeader
@@ -1369,9 +1415,9 @@ function TaskManager() {
             Create New Activity
           </ModalHeader>
           <ModalCloseButton />
-          <ModalBody maxH="60vh" overflowY="auto" p={8}>
-            <VStack spacing={2} align="stretch">
-              <FormControl mb={1}>
+          <ModalBody maxH="60vh" overflowY="auto" p={6}>
+            <VStack spacing={3} align="stretch">
+              <FormControl mb={3}>
                 <FormLabel>Title</FormLabel>
                 <Input
                   placeholder="Enter activity title"
@@ -1379,17 +1425,17 @@ function TaskManager() {
                   onChange={(e) => setFormData({...formData, title: e.target.value})}
                 />
               </FormControl>
-              <FormControl mb={0}>
+              <FormControl mb={3}>
                 <FormLabel>Description</FormLabel>
                 <ReactQuill
                   theme="snow"
                   value={formData.description}
                   onChange={(val) => setFormData({...formData, description: val})}
                   placeholder="Enter description..."
-                  style={{ minHeight: '120px' }}
+                  style={{ minHeight: '100px' }}
                 />
               </FormControl>
-              <FormControl mb={2}>
+              <FormControl mb={4}>
                 <FormLabel>Assignees</FormLabel>
                 <AsyncSelect
                   isMulti
@@ -1407,11 +1453,11 @@ function TaskManager() {
                 />
                 <FormHelperText>Select one or more users; they will all receive notifications.</FormHelperText>
               </FormControl>
-              <Grid templateColumns={{ base: '1fr', md: '1fr 1fr' }} gap={3}>
+              <Grid templateColumns={{ base: '1fr', md: '1fr 1fr' }} gap={2}>
                 {/* Start Date & Time */}
                 <FormControl>
                   <FormLabel>Start Date & Time</FormLabel>
-                  <HStack spacing={3} align="flex-start">
+                  <HStack spacing={2} align="flex-start">
                     <Box flex={1}>
                       <DatePicker
                         selected={formData.start_date ? new Date(formData.start_date) : null}
@@ -1446,7 +1492,7 @@ function TaskManager() {
                 {/* End Date & Time */}
                 <FormControl>
                   <FormLabel>End Date & Time</FormLabel>
-                  <HStack spacing={3} align="flex-start">
+                  <HStack spacing={2} align="flex-start">
                     <Box flex={1}>
                       <DatePicker
                         selected={formData.end_date ? new Date(formData.end_date) : null}
@@ -1501,7 +1547,7 @@ function TaskManager() {
                     animate={{ opacity: 1, height: 'auto' }}
                     transition={{ duration: 0.3 }}
                     bg={useColorModeValue('gray.50', 'gray.700')}
-                    p={5}
+                    p={4}
                     borderRadius="lg"
                     border="1px solid"
                     borderColor={COLORS.border}
@@ -1509,41 +1555,8 @@ function TaskManager() {
                     boxShadow="sm"
                     className="rrule-generator-container"
                   >
-                    {/* Header: accented small header inside the panel */}
-                    <Box mb={3} px={3} py={2} borderRadius="md" bg={useColorModeValue('white', 'gray.800')} boxShadow="xs" border="1px solid" borderColor={COLORS.primary}>
-                      <HStack spacing={3}>
-                        <Icon as={ArrowPathIcon} boxSize={4} color={COLORS.primary} />
-                        <VStack align="start" spacing={0}>
-                          <Text fontWeight="semibold" color={COLORS.primary}>Repeat Setup</Text>
-                          <Text fontSize="xs" color={COLORS.textSecondary}>Configure how this activity repeats over time</Text>
-                        </VStack>
-                      </HStack>
-                    </Box>
-
-                    {/* Row 1: Instructions - two small boxes side-by-side on md+, stacked on small screens */}
-                    <Grid templateColumns={{ base: '1fr', md: '1fr 1fr' }} gap={4} mb={3}>
-                      <Box className="rrule-section" p={3} bg={useColorModeValue('white', 'gray.800')} borderRadius="md" border="1px solid" borderColor={COLORS.border} boxShadow="xs">
-                        <HStack align="start" spacing={3}>
-                          <Icon as={CheckIcon} boxSize={5} color={COLORS.accent} mt={1} />
-                          <Box>
-                            <Text fontWeight="semibold" color={COLORS.accent} mb={1} fontSize="sm">Frequency & Interval</Text>
-                            <Text fontSize="xs" color={COLORS.textSecondary}>Set how often the activity repeats (daily, weekly, etc.).</Text>
-                          </Box>
-                        </HStack>
-                      </Box>
-                      <Box className="rrule-section" p={3} bg={useColorModeValue('white', 'gray.800')} borderRadius="md" border="1px solid" borderColor={COLORS.border} boxShadow="xs">
-                        <HStack align="start" spacing={3}>
-                          <Icon as={ClockIcon} boxSize={5} color={COLORS.warning} mt={1} />
-                          <Box>
-                            <Text fontWeight="semibold" color={COLORS.warning} mb={1} fontSize="sm">End Condition</Text>
-                            <Text fontSize="xs" color={COLORS.textSecondary}>Define when the recurrence stops (after X occurrences or on a date).</Text>
-                          </Box>
-                        </HStack>
-                      </Box>
-                    </Grid>
-
-                    {/* Row 2: Repeat Setup (RRuleGenerator) - polished panel */}
-                    <Box mb={3} p={4} bg={useColorModeValue('white', 'gray.800')} borderRadius="md" border="1px solid" borderColor={COLORS.border} minH="220px" maxH="360px" overflowY="auto" boxShadow="sm" sx={{ '& .rrule-generator': { padding: '0 !important' } }}>
+                    {/* Row 2: Repeat Setup (RRuleGenerator) - polished panel, reduced height for compactness */}
+                    <Box mb={2} p={3} bg={useColorModeValue('white', 'gray.800')} borderRadius="md" border="1px solid" borderColor={COLORS.border} minH="160px" maxH="280px" overflowY="auto" boxShadow="xs" sx={{ '& .rrule-generator': { padding: '0 !important' } }}>
                       <RRuleGenerator
                         config={rruleConfig}
                         value={rrule}
@@ -1552,18 +1565,18 @@ function TaskManager() {
                       />
                     </Box>
 
-                    {/* Row 3: End (Rule and Until info) */}
-                    <HStack spacing={3} justify="space-between" flexWrap="wrap">
+                    {/* Row 3: End (Rule and Until info) - smaller font and spacing */}
+                    <HStack spacing={2} justify="space-between" flexWrap="wrap">
                       {formData.recurrence_rule && (
-                        <FormHelperText color={COLORS.primary} fontWeight="medium" fontSize="xs" m={0} w="full" md={{ w: 'auto' }}>
-                          <Icon as={CheckIcon} boxSize={3} mr={2} color={COLORS.primary} />
-                          Rule: <Badge colorScheme="blue" variant="solid" ml={1} fontSize="xs">{formData.recurrence_rule}</Badge>
+                        <FormHelperText color={COLORS.primary} fontWeight="medium" fontSize="2xs" m={0} w="full" md={{ w: 'auto' }}>
+                          <Icon as={CheckIcon} boxSize={2} mr={1} color={COLORS.primary} />
+                          <Badge colorScheme="blue" variant="solid" ml={1} fontSize="2xs" maxW="200px" overflow="hidden" textOverflow="ellipsis">{formData.recurrence_rule}</Badge>
                         </FormHelperText>
                       )}
                       {formData.recurrence_until && (
-                        <FormHelperText color={COLORS.warning} fontWeight="medium" fontSize="xs" m={0} w="full" md={{ w: 'auto' }}>
-                          <Icon as={CalendarIcon} boxSize={3} mr={2} color={COLORS.warning} />
-                          Ends: <Badge colorScheme="orange" variant="solid" ml={1} fontSize="xs">{formData.recurrence_until}</Badge>
+                        <FormHelperText color={COLORS.warning} fontWeight="medium" fontSize="2xs" m={0} w="full" md={{ w: 'auto' }}>
+                          <Icon as={CalendarIcon} boxSize={2} mr={1} color={COLORS.warning} />
+                          <Badge colorScheme="orange" variant="solid" ml={1} fontSize="2xs">{formData.recurrence_until}</Badge>
                         </FormHelperText>
                       )}
                     </HStack>

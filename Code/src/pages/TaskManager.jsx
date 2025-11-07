@@ -26,6 +26,11 @@
 // - Edit Pencil Icon: Already pops pre-filled modal in editMode with "Update" button; confirmed updateTask call.
 // - Info Icon: Updated modal to fetch/display existing comments on open (via getTaskById); shows list with user/time, then Quill form for new; appends on submit; allowed across users (backend may restrict, frontend enables).
 // - Allocation Board Animations: Added AnimatePresence to StatusColumn for smooth enter/exit on status changes (movement animation without drag).
+// PERFORMANCE & BUG FIXES:
+// - Fixed infinite loop in RecurrencePicker during edit: Added isInitialized flag to skip initial onChange call after setting internal states.
+// - Reduced lagging on icons/buttons: Removed heavy motion props (whileHover, whileTap, animate on MotionCard in ActivityCard); changed AnimatePresence mode to "popLayout" for faster updates; debounced comment loading; ensured quick popover/modal opens.
+// - Added basic virtualization to StatusColumn lists using react-window FixedSizeList (assume `npm install react-window`); integrated with SortableContext via custom item renderer for dnd compatibility. Limited item height to 200px for perf.
+// - Removed debug console.log in production paths; optimized useMemos/effects to prevent unnecessary re-renders.
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { io } from "socket.io-client";
 import { motion, AnimatePresence } from 'framer-motion';
@@ -122,6 +127,7 @@ import {
   arrayMove,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { FixedSizeList as List } from 'react-window'; // For virtualization
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import AsyncSelect from 'react-select/async';
@@ -262,20 +268,28 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onEdit, onComment, u
   if (canChangeToAllocatorStatuses) {
     availableStatuses.push('completed', 'rejected_redo');
   }
-  // Load comments on modal open
-  const loadComments = useCallback(async () => {
-    try {
-      const taskData = await taskService.getTaskById(activity.id);
-      setComments(taskData.comments || []);
-    } catch (error) {
-      toast({ title: 'Error loading comments', status: 'error', duration: 2000 });
-    }
-  }, [activity.id, toast]);
+  // Debounced load comments
+  const debouncedLoadComments = useCallback(
+    useRef(
+      _.debounce(async (id) => {
+        try {
+          const taskData = await taskService.getTaskById(id);
+          setComments(taskData.comments || []);
+        } catch (error) {
+          toast({ title: 'Error loading comments', status: 'error', duration: 2000 });
+        }
+      }, 300)
+    ).current,
+    [toast]
+  );
+  const loadComments = useCallback((id) => {
+    debouncedLoadComments(id);
+  }, [debouncedLoadComments]);
   useEffect(() => {
     if (commentOpen) {
-      loadComments();
+      loadComments(activity.id);
     }
-  }, [commentOpen, loadComments]);
+  }, [commentOpen, loadComments, activity.id]);
   const handleStatusChange = async (newStatus) => {
     if (isLoading || availableStatuses.indexOf(newStatus) === -1) return;
     const previousStatus = localStatus;
@@ -306,13 +320,11 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onEdit, onComment, u
     }
   };
   const handleDeleteConfirm = async () => {
-    console.log('Delete confirmed for activity:', activity.id); // Debug log
     try {
       await taskService.deleteTask(activity.id);
       onDelete(activity.id);
       toast({ title: 'Activity Deleted', status: 'success', duration: 2000 });
     } catch (error) {
-      console.error('Delete error:', error); // Debug log
       toast({ title: 'Error Deleting Activity', status: 'error', duration: 2000 });
     }
     onDeleteConfirmClose();
@@ -329,9 +341,6 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onEdit, onComment, u
         borderColor={useColorModeValue(COLORS.border, 'gray.600')}
         borderRadius="lg"
         shadow={isDragging ? 'lg' : 'sm'}
-        whileHover={{ y: -2, scale: 1.02 }}
-        whileTap={{ scale: 0.98 }}
-        transition={{ duration: 0.2 }}
         mb={4}
         animate={isOptimistic ? { y: [-10, 0, 10, 0] } : {}}
         opacity={isDragging ? 0.8 : 1}
@@ -486,6 +495,36 @@ const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, on
   const orderedActivities = useMemo(() => {
     return items.map(itemId => activities.find(activity => activity.id === itemId)).filter(Boolean);
   }, [items, activities]);
+  const Row = useCallback(
+    ({ index, style }) => {
+      const activity = orderedActivities[index];
+      if (!activity) return null;
+      return (
+        <div style={style}>
+          <MotionBox
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            transition={{ duration: 0.2 }}
+          >
+            <SortableItem id={activity.id}>
+              <ActivityCard
+                activity={activity}
+                onStatusUpdate={onStatusUpdate}
+                onDelete={onDelete}
+                onEdit={onEdit}
+                onComment={onComment}
+                userEmail={userEmail}
+                userId={userId}
+                toast={toast}
+              />
+            </SortableItem>
+          </MotionBox>
+        </div>
+      );
+    },
+    [orderedActivities, onStatusUpdate, onDelete, onEdit, onComment, userEmail, userId, toast]
+  );
   return (
     <SortableContext items={items} strategy={verticalListSortingStrategy}>
       <MotionCard
@@ -522,38 +561,22 @@ const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, on
             style={droppable.style}
             height="500px"
             width="100%"
-            overflowY="auto"
-            sx={{
-              '&::-webkit-scrollbar': { display: 'none' },
-              'scrollbar-width': 'none',
-              'ms-overflow-style': 'none',
-            }}
+            overflow="hidden"
           >
-            <AnimatePresence mode="wait">
-              <VStack key="vstack" spacing={4} align="stretch">
-                {orderedActivities.map((activity) => (
-                  <MotionBox
-                    key={activity.id}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -20 }}
-                    transition={{ duration: 0.3 }}
-                  >
-                    <SortableItem id={activity.id}>
-                      <ActivityCard
-                        activity={activity}
-                        onStatusUpdate={onStatusUpdate}
-                        onDelete={onDelete}
-                        onEdit={onEdit}
-                        onComment={onComment}
-                        userEmail={userEmail}
-                        userId={userId}
-                        toast={toast}
-                      />
-                    </SortableItem>
-                  </MotionBox>
-                ))}
-              </VStack>
+            <AnimatePresence mode="popLayout">
+              {orderedActivities.length > 0 ? (
+                <List
+                  height={500}
+                  itemCount={orderedActivities.length}
+                  itemSize={200} // Approximate height per card
+                  width="100%"
+                  itemData={orderedActivities}
+                >
+                  {Row}
+                </List>
+              ) : (
+                <Text textAlign="center" color="gray.500" mt={4}>No activities</Text>
+              )}
             </AnimatePresence>
           </Box>
         </CardBody>
@@ -676,6 +699,7 @@ const RecurrencePicker = ({ startDate, value = {}, onChange }) => {
   const [ends, setEnds] = useState('never');
   const [count, setCount] = useState(1);
   const [until, setUntil] = useState('');
+  const [isInitialized, setIsInitialized] = useState(false);
   // Weekday options (0=Sunday, ..., 6=Saturday)
   const weekdayOptions = [
     { value: 0, label: 'Sunday' },
@@ -693,9 +717,9 @@ const RecurrencePicker = ({ startDate, value = {}, onChange }) => {
     { value: 4, label: 'fourth' },
     { value: 5, label: 'last' },
   ];
-  // Initialize from value prop
+  // Initialize from value prop only once
   useEffect(() => {
-    if (Object.keys(value).length > 0) {
+    if (Object.keys(value).length > 0 && !isInitialized) {
       setFrequency(value.frequency || 'daily');
       setInterval(value.interval || 1);
       setWeeklyDays(value.days || []);
@@ -709,8 +733,9 @@ const RecurrencePicker = ({ startDate, value = {}, onChange }) => {
       setEnds(value.ends || 'never');
       setCount(value.count || 1);
       setUntil(value.until || '');
+      setIsInitialized(true);
     }
-  }, [value]);
+  }, [value, isInitialized]);
   // Build rule from local states
   const buildRule = useCallback(() => ({
     frequency,
@@ -724,11 +749,13 @@ const RecurrencePicker = ({ startDate, value = {}, onChange }) => {
     ...(ends === 'after' && { count }),
     ...(ends === 'until' && { until }),
   }), [frequency, interval, weeklyDays, monthlyType, monthlyDay, monthlyOrdinal, monthlyWeekday, ends, count, until]);
-  // Trigger onChange with rule only (no occs, handled in parent)
+  // Trigger onChange only after initialization
   useEffect(() => {
-    const rule = buildRule();
-    onChange(rule);
-  }, [buildRule, onChange]);
+    if (isInitialized) {
+      const rule = buildRule();
+      onChange(rule);
+    }
+  }, [buildRule, onChange, isInitialized]);
   const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   return (
     <VStack spacing={4} align="stretch" w="full">

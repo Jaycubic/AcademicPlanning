@@ -1355,9 +1355,9 @@ function TaskManager() {
         </TabPanels>
       </Tabs>
       {/* Create Modal */}
-      <Modal isOpen={createModal} onClose={() => setCreateModal(false)} size="2xl">
+      <Modal isOpen={createModal} onClose={() => setCreateModal(false)} size="4xl">
         <ModalOverlay />
-          <ModalContent bg={bgColor} maxH="90vh" overflow="hidden">
+          <ModalContent bg={bgColor} maxH="90vh" overflow="hidden" maxW="1000px" w="90vw" borderRadius="lg">
           <ModalHeader
             bg={gradientBg}
             color="white"
@@ -1369,9 +1369,9 @@ function TaskManager() {
             Create New Activity
           </ModalHeader>
           <ModalCloseButton />
-          <ModalBody maxH="60vh" overflowY="auto" p={3}>
+          <ModalBody maxH="60vh" overflowY="auto" p={6}>
             <VStack spacing={2} align="stretch">
-              <FormControl>
+              <FormControl mb={1}>
                 <FormLabel>Title</FormLabel>
                 <Input
                   placeholder="Enter activity title"
@@ -1379,7 +1379,7 @@ function TaskManager() {
                   onChange={(e) => setFormData({...formData, title: e.target.value})}
                 />
               </FormControl>
-              <FormControl>
+              <FormControl mb={1}>
                 <FormLabel>Description</FormLabel>
                 <ReactQuill
                   theme="snow"
@@ -1389,7 +1389,7 @@ function TaskManager() {
                   style={{ minHeight: '120px' }}
                 />
               </FormControl>
-              <FormControl>
+              <FormControl mt={0} mb={2}>
                 <FormLabel>Assignees</FormLabel>
                 <AsyncSelect
                   isMulti

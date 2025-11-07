@@ -24,7 +24,7 @@ const oAuth2Client = new google.auth.OAuth2(
 );
 // Nodemailer transporter setup (reuse from authController)
 const nodemailer = require('nodemailer');
-const transporter = nodemailer.createTransporter({
+const transporter = nodemailer.createTransport({
   host: 'smtp.gmail.com',
   port: 587,
   secure: false,
@@ -117,7 +117,9 @@ const syncGoogleCalendar = async (taskId) => {
             timeZone,
           };
         } else {
-          event.end = { dateTime: new Date(event.start.dateTime).setHours(new Date(event.start.dateTime).getHours() + 1).toISOString(), timeZone }; // Default 1hr
+          let endDateTime = new Date(event.start.dateTime);
+          endDateTime.setHours(endDateTime.getHours() + 1);
+          event.end = { dateTime: endDateTime.toISOString(), timeZone }; // Default 1hr
         }
       } else {
         event.start = { date: task.start_date };
@@ -193,10 +195,7 @@ const updateCalendarEvent = async (taskId, updates) => {
 const sendRedoEmail = async (task) => {
   (async () => {
     try {
-      const assignees = await User.findAll({
-        include: [{ model: Task, as: 'assigned_tasks', where: { id: task.id }, required: true }],
-        attributes: ['username', 'email'],
-      });
+      const assignees = await task.getAssignees({ attributes: ['username', 'email'] });
       const assigneeEmails = assignees.map(a => a.email);
       const comments = await TaskComment.findAll({
         where: { task_id: task.id },

@@ -1492,7 +1492,7 @@ function TaskManager() {
                     animate={{ opacity: 1, height: 'auto' }}
                     transition={{ duration: 0.3 }}
                     bg={useColorModeValue('gray.50', 'gray.700')}
-                    p={4}
+                    p={5}
                     borderRadius="lg"
                     border="1px solid"
                     borderColor={COLORS.border}
@@ -1500,27 +1500,41 @@ function TaskManager() {
                     boxShadow="sm"
                     className="rrule-generator-container"
                   >
-                    {/* Row 1: Instructions */}
+                    {/* Header: accented small header inside the panel */}
+                    <Box mb={3} px={3} py={2} borderRadius="md" bg={useColorModeValue('white', 'gray.800')} boxShadow="xs" border="1px solid" borderColor={COLORS.primary}>
+                      <HStack spacing={3}>
+                        <Icon as={ArrowPathIcon} boxSize={4} color={COLORS.primary} />
+                        <VStack align="start" spacing={0}>
+                          <Text fontWeight="semibold" color={COLORS.primary}>Repeat Setup</Text>
+                          <Text fontSize="xs" color={COLORS.textSecondary}>Configure how this activity repeats over time</Text>
+                        </VStack>
+                      </HStack>
+                    </Box>
+
+                    {/* Row 1: Instructions - two small boxes side-by-side on md+, stacked on small screens */}
                     <Grid templateColumns={{ base: '1fr', md: '1fr 1fr' }} gap={4} mb={3}>
-                      <Box className="rrule-section">
-                        <Text fontWeight="semibold" color={COLORS.accent} mb={1} fontSize="sm">
-                          Frequency & Interval
-                        </Text>
-                        <Text fontSize="xs" color={COLORS.textSecondary}>
-                          Set how often the activity repeats (daily, weekly, etc.).
-                        </Text>
+                      <Box className="rrule-section" p={3} bg={useColorModeValue('white', 'gray.800')} borderRadius="md" border="1px solid" borderColor={COLORS.border} boxShadow="xs">
+                        <HStack align="start" spacing={3}>
+                          <Icon as={CheckIcon} boxSize={5} color={COLORS.accent} mt={1} />
+                          <Box>
+                            <Text fontWeight="semibold" color={COLORS.accent} mb={1} fontSize="sm">Frequency & Interval</Text>
+                            <Text fontSize="xs" color={COLORS.textSecondary}>Set how often the activity repeats (daily, weekly, etc.).</Text>
+                          </Box>
+                        </HStack>
                       </Box>
-                      <Box className="rrule-section">
-                        <Text fontWeight="semibold" color={COLORS.accent} mb={1} fontSize="sm">
-                          End Condition
-                        </Text>
-                        <Text fontSize="xs" color={COLORS.textSecondary}>
-                          Define when the recurrence stops (after X occurrences or on a date).
-                        </Text>
+                      <Box className="rrule-section" p={3} bg={useColorModeValue('white', 'gray.800')} borderRadius="md" border="1px solid" borderColor={COLORS.border} boxShadow="xs">
+                        <HStack align="start" spacing={3}>
+                          <Icon as={ClockIcon} boxSize={5} color={COLORS.warning} mt={1} />
+                          <Box>
+                            <Text fontWeight="semibold" color={COLORS.warning} mb={1} fontSize="sm">End Condition</Text>
+                            <Text fontSize="xs" color={COLORS.textSecondary}>Define when the recurrence stops (after X occurrences or on a date).</Text>
+                          </Box>
+                        </HStack>
                       </Box>
                     </Grid>
-                    {/* Row 2: Repeat Setup (RRuleGenerator) */}
-                    <Box mb={3} p={3} bg="white" borderRadius="md" border="1px solid" borderColor={COLORS.border} minH="200px" maxH="250px" overflowY="auto" sx={{ '& .rrule-generator': { padding: '0 !important' } }}>
+
+                    {/* Row 2: Repeat Setup (RRuleGenerator) - polished panel */}
+                    <Box mb={3} p={4} bg={useColorModeValue('white', 'gray.800')} borderRadius="md" border="1px solid" borderColor={COLORS.border} minH="220px" maxH="360px" overflowY="auto" boxShadow="sm" sx={{ '& .rrule-generator': { padding: '0 !important' } }}>
                       <RRuleGenerator
                         config={rruleConfig}
                         value={rrule}
@@ -1528,17 +1542,18 @@ function TaskManager() {
                         style={{ width: '100%', border: 'none', background: 'transparent' }}
                       />
                     </Box>
+
                     {/* Row 3: End (Rule and Until info) */}
                     <HStack spacing={3} justify="space-between" flexWrap="wrap">
                       {formData.recurrence_rule && (
                         <FormHelperText color={COLORS.primary} fontWeight="medium" fontSize="xs" m={0} w="full" md={{ w: 'auto' }}>
-                          <Icon as={CheckIcon} boxSize={2.5} mr={1} />
+                          <Icon as={CheckIcon} boxSize={3} mr={2} color={COLORS.primary} />
                           Rule: <Badge colorScheme="blue" variant="solid" ml={1} fontSize="xs">{formData.recurrence_rule}</Badge>
                         </FormHelperText>
                       )}
                       {formData.recurrence_until && (
                         <FormHelperText color={COLORS.warning} fontWeight="medium" fontSize="xs" m={0} w="full" md={{ w: 'auto' }}>
-                          <Icon as={ClockIcon} boxSize={2.5} mr={1} />
+                          <Icon as={CalendarIcon} boxSize={3} mr={2} color={COLORS.warning} />
                           Ends: <Badge colorScheme="orange" variant="solid" ml={1} fontSize="xs">{formData.recurrence_until}</Badge>
                         </FormHelperText>
                       )}

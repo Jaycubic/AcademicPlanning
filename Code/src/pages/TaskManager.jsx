@@ -88,7 +88,6 @@ import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import AsyncSelect from 'react-select/async';
 import RRuleGenerator from 'react-rrule-generator';
-import '../styles/rrule-overrides.css'; // Import Chakra-like overrides (create this file as instructed)
 import 'react-rrule-generator/build/styles.css'; // Library base styles
 import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
@@ -1087,7 +1086,7 @@ function TaskManager() {
   const sensors = useSensors(useSensor(PointerSensor));
   return (
     <Box p={8} bg={useColorModeValue('gray.50', 'gray.900')} minH="100vh">
-      <style jsx>{`
+      <style>{`
         @keyframes shimmer {
           0% { transform: translateX(-150%); }
           100% { transform: translateX(150%); }
@@ -1131,28 +1130,190 @@ function TaskManager() {
           display: flex;
           flex-direction: column;
         }
-        .repeat-setup-header {
-          background: linear-gradient(135deg, ${COLORS.primary} 0%, ${COLORS.accent} 100%);
-          color: white;
-          padding: 0.75rem 1rem;
-          border-radius: 0.5rem 0.5rem 0 0;
-          font-weight: 600;
-          font-size: 1rem;
-          margin: -1rem -1.5rem 1rem -1.5rem;
+        /* Integrated Chakra UI-inspired overrides for react-rrule-generator with !important to override theme */
+        .rrule-generator-container .rrule-generator {
+          font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+          color: #1f2937 !important; /* Chakra gray-800 */
         }
-        .end-section {
-          background: linear-gradient(135deg, ${COLORS.success} 0%, ${COLORS.warning} 100%);
-          padding: 1rem;
-          border-radius: 0.5rem;
-          border: 1px solid ${COLORS.border};
+        .rrule-generator-container .rrule-generator .form-group {
+          margin-bottom: 1rem !important;
+          display: block !important;
+          width: 100% !important;
         }
-        .end-item {
-          flex: 1;
-          text-align: center;
-          padding: 0.5rem;
-          background: rgba(255, 255, 255, 0.8);
-          border-radius: 0.375rem;
-          box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        /* Three row-wise arrangement: Start, Repeat, End as full-width blocks */
+        .rrule-generator-container .rrule-generator .start-group,
+        .rrule-generator-container .rrule-generator .repeat-group,
+        .rrule-generator-container .rrule-generator .end-group {
+          width: 100% !important;
+          display: block !important;
+          margin-bottom: 1.5rem !important;
+          padding: 0.75rem !important;
+          border: 1px solid ${COLORS.border} !important;
+          border-radius: 0.5rem !important;
+          background-color: #f8fafc !important; /* Light gray bg like screenshot */
+        }
+        .rrule-generator-container .rrule-generator .repeat-group {
+          display: flex !important;
+          flex-direction: column !important;
+          gap: 0.5rem !important;
+        }
+        /* Repeat details in one row: frequency + on/on the options horizontal where possible */
+        .rrule-generator-container .rrule-generator .repeat-group .row,
+        .rrule-generator-container .rrule-generator .repeat-group .form-row {
+          display: flex !important;
+          align-items: center !important;
+          flex-wrap: wrap !important;
+          gap: 0.5rem !important;
+          justify-content: flex-start !important;
+          width: 100% !important;
+        }
+        .rrule-generator-container .rrule-generator .repeat-group .on-option,
+        .rrule-generator-container .rrule-generator .repeat-group .on-the-option {
+          display: flex !important;
+          align-items: center !important;
+          gap: 0.25rem !important;
+          margin-top: 0.25rem !important;
+          flex: 1 !important;
+          min-width: 0 !important;
+        }
+        .rrule-generator-container .rrule-generator .form-control,
+        .rrule-generator-container .rrule-generator .form-control[readonly] {
+          display: block !important;
+          width: 100% !important;
+          max-width: none !important;
+          padding: 0.5rem 0.75rem !important;
+          font-size: 0.875rem !important;
+          line-height: 1.25 !important;
+          color: #1a202c !important; /* Chakra gray-800 */
+          background-color: #ffffff !important;
+          border: 1px solid #e2e8f0 !important; /* Chakra gray-200 */
+          border-radius: 0.375rem !important;
+          transition: all 0.15s ease-in-out !important;
+          box-sizing: border-box !important;
+        }
+        .rrule-generator-container .rrule-generator .form-control:focus {
+          color: #1a202c !important;
+          background-color: #ffffff !important;
+          border-color: #2563eb !important; /* Chakra blue-500 */
+          outline: 0 !important;
+          box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1) !important; /* Subtle focus ring */
+        }
+        .rrule-generator-container .rrule-generator .form-control[readonly] {
+          background-color: #f7fafc !important; /* Chakra gray-50 */
+          opacity: 1 !important;
+          cursor: default !important;
+        }
+        .rrule-generator-container .rrule-generator select.form-control {
+          cursor: pointer !important;
+          background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3e%3c/svg%3e") !important; /* Chakra chevron */
+          background-position: right 0.5rem center !important;
+          background-repeat: no-repeat !important;
+          background-size: 1.5em 1.5em !important;
+          padding-right: 2.5rem !important;
+        }
+        .rrule-generator-container .rrule-generator .btn {
+          display: inline-flex !important;
+          align-items: center !important;
+          justify-content: center !important;
+          font-weight: 500 !important;
+          text-align: center !important;
+          cursor: pointer !important;
+          border: 1px solid transparent !important;
+          padding: 0.375rem 0.75rem !important;
+          font-size: 0.875rem !important;
+          line-height: 1.5 !important;
+          border-radius: 0.375rem !important;
+          transition: all 0.15s ease-in-out !important;
+          color: #ffffff !important;
+          background-color: #2563eb !important; /* Chakra blue-500 */
+          border-color: #2563eb !important;
+        }
+        .rrule-generator-container .rrule-generator .btn:hover {
+          background-color: #1d4ed8 !important; /* Chakra blue-600 */
+          border-color: #1d4ed8 !important;
+          transform: translateY(-1px) !important; /* Subtle lift */
+        }
+        .rrule-generator-container .rrule-generator .btn:active {
+          transform: translateY(0) !important;
+        }
+        .rrule-generator-container .rrule-generator .btn-secondary {
+          color: #4a5568 !important; /* Chakra gray-600 */
+          background-color: #edf2f7 !important; /* Chakra gray-100 */
+          border-color: #e2e8f0 !important; /* Chakra gray-200 */
+        }
+        .rrule-generator-container .rrule-generator .btn-secondary:hover {
+          background-color: #e2e8f0 !important; /* Chakra gray-200 */
+          border-color: #cbd5e0 !important; /* Chakra gray-300 */
+          color: #2d3748 !important; /* Chakra gray-700 */
+        }
+        .rrule-generator-container .rrule-generator .alert {
+          padding: 0.75rem 1rem !important;
+          margin-bottom: 1rem !important;
+          border: 1px solid transparent !important;
+          border-radius: 0.375rem !important;
+          font-size: 0.875rem !important;
+        }
+        .rrule-generator-container .rrule-generator .alert-danger {
+          color: #dc2626 !important; /* Chakra red-600 */
+          background-color: #fef2f2 !important; /* Chakra red-50 */
+          border-color: #fecaca !important; /* Chakra red-200 */
+        }
+        .rrule-generator-container .rrule-generator label {
+          font-weight: 500 !important;
+          color: #374151 !important; /* Chakra gray-700 */
+          margin-bottom: 0.25rem !important;
+          display: block !important;
+          font-size: 0.875rem !important;
+        }
+        .rrule-generator-container .rrule-generator .radio input[type="radio"],
+        .rrule-generator-container .rrule-generator .checkbox input[type="checkbox"] {
+          margin-right: 0.5rem !important;
+          accent-color: #2563eb !important; /* Chakra blue-500 for native radio/checkbox */
+        }
+        /* Layout tweaks for responsiveness and three-row structure */
+        .rrule-generator-container .rrule-generator .row {
+          display: flex !important;
+          flex-wrap: wrap !important;
+          margin: -0.5rem !important;
+          width: 100% !important;
+        }
+        .rrule-generator-container .rrule-generator .col-md-6 {
+          flex: 1 1 45% !important;
+          max-width: 45% !important;
+          padding: 0.5rem !important;
+          box-sizing: border-box !important;
+        }
+        @media (max-width: 640px) {
+          .rrule-generator-container .rrule-generator .col-md-6 {
+            flex: 1 1 100% !important;
+            max-width: 100% !important;
+          }
+          .rrule-generator-container .rrule-generator .repeat-group .row,
+          .rrule-generator-container .rrule-generator .repeat-group .form-row {
+            flex-direction: column !important;
+            align-items: flex-start !important;
+          }
+        }
+        /* Nice colors and formatting for Repeat details */
+        .rrule-generator-container .rrule-generator .repeat-group label {
+          color: ${COLORS.accent} !important;
+          font-weight: bold !important;
+        }
+        .rrule-generator-container .rrule-generator .repeat-group .form-control {
+          background-color: #f0f9ff !important; /* Light blue tint for Repeat inputs */
+          border-color: ${COLORS.accent} !important;
+        }
+        .rrule-generator-container .rrule-generator .repeat-group input[type="radio"]:checked {
+          background-color: ${COLORS.accent} !important;
+          border-color: ${COLORS.accent} !important;
+        }
+        .rrule-generator-container .rrule-generator .end-group label {
+          color: ${COLORS.warning} !important;
+          font-weight: bold !important;
+        }
+        .rrule-generator-container .rrule-generator .end-group .form-control {
+          background-color: #fffbeb !important; /* Light yellow tint for End inputs */
+          border-color: ${COLORS.warning} !important;
         }
       `}</style>
       <PageHeader
@@ -1399,7 +1560,6 @@ function TaskManager() {
                     boxShadow="sm"
                     className="rrule-generator-container"
                   >
-                    {/* Row 1: Frequency & Interval + Icon + End Condition */}
                     <Grid templateColumns={{ base: '1fr', md: '1fr auto 1fr' }} gap={{ base: 4, md: 6 }} alignItems="start" mb={4}>
                       <Box className="rrule-section">
                         <Text fontWeight="semibold" color={COLORS.accent} mb={2}>
@@ -1421,37 +1581,28 @@ function TaskManager() {
                         </Text>
                       </Box>
                     </Grid>
-                    {/* Row 2: Repeat Setup */}
-                    <Box mb={4}>
-                      <Text className="repeat-setup-header">
-                        <Icon as={ArrowPathIcon} boxSize={5} mr={2} /> Repeat Setup
-                      </Text>
-                      <Box p={4} bg="white" borderRadius="md" border="1px solid" borderColor={COLORS.border} minH="250px" maxH="300px" overflowY="auto" boxShadow="md">
-                        <RRuleGenerator
-                          config={rruleConfig}
-                          value={rrule}
-                          onChange={handleRruleChange}
-                          style={{ width: '100%', border: 'none', background: 'transparent' }}
-                        />
-                      </Box>
+                    <Box mt={4} p={4} bg="white" borderRadius="md" border="1px solid" borderColor={COLORS.border} minH="250px" maxH="300px" overflowY="auto">
+                      <RRuleGenerator
+                        config={rruleConfig}
+                        value={rrule}
+                        onChange={handleRruleChange}
+                        style={{ width: '100%', border: 'none', background: 'transparent' }}
+                      />
                     </Box>
-                    {/* Row 3: End Section */}
-                    <Box className="end-section">
-                      <HStack spacing={4} justify="space-between" flexWrap="wrap">
-                        {formData.recurrence_rule && (
-                          <FormHelperText className="end-item" color={COLORS.primary} fontWeight="medium">
-                            <Icon as={CheckIcon} boxSize={3} mr={1} />
-                            Rule: <Badge colorScheme="blue" variant="solid" ml={1}>{formData.recurrence_rule}</Badge>
-                          </FormHelperText>
-                        )}
-                        {formData.recurrence_until && (
-                          <FormHelperText className="end-item" color={COLORS.warning} fontWeight="medium">
-                            <Icon as={ClockIcon} boxSize={3} mr={1} />
-                            Ends: <Badge colorScheme="orange" variant="solid" ml={1}>{formData.recurrence_until}</Badge>
-                          </FormHelperText>
-                        )}
-                      </HStack>
-                    </Box>
+                    <HStack mt={3} spacing={4} justify="space-between" flexWrap="wrap">
+                      {formData.recurrence_rule && (
+                        <FormHelperText color={COLORS.primary} fontWeight="medium">
+                          <Icon as={CheckIcon} boxSize={3} mr={1} />
+                          Rule: <Badge colorScheme="blue" variant="solid" ml={1}>{formData.recurrence_rule}</Badge>
+                        </FormHelperText>
+                      )}
+                      {formData.recurrence_until && (
+                        <FormHelperText color={COLORS.warning} fontWeight="medium">
+                          <Icon as={ClockIcon} boxSize={3} mr={1} />
+                          Ends: <Badge colorScheme="orange" variant="solid" ml={1}>{formData.recurrence_until}</Badge>
+                        </FormHelperText>
+                      )}
+                    </HStack>
                   </MotionBox>
                 )}
               </FormControl>

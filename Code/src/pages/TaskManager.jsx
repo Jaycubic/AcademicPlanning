@@ -1357,11 +1357,20 @@ function TaskManager() {
       {/* Create Modal */}
       <Modal isOpen={createModal} onClose={() => setCreateModal(false)} size="2xl">
         <ModalOverlay />
-        <ModalContent bg={bgColor} maxH="90vh" overflow="hidden">
-          <ModalHeader color={useColorModeValue(COLORS.textPrimary, 'white')}>Create New Activity</ModalHeader>
+          <ModalContent bg={bgColor} maxH="90vh" overflow="hidden">
+          <ModalHeader
+            bg={gradientBg}
+            color="white"
+            px={5}
+            py={3}
+            borderTopLeftRadius="lg"
+            borderTopRightRadius="lg"
+          >
+            Create New Activity
+          </ModalHeader>
           <ModalCloseButton />
-          <ModalBody maxH="60vh" overflowY="auto" p={4}>
-            <VStack spacing={3} align="stretch">
+          <ModalBody maxH="60vh" overflowY="auto" p={3}>
+            <VStack spacing={2} align="stretch">
               <FormControl>
                 <FormLabel>Title</FormLabel>
                 <Input

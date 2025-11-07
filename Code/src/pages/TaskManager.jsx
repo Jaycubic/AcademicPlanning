@@ -1317,9 +1317,9 @@ function TaskManager() {
           </TabPanels>
         </Tabs>
         {/* Create/Edit Modal */}
-        <Modal isOpen={createModal} onClose={() => { setCreateModal(false); resetForm(); }} size="2xl">
+        <Modal isOpen={createModal} onClose={() => { setCreateModal(false); resetForm(); }} size="3xl">
           <ModalOverlay />
-          <ModalContent bg={bgColor} maxH="90vh" overflow="hidden" borderRadius="lg">
+          <ModalContent bg={bgColor} maxH="90vh" overflow="hidden" borderRadius="lg" maxW={{ base: '95vw', md: '80vw', lg: '70vw' }}>
             <ModalHeader
               bg={gradientBg}
               color="white"
@@ -1331,7 +1331,7 @@ function TaskManager() {
               {editMode ? 'Edit Activity' : 'Create New Activity'}
             </ModalHeader>
             <ModalCloseButton />
-            <ModalBody maxH="60vh" overflowY="auto" p={6}>
+            <ModalBody maxH="60vh" overflowY="auto" p={8}>
               <VStack spacing={3} align="stretch">
                 <FormControl isRequired mb={3}>
                   <FormLabel>Title</FormLabel>
@@ -1474,6 +1474,7 @@ function TaskManager() {
                       {/* Row 2: Repeat Setup (RRuleGenerator) - polished panel */}
                       <Box mb={1.5} p={2.5} bg={useColorModeValue('white', 'gray.800')} borderRadius="md" border="1px solid" borderColor={COLORS.border} minH="140px" maxH="240px" overflowY="auto" boxShadow="xs" sx={{ '& .rrule-generator': { padding: '0 !important' } }}>
                         <RRuleGenerator
+                          className="rrule-generator"
                           config={rruleConfig}
                           value={rrule}
                           onChange={handleRruleChange}

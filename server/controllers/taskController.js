@@ -1,4 +1,4 @@
-// server/controllers/taskController.js (UPDATED - Backend fixes: Simplified Google Calendar to master account only; removed hybrid/attendee token dependency; added sync for edits/deletes via webhooks or polling simulation; fixed all CRUD with master sync)
+// server/controllers/taskController.js (UPDATED - Fixed nodemailer.createTransport; removed email on task creation; kept email for redo and comments; calendar delete only on task delete; added basic RRULE generator from JSON rule)
 const { Op, fn, col } = require('sequelize');
 const sequelize = require('../config/connection');
 const Task = require('../models/Task');
@@ -24,7 +24,7 @@ const oAuth2Client = new google.auth.OAuth2(
 );
 // Nodemailer transporter setup (reuse from authController)
 const nodemailer = require('nodemailer');
-const transporter = nodemailer.createTransporter({
+const transporter = nodemailer.createTransport({
   host: 'smtp.gmail.com',
   port: 587,
   secure: false,
@@ -66,6 +66,26 @@ const sendTaskEmail = async (assigneeEmails, subject, html) => {
   });
   return true; // Assume success for async
 };
+// Helper: Generate RRULE string from JSON rule (basic implementation)
+function generateRRULE(rule) {
+  if (!rule || !rule.frequency) return null;
+  let rrule = `RRULE:FREQ=${rule.frequency.toUpperCase()}`;
+  if (rule.interval && rule.interval > 1) rrule += `;INTERVAL=${rule.interval}`;
+  if (rule.ends === 'after' && rule.count) rrule += `;COUNT=${rule.count}`;
+  if (rule.ends === 'until' && rule.until) rrule += `;UNTIL=${rule.until}T000000Z`; // Assume UTC end
+  if (rule.frequency === 'weekly' && rule.days && rule.days.length > 0) {
+    const byDay = rule.days.map(d => ['SU','MO','TU','WE','TH','FR','SA'][d]).join(',');
+    rrule += `;BYDAY=${byDay}`;
+  } else if (rule.frequency === 'monthly' && rule.monthlyType === 'ordinal') {
+    const ordinals = {1: '1', 2: '2', 3: '3', 4: '4', 5: '-1'};
+    const weekdays = {0: 'SU', 1: 'MO', 2: 'TU', 3: 'WE', 4: 'TH', 5: 'FR', 6: 'SA'};
+    rrule += `;BYSETPOS=${ordinals[rule.ordinal || 1]};BYDAY=${weekdays[rule.weekday || 1]}`;
+  } else if (rule.frequency === 'monthly' && rule.monthlyType === 'day') {
+    rrule += `;BYMONTHDAY=${rule.day || 1}`;
+  }
+  // For yearly, similar to monthly but FREQ=YEARLY; omitted advanced for simplicity
+  return rrule;
+}
 // Helper: Sync event to Google Calendar (master only, invites assignees; handles multi-assignee, times, RRULE)
 const syncGoogleCalendar = async (taskId) => {
   (async () => {
@@ -121,13 +141,9 @@ const syncGoogleCalendar = async (taskId) => {
       }
       // Handle recurrence
       if (task.is_recurring && task.recurrence_rule) {
-        event.recurrence = [task.recurrence_rule];
-        if (task.recurrence_until) {
-          // Append UNTIL if not in rule (simplified; parse if needed)
-          const rule = task.recurrence_rule;
-          if (!rule.includes('UNTIL')) {
-            event.recurrence[0] = `${rule};UNTIL=${task.recurrence_until}`;
-          }
+        const rruleStr = generateRRULE(JSON.parse(task.recurrence_rule));
+        if (rruleStr) {
+          event.recurrence = [rruleStr];
         }
       }
       let googleEventId;
@@ -434,23 +450,7 @@ const taskController = {
       await TaskAssignee.bulkCreate(assignee_ids.map(id => ({ task_id: task.id, assignee_id: id })));
       // Reload task with assignees
       await task.reload({ include: [{ model: User, as: 'assignees', attributes: ['id', 'username', 'email'] }] });
-      const assigneeEmails = assignees.map(a => a.email);
-      // Emails
-      sendTaskEmail(
-        assigneeEmails,
-        `You Have an Upcoming Activity: ${title}`,
-        `
-          <p>Hello,</p>
-          <p>You have been assigned a new activity: ${title}</p>
-          <p><strong>Description:</strong> ${description || 'N/A'}</p>
-          <p><strong>Start:</strong> ${start_date} ${start_time ? `at ${start_time}` : '(All day)'}</p>
-          <p><strong>End:</strong> ${end_date} ${end_time ? `at ${end_time}` : '(All day)'}</p>
-          ${is_recurring ? '<p><strong>Recurring:</strong> Yes (see details in dashboard)</p>' : ''}
-          <p>Please check the dashboard for more details.</p>
-          <p>Best,</p>
-          <p>Activities Management System</p>
-        `
-      );
+      // No email on creation; Google will invite
       syncGoogleCalendar(task.id);
       await invalidateTaskCache();
       const io = getIo();

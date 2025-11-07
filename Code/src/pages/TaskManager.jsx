@@ -1,7 +1,5 @@
 // src/components/TaskManager.jsx (FULL CORRECTED CODE)
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { CacheProvider } from '@emotion/react';
-import createCache from '@emotion/cache';
 import { io } from "socket.io-client";
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -93,9 +91,10 @@ import { CSS } from '@dnd-kit/utilities';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import AsyncSelect from 'react-select/async';
-import RRuleGenerator from 'react-rrule-generator';
-import '../styles/rrule-overrides.css'; // Import Chakra-like overrides (create this file as instructed)
-import 'react-rrule-generator/build/styles.css'; // Library base styles
+// Removed TypeScript-only imports from `react-recurrence` to keep this file plain JS.
+// We'll use small JS enums below to emulate necessary values.
+import { MuiPickersUtilsProvider } from '@material-ui/pickers';
+import DateFnsUtils from '@date-io/date-fns';
 import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
 import PageHeader from '../components/layout/PageHeader'; // Assume this exists
@@ -160,6 +159,21 @@ const Shimmer = () => (
     animation="shimmer 2s infinite"
   />
 );
+
+// Small JS enums to mirror recurrence types (plain JS - not TypeScript)
+const FrequencyType = {
+  None: 'None',
+  Hourly: 'Hourly',
+  Daily: 'Daily',
+  Weekly: 'Weekly',
+  Monthly: 'Monthly',
+  Annually: 'Annually',
+};
+const EndingConditionType = {
+  None: 'None',
+  EndDate: 'EndDate',
+  OccurrencesNumber: 'OccurrencesNumber',
+};
 const SkeletonRow = ({ numCols }) => (
   <Tr>
     {[...Array(numCols)].map((_, i) => (
@@ -581,23 +595,218 @@ function TaskManager() {
     recurrence_until: '',
   });
   const [selectedAssignees, setSelectedAssignees] = useState([]);
-  const [rrule, setRrule] = useState(''); // Controlled state for RRuleGenerator
+  const today = new Date();
+  const nineAm = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 9, 0);
+  const fivePm = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 17, 0);
+  const defaultRecurrence = {
+    startDate: today,
+    endDate: today,
+    frequency: FrequencyType.Weekly,
+    numberOfRepetitions: 1,
+    weekDaysRepetition: [],
+    endingCondition: EndingConditionType.None,
+    endingOccurrencesNumber: 0,
+    isAllDay: false,
+    startTime: nineAm,
+    endTime: fivePm
+  };
+  const defaultNoneRecurrence = {
+    ...defaultRecurrence,
+    frequency: FrequencyType.None,
+    endingCondition: EndingConditionType.None,
+  };
+  const [recurrence, setRecurrence] = useState(defaultNoneRecurrence);
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
   const bgColor = useColorModeValue('white', 'gray.800');
   const textColor = useColorModeValue('gray.600', 'gray.300');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const activeTabRef = useRef(activeTab);
-  // Create Emotion cache with prepend: false (default append) to ensure custom styles load after Chakra for overrides
-  const emotionCache = useMemo(() => createCache({ key: 'rrule-override', prepend: false }), []);
-  // RRule config (UI options)
-  const rruleConfig = useMemo(() => ({
-    hideStart: true, // Hide since we control start_date separately
-    hideEnd: false,
-    hideError: true,
-    end: ['Never', 'On date', 'After'],
-    frequency: ['Yearly', 'Monthly', 'Weekly', 'Daily'], // Task-appropriate options
-    weekStartsOnSunday: false,
-  }), []);
+  // Utility functions for RRULE
+  const formatDateForRrule = useCallback((dateInput) => {
+    const date = typeof dateInput === 'string' ? new Date(dateInput + 'T00:00:00') : new Date(dateInput);
+    const year = date.getUTCFullYear();
+    const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(date.getUTCDate()).padStart(2, '0');
+    return `${year}${month}${day}T000000Z`;
+  }, []);
+  const generateRRule = useCallback((rec) => {
+    if (rec.frequency === FrequencyType.None) return '';
+  const freqMap = {
+      [FrequencyType.Hourly]: 'HOURLY',
+      [FrequencyType.Daily]: 'DAILY',
+      [FrequencyType.Weekly]: 'WEEKLY',
+      [FrequencyType.Monthly]: 'MONTHLY',
+      [FrequencyType.Annually]: 'YEARLY',
+    };
+    let rrule = `FREQ=${freqMap[rec.frequency]}`;
+    if (rec.numberOfRepetitions && rec.numberOfRepetitions > 1) {
+      rrule += `;INTERVAL=${rec.numberOfRepetitions}`;
+    }
+    if (rec.frequency === FrequencyType.Weekly && rec.weekDaysRepetition.length > 0) {
+      const daysMap = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+      const byDays = rec.weekDaysRepetition.map(d => daysMap[d]).join(',');
+      if (byDays) rrule += `;BYDAY=${byDays}`;
+    }
+    if (rec.frequency === FrequencyType.Monthly || rec.frequency === FrequencyType.Annually) {
+      const day = rec.startDate.getUTCDate();
+      rrule += `;BYMONTHDAY=${day}`;
+    }
+    switch (rec.endingCondition) {
+      case EndingConditionType.EndDate:
+        if (rec.endDate) {
+          rrule += `;UNTIL=${formatDateForRrule(rec.endDate)}`;
+        }
+        break;
+      case EndingConditionType.OccurrencesNumber:
+        if (rec.endingOccurrencesNumber > 0) {
+          rrule += `;COUNT=${rec.endingOccurrencesNumber}`;
+        }
+        break;
+    }
+    return rrule;
+  }, [formatDateForRrule]);
+  const parseRRule = useCallback((rruleStr) => {
+    const today = new Date();
+  let rec = {
+      ...defaultNoneRecurrence,
+      startDate: today,
+      endDate: today,
+      startTime: nineAm,
+      endTime: fivePm,
+    };
+    if (!rruleStr) return rec;
+    const rruleMatch = rruleStr.match(/RRULE:?(.*)$/i);
+    let rulePart = rruleMatch ? rruleMatch[1].trim() : rruleStr;
+    const parts = rulePart.split(';');
+    let freq = '';
+    let interval = 1;
+    let byday = '';
+    let count = 0;
+    let until = '';
+    for (let part of parts) {
+      const [key, val] = part.split('=').map(s => s.trim());
+      if (!val) continue;
+      switch (key.toUpperCase()) {
+        case 'FREQ':
+          freq = val;
+          break;
+        case 'INTERVAL':
+          interval = parseInt(val, 10);
+          break;
+        case 'BYDAY':
+          byday = val;
+          break;
+        case 'COUNT':
+          count = parseInt(val, 10);
+          rec.endingOccurrencesNumber = count;
+          rec.endingCondition = EndingConditionType.OccurrencesNumber;
+          break;
+        case 'UNTIL':
+          until = val;
+          if (until.endsWith('Z')) until = until.slice(0, -1);
+          if (until.length >= 14) until = until.substring(0, 8);
+          const year = until.substring(0, 4);
+          const mon = until.substring(4, 6);
+          const day = until.substring(6, 8);
+          rec.endDate = new Date(`${year}-${mon}-${day}T00:00:00`);
+          rec.endingCondition = EndingConditionType.EndDate;
+          break;
+      }
+    }
+  const freqReverse = {
+      HOURLY: FrequencyType.Hourly,
+      DAILY: FrequencyType.Daily,
+      WEEKLY: FrequencyType.Weekly,
+      MONTHLY: FrequencyType.Monthly,
+      YEARLY: FrequencyType.Annually,
+    };
+    if (freq && freqReverse[freq]) {
+      rec.frequency = freqReverse[freq];
+    }
+    rec.numberOfRepetitions = interval;
+    if (byday && rec.frequency === FrequencyType.Weekly) {
+  const daysMap = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
+      rec.weekDaysRepetition = byday.split(',').map(d => daysMap[d.toUpperCase()] || 0).filter(d => d >= 0 && d <= 6);
+    }
+    return rec;
+  }, []);
+  const getTimeDate = useCallback((timeStr) => {
+    if (!timeStr) return null;
+    try {
+      const lowerTime = timeStr.toLowerCase();
+      const match = lowerTime.match(/(\d{1,2}):(\d{2})\s*(am|pm)/);
+      if (!match) return null;
+      let hour = parseInt(match[1], 10);
+      const min = parseInt(match[2], 10);
+      const ampm = match[3];
+      if (ampm === 'pm' && hour !== 12) hour += 12;
+      if (ampm === 'am' && hour === 12) hour = 0;
+      const date = new Date(2000, 0, 1, hour, min);
+      return isNaN(date.getTime()) ? null : date;
+    } catch {
+      return null;
+    }
+  }, []);
+  const formatTimeForInput = useCallback((date) => {
+    let hour = date.getHours();
+    const min = date.getMinutes();
+    const ampm = hour >= 12 ? 'pm' : 'am';
+    hour = hour % 12;
+    if (hour === 0) hour = 12;
+    return `${hour}:${min.toString().padStart(2, '0')} ${ampm}`;
+  }, []);
+  const getRecurrenceSummary = useCallback((rec) => {
+    if (rec.frequency === FrequencyType.None) return '';
+  const freqTexts = {
+      [FrequencyType.Hourly]: 'hour',
+      [FrequencyType.Daily]: 'day',
+      [FrequencyType.Weekly]: 'week',
+      [FrequencyType.Monthly]: 'month',
+      [FrequencyType.Annually]: 'year',
+    };
+    let text = `Every ${rec.numberOfRepetitions > 1 ? `${rec.numberOfRepetitions} ` : ''}${freqTexts[rec.frequency]}${rec.numberOfRepetitions > 1 ? 's' : ''}`;
+    if (rec.frequency === FrequencyType.Weekly && rec.weekDaysRepetition.length > 0) {
+      const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const days = rec.weekDaysRepetition.map(d => dayNames[d]).sort().join(', ');
+      text += ` on ${days}`;
+    } else if (rec.frequency === FrequencyType.Monthly || rec.frequency === FrequencyType.Annually) {
+      text += ` on day ${rec.startDate.getUTCDate()}`;
+    }
+    return text;
+  }, []);
+  const handleRecurrenceChange = useCallback((updatedRecurrence) => {
+    setRecurrence(updatedRecurrence);
+    let finalRule = '';
+    if (updatedRecurrence.frequency !== FrequencyType.None) {
+      const rrulePart = generateRRule(updatedRecurrence);
+      if (formData.start_date && rrulePart) {
+        const dtstartStr = formatDateForRrule(formData.start_date);
+        const dtstartRegex = /DTSTART:?[^;\s]+/i;
+        if (dtstartRegex.test(rrulePart)) {
+          finalRule = rrulePart.replace(dtstartRegex, `DTSTART:${dtstartStr}`);
+        } else {
+          finalRule = `DTSTART:${dtstartStr} ${rrulePart}`;
+        }
+      } else {
+        finalRule = rrulePart;
+      }
+    }
+    let until = '';
+    if (updatedRecurrence.endingCondition === EndingConditionType.EndDate && updatedRecurrence.endDate) {
+      until = updatedRecurrence.endDate.toISOString().split('T')[0];
+    }
+    setFormData(prev => ({
+      ...prev,
+      recurrence_rule: finalRule,
+      recurrence_until: until,
+    }));
+    // Sync times if not all day
+    if (!updatedRecurrence.isAllDay && updatedRecurrence.startTime && updatedRecurrence.endTime) {
+      const startT = formatTimeForInput(updatedRecurrence.startTime);
+      const endT = formatTimeForInput(updatedRecurrence.endTime);
+      setFormData(p => ({ ...p, start_time: startT, end_time: endT }));
+    }
+  }, [formData.start_date, generateRRule, formatDateForRrule, formatTimeForInput]);
   useEffect(() => {
     activeTabRef.current = activeTab;
   }, [activeTab]);
@@ -774,80 +983,27 @@ function TaskManager() {
     setFormData(prev => ({ ...prev, assignee_ids: selected.map(s => s.value) }));
   };
   // Time parsing helpers
-  const getTimeDate = useCallback((timeStr) => {
-    if (!timeStr) return null;
-    try {
-      const lowerTime = timeStr.toLowerCase();
-      const match = lowerTime.match(/(\d{1,2}):(\d{2})\s*(am|pm)/);
-      if (!match) return null;
-      let hour = parseInt(match[1]);
-      const min = parseInt(match[2]);
-      const ampm = match[3];
-      if (ampm === 'pm' && hour !== 12) hour += 12;
-      if (ampm === 'am' && hour === 12) hour = 0;
-      const date = new Date(2000, 0, 1, hour, min);
-      return isNaN(date.getTime()) ? null : date;
-    } catch {
-      return null;
-    }
-  }, []);
   const handleTimeChange = useCallback((time, field) => {
     if (time && !isNaN(time.getTime())) {
       const hour = time.getHours();
       const minutes = time.getMinutes();
       const ampm = hour >= 12 ? 'pm' : 'am';
       const hour12 = hour % 12 || 12;
-      const timeStr = `${hour12}:${minutes.toString().padStart(2, '0')}${ampm}`;
+      const timeStr = `${hour12}:${minutes.toString().padStart(2, '0')} ${ampm}`;
       setFormData(prev => ({ ...prev, [field]: timeStr }));
     } else {
       setFormData(prev => ({ ...prev, [field]: '' }));
     }
   }, []);
-  // RRule change handler (fixed: receives string, overrides DTSTART, parses UNTIL)
-  const handleRruleChange = useCallback((rruleStr) => {
-    setRrule(rruleStr);
-    let finalRule = rruleStr;
-    // Override DTSTART with task's start_date (UTC, no time assumed)
-    if (formData.start_date && rruleStr) {
-      const formatDateForRrule = (dateStr) => {
-        const date = new Date(dateStr + 'T00:00:00');
-        const year = date.getUTCFullYear();
-        const month = String(date.getUTCMonth() + 1).padStart(2, '0');
-        const day = String(date.getUTCDate()).padStart(2, '0');
-        return `${year}${month}${day}T000000Z`;
-      };
-      const dtstartStr = formatDateForRrule(formData.start_date);
-      const dtstartRegex = /DTSTART:?[^;\s]+/i;
-      if (dtstartRegex.test(rruleStr)) {
-        finalRule = rruleStr.replace(dtstartRegex, `DTSTART:${dtstartStr}`);
-      } else {
-        finalRule = `DTSTART:${dtstartStr} ${rruleStr}`;
-      }
-    }
-    // Parse UNTIL for recurrence_until
-    let until = '';
-    if (finalRule) {
-      const untilMatch = finalRule.match(/UNTIL=([^;]+)/i);
-      if (untilMatch) {
-        let untilStr = untilMatch[1].replace('Z', '');
-        if (untilStr.length >= 8) {
-          untilStr = untilStr.substring(0, 8);
-          until = untilStr.replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3');
-        }
-      }
-    }
-    setFormData(prev => ({
-      ...prev,
-      recurrence_rule: finalRule,
-      recurrence_until: until,
-    }));
-  }, [formData.start_date]);
-  // Sync start_date changes to RRule (if recurring)
+  // Sync start_date to recurrence startDate
   useEffect(() => {
-    if (formData.is_recurring && formData.start_date && rrule) {
-      handleRruleChange(rrule);
+    if (formData.is_recurring && formData.start_date) {
+      const newStartDate = new Date(formData.start_date);
+      const newRec = { ...recurrence, startDate: newStartDate };
+      setRecurrence(newRec);
+      handleRecurrenceChange(newRec);
     }
-  }, [formData.start_date, formData.is_recurring, rrule, handleRruleChange]);
+  }, [formData.start_date, formData.is_recurring, handleRecurrenceChange]);
   const validateForm = () => {
     const { title, description, start_date, end_date, start_time, end_time } = formData;
     if (!title.trim()) {
@@ -918,25 +1074,36 @@ function TaskManager() {
       start_time: '', end_time: '', is_recurring: false, recurrence_rule: '', recurrence_until: ''
     });
     setSelectedAssignees([]);
-    setRrule('');
+    setRecurrence(defaultNoneRecurrence);
     setEditMode(false);
     setEditingActivityId(null);
   };
   const handleEditActivity = (activity) => {
+    const startTimeDate = getTimeDate(activity.start_time);
+    const endTimeDate = getTimeDate(activity.end_time);
+    const parsedRec = parseRRule(activity.recurrence_rule || '');
+    const startD = new Date(activity.start_date);
+    setRecurrence({
+      ...parsedRec,
+      startDate: startD,
+      endDate: parsedRec.endDate || startD,
+      startTime: startTimeDate || nineAm,
+      endTime: endTimeDate || fivePm,
+      isAllDay: !startTimeDate || !endTimeDate,
+    });
     setFormData({
       title: activity.title,
       description: activity.description,
       assignee_ids: activity.assignees?.map(a => a.id) || [],
       start_date: activity.start_date,
       end_date: activity.end_date,
-      start_time: activity.start_time,
-      end_time: activity.end_time,
+      start_time: activity.start_time || '',
+      end_time: activity.end_time || '',
       is_recurring: !!activity.recurrence_rule,
       recurrence_rule: activity.recurrence_rule || '',
       recurrence_until: activity.recurrence_until || '',
     });
     setSelectedAssignees(activity.assignees?.map(a => ({ value: a.id, label: `${a.username} (${a.email})` })) || []);
-    setRrule(activity.recurrence_rule || '');
     setEditMode(true);
     setEditingActivityId(activity.id);
     setCreateModal(true);
@@ -1215,303 +1382,346 @@ function TaskManager() {
   );
   const sensors = useSensors(useSensor(PointerSensor));
   return (
-    <CacheProvider value={emotionCache}>
-      <Box p={8} bg={useColorModeValue('gray.50', 'gray.900')} minH="100vh">
-        <PageHeader
-          title="Activity Management System"
-          description="Streamline your team's productivity with intuitive task management."
-        />
-        <Tabs index={activeTab} onChange={setActiveTab} variant="enclosed-colored" mb={6}>
-          <TabList justifyContent="center">
-            <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Dashboard</Tab>
-            <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Allocation Board</Tab>
-            <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>My Activities</Tab>
-          </TabList>
-          <TabPanels>
-            {/* Dashboard Tab */}
-            <TabPanel>
-              {loading ? renderDashboardStats() /* with skeletons */ : renderDashboardStats()}
-              {renderDashboardContent()}
-            </TabPanel>
-            {/* Allocation Board Tab */}
-            <TabPanel>
-              <Flex justify="space-between" mb={4}>
-                <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>Drag & Drop Allocation Board</Text>
-                <HStack spacing={4}>
-                  <Input
-                    placeholder="Search activities..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    maxW="250px"
-                  />
-                  <Button leftIcon={<PlusIcon />} colorScheme="blue" onClick={() => { resetForm(); setCreateModal(true); }}>
-                    Create Activity
-                  </Button>
-                </HStack>
+    <Box p={8} bg={useColorModeValue('gray.50', 'gray.900')} minH="100vh">
+      <PageHeader
+        title="Activity Management System"
+        description="Streamline your team's productivity with intuitive task management."
+      />
+      <Tabs index={activeTab} onChange={setActiveTab} variant="enclosed-colored" mb={6}>
+        <TabList justifyContent="center">
+          <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Dashboard</Tab>
+          <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Allocation Board</Tab>
+          <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>My Activities</Tab>
+        </TabList>
+        <TabPanels>
+          {/* Dashboard Tab */}
+          <TabPanel>
+            {loading ? renderDashboardStats() /* with skeletons */ : renderDashboardStats()}
+            {renderDashboardContent()}
+          </TabPanel>
+          {/* Allocation Board Tab */}
+          <TabPanel>
+            <Flex justify="space-between" mb={4}>
+              <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>Drag & Drop Allocation Board</Text>
+              <HStack spacing={4}>
+                <Input
+                  placeholder="Search activities..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  maxW="250px"
+                />
+                <Button leftIcon={<PlusIcon />} colorScheme="blue" onClick={() => { resetForm(); setCreateModal(true); }}>
+                  Create Activity
+                </Button>
+              </HStack>
+            </Flex>
+            {loading ? (
+              <Flex overflowX="auto" gap={4} pb={4}>
+                {[...Array(5)].map((_, i) => <SkeletonStatusColumn key={`load-col-${i}`} />)}
               </Flex>
-              {loading ? (
+            ) : (
+              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
                 <Flex overflowX="auto" gap={4} pb={4}>
-                  {[...Array(5)].map((_, i) => <SkeletonStatusColumn key={`load-col-${i}`} />)}
+                  {statusOrder.map((status) => (
+                    <StatusColumn
+                      key={`col-${status}`}
+                      id={status}
+                      title={status.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}
+                      activities={(activities.data || []).filter(a => a.status === status)}
+                      items={grouped[status] || []}
+                      onStatusUpdate={handleStatusUpdate}
+                      onDelete={handleDelete}
+                      onEdit={handleEditActivity}
+                      onComment={handleComment}
+                      color={statusColors[status]}
+                      userEmail={userEmail}
+                      userId={userId}
+                      toast={toast}
+                    />
+                  ))}
                 </Flex>
-              ) : (
-                <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-                  <Flex overflowX="auto" gap={4} pb={4}>
-                    {statusOrder.map((status) => (
-                      <StatusColumn
-                        key={`col-${status}`}
-                        id={status}
-                        title={status.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}
-                        activities={(activities.data || []).filter(a => a.status === status)}
-                        items={grouped[status] || []}
-                        onStatusUpdate={handleStatusUpdate}
-                        onDelete={handleDelete}
-                        onEdit={handleEditActivity}
-                        onComment={handleComment}
-                        color={statusColors[status]}
-                        userEmail={userEmail}
-                        userId={userId}
-                        toast={toast}
+              </DndContext>
+            )}
+          </TabPanel>
+          {/* My Activities Tab */}
+          <TabPanel>
+            <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')} mb={4}>My Assigned Activities</Text>
+            {loading ? (
+              <ChakraTable variant="simple" colorScheme="gray">
+                <Thead>
+                  <Tr bg={gradientBg}>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                  </Tr>
+                </Thead>
+                <Tbody>
+                  {[...Array(5)].map((_, i) => (
+                    <SkeletonRow key={`my-load-${i}`} numCols={6} />
+                  ))}
+                </Tbody>
+              </ChakraTable>
+            ) : (
+              renderMyActivities()
+            )}
+          </TabPanel>
+        </TabPanels>
+      </Tabs>
+      {/* Create/Edit Modal */}
+      <Modal isOpen={createModal} onClose={() => { setCreateModal(false); resetForm(); }} size="2xl">
+        <ModalOverlay />
+        <ModalContent bg={bgColor} maxH="90vh" overflow="hidden" borderRadius="lg" maxW={{ base: '95vw', md: '900px', lg: '900px' }}>
+          <ModalHeader
+            bg={gradientBg}
+            color="white"
+            px={5}
+            py={3}
+            borderTopLeftRadius="lg"
+            borderTopRightRadius="lg"
+          >
+            {editMode ? 'Edit Activity' : 'Create New Activity'}
+          </ModalHeader>
+          <ModalCloseButton />
+          <ModalBody maxH="60vh" overflowY="auto" p={8}>
+            <VStack spacing={3} align="stretch">
+              <FormControl isRequired mb={3}>
+                <FormLabel>Title</FormLabel>
+                <Input
+                  placeholder="Enter activity title"
+                  value={formData.title}
+                  onChange={(e) => setFormData({...formData, title: e.target.value})}
+                />
+              </FormControl>
+              <FormControl isRequired mb={3}>
+                <FormLabel>Description</FormLabel>
+                <ReactQuill
+                  theme="snow"
+                  value={formData.description}
+                  onChange={(val) => setFormData({...formData, description: val})}
+                  placeholder="Enter description..."
+                  style={{ minHeight: '100px' }}
+                />
+              </FormControl>
+              <FormControl isRequired mb={4}>
+                <FormLabel>Assignees</FormLabel>
+                <AsyncSelect
+                  isMulti
+                  name="assignees"
+                  value={selectedAssignees}
+                  onChange={handleAssigneesChange}
+                  loadOptions={loadAssigneesOptions}
+                  placeholder="Search and select assignees..."
+                  isSearchable
+                  closeMenuOnSelect={false}
+                  styles={{
+                    control: (base) => ({ ...base, borderColor: COLORS.border, minHeight: '40px' }),
+                    multiValue: (base) => ({ ...base, backgroundColor: COLORS.primary }),
+                  }}
+                />
+                <FormHelperText>Select one or more users; they will all receive notifications.</FormHelperText>
+              </FormControl>
+              <Grid templateColumns={{ base: '1fr', md: '1fr 1fr' }} gap={2}>
+                {/* Start Date & Time */}
+                <FormControl isRequired>
+                  <FormLabel>Start Date & Time</FormLabel>
+                  <HStack spacing={2} align="flex-start">
+                    <Box flex={1}>
+                      <DatePicker
+                        selected={formData.start_date ? new Date(formData.start_date) : null}
+                        onChange={(date) => {
+                          if (date) {
+                            setFormData({...formData, start_date: date.toISOString().split('T')[0]});
+                          }
+                        }}
+                        dateFormat="MMMM d, yyyy"
+                        placeholderText="Select start date"
+                        className="chakra-input"
+                        wrapperClassName="w-full"
+                        calendarClassName="bg-white rounded-lg shadow-lg border border-gray-200"
                       />
-                    ))}
-                  </Flex>
-                </DndContext>
-              )}
-            </TabPanel>
-            {/* My Activities Tab */}
-            <TabPanel>
-              <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')} mb={4}>My Assigned Activities</Text>
-              {loading ? (
-                <ChakraTable variant="simple" colorScheme="gray">
-                  <Thead>
-                    <Tr bg={gradientBg}>
-                      <Th color="white">
-                        <Skeleton height="20px" width="80%" />
-                      </Th>
-                      <Th color="white">
-                        <Skeleton height="20px" width="80%" />
-                      </Th>
-                      <Th color="white">
-                        <Skeleton height="20px" width="80%" />
-                      </Th>
-                      <Th color="white">
-                        <Skeleton height="20px" width="80%" />
-                      </Th>
-                      <Th color="white">
-                        <Skeleton height="20px" width="80%" />
-                      </Th>
-                      <Th color="white">
-                        <Skeleton height="20px" width="80%" />
-                      </Th>
-                    </Tr>
-                  </Thead>
-                  <Tbody>
-                    {[...Array(5)].map((_, i) => (
-                      <SkeletonRow key={`my-load-${i}`} numCols={6} />
-                    ))}
-                  </Tbody>
-                </ChakraTable>
-              ) : (
-                renderMyActivities()
-              )}
-            </TabPanel>
-          </TabPanels>
-        </Tabs>
-        {/* Create/Edit Modal */}
-        <Modal isOpen={createModal} onClose={() => { setCreateModal(false); resetForm(); }} size="2xl">
-          <ModalOverlay />
-          <ModalContent bg={bgColor} maxH="90vh" overflow="hidden" borderRadius="lg" maxW={{ base: '95vw', md: '900px', lg: '900px' }}>
-            <ModalHeader
-              bg={gradientBg}
-              color="white"
-              px={5}
-              py={3}
-              borderTopLeftRadius="lg"
-              borderTopRightRadius="lg"
-            >
-              {editMode ? 'Edit Activity' : 'Create New Activity'}
-            </ModalHeader>
-            <ModalCloseButton />
-            <ModalBody maxH="60vh" overflowY="auto" p={8}>
-              <VStack spacing={3} align="stretch">
-                <FormControl isRequired mb={3}>
-                  <FormLabel>Title</FormLabel>
-                  <Input
-                    placeholder="Enter activity title"
-                    value={formData.title}
-                    onChange={(e) => setFormData({...formData, title: e.target.value})}
-                  />
+                    </Box>
+                    <Box flex={0.6}>
+                      <DatePicker
+                        selected={getTimeDate(formData.start_time)}
+                        onChange={(time) => handleTimeChange(time, 'start_time')}
+                        showTimeSelect
+                        showTimeSelectOnly
+                        timeIntervals={1}
+                        timeFormat="h:mm aa"
+                        dateFormat="h:mm aa"
+                        placeholderText="Start time"
+                        className="chakra-input"
+                        wrapperClassName="w-full"
+                      />
+                    </Box>
+                  </HStack>
                 </FormControl>
-                <FormControl isRequired mb={3}>
-                  <FormLabel>Description</FormLabel>
-                  <ReactQuill
-                    theme="snow"
-                    value={formData.description}
-                    onChange={(val) => setFormData({...formData, description: val})}
-                    placeholder="Enter description..."
-                    style={{ minHeight: '100px' }}
-                  />
+                {/* End Date & Time */}
+                <FormControl isRequired>
+                  <FormLabel>End Date & Time</FormLabel>
+                  <HStack spacing={2} align="flex-start">
+                    <Box flex={1}>
+                      <DatePicker
+                        selected={formData.end_date ? new Date(formData.end_date) : null}
+                        onChange={(date) => {
+                          if (date) {
+                            setFormData({...formData, end_date: date.toISOString().split('T')[0]});
+                          }
+                        }}
+                        dateFormat="MMMM d, yyyy"
+                        placeholderText="Select end date"
+                        className="chakra-input"
+                        wrapperClassName="w-full"
+                        calendarClassName="bg-white rounded-lg shadow-lg border border-gray-200"
+                      />
+                    </Box>
+                    <Box flex={0.6}>
+                      <DatePicker
+                        selected={getTimeDate(formData.end_time)}
+                        onChange={(time) => handleTimeChange(time, 'end_time')}
+                        showTimeSelect
+                        showTimeSelectOnly
+                        timeIntervals={1}
+                        timeFormat="h:mm aa"
+                        dateFormat="h:mm aa"
+                        placeholderText="End time"
+                        className="chakra-input"
+                        wrapperClassName="w-full"
+                      />
+                    </Box>
+                  </HStack>
                 </FormControl>
-                <FormControl isRequired mb={4}>
-                  <FormLabel>Assignees</FormLabel>
-                  <AsyncSelect
-                    isMulti
-                    name="assignees"
-                    value={selectedAssignees}
-                    onChange={handleAssigneesChange}
-                    loadOptions={loadAssigneesOptions}
-                    placeholder="Search and select assignees..."
-                    isSearchable
-                    closeMenuOnSelect={false}
-                    styles={{
-                      control: (base) => ({ ...base, borderColor: COLORS.border, minHeight: '40px' }),
-                      multiValue: (base) => ({ ...base, backgroundColor: COLORS.primary }),
+              </Grid>
+              <FormControl>
+                <Flex justify="space-between" align="center" mb={2}>
+                  <FormLabel>Make Recurring?</FormLabel>
+                  <Switch
+                    isChecked={formData.is_recurring}
+                    onChange={(e) => {
+                      const isEnabled = e.target.checked;
+                      setFormData({...formData, is_recurring: isEnabled});
+                      if (isEnabled) {
+                        const startD = formData.start_date ? new Date(formData.start_date) : today;
+                        const startT = getTimeDate(formData.start_time) || nineAm;
+                        const endT = getTimeDate(formData.end_time) || fivePm;
+                        const defRec = {
+                          startDate: startD,
+                          endDate: startD,
+                          frequency: FrequencyType.Weekly,
+                          numberOfRepetitions: 1,
+                          weekDaysRepetition: [],
+                          endingCondition: EndingConditionType.None,
+                          endingOccurrencesNumber: 0,
+                          isAllDay: false,
+                          startTime: startT,
+                          endTime: endT,
+                        };
+                        setRecurrence(defRec);
+                        handleRecurrenceChange(defRec);
+                      } else {
+                        setRecurrence(defaultNoneRecurrence);
+                        setFormData(prev => ({ ...prev, recurrence_rule: '', recurrence_until: '' }));
+                      }
                     }}
                   />
-                  <FormHelperText>Select one or more users; they will all receive notifications.</FormHelperText>
-                </FormControl>
-                <Grid templateColumns={{ base: '1fr', md: '1fr 1fr' }} gap={2}>
-                  {/* Start Date & Time */}
-                  <FormControl isRequired>
-                    <FormLabel>Start Date & Time</FormLabel>
-                    <HStack spacing={2} align="flex-start">
-                      <Box flex={1}>
-                        <DatePicker
-                          selected={formData.start_date ? new Date(formData.start_date) : null}
-                          onChange={(date) => {
-                            if (date) {
-                              setFormData({...formData, start_date: date.toISOString().split('T')[0]});
-                            }
-                          }}
-                          dateFormat="MMMM d, yyyy"
-                          placeholderText="Select start date"
-                          className="chakra-input"
-                          wrapperClassName="w-full"
-                          calendarClassName="bg-white rounded-lg shadow-lg border border-gray-200"
-                        />
-                      </Box>
-                      <Box flex={0.6}>
-                        <DatePicker
-                          selected={getTimeDate(formData.start_time)}
-                          onChange={(time) => handleTimeChange(time, 'start_time')}
-                          showTimeSelect
-                          showTimeSelectOnly
-                          timeIntervals={1}
-                          timeFormat="h:mm aa"
-                          dateFormat="h:mm aa"
-                          placeholderText="Start time"
-                          className="chakra-input"
-                          wrapperClassName="w-full"
-                        />
-                      </Box>
+                </Flex>
+                <FormHelperText>Enable to set up repeating schedules with advanced options.</FormHelperText>
+                {formData.is_recurring && (
+                  <MotionBox
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    transition={{ duration: 0.3 }}
+                    bg={useColorModeValue('gray.50', 'gray.700')}
+                    p={4}
+                    borderRadius="lg"
+                    border="1px solid"
+                    borderColor={COLORS.border}
+                    mt={2}
+                    boxShadow="sm"
+                  >
+                    <MuiPickersUtilsProvider utils={DateFnsUtils}>
+                      <Recurrence
+                        recurrence={recurrence}
+                        onChange={handleRecurrenceChange}
+                      >
+                        <VStack spacing={4} align="stretch">
+                          <Box>
+                            <FormLabel mb={1}>Starts On</FormLabel>
+                            <Recurrence.StartDateSelector />
+                          </Box>
+                          <Box>
+                            <FormLabel mb={1}>Repeat</FormLabel>
+                            <Recurrence.FrequencySelector />
+                          </Box>
+                          <Box>
+                            <FormLabel mb={1}>Ends</FormLabel>
+                            <Recurrence.EndingConditionSelector />
+                          </Box>
+                          <Box>
+                            <FormLabel mb={1}>Time Settings</FormLabel>
+                            <Recurrence.TimeSelector />
+                          </Box>
+                        </VStack>
+                      </Recurrence>
+                    </MuiPickersUtilsProvider>
+                    {/* Improved Summary */}
+                    <HStack spacing={2} justify="space-between" flexWrap="wrap" mt={3}>
+                      {recurrence.frequency !== FrequencyType.None && (
+                        <FormHelperText color={COLORS.primary} fontWeight="medium" m={0} w={{ base: "full", md: "auto" }}>
+                          <Icon as={ArrowPathIcon} boxSize={3} mr={1} color={COLORS.primary} />
+                          <Badge colorScheme="blue" variant="subtle" ml={1}>
+                            {getRecurrenceSummary(recurrence)}
+                          </Badge>
+                        </FormHelperText>
+                      )}
+                      {recurrence.endingCondition === EndingConditionType.EndDate && recurrence.endDate && (
+                        <FormHelperText color={COLORS.warning} fontWeight="medium" m={0} w={{ base: "full", md: "auto" }}>
+                          <Icon as={CalendarIcon} boxSize={3} mr={1} color={COLORS.warning} />
+                          <Badge colorScheme="orange" variant="subtle" ml={1}>
+                            Until {recurrence.endDate.toLocaleDateString()}
+                          </Badge>
+                        </FormHelperText>
+                      )}
+                      {recurrence.endingCondition === EndingConditionType.OccurrencesNumber && recurrence.endingOccurrencesNumber > 0 && (
+                        <FormHelperText color={COLORS.success} fontWeight="medium" m={0} w={{ base: "full", md: "auto" }}>
+                          <Icon as={CheckIcon} boxSize={3} mr={1} color={COLORS.success} />
+                          <Badge colorScheme="green" variant="subtle" ml={1}>
+                            {recurrence.endingOccurrencesNumber} times
+                          </Badge>
+                        </FormHelperText>
+                      )}
                     </HStack>
-                  </FormControl>
-                  {/* End Date & Time */}
-                  <FormControl isRequired>
-                    <FormLabel>End Date & Time</FormLabel>
-                    <HStack spacing={2} align="flex-start">
-                      <Box flex={1}>
-                        <DatePicker
-                          selected={formData.end_date ? new Date(formData.end_date) : null}
-                          onChange={(date) => {
-                            if (date) {
-                              setFormData({...formData, end_date: date.toISOString().split('T')[0]});
-                            }
-                          }}
-                          dateFormat="MMMM d, yyyy"
-                          placeholderText="Select end date"
-                          className="chakra-input"
-                          wrapperClassName="w-full"
-                          calendarClassName="bg-white rounded-lg shadow-lg border border-gray-200"
-                        />
-                      </Box>
-                      <Box flex={0.6}>
-                        <DatePicker
-                          selected={getTimeDate(formData.end_time)}
-                          onChange={(time) => handleTimeChange(time, 'end_time')}
-                          showTimeSelect
-                          showTimeSelectOnly
-                          timeIntervals={1}
-                          timeFormat="h:mm aa"
-                          dateFormat="h:mm aa"
-                          placeholderText="End time"
-                          className="chakra-input"
-                          wrapperClassName="w-full"
-                        />
-                      </Box>
-                    </HStack>
-                  </FormControl>
-                </Grid>
-                <FormControl>
-                  <Flex justify="space-between" align="center" mb={2}>
-                    <FormLabel>Make Recurring?</FormLabel>
-                    <Switch
-                      isChecked={formData.is_recurring}
-                      onChange={(e) => {
-                        const isEnabled = e.target.checked;
-                        setFormData({...formData, is_recurring: isEnabled});
-                        if (!isEnabled) {
-                          setRrule('');
-                          setFormData(prev => ({ ...prev, recurrence_rule: '', recurrence_until: '' }));
-                        }
-                      }}
-                    />
-                  </Flex>
-                  <FormHelperText>Enable to set up repeating schedules with advanced options.</FormHelperText>
-                  {formData.is_recurring && (
-                    <MotionBox
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      transition={{ duration: 0.3 }}
-                      bg={useColorModeValue('gray.50', 'gray.700')}
-                      p={3}
-                      borderRadius="lg"
-                      border="1px solid"
-                      borderColor={COLORS.border}
-                      mt={2}
-                      boxShadow="sm"
-                      className="rrule-generator-container"
-                    >
-                      {/* Row 2: Repeat Setup (RRuleGenerator) - polished panel */}
-                      <Box mb={1.5} p={2.5} bg={useColorModeValue('white', 'gray.800')} borderRadius="md" border="1px solid" borderColor={COLORS.border} minH="140px" maxH="240px" overflowY="auto" boxShadow="xs" sx={{ '& .rrule-generator': { padding: '0 !important' } }}>
-                        <RRuleGenerator
-                          config={rruleConfig}
-                          value={rrule}
-                          onChange={handleRruleChange}
-                          style={{ width: '100%', border: 'none', background: 'transparent' }}
-                        />
-                      </Box>
-                      {/* Row 3: End (Rule and Until info) */}
-                      <HStack spacing={1.5} justify="space-between" flexWrap="wrap">
-                        {formData.recurrence_rule && (
-                          <FormHelperText color={COLORS.primary} fontWeight="medium" fontSize="2xs" m={0} w="full" md={{ w: 'auto' }}>
-                            <Icon as={CheckIcon} boxSize={1.5} mr={1} color={COLORS.primary} />
-                            <Badge colorScheme="blue" variant="solid" ml={1} fontSize="2xs" maxW="180px" overflow="hidden" textOverflow="ellipsis">{formData.recurrence_rule}</Badge>
-                          </FormHelperText>
-                        )}
-                        {formData.recurrence_until && (
-                          <FormHelperText color={COLORS.warning} fontWeight="medium" fontSize="2xs" m={0} w="full" md={{ w: 'auto' }}>
-                            <Icon as={CalendarIcon} boxSize={1.5} mr={1} color={COLORS.warning} />
-                            <Badge colorScheme="orange" variant="solid" ml={1} fontSize="2xs">{formData.recurrence_until}</Badge>
-                          </FormHelperText>
-                        )}
-                      </HStack>
-                    </MotionBox>
-                  )}
-                </FormControl>
-              </VStack>
-            </ModalBody>
-            <ModalFooter>
-              <Button variant="outline" mr={3} onClick={() => { setCreateModal(false); resetForm(); }}>
-                Cancel
-              </Button>
-              <Button colorScheme="blue" onClick={handleCreateOrUpdateTask} isDisabled={loading || formData.assignee_ids.length === 0}>
-                {loading ? 'Saving...' : (editMode ? 'Update' : 'Create')}
-              </Button>
-            </ModalFooter>
-          </ModalContent>
-        </Modal>
-      </Box>
-    </CacheProvider>
+                  </MotionBox>
+                )}
+              </FormControl>
+            </VStack>
+          </ModalBody>
+          <ModalFooter>
+            <Button variant="outline" mr={3} onClick={() => { setCreateModal(false); resetForm(); }}>
+              Cancel
+            </Button>
+            <Button colorScheme="blue" onClick={handleCreateOrUpdateTask} isDisabled={loading || formData.assignee_ids.length === 0}>
+              {loading ? 'Saving...' : (editMode ? 'Update' : 'Create')}
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+    </Box>
   );
 }
 export default TaskManager;

@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, useCallback, useMemo, CacheProvider } from
 import createCache from '@emotion/cache';
 import { io } from "socket.io-client";
 import { motion, AnimatePresence } from 'framer-motion';
+import { createPortal } from 'react-dom';
 import {
   Box,
   Tabs,
@@ -155,6 +156,104 @@ const Shimmer = () => (
     animation="shimmer 2s infinite"
   />
 );
+
+// Iframe-based isolated portal for RRuleGenerator
+const IframeRRuleGenerator = ({ value, onChange, config, style: outerStyle }) => {
+  const iframeRef = useRef(null);
+  const [ready, setReady] = useState(false);
+
+  // Minimal CSS to inject into iframe head to style the generator similar to parent overrides
+  const injectedCss = `
+    /* Injected RRule generator scoped styles (kept minimal & important) */
+    .rrule-generator { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1f2937; }
+    .rrule-generator .form-control, .rrule-generator input.form-control, .rrule-generator select { padding: 6px 8px; font-size: 13px; border: 1px solid #e2e8f0; border-radius: 4px; min-height: 36px; }
+    .rrule-generator .btn, .rrule-generator button { background-color: #2563eb; color: #fff; border-radius: 4px; padding: 6px 10px; border: 1px solid #2563eb; }
+    .rrule-generator .btn:hover, .rrule-generator button:hover { background-color: #1d4ed8; }
+    .rrule-generator label { font-weight: 500; color: #374151; font-size: 13px; }
+    .rrule-generator .row { display:flex; flex-wrap:wrap; gap:6px; }
+    .rrule-generator .col-md-6 { flex: 1 1 48%; max-width:48%; }
+    @media (max-width:640px){ .rrule-generator .col-md-6{ flex:1 1 100%; max-width:100%; } }
+    body { margin:0; font-family: -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; }
+  `;
+
+  useEffect(() => {
+    const iframe = iframeRef.current;
+    if (!iframe) return;
+
+    const onLoad = () => {
+      try {
+        const doc = iframe.contentDocument || iframe.contentWindow.document;
+        if (!doc) return;
+        // Inject Bootstrap CSS (CDN)
+        const bootstrapLink = doc.createElement('link');
+        bootstrapLink.rel = 'stylesheet';
+        bootstrapLink.href = 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css';
+        doc.head.appendChild(bootstrapLink);
+
+        // Inject react-rrule-generator styles fallback - we add our scoped overrides
+        const styleTag = doc.createElement('style');
+        styleTag.type = 'text/css';
+        styleTag.appendChild(doc.createTextNode(injectedCss));
+        doc.head.appendChild(styleTag);
+
+        // Ensure a mount node exists
+        let mount = doc.getElementById('rrule-root');
+        if (!mount) {
+          mount = doc.createElement('div');
+          mount.id = 'rrule-root';
+          doc.body.appendChild(mount);
+        }
+        setReady(true);
+      } catch (err) {
+        // cross-origin or other error - leave not ready
+        // console.warn('Iframe RRule init error', err);
+      }
+    };
+
+    // If iframe already loaded, call onLoad immediately
+    try {
+      if (iframe.contentDocument && iframe.contentDocument.readyState === 'complete') {
+        onLoad();
+      } else {
+        iframe.addEventListener('load', onLoad);
+      }
+    } catch (e) {
+      // ignore
+    }
+
+    return () => {
+      try { iframe.removeEventListener('load', onLoad); } catch (e) {}
+    };
+  }, [injectedCss]);
+
+  // Render the iframe and, once ready, create a portal into its mount node
+  return (
+    <iframe
+      ref={iframeRef}
+      title="rrule-iframe"
+      srcDoc={`<!doctype html><html><head><meta charset=\"utf-8\"></head><body><div id=\"rrule-root\"></div></body></html>`}
+      style={{ width: '100%', height: '100%', border: 'none', ...outerStyle }}
+    >
+      {ready && (() => {
+        try {
+          const doc = iframeRef.current?.contentDocument || iframeRef.current?.contentWindow?.document;
+          const container = doc?.getElementById('rrule-root');
+          if (container) {
+            return createPortal(
+              <div style={{ padding: 0, margin: 0 }}>
+                <RRuleGenerator config={config} value={value} onChange={onChange} style={{ width: '100%', border: 'none', background: 'transparent' }} />
+              </div>,
+              container
+            );
+          }
+        } catch (err) {
+          // portal creation may fail if cross-doc not ready
+        }
+        return null;
+      })()}
+    </iframe>
+  );
+};
 const SkeletonRow = ({ numCols }) => (
   <Tr>
     {[...Array(numCols)].map((_, i) => (
@@ -1554,12 +1653,10 @@ function TaskManager() {
                     >
                       {/* Row 2: Repeat Setup (RRuleGenerator) - polished panel, further reduced height */}
                       <Box mb={1.5} p={2.5} bg={useColorModeValue('white', 'gray.800')} borderRadius="md" border="1px solid" borderColor={COLORS.border} minH="140px" maxH="240px" overflowY="auto" boxShadow="xs" sx={{ '& .rrule-generator': { padding: '0 !important' } }}>
-                        <RRuleGenerator
-                          config={rruleConfig}
-                          value={rrule}
-                          onChange={handleRruleChange}
-                          style={{ width: '100%', border: 'none', background: 'transparent' }}
-                        />
+                        {/* Render the RRule generator inside an isolated iframe to avoid CSS bleed from parent */}
+                        <div style={{ height: '100%', minHeight: 140 }}>
+                          <IframeRRuleGenerator config={rruleConfig} value={rrule} onChange={handleRruleChange} style={{ height: '100%' }} />
+                        </div>
                       </Box>
 
                       {/* Row 3: End (Rule and Until info) - even smaller font and spacing */}

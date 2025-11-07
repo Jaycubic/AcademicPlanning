@@ -88,6 +88,8 @@ import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import AsyncSelect from 'react-select/async';
 import RRuleGenerator from 'react-rrule-generator';
+import '../styles/rrule-overrides.css'; // Import Chakra-like overrides (create this file as instructed)
+import 'react-rrule-generator/build/styles.css'; // Library base styles
 import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
 import PageHeader from '../components/layout/PageHeader'; // Assume this exists
@@ -528,12 +530,21 @@ function TaskManager() {
     recurrence_until: '',
   });
   const [selectedAssignees, setSelectedAssignees] = useState([]);
-  const [rruleConfig, setRruleConfig] = useState({}); // For rrule-generator
+  const [rrule, setRrule] = useState(''); // Controlled state for RRuleGenerator
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
   const bgColor = useColorModeValue('white', 'gray.800');
   const textColor = useColorModeValue('gray.600', 'gray.300');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const activeTabRef = useRef(activeTab);
+  // RRule config (UI options)
+  const rruleConfig = useMemo(() => ({
+    hideStart: true, // Hide since we control start_date separately
+    hideEnd: false,
+    hideError: true,
+    end: ['Never', 'On date', 'After'],
+    frequency: ['Yearly', 'Monthly', 'Weekly', 'Daily'], // Task-appropriate options
+    weekStartsOnSunday: false,
+  }), []);
   useEffect(() => {
     activeTabRef.current = activeTab;
   }, [activeTab]);
@@ -739,21 +750,51 @@ function TaskManager() {
       setFormData(prev => ({ ...prev, [field]: '' }));
     }
   }, []);
-  // Recurrence change handler
-  const handleRruleChange = (nextConfig) => {
-    try {
-      setRruleConfig(nextConfig || {});
-      const rule = nextConfig ? RRuleGenerator.objectToRrule(nextConfig) : '';
-      setFormData(prev => ({ 
-        ...prev, 
-        recurrence_rule: rule, 
-        recurrence_until: nextConfig?.until ? new Date(nextConfig.until).toISOString().split('T')[0] : '' 
-      }));
-    } catch (error) {
-      console.error('RRule generation error:', error);
-      toast({ title: 'Error generating recurrence rule', status: 'warning', duration: 2000 });
+  // RRule change handler (fixed: receives string, overrides DTSTART, parses UNTIL)
+  const handleRruleChange = useCallback((rruleStr) => {
+    setRrule(rruleStr);
+    let finalRule = rruleStr;
+    // Override DTSTART with task's start_date (UTC, no time assumed)
+    if (formData.start_date && rruleStr) {
+      const formatDateForRrule = (dateStr) => {
+        const date = new Date(dateStr + 'T00:00:00');
+        const year = date.getUTCFullYear();
+        const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+        const day = String(date.getUTCDate()).padStart(2, '0');
+        return `${year}${month}${day}T000000Z`;
+      };
+      const dtstartStr = formatDateForRrule(formData.start_date);
+      const dtstartRegex = /DTSTART:?[^;\s]+/i;
+      if (dtstartRegex.test(rruleStr)) {
+        finalRule = rruleStr.replace(dtstartRegex, `DTSTART:${dtstartStr}`);
+      } else {
+        finalRule = `DTSTART:${dtstartStr} ${rruleStr}`;
+      }
     }
-  };
+    // Parse UNTIL for recurrence_until
+    let until = '';
+    if (finalRule) {
+      const untilMatch = finalRule.match(/UNTIL=([^;]+)/i);
+      if (untilMatch) {
+        let untilStr = untilMatch[1].replace('Z', '');
+        if (untilStr.length >= 8) {
+          untilStr = untilStr.substring(0, 8);
+          until = untilStr.replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3');
+        }
+      }
+    }
+    setFormData(prev => ({
+      ...prev,
+      recurrence_rule: finalRule,
+      recurrence_until: until,
+    }));
+  }, [formData.start_date]);
+  // Sync start_date changes to RRule (if recurring)
+  useEffect(() => {
+    if (formData.is_recurring && formData.start_date && rrule) {
+      handleRruleChange(rrule);
+    }
+  }, [formData.start_date, formData.is_recurring, rrule, handleRruleChange]);
   const handleCreateTask = async (e) => {
     e.preventDefault();
     if (formData.assignee_ids.length === 0) {
@@ -776,7 +817,7 @@ function TaskManager() {
         start_time: '', end_time: '', is_recurring: false, recurrence_rule: '', recurrence_until: ''
       });
       setSelectedAssignees([]);
-      setRruleConfig({});
+      setRrule('');
       if (activeTab === 1) fetchActivities();
     } catch (error) {
       toast({ title: 'Error Creating Activity', status: 'error' });
@@ -1199,18 +1240,18 @@ function TaskManager() {
             <VStack spacing={4} align="stretch">
               <FormControl>
                 <FormLabel>Title</FormLabel>
-                <Input 
-                  placeholder="Enter activity title" 
-                  value={formData.title} 
+                <Input
+                  placeholder="Enter activity title"
+                  value={formData.title}
                   onChange={(e) => setFormData({...formData, title: e.target.value})}
                 />
               </FormControl>
               <FormControl>
                 <FormLabel>Description</FormLabel>
-                <ReactQuill 
-                  theme="snow" 
-                  value={formData.description} 
-                  onChange={(val) => setFormData({...formData, description: val})} 
+                <ReactQuill
+                  theme="snow"
+                  value={formData.description}
+                  onChange={(val) => setFormData({...formData, description: val})}
                   placeholder="Enter description..."
                   style={{ minHeight: '120px' }}
                 />
@@ -1308,30 +1349,34 @@ function TaskManager() {
               <FormControl>
                 <Flex justify="space-between" align="center" mb={2}>
                   <FormLabel>Make Recurring?</FormLabel>
-                  <Switch 
-                    isChecked={formData.is_recurring} 
+                  <Switch
+                    isChecked={formData.is_recurring}
                     onChange={(e) => {
-                      setFormData({...formData, is_recurring: e.target.checked});
-                      if (!e.target.checked) {
-                        setRruleConfig({});
+                      const isEnabled = e.target.checked;
+                      setFormData({...formData, is_recurring: isEnabled});
+                      if (!isEnabled) {
+                        setRrule('');
                         setFormData(prev => ({ ...prev, recurrence_rule: '', recurrence_until: '' }));
                       }
-                    }} 
+                    }}
                   />
                 </Flex>
                 <FormHelperText>Enable to set up repeating schedules with advanced options.</FormHelperText>
                 {formData.is_recurring && (
-                  <Box 
-                    bg={useColorModeValue('gray.50', 'gray.700')} 
-                    p={6} 
-                    borderRadius="lg" 
-                    border="1px solid" 
+                  <MotionBox
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    transition={{ duration: 0.3 }}
+                    bg={useColorModeValue('gray.50', 'gray.700')}
+                    p={6}
+                    borderRadius="lg"
+                    border="1px solid"
                     borderColor={COLORS.border}
                     mt={3}
                     boxShadow="sm"
                     className="rrule-generator-container"
                   >
-                    <Grid templateColumns="1fr auto 1fr" gap={6} alignItems="start" mb={4}>
+                    <Grid templateColumns={{ base: '1fr', md: '1fr auto 1fr' }} gap={{ base: 4, md: 6 }} alignItems="start" mb={4}>
                       <Box className="rrule-section">
                         <Text fontWeight="semibold" color={COLORS.accent} mb={2}>
                           Frequency & Interval
@@ -1353,9 +1398,10 @@ function TaskManager() {
                       </Box>
                     </Grid>
                     <Box mt={4} p={4} bg="white" borderRadius="md" border="1px solid" borderColor={COLORS.border} minH="250px" maxH="300px" overflowY="auto">
-                      <RRuleGenerator 
-                        config={rruleConfig} 
-                        onChange={handleRruleChange} 
+                      <RRuleGenerator
+                        config={rruleConfig}
+                        value={rrule}
+                        onChange={handleRruleChange}
                         style={{ width: '100%', border: 'none', background: 'transparent' }}
                       />
                     </Box>
@@ -1363,17 +1409,17 @@ function TaskManager() {
                       {formData.recurrence_rule && (
                         <FormHelperText color={COLORS.primary} fontWeight="medium">
                           <Icon as={CheckIcon} boxSize={3} mr={1} />
-                          Rule: <Badge colorScheme="blue" variant="solid">{formData.recurrence_rule}</Badge>
+                          Rule: <Badge colorScheme="blue" variant="solid" ml={1}>{formData.recurrence_rule}</Badge>
                         </FormHelperText>
                       )}
                       {formData.recurrence_until && (
                         <FormHelperText color={COLORS.warning} fontWeight="medium">
                           <Icon as={ClockIcon} boxSize={3} mr={1} />
-                          Ends: <Badge colorScheme="orange" variant="solid">{formData.recurrence_until}</Badge>
+                          Ends: <Badge colorScheme="orange" variant="solid" ml={1}>{formData.recurrence_until}</Badge>
                         </FormHelperText>
                       )}
                     </HStack>
-                  </Box>
+                  </MotionBox>
                 )}
               </FormControl>
             </VStack>

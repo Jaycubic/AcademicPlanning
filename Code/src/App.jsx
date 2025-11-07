@@ -11,6 +11,7 @@ import Layout from './components/layout/Layout'
 import ProtectedRoute from './components/auth/ProtectedRoute'
 import Login from './pages/Login'
 import NotFound from './pages/NotFound'
+import 'react-rrule-generator/build/styles.css'
 
 // Lazy load components
 const Dashboard = lazy(() => import('./pages/Dashboard'))

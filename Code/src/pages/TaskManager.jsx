@@ -110,12 +110,9 @@ import 'react-quill/dist/quill.snow.css';
 import PageHeader from '../components/layout/PageHeader';
 import { taskService } from '../services/taskService';
 import { authService } from '../services/authService';
-
 ChartJS.register(ArcElement, Tooltip, Legend);
-
 const MotionCard = motion(Card);
 const MotionBox = motion(Box);
-
 const COLORS = {
   primary: '#2563eb',
   secondary: '#f59e0b',
@@ -130,7 +127,6 @@ const COLORS = {
   border: '#e5e7eb',
   gray: '#6b7280',
 };
-
 const statusColors = {
   assigned: COLORS.primary,
   'in_progress': COLORS.secondary,
@@ -138,14 +134,11 @@ const statusColors = {
   completed: COLORS.success,
   'rejected_redo': COLORS.warning,
 };
-
 const statusOrder = ['assigned', 'in_progress', 'pending_review', 'completed', 'rejected_redo'];
-
 // Sensors for drag-drop
 function DragHandle() {
   return <Icon as={ArrowsPointingOutIcon} boxSize={4} cursor="grab" />;
 }
-
 const SortableItem = ({ id, children, ...props }) => {
   const {
     attributes,
@@ -165,7 +158,6 @@ const SortableItem = ({ id, children, ...props }) => {
     </Box>
   );
 };
-
 const Shimmer = () => (
   <Box
     position="absolute"
@@ -177,7 +169,6 @@ const Shimmer = () => (
     animation="shimmer 2s infinite"
   />
 );
-
 const SkeletonRow = ({ numCols }) => (
   <Tr>
     {[...Array(numCols)].map((_, i) => (
@@ -190,7 +181,6 @@ const SkeletonRow = ({ numCols }) => (
     ))}
   </Tr>
 );
-
 const SkeletonStatusColumn = () => (
   <MotionCard
     bg={useColorModeValue(COLORS.white, 'gray.700')}
@@ -230,7 +220,6 @@ const SkeletonStatusColumn = () => (
     </CardBody>
   </MotionCard>
 );
-
 const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, userEmail, userId, toast, isOptimistic = false, isDragging = false }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [commentOpen, setCommentOpen] = useState(false);
@@ -389,7 +378,6 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, userEmail
     </MotionCard>
   );
 };
-
 const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, onComment, color, userEmail, userId, toast, items, showLatest = 2 }) => {
   const { isOpen, onOpen, onClose } = useDisclosure();
   const droppable = useDroppable({ id });
@@ -531,7 +519,6 @@ const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, on
     </SortableContext>
   );
 };
-
 // Custom RRULE Frequency Map for RRule lib
 const FREQUENCY_MAP = {
   DAILY: RRule.DAILY,
@@ -539,7 +526,6 @@ const FREQUENCY_MAP = {
   MONTHLY: RRule.MONTHLY,
   YEARLY: RRule.YEARLY,
 };
-
 // Custom RRULE Day Map
 const DAY_MAP = {
   SU: RRule.SU,
@@ -550,7 +536,6 @@ const DAY_MAP = {
   FR: RRule.FR,
   SA: RRule.SA,
 };
-
 function TaskManager() {
   const user = authService.getCurrentUser();
   const userEmail = user?.email;
@@ -588,18 +573,15 @@ function TaskManager() {
   const textColor = useColorModeValue('gray.600', 'gray.300');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const activeTabRef = useRef(activeTab);
-
   useEffect(() => {
     activeTabRef.current = activeTab;
   }, [activeTab]);
-
   useEffect(() => {
     setGrouped(statusOrder.reduce((acc, s) => {
       acc[s] = activities.data.filter(a => a.status === s).map(a => a.id).sort((a, b) => (a - b));
       return acc;
     }, {}));
   }, [activities.data]);
-
   // Socket handlers (unchanged)
   useEffect(() => {
     const handleActivityUpdated = (updatedActivity) => {
@@ -633,7 +615,6 @@ function TaskManager() {
     taskService.connectSocket(handleActivityUpdated, handleActivityCreated, handleActivityDeleted);
     return () => taskService.disconnectSocket();
   }, [toast]);
-
   const fetchActivities = async (filters = {}) => {
     setLoading(true);
     try {
@@ -644,7 +625,6 @@ function TaskManager() {
     }
     setLoading(false);
   };
-
   const fetchDashboard = async () => {
     setLoading(true);
     try {
@@ -660,7 +640,6 @@ function TaskManager() {
     }
     setLoading(false);
   };
-
   useEffect(() => {
     if (activeTab === 0) {
       fetchDashboard();
@@ -670,7 +649,6 @@ function TaskManager() {
       fetchActivities({ assignee_id: userId });
     }
   }, [activeTab, userId, searchQuery]);
-
   const handleDragEnd = (event) => {
     const { active, over } = event;
     if (!over) return;
@@ -746,7 +724,6 @@ function TaskManager() {
       });
     }
   };
-
   // Assignee search for React Select (async)
   const loadAssigneesOptions = useCallback(async (inputValue, callback) => {
     if (inputValue.length < 2) {
@@ -761,12 +738,10 @@ function TaskManager() {
       callback([]);
     }
   }, []);
-
   const handleAssigneesChange = (selected) => {
     setSelectedAssignees(selected);
     setFormData(prev => ({ ...prev, assignee_ids: selected.map(s => s.value) }));
   };
-
   // Time parsing helpers
   const getTimeDate = useCallback((timeStr) => {
     if (!timeStr) return null;
@@ -785,7 +760,6 @@ function TaskManager() {
       return null;
     }
   }, []);
-
   const handleTimeChange = useCallback((time, field) => {
     if (time && !isNaN(time.getTime())) {
       const hour = time.getHours();
@@ -798,7 +772,6 @@ function TaskManager() {
       setFormData(prev => ({ ...prev, [field]: '' }));
     }
   }, []);
-
   // Generate RRULE string from form data
   const generateRRuleString = useCallback((values, startDate) => {
     try {
@@ -808,17 +781,14 @@ function TaskManager() {
         interval: values.interval || 1,
         dtstart,
       };
-
       if (values.ends === 'until' && values.until) {
         ruleOptions.until = new Date(values.until + 'T23:59:59');
       } else if (values.ends === 'count' && values.count) {
         ruleOptions.count = values.count;
       }
-
       if (values.frequency === 'WEEKLY' && values.byday.length > 0) {
         ruleOptions.byweekday = values.byday.map(day => DAY_MAP[day]);
       }
-
       const rule = new RRule(ruleOptions);
       return rule.toString().replace(/^RRULE:/, ''); // Strip prefix for iCal format
     } catch (error) {
@@ -826,7 +796,6 @@ function TaskManager() {
       return '';
     }
   }, [toast]);
-
   // Parse UNTIL for display
   const parseUntil = useCallback((rruleStr) => {
     if (!rruleStr) return '';
@@ -841,29 +810,32 @@ function TaskManager() {
       return '';
     }
   }, []);
-
+  // Memoized initial values for stability
+  const rruleInitialValues = useMemo(() => ({
+    frequency: formData.frequency || 'WEEKLY',
+    interval: formData.interval || 1,
+    ends: formData.ends || 'never',
+    until: formData.until || '',
+    count: formData.count || 10,
+    byday: formData.byday || [],
+    start_date: formData.start_date || '',
+  }), [formData.frequency, formData.interval, formData.ends, formData.until, formData.count, formData.byday, formData.start_date]);
   // RRULE Formik setup with Yup validation
   const rruleFormik = useFormik({
-    initialValues: {
-      frequency: formData.frequency,
-      interval: formData.interval,
-      ends: formData.ends,
-      until: formData.until,
-      count: formData.count,
-      byday: formData.byday,
-    },
+    initialValues: rruleInitialValues,
+    enableReinitialize: true,
     validationSchema: Yup.object({
       frequency: Yup.string().oneOf(['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY']).required('Frequency is required'),
       interval: Yup.number().min(1, 'Interval must be at least 1').required('Interval is required'),
       ends: Yup.string().oneOf(['never', 'until', 'count']).required('End type is required'),
       until: Yup.string().when('ends', {
         is: 'until',
-        then: (schema) => schema.required('End date is required'),
+        then: (schema) => schema.required('End date is required').test('is-future-date', 'End date must be after start date', function (value) {
+          const { start_date } = this.parent;
+          if (!value || !start_date) return true;
+          return new Date(value) > new Date(start_date);
+        }),
         otherwise: (schema) => schema.notRequired(),
-      }).test('is-future-date', 'End date must be after start date', function (value) {
-        const { start_date } = formData;
-        if (!value || !start_date) return true;
-        return new Date(value) > new Date(start_date);
       }),
       count: Yup.number().when('ends', {
         is: 'count',
@@ -872,13 +844,13 @@ function TaskManager() {
       }),
       byday: Yup.array().when('frequency', {
         is: 'WEEKLY',
-        then: (schema) => schema.min(1, 'At least one day must be selected for weekly recurrence'),
+        then: (schema) => schema.of(Yup.string().oneOf(['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'])),
         otherwise: (schema) => schema.notRequired(),
       }),
     }),
     onSubmit: (values) => {
       // Generate on submit or change
-      const ruleStr = generateRRuleString(values, formData.start_date);
+      const ruleStr = generateRRuleString(values, values.start_date);
       const until = parseUntil(ruleStr);
       setFormData(prev => ({
         ...prev,
@@ -896,23 +868,39 @@ function TaskManager() {
     validateOnChange: true,
     validateOnBlur: true,
   });
-
+  // Callback for triggering RRULE submit
+  const handleRRuleSubmit = useCallback(() => {
+    rruleFormik.submitForm();
+  }, [rruleFormik]);
   // Sync start_date to trigger re-generation
   useEffect(() => {
     if (formData.is_recurring && formData.start_date) {
-      rruleFormik.handleSubmit();
+      handleRRuleSubmit();
     }
-  }, [formData.start_date, formData.is_recurring, rruleFormik]);
-
+  }, [formData.start_date, formData.is_recurring, handleRRuleSubmit]);
+  // Helper to get weekday abbr
+  const getWeekdayAbbr = useCallback((dateStr) => {
+    if (!dateStr) return null;
+    const date = new Date(dateStr);
+    const days = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+    return days[date.getDay()];
+  }, []);
   // Toggle recurring resets form
-  const handleRecurringToggle = (isEnabled) => {
-    setFormData(prev => ({ ...prev, is_recurring: isEnabled }));
-    if (!isEnabled) {
+  const handleRecurringToggle = useCallback((isEnabled) => {
+    if (isEnabled) {
+      let newByday = formData.byday;
+      if (formData.start_date) {
+        const day = getWeekdayAbbr(formData.start_date);
+        if (day) {
+          newByday = [day];
+        }
+      }
+      setFormData(prev => ({ ...prev, is_recurring: true, byday: newByday }));
+    } else {
       rruleFormik.resetForm();
-      setFormData(prev => ({ ...prev, recurrence_rule: '', recurrence_until: '', frequency: 'WEEKLY', interval: 1, ends: 'never', until: '', count: 10, byday: [] }));
+      setFormData(prev => ({ ...prev, is_recurring: false, recurrence_rule: '', recurrence_until: '', frequency: 'WEEKLY', interval: 1, ends: 'never', until: '', count: 10, byday: [] }));
     }
-  };
-
+  }, [formData.start_date, formData.byday, rruleFormik, getWeekdayAbbr]);
   const handleCreateTask = async (e) => {
     e.preventDefault();
     if (formData.assignee_ids.length === 0) {
@@ -922,7 +910,7 @@ function TaskManager() {
     // Validate RRULE if recurring
     if (formData.is_recurring && !rruleFormik.isValid) {
       toast({ title: 'Please fix recurrence rule errors', status: 'warning' });
-      rruleFormik.handleSubmit();
+      handleRRuleSubmit();
       return;
     }
     setLoading(true);
@@ -949,7 +937,6 @@ function TaskManager() {
     }
     setLoading(false);
   };
-
   const handleDelete = async (id) => {
     try {
       await taskService.deleteTask(id);
@@ -958,7 +945,6 @@ function TaskManager() {
       toast({ title: 'Error Deleting Activity', status: 'error' });
     }
   };
-
   const handleStatusUpdate = (id, status) => {
     setActivities(prev => ({
       ...prev,
@@ -966,14 +952,12 @@ function TaskManager() {
       recentInProgress: ((prev.recentInProgress || []).map(a => a.id === id ? { ...a, status } : a)).filter(a => a.status === 'in_progress')
     }));
   };
-
   const handleComment = (id, comment) => {
     setActivities(prev => ({
       ...prev,
       data: (prev.data || []).map(a => a.id === id ? { ...a, comments: [...(a.comments || []), { comment }] } : a)
     }));
   };
-
   const pieData = {
     labels: Object.keys(statusColors),
     datasets: [{
@@ -987,7 +971,6 @@ function TaskManager() {
       backgroundColor: Object.values(statusColors),
     }],
   };
-
   const pieOptions = {
     responsive: true,
     plugins: {
@@ -1017,7 +1000,6 @@ function TaskManager() {
       },
     },
   };
-
   // Dashboard stats cards (full)
   const renderDashboardStats = () => (
     <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={6} mb={6}>
@@ -1056,7 +1038,6 @@ function TaskManager() {
       </MotionCard>
     </SimpleGrid>
   );
-
   // Dashboard pie and table (full)
   const renderDashboardContent = () => (
     <Grid templateColumns="repeat(2, 1fr)" gap={6}>
@@ -1133,7 +1114,6 @@ function TaskManager() {
       </MotionCard>
     </Grid>
   );
-
   // My Activities table (full, with assignees)
   const renderMyActivities = () => (
     <ChakraTable variant="simple" colorScheme="gray">
@@ -1217,9 +1197,7 @@ function TaskManager() {
       </Tbody>
     </ChakraTable>
   );
-
   const sensors = useSensors(useSensor(PointerSensor));
-
   return (
     <Box p={8} bg={useColorModeValue('gray.50', 'gray.900')} minH="100vh">
       <PageHeader
@@ -1505,7 +1483,6 @@ function TaskManager() {
                             <FormErrorMessage mt={1}>{rruleFormik.errors.frequency}</FormErrorMessage>
                           </AccordionPanel>
                         </AccordionItem>
-
                         {/* Interval */}
                         <AccordionItem border="none" bg="white" borderRadius="md" mb={2} boxShadow="sm">
                           <AccordionButton p={3} _hover={{ bg: 'gray.100' }}>
@@ -1534,7 +1511,6 @@ function TaskManager() {
                             <FormErrorMessage mt={1}>{rruleFormik.errors.interval}</FormErrorMessage>
                           </AccordionPanel>
                         </AccordionItem>
-
                         {/* Ends */}
                         <AccordionItem border="none" bg="white" borderRadius="md" mb={2} boxShadow="sm">
                           <AccordionButton p={3} _hover={{ bg: 'gray.100' }}>
@@ -1595,7 +1571,6 @@ function TaskManager() {
                             <FormErrorMessage mt={1}>{rruleFormik.errors.ends}</FormErrorMessage>
                           </AccordionPanel>
                         </AccordionItem>
-
                         {/* By Day (Weekly Only) */}
                         {rruleFormik.values.frequency === 'WEEKLY' && (
                           <AccordionItem border="none" bg="white" borderRadius="md" mb={2} boxShadow="sm">
@@ -1671,5 +1646,4 @@ function TaskManager() {
     </Box>
   );
 }
-
 export default TaskManager;

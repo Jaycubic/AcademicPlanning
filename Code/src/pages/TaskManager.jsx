@@ -1122,10 +1122,15 @@ function TaskManager() {
           padding: 4px 8px;
         }
         .rrule-generator-container {
+          /* Force a single-column stacked layout for clear row-wise sections
+             First row contains two short instruction blocks (handled by inner Grid).
+             Second row contains the full-width repeat setup (RRuleGenerator).
+             Third row contains end/rule summary. */
           display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+          grid-template-columns: 1fr; /* single column -> three stacked rows */
           gap: 1rem;
           align-items: start;
+          width: 100%;
         }
         .rrule-section {
           display: flex;

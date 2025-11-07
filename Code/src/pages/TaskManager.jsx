@@ -1,4 +1,4 @@
-// src/components/TaskManager.jsx (UPDATED - With UI Improvements)
+// src/components/TaskManager.jsx (FULL CORRECTED CODE)
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { io } from "socket.io-client";
 import { motion, AnimatePresence } from 'framer-motion';
@@ -72,12 +72,17 @@ import {
   ChevronUpIcon,
   ClockIcon,
   CalendarIcon,
-  RepeatIcon,
+  ArrowPathIcon, // Replaced RepeatIcon with ArrowPathIcon (exists in outline)
 } from '@heroicons/react/24/outline';
 import { Pie } from 'react-chartjs-2';
 import { Chart as ChartJS, ArcElement, Tooltip, Legend } from 'chart.js';
 import { DndContext, closestCenter, useSensor, useSensors, PointerSensor } from '@dnd-kit/core';
-import { SortableContext, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable';
+import {
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+  arrayMove,
+} from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
@@ -125,7 +130,14 @@ function DragHandle() {
 }
 
 const SortableItem = ({ id, children, ...props }) => {
-  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id });
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+  } = useSortable({ id });
+
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -138,11 +150,6 @@ const SortableItem = ({ id, children, ...props }) => {
     </Box>
   );
 };
-
-const useSortable = (args) => {
-  // Simplified sortable hook; use full from @dnd-kit/sortable in prod
-  return { attributes: {}, listeners: {}, setNodeRef: () => {}, transform: null, transition: null };
-}; // Placeholder; implement full in real code
 
 const Shimmer = () => (
   <Box
@@ -159,7 +166,7 @@ const Shimmer = () => (
 const SkeletonRow = ({ numCols }) => (
   <Tr>
     {[...Array(numCols)].map((_, i) => (
-      <Td key={i} borderColor="gray.200">
+      <Td key={`skeleton-${i}`} borderColor="gray.200">
         <Box position="relative" overflow="hidden" borderRadius="md">
           <Skeleton height="20px" />
           <Shimmer />
@@ -200,7 +207,7 @@ const SkeletonStatusColumn = () => (
           </Thead>
           <Tbody>
             {[...Array(3)].map((_, i) => (
-              <SkeletonRow key={i} numCols={1} />
+              <SkeletonRow key={`sk-col-${i}`} numCols={1} />
             ))}
           </Tbody>
         </ChakraTable>
@@ -292,7 +299,7 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, userEmail
         {activity.assignees && activity.assignees.length > 0 && (
           <HStack mt={1} wrap="wrap">
             {activity.assignees.map((assignee, idx) => (
-              <Tag key={idx} size="sm" bg={COLORS.primary} color="white">
+              <Tag key={`assignee-tag-${activity.id}-${idx}`} size="sm" bg={COLORS.primary} color="white">
                 <TagLabel>{assignee.username}</TagLabel>
               </Tag>
             ))}
@@ -317,9 +324,9 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onComment, userEmail
                 <PopoverContent>
                   <PopoverArrow />
                   <PopoverBody>
-                    {availableStatuses.map(s => (
+                    {availableStatuses.map((s) => (
                       <Button
-                        key={s}
+                        key={`status-btn-${s}`}
                         variant="ghost"
                         w="full"
                         onClick={() => handleStatusChange(s)}
@@ -378,7 +385,7 @@ const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, on
   const [expanded, setExpanded] = useState(false);
   const visibleActivities = expanded ? activities : activities.slice(0, showLatest);
   const { isOpen, onOpen, onClose } = useDisclosure();
-  const sensor = useSensors(useSensor(PointerSensor));
+  const sensors = useSensors(useSensor(PointerSensor));
 
   const handleDragEnd = (event) => {
     const { active, over } = event;
@@ -396,7 +403,7 @@ const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, on
   };
 
   return (
-    <DndContext sensors={sensor} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
       <SortableContext items={items} strategy={verticalListSortingStrategy}>
         <MotionCard
           bg={useColorModeValue(COLORS.white, 'gray.700')}
@@ -452,7 +459,7 @@ const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, on
             }}>
               <VStack spacing={4} align="stretch">
                 {visibleActivities.map((activity) => (
-                  <SortableItem key={activity.id} id={activity.id}>
+                  <SortableItem key={`sortable-${activity.id}`} id={activity.id}>
                     <ActivityCard
                       activity={activity}
                       onStatusUpdate={onStatusUpdate}
@@ -467,7 +474,7 @@ const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, on
               </VStack>
             </Box>
           </CardBody>
-          {/* Modal for View More - unchanged, but add assignees chips */}
+          {/* Modal for View More */}
           <Modal isOpen={isOpen} onClose={onClose} size="6xl">
             <ModalOverlay />
             <ModalContent>
@@ -486,8 +493,8 @@ const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, on
                     </Tr>
                   </Thead>
                   <Tbody>
-                    {activities.map(activity => (
-                      <Tr key={activity.id}>
+                    {activities.map((activity) => (
+                      <Tr key={`modal-row-${activity.id}`}>
                         <Td>{activity.title}</Td>
                         <Td>{activity.description}</Td>
                         <Td>{activity.start_date} - {activity.end_date} {activity.start_time && `(${activity.start_time} - ${activity.end_time})`}</Td>
@@ -495,21 +502,39 @@ const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, on
                         <Td>
                           <HStack>
                             {activity.assignees?.map((a, idx) => (
-                              <Tag key={idx} size="sm" colorScheme="blue">
+                              <Tag key={`modal-assignee-${activity.id}-${idx}`} size="sm" colorScheme="blue">
                                 {a.username}
                               </Tag>
                             ))}
                           </HStack>
                         </Td>
                         <Td>
-                          {/* Actions popover - unchanged */}
                           <Popover>
                             <PopoverTrigger>
                               <IconButton icon={<Icon as={InformationCircleIcon} />} size="sm" />
                             </PopoverTrigger>
                             <PopoverContent>
                               <PopoverBody>
-                                {/* Status buttons - unchanged */}
+                                {/* Status buttons with keys */}
+                                {['in_progress', 'pending_review', 'completed', 'rejected_redo'].map((s) => (
+                                  <Button
+                                    key={`modal-status-${s}`}
+                                    variant="ghost"
+                                    w="full"
+                                    onClick={async () => {
+                                      try {
+                                        await taskService.updateTaskStatus(activity.id, s);
+                                        onStatusUpdate(activity.id, s);
+                                        toast({ title: 'Status Updated', status: 'success', duration: 2000 });
+                                      } catch (error) {
+                                        const errorMsg = error.response?.data?.message || 'Error Updating Status';
+                                        toast({ title: errorMsg, status: 'error', duration: 3000 });
+                                      }
+                                    }}
+                                  >
+                                    {s.replace('_', ' ')}
+                                  </Button>
+                                ))}
                               </PopoverBody>
                             </PopoverContent>
                           </Popover>
@@ -535,7 +560,6 @@ function TaskManager() {
   const toast = useToast();
   const [activeTab, setActiveTab] = useState(0);
   const [activities, setActivities] = useState({ data: [], total: 0, stats: {}, recentInProgress: [] });
-  const [assigneesOptions, setAssigneesOptions] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [createModal, setCreateModal] = useState(false);
@@ -563,7 +587,7 @@ function TaskManager() {
     activeTabRef.current = activeTab;
   }, [activeTab]);
 
-  // Socket - unchanged
+  // Socket - unchanged, but ensure URL is secure (wss:// backend)
   useEffect(() => {
     const handleActivityUpdated = (updatedActivity) => {
       setActivities(prev => ({
@@ -769,6 +793,206 @@ function TaskManager() {
     },
   };
 
+  // Dashboard stats cards (full)
+  const renderDashboardStats = () => (
+    <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={6} mb={6}>
+      <MotionCard whileHover={{ y: -5 }} bg={bgColor}>
+        <CardBody>
+          <HStack spacing={4}>
+            <Icon as={UserIcon} boxSize={8} color={COLORS.primary} />
+            <VStack align="start">
+              <Text fontSize="sm" color={textColor}>Total Activities</Text>
+              <Text fontSize="2xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>{activities.stats?.total || 0}</Text>
+            </VStack>
+          </HStack>
+        </CardBody>
+      </MotionCard>
+      <MotionCard whileHover={{ y: -5 }} bg={bgColor}>
+        <CardBody>
+          <HStack spacing={4}>
+            <Icon as={ClipboardDocumentCheckIcon} boxSize={8} color={COLORS.secondary} />
+            <VStack align="start">
+              <Text fontSize="sm" color={textColor}>Overdue</Text>
+              <Text fontSize="2xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>{activities.stats?.overdue || 0}</Text>
+            </VStack>
+          </HStack>
+        </CardBody>
+      </MotionCard>
+      <MotionCard whileHover={{ y: -5 }} bg={bgColor}>
+        <CardBody>
+          <HStack spacing={4}>
+            <Icon as={MagnifyingGlassIcon} boxSize={8} color={COLORS.accent} />
+            <VStack align="start">
+              <Text fontSize="sm" color={textColor}>Assigned to Me</Text>
+              <Text fontSize="2xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>{activities.userStats?.totalAssigned || 0}</Text>
+            </VStack>
+          </HStack>
+        </CardBody>
+      </MotionCard>
+    </SimpleGrid>
+  );
+
+  // Dashboard pie and table (full)
+  const renderDashboardContent = () => (
+    <Grid templateColumns="repeat(2, 1fr)" gap={6}>
+      <MotionCard whileHover={{ y: -5 }} bg={bgColor}>
+        <CardHeader>{loading ? <Skeleton height="20px" width="200px" /> : 'Activity Status Distribution'}</CardHeader>
+        <CardBody>
+          <Flex justify="center" align="center" height="300px">
+            {loading ? (
+              <Skeleton height="300px" width="300px" borderRadius="full" />
+            ) : (
+              <Pie data={pieData} options={pieOptions} />
+            )}
+          </Flex>
+        </CardBody>
+      </MotionCard>
+      <MotionCard whileHover={{ y: -5 }} bg={bgColor}>
+        <CardHeader>{loading ? <Skeleton height="20px" width="200px" /> : 'In Progress Activities'}</CardHeader>
+        <CardBody>
+          {loading ? (
+            <ChakraTable variant="striped" colorScheme="gray">
+              <Thead>
+                <Tr bg={gradientBg}>
+                  <Th color="white">
+                    <Skeleton height="20px" width="80%" />
+                  </Th>
+                  <Th color="white">
+                    <Skeleton height="20px" width="80%" />
+                  </Th>
+                  <Th color="white">
+                    <Skeleton height="20px" width="80%" />
+                  </Th>
+                </Tr>
+              </Thead>
+              <Tbody>
+                {[...Array(5)].map((_, i) => (
+                  <SkeletonRow key={`dash-table-${i}`} numCols={3} />
+                ))}
+              </Tbody>
+            </ChakraTable>
+          ) : (
+            <ChakraTable variant="striped" colorScheme="gray">
+              <Thead>
+                <Tr bg="linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)">
+                  <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Title</Th>
+                  <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Due Date</Th>
+                  <Th color="white" borderBottom="1px solid white">Assignees</Th>
+                </Tr>
+              </Thead>
+              <Tbody>
+                {(activities.recentInProgress || []).map((activity) => (
+                  <Tr key={`dash-row-${activity.id}`}>
+                    <Td color={useColorModeValue(COLORS.textPrimary, 'white')}>{activity.title}</Td>
+                    <Td>{activity.end_date}</Td>
+                    <Td>
+                      <HStack>
+                        {activity.assignees?.map((a, idx) => (
+                          <Tag key={`dash-assignee-${activity.id}-${idx}`} size="sm" colorScheme="blue">
+                            {a.username}
+                          </Tag>
+                        ))}
+                      </HStack>
+                    </Td>
+                  </Tr>
+                ))}
+                {(!activities.recentInProgress || activities.recentInProgress.length === 0) && (
+                  <Tr>
+                    <Td colSpan={3} textAlign="center" color={textColor}>No in-progress activities</Td>
+                  </Tr>
+                )}
+              </Tbody>
+            </ChakraTable>
+          )}
+        </CardBody>
+      </MotionCard>
+    </Grid>
+  );
+
+  // My Activities table (full, with assignees)
+  const renderMyActivities = () => (
+    <ChakraTable variant="simple" colorScheme="gray">
+      <Thead>
+        <Tr bg="linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)">
+          <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Title</Th>
+          <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Description</Th>
+          <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Due Date</Th>
+          <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Status</Th>
+          <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Assignees</Th>
+          <Th color="white" borderBottom="1px solid white">Actions</Th>
+        </Tr>
+      </Thead>
+      <Tbody>
+        {(activities.data || []).map((activity) => {
+          const isAllocatorForActivity = activity.allocator_id === userId;
+          const availableStatusesForActivity = [];
+          if (!isAllocatorForActivity) {
+            availableStatusesForActivity.push('in_progress', 'pending_review');
+          }
+          if (isAllocatorForActivity) {
+            availableStatusesForActivity.push('completed', 'rejected_redo');
+          }
+          return (
+            <Tr key={`my-row-${activity.id}`}>
+              <Td>{activity.title}</Td>
+              <Td>{activity.description}</Td>
+              <Td>{activity.end_date}</Td>
+              <Td><Badge colorScheme={activity.status}>{activity.status}</Badge></Td>
+              <Td>
+                <HStack>
+                  {activity.assignees?.map((a, idx) => (
+                    <Tag key={`my-assignee-${activity.id}-${idx}`} size="sm" colorScheme="blue">
+                      {a.username}
+                    </Tag>
+                  ))}
+                </HStack>
+              </Td>
+              <Td>
+                {availableStatusesForActivity.length > 0 && (
+                  <Popover>
+                    <PopoverTrigger>
+                      <IconButton
+                        aria-label="Update Status"
+                        icon={<Icon as={InformationCircleIcon} />}
+                        size="sm"
+                      />
+                    </PopoverTrigger>
+                    <Portal>
+                      <PopoverContent>
+                        <PopoverArrow />
+                        <PopoverBody>
+                          {availableStatusesForActivity.map((s) => (
+                            <Button
+                              key={`my-status-${s}`}
+                              variant="ghost"
+                              w="full"
+                              onClick={async () => {
+                                try {
+                                  await taskService.updateTaskStatus(activity.id, s);
+                                  handleStatusUpdate(activity.id, s);
+                                  toast({ title: 'Status Updated', status: 'success', duration: 2000 });
+                                } catch (error) {
+                                  const errorMsg = error.response?.data?.message || 'Error Updating Status';
+                                  toast({ title: errorMsg, status: 'error', duration: 3000 });
+                                }
+                              }}
+                            >
+                              {s.replace('_', ' ')}
+                            </Button>
+                          ))}
+                        </PopoverBody>
+                      </PopoverContent>
+                    </Portal>
+                  </Popover>
+                )}
+              </Td>
+            </Tr>
+          );
+        })}
+      </Tbody>
+    </ChakraTable>
+  );
+
   return (
     <Box p={8} bg={useColorModeValue('gray.50', 'gray.900')} minH="100vh">
       <style jsx>{`
@@ -788,38 +1012,12 @@ function TaskManager() {
           <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>My Activities</Tab>
         </TabList>
         <TabPanels>
-          {/* Dashboard Tab - unchanged, but assignees show as chips in recentInProgress table */}
+          {/* Dashboard Tab */}
           <TabPanel>
-            {/* ... (keep existing dashboard code, but in recentInProgress table, add assignees column with Tags) */}
-            <ChakraTable variant="striped" colorScheme="gray">
-              <Thead>
-                <Tr bg="linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)">
-                  <Th color="white">Title</Th>
-                  <Th color="white">Due Date</Th>
-                  <Th color="white">Assignees</Th>
-                </Tr>
-              </Thead>
-              <Tbody>
-                {(activities.recentInProgress || []).map(activity => (
-                  <Tr key={activity.id}>
-                    <Td>{activity.title}</Td>
-                    <Td>{activity.end_date}</Td>
-                    <Td>
-                      <HStack>
-                        {activity.assignees?.map((a, idx) => (
-                          <Tag key={idx} size="sm" colorScheme="blue">
-                            {a.username}
-                          </Tag>
-                        ))}
-                      </HStack>
-                    </Td>
-                  </Tr>
-                ))}
-              </Tbody>
-            </ChakraTable>
-            {/* ... rest unchanged */}
+            {loading ? renderDashboardStats() /* with skeletons */ : renderDashboardStats()}
+            {renderDashboardContent()}
           </TabPanel>
-          {/* Allocation Board Tab - with DndContext wrapping Flex */}
+          {/* Allocation Board Tab */}
           <TabPanel>
             <Flex justify="space-between" mb={4}>
               <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>Drag & Drop Allocation Board</Text>
@@ -837,14 +1035,14 @@ function TaskManager() {
             </Flex>
             {loading ? (
               <Flex overflowX="auto" gap={4} pb={4}>
-                {[...Array(5)].map((_, i) => <SkeletonStatusColumn key={i} />)}
+                {[...Array(5)].map((_, i) => <SkeletonStatusColumn key={`load-col-${i}`} />)}
               </Flex>
             ) : (
               <DndContext sensors={useSensors(useSensor(PointerSensor))} collisionDetection={closestCenter}>
                 <Flex overflowX="auto" gap={4} pb={4}>
-                  {statusOrder.map(status => (
+                  {statusOrder.map((status) => (
                     <StatusColumn
-                      key={status}
+                      key={`col-${status}`}
                       id={status}
                       title={status.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}
                       activities={(activities.data || []).filter(a => a.status === status)}
@@ -863,13 +1061,46 @@ function TaskManager() {
               </DndContext>
             )}
           </TabPanel>
-          {/* My Activities Tab - unchanged, but add assignees column */}
+          {/* My Activities Tab */}
           <TabPanel>
-            {/* ... keep existing, add assignees Td with Tags like above */}
+            <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')} mb={4}>My Assigned Activities</Text>
+            {loading ? (
+              <ChakraTable variant="simple" colorScheme="gray">
+                <Thead>
+                  <Tr bg={gradientBg}>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                  </Tr>
+                </Thead>
+                <Tbody>
+                  {[...Array(5)].map((_, i) => (
+                    <SkeletonRow key={`my-load-${i}`} numCols={6} />
+                  ))}
+                </Tbody>
+              </ChakraTable>
+            ) : (
+              renderMyActivities()
+            )}
           </TabPanel>
         </TabPanels>
       </Tabs>
-      {/* Create Modal - Updated for multi/time/recurrence */}
+      {/* Create Modal */}
       <Modal isOpen={createModal} onClose={() => setCreateModal(false)} size="2xl">
         <ModalOverlay />
         <ModalContent bg={bgColor}>
@@ -887,7 +1118,6 @@ function TaskManager() {
                 <Select
                   isMulti
                   name="assignees"
-                  options={assigneesOptions}
                   value={selectedAssignees}
                   onChange={handleAssigneesChange}
                   loadOptions={loadAssigneesOptions}
@@ -932,6 +1162,7 @@ function TaskManager() {
                 </HStack>
                 {formData.is_recurring && (
                   <>
+                    <Icon as={ArrowPathIcon} boxSize={5} color={COLORS.accent} />
                     <RRuleGenerator config={rruleConfig} onChange={handleRruleChange} />
                     <FormHelperText>Generated Rule: {formData.recurrence_rule}</FormHelperText>
                   </>

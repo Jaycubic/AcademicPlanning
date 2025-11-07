@@ -3,7 +3,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App.jsx';
 import './index.css';
-// Remove: import 'bootstrap/dist/css/bootstrap.min.css';
+import 'bootstrap/dist/css/bootstrap.min.css';
 import { ChakraProvider, ColorModeScript } from '@chakra-ui/react';
 import { CacheProvider } from '@emotion/react'; // Add this
 import createCache from '@emotion/cache'; // Add this

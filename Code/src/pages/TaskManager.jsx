@@ -1080,6 +1080,16 @@ function TaskManager() {
         .react-datepicker__time-list-item {
           padding: 4px 8px;
         }
+        .rrule-generator-container {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+          gap: 1rem;
+          align-items: start;
+        }
+        .rrule-section {
+          display: flex;
+          flex-direction: column;
+        }
       `}</style>
       <PageHeader
         title="Activity Management System"
@@ -1182,10 +1192,10 @@ function TaskManager() {
       {/* Create Modal */}
       <Modal isOpen={createModal} onClose={() => setCreateModal(false)} size="2xl">
         <ModalOverlay />
-        <ModalContent bg={bgColor}>
+        <ModalContent bg={bgColor} maxH="90vh" overflow="hidden">
           <ModalHeader color={useColorModeValue(COLORS.textPrimary, 'white')}>Create New Activity</ModalHeader>
           <ModalCloseButton />
-          <ModalBody>
+          <ModalBody maxH="60vh" overflowY="auto" p={6}>
             <VStack spacing={4} align="stretch">
               <FormControl>
                 <FormLabel>Title</FormLabel>
@@ -1258,7 +1268,6 @@ function TaskManager() {
                       />
                     </Box>
                   </HStack>
-                  <FormHelperText>Select date from calendar, then time (12-hour format with AM/PM).</FormHelperText>
                 </FormControl>
                 {/* End Date & Time */}
                 <FormControl>
@@ -1294,7 +1303,6 @@ function TaskManager() {
                       />
                     </Box>
                   </HStack>
-                  <FormHelperText>Select date from calendar, then time (12-hour format with AM/PM).</FormHelperText>
                 </FormControl>
               </Grid>
               <FormControl>
@@ -1321,9 +1329,10 @@ function TaskManager() {
                     borderColor={COLORS.border}
                     mt={3}
                     boxShadow="sm"
+                    className="rrule-generator-container"
                   >
-                    <Grid templateColumns="1fr auto 1fr" gap={6} alignItems="start">
-                      <Box>
+                    <Grid templateColumns="1fr auto 1fr" gap={6} alignItems="start" mb={4}>
+                      <Box className="rrule-section">
                         <Text fontWeight="semibold" color={COLORS.accent} mb={2}>
                           Frequency & Interval
                         </Text>
@@ -1334,7 +1343,7 @@ function TaskManager() {
                       <Flex align="center" justify="center" direction="column" bg={COLORS.accent} color="white" rounded="full" w={12} h={12} mx="auto">
                         <Icon as={ArrowPathIcon} boxSize={6} />
                       </Flex>
-                      <Box>
+                      <Box className="rrule-section">
                         <Text fontWeight="semibold" color={COLORS.accent} mb={2}>
                           End Condition
                         </Text>
@@ -1343,7 +1352,7 @@ function TaskManager() {
                         </Text>
                       </Box>
                     </Grid>
-                    <Box mt={4} p={4} bg="white" borderRadius="md" border="1px solid" borderColor={COLORS.border} minH="250px">
+                    <Box mt={4} p={4} bg="white" borderRadius="md" border="1px solid" borderColor={COLORS.border} minH="250px" maxH="300px" overflowY="auto">
                       <RRuleGenerator 
                         config={rruleConfig} 
                         onChange={handleRruleChange} 

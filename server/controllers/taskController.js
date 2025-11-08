@@ -92,21 +92,16 @@ function validateDateStr(dateStr) {
   const d = new Date(dateStr + 'T00:00:00Z');
   return !isNaN(d.getTime()) && d.toISOString().split('T')[0] === dateStr;
 }
-// Helper: Create UTC ISO datetime string from IST date and time
-function createUTCDateTimeISO(dateStr, timeStr) {
+// Helper: Create local datetime string from date and time (without offset, for Google API)
+function createLocalDateTime(dateStr, timeStr) {
   if (!dateStr || !timeStr || typeof timeStr !== 'string' || timeStr.length !== 5 || timeStr[2] !== ':') {
     return null;
   }
   const [hours, minutes] = timeStr.split(':').map(Number);
-  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
+  if (isNaN(hours) || isNaN(minutes) || hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
     return null;
   }
-  const localStr = `${dateStr}T${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:00+05:30`;
-  const date = new Date(localStr);
-  if (isNaN(date.getTime())) {
-    return null;
-  }
-  return date.toISOString();
+  return `${dateStr}T${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:00`;
 }
 // Helper: Get next day date string
 function nextDay(dateStr) {
@@ -155,23 +150,27 @@ const syncGoogleCalendar = async (taskId) => {
       const timeZone = 'Asia/Kolkata'; // IST
       // Handle dates/times with validation
       let start, end;
-      const startUTC = task.start_time ? createUTCDateTimeISO(task.start_date, task.start_time) : null;
-      if (startUTC) {
-        start = { dateTime: startUTC, timeZone };
+      const startLocal = task.start_time ? createLocalDateTime(task.start_date, task.start_time) : null;
+      if (startLocal) {
+        start = { dateTime: startLocal, timeZone };
         const endDateStr = task.end_date && validateDateStr(task.end_date) ? task.end_date : task.start_date;
-        const endUTC = task.end_time ? createUTCDateTimeISO(endDateStr, task.end_time) : null;
-        if (endUTC) {
-          end = { dateTime: endUTC, timeZone };
+        const endLocal = task.end_time ? createLocalDateTime(endDateStr, task.end_time) : null;
+        if (endLocal) {
+          end = { dateTime: endLocal, timeZone };
         } else {
           // Default 1hr from start
-          const startDate = new Date(startUTC);
-          const endDate = new Date(startDate.getTime() + 60 * 60 * 1000);
-          end = { dateTime: endDate.toISOString(), timeZone };
+          const [sh, sm] = task.start_time.split(':').map(Number);
+          let eh = sh + 1;
+          let em = sm;
+          if (eh === 24) { eh = 23; em = 59; }
+          const endTimeStr = `${eh.toString().padStart(2, '0')}:${em.toString().padStart(2, '0')}`;
+          const endLocalDefault = createLocalDateTime(endDateStr, endTimeStr);
+          end = { dateTime: endLocalDefault, timeZone };
         }
       } else {
         // All-day event
-        const endDateStr = task.end_date && validateDateStr(task.end_date) ? task.end_date : nextDay(task.start_date);
         start = { date: task.start_date };
+        const endDateStr = nextDay(task.end_date ? task.end_date : task.start_date);
         end = { date: endDateStr };
       }
       event.start = start;

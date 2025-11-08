@@ -92,7 +92,7 @@ function validateDateStr(dateStr) {
   const d = new Date(dateStr + 'T00:00:00Z');
   return !isNaN(d.getTime()) && d.toISOString().split('T')[0] === dateStr;
 }
-// Helper: Create ISO datetime string from date and time
+// Helper: Create local datetime string from date and time (for IST)
 function createDateTimeISO(dateStr, timeStr) {
   if (!dateStr || !timeStr || typeof timeStr !== 'string' || timeStr.length !== 5 || timeStr[2] !== ':') {
     return null;
@@ -106,7 +106,7 @@ function createDateTimeISO(dateStr, timeStr) {
   if (isNaN(date.getTime())) {
     return null;
   }
-  return date.toISOString();
+  return dateTimeStr;
 }
 // Helper: Get next day date string
 function nextDay(dateStr) {
@@ -152,21 +152,34 @@ const syncGoogleCalendar = async (taskId) => {
         reminders: { useDefault: false, overrides: [{ method: 'email', minutes: 24 * 60 }, { method: 'popup', minutes: 10 }] },
         sendUpdates,
       };
-      const timeZone = 'Asia/Kolkata'; // Adjust as needed
+      const timeZone = 'Asia/Kolkata'; // IST
       // Handle dates/times with validation
       let start, end;
-      const startISO = task.start_time ? createDateTimeISO(task.start_date, task.start_time) : null;
-      if (startISO) {
-        start = { dateTime: startISO, timeZone };
+      const startLocal = task.start_time ? createDateTimeISO(task.start_date, task.start_time) : null;
+      if (startLocal) {
+        start = { dateTime: startLocal, timeZone };
         const endDateStr = task.end_date && validateDateStr(task.end_date) ? task.end_date : task.start_date;
-        const endISO = task.end_time ? createDateTimeISO(endDateStr, task.end_time) : null;
-        if (endISO) {
-          end = { dateTime: endISO, timeZone };
+        const endLocal = task.end_time ? createDateTimeISO(endDateStr, task.end_time) : null;
+        if (endLocal) {
+          end = { dateTime: endLocal, timeZone };
         } else {
-          // Default 1hr from start
-          let endDateTime = new Date(startISO);
-          endDateTime.setHours(endDateTime.getHours() + 1);
-          end = { dateTime: endDateTime.toISOString(), timeZone };
+          // Default 1hr from start, handling day carry
+          let [startDatePart, startTimeFull] = startLocal.split('T');
+          let [startH, startM] = startTimeFull.substring(0, 5).split(':').map(Number);
+          let endH = startH + 1;
+          let endM = startM;
+          let carryDay = false;
+          if (endH >= 24) {
+            endH -= 24;
+            carryDay = true;
+          }
+          const endTimeStr = `${endH.toString().padStart(2, '0')}:${endM.toString().padStart(2, '0')}`;
+          let finalEndDateStr = endDateStr;
+          if (carryDay) {
+            finalEndDateStr = nextDay(endDateStr);
+          }
+          const defaultEndLocal = `${finalEndDateStr}T${endTimeStr}:00`;
+          end = { dateTime: defaultEndLocal, timeZone };
         }
       } else {
         // All-day event

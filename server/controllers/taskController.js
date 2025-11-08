@@ -160,8 +160,10 @@ function buildEvent(task, attendeesEmails = []) {
   if (attendeesEmails.length > 0) {
     event.attendees = attendeesEmails.map(email => ({ email }));
   }
+
   const timeZone = 'Asia/Kolkata';
   let start, end;
+
   const startISO = task.start_time ? createLocalDateTimeISO(task.start_date, task.start_time) : null;
   if (startISO) {
     start = { dateTime: startISO, timeZone };
@@ -170,28 +172,44 @@ function buildEvent(task, attendeesEmails = []) {
     if (endISO) {
       end = { dateTime: endISO, timeZone };
     } else {
-      // Default 1hr from start
       const startDt = DateTime.fromISO(startISO);
       const endDt = startDt.plus({ hours: 1 });
       end = { dateTime: endDt.toISO(), timeZone };
     }
   } else {
-    // All-day event
     start = { date: task.start_date };
     const endDateStr = nextDay(task.end_date ? task.end_date : task.start_date);
     end = { date: endDateStr };
   }
+
   event.start = start;
   event.end = end;
-  // Handle recurrence
+
+  // Recurrence
   if (task.is_recurring && task.recurrence_rule) {
     const rule = JSON.parse(task.recurrence_rule);
     const rruleStr = generateRRULE(rule);
-    if (rruleStr) {
-      event.recurrence = [rruleStr];
-    }
+    if (rruleStr) event.recurrence = [rruleStr];
   }
+
+  // DEBUG: SEE EXACTLY WHAT GOOGLE RECEIVES
+  console.log('EVENT SENT TO GOOGLE:', JSON.stringify({ start, end }, null, 2));
+
   return event;
+}
+// ADD THIS HELPER
+async function forceUserCalendarTimeZone(auth) {
+  try {
+    const cal = google.calendar({ version: 'v3', auth });
+    const res = await cal.calendars.get({ calendarId: 'primary' });
+    if (res.data.timeZone !== 'Asia/Kolkata') {
+      await cal.calendars.patch({
+        calendarId: 'primary',
+        resource: { timeZone: 'Asia/Kolkata' }
+      });
+      console.log('Forced primary calendar → Asia/Kolkata');
+    }
+  } catch (e) { /* first-time user, ignore */ }
 }
 // Helper: Ensure calendar timeZone is Asia/Kolkata (one-time for master)
 async function ensureCalendarTimeZone(calendarId, authClient) {
@@ -237,6 +255,7 @@ const syncToCalendars = async (taskId) => {
           const { token } = await userOAuth.getAccessToken();
           userOAuth.setCredentials({ access_token: token });
           const userCalendar = google.calendar({ version: 'v3', auth: userOAuth });
+          await forceUserCalendarTimeZone(userOAuth);
           // Optionally ensure user calendar timeZone, but skip as it's user-controlled
           const event = buildEvent(task, []); // No attendees for direct
           const taskAssignee = await TaskAssignee.findOne({ where: { task_id: taskId, assignee_id: assignee.id } });

@@ -1,4 +1,4 @@
-// server/controllers/taskController.js (UPDATED - Hybrid calendar sync: direct write to assignee calendars using their refresh tokens when available, fallback to master invitations for those without; added async email on creation; kept IST timezone handling; assumes TaskAssignee model has google_event_id field)
+// server/controllers/taskController.js (UPDATED - Hybrid calendar sync: direct write to assignee calendars using their refresh tokens when available, fallback to master invitations for those without; added async email on creation; kept IST timezone handling; assumes TaskAssignee model has google_event_id field; Fixed timezone display using Luxon for explicit offsets and correct RRULE UNTIL)
 const { Op, fn, col } = require('sequelize');
 const sequelize = require('../config/connection');
 const Task = require('../models/Task');
@@ -8,6 +8,7 @@ const User = require('../models/User');
 const redis = require('redis');
 const { google } = require('googleapis');
 const { getIo } = require('../socket');
+const { DateTime } = require('luxon');
 require('dotenv').config();
 // Reuse from authController patterns
 const redisClient = redis.createClient({
@@ -91,13 +92,16 @@ const sendCreationEmail = async (task) => {
     }
   })();
 };
-// Helper: Generate RRULE string from JSON rule (basic implementation)
+// Helper: Generate RRULE string from JSON rule (with correct UNTIL in UTC)
 function generateRRULE(rule) {
   if (!rule || !rule.frequency) return null;
   let rrule = `RRULE:FREQ=${rule.frequency.toUpperCase()}`;
   if (rule.interval && rule.interval > 1) rrule += `;INTERVAL=${rule.interval}`;
   if (rule.ends === 'after' && rule.count) rrule += `;COUNT=${rule.count}`;
-  if (rule.ends === 'until' && rule.until) rrule += `;UNTIL=${rule.until}T000000Z`; // Assume UTC end
+  if (rule.ends === 'until' && rule.until) {
+    const untilDt = DateTime.fromISO(rule.until, { zone: 'Asia/Kolkata' }).plus({ days: 1 }).startOf('day').toUTC().toFormat('yyyyMMddTHHmmss') + 'Z';
+    rrule += `;UNTIL=${untilDt}`;
+  }
   if (rule.frequency === 'weekly' && rule.days && rule.days.length > 0) {
     const byDay = rule.days.map(d => ['SU','MO','TU','WE','TH','FR','SA'][d]).join(',');
     rrule += `;BYDAY=${byDay}`;
@@ -117,8 +121,8 @@ function validateDateStr(dateStr) {
   const d = new Date(dateStr + 'T00:00:00Z');
   return !isNaN(d.getTime()) && d.toISOString().split('T')[0] === dateStr;
 }
-// Helper: Create local datetime string from date and time (without offset, for Google API)
-function createLocalDateTime(dateStr, timeStr) {
+// Helper: Create ISO datetime string with IST offset from date and time
+function createLocalDateTimeISO(dateStr, timeStr) {
   if (!dateStr || !timeStr || typeof timeStr !== 'string' || timeStr.length !== 5 || timeStr[2] !== ':') {
     return null;
   }
@@ -126,7 +130,18 @@ function createLocalDateTime(dateStr, timeStr) {
   if (isNaN(hours) || isNaN(minutes) || hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
     return null;
   }
-  return `${dateStr}T${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:00`;
+  const dt = DateTime.fromObject({
+    year: parseInt(dateStr.split('-')[0]),
+    month: parseInt(dateStr.split('-')[1]),
+    day: parseInt(dateStr.split('-')[2]),
+    hour: hours,
+    minute: minutes,
+    second: 0,
+  }, { zone: 'Asia/Kolkata' });
+  if (!dt.isValid) {
+    return null;
+  }
+  return dt.toISO();
 }
 // Helper: Get next day date string
 function nextDay(dateStr) {
@@ -145,24 +160,19 @@ function buildEvent(task, attendeesEmails = []) {
   if (attendeesEmails.length > 0) {
     event.attendees = attendeesEmails.map(email => ({ email }));
   }
-  const timeZone = 'Asia/Kolkata'; // IST
   let start, end;
-  const startLocal = task.start_time ? createLocalDateTime(task.start_date, task.start_time) : null;
-  if (startLocal) {
-    start = { dateTime: startLocal, timeZone };
+  const startISO = task.start_time ? createLocalDateTimeISO(task.start_date, task.start_time) : null;
+  if (startISO) {
+    start = { dateTime: startISO };
     const endDateStr = task.end_date && validateDateStr(task.end_date) ? task.end_date : task.start_date;
-    const endLocal = task.end_time ? createLocalDateTime(endDateStr, task.end_time) : null;
-    if (endLocal) {
-      end = { dateTime: endLocal, timeZone };
+    const endISO = task.end_time ? createLocalDateTimeISO(endDateStr, task.end_time) : null;
+    if (endISO) {
+      end = { dateTime: endISO };
     } else {
       // Default 1hr from start
-      const [sh, sm] = task.start_time.split(':').map(Number);
-      let eh = sh + 1;
-      let em = sm;
-      if (eh >= 24) { eh = 23; em = 59; }
-      const endTimeStr = `${eh.toString().padStart(2, '0')}:${em.toString().padStart(2, '0')}`;
-      const endLocalDefault = createLocalDateTime(endDateStr, endTimeStr);
-      end = { dateTime: endLocalDefault, timeZone };
+      const startDt = DateTime.fromISO(startISO);
+      const endDt = startDt.plus({ hours: 1 });
+      end = { dateTime: endDt.toISO() };
     }
   } else {
     // All-day event
@@ -181,6 +191,18 @@ function buildEvent(task, attendeesEmails = []) {
     }
   }
   return event;
+}
+// Helper: Ensure calendar timeZone is Asia/Kolkata (one-time for master)
+async function ensureCalendarTimeZone(calendarId, authClient) {
+  try {
+    const cal = await calendar.calendars.get({ calendarId, auth: authClient });
+    if (cal.data.timeZone !== 'Asia/Kolkata') {
+      await calendar.calendars.update({ calendarId, resource: { timeZone: 'Asia/Kolkata' }, auth: authClient });
+      console.log(`Updated calendar ${calendarId} timeZone to Asia/Kolkata`);
+    }
+  } catch (error) {
+    console.error(`Error ensuring calendar timeZone for ${calendarId}:`, error);
+  }
 }
 // Helper: Sync event to calendars (hybrid: direct to assignees with tokens, invite via master for others)
 const syncToCalendars = async (taskId) => {
@@ -214,6 +236,7 @@ const syncToCalendars = async (taskId) => {
           const { token } = await userOAuth.getAccessToken();
           userOAuth.setCredentials({ access_token: token });
           const userCalendar = google.calendar({ version: 'v3', auth: userOAuth });
+          // Optionally ensure user calendar timeZone, but skip as it's user-controlled
           const event = buildEvent(task, []); // No attendees for direct
           const taskAssignee = await TaskAssignee.findOne({ where: { task_id: taskId, assignee_id: assignee.id } });
           let googleEventId = taskAssignee ? taskAssignee.google_event_id : null;
@@ -249,6 +272,8 @@ const syncToCalendars = async (taskId) => {
         oAuth2Client.setCredentials({ refresh_token: refreshToken });
         const { token } = await oAuth2Client.getAccessToken();
         oAuth2Client.setCredentials({ access_token: token });
+        // Ensure master calendar timeZone (one-time-ish)
+        await ensureCalendarTimeZone(masterCalendarId, oAuth2Client);
         const attendeesEmails = assigneesWithoutToken.map(a => a.email);
         const event = buildEvent(task, attendeesEmails);
         let googleEventId = task.google_event_id;

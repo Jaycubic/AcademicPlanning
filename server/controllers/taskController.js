@@ -160,19 +160,20 @@ function buildEvent(task, attendeesEmails = []) {
   if (attendeesEmails.length > 0) {
     event.attendees = attendeesEmails.map(email => ({ email }));
   }
+  const timeZone = 'Asia/Kolkata';
   let start, end;
   const startISO = task.start_time ? createLocalDateTimeISO(task.start_date, task.start_time) : null;
   if (startISO) {
-    start = { dateTime: startISO };
+    start = { dateTime: startISO, timeZone };
     const endDateStr = task.end_date && validateDateStr(task.end_date) ? task.end_date : task.start_date;
     const endISO = task.end_time ? createLocalDateTimeISO(endDateStr, task.end_time) : null;
     if (endISO) {
-      end = { dateTime: endISO };
+      end = { dateTime: endISO, timeZone };
     } else {
       // Default 1hr from start
       const startDt = DateTime.fromISO(startISO);
       const endDt = startDt.plus({ hours: 1 });
-      end = { dateTime: endDt.toISO() };
+      end = { dateTime: endDt.toISO(), timeZone };
     }
   } else {
     // All-day event
@@ -241,17 +242,19 @@ const syncToCalendars = async (taskId) => {
           const taskAssignee = await TaskAssignee.findOne({ where: { task_id: taskId, assignee_id: assignee.id } });
           let googleEventId = taskAssignee ? taskAssignee.google_event_id : null;
           if (googleEventId) {
-            await userCalendar.events.patch({
+            const patched = await userCalendar.events.patch({
               calendarId: 'primary',
               eventId: googleEventId,
               resource: event,
             });
+            console.log(`Direct patch for ${assignee.email}:`, patched.data.start, patched.data.end);
           } else {
             const inserted = await userCalendar.events.insert({
               calendarId: 'primary',
               resource: event,
             });
             googleEventId = inserted.data.id;
+            console.log(`Direct insert for ${assignee.email}:`, inserted.data.start, inserted.data.end);
           }
           if (taskAssignee) {
             await taskAssignee.update({ google_event_id: googleEventId });
@@ -278,12 +281,13 @@ const syncToCalendars = async (taskId) => {
         const event = buildEvent(task, attendeesEmails);
         let googleEventId = task.google_event_id;
         if (googleEventId) {
-          await calendar.events.patch({
+          const patched = await calendar.events.patch({
             calendarId: masterCalendarId,
             eventId: googleEventId,
             resource: event,
             sendUpdates: 'all',
           });
+          console.log(`Master patch:`, patched.data.start, patched.data.end);
         } else {
           const inserted = await calendar.events.insert({
             calendarId: masterCalendarId,
@@ -291,6 +295,7 @@ const syncToCalendars = async (taskId) => {
             sendUpdates: 'all',
           });
           googleEventId = inserted.data.id;
+          console.log(`Master insert:`, inserted.data.start, inserted.data.end);
         }
         await task.update({ google_event_id: googleEventId, google_calendar_id: masterCalendarId });
       } else if (task.google_event_id) {

@@ -92,8 +92,8 @@ function validateDateStr(dateStr) {
   const d = new Date(dateStr + 'T00:00:00Z');
   return !isNaN(d.getTime()) && d.toISOString().split('T')[0] === dateStr;
 }
-// Helper: Create local datetime string from date and time (for IST)
-function createDateTimeISO(dateStr, timeStr) {
+// Helper: Create UTC ISO datetime string from IST date and time
+function createUTCDateTimeISO(dateStr, timeStr) {
   if (!dateStr || !timeStr || typeof timeStr !== 'string' || timeStr.length !== 5 || timeStr[2] !== ':') {
     return null;
   }
@@ -101,12 +101,12 @@ function createDateTimeISO(dateStr, timeStr) {
   if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
     return null;
   }
-  const dateTimeStr = `${dateStr}T${timeStr}:00`;
-  const date = new Date(dateTimeStr);
+  const localStr = `${dateStr}T${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:00+05:30`;
+  const date = new Date(localStr);
   if (isNaN(date.getTime())) {
     return null;
   }
-  return dateTimeStr;
+  return date.toISOString();
 }
 // Helper: Get next day date string
 function nextDay(dateStr) {
@@ -155,31 +155,18 @@ const syncGoogleCalendar = async (taskId) => {
       const timeZone = 'Asia/Kolkata'; // IST
       // Handle dates/times with validation
       let start, end;
-      const startLocal = task.start_time ? createDateTimeISO(task.start_date, task.start_time) : null;
-      if (startLocal) {
-        start = { dateTime: startLocal, timeZone };
+      const startUTC = task.start_time ? createUTCDateTimeISO(task.start_date, task.start_time) : null;
+      if (startUTC) {
+        start = { dateTime: startUTC, timeZone };
         const endDateStr = task.end_date && validateDateStr(task.end_date) ? task.end_date : task.start_date;
-        const endLocal = task.end_time ? createDateTimeISO(endDateStr, task.end_time) : null;
-        if (endLocal) {
-          end = { dateTime: endLocal, timeZone };
+        const endUTC = task.end_time ? createUTCDateTimeISO(endDateStr, task.end_time) : null;
+        if (endUTC) {
+          end = { dateTime: endUTC, timeZone };
         } else {
-          // Default 1hr from start, handling day carry
-          let [startDatePart, startTimeFull] = startLocal.split('T');
-          let [startH, startM] = startTimeFull.substring(0, 5).split(':').map(Number);
-          let endH = startH + 1;
-          let endM = startM;
-          let carryDay = false;
-          if (endH >= 24) {
-            endH -= 24;
-            carryDay = true;
-          }
-          const endTimeStr = `${endH.toString().padStart(2, '0')}:${endM.toString().padStart(2, '0')}`;
-          let finalEndDateStr = endDateStr;
-          if (carryDay) {
-            finalEndDateStr = nextDay(endDateStr);
-          }
-          const defaultEndLocal = `${finalEndDateStr}T${endTimeStr}:00`;
-          end = { dateTime: defaultEndLocal, timeZone };
+          // Default 1hr from start
+          const startDate = new Date(startUTC);
+          const endDate = new Date(startDate.getTime() + 60 * 60 * 1000);
+          end = { dateTime: endDate.toISOString(), timeZone };
         }
       } else {
         // All-day event

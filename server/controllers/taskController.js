@@ -25,7 +25,7 @@ const oAuth2Client = new google.auth.OAuth2(
 );
 // Nodemailer transporter setup (reuse from authController)
 const nodemailer = require('nodemailer');
-const transporter = nodemailer.createTransport({
+const transporter = nodemailer.createTransporter({
   host: 'smtp.gmail.com',
   port: 587,
   secure: false,
@@ -66,31 +66,6 @@ const sendTaskEmail = async (assigneeEmails, subject, html) => {
     });
   });
   return true; // Assume success for async
-};
-// Helper: Send creation email (async)
-const sendCreationEmail = async (task) => {
-  (async () => {
-    try {
-      const assignees = await task.getAssignees({ attributes: ['email'] });
-      const assigneeEmails = assignees.map(a => a.email);
-      sendTaskEmail(
-        assigneeEmails,
-        `New Activity Assigned: ${task.title}`,
-        `
-          <p>Hello,</p>
-          <p>You have been assigned a new activity: "${task.title}"</p>
-          <p>Description: ${task.description || 'N/A'}</p>
-          <p>Start: ${task.start_date}${task.start_time ? ' at ' + task.start_time : ''}</p>
-          <p>End: ${task.end_date}${task.end_time ? ' at ' + task.end_time : ''}</p>
-          <p>Please check the dashboard for details.</p>
-          <p>Best,</p>
-          <p>Activities Management System</p>
-        `
-      );
-    } catch (error) {
-      console.error('❌ Error sending creation email:', error);
-    }
-  })();
 };
 // Helper: Generate RRULE string from JSON rule (with correct UNTIL in UTC)
 function generateRRULE(rule) {
@@ -206,20 +181,6 @@ event.end = end;
 
   return event;
 }
-// ADD THIS HELPER
-async function forceUserCalendarTimeZone(auth) {
-  try {
-    const cal = google.calendar({ version: 'v3', auth });
-    const res = await cal.calendars.get({ calendarId: 'primary' });
-    if (res.data.timeZone !== 'Asia/Kolkata') {
-      await cal.calendars.patch({
-        calendarId: 'primary',
-        resource: { timeZone: 'Asia/Kolkata' }
-      });
-      console.log('Forced primary calendar → Asia/Kolkata');
-    }
-  } catch (e) { /* first-time user, ignore */ }
-}
 // Helper: Ensure calendar timeZone is Asia/Kolkata (one-time for master)
 async function ensureCalendarTimeZone(calendarId, authClient) {
   try {
@@ -232,12 +193,12 @@ async function ensureCalendarTimeZone(calendarId, authClient) {
     console.error(`Error ensuring calendar timeZone for ${calendarId}:`, error);
   }
 }
-// Helper: Sync event to calendars (hybrid: direct to assignees with tokens, invite via master for others)
+// Helper: Sync event to calendars (master invitations for all assignees)
 const syncToCalendars = async (taskId) => {
   (async () => {
     try {
       const task = await Task.findByPk(taskId, {
-        include: [{ model: User, as: 'assignees', attributes: ['id', 'email', 'refresh_token'] }],
+        include: [{ model: User, as: 'assignees', attributes: ['id', 'email'] }],
       });
       if (!task) {
         console.error('Task not found for calendar sync:', taskId);
@@ -250,64 +211,21 @@ const syncToCalendars = async (taskId) => {
         console.error('Invalid start_date for calendar sync, task:', taskId);
         return;
       }
-      const assigneesWithToken = assignees.filter(a => a.refresh_token);
-      const assigneesWithoutToken = assignees.filter(a => !a.refresh_token);
-      // Direct sync to assignees with tokens
-      for (const assignee of assigneesWithToken) {
-        try {
-          const userOAuth = new google.auth.OAuth2(
-            process.env.GOOGLE_CLIENT_ID,
-            process.env.GOOGLE_CLIENT_SECRET,
-            process.env.GOOGLE_REDIRECT_URI
-          );
-          userOAuth.setCredentials({ refresh_token: assignee.refresh_token });
-          const { token } = await userOAuth.getAccessToken();
-          userOAuth.setCredentials({ access_token: token });
-          const userCalendar = google.calendar({ version: 'v3', auth: userOAuth });
-          await forceUserCalendarTimeZone(userOAuth);
-          // Optionally ensure user calendar timeZone, but skip as it's user-controlled
-          const event = buildEvent(task, []); // No attendees for direct
-          const taskAssignee = await TaskAssignee.findOne({ where: { task_id: taskId, assignee_id: assignee.id } });
-          let googleEventId = taskAssignee ? taskAssignee.google_event_id : null;
-          if (googleEventId) {
-            const patched = await userCalendar.events.patch({
-              calendarId: 'primary',
-              eventId: googleEventId,
-              resource: event,
-            });
-            console.log(`Direct patch for ${assignee.email}:`, patched.data.start, patched.data.end);
-          } else {
-            const inserted = await userCalendar.events.insert({
-              calendarId: 'primary',
-              resource: event,
-            });
-            googleEventId = inserted.data.id;
-            console.log(`Direct insert for ${assignee.email}:`, inserted.data.start, inserted.data.end);
-          }
-          if (taskAssignee) {
-            await taskAssignee.update({ google_event_id: googleEventId });
-          }
-        } catch (error) {
-          console.error(`❌ Direct calendar sync error for assignee ${assignee.email} on task ${taskId}:`, error);
-          // Fallback to invite for this assignee
-          assigneesWithoutToken.push(assignee);
-        }
+      const assigneesWithoutToken = assignees;
+      // Invite via master for all assignees
+      const refreshToken = await getMasterRefreshToken();
+      if (!refreshToken) {
+        console.error('No master refresh token available for invite sync');
+        return;
       }
-      // Invite via master for assignees without tokens (or failed direct)
-      if (assigneesWithoutToken.length > 0) {
-        const refreshToken = await getMasterRefreshToken();
-        if (!refreshToken) {
-          console.error('No master refresh token available for invite sync');
-          return;
-        }
-        oAuth2Client.setCredentials({ refresh_token: refreshToken });
-        const { token } = await oAuth2Client.getAccessToken();
-        oAuth2Client.setCredentials({ access_token: token });
-        // Ensure master calendar timeZone (one-time-ish)
-        await ensureCalendarTimeZone(masterCalendarId, oAuth2Client);
-        const attendeesEmails = assigneesWithoutToken.map(a => a.email);
-        const event = buildEvent(task, attendeesEmails);
-        let googleEventId = task.google_event_id;
+      oAuth2Client.setCredentials({ refresh_token: refreshToken });
+      const { token } = await oAuth2Client.getAccessToken();
+      oAuth2Client.setCredentials({ access_token: token });
+      // Ensure master calendar timeZone (one-time-ish)
+      await ensureCalendarTimeZone(masterCalendarId, oAuth2Client);
+      const attendeesEmails = assigneesWithoutToken.map(a => a.email);
+      const event = buildEvent(task, attendeesEmails);
+      let googleEventId = task.google_event_id;
       if (googleEventId) {
         const patched = await calendar.events.patch({
           calendarId: masterCalendarId,
@@ -325,12 +243,7 @@ const syncToCalendars = async (taskId) => {
         console.log('MASTER INSERT RESPONSE:', JSON.stringify(inserted.data, null, 2));
         googleEventId = inserted.data.id;
       }
-        await task.update({ google_event_id: googleEventId, google_calendar_id: masterCalendarId });
-      } else if (task.google_event_id) {
-        // No invites needed, delete master event if exists
-        await deleteMasterCalendarEvent(task.google_event_id);
-        await task.update({ google_event_id: null, google_calendar_id: null });
-      }
+      await task.update({ google_event_id: googleEventId, google_calendar_id: masterCalendarId });
     } catch (error) {
       console.error('❌ Calendar sync error for task ' + taskId + ':', error);
     }
@@ -353,38 +266,12 @@ async function deleteMasterCalendarEvent(eventId) {
     console.error('❌ Master Google Calendar delete error:', error);
   }
 }
-// Helper: Update all calendar events (direct and master)
+// Helper: Update all calendar events (master only)
 const updateAllCalendarEvents = async (taskId, updates) => {
   (async () => {
     try {
-      const task = await Task.findByPk(taskId, {
-        include: [{ model: User, as: 'assignees', attributes: ['id', 'refresh_token'] }],
-      });
+      const task = await Task.findByPk(taskId);
       if (!task) return;
-      // Update direct events
-      for (const assignee of task.assignees) {
-        const taskAssignee = await TaskAssignee.findOne({ where: { task_id: taskId, assignee_id: assignee.id } });
-        if (taskAssignee && taskAssignee.google_event_id && assignee.refresh_token) {
-          try {
-            const userOAuth = new google.auth.OAuth2(
-              process.env.GOOGLE_CLIENT_ID,
-              process.env.GOOGLE_CLIENT_SECRET,
-              process.env.GOOGLE_REDIRECT_URI
-            );
-            userOAuth.setCredentials({ refresh_token: assignee.refresh_token });
-            const { token } = await userOAuth.getAccessToken();
-            userOAuth.setCredentials({ access_token: token });
-            const userCalendar = google.calendar({ version: 'v3', auth: userOAuth });
-            await userCalendar.events.patch({
-              calendarId: 'primary',
-              eventId: taskAssignee.google_event_id,
-              resource: updates,
-            });
-          } catch (error) {
-            console.error(`❌ Direct calendar update error for assignee ${assignee.id} on task ${taskId}:`, error);
-          }
-        }
-      }
       // Update master if exists
       if (task.google_event_id) {
         const refreshToken = await getMasterRefreshToken();
@@ -407,37 +294,12 @@ const updateAllCalendarEvents = async (taskId, updates) => {
     }
   })();
 };
-// Helper: Delete all calendar events (direct and master)
+// Helper: Delete all calendar events (master only)
 const deleteAllCalendarEvents = async (taskId) => {
   (async () => {
     try {
-      const task = await Task.findByPk(taskId, {
-        include: [{ model: User, as: 'assignees', attributes: ['id', 'refresh_token'] }],
-      });
+      const task = await Task.findByPk(taskId);
       if (!task) return;
-      // Delete direct events
-      for (const assignee of task.assignees) {
-        const taskAssignee = await TaskAssignee.findOne({ where: { task_id: taskId, assignee_id: assignee.id } });
-        if (taskAssignee && taskAssignee.google_event_id && assignee.refresh_token) {
-          try {
-            const userOAuth = new google.auth.OAuth2(
-              process.env.GOOGLE_CLIENT_ID,
-              process.env.GOOGLE_CLIENT_SECRET,
-              process.env.GOOGLE_REDIRECT_URI
-            );
-            userOAuth.setCredentials({ refresh_token: assignee.refresh_token });
-            const { token } = await userOAuth.getAccessToken();
-            userOAuth.setCredentials({ access_token: token });
-            const userCalendar = google.calendar({ version: 'v3', auth: userOAuth });
-            await userCalendar.events.delete({
-              calendarId: 'primary',
-              eventId: taskAssignee.google_event_id,
-            });
-          } catch (error) {
-            console.error(`❌ Direct calendar delete error for assignee ${assignee.id} on task ${taskId}:`, error);
-          }
-        }
-      }
       // Delete master if exists
       if (task.google_event_id) {
         await deleteMasterCalendarEvent(task.google_event_id);
@@ -679,8 +541,7 @@ const taskController = {
       await TaskAssignee.bulkCreate(assignee_ids.map(id => ({ task_id: task.id, assignee_id: id })));
       // Reload task with assignees
       await task.reload({ include: [{ model: User, as: 'assignees', attributes: ['id', 'username', 'email'] }] });
-      // Async email and calendar sync
-      sendCreationEmail(task);
+      // Async calendar sync
       syncToCalendars(task.id);
       await invalidateTaskCache();
       const io = getIo();
@@ -971,35 +832,6 @@ const taskController = {
       const assignees = await User.findAll({ where: { id: { [Op.in]: assignee_ids } } });
       if (assignees.length !== assignee_ids.length) {
         return res.status(404).json({ message: 'One or more assignees not found.' });
-      }
-      // Delete events for removed assignees
-      const currentTaskAssignees = await TaskAssignee.findAll({
-        where: { task_id: id },
-        include: [{ model: User, attributes: ['refresh_token'] }],
-      });
-      const currentAssigneeIds = currentTaskAssignees.map(ta => ta.assignee_id);
-      const removedIds = currentAssigneeIds.filter(aid => !assignee_ids.includes(aid));
-      for (const removedId of removedIds) {
-        const ta = currentTaskAssignees.find(t => t.assignee_id === removedId);
-        if (ta && ta.google_event_id && ta.User.refresh_token) {
-          try {
-            const userOAuth = new google.auth.OAuth2(
-              process.env.GOOGLE_CLIENT_ID,
-              process.env.GOOGLE_CLIENT_SECRET,
-              process.env.GOOGLE_REDIRECT_URI
-            );
-            userOAuth.setCredentials({ refresh_token: ta.User.refresh_token });
-            const { token } = await userOAuth.getAccessToken();
-            userOAuth.setCredentials({ access_token: token });
-            const userCalendar = google.calendar({ version: 'v3', auth: userOAuth });
-            await userCalendar.events.delete({
-              calendarId: 'primary',
-              eventId: ta.google_event_id,
-            });
-          } catch (error) {
-            console.error(`❌ Error deleting event for removed assignee ${removedId}:`, error);
-          }
-        }
       }
       // Clear existing and add new
       await TaskAssignee.destroy({ where: { task_id: id } });

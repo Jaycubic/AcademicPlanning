@@ -50,7 +50,7 @@ async function importCourseAreaMasterData() {
   let values;
   try {
     const result = await sheets.spreadsheets.values.get({
-      spreadsheetId: '1wdnI5tf4Ze2ehorGLZjuKzzzwnEX11DCw1lIax52xXY', // Updated SHEET ID
+      spreadsheetId: '1YDNd1Iuc9ZoqqnDPd1sB-aOsemdn90E3n2mqyP5nV2E', // Updated SHEET ID
       range: "CourseAreaMaster!A:Z", // Updated sheet name
     });
     values = result.data.values;

@@ -25,7 +25,7 @@ const oAuth2Client = new google.auth.OAuth2(
 );
 // Nodemailer transporter setup (reuse from authController)
 const nodemailer = require('nodemailer');
-const transporter = nodemailer.createTransporter({
+const transporter = nodemailer.createTransport({
   host: 'smtp.gmail.com',
   port: 587,
   secure: false,
@@ -76,8 +76,8 @@ function generateRRULE(rule) {
   if (rule.ends === 'until' && rule.until) {
     // Convert local end-of-day in Asia/Kolkata to UTC formatted UNTIL (RFC5545 expects UTC 'Z')
     const untilUtc = DateTime.fromISO(rule.until, { zone: 'Asia/Kolkata' })
-      .endOf('day')                // local end of day
-      .toUTC()                     // convert to UTC
+      .endOf('day') // local end of day
+      .toUTC() // convert to UTC
       .toFormat("yyyyLLdd'T'HHmmss'Z'"); // e.g. 20251108T185959Z
     rrule += `;UNTIL=${untilUtc}`;
   }
@@ -123,7 +123,6 @@ function createLocalDateTimeISO(dateStr, timeStr) {
   // IMPORTANT: includeOffset true => +05:30 included; suppress milliseconds to keep clean
   return dt.toISO({ suppressMilliseconds: true, includeOffset: true });
 }
-
 // Helper: Get next day date string
 function nextDay(dateStr) {
   const d = new Date(dateStr + 'T00:00:00');
@@ -141,10 +140,8 @@ function buildEvent(task, attendeesEmails = []) {
   if (attendeesEmails.length > 0) {
     event.attendees = attendeesEmails.map(email => ({ email }));
   }
-
   const timeZone = 'Asia/Kolkata';
 let start, end;
-
 const startISO = task.start_time ? createLocalDateTimeISO(task.start_date, task.start_time) : null;
 if (startISO) {
   // dateTime already includes +05:30 offset; include timeZone explicitly as well
@@ -164,21 +161,16 @@ if (startISO) {
   const endDateStr = nextDay(task.end_date ? task.end_date : task.start_date);
   end = { date: endDateStr };
 }
-
 event.start = start;
 event.end = end;
-
-
   // Recurrence
   if (task.is_recurring && task.recurrence_rule) {
     const rule = JSON.parse(task.recurrence_rule);
     const rruleStr = generateRRULE(rule);
     if (rruleStr) event.recurrence = [rruleStr];
   }
-
   // DEBUG: SEE EXACTLY WHAT GOOGLE RECEIVES
   console.log('EVENT SENT TO GOOGLE:', JSON.stringify({ start, end }, null, 2));
-
   return event;
 }
 // Helper: Ensure calendar timeZone is Asia/Kolkata (one-time for master)

@@ -64,6 +64,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso, Virtuoso } from 'react-virtuoso';
 import { courseAreaMasterService } from '../services/courseAreaMasterService';
+import { classroomMasterService } from '../services/classroomMasterService';
 
 // Shimmer Animation
 const Shimmer = () => (
@@ -106,17 +107,19 @@ const SkeletonMobileCard = () => (
 function CourseAreaMasterManager() {
   const [activeTab, setActiveTab] = useState(0);
   const [courseAreaMasters, setCourseAreaMasters] = useState({ data: [], total: 0, page: 1, pages: 1 });
-  const [isLoading, setIsLoading] = useState({ courseAreaMaster: true });
+  const [classroomMasters, setClassroomMasters] = useState({ data: [], total: 0, page: 1, pages: 1 });
+  const [isLoading, setIsLoading] = useState({ courseAreaMaster: true, classroomMaster: true });
   const [selectedEntity, setSelectedEntity] = useState(null);
   const [editForm, setEditForm] = useState({});
   const [globalFilters, setGlobalFilters] = useState({ search: '' });
   const initialColumnFilters = {
     courseAreaMaster: { area: [], course_code: [], transcript_course_name: [], level: [], active: [], course_id: [], credits_for_area: [] },
+    classroomMaster: { building_name: [], classroom_code: [], classroom_desc: [], capacity: [], classroom_type: [] },
   };
   const [columnFilters, setColumnFilters] = useState(initialColumnFilters);
   const [sortField, setSortField] = useState('');
   const [sortDir, setSortDir] = useState('');
-  const [currentPage, setCurrentPage] = useState({ courseAreaMaster: 1 });
+  const [currentPage, setCurrentPage] = useState({ courseAreaMaster: 1, classroomMaster: 1 });
   const [isImporting, setIsImporting] = useState(false);
   const [loadingFilters, setLoadingFilters] = useState({});
   const [searchInput, setSearchInput] = useState('');
@@ -131,11 +134,13 @@ function CourseAreaMasterManager() {
 
   const tabData = [
     { key: 'courseAreaMaster', service: courseAreaMasterService, filterable: ['area', 'course_code', 'transcript_course_name', 'level', 'active', 'course_id', 'credits_for_area'], columns: ['Area', 'Course Code', 'Transcript Course Name', 'Level', 'Active', 'Course ID', 'Credits for Area'] },
+    { key: 'classroomMaster', service: classroomMasterService, filterable: ['building_name', 'classroom_code', 'classroom_desc', 'capacity', 'classroom_type'], columns: ['Building Name', 'Classroom Code', 'Classroom Desc', 'Capacity', 'Classroom Type'] },
   ];
 
   const getCurrentData = () => {
     switch (activeTab) {
       case 0: return courseAreaMasters;
+      case 1: return classroomMasters;
       default: return { data: [], total: 0, page: 1, pages: 1 };
     }
   };
@@ -143,18 +148,19 @@ function CourseAreaMasterManager() {
   const setCurrentData = (data) => {
     switch (activeTab) {
       case 0: setCourseAreaMasters(data); break;
+      case 1: setClassroomMasters(data); break;
     }
   };
 
   const currentData = getCurrentData();
 
-  const currentPageNum = activeTab === 0 ? currentPage.courseAreaMaster : 1;
+  const currentPageNum = activeTab === 0 ? currentPage.courseAreaMaster : currentPage.classroomMaster;
   const setCurrentPageNum = (page) => {
     const newPages = { ...currentPage };
     newPages[tabData[activeTab].key] = page;
     setCurrentPage(newPages);
   };
-  const currentIsLoading = activeTab === 0 ? isLoading.courseAreaMaster : true;
+  const currentIsLoading = activeTab === 0 ? isLoading.courseAreaMaster : isLoading.classroomMaster;
   const setCurrentIsLoading = (loading) => {
     const newLoading = { ...isLoading };
     newLoading[tabData[activeTab].key] = loading;
@@ -191,6 +197,8 @@ function CourseAreaMasterManager() {
         const currentTabKey = tabData[activeTab].key;
         if (currentTabKey === 'courseAreaMaster') {
           data = await tabData[activeTab].service.getCourseAreaMasters(currentPageNum, 100, filters, sortField, sortDir);
+        } else if (currentTabKey === 'classroomMaster') {
+          data = await tabData[activeTab].service.getClassroomMasters(currentPageNum, 100, filters, sortField, sortDir);
         }
         setCurrentData(data);
       } catch (error) {
@@ -227,6 +235,8 @@ function CourseAreaMasterManager() {
     let formInit = {};
     if (currentTabKey === 'courseAreaMaster') {
       formInit = { area: '', course_code: '', transcript_course_name: '', level: '', active: '', course_id: '', credits_for_area: '' };
+    } else if (currentTabKey === 'classroomMaster') {
+      formInit = { building_name: '', classroom_code: '', classroom_desc: '', capacity: '', classroom_type: '' };
     }
     setEditForm(formInit);
     onOpen();
@@ -246,6 +256,14 @@ function CourseAreaMasterManager() {
         active: entity.active || '',
         course_id: entity.course_id || '',
         credits_for_area: entity.credits_for_area || ''
+      };
+    } else if (currentTabKey === 'classroomMaster') {
+      formInit = {
+        building_name: entity.building_name || '',
+        classroom_code: entity.classroom_code || '',
+        classroom_desc: entity.classroom_desc || '',
+        capacity: entity.capacity || '',
+        classroom_type: entity.classroom_type || ''
       };
     }
     setEditForm(formInit);
@@ -274,10 +292,18 @@ function CourseAreaMasterManager() {
             course_id: editForm.course_id,
             credits_for_area: editForm.credits_for_area,
           });
+        } else if (currentTabKey === 'classroomMaster') {
+          updated = await tabData[activeTab].service.updateClassroomMaster(selectedEntity.id, {
+            building_name: editForm.building_name,
+            classroom_code: editForm.classroom_code,
+            classroom_desc: editForm.classroom_desc,
+            capacity: editForm.capacity,
+            classroom_type: editForm.classroom_type,
+          });
         }
         setCurrentData(prev => ({
           ...prev,
-          data: prev.data.map(e => e.id === selectedEntity.id ? { ...e, ...updated.courseAreaMaster } : e)
+          data: prev.data.map(e => e.id === selectedEntity.id ? { ...e, ...updated.courseAreaMaster || updated.classroomMaster } : e)
         }));
         toast({
           title: 'Success',
@@ -296,8 +322,16 @@ function CourseAreaMasterManager() {
             course_id: editForm.course_id,
             credits_for_area: editForm.credits_for_area,
           });
+        } else if (currentTabKey === 'classroomMaster') {
+          updated = await tabData[activeTab].service.createClassroomMaster({
+            building_name: editForm.building_name,
+            classroom_code: editForm.classroom_code,
+            classroom_desc: editForm.classroom_desc,
+            capacity: editForm.capacity,
+            classroom_type: editForm.classroom_type,
+          });
         }
-        const data = currentTabKey === 'courseAreaMaster' ? await tabData[activeTab].service.getCourseAreaMasters(1, 100, filters, sortField, sortDir) : { data: [], total: 0 };
+        const data = currentTabKey === 'courseAreaMaster' ? await tabData[activeTab].service.getCourseAreaMasters(1, 100, filters, sortField, sortDir) : currentTabKey === 'classroomMaster' ? await tabData[activeTab].service.getClassroomMasters(1, 100, filters, sortField, sortDir) : { data: [], total: 0 };
         setCurrentData(data);
         setCurrentPageNum(1);
         toast({
@@ -327,6 +361,8 @@ function CourseAreaMasterManager() {
       const currentTabKey = tabData[activeTab].key;
       if (currentTabKey === 'courseAreaMaster') {
         await tabData[activeTab].service.deleteCourseAreaMaster(id);
+      } else if (currentTabKey === 'classroomMaster') {
+        await tabData[activeTab].service.deleteClassroomMaster(id);
       }
       const filters = { ...globalFilters };
       for (const col in columnFilters[tabData[activeTab].key]) {
@@ -334,7 +370,7 @@ function CourseAreaMasterManager() {
           filters[col] = columnFilters[tabData[activeTab].key][col].join(',');
         }
       }
-      const data = currentTabKey === 'courseAreaMaster' ? await tabData[activeTab].service.getCourseAreaMasters(currentPageNum, 100, filters, sortField, sortDir) : { data: [], total: 0 };
+      const data = currentTabKey === 'courseAreaMaster' ? await tabData[activeTab].service.getCourseAreaMasters(currentPageNum, 100, filters, sortField, sortDir) : currentTabKey === 'classroomMaster' ? await tabData[activeTab].service.getClassroomMasters(currentPageNum, 100, filters, sortField, sortDir) : { data: [], total: 0 };
       setCurrentData(data);
       toast({
         title: 'Success',
@@ -396,10 +432,9 @@ function CourseAreaMasterManager() {
 
   // Handle import
   const handleImportFromSheet = async () => {
-    if (activeTab !== 0) return;
     setIsImporting(true);
     try {
-      const result = await courseAreaMasterService.importFromSheet();
+      const result = await tabData[activeTab].service.importFromSheet();
       toast({
         title: 'Success',
         description: result.message,
@@ -408,13 +443,13 @@ function CourseAreaMasterManager() {
       });
       // Refresh data
       const filters = { ...globalFilters };
-      for (const col in columnFilters.courseAreaMaster) {
-        if (columnFilters.courseAreaMaster[col].length > 0) {
-          filters[col] = columnFilters.courseAreaMaster[col].join(',');
+      for (const col in columnFilters[tabData[activeTab].key]) {
+        if (columnFilters[tabData[activeTab].key][col].length > 0) {
+          filters[col] = columnFilters[tabData[activeTab].key][col].join(',');
         }
       }
-      const data = await courseAreaMasterService.getCourseAreaMasters(1, 100, filters, sortField, sortDir);
-      setCourseAreaMasters(data);
+      const data = tabData[activeTab].key === 'courseAreaMaster' ? await tabData[activeTab].service.getCourseAreaMasters(1, 100, filters, sortField, sortDir) : tabData[activeTab].key === 'classroomMaster' ? await tabData[activeTab].service.getClassroomMasters(1, 100, filters, sortField, sortDir) : { data: [], total: 0 };
+      setCurrentData(data);
       setCurrentPageNum(1);
     } catch (error) {
       toast({
@@ -443,6 +478,8 @@ function CourseAreaMasterManager() {
           let vals;
           const currentTabKey = tabData[activeTab].key;
           if (currentTabKey === 'courseAreaMaster') {
+            vals = await tabData[activeTab].service.getUnique(column, filterText);
+          } else if (currentTabKey === 'classroomMaster') {
             vals = await tabData[activeTab].service.getUnique(column, filterText);
           }
           const sorted = vals.sort((a, b) => a.localeCompare(b));
@@ -567,28 +604,28 @@ function CourseAreaMasterManager() {
         ) : (
           <>
             <Text fontSize="2xl" fontWeight="bold" color="gray.700">
-              Course Area Master Information
+              {tabData[activeTab].key === 'courseAreaMaster' ? 'Course Area Master Information' : 'Classroom Master Information'}
             </Text>
             <Text color={textColor} fontSize="sm">
-              Manage course area master records
+              {tabData[activeTab].key === 'courseAreaMaster' ? 'Manage course area master records' : 'Manage classroom master records'}
             </Text>
           </>
         )}
       </Box>
       <HStack spacing={2}>
-        <Tooltip label="Import from Sheet" hasArrow>
+        <Tooltip label={`Import from Sheet for ${tabData[activeTab].key}`} hasArrow>
           <IconButton
             icon={isImporting ? <Spinner size="sm" /> : <CloudArrowDownIcon className="h-5 w-5" />}
             onClick={handleImportFromSheet}
             isDisabled={isImporting}
-            aria-label="Import from Sheet"
+            aria-label={`Import from Sheet for ${tabData[activeTab].key}`}
           />
         </Tooltip>
-        <Tooltip label="Add course area master" hasArrow>
+        <Tooltip label={`Add ${tabData[activeTab].key}`} hasArrow>
           <IconButton
             icon={<PlusIcon className="h-5 w-5" />}
             onClick={handleCreateClick}
-            aria-label="Add course area master"
+            aria-label={`Add ${tabData[activeTab].key}`}
           />
         </Tooltip>
       </HStack>
@@ -607,7 +644,7 @@ function CourseAreaMasterManager() {
             <Skeleton height="40px" flex="1" />
           ) : (
             <Input
-              placeholder="Search course area master..."
+              placeholder={`Search ${tabData[activeTab].key}...`}
               value={searchInput}
               onChange={e => setSearchInput(e.target.value)}
             />
@@ -868,6 +905,49 @@ function CourseAreaMasterManager() {
                     />
                   </FormControl>
                 </>
+              ) : currentTabKey === 'classroomMaster' ? (
+                <>
+                  <FormControl>
+                    <FormLabel>Building Name</FormLabel>
+                    <Input
+                      value={editForm.building_name}
+                      onChange={e => setEditForm(prev => ({ ...prev, building_name: e.target.value }))}
+                      placeholder="Enter building name"
+                    />
+                  </FormControl>
+                  <FormControl>
+                    <FormLabel>Classroom Code</FormLabel>
+                    <Input
+                      value={editForm.classroom_code}
+                      onChange={e => setEditForm(prev => ({ ...prev, classroom_code: e.target.value }))}
+                      placeholder="Enter classroom code"
+                    />
+                  </FormControl>
+                  <FormControl>
+                    <FormLabel>Classroom Desc</FormLabel>
+                    <Input
+                      value={editForm.classroom_desc}
+                      onChange={e => setEditForm(prev => ({ ...prev, classroom_desc: e.target.value }))}
+                      placeholder="Enter classroom description"
+                    />
+                  </FormControl>
+                  <FormControl>
+                    <FormLabel>Capacity</FormLabel>
+                    <Input
+                      value={editForm.capacity}
+                      onChange={e => setEditForm(prev => ({ ...prev, capacity: e.target.value }))}
+                      placeholder="Enter capacity"
+                    />
+                  </FormControl>
+                  <FormControl>
+                    <FormLabel>Classroom Type</FormLabel>
+                    <Input
+                      value={editForm.classroom_type}
+                      onChange={e => setEditForm(prev => ({ ...prev, classroom_type: e.target.value }))}
+                      placeholder="Enter classroom type"
+                    />
+                  </FormControl>
+                </>
               ) : null}
             </Stack>
           </ModalBody>
@@ -895,6 +975,7 @@ function CourseAreaMasterManager() {
       <Tabs index={activeTab} onChange={handleTabChange} variant="enclosed-colored">
         <TabList justifyContent="center">
           <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Course Area Master</Tab>
+          <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Classroom Master</Tab>
         </TabList>
         <TabPanels>
           {tabData.map((tab, idx) => (

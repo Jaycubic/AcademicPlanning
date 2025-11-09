@@ -50,8 +50,8 @@ async function importCourseAreaMasterData() {
   let values;
   try {
     const result = await sheets.spreadsheets.values.get({
-      spreadsheetId: '1YDNd1Iuc9ZoqqnDPd1sB-aOsemdn90E3n2mqyP5nV2E', // Updated SHEET ID
-      range: "CourseAreaMaster!A:Z", // Updated sheet name
+      spreadsheetId: '1wdnI5tf4Ze2ehorGLZjuKzzzwnEX11DCw1lIax52xXY',
+      range: "gid=493514218!A:Z", // Use GID for reliable sheet reference
     });
     values = result.data.values;
   } catch (e) {
@@ -64,7 +64,10 @@ async function importCourseAreaMasterData() {
 
   const headers = values[0];
   const requiredColumns = new Set(['area', 'course_code', 'transcript_course_name', 'level', 'active', 'course_id', 'credits_for_area']);
-  const existingColumns = new Set(headers.map(h => h.trim().toLowerCase()));
+  const existingColumns = new Set(headers.map(h => {
+    if (!h) return '';
+    return h.trim().toLowerCase().replace(/\s+/g, '_');
+  }));
   const missingColumns = [...requiredColumns].filter(c => !existingColumns.has(c));
   if (missingColumns.length > 0) {
     return { success: false, message: `The following required columns are missing: ${missingColumns.join(', ')}. Please verify the sheet before proceeding with importing.` };
@@ -80,7 +83,8 @@ async function importCourseAreaMasterData() {
   dataRows.forEach((row, idx) => {
     const rowDict = {};
     headers.forEach((h, i) => {
-      const cleanHeader = h ? h.trim().toLowerCase() : '';
+      if (!h) return;
+      const cleanHeader = h.trim().toLowerCase().replace(/\s+/g, '_');
       rowDict[cleanHeader] = row[i] || null;
     });
     requiredFields.forEach(f => {
@@ -111,7 +115,8 @@ async function importCourseAreaMasterData() {
       dataRows.forEach((row) => {
         const rowDict = {};
         headers.forEach((h, i) => {
-          const cleanHeader = h ? h.trim().toLowerCase() : '';
+          if (!h) return;
+          const cleanHeader = h.trim().toLowerCase().replace(/\s+/g, '_');
           rowDict[cleanHeader] = row[i] || null;
         });
         const courseId = rowDict['course_id'];

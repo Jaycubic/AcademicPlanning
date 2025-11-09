@@ -40,6 +40,8 @@
 // - Added intelligent date/time validation: End date/time cannot be before start; dynamically set minDate/minTime on pickers; auto-adjust end when start advances.
 // - Enhanced UI spacing after Assignees for better breathing room before date selection.
 // - Ensured delete handles errors gracefully with detailed toast messages.
+// - Fixed react-datepicker error: Added required maxTime when minTime is set for end time picker to prevent "Both minTime and maxTime props required" error.
+// - Enhanced end time picker: Greys out invalid times (before start time on same date); operates independently without affecting other components.
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { io } from "socket.io-client";
 import { motion, AnimatePresence } from 'framer-motion';
@@ -1096,6 +1098,7 @@ function TaskManager() {
     return `${year}-${month}-${day}`;
   }, []);
   const todayMidnight = useMemo(() => new Date(new Date().setHours(0, 0, 0, 0)), []);
+  const defaultMaxTime = useMemo(() => new Date(2000, 0, 1, 23, 59), []);
   const startTimeObj = useMemo(() => getTimeDate(formData.start_time), [formData.start_time, getTimeDate]);
   const handleDateChange = useCallback((date, field) => {
     if (!date || isNaN(date.getTime())) return;
@@ -1758,7 +1761,8 @@ function TaskManager() {
                         timeFormat="h:mm aa"
                         dateFormat="h:mm aa"
                         placeholderText="End time"
-                        minTime={formData.end_date === formData.start_date ? startTimeObj : undefined}
+                        minTime={formData.end_date === formData.start_date && startTimeObj ? startTimeObj : undefined}
+                        maxTime={formData.end_date === formData.start_date && startTimeObj ? defaultMaxTime : undefined}
                         style={{ width: '100%' }}
                       />
                     </Box>

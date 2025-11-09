@@ -51,7 +51,7 @@ async function importAnnexureData() {
   try {
     const result = await sheets.spreadsheets.values.get({
       spreadsheetId: '1YDNd1Iuc9ZoqqnDPd1sB-aOsemdn90E3n2mqyP5nV2E', // Hardcoded SHEET ID
-      range: "Annexure!A:Z", // Hardcoded sheet name
+      range: "Annexure!A:G", // Hardcoded sheet name
     });
     values = result.data.values;
   } catch (e) {

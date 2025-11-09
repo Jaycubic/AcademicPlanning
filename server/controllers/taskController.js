@@ -1,4 +1,4 @@
-// server/controllers/taskController.js (UPDATED - Hybrid calendar sync: direct write to assignee calendars using their refresh tokens when available, fallback to master invitations for those without; added async email on creation; kept IST timezone handling; assumes TaskAssignee model has google_event_id field; Fixed timezone display using Luxon for explicit offsets and correct RRULE UNTIL)
+// server/controllers/taskController.js (UPDATED - Calendar sync: always use master invitations for all assignees; removed direct assignee sync and custom creation email; kept IST timezone handling; removed TaskAssignee google_event_id usage)
 const { Op, fn, col } = require('sequelize');
 const sequelize = require('../config/connection');
 const Task = require('../models/Task');
@@ -205,14 +205,18 @@ const syncToCalendars = async (taskId) => {
         return;
       }
       const assignees = task.assignees || [];
-      if (assignees.length === 0) return; // No assignees, skip
+      if (assignees.length === 0) {
+        if (task.google_event_id) {
+          await deleteMasterCalendarEvent(task.google_event_id);
+          await task.update({ google_event_id: null, google_calendar_id: null });
+        }
+        return;
+      }
       // Validate start_date
       if (!validateDateStr(task.start_date)) {
         console.error('Invalid start_date for calendar sync, task:', taskId);
         return;
       }
-      const assigneesWithoutToken = assignees;
-      // Invite via master for all assignees
       const refreshToken = await getMasterRefreshToken();
       if (!refreshToken) {
         console.error('No master refresh token available for invite sync');
@@ -223,7 +227,7 @@ const syncToCalendars = async (taskId) => {
       oAuth2Client.setCredentials({ access_token: token });
       // Ensure master calendar timeZone (one-time-ish)
       await ensureCalendarTimeZone(masterCalendarId, oAuth2Client);
-      const attendeesEmails = assigneesWithoutToken.map(a => a.email);
+      const attendeesEmails = assignees.map(a => a.email);
       const event = buildEvent(task, attendeesEmails);
       let googleEventId = task.google_event_id;
       if (googleEventId) {
@@ -266,44 +270,39 @@ async function deleteMasterCalendarEvent(eventId) {
     console.error('❌ Master Google Calendar delete error:', error);
   }
 }
-// Helper: Update all calendar events (master only)
+// Helper: Update master calendar event
 const updateAllCalendarEvents = async (taskId, updates) => {
   (async () => {
     try {
       const task = await Task.findByPk(taskId);
-      if (!task) return;
-      // Update master if exists
-      if (task.google_event_id) {
-        const refreshToken = await getMasterRefreshToken();
-        if (!refreshToken) {
-          console.error('No master refresh token for calendar update');
-          return;
-        }
-        oAuth2Client.setCredentials({ refresh_token: refreshToken });
-        const { token } = await oAuth2Client.getAccessToken();
-        oAuth2Client.setCredentials({ access_token: token });
-        await calendar.events.patch({
-          calendarId: masterCalendarId,
-          eventId: task.google_event_id,
-          resource: updates,
-          sendUpdates: 'all',
-        });
+      if (!task || !task.google_event_id) return;
+      const refreshToken = await getMasterRefreshToken();
+      if (!refreshToken) {
+        console.error('No master refresh token for calendar update');
+        return;
       }
+      oAuth2Client.setCredentials({ refresh_token: refreshToken });
+      const { token } = await oAuth2Client.getAccessToken();
+      oAuth2Client.setCredentials({ access_token: token });
+      await calendar.events.patch({
+        calendarId: masterCalendarId,
+        eventId: task.google_event_id,
+        resource: updates,
+        sendUpdates: 'all',
+      });
     } catch (error) {
       console.error('❌ Google Calendar update error:', error);
     }
   })();
 };
-// Helper: Delete all calendar events (master only)
+// Helper: Delete master calendar event
 const deleteAllCalendarEvents = async (taskId) => {
   (async () => {
     try {
       const task = await Task.findByPk(taskId);
-      if (!task) return;
-      // Delete master if exists
-      if (task.google_event_id) {
-        await deleteMasterCalendarEvent(task.google_event_id);
-      }
+      if (!task || !task.google_event_id) return;
+      await deleteMasterCalendarEvent(task.google_event_id);
+      await task.update({ google_event_id: null, google_calendar_id: null });
     } catch (error) {
       console.error('❌ Google Calendar delete error:', error);
     }
@@ -541,7 +540,7 @@ const taskController = {
       await TaskAssignee.bulkCreate(assignee_ids.map(id => ({ task_id: task.id, assignee_id: id })));
       // Reload task with assignees
       await task.reload({ include: [{ model: User, as: 'assignees', attributes: ['id', 'username', 'email'] }] });
-      // Async calendar sync
+      // Async calendar sync (no custom email; Google invitations handle notifications)
       syncToCalendars(task.id);
       await invalidateTaskCache();
       const io = getIo();

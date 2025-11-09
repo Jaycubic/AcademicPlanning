@@ -1,4 +1,4 @@
-// src/services/taskService.js (UPDATED - Added error handling for socket)
+// src/services/taskService.js (UPDATED - Force polling to avoid WebSocket failures)
 import axios from 'axios';
 import { load } from '@fingerprintjs/fingerprintjs';
 import { io } from "socket.io-client";
@@ -25,19 +25,16 @@ class TaskService {
     if (this.socket) {
       this.socket.disconnect();
     }
-    // Try wss first, fallback to ws if SSL issues (dev only; prod use wss)
-    this.socket = io("wss://flameprogramoffice.in:5050", { 
-      transports: ['websocket', 'polling'],
-      secure: true 
+    // Force polling to avoid WebSocket connection failures
+    this.socket = io("https://flameprogramoffice.in:5050", { 
+      transports: ['polling']
     });
     this.socket.on("connect", () => {
-      console.log("Connected to Socket.IO server:", this.socket.id);
+      console.log("Connected to Socket.IO server (polling):", this.socket.id);
       this.socket.emit("join_activities");
     });
     this.socket.on("connect_error", (error) => {
       console.error("Socket connection error:", error);
-      // Fallback to polling-only
-      this.socket = io("https://flameprogramoffice.in:5050", { transports: ['polling'] });
     });
     if (onActivityUpdated) {
       this.socket.on("activity_updated", onActivityUpdated);

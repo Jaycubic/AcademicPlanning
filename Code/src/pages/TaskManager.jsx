@@ -32,6 +32,9 @@
 // - Changed AnimatePresence mode to "popLayout" for better layout shift handling without waiting.
 // - Fixed infinite loop in RecurrencePicker during edit: Added equality check before calling onChange to prevent unnecessary updates.
 // - Optimized parsedRule useMemo to avoid extra parses; ensured no continuous re-renders in preview effect.
+// - Removed Drag & Drop (DND) entirely to eliminate click interference and lag on icons.
+// - Retained smooth animations for status changes via AnimatePresence.
+// - Updated title to "Allocation Board".
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { io } from "socket.io-client";
 import { motion, AnimatePresence } from 'framer-motion';
@@ -105,7 +108,6 @@ import {
   UserIcon,
   ClipboardDocumentCheckIcon,
   MagnifyingGlassIcon,
-  ArrowsPointingOutIcon,
   CheckIcon,
   XMarkIcon,
   PencilSquareIcon,
@@ -120,14 +122,6 @@ import {
 } from '@heroicons/react/24/outline';
 import { Pie } from 'react-chartjs-2';
 import { Chart as ChartJS, ArcElement, Tooltip, Legend } from 'chart.js';
-import { DndContext, closestCenter, useSensor, useSensors, PointerSensor, useDroppable } from '@dnd-kit/core';
-import {
-  SortableContext,
-  useSortable,
-  verticalListSortingStrategy,
-  arrayMove,
-} from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import AsyncSelect from 'react-select/async';
@@ -162,29 +156,6 @@ const statusColors = {
   'rejected_redo': COLORS.warning,
 };
 const statusOrder = ['assigned', 'in_progress', 'pending_review', 'completed', 'rejected_redo'];
-// Sensors for drag-drop
-function DragHandle() {
-  return <Icon as={ArrowsPointingOutIcon} boxSize={4} cursor="grab" />;
-}
-const SortableItem = ({ id, children, ...props }) => {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-  } = useSortable({ id });
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-  };
-  return (
-    <Box ref={setNodeRef} style={style} {...attributes} {...listeners} {...props}>
-      <DragHandle />
-      {children}
-    </Box>
-  );
-};
 const Shimmer = () => (
   <Box
     position="absolute"
@@ -246,7 +217,7 @@ const SkeletonStatusColumn = () => (
     </CardBody>
   </Card>
 );
-const ActivityCard = ({ activity, onStatusUpdate, onDelete, onEdit, onComment, userEmail, userId, toast, isOptimistic = false, isDragging = false }) => {
+const ActivityCard = ({ activity, onStatusUpdate, onDelete, onEdit, onComment, userEmail, userId, toast }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [commentOpen, setCommentOpen] = useState(false);
   const [newComment, setNewComment] = useState('');
@@ -331,13 +302,11 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onEdit, onComment, u
         border="1px solid"
         borderColor={useColorModeValue(COLORS.border, 'gray.600')}
         borderRadius="lg"
-        shadow={isDragging ? 'lg' : 'sm'}
+        shadow="sm"
         mb={4}
-        opacity={isDragging ? 0.8 : 1}
         textAlign="left"
         position="relative"
       >
-        {isDragging && <Box position="absolute" top={0} left={0} right={0} bottom={0} bg="blue.500" opacity={0.2} borderRadius="lg" />}
         <CardHeader pb={2}>
           <Text fontSize="lg" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>{activity.title}</Text>
           <Badge mt={2} bg={statusColors[localStatus]} color="white">{localStatus.replace('_', ' ').toUpperCase()}</Badge>
@@ -479,148 +448,149 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onEdit, onComment, u
     </>
   );
 };
-const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, onEdit, onComment, color, userEmail, userId, toast, items, showLatest = 2 }) => {
+const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, onEdit, onComment, color, userEmail, userId, toast, showLatest = 2 }) => {
   const { isOpen, onOpen, onClose } = useDisclosure();
-  const droppable = useDroppable({ id });
-  const orderedActivities = useMemo(() => {
-    return items.map(itemId => activities.find(activity => activity.id === itemId)).filter(Boolean);
-  }, [items, activities]);
+  const columnActivities = useMemo(() => activities.sort((a, b) => a.id - b.id), [activities]);
   return (
-    <SortableContext items={items} strategy={verticalListSortingStrategy}>
-      <Card
-        bg={useColorModeValue(COLORS.white, 'gray.700')}
-        border="1px solid"
-        borderColor={useColorModeValue(COLORS.border, 'gray.600')}
-        borderRadius="lg"
-        p={0}
-        minH="400px"
-        flexShrink={0}
-        minW="280px"
-      >
-        <CardHeader pb={2}>
-          <Flex justify="space-between">
-            <Text fontWeight="bold" color={color}>{title}</Text>
-            <HStack>
-              <Badge bg={color} color="white" rounded="full">{activities.length}</Badge>
-              {activities.length > showLatest && (
-                <IconButton
-                  aria-label="View More"
-                  icon={<Icon as={EyeIcon} />}
-                  size="xs"
-                  onClick={onOpen}
-                  variant="ghost"
-                />
-              )}
-            </HStack>
-          </Flex>
-        </CardHeader>
-        <CardBody p={4}>
-          <Box
-            ref={droppable.setNodeRef}
-            style={droppable.style}
-            height="500px"
-            width="100%"
-            overflowY="auto"
-            sx={{
-              '&::-webkit-scrollbar': { display: 'none' },
-              'scrollbar-width': 'none',
-              'ms-overflow-style': 'none',
-            }}
-          >
+    <MotionCard
+      bg={useColorModeValue(COLORS.white, 'gray.700')}
+      border="1px solid"
+      borderColor={useColorModeValue(COLORS.border, 'gray.600')}
+      borderRadius="lg"
+      p={0}
+      minH="400px"
+      flexShrink={0}
+      minW="280px"
+      whileHover={{ shadow: 'md' }}
+      transition={{ duration: 0.1 }}
+    >
+      <CardHeader pb={2}>
+        <Flex justify="space-between">
+          <Text fontWeight="bold" color={color}>{title}</Text>
+          <HStack>
+            <Badge bg={color} color="white" rounded="full">{activities.length}</Badge>
+            {activities.length > showLatest && (
+              <IconButton
+                aria-label="View More"
+                icon={<Icon as={EyeIcon} />}
+                size="xs"
+                onClick={onOpen}
+                variant="ghost"
+              />
+            )}
+          </HStack>
+        </Flex>
+      </CardHeader>
+      <CardBody p={4}>
+        <Box
+          height="500px"
+          width="100%"
+          overflowY="auto"
+          sx={{
+            '&::-webkit-scrollbar': { display: 'none' },
+            'scrollbar-width': 'none',
+            'ms-overflow-style': 'none',
+          }}
+        >
+          <AnimatePresence mode="popLayout">
             <VStack spacing={4} align="stretch">
-              {orderedActivities.map((activity) => (
-                <Box key={activity.id}>
-                  <SortableItem id={activity.id}>
-                    <ActivityCard
-                      activity={activity}
-                      onStatusUpdate={onStatusUpdate}
-                      onDelete={onDelete}
-                      onEdit={onEdit}
-                      onComment={onComment}
-                      userEmail={userEmail}
-                      userId={userId}
-                      toast={toast}
-                    />
-                  </SortableItem>
-                </Box>
+              {columnActivities.map((activity) => (
+                <MotionBox
+                  key={activity.id}
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -20 }}
+                  transition={{ duration: 0.2 }}
+                >
+                  <ActivityCard
+                    activity={activity}
+                    onStatusUpdate={onStatusUpdate}
+                    onDelete={onDelete}
+                    onEdit={onEdit}
+                    onComment={onComment}
+                    userEmail={userEmail}
+                    userId={userId}
+                    toast={toast}
+                  />
+                </MotionBox>
               ))}
             </VStack>
-          </Box>
-        </CardBody>
-        {/* Modal for View More */}
-        <Modal isOpen={isOpen} onClose={onClose} size="6xl">
-          <ModalOverlay />
-          <ModalContent>
-            <ModalHeader>{title} Activities</ModalHeader>
-            <ModalCloseButton />
-            <ModalBody>
-              <ChakraTable variant="simple">
-                <Thead>
-                  <Tr bg="linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)">
-                    <Th color="white">Title</Th>
-                    <Th color="white">Description</Th>
-                    <Th color="white">Dates/Times</Th>
-                    <Th color="white">Status</Th>
-                    <Th color="white">Assignees</Th>
-                    <Th color="white">Actions</Th>
+          </AnimatePresence>
+        </Box>
+      </CardBody>
+      {/* Modal for View More */}
+      <Modal isOpen={isOpen} onClose={onClose} size="6xl">
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader>{title} Activities</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            <ChakraTable variant="simple">
+              <Thead>
+                <Tr bg="linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)">
+                  <Th color="white">Title</Th>
+                  <Th color="white">Description</Th>
+                  <Th color="white">Dates/Times</Th>
+                  <Th color="white">Status</Th>
+                  <Th color="white">Assignees</Th>
+                  <Th color="white">Actions</Th>
+                </Tr>
+              </Thead>
+              <Tbody>
+                {activities.map((activity) => (
+                  <Tr key={`modal-row-${activity.id}`}>
+                    <Td>{activity.title}</Td>
+                    <Td><div dangerouslySetInnerHTML={{ __html: activity.description || '' }} /></Td>
+                    <Td>{activity.start_date} - {activity.end_date} {activity.start_time && `(${activity.start_time} - ${activity.end_time})`}</Td>
+                    <Td><Badge colorScheme={activity.status}>{activity.status}</Badge></Td>
+                    <Td>
+                      <HStack>
+                        {activity.assignees?.map((a, idx) => (
+                          <Tag key={`modal-assignee-${activity.id}-${idx}`} size="sm" colorScheme="blue">
+                            {a.username}
+                          </Tag>
+                        ))}
+                      </HStack>
+                    </Td>
+                    <Td>
+                      <Popover>
+                        <PopoverTrigger>
+                          <IconButton icon={<Icon as={InformationCircleIcon} />} size="sm" />
+                        </PopoverTrigger>
+                        <PopoverContent>
+                          <PopoverBody>
+                            {/* Status buttons with keys */}
+                            {['in_progress', 'pending_review', 'completed', 'rejected_redo'].map((s) => (
+                              <Button
+                                key={`modal-status-${s}`}
+                                variant="ghost"
+                                w="full"
+                                onClick={async () => {
+                                  try {
+                                    await taskService.updateTaskStatus(activity.id, s);
+                                    onStatusUpdate(activity.id, s);
+                                    toast({ title: 'Status Updated', status: 'success', duration: 2000 });
+                                  } catch (error) {
+                                    const errorMsg = error.response?.data?.message || 'Error Updating Status';
+                                    toast({ title: errorMsg, status: 'error', duration: 3000 });
+                                  }
+                                }}
+                              >
+                                {s.replace('_', ' ')}
+                              </Button>
+                            ))}
+                          </PopoverBody>
+                        </PopoverContent>
+                      </Popover>
+                    </Td>
                   </Tr>
-                </Thead>
-                <Tbody>
-                  {activities.map((activity) => (
-                    <Tr key={`modal-row-${activity.id}`}>
-                      <Td>{activity.title}</Td>
-                      <Td><div dangerouslySetInnerHTML={{ __html: activity.description || '' }} /></Td>
-                      <Td>{activity.start_date} - {activity.end_date} {activity.start_time && `(${activity.start_time} - ${activity.end_time})`}</Td>
-                      <Td><Badge colorScheme={activity.status}>{activity.status}</Badge></Td>
-                      <Td>
-                        <HStack>
-                          {activity.assignees?.map((a, idx) => (
-                            <Tag key={`modal-assignee-${activity.id}-${idx}`} size="sm" colorScheme="blue">
-                              {a.username}
-                            </Tag>
-                          ))}
-                        </HStack>
-                      </Td>
-                      <Td>
-                        <Popover>
-                          <PopoverTrigger>
-                            <IconButton icon={<Icon as={InformationCircleIcon} />} size="sm" />
-                          </PopoverTrigger>
-                          <PopoverContent>
-                            <PopoverBody>
-                              {/* Status buttons with keys */}
-                              {['in_progress', 'pending_review', 'completed', 'rejected_redo'].map((s) => (
-                                <Button
-                                  key={`modal-status-${s}`}
-                                  variant="ghost"
-                                  w="full"
-                                  onClick={async () => {
-                                    try {
-                                      await taskService.updateTaskStatus(activity.id, s);
-                                      onStatusUpdate(activity.id, s);
-                                      toast({ title: 'Status Updated', status: 'success', duration: 2000 });
-                                    } catch (error) {
-                                      const errorMsg = error.response?.data?.message || 'Error Updating Status';
-                                      toast({ title: errorMsg, status: 'error', duration: 3000 });
-                                    }
-                                  }}
-                                >
-                                  {s.replace('_', ' ')}
-                                </Button>
-                              ))}
-                            </PopoverBody>
-                          </PopoverContent>
-                        </Popover>
-                      </Td>
-                    </Tr>
-                  ))}
-                </Tbody>
-              </ChakraTable>
-            </ModalBody>
-          </ModalContent>
-        </Modal>
-      </Card>
-    </SortableContext>
+                ))}
+              </Tbody>
+            </ChakraTable>
+          </ModalBody>
+        </ModalContent>
+      </Modal>
+    </MotionCard>
   );
 };
 // Recurrence translation helper
@@ -1062,87 +1032,6 @@ function TaskManager() {
       fetchActivities({ assignee_id: userId }); // Filter by user ID for "My Activities"
     }
   }, [activeTab, userId, searchQuery]);
-  const handleDragEnd = (event) => {
-    const { active, over } = event;
-    if (!over) return;
-    const activeId = active.id;
-    const overId = over.id;
-    // Find source
-    let sourceStatus = null;
-    let sourceIndex = -1;
-    for (const status of statusOrder) {
-      const index = grouped[status]?.indexOf(activeId);
-      if (index > -1) {
-        sourceStatus = status;
-        sourceIndex = index;
-        break;
-      }
-    }
-    if (sourceStatus === null) return;
-    let targetStatus = overId;
-    let insertIndex = -1;
-    if (!statusOrder.includes(overId)) {
-      // over an item
-      for (const status of statusOrder) {
-        const index = grouped[status]?.indexOf(overId);
-        if (index > -1) {
-          targetStatus = status;
-          insertIndex = index;
-          break;
-        }
-      }
-    }
-    if (sourceStatus === targetStatus) {
-      // Reorder within
-      if (insertIndex === -1) return;
-      const newItems = arrayMove(grouped[sourceStatus], sourceIndex, insertIndex);
-      setGrouped(prev => ({ ...prev, [sourceStatus]: newItems }));
-    } else {
-      // Move to new status
-      const optimisticUpdate = (newStatus) => {
-        setActivities(prev => ({
-          ...prev,
-          data: prev.data.map(a => a.id === activeId ? { ...a, status: newStatus } : a),
-          recentInProgress: ((prev.recentInProgress || []).map(a => a.id === activeId ? { ...a, status: newStatus } : a)).filter(a => a.status === 'in_progress')
-        }));
-      };
-      optimisticUpdate(targetStatus);
-      taskService.updateTaskStatus(activeId, targetStatus).catch((error) => {
-        optimisticUpdate(sourceStatus);
-        toast({ title: error.response?.data?.message || 'Error Updating Status', status: 'error', duration: 3000 });
-        // Revert grouped
-        setGrouped(prev => {
-          const reverted = { ...prev };
-          const targetItems = [...(reverted[targetStatus] || [])];
-          const removeIdx = targetItems.indexOf(activeId);
-          if (removeIdx !== -1) {
-            targetItems.splice(removeIdx, 1);
-            reverted[targetStatus] = targetItems;
-          }
-          const sourceItems = [...reverted[sourceStatus]];
-          sourceItems.splice(sourceIndex, 0, activeId);
-          reverted[sourceStatus] = sourceItems;
-          return reverted;
-        });
-      });
-      // Update grouped optimistically
-      setGrouped(prev => {
-        const sourceItems = [...prev[sourceStatus]];
-        sourceItems.splice(sourceIndex, 1);
-        const targetItems = [...(prev[targetStatus] || [])];
-        if (insertIndex === -1) {
-          targetItems.push(activeId);
-        } else {
-          targetItems.splice(insertIndex, 0, activeId);
-        }
-        return {
-          ...prev,
-          [sourceStatus]: sourceItems,
-          [targetStatus]: targetItems,
-        };
-      });
-    }
-  };
   // Assignee search for React Select (async)
   const loadAssigneesOptions = useCallback(async (inputValue, callback) => {
     if (inputValue.length < 2) {
@@ -1594,7 +1483,6 @@ function TaskManager() {
       </Tbody>
     </ChakraTable>
   );
-  const sensors = useSensors(useSensor(PointerSensor));
   const parsedRule = useMemo(() => {
     try {
       return formData.recurrence_rule ? JSON.parse(formData.recurrence_rule) : {};
@@ -1623,7 +1511,7 @@ function TaskManager() {
           {/* Allocation Board Tab */}
           <TabPanel>
             <Flex justify="space-between" mb={4}>
-              <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>Drag & Drop Allocation Board</Text>
+              <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>Allocation Board</Text>
               <HStack spacing={4}>
                 <Input
                   placeholder="Search activities..."
@@ -1641,27 +1529,24 @@ function TaskManager() {
                 {[...Array(5)].map((_, i) => <SkeletonStatusColumn key={`load-col-${i}`} />)}
               </Flex>
             ) : (
-              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-                <Flex overflowX="auto" gap={4} pb={4}>
-                  {statusOrder.map((status) => (
-                    <StatusColumn
-                      key={`col-${status}`}
-                      id={status}
-                      title={status.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}
-                      activities={(activities.data || []).filter(a => a.status === status)}
-                      items={grouped[status] || []}
-                      onStatusUpdate={handleStatusUpdate}
-                      onDelete={handleDelete}
-                      onEdit={handleEditActivity}
-                      onComment={handleComment}
-                      color={statusColors[status]}
-                      userEmail={userEmail}
-                      userId={userId}
-                      toast={toast}
-                    />
-                  ))}
-                </Flex>
-              </DndContext>
+              <Flex overflowX="auto" gap={4} pb={4}>
+                {statusOrder.map((status) => (
+                  <StatusColumn
+                    key={`col-${status}`}
+                    id={status}
+                    title={status.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}
+                    activities={(activities.data || []).filter(a => a.status === status)}
+                    onStatusUpdate={handleStatusUpdate}
+                    onDelete={handleDelete}
+                    onEdit={handleEditActivity}
+                    onComment={handleComment}
+                    color={statusColors[status]}
+                    userEmail={userEmail}
+                    userId={userId}
+                    toast={toast}
+                  />
+                ))}
+              </Flex>
             )}
           </TabPanel>
           {/* My Activities Tab */}

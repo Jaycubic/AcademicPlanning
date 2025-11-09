@@ -209,7 +209,7 @@ const SkeletonRow = ({ numCols }) => (
   </Tr>
 );
 const SkeletonStatusColumn = () => (
-  <MotionCard
+  <Card
     bg={useColorModeValue(COLORS.white, 'gray.700')}
     border="1px solid"
     borderColor={useColorModeValue(COLORS.border, 'gray.600')}
@@ -218,8 +218,6 @@ const SkeletonStatusColumn = () => (
     minH="400px"
     flexShrink={0}
     minW="280px"
-    whileHover={{ shadow: 'md' }}
-    transition={{ duration: 0.1 }}
   >
     <CardHeader pb={2}>
       <Flex justify="space-between">
@@ -246,7 +244,7 @@ const SkeletonStatusColumn = () => (
         </ChakraTable>
       </Box>
     </CardBody>
-  </MotionCard>
+  </Card>
 );
 const ActivityCard = ({ activity, onStatusUpdate, onDelete, onEdit, onComment, userEmail, userId, toast, isOptimistic = false, isDragging = false }) => {
   const [isEditing, setIsEditing] = useState(false);
@@ -328,16 +326,13 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onEdit, onComment, u
   const isOverdue = activity.end_date && new Date(`${activity.end_date}T${activity.end_time || '23:59'}:00`) < new Date() && localStatus !== 'completed';
   return (
     <>
-      <MotionCard
+      <Card
         bg={useColorModeValue(COLORS.white, 'gray.700')}
         border="1px solid"
         borderColor={useColorModeValue(COLORS.border, 'gray.600')}
         borderRadius="lg"
         shadow={isDragging ? 'lg' : 'sm'}
-        whileHover={{ y: -2, scale: 1.02 }}
-        transition={{ duration: 0.1 }}
         mb={4}
-        animate={isOptimistic ? { y: [-10, 0, 10, 0] } : {}}
         opacity={isDragging ? 0.8 : 1}
         textAlign="left"
         position="relative"
@@ -480,7 +475,7 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onEdit, onComment, u
             </ModalFooter>
           </ModalContent>
         </Modal>
-      </MotionCard>
+      </Card>
     </>
   );
 };
@@ -492,7 +487,7 @@ const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, on
   }, [items, activities]);
   return (
     <SortableContext items={items} strategy={verticalListSortingStrategy}>
-      <MotionCard
+      <Card
         bg={useColorModeValue(COLORS.white, 'gray.700')}
         border="1px solid"
         borderColor={useColorModeValue(COLORS.border, 'gray.600')}
@@ -501,8 +496,6 @@ const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, on
         minH="400px"
         flexShrink={0}
         minW="280px"
-        whileHover={{ shadow: 'md' }}
-        transition={{ duration: 0.1 }}
       >
         <CardHeader pb={2}>
           <Flex justify="space-between">
@@ -534,32 +527,24 @@ const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, on
               'ms-overflow-style': 'none',
             }}
           >
-            <AnimatePresence mode="popLayout">
-              <VStack spacing={4} align="stretch">
-                {orderedActivities.map((activity) => (
-                  <MotionBox
-                    key={activity.id}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -20 }}
-                    transition={{ duration: 0.2 }}
-                  >
-                    <SortableItem id={activity.id}>
-                      <ActivityCard
-                        activity={activity}
-                        onStatusUpdate={onStatusUpdate}
-                        onDelete={onDelete}
-                        onEdit={onEdit}
-                        onComment={onComment}
-                        userEmail={userEmail}
-                        userId={userId}
-                        toast={toast}
-                      />
-                    </SortableItem>
-                  </MotionBox>
-                ))}
-              </VStack>
-            </AnimatePresence>
+            <VStack spacing={4} align="stretch">
+              {orderedActivities.map((activity) => (
+                <Box key={activity.id}>
+                  <SortableItem id={activity.id}>
+                    <ActivityCard
+                      activity={activity}
+                      onStatusUpdate={onStatusUpdate}
+                      onDelete={onDelete}
+                      onEdit={onEdit}
+                      onComment={onComment}
+                      userEmail={userEmail}
+                      userId={userId}
+                      toast={toast}
+                    />
+                  </SortableItem>
+                </Box>
+              ))}
+            </VStack>
           </Box>
         </CardBody>
         {/* Modal for View More */}
@@ -634,7 +619,7 @@ const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, on
             </ModalBody>
           </ModalContent>
         </Modal>
-      </MotionCard>
+      </Card>
     </SortableContext>
   );
 };
@@ -1402,7 +1387,7 @@ function TaskManager() {
   // Dashboard stats cards (full)
   const renderDashboardStats = () => (
     <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={6} mb={6}>
-      <MotionCard whileHover={{ y: -5 }} bg={bgColor} transition={{ duration: 0.1 }}>
+      <MotionCard bg={bgColor}>
         <CardBody>
           <HStack spacing={4}>
             <Icon as={UserIcon} boxSize={8} color={COLORS.primary} />
@@ -1413,7 +1398,7 @@ function TaskManager() {
           </HStack>
         </CardBody>
       </MotionCard>
-      <MotionCard whileHover={{ y: -5 }} bg={bgColor} transition={{ duration: 0.1 }}>
+      <MotionCard bg={bgColor}>
         <CardBody>
           <HStack spacing={4}>
             <Icon as={ClipboardDocumentCheckIcon} boxSize={8} color={COLORS.secondary} />
@@ -1424,7 +1409,7 @@ function TaskManager() {
           </HStack>
         </CardBody>
       </MotionCard>
-      <MotionCard whileHover={{ y: -5 }} bg={bgColor} transition={{ duration: 0.1 }}>
+      <MotionCard bg={bgColor}>
         <CardBody>
           <HStack spacing={4}>
             <Icon as={MagnifyingGlassIcon} boxSize={8} color={COLORS.accent} />
@@ -1440,7 +1425,7 @@ function TaskManager() {
   // Dashboard pie and table (full) - Added Recurrence column, wrapped assignees, centered title
   const renderDashboardContent = () => (
     <Grid templateColumns="repeat(2, 1fr)" gap={6}>
-      <MotionCard whileHover={{ y: -5 }} bg={bgColor} transition={{ duration: 0.1 }}>
+      <MotionCard bg={bgColor}>
         <CardHeader textAlign="center">
           {loading ? <Skeleton height="20px" width="200px" /> : (
             <Text fontSize="lg" fontWeight="bold">
@@ -1458,7 +1443,7 @@ function TaskManager() {
           </Flex>
         </CardBody>
       </MotionCard>
-      <MotionCard whileHover={{ y: -5 }} bg={bgColor} transition={{ duration: 0.1 }}>
+      <MotionCard bg={bgColor}>
         <CardHeader>{loading ? <Skeleton height="20px" width="200px" /> : 'In Progress Activities'}</CardHeader>
         <CardBody>
           {loading ? (

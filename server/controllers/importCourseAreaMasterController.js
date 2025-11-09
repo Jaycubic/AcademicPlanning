@@ -50,8 +50,8 @@ async function importCourseAreaMasterData() {
   let values;
   try {
     const result = await sheets.spreadsheets.values.get({
-      spreadsheetId: '1brILwFoNb9S6VhHXSRmyWS4H6tlMhgbl', // Hardcoded SHEET ID from provided URL
-      range: "Course Area Master!A:Z", // Hardcoded sheet name
+      spreadsheetId: '1wdnI5tf4Ze2ehorGLZjuKzzzwnEX11DCw1lIax52xXY', // Updated SHEET ID
+      range: "CourseAreaMaster!A:Z", // Updated sheet name
     });
     values = result.data.values;
   } catch (e) {
@@ -63,8 +63,8 @@ async function importCourseAreaMasterData() {
   }
 
   const headers = values[0];
-  const requiredColumns = new Set(['Area', 'Course_Code', 'Transcript_Course_Name', 'Level', 'Active', 'Course_ID', 'Credits_for_area']);
-  const existingColumns = new Set(headers);
+  const requiredColumns = new Set(['area', 'course_code', 'transcript_course_name', 'level', 'active', 'course_id', 'credits_for_area']);
+  const existingColumns = new Set(headers.map(h => h.trim().toLowerCase()));
   const missingColumns = [...requiredColumns].filter(c => !existingColumns.has(c));
   if (missingColumns.length > 0) {
     return { success: false, message: `The following required columns are missing: ${missingColumns.join(', ')}. Please verify the sheet before proceeding with importing.` };
@@ -76,10 +76,13 @@ async function importCourseAreaMasterData() {
   }
 
   const errors = [];
-  const requiredFields = new Set(['Area', 'Course_Code', 'Transcript_Course_Name', 'Level', 'Active', 'Course_ID', 'Credits_for_area']);
+  const requiredFields = new Set(['area', 'course_code', 'transcript_course_name', 'level', 'active', 'course_id', 'credits_for_area']);
   dataRows.forEach((row, idx) => {
     const rowDict = {};
-    headers.forEach((h, i) => rowDict[h] = row[i] || null);
+    headers.forEach((h, i) => {
+      const cleanHeader = h ? h.trim().toLowerCase() : '';
+      rowDict[cleanHeader] = row[i] || null;
+    });
     requiredFields.forEach(f => {
       if (!rowDict[f]) {
         errors.push(`Row ${idx + 2}: Column "${f}" cannot be null. Please check your records before importing.`);
@@ -107,18 +110,21 @@ async function importCourseAreaMasterData() {
       const upsertDataList = [];
       dataRows.forEach((row) => {
         const rowDict = {};
-        headers.forEach((h, i) => rowDict[h] = row[i] || null);
-        const courseId = rowDict['Course_ID'];
+        headers.forEach((h, i) => {
+          const cleanHeader = h ? h.trim().toLowerCase() : '';
+          rowDict[cleanHeader] = row[i] || null;
+        });
+        const courseId = rowDict['course_id'];
         if (!courseId) return; // Already validated, but safety
         sheetCourseIds.add(courseId);
         const upsertData = {
-          area: rowDict['Area'],
-          course_code: rowDict['Course_Code'],
-          transcript_course_name: rowDict['Transcript_Course_Name'],
-          level: rowDict['Level'],
-          active: rowDict['Active'],
+          area: rowDict['area'],
+          course_code: rowDict['course_code'],
+          transcript_course_name: rowDict['transcript_course_name'],
+          level: rowDict['level'],
+          active: rowDict['active'],
           course_id: courseId,
-          credits_for_area: rowDict['Credits_for_area'],
+          credits_for_area: rowDict['credits_for_area'],
         };
         upsertDataList.push(upsertData);
       });

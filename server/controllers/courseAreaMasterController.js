@@ -3,7 +3,7 @@ const { Op, fn, col } = require('sequelize');
 const sequelize = require('../config/connection');
 const CourseAreaMaster = require('../models/CourseAreaMaster');
 const redis = require('redis');
-const cacheCourseAreaMaster = require('../services/cacheCourseAreaMaster'); // Import to trigger refresh on writes
+const cacheCourseAreaMaster = require('../service/cacheCourseAreaMaster'); // Import to trigger refresh on writes
 require('dotenv').config();
 const { importCourseAreaMasterData } = require('./importCourseAreaMasterController');
 

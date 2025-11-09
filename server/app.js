@@ -19,7 +19,7 @@ const { setupSocket } = require('./socket.js');
 const startCronJob = require('./service/cacheStudents');
 const startAnnexureCronJob = require('./service/cacheAnnexure');
 const startFacultyCronJob = require('./service/cacheFaculty');
-const startCacheCron = require('./services/cacheCourseAreaMaster');
+const startCacheCron = require('./service/cacheCourseAreaMaster');
 
 
 const EmployeeRoute = require("./routes/employeeRoutes.js");

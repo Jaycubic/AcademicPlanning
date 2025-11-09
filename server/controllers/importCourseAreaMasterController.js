@@ -51,7 +51,7 @@ async function importCourseAreaMasterData() {
   try {
     const result = await sheets.spreadsheets.values.get({
       spreadsheetId: '1wdnI5tf4Ze2ehorGLZjuKzzzwnEX11DCw1lIax52xXY',
-      range: "493514218!A:Z", // Use sheet ID (GID value without 'gid=') for reliable sheet reference
+      range: "'Course Area Master'!A:Z", // Use sheet name with single quotes for spaces
     });
     values = result.data.values;
   } catch (e) {

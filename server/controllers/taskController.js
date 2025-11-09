@@ -99,8 +99,12 @@ function generateRRULE(rule) {
   if (rule.interval && rule.interval > 1) rrule += `;INTERVAL=${rule.interval}`;
   if (rule.ends === 'after' && rule.count) rrule += `;COUNT=${rule.count}`;
   if (rule.ends === 'until' && rule.until) {
-    const untilDt = DateTime.fromISO(rule.until, { zone: 'Asia/Kolkata' }).plus({ days: 1 }).startOf('day').toUTC().toFormat('yyyyMMddTHHmmss') + 'Z';
-    rrule += `;UNTIL=${untilDt}`;
+    // Convert local end-of-day in Asia/Kolkata to UTC formatted UNTIL (RFC5545 expects UTC 'Z')
+    const untilUtc = DateTime.fromISO(rule.until, { zone: 'Asia/Kolkata' })
+      .endOf('day')                // local end of day
+      .toUTC()                     // convert to UTC
+      .toFormat("yyyyLLdd'T'HHmmss'Z'"); // e.g. 20251108T185959Z
+    rrule += `;UNTIL=${untilUtc}`;
   }
   if (rule.frequency === 'weekly' && rule.days && rule.days.length > 0) {
     const byDay = rule.days.map(d => ['SU','MO','TU','WE','TH','FR','SA'][d]).join(',');
@@ -122,27 +126,29 @@ function validateDateStr(dateStr) {
   return !isNaN(d.getTime()) && d.toISOString().split('T')[0] === dateStr;
 }
 // Helper: Create ISO datetime string with IST offset from date and time
+// Returns a RFC3339 string with explicit offset, e.g. 2025-11-08T09:00:00+05:30
 function createLocalDateTimeISO(dateStr, timeStr) {
-  if (!dateStr || !timeStr || typeof timeStr !== 'string' || timeStr.length !== 5 || timeStr[2] !== ':') {
-    return null;
-  }
-  const [hours, minutes] = timeStr.split(':').map(Number);
-  if (isNaN(hours) || isNaN(minutes) || hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
-    return null;
-  }
+  if (!dateStr || !timeStr || typeof timeStr !== 'string') return null;
+  // normalise '9:5' -> '09:05'
+  const [hRaw, mRaw] = timeStr.split(':');
+  if (hRaw === undefined || mRaw === undefined) return null;
+  const hours = Number(hRaw);
+  const minutes = Number(mRaw);
+  if (!Number.isInteger(hours) || !Number.isInteger(minutes)) return null;
+  const tz = 'Asia/Kolkata';
   const dt = DateTime.fromObject({
-    year: parseInt(dateStr.split('-')[0]),
-    month: parseInt(dateStr.split('-')[1]),
-    day: parseInt(dateStr.split('-')[2]),
+    year: Number(dateStr.split('-')[0]),
+    month: Number(dateStr.split('-')[1]),
+    day: Number(dateStr.split('-')[2]),
     hour: hours,
     minute: minutes,
     second: 0,
-  }, { zone: 'Asia/Kolkata' });
-  if (!dt.isValid) {
-    return null;
-  }
-  return dt.toISO();
+  }, { zone: tz });
+  if (!dt.isValid) return null;
+  // IMPORTANT: includeOffset true => +05:30 included; suppress milliseconds to keep clean
+  return dt.toISO({ suppressMilliseconds: true, includeOffset: true });
 }
+
 // Helper: Get next day date string
 function nextDay(dateStr) {
   const d = new Date(dateStr + 'T00:00:00');
@@ -162,28 +168,31 @@ function buildEvent(task, attendeesEmails = []) {
   }
 
   const timeZone = 'Asia/Kolkata';
-  let start, end;
+let start, end;
 
-  const startISO = task.start_time ? createLocalDateTimeISO(task.start_date, task.start_time) : null;
-  if (startISO) {
-    start = { dateTime: startISO, timeZone };
-    const endDateStr = task.end_date && validateDateStr(task.end_date) ? task.end_date : task.start_date;
-    const endISO = task.end_time ? createLocalDateTimeISO(endDateStr, task.end_time) : null;
-    if (endISO) {
-      end = { dateTime: endISO, timeZone };
-    } else {
-      const startDt = DateTime.fromISO(startISO);
-      const endDt = startDt.plus({ hours: 1 });
-      end = { dateTime: endDt.toISO(), timeZone };
-    }
+const startISO = task.start_time ? createLocalDateTimeISO(task.start_date, task.start_time) : null;
+if (startISO) {
+  // dateTime already includes +05:30 offset; include timeZone explicitly as well
+  start = { dateTime: startISO, timeZone };
+  const endDateStr = task.end_date && validateDateStr(task.end_date) ? task.end_date : task.start_date;
+  const endISO = task.end_time ? createLocalDateTimeISO(endDateStr, task.end_time) : null;
+  if (endISO) {
+    end = { dateTime: endISO, timeZone };
   } else {
-    start = { date: task.start_date };
-    const endDateStr = nextDay(task.end_date ? task.end_date : task.start_date);
-    end = { date: endDateStr };
+    const startDt = DateTime.fromISO(startISO, { zone: timeZone });
+    const endDt = startDt.plus({ hours: 1 });
+    end = { dateTime: endDt.toISO({ suppressMilliseconds: true, includeOffset: true }), timeZone };
   }
+} else {
+  // all-day event -> use dates; Google expects end.date to be day AFTER the last day
+  start = { date: task.start_date };
+  const endDateStr = nextDay(task.end_date ? task.end_date : task.start_date);
+  end = { date: endDateStr };
+}
 
-  event.start = start;
-  event.end = end;
+event.start = start;
+event.end = end;
+
 
   // Recurrence
   if (task.is_recurring && task.recurrence_rule) {
@@ -299,23 +308,23 @@ const syncToCalendars = async (taskId) => {
         const attendeesEmails = assigneesWithoutToken.map(a => a.email);
         const event = buildEvent(task, attendeesEmails);
         let googleEventId = task.google_event_id;
-        if (googleEventId) {
-          const patched = await calendar.events.patch({
-            calendarId: masterCalendarId,
-            eventId: googleEventId,
-            resource: event,
-            sendUpdates: 'all',
-          });
-          console.log(`Master patch:`, patched.data.start, patched.data.end);
-        } else {
-          const inserted = await calendar.events.insert({
-            calendarId: masterCalendarId,
-            resource: event,
-            sendUpdates: 'all',
-          });
-          googleEventId = inserted.data.id;
-          console.log(`Master insert:`, inserted.data.start, inserted.data.end);
-        }
+      if (googleEventId) {
+        const patched = await calendar.events.patch({
+          calendarId: masterCalendarId,
+          eventId: googleEventId,
+          resource: event,
+          sendUpdates: 'all',
+        });
+        console.log('MASTER PATCH RESPONSE:', JSON.stringify(patched.data, null, 2));
+      } else {
+        const inserted = await calendar.events.insert({
+          calendarId: masterCalendarId,
+          resource: event,
+          sendUpdates: 'all',
+        });
+        console.log('MASTER INSERT RESPONSE:', JSON.stringify(inserted.data, null, 2));
+        googleEventId = inserted.data.id;
+      }
         await task.update({ google_event_id: googleEventId, google_calendar_id: masterCalendarId });
       } else if (task.google_event_id) {
         // No invites needed, delete master event if exists

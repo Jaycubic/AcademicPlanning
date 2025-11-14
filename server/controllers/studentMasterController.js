@@ -12,6 +12,10 @@ const redisClient = redis.createClient({
 });
 redisClient.on('error', (err) => console.error('Redis Client Error:', err));
 redisClient.connect();
+
+const booleanColumns = ['international_student', 'withdrawn'];
+const filterableColumns = ['program_version', 'residency_category', 'contact_city', 'gender', 'contact_state', 'student_batch', 'nationality', 'international_student', 'withdrawn'];
+
 const studentMasterController = {
   async getAllStudentMaster(req, res) {
     try {
@@ -47,30 +51,29 @@ const studentMasterController = {
         ];
       }
       // Column filters (exact matches) - efficient use of indexes via Op.in
-      const columns = ['salutation', 'first_name', 'last_name', 'contact_id', 'email', 'mobile_number', 'cvue_studentno', 'program_version', 'residency_category', 'contact_city', 'religion', 'nationality', 'withdrawn_reason', 'withdrawn_comment', 'gender', 'contact_state', 'residence_state', 'student_batch'];
-      for (const column of columns) {
+      for (const column of filterableColumns) {
         if (req.query[column]) {
           const vals = req.query[column].split(',');
           const nonEmpty = vals.filter(v => v !== '');
           const hasBlank = vals.includes('');
-          const colFilter = [];
-          if (nonEmpty.length > 0) {
-            colFilter.push({ [Op.in]: nonEmpty });
-          }
-          if (hasBlank) {
-            colFilter.push({ [Op.is]: null });
-          }
-          if (colFilter.length > 0) {
-            filters[column] = { [Op.or]: colFilter };
+          if (booleanColumns.includes(column)) {
+            const boolVals = nonEmpty.map(v => v.toLowerCase() === 'true');
+            if (boolVals.length > 0) {
+              filters[column] = { [Op.in]: boolVals };
+            }
+          } else {
+            const colFilter = [];
+            if (nonEmpty.length > 0) {
+              colFilter.push({ [Op.in]: nonEmpty });
+            }
+            if (hasBlank) {
+              colFilter.push({ [Op.is]: null });
+            }
+            if (colFilter.length > 0) {
+              filters[column] = { [Op.or]: colFilter };
+            }
           }
         }
-      }
-      // Boolean filters
-      if (req.query.international_student !== undefined) {
-        filters.international_student = req.query.international_student === 'true';
-      }
-      if (req.query.withdrawn !== undefined) {
-        filters.withdrawn = req.query.withdrawn === 'true';
       }
       // Order - leverage indexes
       const order = [[sortField, sortDir]];
@@ -127,16 +130,22 @@ const studentMasterController = {
     try {
       const { column } = req.query;
       const search = req.query.search || '';
-      const allowedColumns = ['salutation', 'first_name', 'last_name', 'contact_id', 'email', 'mobile_number', 'cvue_studentno', 'program_version', 'residency_category', 'contact_city', 'religion', 'nationality', 'withdrawn_reason', 'withdrawn_comment', 'gender', 'contact_state', 'residence_state', 'student_batch'];
-      if (!allowedColumns.includes(column)) {
+      if (!filterableColumns.includes(column)) {
         return res.status(400).json({ message: 'Invalid column' });
       }
-      const where = { [column]: { [Op.not]: null } };
-      if (search) {
+      let where = {};
+      let attributes = [[fn('DISTINCT', col(column)), column]];
+      if (booleanColumns.includes(column)) {
+        where = {}; // Booleans always have values
+        attributes = [[fn('DISTINCT', fn('::text', col(column))), column]];
+      } else {
+        where = { [column]: { [Op.not]: null } };
+      }
+      if (search && !booleanColumns.includes(column)) {
         where[column][Op.iLike] = `%${search}%`;
       }
       const values = await StudentMaster.findAll({
-        attributes: [[fn('DISTINCT', col(column)), column]],
+        attributes,
         where,
         order: [[column, 'ASC']],
         raw: true,

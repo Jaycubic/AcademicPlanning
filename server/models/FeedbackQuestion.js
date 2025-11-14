@@ -21,6 +21,7 @@ const FeedbackQuestion = sequelize.define('feedback_questions', {
   schema: 'app',
   tableName: 'feedback_questions',
   timestamps: true,
+  createdAt: 'created_at',
   indexes: [
     { fields: ['question_order'] },
   ],

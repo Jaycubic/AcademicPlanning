@@ -221,6 +221,8 @@ const EndTermSemFacultyFeedback = sequelize.define('end_term_sem_faculty_feedbac
   schema: 'app',
   tableName: 'end_term_sem_faculty_feedback',
   timestamps: true,
+  createdAt: 'created_at',
+  updatedAt: 'updated_at',
   indexes: [
     { fields: ['term'] },
     { fields: ['course_offering'] },

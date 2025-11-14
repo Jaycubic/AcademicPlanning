@@ -22,7 +22,7 @@ const CourseAreaMasterManager = lazy(() => import('./pages/CourseAreaMasterManag
 const StudentMaster = lazy(() => import('./pages/StudentMaster'))
 const TaskManager = lazy(() => import('./pages/TaskManager'))
 const ReportDay = lazy(() => import('./pages/ReportDay'))
-const QueueCounterDashboard = lazy(() => import('./pages/QueueCounterDashboard'))
+const EndTermSemFacultyFeedback = lazy(() => import('./pages/EndTermSemFacultyFeedback'))
 const StudentStatus = lazy(() => import('./pages/StudentStatusTracking'))
 
 // Loading fallback component (restored to Chakra for theme consistency)
@@ -59,7 +59,7 @@ function App() {
             <Route path="/settings" element={<Settings />} />
             <Route path="/coursearea-master" element={<CourseAreaMasterManager />} />
             <Route path="/student-master" element={<StudentMaster />} />
-            <Route path="/report-day" element={<ReportDay />} />
+            <Route path="/faculty-feedback" element={<EndTermSemFacultyFeedback />} />
             <Route path="/report-day-dashboard" element={<QueueCounterDashboard />} />
             <Route path="/studentStatus" element={<StudentStatus />} />
             <Route path="/" element={<Dashboard />} />

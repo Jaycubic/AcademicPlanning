@@ -182,10 +182,10 @@ function Sidebar() {
      { name: 'Student Master', href: '/student-master', icon: UsersIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
     { name: 'Academic Cluster', href: '/academic-cluster', icon: FolderOpenIcon, roles: ['admin', 'AdminLite'] },
     { name: 'CourseAreaMaster', href: '/coursearea-master', icon: ChartBarIcon, roles: ['admin', 'Faculty', 'user'] },
+     { name: 'Faculty Feedback', href: '/faculty-feedback', icon: ClipboardDocumentIcon, roles: ['admin', 'AdminLite', 'user'] },
     { name: 'TaskManger', href: '/task-manager', icon: BuildingOfficeIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'] },
     { name: 'Users', href: '/users', icon: UserGroupIcon, roles: ['admin'] },
     //{ name: 'Queue Grabber', href: '/queue-grabber', icon: QueueListIcon, roles: ['user'] },
-    //{ name: 'Report Day', href: '/report-day', icon: ClipboardDocumentIcon, roles: ['admin', 'AdminLite', 'user'] },
     //{ name: 'Report Day Dashboard', href: '/report-day-dashboard', icon: ChartBarIcon, roles: ['admin', 'AdminLite', 'user'] },
     { name: 'Documentation & License', href: '/profile', icon: QueueListIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite', 'Council'] },
   ]

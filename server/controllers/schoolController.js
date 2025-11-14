@@ -105,13 +105,15 @@ const schoolController = {
             offset,
             order,
           });
+          // Cache the fresh data
+          await redisClient.set('totalSchoolCount', JSON.stringify({ total: count }), 'EX', 300); // Expire in 5 minutes
+          await redisClient.set(`schools:page:${page}`, JSON.stringify(rows), 'EX', 300); // Expire in 5 minutes
           res.json({
             data: rows,
             total: count,
             page,
             pages: Math.ceil(count / limit),
           });
-          // Trigger cache refresh in background (implement cacheSchools if needed)
         }
       }
     } catch (error) {
@@ -163,6 +165,10 @@ const schoolController = {
         email_id,
       });
 
+      // Invalidate cache after create
+      await redisClient.del('totalSchoolCount');
+      await redisClient.keys('schools:page:*').then(keys => redisClient.del(keys));
+
       res.status(201).json({ message: 'School created successfully', school: newSchool });
     } catch (error) {
       if (error.name === 'SequelizeUniqueConstraintError') {
@@ -213,6 +219,10 @@ const schoolController = {
 
       await school.update(updateData);
 
+      // Invalidate cache after update
+      await redisClient.del('totalSchoolCount');
+      await redisClient.keys('schools:page:*').then(keys => redisClient.del(keys));
+
       res.json({ message: 'School updated successfully', school });
     } catch (error) {
       if (error.name === 'SequelizeUniqueConstraintError') {
@@ -232,6 +242,10 @@ const schoolController = {
       }
       await school.destroy();
 
+      // Invalidate cache after delete
+      await redisClient.del('totalSchoolCount');
+      await redisClient.keys('schools:page:*').then(keys => redisClient.del(keys));
+
       res.json({ message: 'School deleted successfully' });
     } catch (error) {
       console.error('Error deleting school:', error);
@@ -243,6 +257,9 @@ const schoolController = {
     try {
       const response = await importSDAH();
       if (response.success) {
+        // Invalidate cache after import
+        await redisClient.del('totalSchoolCount');
+        await redisClient.keys('schools:page:*').then(keys => redisClient.del(keys));
         res.json({ message: response.message });
       } else {
         res.status(400).json({ message: response.message });

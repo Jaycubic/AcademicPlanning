@@ -74,7 +74,7 @@ const Shimmer = () => (
 
 const SkeletonRow = () => (
   <Tr>
-    {[...Array(16)].map((_, i) => (
+    {[...Array(17)].map((_, i) => (
       <Td key={i} borderColor="gray.200">
         <Box position="relative" overflow="hidden" borderRadius="md">
           <Skeleton height="20px" />
@@ -599,10 +599,11 @@ function StudentMaster() {
                     <>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                         <VStack align="start" spacing={1}>
-                          <Text fontSize="sm" color={textColor}>Salutation: {record.salutation || 'N/A'}</Text>
-                          <Text fontSize="sm" color={textColor}>First Name: {record.first_name || 'N/A'}</Text>
-                          <Text fontSize="sm" color={textColor}>Last Name: {record.last_name || 'N/A'}</Text>
-                          <Text fontSize="sm" color={textColor}>CVUE Student No: {record.cvue_studentno || 'N/A'}</Text>
+                          <Text fontSize="md" fontWeight="semibold" color={textColor}>
+                            {`${(record.salutation ? record.salutation + ' ' : '')}${record.first_name || ''} ${record.last_name || ''}`.trim() || 'N/A'}
+                          </Text>
+                          <Text fontSize="sm" color={textColor}>CVUE: {record.cvue_studentno || 'N/A'}</Text>
+                          {record.contact_id && <Text fontSize="sm" color={textColor}>Contact ID: {record.contact_id}</Text>}
                         </VStack>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
@@ -681,10 +682,11 @@ function StudentMaster() {
                 studentMasterData.data.map(record => (
                   <Card key={record.id} bg={bgColor} w="100%" p={4}>
                     <Stack direction="column" align="start" spacing={2}>
-                      <Text fontSize="sm">Salutation: {record.salutation || 'N/A'}</Text>
-                      <Text fontSize="sm">First Name: {record.first_name || 'N/A'}</Text>
-                      <Text fontSize="sm">Last Name: {record.last_name || 'N/A'}</Text>
-                      <Text fontSize="sm">CVUE Student No: {record.cvue_studentno || 'N/A'}</Text>
+                      <Text fontSize="md" fontWeight="semibold">
+                        {`${(record.salutation ? record.salutation + ' ' : '')}${record.first_name || ''} ${record.last_name || ''}`.trim() || 'N/A'}
+                      </Text>
+                      <Text fontSize="sm">CVUE: {record.cvue_studentno || 'N/A'}</Text>
+                      {record.contact_id && <Text fontSize="sm">Contact ID: {record.contact_id}</Text>}
                       <Text fontSize="sm">Email: {record.email || 'N/A'}</Text>
                       <Text fontSize="sm">Mobile: {record.mobile_number || 'N/A'}</Text>
                       <Text fontSize="sm">Program Version: {record.program_version || 'N/A'}</Text>

@@ -1,47 +1,4 @@
-// src/components/TaskManager.jsx (FULL CORRECTED CODE)
-// Note: Run `npm install date-fns` or `yarn add date-fns` to install the required dependency for the new Chakra-native RecurrencePicker.
-// Removed rrule-generator dependency and related CSS/overrides. The RecurrencePicker is now a self-contained Chakra UI component
-// using @chakra-ui/react and date-fns for recurrence logic and preview generation. It outputs a normalized rule object (JSON-serialized
-// for storage in recurrence_rule) and an array of ISO date strings for occurrences. Backend may need adjustment to parse JSON rule.
-// Enhanced UX: Added preview list of next 5 occurrences with pretty formatting. Fully aligned with Chakra styling—no conflicts.
-// Improvements: Responsive layout, better accessibility (labels, helpers), validation hints, smooth animations. Keeps all other features intact.
-// Fixes: Resolved infinite loop in generateOccurrences by correcting push logic and adding proper boundary checks.
-// Added date validity checks to prevent crashes on invalid dates.
-// Moved occurrences generation to parent to avoid re-triggering on start_date changes.
-// Removed conflicting classNames from react-datepicker for better Chakra alignment; added inline styles for width.
-// Removed dummy preview in RecurrencePicker.
-// FRONTEND FIXES:
-// 1. Disabled past dates in DatePicker for start_date and end_date.
-// 2. Updated AsyncSelect styles: multiValue background to light gray (#f1f5f9), label color to dark (#1e293b) for contrast.
-// 3. Ensured edit icon triggers handleEditActivity correctly (already wired, but confirmed in ActivityCard).
-// 4. Fixed delete: Ensured handleDelete is passed correctly to ActivityCard and calls taskService.deleteTask.
-// 5. Dashboard pie legend: Made labels uppercase and arranged properly via generateLabels.
-// 6. Centered "Activity Status Distribution" title with textAlign="center".
-// 7. In Progress Activities table: Added "Modify assignees" (wrapped HStack with flexWrap), new "Recurrence" column translating rule (parse JSON, format as string, "NONE" if absent).
-// 8. My Activities table: Added "Recurrence" column similarly.
-// Recurrence translation: Simple formatter for rule (e.g., "Daily every 1 day, Never ends" or "NONE").
-// UPDATES FOR ICON FUNCTIONALITY:
-// - Status Play Icon: Added PopoverHeader with "Allowed Statuses Only" text; retains role-based filtering and updates with animation.
-// - Delete X Icon: Confirmed wiring to taskService.deleteTask(id); backend cascades deletions; added console.log for debugging (remove in prod).
-// - Edit Pencil Icon: Already pops pre-filled modal in editMode with "Update" button; confirmed updateTask call.
-// - Info Icon: Updated modal to fetch/display existing comments on open (via getTaskById); shows list with user/time, then Quill form for new; appends on submit; allowed across users (backend may restrict, frontend enables).
-// - Allocation Board Animations: Added AnimatePresence to StatusColumn for smooth enter/exit on status changes (movement animation without drag).
-// PERFORMANCE FIXES:
-// - Reduced all motion transition durations to 0.1s for quicker response on icons and cards.
-// - Removed whileTap animation from MotionCard to avoid perceived delay on button presses.
-// - Changed AnimatePresence mode to "popLayout" for better layout shift handling without waiting.
-// - Fixed infinite loop in RecurrencePicker during edit: Added equality check before calling onChange to prevent unnecessary updates.
-// - Optimized parsedRule useMemo to avoid extra parses; ensured no continuous re-renders in preview effect.
-// - Removed Drag & Drop (DND) entirely to eliminate click interference and lag on icons.
-// - Retained smooth animations for status changes via AnimatePresence.
-// - Updated title to "Allocation Board".
-// ADDITIONAL FIXES:
-// - Fixed date selection bug: Use local date components for YYYY-MM-DD to prevent UTC offset shifting selected date (e.g., clicking 18 selects 17).
-// - Added intelligent date/time validation: End date/time cannot be before start; dynamically set minDate/minTime on pickers; auto-adjust end when start advances.
-// - Enhanced UI spacing after Assignees for better breathing room before date selection.
-// - Ensured delete handles errors gracefully with detailed toast messages.
-// - Fixed react-datepicker error: Added required maxTime when minTime is set for end time picker to prevent "Both minTime and maxTime props required" error.
-// - Enhanced end time picker: Greys out invalid times (before start time on same date); operates independently without affecting other components.
+// src/components/TaskManager.jsx (UPDATED - Fixed edit modal rendering for timings by switching to 24-hour format for consistency with backend expectations; enhanced getTimeDate to robustly parse both legacy 12hr and new 24hr formats during transition; fixed update not working by calling updateAssignees after updateTask in edit mode to ensure assignees are refreshed; fixed deletion double-message issue by gracefully handling 404 in loadComments (closes modal, sets empty comments, no extra toast) to prevent "activity not found" toast after deletion if comment modal was open or raced; kept all other features, animations, and logic intact.)
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { io } from "socket.io-client";
 import { motion, AnimatePresence } from 'framer-motion';
@@ -251,7 +208,13 @@ const ActivityCard = ({ activity, onStatusUpdate, onDelete, onEdit, onComment, u
       const taskData = await taskService.getTaskById(activity.id);
       setComments(taskData.comments || []);
     } catch (error) {
-      toast({ title: 'Error loading comments', status: 'error', duration: 2000 });
+      if (error.response?.status === 404) {
+        // Gracefully handle if activity deleted (e.g., race condition)
+        setComments([]);
+        setCommentOpen(false);
+      } else {
+        toast({ title: 'Error loading comments', status: 'error', duration: 2000 });
+      }
     }
   }, [activity.id, toast]);
   useEffect(() => {
@@ -1072,23 +1035,31 @@ function TaskManager() {
     setSelectedAssignees(selected);
     setFormData(prev => ({ ...prev, assignee_ids: selected.map(s => s.value) }));
   };
-  // Time parsing helpers
+  // Time parsing helpers - Enhanced to handle both 12hr (legacy) and 24hr formats
   const getTimeDate = useCallback((timeStr) => {
     if (!timeStr) return null;
-    try {
-      const lowerTime = timeStr.toLowerCase();
-      const match = lowerTime.match(/(\d{1,2}):(\d{2})\s*(am|pm)/);
-      if (!match) return null;
+    let lowerTime = timeStr.toLowerCase().trim();
+    // Try 12hr first (for legacy data)
+    let match = lowerTime.match(/(\d{1,2}):(\d{2})\s*(am|pm)/);
+    if (match) {
       let hour = parseInt(match[1]);
       const min = parseInt(match[2]);
       const ampm = match[3];
       if (ampm === 'pm' && hour !== 12) hour += 12;
       if (ampm === 'am' && hour === 12) hour = 0;
       const date = new Date(2000, 0, 1, hour, min);
-      return isNaN(date.getTime()) ? null : date;
-    } catch {
-      return null;
+      if (!isNaN(date.getTime())) return date;
     }
+    // Fallback to 24hr
+    match = lowerTime.replace(/\s*(am|pm)/, '').match(/(\d{1,2}):(\d{2})/);
+    if (match) {
+      const hour = parseInt(match[1]);
+      const min = parseInt(match[2]);
+      if (hour >= 0 && hour <= 23 && min >= 0 && min <= 59) {
+        return new Date(2000, 0, 1, hour, min);
+      }
+    }
+    return null;
   }, []);
   const getLocalDateStr = useCallback((date) => {
     if (!date || isNaN(date.getTime())) return '';
@@ -1117,15 +1088,16 @@ function TaskManager() {
   }, [getLocalDateStr]);
   const handleTimeChange = useCallback((time, field) => {
     if (time && !isNaN(time.getTime())) {
-      const hour = time.getHours();
-      const minutes = time.getMinutes();
-      const ampm = hour >= 12 ? 'pm' : 'am';
-      const hour12 = hour % 12 || 12;
-      const timeStr = `${hour12}:${minutes.toString().padStart(2, '0')}${ampm}`;
+      const hours = time.getHours().toString().padStart(2, '0');
+      const minutes = time.getMinutes().toString().padStart(2, '0');
+      const timeStr = `${hours}:${minutes}`;
       setFormData(prev => {
         let newForm = { ...prev, [field]: timeStr };
-        if (field === 'start_time' && prev.end_date === prev.start_date && prev.end_time && getTimeDate(prev.end_time) < time) {
-          newForm.end_time = timeStr;
+        if (field === 'start_time' && prev.end_date === prev.start_date) {
+          const endTimeDate = getTimeDate(prev.end_time);
+          if (endTimeDate && endTimeDate < time) {
+            newForm.end_time = timeStr;
+          }
         }
         return newForm;
       });
@@ -1195,6 +1167,7 @@ function TaskManager() {
     try {
       if (editMode) {
         await taskService.updateTask(editingActivityId, formData);
+        await taskService.updateAssignees(editingActivityId, formData.assignee_ids);
         toast({
           title: 'Activity Updated Successfully',
           status: 'success',
@@ -1729,9 +1702,9 @@ function TaskManager() {
                         showTimeSelect
                         showTimeSelectOnly
                         timeIntervals={1}
-                        timeFormat="h:mm aa"
-                        dateFormat="h:mm aa"
-                        placeholderText="Start time"
+                        timeFormat="HH:mm"
+                        dateFormat="HH:mm"
+                        placeholderText="HH:mm"
                         style={{ width: '100%' }}
                       />
                     </Box>
@@ -1758,9 +1731,9 @@ function TaskManager() {
                         showTimeSelect
                         showTimeSelectOnly
                         timeIntervals={1}
-                        timeFormat="h:mm aa"
-                        dateFormat="h:mm aa"
-                        placeholderText="End time"
+                        timeFormat="HH:mm"
+                        dateFormat="HH:mm"
+                        placeholderText="HH:mm"
                         minTime={formData.end_date === formData.start_date && startTimeObj ? startTimeObj : undefined}
                         maxTime={formData.end_date === formData.start_date && startTimeObj ? defaultMaxTime : undefined}
                         style={{ width: '100%' }}

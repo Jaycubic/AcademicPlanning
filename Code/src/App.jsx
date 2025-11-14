@@ -19,7 +19,7 @@ const Settings = lazy(() => import('./pages/Settings'))
 const ParentInfo = lazy(() => import('./pages/SDAHManager'))
 const AnnexureStudent = lazy(() => import('./pages/AnnexureStudent'))
 const CourseAreaMasterManager = lazy(() => import('./pages/CourseAreaMasterManager'))
-const QueueGrabber = lazy(() => import('./pages/QueueGrabber'))
+const StudentMaster = lazy(() => import('./pages/StudentMaster'))
 const TaskManager = lazy(() => import('./pages/TaskManager'))
 const ReportDay = lazy(() => import('./pages/ReportDay'))
 const QueueCounterDashboard = lazy(() => import('./pages/QueueCounterDashboard'))
@@ -58,7 +58,7 @@ function App() {
             <Route path="/employee" element={<EmployeeDashboard />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/coursearea-master" element={<CourseAreaMasterManager />} />
-            <Route path="/queue-grabber" element={<QueueGrabber />} />
+            <Route path="/student-master" element={<StudentMaster />} />
             <Route path="/report-day" element={<ReportDay />} />
             <Route path="/report-day-dashboard" element={<QueueCounterDashboard />} />
             <Route path="/studentStatus" element={<StudentStatus />} />

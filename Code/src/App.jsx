@@ -21,7 +21,6 @@ const AnnexureStudent = lazy(() => import('./pages/AnnexureStudent'))
 const CourseAreaMasterManager = lazy(() => import('./pages/CourseAreaMasterManager'))
 const StudentMaster = lazy(() => import('./pages/StudentMaster'))
 const TaskManager = lazy(() => import('./pages/TaskManager'))
-const ReportDay = lazy(() => import('./pages/ReportDay'))
 const EndTermSemFacultyFeedback = lazy(() => import('./pages/EndTermSemFacultyFeedback'))
 const StudentStatus = lazy(() => import('./pages/StudentStatusTracking'))
 
@@ -60,7 +59,6 @@ function App() {
             <Route path="/coursearea-master" element={<CourseAreaMasterManager />} />
             <Route path="/student-master" element={<StudentMaster />} />
             <Route path="/faculty-feedback" element={<EndTermSemFacultyFeedback />} />
-            <Route path="/report-day-dashboard" element={<QueueCounterDashboard />} />
             <Route path="/studentStatus" element={<StudentStatus />} />
             <Route path="/" element={<Dashboard />} />
           </Route>

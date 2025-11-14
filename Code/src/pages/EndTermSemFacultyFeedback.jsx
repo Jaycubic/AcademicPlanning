@@ -209,7 +209,7 @@ function EndTermSemFacultyFeedback() {
   const computeAvgRating = (record) => {
     const qs = [record.q1, record.q2, record.q3, record.q4, record.q5, record.q6, record.q7, record.q8, record.q9, record.q10,
                 record.q11, record.q12, record.q13, record.q14, record.q15, record.q16, record.q17, record.q18, record.q19, record.q20,
-                record.q21, record.q22].filter(q => q !== null && q !== undefined);
+                record.q21, record.q22].map(q => Number(q)).filter(q => !isNaN(q));
     return qs.length > 0 ? (qs.reduce((a, b) => a + b, 0) / qs.length).toFixed(2) : 'N/A';
   };
 
@@ -228,28 +228,28 @@ function EndTermSemFacultyFeedback() {
       department_account_name: feedback.department_account_name || '',
       pf_visiting: !!feedback.pf_visiting,
       primary_faculty_full_name: feedback.primary_faculty_full_name || '',
-      primary_endterm_instructor_average: feedback.primary_endterm_instructor_average || 0,
-      primary_endterm_course_average: feedback.primary_endterm_course_average || 0,
-      primary_endterm_response_count: feedback.primary_endterm_response_count || 0,
-      primary_faculty_credits: feedback.primary_faculty_credits || 0,
+      primary_endterm_instructor_average: Number(feedback.primary_endterm_instructor_average) || 0,
+      primary_endterm_course_average: Number(feedback.primary_endterm_course_average) || 0,
+      primary_endterm_response_count: Number(feedback.primary_endterm_response_count) || 0,
+      primary_faculty_credits: Number(feedback.primary_faculty_credits) || 0,
       sf_visiting: !!feedback.sf_visiting,
       secondary_faculty_full_name: feedback.secondary_faculty_full_name || '',
-      secondary_endterm_instructor_average: feedback.secondary_endterm_instructor_average || 0,
-      secondary_endterm_course_average: feedback.secondary_endterm_course_average || 0,
-      secondary_endterm_response_count: feedback.secondary_endterm_response_count || 0,
-      secondary_faculty_credits: feedback.secondary_faculty_credits || 0,
+      secondary_endterm_instructor_average: Number(feedback.secondary_endterm_instructor_average) || 0,
+      secondary_endterm_course_average: Number(feedback.secondary_endterm_course_average) || 0,
+      secondary_endterm_response_count: Number(feedback.secondary_endterm_response_count) || 0,
+      secondary_faculty_credits: Number(feedback.secondary_faculty_credits) || 0,
       tf_visiting: !!feedback.tf_visiting,
       third_faculty_full_name: feedback.third_faculty_full_name || '',
-      third_endterm_instructor_average: feedback.third_endterm_instructor_average || 0,
-      third_endterm_course_average: feedback.third_endterm_course_average || 0,
-      third_endterm_response_count: feedback.third_endterm_response_count || 0,
-      third_faculty_credits: feedback.third_faculty_credits || 0,
+      third_endterm_instructor_average: Number(feedback.third_endterm_instructor_average) || 0,
+      third_endterm_course_average: Number(feedback.third_endterm_course_average) || 0,
+      third_endterm_response_count: Number(feedback.third_endterm_response_count) || 0,
+      third_faculty_credits: Number(feedback.third_faculty_credits) || 0,
       ff_visiting: !!feedback.ff_visiting,
       fourth_faculty_full_name: feedback.fourth_faculty_full_name || '',
-      fourth_endterm_course_average: feedback.fourth_endterm_course_average || 0,
-      fourth_endterm_instructor_average: feedback.fourth_endterm_instructor_average || 0,
-      fourth_endterm_response_count: feedback.fourth_endterm_response_count || 0,
-      fourth_faculty_credits: feedback.fourth_faculty_credits || 0,
+      fourth_endterm_course_average: Number(feedback.fourth_endterm_course_average) || 0,
+      fourth_endterm_instructor_average: Number(feedback.fourth_endterm_instructor_average) || 0,
+      fourth_endterm_response_count: Number(feedback.fourth_endterm_response_count) || 0,
+      fourth_faculty_credits: Number(feedback.fourth_faculty_credits) || 0,
       comments: feedback.comments || '',
     });
     onOpen();
@@ -425,6 +425,11 @@ function EndTermSemFacultyFeedback() {
 
   const formatDate = (dateStr) => dateStr ? new Date(dateStr).toLocaleDateString() : 'N/A';
   const boolDisplay = (boolVal) => boolVal ? 'Yes' : 'No';
+
+  const formatAverage = (val) => {
+    const numVal = Number(val);
+    return !isNaN(numVal) ? numVal.toFixed(2) : 'N/A';
+  };
 
   return (
     <Box p={8}>
@@ -632,10 +637,10 @@ function EndTermSemFacultyFeedback() {
                         <Text fontSize="sm" color={textColor}>{boolDisplay(record.pf_visiting)}</Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{record.primary_endterm_instructor_average?.toFixed(2) || 'N/A'}</Text>
+                        <Text fontSize="sm" color={textColor}>{formatAverage(record.primary_endterm_instructor_average)}</Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{record.primary_endterm_course_average?.toFixed(2) || 'N/A'}</Text>
+                        <Text fontSize="sm" color={textColor}>{formatAverage(record.primary_endterm_course_average)}</Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                         <Text fontSize="sm" color={textColor} noOfLines={2}>{record.comments || 'N/A'}</Text>
@@ -676,8 +681,8 @@ function EndTermSemFacultyFeedback() {
                       <Text fontSize="sm">Department: {record.department_account_name || 'N/A'}</Text>
                       <Text fontSize="sm">Avg Rating: {computeAvgRating(record)}</Text>
                       <Text fontSize="sm">Primary Faculty: {record.primary_faculty_full_name || 'N/A'} ({boolDisplay(record.pf_visiting)})</Text>
-                      <Text fontSize="sm">Primary Instr Avg: {record.primary_endterm_instructor_average?.toFixed(2) || 'N/A'}</Text>
-                      <Text fontSize="sm">Primary Course Avg: {record.primary_endterm_course_average?.toFixed(2) || 'N/A'}</Text>
+                      <Text fontSize="sm">Primary Instr Avg: {formatAverage(record.primary_endterm_instructor_average)}</Text>
+                      <Text fontSize="sm">Primary Course Avg: {formatAverage(record.primary_endterm_course_average)}</Text>
                       <Text fontSize="sm">Comments: {record.comments || 'N/A'}</Text>
                       <HStack spacing={2}>
                         <IconButton

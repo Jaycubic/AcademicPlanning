@@ -21,6 +21,7 @@ const startAnnexureCronJob = require('./service/cacheAnnexure');
 const startFacultyCronJob = require('./service/cacheFaculty');
 const startCacheCron = require('./service/cacheCourseAreaMaster');
 const startCacheCronClassroom = require('./service/cacheClassroomMaster');
+const startStudentImportCron = require('./service/studentImportCron');
 
 
 const EmployeeRoute = require("./routes/employeeRoutes.js");
@@ -40,6 +41,7 @@ const annexureStudentCoursesRoutes = require('./routes/annexureStudentCoursesRou
 const taskRoutes = require('./routes/taskRoutes');
 const courseAreaMasterRoutes = require('./routes/courseAreaMasterRoutes');
 const classroomMasterRoutes = require('./routes/classroomMasterRoutes');
+const studentMasterRoutes = require('./routes/studentMasterRoutes');
 const app = express();
 
 app.use(helmet());
@@ -95,7 +97,7 @@ app.use('/api/annexurestudentcourses', annexureStudentCoursesRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use('/api/course-area-master', courseAreaMasterRoutes);
 app.use('/api/classroom-masters', classroomMasterRoutes);
-
+app.use('/api/studentmaster', studentMasterRoutes);
 // Error handling middleware
 app.use((err, req, res, next) => {
   console.error(err.stack);
@@ -120,6 +122,7 @@ const startServer = async () => {
     startFacultyCronJob();
     startCacheCron();
     startCacheCronClassroom();
+    startStudentImportCron();
     console.log(`Server running on port ${PORT}`);
   });
   return _server;

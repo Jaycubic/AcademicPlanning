@@ -67,7 +67,6 @@ import { schoolService } from '../services/schoolService';
 import { departmentService } from '../services/departmentService';
 import { areaService } from '../services/areaService';
 import { hodService } from '../services/hodService';
-
 // Shimmer Animation
 const Shimmer = () => (
   <Box
@@ -80,7 +79,6 @@ const Shimmer = () => (
     animation="shimmer 2s infinite"
   />
 );
-
 const SkeletonRow = ({ numCols }) => (
   <Tr>
     {[...Array(numCols)].map((_, i) => (
@@ -93,7 +91,6 @@ const SkeletonRow = ({ numCols }) => (
     ))}
   </Tr>
 );
-
 const SkeletonMobileCard = () => (
   <Card p={4} mb={4}>
     <VStack align="start" spacing={3}>
@@ -105,7 +102,6 @@ const SkeletonMobileCard = () => (
     </VStack>
   </Card>
 );
-
 function SDAHManager() {
   const [activeTab, setActiveTab] = useState(0);
   const [schools, setSchools] = useState({ data: [], total: 0, page: 1, pages: 1 });
@@ -131,7 +127,6 @@ function SDAHManager() {
   const [searchInput, setSearchInput] = useState('');
   const [allSchools, setAllSchools] = useState([]);
   const [allDepartments, setAllDepartments] = useState([]);
-
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
   const displayMode = useBreakpointValue({ base: 'mobile', md: 'desktop' });
@@ -139,14 +134,12 @@ function SDAHManager() {
   const textColor = useColorModeValue('gray.600', 'gray.300');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
-
   const tabData = [
     { key: 'school', service: schoolService, filterable: ['code', 'name', 'dean', 'email_id'], columns: ['Code', 'Name', 'Dean', 'Email ID'] },
     { key: 'department', service: departmentService, filterable: ['name', 'school'], columns: ['Name', 'School'] },
     { key: 'area', service: areaService, filterable: ['name', 'department'], columns: ['Name', 'Department'] },
     { key: 'hod', service: hodService, filterable: ['name', 'department', 'active'], columns: ['Name', 'Email', 'Department', 'Active'] },
   ];
-
   const getCurrentData = () => {
     switch (activeTab) {
       case 0: return schools;
@@ -156,7 +149,6 @@ function SDAHManager() {
       default: return { data: [], total: 0, page: 1, pages: 1 };
     }
   };
-
   const setCurrentData = (data) => {
     switch (activeTab) {
       case 0: setSchools(data); break;
@@ -165,9 +157,7 @@ function SDAHManager() {
       case 3: setHods(data); break;
     }
   };
-
   const currentData = getCurrentData();
-
   const currentPageNum = activeTab === 0 ? currentPage.school : activeTab === 1 ? currentPage.department : activeTab === 2 ? currentPage.area : currentPage.hod;
   const setCurrentPageNum = (page) => {
     const newPages = { ...currentPage };
@@ -180,9 +170,7 @@ function SDAHManager() {
     newLoading[tabData[activeTab].key] = loading;
     setIsLoading(newLoading);
   };
-
   const hasFilters = Object.values(columnFilters[tabData[activeTab].key] || {}).some(arr => arr.length > 0);
-
   // Fetch dropdown data
   useEffect(() => {
     const fetchDropdowns = async () => {
@@ -204,7 +192,6 @@ function SDAHManager() {
     };
     fetchDropdowns();
   }, []);
-
   // Debounce search input
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -212,12 +199,10 @@ function SDAHManager() {
     }, 500);
     return () => clearTimeout(timer);
   }, [searchInput]);
-
   // Reset page to 1 when filters or sort change
   useEffect(() => {
     setCurrentPageNum(1);
   }, [globalFilters, columnFilters, sortField, sortDir, activeTab]);
-
   // Fetch data for current tab
   useEffect(() => {
     const fetchData = async () => {
@@ -253,10 +238,8 @@ function SDAHManager() {
         setLoadingFilters({});
       }
     };
-
     fetchData();
   }, [currentPageNum, globalFilters, columnFilters, sortField, sortDir, activeTab]);
-
   // Handle tab change
   const handleTabChange = (index) => {
     setActiveTab(index);
@@ -267,7 +250,6 @@ function SDAHManager() {
     setSortDir('');
     setCurrentPageNum(1);
   };
-
   // Handle create click
   const handleCreateClick = () => {
     setSelectedEntity(null);
@@ -285,7 +267,6 @@ function SDAHManager() {
     setEditForm(formInit);
     onOpen();
   };
-
   // Handle edit click
   const handleEditClick = (entity) => {
     setSelectedEntity(entity);
@@ -308,7 +289,6 @@ function SDAHManager() {
     setEditForm(formInit);
     onOpen();
   };
-
   // Handle form submit
   const handleSubmit = async () => {
     try {
@@ -391,7 +371,6 @@ function SDAHManager() {
       });
     }
   };
-
   // Handle delete
   const handleDelete = async (id) => {
     if (!window.confirm(`Are you sure you want to delete this ${tabData[activeTab].key}?`)) return;
@@ -432,16 +411,13 @@ function SDAHManager() {
       });
     }
   };
-
   // Pagination handlers
   const goToPreviousPage = () => {
     if (currentPageNum > 1) setCurrentPageNum(currentPageNum - 1);
   };
-
   const goToNextPage = () => {
     if (currentPageNum < currentData.pages) setCurrentPageNum(currentPageNum + 1);
   };
-
   // Handle individual checkbox change
   const handleCheckboxChange = (column, val, isChecked) => {
     setLoadingFilters(prev => ({
@@ -451,7 +427,6 @@ function SDAHManager() {
         [val || 'blank']: true,
       }
     }));
-
     setColumnFilters(prev => {
       const currentFilters = prev[tabData[activeTab].key] || {};
       const current = [...(currentFilters[column] || [])];
@@ -468,13 +443,11 @@ function SDAHManager() {
       return { ...prev, [tabData[activeTab].key]: { ...currentFilters, [column]: current } };
     });
   };
-
   // Handle sort
   const handleSort = (column, dir) => {
     setSortField(column);
     setSortDir(dir);
   };
-
   // Handle import for school
   const handleImportSDAH = async () => {
     if (activeTab !== 0) return;
@@ -508,17 +481,14 @@ function SDAHManager() {
       setIsImporting(false);
     }
   };
-
   // Filter Popover Content Component
   const FilterPopoverContent = ({ column }) => {
     const [filterText, setFilterText] = useState('');
     const [filteredValues, setFilteredValues] = useState([]);
     const [blanksMatch, setBlanksMatch] = useState(true);
-
     useEffect(() => {
       const lcFilter = filterText.toLowerCase();
       setBlanksMatch(filterText === '' || '(blank)'.toLowerCase().includes(lcFilter));
-
       const timer = setTimeout(async () => {
         try {
           let vals;
@@ -538,10 +508,8 @@ function SDAHManager() {
           console.error(`Error fetching filtered unique for ${column}:`, error);
         }
       }, 300);
-
       return () => clearTimeout(timer);
     }, [filterText, column]);
-
     const handleSelectAll = () => {
       const loadObj = {};
       filteredValues.forEach(item => {
@@ -552,7 +520,6 @@ function SDAHManager() {
         ...prev,
         [column]: loadObj,
       }));
-
       const fullFiltered = filteredValues.map(item => String(item.value));
       if (blanksMatch) fullFiltered.push('');
       setColumnFilters(prev => {
@@ -560,7 +527,6 @@ function SDAHManager() {
         return { ...prev, [tabData[activeTab].key]: { ...currentFilters, [column]: fullFiltered } };
       });
     };
-
     const handleClear = () => {
       const current = columnFilters[tabData[activeTab].key]?.[column] || [];
       const loadObj = {};
@@ -576,15 +542,14 @@ function SDAHManager() {
         return { ...prev, [tabData[activeTab].key]: { ...currentFilters, [column]: [] } };
       });
     };
-
     return (
       <VStack align="stretch" spacing={2}>
         <Button size="sm" onClick={() => handleSort(column, 'ASC')}>Sort A to Z</Button>
         <Button size="sm" onClick={() => handleSort(column, 'DESC')}>Sort Z to A</Button>
         <Text fontSize="sm" fontWeight="bold">Filter by values</Text>
-        <Input 
-          placeholder="Search" 
-          size="sm" 
+        <Input
+          placeholder="Search"
+          size="sm"
           value={filterText}
           onChange={e => setFilterText(e.target.value)}
         />
@@ -602,7 +567,7 @@ function SDAHManager() {
             const key = val || 'blank';
             return (
               <Flex key={key} align="center" w="full">
-                <Checkbox 
+                <Checkbox
                   value={val}
                   isChecked={columnFilters[tabData[activeTab].key]?.[column]?.includes(val)}
                   onChange={e => handleCheckboxChange(column, val, e.target.checked)}
@@ -617,7 +582,6 @@ function SDAHManager() {
       </VStack>
     );
   };
-
   // Render filter popover
   const renderFilterPopover = (column) => {
     return (
@@ -641,7 +605,6 @@ function SDAHManager() {
       </Popover>
     );
   };
-
   // Render header for current tab
   const renderTabHeader = () => (
     <Flex justify="space-between" align="center" mb={4}>
@@ -683,7 +646,6 @@ function SDAHManager() {
       </HStack>
     </Flex>
   );
-
   // Render search and pagination
   const renderSearchAndPagination = () => (
     <Flex justify="space-between" align="center" mb={4}>
@@ -737,7 +699,6 @@ function SDAHManager() {
       )}
     </Flex>
   );
-
   // Render table for current tab
   const renderTable = () => {
     const numCols = tabData[activeTab].columns.length;
@@ -786,7 +747,7 @@ function SDAHManager() {
                   <Th key={idx} color="white" borderRight="1px solid white" borderBottom="1px solid white">
                     <Flex justify="space-between" align="center">
                       <Text>{col}</Text>
-                      {tabData[activeTab].filterable.includes(col.toLowerCase().replace(' ', '')) && renderFilterPopover(col.toLowerCase().replace(' ', ''))}
+                      {tabData[activeTab].filterable.includes(col.toLowerCase().replace(/ /g, '_')) && renderFilterPopover(col.toLowerCase().replace(/ /g, '_'))}
                     </Flex>
                   </Th>
                 ))}
@@ -796,7 +757,7 @@ function SDAHManager() {
             itemContent={(index, record) => (
               <>
                 {tabData[activeTab].columns.map((col, idx) => {
-                  const field = col.toLowerCase().replace(' ', '');
+                  const field = col.toLowerCase().replace(/ /g, '_');
                   let value;
                   const currentTabKey = tabData[activeTab].key;
                   if (field === 'code') {
@@ -859,7 +820,6 @@ function SDAHManager() {
       </Box>
     );
   };
-
   // Render mobile cards
   const renderMobileCards = () => (
     <Stack spacing={4} px={4} py={2}>
@@ -872,7 +832,7 @@ function SDAHManager() {
           <Card key={record.id} bg={bgColor} w="100%" p={4}>
             <Stack direction="column" align="start" spacing={2}>
               {tabData[activeTab].columns.map(col => {
-                const field = col.toLowerCase().replace(' ', '');
+                const field = col.toLowerCase().replace(/ /g, '_');
                 let value;
                 const currentTabKey = tabData[activeTab].key;
                 if (field === 'code') {
@@ -924,14 +884,12 @@ function SDAHManager() {
       )}
     </Stack>
   );
-
   // Global Search and Clear Filters text
   const renderShowingText = () => (
     <Text color={textColor} fontSize="sm" mb={4}>
       {currentIsLoading ? <Skeleton height="20px" width="180px" /> : `Showing ${currentData.data.length} of ${currentData.total} records`}
     </Text>
   );
-
   // Render modal
   const renderModal = () => {
     const currentTabKey = tabData[activeTab].key;
@@ -1078,7 +1036,6 @@ function SDAHManager() {
       </Modal>
     );
   };
-
   return (
     <Box p={8}>
       <style jsx>{`
@@ -1113,5 +1070,4 @@ function SDAHManager() {
     </Box>
   );
 }
-
 export default SDAHManager;

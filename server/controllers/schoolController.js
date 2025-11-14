@@ -57,32 +57,65 @@ const schoolController = {
       // Order
       const order = [[sortField, sortDir]];
 
-      // Always query DB to ensure fresh data with email_id
-      const { count, rows } = await School.findAndCountAll({
-        where: filters,
-        attributes: [
-          'id',
-          'code',
-          [col('description'), 'name'],
-          'dean',
-          'email_id'
-        ],
-        limit,
-        offset,
-        order,
-      });
-      res.json({
-        data: rows,
-        total: count,
-        page,
-        pages: Math.ceil(count / limit),
-      });
-
-      // Cache the fresh data (commented out for now to bypass cache issues)
-      /*
-      await redisClient.set('totalSchoolCount', JSON.stringify({ total: count }), 'EX', 300); // Expire in 5 minutes
-      await redisClient.set(`schools:page:${page}`, JSON.stringify(rows), 'EX', 300); // Expire in 5 minutes
-      */
+      if (Object.keys(filters).length > 0 || search) {
+        // If filters or search present, query DB
+        const { count, rows } = await School.findAndCountAll({
+          where: filters,
+          attributes: [
+            'id',
+            'code',
+            [col('description'), 'name'],
+            'dean',
+            'email_id'
+          ],
+          limit,
+          offset,
+          order,
+        });
+        res.json({
+          data: rows,
+          total: count,
+          page,
+          pages: Math.ceil(count / limit),
+        });
+      } else {
+        // No filters: Try Redis first
+        const cachedTotal = await redisClient.get('totalSchoolCount');
+        const cachedPageData = await redisClient.get(`schools:page:${page}`);
+        if (cachedTotal && cachedPageData) {
+          const total = JSON.parse(cachedTotal).total;
+          const data = JSON.parse(cachedPageData);
+          res.json({
+            data,
+            total,
+            page,
+            pages: Math.ceil(total / limit),
+          });
+        } else {
+          // Fallback to DB if cache miss
+          const { count, rows } = await School.findAndCountAll({
+            attributes: [
+              'id',
+              'code',
+              [col('description'), 'name'],
+              'dean',
+              'email_id'
+            ],
+            limit,
+            offset,
+            order,
+          });
+          // Cache the fresh data
+          await redisClient.set('totalSchoolCount', JSON.stringify({ total: count }), 'EX', 300); // Expire in 5 minutes
+          await redisClient.set(`schools:page:${page}`, JSON.stringify(rows), 'EX', 300); // Expire in 5 minutes
+          res.json({
+            data: rows,
+            total: count,
+            page,
+            pages: Math.ceil(count / limit),
+          });
+        }
+      }
     } catch (error) {
       console.error('Error fetching schools:', error);
       res.status(500).json({ message: 'Error fetching schools', error: error.message });

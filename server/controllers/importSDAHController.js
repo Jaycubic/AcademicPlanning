@@ -151,7 +151,7 @@ async function importSDAH() {
   }
 
   // Validate required columns
-  const schoolReq = ['code', 'description'];
+  const schoolReq = ['code', 'description', 'dean', 'email_id'];
   const missingSchool = schoolReq.filter(c => !schoolHeaders.includes(c));
   if (missingSchool.length > 0) {
     return { success: false, message: `Missing required columns in School sheet: ${missingSchool.join(', ')}` };
@@ -181,8 +181,8 @@ async function importSDAH() {
   schoolRows.forEach((row, idx) => {
     const rowDict = {};
     schoolHeaders.forEach((h, i) => rowDict[h] = row[i] || null);
-    if (!rowDict.code || !rowDict.description) {
-      errors.push(`Row ${idx + 2} in School sheet: Required fields code or description cannot be null.`);
+    if (!rowDict.code || !rowDict.description || !rowDict.dean || !rowDict.email_id) {
+      errors.push(`Row ${idx + 2} in School sheet: Required fields code, description, dean, or email_id cannot be null.`);
     }
     schoolMap[rowDict.description] = rowDict;
   });
@@ -245,6 +245,8 @@ async function importSDAH() {
         await School.create({
           code: rowDict.code,
           description: rowDict.description,
+          dean: rowDict.dean,
+          email_id: rowDict.email_id,
         }, { transaction: t });
       }
 

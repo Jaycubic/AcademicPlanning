@@ -117,7 +117,7 @@ function SDAHManager() {
   const [editForm, setEditForm] = useState({});
   const [globalFilters, setGlobalFilters] = useState({ search: '' });
   const initialColumnFilters = {
-    school: { code: [], name: [] },
+    school: { code: [], name: [], dean: [], email_id: [] },
     department: { name: [], school: [] },
     area: { name: [], department: [] },
     hod: { name: [], department: [], active: [] },
@@ -141,7 +141,7 @@ function SDAHManager() {
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
 
   const tabData = [
-    { key: 'school', service: schoolService, filterable: ['code', 'name'], columns: ['Code', 'Name'] },
+    { key: 'school', service: schoolService, filterable: ['code', 'name', 'dean', 'email_id'], columns: ['Code', 'Name', 'Dean', 'Email ID'] },
     { key: 'department', service: departmentService, filterable: ['name', 'school'], columns: ['Name', 'School'] },
     { key: 'area', service: areaService, filterable: ['name', 'department'], columns: ['Name', 'Department'] },
     { key: 'hod', service: hodService, filterable: ['name', 'department', 'active'], columns: ['Name', 'Email', 'Department', 'Active'] },
@@ -274,7 +274,7 @@ function SDAHManager() {
     const currentTabKey = tabData[activeTab].key;
     let formInit = {};
     if (currentTabKey === 'school') {
-      formInit = { code: '', name: '' };
+      formInit = { code: '', name: '', dean: '', email_id: '' };
     } else if (currentTabKey === 'department') {
       formInit = { name: '', school_id: '' };
     } else if (currentTabKey === 'area') {
@@ -292,7 +292,7 @@ function SDAHManager() {
     const currentTabKey = tabData[activeTab].key;
     let formInit = {};
     if (currentTabKey === 'school') {
-      formInit = { code: entity.code || '', name: entity.name || '' };
+      formInit = { code: entity.code || '', name: entity.name || '', dean: entity.dean || '', email_id: entity.email_id || '' };
     } else if (currentTabKey === 'department') {
       formInit = { name: entity.name || '', school_id: entity.school_id ? entity.school_id.toString() : '' };
     } else if (currentTabKey === 'area') {
@@ -323,7 +323,7 @@ function SDAHManager() {
       if (selectedEntity) {
         if (currentTabKey === 'school') {
           updated = await tabData[activeTab].service.updateSchool(selectedEntity.id, {
-            code: editForm.code, description: editForm.name
+            code: editForm.code, description: editForm.name, dean: editForm.dean, email_id: editForm.email_id
           });
         } else if (currentTabKey === 'department') {
           updated = await tabData[activeTab].service.updateDepartment(selectedEntity.id, {
@@ -351,7 +351,7 @@ function SDAHManager() {
       } else {
         if (currentTabKey === 'school') {
           updated = await tabData[activeTab].service.createSchool({
-            code: editForm.code, description: editForm.name
+            code: editForm.code, description: editForm.name, dean: editForm.dean, email_id: editForm.email_id
           });
         } else if (currentTabKey === 'department') {
           updated = await tabData[activeTab].service.createDepartment({
@@ -803,6 +803,10 @@ function SDAHManager() {
                     value = record.code || 'N/A';
                   } else if (field === 'name') {
                     value = record.name || 'N/A';
+                  } else if (field === 'dean') {
+                    value = record.dean || 'N/A';
+                  } else if (field === 'email_id') {
+                    value = record.email_id || 'N/A';
                   } else if (field === 'school') {
                     value = record.school && typeof record.school === 'object' ? (record.school.name || 'N/A') : (record.school || 'N/A');
                   } else if (field === 'department') {
@@ -875,6 +879,10 @@ function SDAHManager() {
                   value = record.code || 'N/A';
                 } else if (field === 'name') {
                   value = record.name || 'N/A';
+                } else if (field === 'dean') {
+                  value = record.dean || 'N/A';
+                } else if (field === 'email_id') {
+                  value = record.email_id || 'N/A';
                 } else if (field === 'school') {
                   value = record.school && typeof record.school === 'object' ? (record.school.name || 'N/A') : (record.school || 'N/A');
                 } else if (field === 'department') {
@@ -951,6 +959,22 @@ function SDAHManager() {
                       value={editForm.name}
                       onChange={e => setEditForm(prev => ({ ...prev, name: e.target.value }))}
                       placeholder="Enter name"
+                    />
+                  </FormControl>
+                  <FormControl>
+                    <FormLabel>Dean</FormLabel>
+                    <Input
+                      value={editForm.dean}
+                      onChange={e => setEditForm(prev => ({ ...prev, dean: e.target.value }))}
+                      placeholder="Enter dean"
+                    />
+                  </FormControl>
+                  <FormControl>
+                    <FormLabel>Email ID</FormLabel>
+                    <Input
+                      value={editForm.email_id}
+                      onChange={e => setEditForm(prev => ({ ...prev, email_id: e.target.value }))}
+                      placeholder="Enter email ID"
                     />
                   </FormControl>
                 </>

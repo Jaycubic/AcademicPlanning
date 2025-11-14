@@ -26,11 +26,13 @@ const schoolController = {
       // Build filters
       const filters = {};
 
-      // Global search on code, description
+      // Global search on code, description, dean, email_id
       if (search) {
         filters[Op.or] = [
           { code: { [Op.iLike]: `%${search}%` } },
           { description: { [Op.iLike]: `%${search}%` } },
+          { dean: { [Op.iLike]: `%${search}%` } },
+          { email_id: { [Op.iLike]: `%${search}%` } },
         ];
       }
 
@@ -43,6 +45,14 @@ const schoolController = {
         const names = req.query.name.split(',');
         filters.description = { [Op.in]: names };
       }
+      if (req.query.dean) {
+        const deans = req.query.dean.split(',');
+        filters.dean = { [Op.in]: deans };
+      }
+      if (req.query.email_id) {
+        const emails = req.query.email_id.split(',');
+        filters.email_id = { [Op.in]: emails };
+      }
 
       // Order
       const order = [[sortField, sortDir]];
@@ -54,7 +64,9 @@ const schoolController = {
           attributes: [
             'id',
             'code',
-            [col('description'), 'name']
+            [col('description'), 'name'],
+            'dean',
+            'email_id'
           ],
           limit,
           offset,
@@ -85,7 +97,9 @@ const schoolController = {
             attributes: [
               'id',
               'code',
-              [col('description'), 'name']
+              [col('description'), 'name'],
+              'dean',
+              'email_id'
             ],
             limit,
             offset,
@@ -132,7 +146,7 @@ const schoolController = {
 
   async createSchool(req, res) {
     try {
-      const { code, description } = req.body;
+      const { code, description, dean, email_id } = req.body;
       if (!code || !description) {
         return res.status(400).json({ message: 'Missing required fields: code, description' });
       }
@@ -145,6 +159,8 @@ const schoolController = {
       const newSchool = await School.create({
         code,
         description,
+        dean,
+        email_id,
       });
 
       res.status(201).json({ message: 'School created successfully', school: newSchool });
@@ -164,7 +180,9 @@ const schoolController = {
         attributes: [
           'id',
           'code',
-          [col('description'), 'name']
+          [col('description'), 'name'],
+          'dean',
+          'email_id'
         ]
       });
       if (!school) {
@@ -180,7 +198,7 @@ const schoolController = {
   async updateSchool(req, res) {
     try {
       const { id } = req.params;
-      const { code, description } = req.body;
+      const { code, description, dean, email_id } = req.body;
 
       const school = await School.findByPk(id);
       if (!school) {
@@ -190,6 +208,8 @@ const schoolController = {
       const updateData = {};
       if (code !== undefined) updateData.code = code;
       if (description !== undefined) updateData.description = description;
+      if (dean !== undefined) updateData.dean = dean;
+      if (email_id !== undefined) updateData.email_id = email_id;
 
       await school.update(updateData);
 

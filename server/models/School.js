@@ -18,12 +18,22 @@ const School = sequelize.define('school', {
     type: DataTypes.TEXT,
     allowNull: false,
   },
+  dean: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  email_id: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
 }, {
   schema: 'app',
   tableName: 'school',
   timestamps: false,
   indexes: [
     { fields: ['code'] },
+    { fields: ['dean'] },
+    { fields: ['email_id'] },
   ],
 });
 

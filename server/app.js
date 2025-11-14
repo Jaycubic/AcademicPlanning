@@ -21,7 +21,7 @@ const startAnnexureCronJob = require('./service/cacheAnnexure');
 const startFacultyCronJob = require('./service/cacheFaculty');
 const startCacheCron = require('./service/cacheCourseAreaMaster');
 const startCacheCronClassroom = require('./service/cacheClassroomMaster');
-const startStudentImportCron = require('./service/studentImportCron');
+const startStudent = require('./service/cacheStudentMaster');
 
 
 const EmployeeRoute = require("./routes/employeeRoutes.js");
@@ -122,7 +122,7 @@ const startServer = async () => {
     startFacultyCronJob();
     startCacheCron();
     startCacheCronClassroom();
-    startStudentImportCron();
+    startStudent();
     console.log(`Server running on port ${PORT}`);
   });
   return _server;

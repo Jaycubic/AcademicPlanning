@@ -1,6 +1,7 @@
 const { Op, fn, col } = require('sequelize');
 const sequelize = require('../config/connection');
 const EndTermSemFacultyFeedback = require('../models/EndTermSemFacultyFeedback');
+const FeedbackQuestion = require('../models/FeedbackQuestion');
 const redis = require('redis');
 const cacheEndTermSemFacultyFeedback = require('../service/cacheEndTermSemFacultyFeedback'); // Import to trigger refresh on writes
 require('dotenv').config();
@@ -72,11 +73,17 @@ const endTermSemFacultyFeedbackController = {
           offset,
           order,
         });
+        // Fetch questions once
+        const questions = await FeedbackQuestion.findAll({
+          order: [['question_order', 'ASC']],
+          raw: true,
+        });
         res.json({
           data: rows,
           total: count,
           page,
           pages: Math.ceil(count / limit),
+          questions,
         });
       } else {
         // No filters: Try Redis first
@@ -85,11 +92,17 @@ const endTermSemFacultyFeedbackController = {
         if (cachedTotal && cachedPageData) {
           const total = JSON.parse(cachedTotal).total;
           const data = JSON.parse(cachedPageData);
+          // Fetch questions once
+          const questions = await FeedbackQuestion.findAll({
+            order: [['question_order', 'ASC']],
+            raw: true,
+          });
           res.json({
             data,
             total,
             page,
             pages: Math.ceil(total / limit),
+            questions,
           });
         } else {
           // Fallback to DB if cache miss
@@ -98,11 +111,17 @@ const endTermSemFacultyFeedbackController = {
             offset,
             order,
           });
+          // Fetch questions once
+          const questions = await FeedbackQuestion.findAll({
+            order: [['question_order', 'ASC']],
+            raw: true,
+          });
           res.json({
             data: rows,
             total: count,
             page,
             pages: Math.ceil(count / limit),
+            questions,
           });
           // Trigger cache refresh in background
           cacheEndTermSemFacultyFeedback();

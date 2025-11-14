@@ -43,6 +43,7 @@ const courseAreaMasterRoutes = require('./routes/courseAreaMasterRoutes');
 const classroomMasterRoutes = require('./routes/classroomMasterRoutes');
 const studentMasterRoutes = require('./routes/studentMasterRoutes');
 const endTermSemFacultyFeedbackRoutes = require('./routes/endTermSemFacultyFeedbackRoutes');
+const sectionCodingRoutes = require('./routes/sectionCodingRoutes');
 const app = express();
 
 app.use(helmet());
@@ -100,6 +101,7 @@ app.use('/api/course-area-master', courseAreaMasterRoutes);
 app.use('/api/classroom-masters', classroomMasterRoutes);
 app.use('/api/studentmaster', studentMasterRoutes);
 app.use('/api/end-term-sem-faculty-feedback', endTermSemFacultyFeedbackRoutes);
+app.use('/api/section-coding', sectionCodingRoutes);
 // Error handling middleware
 app.use((err, req, res, next) => {
   console.error(err.stack);

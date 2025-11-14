@@ -67,6 +67,7 @@ import { schoolService } from '../services/schoolService';
 import { departmentService } from '../services/departmentService';
 import { areaService } from '../services/areaService';
 import { hodService } from '../services/hodService';
+import { sectionCodingService } from '../services/sectionCodingService';
 // Shimmer Animation
 const Shimmer = () => (
   <Box
@@ -108,7 +109,8 @@ function SDAHManager() {
   const [departments, setDepartments] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [areas, setAreas] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [hods, setHods] = useState({ data: [], total: 0, page: 1, pages: 1 });
-  const [isLoading, setIsLoading] = useState({ school: true, department: true, area: true, hod: true });
+  const [sectionCodes, setSectionCodes] = useState({ data: [], total: 0, page: 1, pages: 1 });
+  const [isLoading, setIsLoading] = useState({ school: true, department: true, area: true, hod: true, sectionCode: true });
   const [selectedEntity, setSelectedEntity] = useState(null);
   const [editForm, setEditForm] = useState({});
   const [globalFilters, setGlobalFilters] = useState({ search: '' });
@@ -117,11 +119,12 @@ function SDAHManager() {
     department: { name: [], school: [] },
     area: { name: [], department: [] },
     hod: { name: [], department: [], active: [] },
+    sectionCode: {},
   };
   const [columnFilters, setColumnFilters] = useState(initialColumnFilters);
   const [sortField, setSortField] = useState('');
   const [sortDir, setSortDir] = useState('');
-  const [currentPage, setCurrentPage] = useState({ school: 1, department: 1, area: 1, hod: 1 });
+  const [currentPage, setCurrentPage] = useState({ school: 1, department: 1, area: 1, hod: 1, sectionCode: 1 });
   const [isImporting, setIsImporting] = useState(false);
   const [loadingFilters, setLoadingFilters] = useState({});
   const [searchInput, setSearchInput] = useState('');
@@ -139,6 +142,7 @@ function SDAHManager() {
     { key: 'department', service: departmentService, filterable: ['name', 'school'], columns: ['Name', 'School'] },
     { key: 'area', service: areaService, filterable: ['name', 'department'], columns: ['Name', 'Department'] },
     { key: 'hod', service: hodService, filterable: ['name', 'department', 'active'], columns: ['Name', 'Email', 'Department', 'Active'] },
+    { key: 'sectionCode', service: sectionCodingService, filterable: [], columns: ['Code', 'Section Alphabet'] },
   ];
   const getCurrentData = () => {
     switch (activeTab) {
@@ -146,6 +150,7 @@ function SDAHManager() {
       case 1: return departments;
       case 2: return areas;
       case 3: return hods;
+      case 4: return sectionCodes;
       default: return { data: [], total: 0, page: 1, pages: 1 };
     }
   };
@@ -155,16 +160,17 @@ function SDAHManager() {
       case 1: setDepartments(data); break;
       case 2: setAreas(data); break;
       case 3: setHods(data); break;
+      case 4: setSectionCodes(data); break;
     }
   };
   const currentData = getCurrentData();
-  const currentPageNum = activeTab === 0 ? currentPage.school : activeTab === 1 ? currentPage.department : activeTab === 2 ? currentPage.area : currentPage.hod;
+  const currentPageNum = activeTab === 0 ? currentPage.school : activeTab === 1 ? currentPage.department : activeTab === 2 ? currentPage.area : activeTab === 3 ? currentPage.hod : currentPage.sectionCode;
   const setCurrentPageNum = (page) => {
     const newPages = { ...currentPage };
     newPages[tabData[activeTab].key] = page;
     setCurrentPage(newPages);
   };
-  const currentIsLoading = activeTab === 0 ? isLoading.school : activeTab === 1 ? isLoading.department : activeTab === 2 ? isLoading.area : isLoading.hod;
+  const currentIsLoading = activeTab === 0 ? isLoading.school : activeTab === 1 ? isLoading.department : activeTab === 2 ? isLoading.area : activeTab === 3 ? isLoading.hod : isLoading.sectionCode;
   const setCurrentIsLoading = (loading) => {
     const newLoading = { ...isLoading };
     newLoading[tabData[activeTab].key] = loading;
@@ -224,6 +230,9 @@ function SDAHManager() {
           data = await tabData[activeTab].service.getAreas(currentPageNum, 100, filters, sortField, sortDir);
         } else if (currentTabKey === 'hod') {
           data = await tabData[activeTab].service.getHods(currentPageNum, 100, filters, sortField, sortDir);
+        } else if (currentTabKey === 'sectionCode') {
+          const rawData = await tabData[activeTab].service.getAllSectionCodings();
+          data = { data: rawData, total: rawData.length, page: 1, pages: 1 };
         }
         setCurrentData(data);
       } catch (error) {
@@ -263,6 +272,8 @@ function SDAHManager() {
       formInit = { name: '', department_id: '' };
     } else if (currentTabKey === 'hod') {
       formInit = { name: '', email: '', department_id: '', active: true };
+    } else if (currentTabKey === 'sectionCode') {
+      formInit = { code: '', section_alphabet: '' };
     }
     setEditForm(formInit);
     onOpen();
@@ -285,6 +296,8 @@ function SDAHManager() {
         department_id: entity.department_id ? entity.department_id.toString() : '',
         active: entity.active !== undefined ? entity.active : true
       };
+    } else if (currentTabKey === 'sectionCode') {
+      formInit = { code: entity.code || '', section_alphabet: entity.section_alphabet || '' };
     }
     setEditForm(formInit);
     onOpen();
@@ -317,10 +330,15 @@ function SDAHManager() {
           updated = await tabData[activeTab].service.updateHod(selectedEntity.id, {
             name: editForm.name, email: editForm.email, department_id: editForm.department_id ? parseInt(editForm.department_id) : null, active: editForm.active
           });
+        } else if (currentTabKey === 'sectionCode') {
+          updated = await tabData[activeTab].service.updateSectionCoding(selectedEntity.id, {
+            code: editForm.code,
+            section_alphabet: editForm.section_alphabet
+          });
         }
         setCurrentData(prev => ({
           ...prev,
-          data: prev.data.map(e => e.id === selectedEntity.id ? { ...e, ...updated[currentTabKey] } : e)
+          data: prev.data.map(e => e.id === selectedEntity.id ? { ...e, ...updated.sectionCoding } : e)
         }));
         toast({
           title: 'Success',
@@ -345,11 +363,22 @@ function SDAHManager() {
           updated = await tabData[activeTab].service.createHod({
             name: editForm.name, email: editForm.email, department_id: editForm.department_id ? parseInt(editForm.department_id) : null, active: editForm.active
           });
+        } else if (currentTabKey === 'sectionCode') {
+          updated = await tabData[activeTab].service.createSectionCoding({
+            code: editForm.code,
+            section_alphabet: editForm.section_alphabet
+          });
         }
-        const data = currentTabKey === 'school' ? await tabData[activeTab].service.getSchools(1, 100, filters, sortField, sortDir) :
-          currentTabKey === 'department' ? await tabData[activeTab].service.getDepartments(1, 100, filters, sortField, sortDir) :
-          currentTabKey === 'area' ? await tabData[activeTab].service.getAreas(1, 100, filters, sortField, sortDir) :
-          await tabData[activeTab].service.getHods(1, 100, filters, sortField, sortDir);
+        let data;
+        if (currentTabKey === 'sectionCode') {
+          const rawData = await tabData[activeTab].service.getAllSectionCodings();
+          data = { data: rawData, total: rawData.length, page: 1, pages: 1 };
+        } else {
+          data = currentTabKey === 'school' ? await tabData[activeTab].service.getSchools(1, 100, filters, sortField, sortDir) :
+            currentTabKey === 'department' ? await tabData[activeTab].service.getDepartments(1, 100, filters, sortField, sortDir) :
+            currentTabKey === 'area' ? await tabData[activeTab].service.getAreas(1, 100, filters, sortField, sortDir) :
+            await tabData[activeTab].service.getHods(1, 100, filters, sortField, sortDir);
+        }
         setCurrentData(data);
         setCurrentPageNum(1);
         toast({
@@ -384,17 +413,25 @@ function SDAHManager() {
         await tabData[activeTab].service.deleteArea(id);
       } else if (currentTabKey === 'hod') {
         await tabData[activeTab].service.deleteHod(id);
+      } else if (currentTabKey === 'sectionCode') {
+        await tabData[activeTab].service.deleteSectionCoding(id);
       }
-      const filters = { ...globalFilters };
-      for (const col in columnFilters[tabData[activeTab].key]) {
-        if (columnFilters[tabData[activeTab].key][col].length > 0) {
-          filters[col] = columnFilters[tabData[activeTab].key][col].join(',');
+      let data;
+      if (currentTabKey === 'sectionCode') {
+        const rawData = await tabData[activeTab].service.getAllSectionCodings();
+        data = { data: rawData, total: rawData.length, page: 1, pages: 1 };
+      } else {
+        const filters = { ...globalFilters };
+        for (const col in columnFilters[tabData[activeTab].key]) {
+          if (columnFilters[tabData[activeTab].key][col].length > 0) {
+            filters[col] = columnFilters[tabData[activeTab].key][col].join(',');
+          }
         }
+        data = currentTabKey === 'school' ? await tabData[activeTab].service.getSchools(currentPageNum, 100, filters, sortField, sortDir) :
+          currentTabKey === 'department' ? await tabData[activeTab].service.getDepartments(currentPageNum, 100, filters, sortField, sortDir) :
+          currentTabKey === 'area' ? await tabData[activeTab].service.getAreas(currentPageNum, 100, filters, sortField, sortDir) :
+          await tabData[activeTab].service.getHods(currentPageNum, 100, filters, sortField, sortDir);
       }
-      const data = currentTabKey === 'school' ? await tabData[activeTab].service.getSchools(currentPageNum, 100, filters, sortField, sortDir) :
-        currentTabKey === 'department' ? await tabData[activeTab].service.getDepartments(currentPageNum, 100, filters, sortField, sortDir) :
-        currentTabKey === 'area' ? await tabData[activeTab].service.getAreas(currentPageNum, 100, filters, sortField, sortDir) :
-        await tabData[activeTab].service.getHods(currentPageNum, 100, filters, sortField, sortDir);
       setCurrentData(data);
       toast({
         title: 'Success',
@@ -780,6 +817,12 @@ function SDAHManager() {
                     } else {
                       value = record[field] || 'N/A';
                     }
+                  } else if (currentTabKey === 'sectionCode') {
+                    if (field === 'section_alphabet') {
+                      value = record.section_alphabet || 'N/A';
+                    } else {
+                      value = record[field] || 'N/A';
+                    }
                   } else {
                     value = record[`${field}_name`] || record[field] || 'N/A';
                   }
@@ -852,6 +895,12 @@ function SDAHManager() {
                     value = record.email || 'N/A';
                   } else if (field === 'active') {
                     value = record.active ? 'Yes' : 'No';
+                  } else {
+                    value = record[field] || 'N/A';
+                  }
+                } else if (currentTabKey === 'sectionCode') {
+                  if (field === 'section_alphabet') {
+                    value = record.section_alphabet || 'N/A';
                   } else {
                     value = record[field] || 'N/A';
                   }
@@ -1021,6 +1070,25 @@ function SDAHManager() {
                     </Checkbox>
                   </FormControl>
                 </>
+              ) : currentTabKey === 'sectionCode' ? (
+                <>
+                  <FormControl>
+                    <FormLabel>Code</FormLabel>
+                    <Input
+                      value={editForm.code}
+                      onChange={e => setEditForm(prev => ({ ...prev, code: e.target.value }))}
+                      placeholder="Enter code"
+                    />
+                  </FormControl>
+                  <FormControl>
+                    <FormLabel>Section Alphabet</FormLabel>
+                    <Input
+                      value={editForm.section_alphabet}
+                      onChange={e => setEditForm(prev => ({ ...prev, section_alphabet: e.target.value }))}
+                      placeholder="Enter section alphabet"
+                    />
+                  </FormControl>
+                </>
               ) : null}
             </Stack>
           </ModalBody>
@@ -1050,6 +1118,7 @@ function SDAHManager() {
           <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Department</Tab>
           <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Area</Tab>
           <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>HOD</Tab>
+          <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Section Code</Tab>
         </TabList>
         <TabPanels>
           {tabData.map((tab, idx) => (

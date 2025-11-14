@@ -1,5 +1,5 @@
 // src/components/EndTermSemFacultyFeedback.jsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box,
   Table,
@@ -55,7 +55,6 @@ import {
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
-  PencilSquareIcon,
   MagnifyingGlassIcon,
   FunnelIcon,
   CloudArrowDownIcon,
@@ -79,7 +78,7 @@ const Shimmer = () => (
 
 const SkeletonRow = () => (
   <Tr>
-    {[...Array(12)].map((_, i) => (
+    {[...Array(28)].map((_, i) => (
       <Td key={i} borderColor="gray.200">
         <Box position="relative" overflow="hidden" borderRadius="md">
           <Skeleton height="20px" />
@@ -103,18 +102,11 @@ const SkeletonMobileCard = () => (
 );
 
 function EndTermSemFacultyFeedback() {
-  const [feedbackData, setFeedbackData] = useState({ data: [], total: 0, page: 1, pages: 1 });
+  const [feedbackData, setFeedbackData] = useState({ data: [], total: 0, page: 1, pages: 1, questions: [] });
   const [isLoading, setIsLoading] = useState(true);
   const [selectedFeedback, setSelectedFeedback] = useState(null);
+  const [selectedRowForQuestions, setSelectedRowForQuestions] = useState(null);
   const [editForm, setEditForm] = useState({
-    term: '',
-    booked_places: 0,
-    course_offering: '',
-    credits: 0,
-    q1: 0, q2: 0, q3: 0, q4: 0, q5: 0, q6: 0, q7: 0, q8: 0, q9: 0, q10: 0,
-    q11: 0, q12: 0, q13: 0, q14: 0, q15: 0, q16: 0, q17: 0, q18: 0, q19: 0, q20: 0,
-    q21: 0, q22: 0,
-    department_account_name: '',
     pf_visiting: false,
     primary_faculty_full_name: '',
     primary_endterm_instructor_average: 0,
@@ -154,7 +146,8 @@ function EndTermSemFacultyFeedback() {
   const [searchInput, setSearchInput] = useState('');
 
   const toast = useToast();
-  const { isOpen, onOpen, onClose } = useDisclosure();
+  const { isOpen: isEditOpen, onOpen: onEditOpen, onClose: onEditClose } = useDisclosure();
+  const { isOpen: isQuestionsOpen, onOpen: onQuestionsOpen, onClose: onQuestionsClose } = useDisclosure();
   const displayMode = useBreakpointValue({ base: 'mobile', md: 'desktop' });
   const bgColor = useColorModeValue('white', 'gray.800');
   const textColor = useColorModeValue('gray.600', 'gray.300');
@@ -213,19 +206,14 @@ function EndTermSemFacultyFeedback() {
     return qs.length > 0 ? (qs.reduce((a, b) => a + b, 0) / qs.length).toFixed(2) : 'N/A';
   };
 
+  const handleRowDoubleClick = useCallback((record) => {
+    setSelectedRowForQuestions(record);
+    onQuestionsOpen();
+  }, [onQuestionsOpen]);
+
   const handleEditClick = (feedback) => {
     setSelectedFeedback(feedback);
     setEditForm({
-      term: feedback.term || '',
-      booked_places: feedback.booked_places || 0,
-      course_offering: feedback.course_offering || '',
-      credits: feedback.credits || 0,
-      q1: feedback.q1 || 0, q2: feedback.q2 || 0, q3: feedback.q3 || 0, q4: feedback.q4 || 0, q5: feedback.q5 || 0,
-      q6: feedback.q6 || 0, q7: feedback.q7 || 0, q8: feedback.q8 || 0, q9: feedback.q9 || 0, q10: feedback.q10 || 0,
-      q11: feedback.q11 || 0, q12: feedback.q12 || 0, q13: feedback.q13 || 0, q14: feedback.q14 || 0, q15: feedback.q15 || 0,
-      q16: feedback.q16 || 0, q17: feedback.q17 || 0, q18: feedback.q18 || 0, q19: feedback.q19 || 0, q20: feedback.q20 || 0,
-      q21: feedback.q21 || 0, q22: feedback.q22 || 0,
-      department_account_name: feedback.department_account_name || '',
       pf_visiting: !!feedback.pf_visiting,
       primary_faculty_full_name: feedback.primary_faculty_full_name || '',
       primary_endterm_instructor_average: Number(feedback.primary_endterm_instructor_average) || 0,
@@ -252,7 +240,7 @@ function EndTermSemFacultyFeedback() {
       fourth_faculty_credits: Number(feedback.fourth_faculty_credits) || 0,
       comments: feedback.comments || '',
     });
-    onOpen();
+    onEditOpen();
   };
 
   const handleSubmit = async () => {
@@ -264,7 +252,7 @@ function EndTermSemFacultyFeedback() {
         data: feedbackData.data.map(f => f.id === selectedFeedback.id ? { ...f, ...updated.endTermSemFacultyFeedback } : f)
       };
       setFeedbackData(updatedData);
-      onClose();
+      onEditClose();
       toast({ title: 'Success', description: 'Feedback updated successfully', status: 'success', duration: 2000 });
     } catch (error) {
       toast({ title: 'Error', description: error.message, status: 'error', duration: 3000 });
@@ -527,7 +515,7 @@ function EndTermSemFacultyFeedback() {
                 <Table>
                   <Thead>
                     <Tr bg={gradientBg}>
-                      {[...Array(12)].map((_, i) => (
+                      {[...Array(28)].map((_, i) => (
                         <Th key={i} color="white">
                           <Skeleton height="20px" width="80%" />
                         </Th>
@@ -547,11 +535,18 @@ function EndTermSemFacultyFeedback() {
                   components={{
                     Table: ({ style, ...props }) => <Table {...props} style={{ ...style }} />,
                     TableHead: Thead,
-                    TableRow: ({ item: record, ...props }) => <Tr {...props} _hover={{ bg: hoverBg }} />,
+                    TableRow: ({ item: record, ...props }) => (
+                      <Tr 
+                        {...props} 
+                        _hover={{ bg: hoverBg }} 
+                        onDoubleClick={() => handleRowDoubleClick(record)}
+                        style={{ cursor: 'pointer' }}
+                      />
+                    ),
                     TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
                     EmptyPlaceholder: () => (
                       <Tr>
-                        <Td colSpan={12} textAlign="center" py={8} borderColor={borderColor}>
+                        <Td colSpan={28} textAlign="center" py={8} borderColor={borderColor}>
                           No records found
                         </Td>
                       </Tr>
@@ -605,9 +600,68 @@ function EndTermSemFacultyFeedback() {
                         <Text color="white">Primary Course Avg</Text>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Text color="white">Primary Response Count</Text>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Text color="white">Primary Faculty Credits</Text>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Text color="white">Secondary Faculty</Text>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Text color="white">Secondary Visiting</Text>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Text color="white">Secondary Instr Avg</Text>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Text color="white">Secondary Course Avg</Text>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Text color="white">Secondary Response Count</Text>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Text color="white">Secondary Faculty Credits</Text>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Text color="white">Third Faculty</Text>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Text color="white">Third Visiting</Text>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Text color="white">Third Instr Avg</Text>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Text color="white">Third Course Avg</Text>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Text color="white">Third Response Count</Text>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Text color="white">Third Faculty Credits</Text>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Text color="white">Fourth Faculty</Text>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Text color="white">Fourth Visiting</Text>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Text color="white">Fourth Course Avg</Text>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Text color="white">Fourth Instr Avg</Text>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Text color="white">Fourth Response Count</Text>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Text color="white">Fourth Faculty Credits</Text>
+                      </Th>
+                      <Th color="white" borderBottom="1px solid white">
                         <Text color="white">Comments</Text>
                       </Th>
-                      <Th color="white" borderBottom="1px solid white">Actions</Th>
                     </Tr>
                   )}
                   itemContent={(index, record) => (
@@ -643,20 +697,67 @@ function EndTermSemFacultyFeedback() {
                         <Text fontSize="sm" color={textColor}>{formatAverage(record.primary_endterm_course_average)}</Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor} noOfLines={2}>{record.comments || 'N/A'}</Text>
+                        <Text fontSize="sm" color={textColor}>{record.primary_endterm_response_count || 'N/A'}</Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>{record.primary_faculty_credits || 'N/A'}</Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>{record.secondary_faculty_full_name || 'N/A'}</Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>{boolDisplay(record.sf_visiting)}</Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>{formatAverage(record.secondary_endterm_instructor_average)}</Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>{formatAverage(record.secondary_endterm_course_average)}</Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>{record.secondary_endterm_response_count || 'N/A'}</Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>{record.secondary_faculty_credits || 'N/A'}</Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>{record.third_faculty_full_name || 'N/A'}</Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>{boolDisplay(record.tf_visiting)}</Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>{formatAverage(record.third_endterm_instructor_average)}</Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>{formatAverage(record.third_endterm_course_average)}</Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>{record.third_endterm_response_count || 'N/A'}</Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>{record.third_faculty_credits || 'N/A'}</Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>{record.fourth_faculty_full_name || 'N/A'}</Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>{boolDisplay(record.ff_visiting)}</Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>{formatAverage(record.fourth_endterm_course_average)}</Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>{formatAverage(record.fourth_endterm_instructor_average)}</Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>{record.fourth_endterm_response_count || 'N/A'}</Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>{record.fourth_faculty_credits || 'N/A'}</Text>
                       </Td>
                       <Td borderColor={borderColor}>
-                        <HStack spacing={2}>
-                          <Tooltip label="Edit record" hasArrow>
-                            <IconButton
-                              icon={<PencilSquareIcon className="h-4 w-4" />}
-                              variant="ghost"
-                              colorScheme="blue"
-                              size="sm"
-                              onClick={() => handleEditClick(record)}
-                            />
-                          </Tooltip>
-                        </HStack>
+                        <Text fontSize="sm" color={textColor} noOfLines={2}>{record.comments || 'N/A'}</Text>
                       </Td>
                     </>
                   )}
@@ -671,7 +772,7 @@ function EndTermSemFacultyFeedback() {
                 <Text color={textColor}>No records found</Text>
               ) : (
                 feedbackData.data.map(record => (
-                  <Card key={record.id} bg={bgColor} w="100%" p={4}>
+                  <Card key={record.id} bg={bgColor} w="100%" p={4} onDoubleClick={() => handleRowDoubleClick(record)} style={{ cursor: 'pointer' }}>
                     <Stack direction="column" align="start" spacing={2}>
                       <Text fontSize="md" fontWeight="semibold">
                         {record.course_offering || 'N/A'} - {record.term || 'N/A'}
@@ -684,15 +785,6 @@ function EndTermSemFacultyFeedback() {
                       <Text fontSize="sm">Primary Instr Avg: {formatAverage(record.primary_endterm_instructor_average)}</Text>
                       <Text fontSize="sm">Primary Course Avg: {formatAverage(record.primary_endterm_course_average)}</Text>
                       <Text fontSize="sm">Comments: {record.comments || 'N/A'}</Text>
-                      <HStack spacing={2}>
-                        <IconButton
-                          icon={<PencilSquareIcon className="h-4 w-4" />}
-                          variant="outline"
-                          colorScheme="blue"
-                          size="sm"
-                          onClick={() => handleEditClick(record)}
-                        />
-                      </HStack>
                     </Stack>
                   </Card>
                 ))
@@ -702,80 +794,26 @@ function EndTermSemFacultyFeedback() {
         </Box>
       </Card>
 
-      {/* Edit Modal */}
-      <Modal isOpen={isOpen} onClose={onClose} size="6xl">
+      {/* Edit Modal - Simplified and Fixed Height */}
+      <Modal isOpen={isEditOpen} onClose={onEditClose} size="4xl" blockScrollOnMount={false}>
         <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>Edit Feedback Record</ModalHeader>
+        <ModalContent maxH="80vh" overflow="hidden">
+          <ModalHeader>Edit Faculty & Comments</ModalHeader>
           <ModalCloseButton />
-          <ModalBody>
+          <ModalBody overflowY="auto" maxH="60vh" p={6}>
             {selectedFeedback && (
-              <Stack direction={{ base: 'column', md: 'row' }} spacing={4}>
-                <Box flex={1}>
-                  <FormControl>
-                    <FormLabel>Term</FormLabel>
-                    <Input value={editForm.term} onChange={e => setEditForm({ ...editForm, term: e.target.value })} />
-                  </FormControl>
-                  <FormControl>
-                    <FormLabel>Booked Places</FormLabel>
-                    <NumberInput value={editForm.booked_places} onChange={(v) => setEditForm({ ...editForm, booked_places: parseInt(v) })}>
-                      <NumberInputField />
-                      <NumberInputStepper>
-                        <NumberIncrementStepper />
-                        <NumberDecrementStepper />
-                      </NumberInputStepper>
-                    </NumberInput>
-                  </FormControl>
-                  <FormControl>
-                    <FormLabel>Course Offering</FormLabel>
-                    <Input value={editForm.course_offering} onChange={e => setEditForm({ ...editForm, course_offering: e.target.value })} />
-                  </FormControl>
-                  <FormControl>
-                    <FormLabel>Credits</FormLabel>
-                    <NumberInput value={editForm.credits} onChange={(v) => setEditForm({ ...editForm, credits: parseInt(v) })}>
-                      <NumberInputField />
-                      <NumberInputStepper>
-                        <NumberIncrementStepper />
-                        <NumberDecrementStepper />
-                      </NumberInputStepper>
-                    </NumberInput>
-                  </FormControl>
-                  <FormControl>
-                    <FormLabel>Department Account Name</FormLabel>
-                    <Input value={editForm.department_account_name} onChange={e => setEditForm({ ...editForm, department_account_name: e.target.value })} />
-                  </FormControl>
-                  <FormControl>
-                    <FormLabel>Comments</FormLabel>
-                    <Textarea value={editForm.comments} onChange={e => setEditForm({ ...editForm, comments: e.target.value })} />
-                  </FormControl>
-                </Box>
-                <Box flex={1}>
-                  <Text fontSize="lg" fontWeight="bold" mb={2}>Questions (Q1-Q22)</Text>
-                  <Stack spacing={2}>
-                    {['q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'q8', 'q9', 'q10', 'q11', 'q12', 'q13', 'q14', 'q15', 'q16', 'q17', 'q18', 'q19', 'q20', 'q21', 'q22'].map(q => (
-                      <FormControl key={q}>
-                        <FormLabel>{q.toUpperCase()}</FormLabel>
-                        <NumberInput max={5} min={1} value={editForm[q]} onChange={(v) => setEditForm({ ...editForm, [q]: parseFloat(v) })}>
-                          <NumberInputField />
-                          <NumberInputStepper>
-                            <NumberIncrementStepper />
-                            <NumberDecrementStepper />
-                          </NumberInputStepper>
-                        </NumberInput>
-                      </FormControl>
-                    ))}
-                  </Stack>
-                </Box>
-                <Box flex={1}>
-                  <Text fontSize="lg" fontWeight="bold" mb={2}>Primary Faculty</Text>
-                  <Stack spacing={2}>
-                    <FormControl>
-                      <FormLabel>Full Name</FormLabel>
-                      <Input value={editForm.primary_faculty_full_name} onChange={e => setEditForm({ ...editForm, primary_faculty_full_name: e.target.value })} />
-                    </FormControl>
+              <Flex direction="row" spacing={6} wrap="wrap" justify="space-between">
+                {/* Primary Faculty - 1/4 width */}
+                <Box flex="1" minW="300px" maxW="300px" p={4} border="1px" borderColor="gray.200" borderRadius="md">
+                  <Text fontSize="lg" fontWeight="bold" mb={3}>Primary Faculty</Text>
+                  <Stack spacing={3}>
                     <FormControl>
                       <FormLabel>Visiting</FormLabel>
                       <Checkbox isChecked={editForm.pf_visiting} onChange={e => setEditForm({ ...editForm, pf_visiting: e.target.checked })} />
+                    </FormControl>
+                    <FormControl>
+                      <FormLabel>Full Name</FormLabel>
+                      <Input value={editForm.primary_faculty_full_name} onChange={e => setEditForm({ ...editForm, primary_faculty_full_name: e.target.value })} />
                     </FormControl>
                     <FormControl>
                       <FormLabel>Instructor Average</FormLabel>
@@ -802,15 +840,19 @@ function EndTermSemFacultyFeedback() {
                       </NumberInput>
                     </FormControl>
                   </Stack>
-                  <Text fontSize="lg" fontWeight="bold" mt={4} mb={2}>Secondary Faculty</Text>
-                  <Stack spacing={2}>
-                    <FormControl>
-                      <FormLabel>Full Name</FormLabel>
-                      <Input value={editForm.secondary_faculty_full_name} onChange={e => setEditForm({ ...editForm, secondary_faculty_full_name: e.target.value })} />
-                    </FormControl>
+                </Box>
+
+                {/* Secondary Faculty - 1/4 width */}
+                <Box flex="1" minW="300px" maxW="300px" p={4} border="1px" borderColor="gray.200" borderRadius="md">
+                  <Text fontSize="lg" fontWeight="bold" mb={3}>Secondary Faculty</Text>
+                  <Stack spacing={3}>
                     <FormControl>
                       <FormLabel>Visiting</FormLabel>
                       <Checkbox isChecked={editForm.sf_visiting} onChange={e => setEditForm({ ...editForm, sf_visiting: e.target.checked })} />
+                    </FormControl>
+                    <FormControl>
+                      <FormLabel>Full Name</FormLabel>
+                      <Input value={editForm.secondary_faculty_full_name} onChange={e => setEditForm({ ...editForm, secondary_faculty_full_name: e.target.value })} />
                     </FormControl>
                     <FormControl>
                       <FormLabel>Instructor Average</FormLabel>
@@ -837,15 +879,19 @@ function EndTermSemFacultyFeedback() {
                       </NumberInput>
                     </FormControl>
                   </Stack>
-                  <Text fontSize="lg" fontWeight="bold" mt={4} mb={2}>Third Faculty</Text>
-                  <Stack spacing={2}>
-                    <FormControl>
-                      <FormLabel>Full Name</FormLabel>
-                      <Input value={editForm.third_faculty_full_name} onChange={e => setEditForm({ ...editForm, third_faculty_full_name: e.target.value })} />
-                    </FormControl>
+                </Box>
+
+                {/* Third Faculty - 1/4 width */}
+                <Box flex="1" minW="300px" maxW="300px" p={4} border="1px" borderColor="gray.200" borderRadius="md">
+                  <Text fontSize="lg" fontWeight="bold" mb={3}>Third Faculty</Text>
+                  <Stack spacing={3}>
                     <FormControl>
                       <FormLabel>Visiting</FormLabel>
                       <Checkbox isChecked={editForm.tf_visiting} onChange={e => setEditForm({ ...editForm, tf_visiting: e.target.checked })} />
+                    </FormControl>
+                    <FormControl>
+                      <FormLabel>Full Name</FormLabel>
+                      <Input value={editForm.third_faculty_full_name} onChange={e => setEditForm({ ...editForm, third_faculty_full_name: e.target.value })} />
                     </FormControl>
                     <FormControl>
                       <FormLabel>Instructor Average</FormLabel>
@@ -872,15 +918,19 @@ function EndTermSemFacultyFeedback() {
                       </NumberInput>
                     </FormControl>
                   </Stack>
-                  <Text fontSize="lg" fontWeight="bold" mt={4} mb={2}>Fourth Faculty</Text>
-                  <Stack spacing={2}>
-                    <FormControl>
-                      <FormLabel>Full Name</FormLabel>
-                      <Input value={editForm.fourth_faculty_full_name} onChange={e => setEditForm({ ...editForm, fourth_faculty_full_name: e.target.value })} />
-                    </FormControl>
+                </Box>
+
+                {/* Fourth Faculty - 1/4 width */}
+                <Box flex="1" minW="300px" maxW="300px" p={4} border="1px" borderColor="gray.200" borderRadius="md">
+                  <Text fontSize="lg" fontWeight="bold" mb={3}>Fourth Faculty</Text>
+                  <Stack spacing={3}>
                     <FormControl>
                       <FormLabel>Visiting</FormLabel>
                       <Checkbox isChecked={editForm.ff_visiting} onChange={e => setEditForm({ ...editForm, ff_visiting: e.target.checked })} />
+                    </FormControl>
+                    <FormControl>
+                      <FormLabel>Full Name</FormLabel>
+                      <Input value={editForm.fourth_faculty_full_name} onChange={e => setEditForm({ ...editForm, fourth_faculty_full_name: e.target.value })} />
                     </FormControl>
                     <FormControl>
                       <FormLabel>Course Average</FormLabel>
@@ -908,13 +958,47 @@ function EndTermSemFacultyFeedback() {
                     </FormControl>
                   </Stack>
                 </Box>
-              </Stack>
+
+                {/* Comments - Full width below */}
+                <Box flex="full" mt={6} p={4} border="1px" borderColor="gray.200" borderRadius="md">
+                  <Text fontSize="lg" fontWeight="bold" mb={3}>Comments</Text>
+                  <FormControl>
+                    <Textarea 
+                      value={editForm.comments} 
+                      onChange={e => setEditForm({ ...editForm, comments: e.target.value })} 
+                      placeholder="Enter comments or suggestions..."
+                      rows={4}
+                    />
+                  </FormControl>
+                </Box>
+              </Flex>
             )}
           </ModalBody>
           <ModalFooter>
-            <Button variant="outline" mr={3} onClick={onClose}>Cancel</Button>
+            <Button variant="outline" mr={3} onClick={onEditClose}>Cancel</Button>
             <Button colorScheme="blue" onClick={handleSubmit}>Save Changes</Button>
           </ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      {/* Questions Modal - Fixed Height */}
+      <Modal isOpen={isQuestionsOpen} onClose={onQuestionsClose} size="3xl" blockScrollOnMount={false}>
+        <ModalOverlay />
+        <ModalContent maxH="70vh" overflow="hidden">
+          <ModalHeader>Feedback Questions & Scores</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody overflowY="auto" maxH="50vh" p={6}>
+            {selectedRowForQuestions && feedbackData.questions.length > 0 && (
+              <VStack align="stretch" spacing={4}>
+                {feedbackData.questions.map((q, index) => (
+                  <Box key={q.question_order} p={4} border="1px" borderColor="gray.200" borderRadius="md">
+                    <Text fontWeight="bold" mb={2}>{`Q${q.question_order}: ${q.question_text}`}</Text>
+                    <Text color={textColor}>Score: {selectedRowForQuestions[`q${q.question_order}`] || 'N/A'}</Text>
+                  </Box>
+                ))}
+              </VStack>
+            )}
+          </ModalBody>
         </ModalContent>
       </Modal>
     </Box>

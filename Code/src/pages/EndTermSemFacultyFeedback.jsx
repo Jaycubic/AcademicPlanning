@@ -59,6 +59,8 @@ import {
   FunnelIcon,
   CloudArrowDownIcon,
   XMarkIcon,
+  EyeIcon,
+  EyeSlashIcon,
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso } from 'react-virtuoso';
 import { endTermSemFacultyFeedbackService } from '../services/endTermSemFacultyFeedbackService';
@@ -76,9 +78,9 @@ const Shimmer = () => (
   />
 );
 
-const SkeletonRow = () => (
+const SkeletonRow = ({ numColumns = 31 }) => (
   <Tr>
-    {[...Array(28)].map((_, i) => (
+    {[...Array(numColumns)].map((_, i) => (
       <Td key={i} borderColor="gray.200">
         <Box position="relative" overflow="hidden" borderRadius="md">
           <Skeleton height="20px" />
@@ -102,6 +104,40 @@ const SkeletonMobileCard = () => (
 );
 
 function EndTermSemFacultyFeedback() {
+  const columns = [
+    { key: 'term', label: 'Term', filterable: true, formatter: 'text' },
+    { key: 'course_offering', label: 'Course Offering', filterable: true, formatter: 'text' },
+    { key: 'credits', label: 'Credits', filterable: false, formatter: 'text' },
+    { key: 'booked_places', label: 'Booked Places', filterable: false, formatter: 'text' },
+    { key: 'department_account_name', label: 'Department', filterable: true, formatter: 'text' },
+    { key: 'avg_rating', label: 'Avg Rating (Q1-22)', filterable: false, formatter: 'average', computed: true },
+    { key: 'primary_faculty_full_name', label: 'Primary Faculty', filterable: true, formatter: 'text' },
+    { key: 'pf_visiting', label: 'Primary Visiting', filterable: true, formatter: 'bool' },
+    { key: 'primary_endterm_instructor_average', label: 'Primary Instr Avg', filterable: false, formatter: 'average' },
+    { key: 'primary_endterm_course_average', label: 'Primary Course Avg', filterable: false, formatter: 'average' },
+    { key: 'primary_endterm_response_count', label: 'Primary Response Count', filterable: false, formatter: 'text' },
+    { key: 'primary_faculty_credits', label: 'Primary Faculty Credits', filterable: false, formatter: 'text' },
+    { key: 'secondary_faculty_full_name', label: 'Secondary Faculty', filterable: false, formatter: 'text' },
+    { key: 'sf_visiting', label: 'Secondary Visiting', filterable: false, formatter: 'bool' },
+    { key: 'secondary_endterm_instructor_average', label: 'Secondary Instr Avg', filterable: false, formatter: 'average' },
+    { key: 'secondary_endterm_course_average', label: 'Secondary Course Avg', filterable: false, formatter: 'average' },
+    { key: 'secondary_endterm_response_count', label: 'Secondary Response Count', filterable: false, formatter: 'text' },
+    { key: 'secondary_faculty_credits', label: 'Secondary Faculty Credits', filterable: false, formatter: 'text' },
+    { key: 'third_faculty_full_name', label: 'Third Faculty', filterable: false, formatter: 'text' },
+    { key: 'tf_visiting', label: 'Third Visiting', filterable: false, formatter: 'bool' },
+    { key: 'third_endterm_instructor_average', label: 'Third Instr Avg', filterable: false, formatter: 'average' },
+    { key: 'third_endterm_course_average', label: 'Third Course Avg', filterable: false, formatter: 'average' },
+    { key: 'third_endterm_response_count', label: 'Third Response Count', filterable: false, formatter: 'text' },
+    { key: 'third_faculty_credits', label: 'Third Faculty Credits', filterable: false, formatter: 'text' },
+    { key: 'fourth_faculty_full_name', label: 'Fourth Faculty', filterable: false, formatter: 'text' },
+    { key: 'ff_visiting', label: 'Fourth Visiting', filterable: false, formatter: 'bool' },
+    { key: 'fourth_endterm_course_average', label: 'Fourth Course Avg', filterable: false, formatter: 'average' },
+    { key: 'fourth_endterm_instructor_average', label: 'Fourth Instr Avg', filterable: false, formatter: 'average' },
+    { key: 'fourth_endterm_response_count', label: 'Fourth Response Count', filterable: false, formatter: 'text' },
+    { key: 'fourth_faculty_credits', label: 'Fourth Faculty Credits', filterable: false, formatter: 'text' },
+    { key: 'comments', label: 'Comments', filterable: false, formatter: 'text' },
+  ];
+
   const [feedbackData, setFeedbackData] = useState({ data: [], total: 0, page: 1, pages: 1, questions: [] });
   const [isLoading, setIsLoading] = useState(true);
   const [selectedFeedback, setSelectedFeedback] = useState(null);
@@ -144,6 +180,11 @@ function EndTermSemFacultyFeedback() {
   const [isImporting, setIsImporting] = useState(false);
   const [loadingFilters, setLoadingFilters] = useState({});
   const [searchInput, setSearchInput] = useState('');
+  const [altPressed, setAltPressed] = useState(false);
+  const [selectedForHide, setSelectedForHide] = useState(new Set());
+  const [isHiding, setIsHiding] = useState(false);
+
+  const hiddenColumns = isHiding ? selectedForHide : new Set();
 
   const toast = useToast();
   const { isOpen: isEditOpen, onOpen: onEditOpen, onClose: onEditClose } = useDisclosure();
@@ -155,10 +196,43 @@ function EndTermSemFacultyFeedback() {
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
   const titleColor = useColorModeValue('gray.700', 'white');
   const hoverBg = useColorModeValue('gray.50', 'gray.700');
+  const hiddenBg = useColorModeValue('yellow.50', 'gray.700');
+  const hiddenBorderColor = useColorModeValue('orange.400', 'orange.600');
 
   const filterableColumns = ['term', 'department_account_name', 'pf_visiting', 'primary_faculty_full_name', 'course_offering'];
   const booleanColumns = ['pf_visiting'];
   const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
+
+  const toggleColumnSelection = useCallback((key) => {
+    setSelectedForHide((prev) => {
+      const newSet = new Set(prev);
+      if (newSet.has(key)) {
+        newSet.delete(key);
+      } else {
+        newSet.add(key);
+      }
+      return newSet;
+    });
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Alt') {
+        setAltPressed(true);
+      }
+    };
+    const handleKeyUp = (e) => {
+      if (e.key === 'Alt') {
+        setAltPressed(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+    };
+  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -411,13 +485,176 @@ function EndTermSemFacultyFeedback() {
     </Popover>
   );
 
-  const formatDate = (dateStr) => dateStr ? new Date(dateStr).toLocaleDateString() : 'N/A';
+  const buildHeaderCells = useCallback((altPressed, hiddenColumns, selectedForHide, toggleColumnSelection) => {
+    const cells = [];
+    let hiddenCount = 0;
+    const shouldHide = !altPressed && hiddenColumns.size > 0;
+    for (let i = 0; i < columns.length; i++) {
+      const col = columns[i];
+      if (shouldHide && hiddenColumns.has(col.key)) {
+        hiddenCount++;
+        continue;
+      }
+      if (hiddenCount > 0) {
+        cells.push(
+          <Th
+            key={`hidden-h-${i}`}
+            colSpan={hiddenCount}
+            color="white"
+            borderBottom="1px solid white"
+            bg={gradientBg}
+            fontWeight="bold"
+            textAlign="center"
+            px={2}
+            py={1}
+          >
+            Hidden Columns ({hiddenCount})
+          </Th>
+        );
+        hiddenCount = 0;
+      }
+      const isLast = i === columns.length - 1;
+      const borderRight = isLast ? "none" : "1px solid white";
+      cells.push(
+        <Th key={col.key} color="white" borderRight={borderRight} borderBottom="1px solid white">
+          <Flex justify="space-between" align="center" w="100%">
+            <Box
+              flex="1"
+              cursor={altPressed ? "pointer" : "default"}
+              onClick={altPressed ? () => toggleColumnSelection(col.key) : undefined}
+              _hover={altPressed ? { bg: 'whiteAlpha.100' } : {}}
+              px={1}
+              py={0.5}
+              borderRadius="sm"
+              position="relative"
+              title={altPressed ? "Click to select for hiding" : ""}
+            >
+              <Text color="white" fontSize="xs" whiteSpace="nowrap">
+                {col.label}
+              </Text>
+              {altPressed && selectedForHide.has(col.key) && (
+                <Box
+                  position="absolute"
+                  top={0}
+                  right={0}
+                  w={2}
+                  h={2}
+                  bg="green.300"
+                  borderRadius="full"
+                />
+              )}
+            </Box>
+            {col.filterable && (
+              <IconButton
+                icon={<FunnelIcon className="h-3 w-3" />}
+                variant="ghost"
+                size="xs"
+                aria-label={`Filter ${col.label}`}
+                onClick={(e) => e.stopPropagation()}
+              />
+            )}
+          </Flex>
+        </Th>
+      );
+    }
+    if (hiddenCount > 0) {
+      cells.push(
+        <Th
+          key="hidden-h-end"
+          colSpan={hiddenCount}
+          color="white"
+          borderBottom="1px solid white"
+          bg={gradientBg}
+          fontWeight="bold"
+          textAlign="center"
+          px={2}
+          py={1}
+        >
+          Hidden Columns ({hiddenCount})
+        </Th>
+      );
+    }
+    return cells;
+  }, [gradientBg]);
+
+  const buildBodyCells = useCallback((record, hiddenColumns) => {
+    const cells = [];
+    let hiddenCount = 0;
+    for (let i = 0; i < columns.length; i++) {
+      const col = columns[i];
+      if (hiddenColumns.has(col.key)) {
+        hiddenCount++;
+        continue;
+      }
+      if (hiddenCount > 0) {
+        cells.push(
+          <Td
+            key={`hidden-b-${i}`}
+            colSpan={hiddenCount}
+            borderColor={borderColor}
+            bg={hiddenBg}
+            fontWeight="bold"
+            textAlign="center"
+            color={textColor}
+            py={2}
+            borderLeftWidth="3px"
+            borderLeftColor={hiddenBorderColor}
+          >
+            Hidden Columns
+          </Td>
+        );
+        hiddenCount = 0;
+      }
+      const value = col.computed ? computeAvgRating(record) : (record[col.key] || 'N/A');
+      let displayValue = value;
+      if (col.formatter === 'bool') {
+        displayValue = boolDisplay(value);
+      } else if (col.formatter === 'average') {
+        displayValue = formatAverage(value);
+      }
+      const isLast = i === columns.length - 1;
+      const borderRight = isLast ? "none" : "1px solid";
+      cells.push(
+        <Td key={col.key} borderColor={borderColor} borderRight={borderRight} borderRightColor={borderColor}>
+          <Text fontSize="sm" color={textColor} noOfLines={col.key === 'comments' ? 2 : 1}>
+            {displayValue}
+          </Text>
+        </Td>
+      );
+    }
+    if (hiddenCount > 0) {
+      cells.push(
+        <Td
+          key="hidden-b-end"
+          colSpan={hiddenCount}
+          borderColor={borderColor}
+          bg={hiddenBg}
+          fontWeight="bold"
+          textAlign="center"
+          color={textColor}
+          py={2}
+          borderLeftWidth="3px"
+          borderLeftColor={hiddenBorderColor}
+        >
+          Hidden Columns
+        </Td>
+      );
+    }
+    return cells;
+  }, [borderColor, textColor, hiddenBg, hiddenBorderColor]);
+
   const boolDisplay = (boolVal) => boolVal ? 'Yes' : 'No';
 
   const formatAverage = (val) => {
     const numVal = Number(val);
     return !isNaN(numVal) ? numVal.toFixed(2) : 'N/A';
   };
+
+  const fixedHeaderContent = useCallback(() => (
+    <Tr bg={gradientBg}>
+      {buildHeaderCells(altPressed, hiddenColumns, selectedForHide, toggleColumnSelection)}
+    </Tr>
+  ), [gradientBg, altPressed, hiddenColumns, selectedForHide, toggleColumnSelection, buildHeaderCells]);
 
   return (
     <Box p={8}>
@@ -480,6 +717,16 @@ function EndTermSemFacultyFeedback() {
                 )}
                 {(!isLoading && searchInput !== globalFilters.search) && <InputRightElement><Spinner size="sm" /></InputRightElement>}
               </InputGroup>
+              {displayMode === 'desktop' && selectedForHide.size > 0 && (
+                <Tooltip label={isHiding ? "Show hidden columns" : "Hide selected columns"} hasArrow>
+                  <IconButton
+                    icon={isHiding ? <EyeIcon className="h-5 w-5" /> : <EyeSlashIcon className="h-5 w-5" />}
+                    variant="ghost"
+                    onClick={() => setIsHiding(prev => !prev)}
+                    aria-label={isHiding ? "Show columns" : "Hide columns"}
+                  />
+                </Tooltip>
+              )}
               {hasFilters && !isLoading && (
                 <Tooltip label="Clear all filters" hasArrow>
                   <IconButton
@@ -515,7 +762,7 @@ function EndTermSemFacultyFeedback() {
                 <Table>
                   <Thead>
                     <Tr bg={gradientBg}>
-                      {[...Array(28)].map((_, i) => (
+                      {columns.map((_, i) => (
                         <Th key={i} color="white">
                           <Skeleton height="20px" width="80%" />
                         </Th>
@@ -524,7 +771,7 @@ function EndTermSemFacultyFeedback() {
                   </Thead>
                   <Tbody>
                     {[...Array(8)].map((_, i) => (
-                      <SkeletonRow key={i} />
+                      <SkeletonRow key={i} numColumns={columns.length} />
                     ))}
                   </Tbody>
                 </Table>
@@ -546,221 +793,14 @@ function EndTermSemFacultyFeedback() {
                     TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
                     EmptyPlaceholder: () => (
                       <Tr>
-                        <Td colSpan={28} textAlign="center" py={8} borderColor={borderColor}>
+                        <Td colSpan={columns.length} textAlign="center" py={8} borderColor={borderColor}>
                           No records found
                         </Td>
                       </Tr>
                     ),
                   }}
-                  fixedHeaderContent={() => (
-                    <Tr bg={gradientBg}>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text color="white">Term</Text>
-                          {renderFilterPopover('term')}
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text color="white">Course Offering</Text>
-                          {renderFilterPopover('course_offering')}
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text color="white">Credits</Text>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text color="white">Booked Places</Text>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text color="white">Department</Text>
-                          {renderFilterPopover('department_account_name')}
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text color="white">Avg Rating (Q1-22)</Text>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text color="white">Primary Faculty</Text>
-                          {renderFilterPopover('primary_faculty_full_name')}
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text color="white">Primary Visiting</Text>
-                          {renderFilterPopover('pf_visiting')}
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text color="white">Primary Instr Avg</Text>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text color="white">Primary Course Avg</Text>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text color="white">Primary Response Count</Text>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text color="white">Primary Faculty Credits</Text>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text color="white">Secondary Faculty</Text>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text color="white">Secondary Visiting</Text>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text color="white">Secondary Instr Avg</Text>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text color="white">Secondary Course Avg</Text>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text color="white">Secondary Response Count</Text>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text color="white">Secondary Faculty Credits</Text>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text color="white">Third Faculty</Text>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text color="white">Third Visiting</Text>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text color="white">Third Instr Avg</Text>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text color="white">Third Course Avg</Text>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text color="white">Third Response Count</Text>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text color="white">Third Faculty Credits</Text>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text color="white">Fourth Faculty</Text>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text color="white">Fourth Visiting</Text>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text color="white">Fourth Course Avg</Text>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text color="white">Fourth Instr Avg</Text>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text color="white">Fourth Response Count</Text>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Text color="white">Fourth Faculty Credits</Text>
-                      </Th>
-                      <Th color="white" borderBottom="1px solid white">
-                        <Text color="white">Comments</Text>
-                      </Th>
-                    </Tr>
-                  )}
-                  itemContent={(index, record) => (
-                    <>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{record.term || 'N/A'}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{record.course_offering || 'N/A'}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{record.credits || 'N/A'}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{record.booked_places || 'N/A'}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{record.department_account_name || 'N/A'}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{computeAvgRating(record)}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{record.primary_faculty_full_name || 'N/A'}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{boolDisplay(record.pf_visiting)}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{formatAverage(record.primary_endterm_instructor_average)}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{formatAverage(record.primary_endterm_course_average)}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{record.primary_endterm_response_count || 'N/A'}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{record.primary_faculty_credits || 'N/A'}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{record.secondary_faculty_full_name || 'N/A'}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{boolDisplay(record.sf_visiting)}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{formatAverage(record.secondary_endterm_instructor_average)}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{formatAverage(record.secondary_endterm_course_average)}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{record.secondary_endterm_response_count || 'N/A'}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{record.secondary_faculty_credits || 'N/A'}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{record.third_faculty_full_name || 'N/A'}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{boolDisplay(record.tf_visiting)}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{formatAverage(record.third_endterm_instructor_average)}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{formatAverage(record.third_endterm_course_average)}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{record.third_endterm_response_count || 'N/A'}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{record.third_faculty_credits || 'N/A'}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{record.fourth_faculty_full_name || 'N/A'}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{boolDisplay(record.ff_visiting)}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{formatAverage(record.fourth_endterm_course_average)}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{formatAverage(record.fourth_endterm_instructor_average)}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{record.fourth_endterm_response_count || 'N/A'}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{record.fourth_faculty_credits || 'N/A'}</Text>
-                      </Td>
-                      <Td borderColor={borderColor}>
-                        <Text fontSize="sm" color={textColor} noOfLines={2}>{record.comments || 'N/A'}</Text>
-                      </Td>
-                    </>
-                  )}
+                  fixedHeaderContent={fixedHeaderContent}
+                  itemContent={(index, record) => buildBodyCells(record, hiddenColumns)}
                 />
               )}
             </Box>
@@ -988,6 +1028,18 @@ function EndTermSemFacultyFeedback() {
           <ModalHeader>Feedback Questions & Scores</ModalHeader>
           <ModalCloseButton />
           <ModalBody overflowY="auto" maxH="50vh" p={6}>
+            {selectedRowForQuestions && (
+              <Box mb={4} p={3} bg={useColorModeValue('gray.50', 'gray.700')} borderRadius="md" border="1px" borderColor={borderColor}>
+                <Flex direction={{ base: 'column', md: 'row' }} align="start" justify="space-between" gap={2}>
+                  <Text fontWeight="semibold" color={textColor}>
+                    Primary Faculty: {selectedRowForQuestions.primary_faculty_full_name || 'N/A'}
+                  </Text>
+                  <Text fontWeight="semibold" color={textColor}>
+                    Department: {selectedRowForQuestions.department_account_name || 'N/A'}
+                  </Text>
+                </Flex>
+              </Box>
+            )}
             {selectedRowForQuestions && feedbackData.questions.length > 0 && (
               <VStack align="stretch" spacing={4}>
                 {feedbackData.questions.map((q, index) => (

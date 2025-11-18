@@ -448,7 +448,7 @@ function EndTermSemFacultyFeedback() {
   const renderFilterPopover = (column) => (
     <Popover placement="bottom-end">
       <PopoverTrigger>
-        <IconButton icon={<FunnelIcon className="h-4 w-4" />} variant="ghost" size="sm" aria-label={`Filter ${column}`} />
+        <IconButton icon={<FunnelIcon className="h-3 w-3" />} variant="ghost" size="xs" aria-label={`Filter ${column}`} />
       </PopoverTrigger>
       <Portal>
         <PopoverContent>
@@ -498,26 +498,22 @@ function EndTermSemFacultyFeedback() {
           borderRight={borderRight} 
           borderBottom="1px solid white"
           width={col.width}
-          onContextMenu={(e) => {
-            e.preventDefault();
-            handleHideColumn(col.key, col.label);
-          }}
         >
           <Flex justify="space-between" align="center" w="100%">
-            <Box flex="1" px={1} py={0.5}>
+            <Box 
+              flex="1" 
+              px={1} 
+              py={0.5}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                handleHideColumn(col.key, col.label);
+              }}
+            >
               <Text color="white" fontSize="xs" whiteSpace="nowrap">
                 {col.label}
               </Text>
             </Box>
-            {col.filterable && (
-              <IconButton
-                icon={<FunnelIcon className="h-3 w-3" />}
-                variant="ghost"
-                size="xs"
-                aria-label={`Filter ${col.label}`}
-                onClick={(e) => e.stopPropagation()}
-              />
-            )}
+            {col.filterable && renderFilterPopover(col.key)}
           </Flex>
         </Th>
       );

@@ -60,7 +60,6 @@ import {
   CloudArrowDownIcon,
   XMarkIcon,
   EyeIcon,
-  EyeSlashIcon,
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso } from 'react-virtuoso';
 import { endTermSemFacultyFeedbackService } from '../services/endTermSemFacultyFeedbackService';
@@ -105,37 +104,37 @@ const SkeletonMobileCard = () => (
 
 function EndTermSemFacultyFeedback() {
   const columns = [
-    { key: 'term', label: 'Term', filterable: true, formatter: 'text' },
-    { key: 'course_offering', label: 'Course Offering', filterable: true, formatter: 'text' },
-    { key: 'credits', label: 'Credits', filterable: false, formatter: 'text' },
-    { key: 'booked_places', label: 'Booked Places', filterable: false, formatter: 'text' },
-    { key: 'department_account_name', label: 'Department', filterable: true, formatter: 'text' },
-    { key: 'avg_rating', label: 'Avg Rating (Q1-22)', filterable: false, formatter: 'average', computed: true },
-    { key: 'primary_faculty_full_name', label: 'Primary Faculty', filterable: true, formatter: 'text' },
-    { key: 'pf_visiting', label: 'Primary Visiting', filterable: true, formatter: 'bool' },
-    { key: 'primary_endterm_instructor_average', label: 'Primary Instr Avg', filterable: false, formatter: 'average' },
-    { key: 'primary_endterm_course_average', label: 'Primary Course Avg', filterable: false, formatter: 'average' },
-    { key: 'primary_endterm_response_count', label: 'Primary Response Count', filterable: false, formatter: 'text' },
-    { key: 'primary_faculty_credits', label: 'Primary Faculty Credits', filterable: false, formatter: 'text' },
-    { key: 'secondary_faculty_full_name', label: 'Secondary Faculty', filterable: false, formatter: 'text' },
-    { key: 'sf_visiting', label: 'Secondary Visiting', filterable: false, formatter: 'bool' },
-    { key: 'secondary_endterm_instructor_average', label: 'Secondary Instr Avg', filterable: false, formatter: 'average' },
-    { key: 'secondary_endterm_course_average', label: 'Secondary Course Avg', filterable: false, formatter: 'average' },
-    { key: 'secondary_endterm_response_count', label: 'Secondary Response Count', filterable: false, formatter: 'text' },
-    { key: 'secondary_faculty_credits', label: 'Secondary Faculty Credits', filterable: false, formatter: 'text' },
-    { key: 'third_faculty_full_name', label: 'Third Faculty', filterable: false, formatter: 'text' },
-    { key: 'tf_visiting', label: 'Third Visiting', filterable: false, formatter: 'bool' },
-    { key: 'third_endterm_instructor_average', label: 'Third Instr Avg', filterable: false, formatter: 'average' },
-    { key: 'third_endterm_course_average', label: 'Third Course Avg', filterable: false, formatter: 'average' },
-    { key: 'third_endterm_response_count', label: 'Third Response Count', filterable: false, formatter: 'text' },
-    { key: 'third_faculty_credits', label: 'Third Faculty Credits', filterable: false, formatter: 'text' },
-    { key: 'fourth_faculty_full_name', label: 'Fourth Faculty', filterable: false, formatter: 'text' },
-    { key: 'ff_visiting', label: 'Fourth Visiting', filterable: false, formatter: 'bool' },
-    { key: 'fourth_endterm_course_average', label: 'Fourth Course Avg', filterable: false, formatter: 'average' },
-    { key: 'fourth_endterm_instructor_average', label: 'Fourth Instr Avg', filterable: false, formatter: 'average' },
-    { key: 'fourth_endterm_response_count', label: 'Fourth Response Count', filterable: false, formatter: 'text' },
-    { key: 'fourth_faculty_credits', label: 'Fourth Faculty Credits', filterable: false, formatter: 'text' },
-    { key: 'comments', label: 'Comments', filterable: false, formatter: 'text' },
+    { key: 'term', label: 'Term', filterable: true, formatter: 'text', width: '80px' },
+    { key: 'course_offering', label: 'Course Offering', filterable: true, formatter: 'text', width: '130px' },
+    { key: 'credits', label: 'Credits', filterable: false, formatter: 'text', width: '60px' },
+    { key: 'booked_places', label: 'Booked Places', filterable: false, formatter: 'text', width: '80px' },
+    { key: 'department_account_name', label: 'Department', filterable: true, formatter: 'text', width: '120px' },
+    { key: 'avg_rating', label: 'Avg Rating (Q1-22)', filterable: false, formatter: 'average', computed: true, width: '100px' },
+    { key: 'primary_faculty_full_name', label: 'Primary Faculty', filterable: true, formatter: 'text', width: '140px' },
+    { key: 'pf_visiting', label: 'Primary Visiting', filterable: true, formatter: 'bool', width: '90px' },
+    { key: 'primary_endterm_instructor_average', label: 'Primary Instr Avg', filterable: false, formatter: 'average', width: '100px' },
+    { key: 'primary_endterm_course_average', label: 'Primary Course Avg', filterable: false, formatter: 'average', width: '100px' },
+    { key: 'primary_endterm_response_count', label: 'Primary Response Count', filterable: false, formatter: 'text', width: '100px' },
+    { key: 'primary_faculty_credits', label: 'Primary Faculty Credits', filterable: false, formatter: 'text', width: '100px' },
+    { key: 'secondary_faculty_full_name', label: 'Secondary Faculty', filterable: false, formatter: 'text', width: '140px' },
+    { key: 'sf_visiting', label: 'Secondary Visiting', filterable: false, formatter: 'bool', width: '110px' },
+    { key: 'secondary_endterm_instructor_average', label: 'Secondary Instr Avg', filterable: false, formatter: 'average', width: '100px' },
+    { key: 'secondary_endterm_course_average', label: 'Secondary Course Avg', filterable: false, formatter: 'average', width: '100px' },
+    { key: 'secondary_endterm_response_count', label: 'Secondary Response Count', filterable: false, formatter: 'text', width: '100px' },
+    { key: 'secondary_faculty_credits', label: 'Secondary Faculty Credits', filterable: false, formatter: 'text', width: '100px' },
+    { key: 'third_faculty_full_name', label: 'Third Faculty', filterable: false, formatter: 'text', width: '140px' },
+    { key: 'tf_visiting', label: 'Third Visiting', filterable: false, formatter: 'bool', width: '110px' },
+    { key: 'third_endterm_instructor_average', label: 'Third Instr Avg', filterable: false, formatter: 'average', width: '100px' },
+    { key: 'third_endterm_course_average', label: 'Third Course Avg', filterable: false, formatter: 'average', width: '100px' },
+    { key: 'third_endterm_response_count', label: 'Third Response Count', filterable: false, formatter: 'text', width: '100px' },
+    { key: 'third_faculty_credits', label: 'Third Faculty Credits', filterable: false, formatter: 'text', width: '100px' },
+    { key: 'fourth_faculty_full_name', label: 'Fourth Faculty', filterable: false, formatter: 'text', width: '140px' },
+    { key: 'ff_visiting', label: 'Fourth Visiting', filterable: false, formatter: 'bool', width: '110px' },
+    { key: 'fourth_endterm_course_average', label: 'Fourth Course Avg', filterable: false, formatter: 'average', width: '100px' },
+    { key: 'fourth_endterm_instructor_average', label: 'Fourth Instr Avg', filterable: false, formatter: 'average', width: '100px' },
+    { key: 'fourth_endterm_response_count', label: 'Fourth Response Count', filterable: false, formatter: 'text', width: '100px' },
+    { key: 'fourth_faculty_credits', label: 'Fourth Faculty Credits', filterable: false, formatter: 'text', width: '100px' },
+    { key: 'comments', label: 'Comments', filterable: false, formatter: 'text', width: '200px' },
   ];
 
   const [feedbackData, setFeedbackData] = useState({ data: [], total: 0, page: 1, pages: 1, questions: [] });
@@ -180,11 +179,7 @@ function EndTermSemFacultyFeedback() {
   const [isImporting, setIsImporting] = useState(false);
   const [loadingFilters, setLoadingFilters] = useState({});
   const [searchInput, setSearchInput] = useState('');
-  const [altPressed, setAltPressed] = useState(false);
-  const [selectedForHide, setSelectedForHide] = useState(new Set());
-  const [isHiding, setIsHiding] = useState(false);
-
-  const hiddenColumns = isHiding ? selectedForHide : new Set();
+  const [hiddenColumns, setHiddenColumns] = useState(new Set());
 
   const toast = useToast();
   const { isOpen: isEditOpen, onOpen: onEditOpen, onClose: onEditClose } = useDisclosure();
@@ -203,36 +198,17 @@ function EndTermSemFacultyFeedback() {
   const booleanColumns = ['pf_visiting'];
   const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
 
-  const toggleColumnSelection = useCallback((key) => {
-    setSelectedForHide((prev) => {
-      const newSet = new Set(prev);
-      if (newSet.has(key)) {
-        newSet.delete(key);
-      } else {
-        newSet.add(key);
-      }
-      return newSet;
-    });
-  }, []);
-
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Alt') {
-        setAltPressed(true);
-      }
-    };
-    const handleKeyUp = (e) => {
-      if (e.key === 'Alt') {
-        setAltPressed(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('keyup', handleKeyUp);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('keyup', handleKeyUp);
-    };
-  }, []);
+  const handleHideColumn = useCallback((colKey, colLabel) => {
+    if (!hiddenColumns.has(colKey)) {
+      setHiddenColumns(prev => new Set([...prev, colKey]));
+      toast({
+        title: `${colLabel} hidden`,
+        status: 'info',
+        duration: 1500,
+        isClosable: true,
+      });
+    }
+  }, [hiddenColumns, toast]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -485,13 +461,13 @@ function EndTermSemFacultyFeedback() {
     </Popover>
   );
 
-  const buildHeaderCells = useCallback((altPressed, hiddenColumns, selectedForHide, toggleColumnSelection) => {
+  const buildHeaderCells = useCallback((hiddenColumns) => {
     const cells = [];
     let hiddenCount = 0;
-    const shouldHide = !altPressed && hiddenColumns.size > 0;
+    const skipHidden = hiddenColumns.size > 0;
     for (let i = 0; i < columns.length; i++) {
       const col = columns[i];
-      if (shouldHide && hiddenColumns.has(col.key)) {
+      if (skipHidden && hiddenColumns.has(col.key)) {
         hiddenCount++;
         continue;
       }
@@ -516,33 +492,22 @@ function EndTermSemFacultyFeedback() {
       const isLast = i === columns.length - 1;
       const borderRight = isLast ? "none" : "1px solid white";
       cells.push(
-        <Th key={col.key} color="white" borderRight={borderRight} borderBottom="1px solid white">
+        <Th 
+          key={col.key} 
+          color="white" 
+          borderRight={borderRight} 
+          borderBottom="1px solid white"
+          width={col.width}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            handleHideColumn(col.key, col.label);
+          }}
+        >
           <Flex justify="space-between" align="center" w="100%">
-            <Box
-              flex="1"
-              cursor={altPressed ? "pointer" : "default"}
-              onClick={altPressed ? () => toggleColumnSelection(col.key) : undefined}
-              _hover={altPressed ? { bg: 'whiteAlpha.100' } : {}}
-              px={1}
-              py={0.5}
-              borderRadius="sm"
-              position="relative"
-              title={altPressed ? "Click to select for hiding" : ""}
-            >
+            <Box flex="1" px={1} py={0.5}>
               <Text color="white" fontSize="xs" whiteSpace="nowrap">
                 {col.label}
               </Text>
-              {altPressed && selectedForHide.has(col.key) && (
-                <Box
-                  position="absolute"
-                  top={0}
-                  right={0}
-                  w={2}
-                  h={2}
-                  bg="green.300"
-                  borderRadius="full"
-                />
-              )}
             </Box>
             {col.filterable && (
               <IconButton
@@ -575,7 +540,7 @@ function EndTermSemFacultyFeedback() {
       );
     }
     return cells;
-  }, [gradientBg]);
+  }, [gradientBg, handleHideColumn]);
 
   const buildBodyCells = useCallback((record, hiddenColumns) => {
     const cells = [];
@@ -614,9 +579,12 @@ function EndTermSemFacultyFeedback() {
       }
       const isLast = i === columns.length - 1;
       const borderRight = isLast ? "none" : "1px solid";
+      const textProps = col.key === 'comments' 
+        ? { fontSize: 'sm', color: textColor, whiteSpace: 'normal', wordBreak: 'break-word' }
+        : { fontSize: 'sm', color: textColor, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
       cells.push(
-        <Td key={col.key} borderColor={borderColor} borderRight={borderRight} borderRightColor={borderColor}>
-          <Text fontSize="sm" color={textColor} noOfLines={col.key === 'comments' ? 2 : 1}>
+        <Td key={col.key} borderColor={borderColor} borderRight={borderRight} borderRightColor={borderColor} width={col.width}>
+          <Text {...textProps}>
             {displayValue}
           </Text>
         </Td>
@@ -652,9 +620,9 @@ function EndTermSemFacultyFeedback() {
 
   const fixedHeaderContent = useCallback(() => (
     <Tr bg={gradientBg}>
-      {buildHeaderCells(altPressed, hiddenColumns, selectedForHide, toggleColumnSelection)}
+      {buildHeaderCells(hiddenColumns)}
     </Tr>
-  ), [gradientBg, altPressed, hiddenColumns, selectedForHide, toggleColumnSelection, buildHeaderCells]);
+  ), [gradientBg, hiddenColumns, buildHeaderCells]);
 
   return (
     <Box p={8}>
@@ -717,13 +685,13 @@ function EndTermSemFacultyFeedback() {
                 )}
                 {(!isLoading && searchInput !== globalFilters.search) && <InputRightElement><Spinner size="sm" /></InputRightElement>}
               </InputGroup>
-              {displayMode === 'desktop' && selectedForHide.size > 0 && (
-                <Tooltip label={isHiding ? "Show hidden columns" : "Hide selected columns"} hasArrow>
+              {displayMode === 'desktop' && hiddenColumns.size > 0 && (
+                <Tooltip label="Show all hidden columns" hasArrow>
                   <IconButton
-                    icon={isHiding ? <EyeIcon className="h-5 w-5" /> : <EyeSlashIcon className="h-5 w-5" />}
+                    icon={<EyeIcon className="h-5 w-5" />}
                     variant="ghost"
-                    onClick={() => setIsHiding(prev => !prev)}
-                    aria-label={isHiding ? "Show columns" : "Hide columns"}
+                    onClick={() => setHiddenColumns(new Set())}
+                    aria-label="Show all columns"
                   />
                 </Tooltip>
               )}

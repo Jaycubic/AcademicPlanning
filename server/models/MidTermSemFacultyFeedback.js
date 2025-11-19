@@ -99,7 +99,7 @@ const MidTermSemFacultyFeedback = sequelize.define('mid_term_sem_faculty_feedbac
     { fields: ['course_offering'] },
     { fields: ['department_account_name'] },
     { fields: ['primary_faculty_full_name'] },
-    { fields: ['department_account_name', 'course_offering'] },
+    { name: 'mid_term_sem_faculty_feedback_dept_course', fields: ['department_account_name', 'course_offering'] },
   ],
 });
 

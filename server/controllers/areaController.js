@@ -1,5 +1,5 @@
 // server/controllers/areaController.js
-const { Op, fn, col, sequelize } = require('sequelize');
+const { Op, fn, col } = require('sequelize');
 const Area = require('../models/Area');
 const Department = require('../models/Department');
 const redis = require('redis');
@@ -121,10 +121,23 @@ const areaController = {
         const uniqueVals = [...new Set(values.map(v => v.val))].filter(Boolean).sort();
         uniques = uniqueVals.map(u => ({ value: u, label: u }));
       } else if (column === 'department') {
+        // Fetch distinct department_ids used in areas
+        const deptIdResults = await Area.findAll({
+          attributes: [[fn('DISTINCT', col('department_id')), 'did']],
+          where: { department_id: { [Op.ne]: null } },
+          raw: true,
+        });
+        const distinctDeptIds = [...new Set(deptIdResults.map(r => r.did))].filter(id => id != null);
+        if (distinctDeptIds.length === 0) {
+          return res.json([]);
+        }
         const deptWhere = search ? { description: { [Op.iLike]: `%${search}%` } } : {};
         const depts = await Department.findAll({
+          where: {
+            ...deptWhere,
+            id: { [Op.in]: distinctDeptIds }
+          },
           attributes: ['id', [col('description'), 'name']],
-          where: deptWhere,
           order: [['description', 'ASC']],
         });
         uniques = depts.map(d => ({ value: d.id.toString(), label: d.name }));

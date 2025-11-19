@@ -12,15 +12,12 @@ const { OAuth2Client } = require('google-auth-library');
 const { QueryTypes } = require('sequelize');
 const redis = require('redis');
 require('dotenv').config();
-
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
   password: process.env.REDIS_PASSWORD || undefined,
 });
-
 redisClient.on('error', (err) => console.error('Redis Client Error:', err));
 redisClient.connect();
-
 async function findUserRowWithRefreshToken() {
   const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
   const replacements = { email: 'jofrey.joseph@flame.edu.in' };
@@ -36,7 +33,6 @@ async function findUserRowWithRefreshToken() {
     return null;
   }
 }
-
 async function getSheetNames(auth, spreadsheetId) {
   const sheets = google.sheets({ version: 'v4', auth });
   try {
@@ -52,7 +48,6 @@ async function getSheetNames(auth, spreadsheetId) {
     throw new Error(`Unable to retrieve sheet names: ${e.message}`);
   }
 }
-
 async function readSheetData(auth, spreadsheetId, sheetName) {
   const sheets = google.sheets({ version: 'v4', auth });
   try {
@@ -75,7 +70,6 @@ async function readSheetData(auth, spreadsheetId, sheetName) {
     throw new Error(`Failed to fetch ${sheetName} sheet data: ${e.message}`);
   }
 }
-
 async function invalidateFacultyCache() {
   await redisClient.del('totalFacultyCount');
   const pageKeys = await redisClient.keys('faculty:page:*');
@@ -83,7 +77,6 @@ async function invalidateFacultyCache() {
     await redisClient.del(...pageKeys);
   }
 }
-
 async function enrichFacultyRow(row) {
   const school = await School.findByPk(row.school_id);
   const department = await Department.findByPk(row.department_id);
@@ -95,11 +88,9 @@ async function enrichFacultyRow(row) {
     area: area ? { id: area.id, name: area.name } : null,
   };
 }
-
 async function enrichFacultyRows(rows) {
   return await Promise.all(rows.map(enrichFacultyRow));
 }
-
 const facultyController = {
   async getAllFaculty(req, res) {
     try {
@@ -109,10 +100,8 @@ const facultyController = {
       const search = req.query.search || '';
       const sortField = req.query.sortField || 'id';
       const sortDir = req.query.sortDir || 'ASC';
-
       // Build filters
       const filters = {};
-
       // Global search on employee_id, name, designation, reporting_manager
       if (search) {
         filters[Op.or] = [
@@ -122,7 +111,6 @@ const facultyController = {
           { reporting_manager: { [Op.iLike]: `%${search}%` } },
         ];
       }
-
       // Column filters for active, designation, and new ones: regular_visiting, address, workload (exact matches)
       const columns = ['active', 'designation', 'regular_visiting', 'address', 'workload'];
       for (const column of columns) {
@@ -142,7 +130,6 @@ const facultyController = {
           }
         }
       }
-
       // FK filters (school, department, area by ID)
       if (req.query.school) {
         const vals = req.query.school.split(',');
@@ -189,10 +176,8 @@ const facultyController = {
           filters.area_id = { [Op.or]: colFilter };
         }
       }
-
       // Order
       const order = [[sortField, sortDir]];
-
       // Always query DB and enrich to ensure names are displayed
       const { count, rows } = await Faculty.findAndCountAll({
         where: filters,
@@ -207,7 +192,6 @@ const facultyController = {
         page,
         pages: Math.ceil(count / limit),
       });
-
       // Trigger cache refresh in background if no filters/search
       if (Object.keys(filters).length === 0 && !search) {
         require('../service/cacheFaculty')();
@@ -217,7 +201,6 @@ const facultyController = {
       res.status(500).json({ message: 'Error fetching faculty', error: error.message });
     }
   },
-
   async getUnique(req, res) {
     try {
       const { column, search = '' } = req.query;
@@ -225,7 +208,6 @@ const facultyController = {
       if (!allowedColumns.includes(column)) {
         return res.status(400).json({ message: 'Invalid column' });
       }
-
       let unique = [];
       if (column === 'active') {
         const values = await Faculty.findAll({
@@ -318,7 +300,6 @@ const facultyController = {
           unique = values.map(v => ({ value: parseInt(v.value), label: v.label }));
         }
       }
-
       unique.sort((a, b) => a.label.localeCompare(b.label));
       res.json(unique);
     } catch (error) {
@@ -326,7 +307,6 @@ const facultyController = {
       res.status(500).json({ message: 'Error fetching unique values', error: error.message });
     }
   },
-
   async getAllSchools(req, res) {
     try {
       const schools = await School.findAll({
@@ -339,7 +319,6 @@ const facultyController = {
       res.status(500).json({ message: 'Error fetching schools', error: error.message });
     }
   },
-
   async getAllDepartments(req, res) {
     try {
       const departments = await Department.findAll({
@@ -352,12 +331,11 @@ const facultyController = {
       res.status(500).json({ message: 'Error fetching departments', error: error.message });
     }
   },
-
   async getAllAreas(req, res) {
     try {
-      const areas = await Area.findAll({ 
+      const areas = await Area.findAll({
         attributes: ['id', 'name'],
-        order: [['name', 'ASC']] 
+        order: [['name', 'ASC']]
       });
       res.json(areas);
     } catch (error) {
@@ -365,24 +343,21 @@ const facultyController = {
       res.status(500).json({ message: 'Error fetching areas', error: error.message });
     }
   },
-
   async createFaculty(req, res) {
     try {
-      const { 
+      const {
         employee_id, name, designation, school_id, reporting_manager, department_id, area_id, active,
-        sfdcid, email, mobile, regular_visiting, pan_card_number, pan_card_attachment, 
-        aadhar_card_number, aadhar_card_attachment, gst_number, company_name, self_photo, 
-        address, cancel_cheque_copy, workload 
+        sfdcid, email, mobile, regular_visiting, pan_card_number, pan_card_attachment,
+        aadhar_card_number, aadhar_card_attachment, gst_number, company_name, self_photo,
+        address, cancel_cheque_copy, workload
       } = req.body;
       if (!employee_id || !name || !designation || !reporting_manager || active === undefined) {
         return res.status(400).json({ message: 'Missing required fields: employee_id, name, designation, reporting_manager, active' });
       }
-
       const existingFaculty = await Faculty.findOne({ where: { employee_id } });
       if (existingFaculty) {
         return res.status(400).json({ message: 'Employee ID already exists' });
       }
-
       const newFaculty = await Faculty.create({
         employee_id,
         name,
@@ -408,10 +383,8 @@ const facultyController = {
         cancel_cheque_copy,
         workload,
       });
-
       // Refresh cache after write
       require('../service/cacheFaculty')();
-
       res.status(201).json({ message: 'Faculty created successfully', faculty: newFaculty });
     } catch (error) {
       if (error.name === 'SequelizeUniqueConstraintError') {
@@ -421,7 +394,6 @@ const facultyController = {
       res.status(500).json({ message: 'Error creating faculty', error: error.message });
     }
   },
-
   async getFacultyById(req, res) {
     try {
       const { id } = req.params;
@@ -436,22 +408,19 @@ const facultyController = {
       res.status(500).json({ message: 'Error fetching faculty', error: error.message });
     }
   },
-
   async updateFaculty(req, res) {
     try {
       const { id } = req.params;
-      const { 
+      const {
         employee_id, name, designation, school_id, reporting_manager, department_id, area_id, active,
-        sfdcid, email, mobile, regular_visiting, pan_card_number, pan_card_attachment, 
-        aadhar_card_number, aadhar_card_attachment, gst_number, company_name, self_photo, 
-        address, cancel_cheque_copy, workload 
+        sfdcid, email, mobile, regular_visiting, pan_card_number, pan_card_attachment,
+        aadhar_card_number, aadhar_card_attachment, gst_number, company_name, self_photo,
+        address, cancel_cheque_copy, workload
       } = req.body;
-
       const faculty = await Faculty.findByPk(id);
       if (!faculty) {
         return res.status(404).json({ message: 'Faculty not found' });
       }
-
       const updateData = {};
       if (employee_id !== undefined) updateData.employee_id = employee_id;
       if (name !== undefined) updateData.name = name;
@@ -476,12 +445,9 @@ const facultyController = {
       if (address !== undefined) updateData.address = address;
       if (cancel_cheque_copy !== undefined) updateData.cancel_cheque_copy = cancel_cheque_copy;
       if (workload !== undefined) updateData.workload = workload;
-
       await faculty.update(updateData);
-
       // Refresh cache after write
       require('../service/cacheFaculty')();
-
       const updated = await Faculty.findByPk(id);
       const enriched = await enrichFacultyRow(updated);
       res.json({ message: 'Faculty updated successfully', faculty: enriched });
@@ -493,7 +459,6 @@ const facultyController = {
       res.status(500).json({ message: 'Error updating faculty', error: error.message });
     }
   },
-
   async deleteFaculty(req, res) {
     try {
       const { id } = req.params;
@@ -502,17 +467,14 @@ const facultyController = {
         return res.status(404).json({ message: 'Faculty not found' });
       }
       await faculty.destroy();
-
       // Refresh cache after write
       require('../service/cacheFaculty')();
-
       res.json({ message: 'Faculty deleted successfully' });
     } catch (error) {
       console.error('Error deleting faculty:', error);
       res.status(500).json({ message: 'Error deleting faculty', error: error.message });
     }
   },
-
   async importFacultySheet(req, res) {
     if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
       return res.status(400).json({ message: "Missing GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET in env" });
@@ -520,15 +482,12 @@ const facultyController = {
     if (!process.env.SHEET_ID) {
       return res.status(400).json({ message: "Missing SHEET_ID in env. Set it to '1xEXmdzQXYjnxtqgs8hmmcw6o_RNZWdaKkh3w8FUSINI' or your working spreadsheet ID." });
     }
-
     const spreadsheetId = process.env.SHEET_ID;
-
     try {
       // Check if supporting tables have data
       const schoolCount = await School.count();
       const deptCount = await Department.count();
       const areaCount = await Area.count();
-
       if (schoolCount === 0 && deptCount === 0 && areaCount === 0) {
         console.log('No data in supporting tables, importing SDAH first...');
         const sdaResponse = await importSDAH();
@@ -536,53 +495,52 @@ const facultyController = {
           return res.status(400).json({ message: sdaResponse.message });
         }
       }
-
       // Get maps for references with case-insensitive keys
       const schools = await School.findAll({ attributes: ['id', 'description'], raw: true });
       const schoolMap = {};
-      schools.forEach(s => { 
+      schools.forEach(s => {
         const desc = s.description ? s.description.toString().trim().toLowerCase() : '';
-        if (desc) schoolMap[desc] = s.id; 
+        if (desc) schoolMap[desc] = s.id;
       });
-
       const depts = await Department.findAll({ attributes: ['id', 'description'], raw: true });
       const deptMap = {};
-      depts.forEach(d => { 
+      depts.forEach(d => {
         const desc = d.description ? d.description.toString().trim().toLowerCase() : '';
-        if (desc) deptMap[desc] = d.id; 
+        if (desc) deptMap[desc] = d.id;
       });
-
       const areas = await Area.findAll({ attributes: ['id', 'name'], raw: true });
       const areaMap = {};
-      areas.forEach(a => { 
+      areas.forEach(a => {
         const name = a.name ? a.name.toString().trim().toLowerCase() : '';
-        if (name) areaMap[name] = a.id; 
+        if (name) areaMap[name] = a.id;
       });
-
+      // Get current faculty names for mapping
+      const currentFaculty = await Faculty.findAll({ attributes: ['name'], raw: true });
+      const nameMap = {};
+      currentFaculty.forEach(f => {
+        const key = f.name ? f.name.toString().trim().toLowerCase() : '';
+        if (key) nameMap[key] = f.name;
+      });
       console.log('School map keys count:', Object.keys(schoolMap).length);
       console.log('First few school map keys:', Object.keys(schoolMap).slice(0, 5));
       console.log('Department map keys count:', Object.keys(deptMap).length);
       console.log('First few department map keys:', Object.keys(deptMap).slice(0, 5));
       console.log('Area map keys count:', Object.keys(areaMap).length);
       console.log('First few area map keys:', Object.keys(areaMap).slice(0, 5));
-
+      console.log('Name map keys count:', Object.keys(nameMap).length);
       if (Object.keys(schoolMap).length === 0 || Object.keys(deptMap).length === 0 || Object.keys(areaMap).length === 0) {
         return res.status(400).json({ message: 'Supporting tables are empty after import attempt.' });
       }
-
       const userRow = await findUserRowWithRefreshToken();
       if (!userRow) {
         return res.status(400).json({ message: "No user row with refresh_token found in DB" });
       }
-
       const refreshToken = userRow.refresh_token;
       if (!refreshToken) {
         return res.status(400).json({ message: "Found user row but refresh_token is NULL" });
       }
-
       const oAuth2Client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET);
       oAuth2Client.setCredentials({ refresh_token: refreshToken });
-
       try {
         await oAuth2Client.getAccessToken();
         console.log('Access token refreshed successfully');
@@ -590,7 +548,6 @@ const facultyController = {
         console.error('Failed to get access token:', e);
         return res.status(400).json({ message: `Failed to refresh credentials: ${e.message}` });
       }
-
       // Fetch and log available sheet names for debugging
       let availableSheets;
       try {
@@ -598,13 +555,11 @@ const facultyController = {
       } catch (e) {
         return res.status(400).json({ message: e.message });
       }
-
       const requiredSheets = ['Faculty'];
       const missingSheets = requiredSheets.filter(name => !availableSheets.includes(name));
       if (missingSheets.length > 0) {
         return res.status(400).json({ message: `Missing required sheet tabs in the spreadsheet: ${missingSheets.join(', ')}. Available sheets: ${availableSheets.join(', ')}. Check https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit for exact tab names (case-sensitive, no extra spaces).` });
       }
-
       // Read Faculty sheet
       let facultyData;
       try {
@@ -612,42 +567,60 @@ const facultyController = {
       } catch (e) {
         return res.status(400).json({ message: e.message });
       }
-
       if (!facultyData || facultyData.length === 0) {
         return res.status(400).json({ message: "No data found in the Faculty sheet" });
       }
-
       const facultyHeadersOriginal = facultyData[0];
       const headerMap = {};
       facultyHeadersOriginal.forEach((h, i) => {
         const trimmedLower = h ? h.toString().trim().toLowerCase() : '';
         headerMap[trimmedLower] = i;
       });
-
       const facultyRows = facultyData.slice(1);
-
       if (facultyRows.length === 0) {
         return res.status(400).json({ message: "No records found in the Faculty sheet to import" });
       }
-
+      // Define field to header mapping
+      const fieldToHeader = {
+        employee_id: 'employeeid',
+        name: 'faculty name',
+        designation: 'designation',
+        school: 'school',
+        reporting_manager: 'reporting manager',
+        department: 'department',
+        area: 'area',
+        sfdcid: 'sfdcid',
+        email: 'email',
+        mobile: 'mobile',
+        regular_visiting: 'regular/visiting',
+        pan_card_number: 'pan card number',
+        pan_card_attachment: 'pan card attachment',
+        aadhar_card_number: 'aadhar card number',
+        aadhar_card_attachment: 'aadhar card attachment',
+        gst_number: 'gst number',
+        company_name: 'company name',
+        self_photo: 'self photo',
+        address: 'address',
+        cancel_cheque_copy: 'cancel cheque copy',
+        active: 'active',
+        workload: 'workload',
+      };
       // Validate required columns
-      const facultyReq = ['employee_id', 'name', 'designation', 'school', 'reporting_manager', 'department', 'area', 'active'];
-      const missingFaculty = facultyReq.filter(c => headerMap[c.toLowerCase()] === undefined);
+      const requiredFields = ['employee_id', 'name', 'designation', 'school', 'reporting_manager', 'department', 'area', 'active'];
+      const missingFaculty = requiredFields.filter(c => headerMap[fieldToHeader[c]] === undefined);
       if (missingFaculty.length > 0) {
         console.error('Missing Faculty columns:', missingFaculty);
         return res.status(400).json({ message: `Missing required columns in Faculty sheet: ${missingFaculty.join(', ')}. Available columns: ${facultyHeadersOriginal.map(h => h ? h.toString().trim() : '').join(', ')}` });
       }
-
-      // Validate rows, collect errors (no valid rows collection)
+      // Validate rows, collect errors
       const errors = [];
-      const employeeIds = new Set();
-      const facultyReqLower = facultyReq.map(c => c.toLowerCase());
       for (const [idx, row] of facultyRows.entries()) {
         const rowDict = {};
-        facultyReqLower.forEach(c => {
-          const i = headerMap[c];
+        requiredFields.forEach(c => {
+          const headerKey = fieldToHeader[c];
+          const i = headerMap[headerKey];
           const val = row[i];
-          rowDict[c] = val ? val.toString().trim() : null;
+          rowDict[c] = val ? val.toString().trim() : '';
         });
         const employee_id = rowDict.employee_id;
         const name = rowDict.name;
@@ -657,15 +630,10 @@ const facultyController = {
         const departmentVal = rowDict.department;
         const areaVal = rowDict.area;
         const activeVal = rowDict.active;
-
         const rowNum = idx + 2;
         let rowValid = true;
-
         if (!employee_id || !name || !designation || !schoolVal || !reporting_manager || !departmentVal || !areaVal || !activeVal) {
           errors.push(`Row ${rowNum} in Faculty sheet: Required fields cannot be null or empty.`);
-          rowValid = false;
-        } else if (employeeIds.has(employee_id)) {
-          errors.push(`Row ${rowNum} in Faculty sheet: Duplicate employee_id "${employee_id}".`);
           rowValid = false;
         } else {
           const lowerSchool = schoolVal.toLowerCase().trim();
@@ -682,12 +650,7 @@ const facultyController = {
             rowValid = false;
           }
         }
-
-        if (rowValid) {
-          employeeIds.add(employee_id); // Still track duplicates even if later rejected
-        }
       }
-
       if (errors.length > 0) {
         // Return validation errors without proceeding to DB operations
         console.error('Validation errors:', errors);
@@ -696,71 +659,92 @@ const facultyController = {
           errors // Send errors array for frontend display
         });
       }
-
-      console.log(`${facultyRows.length} rows validated successfully. Proceeding to insert.`);
-
-      // Proceed to import in transaction (all rows are valid at this point)
+      console.log(`${facultyRows.length} rows validated successfully. Proceeding to upsert.`);
+      // Proceed to upsert in transaction (no truncate)
       await sequelize.transaction(async (t) => {
-        // Truncate table to clear existing data
-        await sequelize.query("TRUNCATE TABLE app.faculty RESTART IDENTITY CASCADE", { transaction: t });
-
-        console.log('Faculty table truncated successfully');
-
-        // Insert all rows
         let insertedCount = 0;
+        let updatedCount = 0;
         for (const [idx, row] of facultyRows.entries()) {
-          const rowDict = {};
-          facultyReqLower.forEach(c => {
-            const i = headerMap[c];
-            const val = row[i];
-            rowDict[c] = val ? val.toString().trim() : null;
+          // Build full row data
+          const fullRowData = {};
+          Object.keys(fieldToHeader).forEach(dbField => {
+            const headerKey = fieldToHeader[dbField];
+            const i = headerMap[headerKey];
+            if (i !== undefined) {
+              const val = row[i];
+              fullRowData[dbField] = val ? val.toString().trim() : null;
+            } else {
+              fullRowData[dbField] = null;
+            }
           });
-          const lowerSchool = rowDict.school.toLowerCase().trim();
-          const lowerDept = rowDict.department.toLowerCase().trim();
-          const lowerArea = rowDict.area.toLowerCase().trim();
-          const schoolId = schoolMap[lowerSchool];
-          const deptId = deptMap[lowerDept];
-          const areaId = areaMap[lowerArea];
-          const activeVal = rowDict.active === 'Yes' ? 'true' : 'false';
-
+          // Standardize name using mapping
+          if (fullRowData.name) {
+            const lowerName = fullRowData.name.toLowerCase().trim();
+            fullRowData.name = nameMap[lowerName] || fullRowData.name;
+          }
+          // Standardize reporting_manager using mapping
+          if (fullRowData.reporting_manager) {
+            const lowerRM = fullRowData.reporting_manager.toLowerCase().trim();
+            fullRowData.reporting_manager = nameMap[lowerRM] || fullRowData.reporting_manager;
+          }
+          // Map FKs
+          const lowerSchool = fullRowData.school ? fullRowData.school.toLowerCase().trim() : null;
+          const school_id = lowerSchool ? schoolMap[lowerSchool] : null;
+          const lowerDept = fullRowData.department ? fullRowData.department.toLowerCase().trim() : null;
+          const department_id = lowerDept ? deptMap[lowerDept] : null;
+          const lowerArea = fullRowData.area ? fullRowData.area.toLowerCase().trim() : null;
+          const area_id = lowerArea ? areaMap[lowerArea] : null;
+          // Handle active
+          fullRowData.active = fullRowData.active ? (['y', 'yes'].includes(fullRowData.active.toLowerCase()) ? 'true' : 'false') : 'false';
+          // Prepare upsert data
+          const upsertData = {
+            employee_id: fullRowData.employee_id,
+            name: fullRowData.name,
+            designation: fullRowData.designation,
+            school_id,
+            reporting_manager: fullRowData.reporting_manager,
+            department_id,
+            area_id,
+            active: fullRowData.active,
+            sfdcid: fullRowData.sfdcid,
+            email: fullRowData.email,
+            mobile: fullRowData.mobile,
+            regular_visiting: fullRowData.regular_visiting,
+            pan_card_number: fullRowData.pan_card_number,
+            pan_card_attachment: fullRowData.pan_card_attachment,
+            aadhar_card_number: fullRowData.aadhar_card_number,
+            aadhar_card_attachment: fullRowData.aadhar_card_attachment,
+            gst_number: fullRowData.gst_number,
+            company_name: fullRowData.company_name,
+            self_photo: fullRowData.self_photo,
+            address: fullRowData.address,
+            cancel_cheque_copy: fullRowData.cancel_cheque_copy,
+            workload: fullRowData.workload,
+          };
           try {
-            console.log(`Inserting row ${idx + 2}: employee_id=${rowDict.employee_id}, school_id=${schoolId}, dept_id=${deptId}, area_id=${areaId}`);
-            await sequelize.query(`
-              INSERT INTO app.faculty (employee_id, name, designation, school_id, reporting_manager, department_id, area_id, active)
-              VALUES (:employee_id, :name, :designation, :school_id, :reporting_manager, :department_id, :area_id, :active)
-            `, {
-              replacements: {
-                employee_id: rowDict.employee_id,
-                name: rowDict.name,
-                designation: rowDict.designation,
-                school_id: schoolId,
-                reporting_manager: rowDict.reporting_manager,
-                department_id: deptId,
-                area_id: areaId,
-                active: activeVal,
-              },
-              type: QueryTypes.INSERT,
-              transaction: t
-            });
-            insertedCount++;
-          } catch (insertError) {
-            console.error(`Specific error inserting row ${idx + 2} (employee_id: ${rowDict.employee_id}):`, insertError);
-            throw new Error(`Failed to insert row ${idx + 2} (employee_id: ${rowDict.employee_id}): ${insertError.message}. Check if foreign key constraints are violated or data types match.`);
+            console.log(`Upserting row ${idx + 2}: employee_id=${upsertData.employee_id}, school_id=${school_id}, dept_id=${department_id}, area_id=${area_id}`);
+            const result = await Faculty.upsert(upsertData, { transaction: t });
+            const isNew = result[1];
+            if (isNew) {
+              insertedCount++;
+            } else {
+              updatedCount++;
+            }
+          } catch (upsertError) {
+            console.error(`Specific error upserting row ${idx + 2} (employee_id: ${upsertData.employee_id}):`, upsertError);
+            throw new Error(`Failed to upsert row ${idx + 2} (employee_id: ${upsertData.employee_id}): ${upsertError.message}. Check if foreign key constraints are violated or data types match.`);
           }
         }
-
-        console.log(`Successfully inserted ${insertedCount} faculty records.`);
+        console.log(`Successfully upserted: ${insertedCount} inserted, ${updatedCount} updated.`);
       });
-
       console.log('Transaction committed successfully.');
-
       await invalidateFacultyCache();
       require('../service/cacheFaculty')();
-
       const response = {
-        message: `Successfully imported all ${facultyRows.length} Faculty records after truncating existing data.`,
-        imported: facultyRows.length,
-        total: facultyRows.length,
+        message: `Successfully upserted Faculty records: ${insertedCount} inserted, ${updatedCount} updated.`,
+        inserted: insertedCount,
+        updated: updatedCount,
+        total: insertedCount + updatedCount,
         skipped: 0
       };
       res.json(response);
@@ -770,5 +754,4 @@ const facultyController = {
     }
   },
 };
-
 module.exports = facultyController;

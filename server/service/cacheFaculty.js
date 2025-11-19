@@ -25,8 +25,8 @@ async function cacheFaculty() {
     await redisClient.setEx('totalFacultyCount', 600, JSON.stringify({ total: totalCount }));
     console.log('Cached totalFacultyCount:', { total: totalCount });
 
-    // Example aggregate: Active Faculty Count
-    const activeCount = await Faculty.count({ where: { active: 'Yes' } });
+    // Example aggregate: Active Faculty Count (fixed to match model: 'true')
+    const activeCount = await Faculty.count({ where: { active: 'true' } });
     await redisClient.setEx('activeFacultyCount', 600, activeCount.toString());
     console.log('Cached activeFacultyCount:', activeCount);
 
@@ -40,7 +40,28 @@ async function cacheFaculty() {
     await redisClient.setEx('uniqueDesignations', 600, JSON.stringify(formattedDesignations));
     console.log('Cached uniqueDesignations:', { count: formattedDesignations.length });
 
-    // Paginated Caching for All Records (with includes if needed, but keep light for cache)
+    // New: Unique Regular Visiting (for filters)
+    const uniqueRegularVisiting = await Faculty.findAll({
+      attributes: [[fn('DISTINCT', col('regular_visiting')), 'regular_visiting']],
+      where: { regular_visiting: { [Op.not]: null } },
+      raw: true,
+    });
+    const formattedRegularVisiting = uniqueRegularVisiting.map(item => item.regular_visiting);
+    await redisClient.setEx('uniqueRegularVisiting', 600, JSON.stringify(formattedRegularVisiting));
+    console.log('Cached uniqueRegularVisiting:', { count: formattedRegularVisiting.length });
+
+    // New: Workload Stats (e.g., average workload)
+    const avgWorkload = await Faculty.findAll({
+      attributes: [[fn('AVG', col('workload')), 'avg_workload']],
+      where: { workload: { [Op.not]: null } },
+      raw: true,
+    });
+    await redisClient.setEx('avgWorkload', 600, JSON.stringify({ avg: avgWorkload[0]?.avg_workload || 0 }));
+    console.log('Cached avgWorkload:', { avg: avgWorkload[0]?.avg_workload || 0 });
+
+    // Note: Address is text/long; caching unique would be memory-heavy, so skipped. Use DB queries for filters.
+
+    // Paginated Caching for All Records (includes all new columns via raw: true)
     const totalPages = Math.ceil(totalCount / PAGE_SIZE);
     for (let page = 1; page <= totalPages; page++) {
       const offset = (page - 1) * PAGE_SIZE;

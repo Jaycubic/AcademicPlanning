@@ -79,7 +79,7 @@ const Shimmer = () => (
 
 const SkeletonRow = () => (
   <Tr>
-    {[...Array(11)].map((_, i) => (
+    {[...Array(12)].map((_, i) => (
       <Td key={i} borderColor="gray.200">
         <Box position="relative" overflow="hidden" borderRadius="md">
           <Skeleton height="20px" />
@@ -124,7 +124,6 @@ function Faculty() {
     department: [],
     area: [],
     regular_visiting: [],
-    address: [],
     workload: [],
   };
   const [columnFilters, setColumnFilters] = useState(initialColumnFilters);
@@ -146,7 +145,7 @@ function Faculty() {
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
 
-  const filterableColumns = ['designation', 'school', 'department', 'area', 'active'];
+  const filterableColumns = ['designation', 'school', 'department', 'area', 'active', 'regular_visiting', 'workload'];
 
   const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
 
@@ -686,39 +685,6 @@ function Faculty() {
             )}
           </Flex>
 
-          {/* Additional filters for new columns */}
-          {!isLoading && (
-            <HStack spacing={4} wrap="wrap" mb={4}>
-              {['regular_visiting', 'address', 'workload'].map(column => (
-                <Box key={column} display="flex" alignItems="center">
-                  <Text fontSize="sm" fontWeight="medium" minW="32px" whiteSpace="nowrap">
-                    {column.replace('_', ' ').toUpperCase()}:
-                  </Text>
-                  <Input
-                    placeholder={`Filter ${column} (comma separated)`}
-                    value={columnFilters[column]?.join(', ') || ''}
-                    onChange={e => {
-                      const vals = e.target.value.split(',').map(v => v.trim()).filter(v => v);
-                      setColumnFilters(prev => ({ ...prev, [column]: vals }));
-                    }}
-                    size="sm"
-                    w="150px"
-                  />
-                  {columnFilters[column].length > 0 && (
-                    <Button
-                      size="sm"
-                      ml={2}
-                      onClick={() => setColumnFilters(prev => ({ ...prev, [column]: [] }))}
-                      variant="outline"
-                    >
-                      Clear
-                    </Button>
-                  )}
-                </Box>
-              ))}
-            </HStack>
-          )}
-
           <Text color={textColor} fontSize="sm" mb={4}>
             {isLoading ? <Skeleton height="20px" width="180px" /> : `Showing ${facultyData.data.length} of ${facultyData.total} records`}
           </Text>
@@ -732,7 +698,7 @@ function Faculty() {
                 <Table>
                   <Thead>
                     <Tr bg={gradientBg}>
-                      {[...Array(11)].map((_, i) => (
+                      {[...Array(12)].map((_, i) => (
                         <Th key={i} color="white">
                           <Skeleton height="20px" width="80%" />
                         </Th>
@@ -756,7 +722,7 @@ function Faculty() {
                     TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
                     EmptyPlaceholder: () => (
                       <Tr>
-                        <Td colSpan={11} textAlign="center" py={8} borderColor={borderColor}>
+                        <Td colSpan={12} textAlign="center" py={8} borderColor={borderColor}>
                           No records found
                         </Td>
                       </Tr>
@@ -802,12 +768,21 @@ function Faculty() {
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text>Active</Text>
-                          {renderFilterPopover('active')}
+                          <Text>Workload</Text>
+                          {renderFilterPopover('workload')}
                         </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        Regular/Visiting
+                        <Flex justify="space-between" align="center">
+                          <Text>Regular/Visiting</Text>
+                          {renderFilterPopover('regular_visiting')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text>Active</Text>
+                          {renderFilterPopover('active')}
+                        </Flex>
                       </Th>
                       <Th color="white" borderBottom="1px solid white">Actions</Th>
                     </Tr>
@@ -856,11 +831,16 @@ function Faculty() {
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                         <Text fontSize="sm" color={textColor}>
-                          {record.active === 'true' ? 'Yes' : 'No'}
+                          {record.workload || 'N/A'}
                         </Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                         {getRegularVisitingDisplay(record.regular_visiting)}
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.active === 'true' ? 'Yes' : 'No'}
+                        </Text>
                       </Td>
                       <Td borderColor={borderColor}>
                         <HStack spacing={2}>
@@ -907,8 +887,9 @@ function Faculty() {
                       <Text fontSize="sm">Department: {record.department?.name || 'N/A'}</Text>
                       <Text fontSize="sm">Area: {record.area?.name || 'N/A'}</Text>
                       <Text fontSize="sm">Reporting Manager: {record.reporting_manager || 'N/A'}</Text>
-                      <Text fontSize="sm">Active: {record.active === 'true' ? 'Yes' : 'No'}</Text>
+                      <Text fontSize="sm">Workload: {record.workload || 'N/A'}</Text>
                       <Text fontSize="sm">Regular/Visiting: {getRegularVisitingDisplay(record.regular_visiting)}</Text>
+                      <Text fontSize="sm">Active: {record.active === 'true' ? 'Yes' : 'No'}</Text>
                       <HStack spacing={2}>
                         <IconButton
                           icon={<PencilSquareIcon className="h-4 w-4" />}
@@ -935,18 +916,18 @@ function Faculty() {
       </Card>
 
       {/* Edit/Create Modal */}
-      <Modal isOpen={isOpen} onClose={onClose}>
+      <Modal isOpen={isOpen} onClose={onClose} size="6xl">
         <ModalOverlay />
         <ModalContent>
           <ModalHeader>{selectedFaculty ? 'Edit Faculty Record' : 'Create Faculty Record'}</ModalHeader>
           <ModalCloseButton />
-          <ModalBody>
+          <ModalBody maxH="80vh" overflowY="auto">
             {loadingDropdowns ? (
               <Flex justify="center" py={8}>
                 <Spinner />
               </Flex>
             ) : (
-              <Stack direction="column" spacing={4}>
+              <SimpleGrid columns={2} spacing={4}>
                 <FormControl>
                   <FormLabel>Employee ID</FormLabel>
                   <Input
@@ -1149,15 +1130,17 @@ function Faculty() {
                   />
                 </FormControl>
 
-                <FormControl>
-                  <Checkbox
-                    isChecked={editForm.active}
-                    onChange={e => setEditForm(prev => ({ ...prev, active: e.target.checked }))}
-                  >
-                    Active
-                  </Checkbox>
-                </FormControl>
-              </Stack>
+                <Box gridColumn="1 / -1">
+                  <FormControl>
+                    <Checkbox
+                      isChecked={editForm.active}
+                      onChange={e => setEditForm(prev => ({ ...prev, active: e.target.checked }))}
+                    >
+                      Active
+                    </Checkbox>
+                  </FormControl>
+                </Box>
+              </SimpleGrid>
             )}
           </ModalBody>
           <ModalFooter>

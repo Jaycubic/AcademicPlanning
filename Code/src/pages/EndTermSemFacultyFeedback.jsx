@@ -77,7 +77,7 @@ const Shimmer = () => (
   />
 );
 
-const SkeletonRow = ({ numColumns = 31 }) => (
+const SkeletonRow = ({ numColumns = 30 }) => (
   <Tr>
     {[...Array(numColumns)].map((_, i) => (
       <Td key={i} borderColor="gray.200">
@@ -134,7 +134,6 @@ function EndTermSemFacultyFeedback() {
     { key: 'fourth_endterm_instructor_average', label: 'Fourth Instr Avg', filterable: false, formatter: 'average', width: '100px' },
     { key: 'fourth_endterm_response_count', label: 'Fourth Response Count', filterable: false, formatter: 'text', width: '100px' },
     { key: 'fourth_faculty_credits', label: 'Fourth Faculty Credits', filterable: false, formatter: 'text', width: '100px' },
-    { key: 'comments', label: 'Comments', filterable: false, formatter: 'text', width: '200px' },
   ];
 
   const [feedbackData, setFeedbackData] = useState({ data: [], total: 0, page: 1, pages: 1, questions: [] });
@@ -788,7 +787,6 @@ function EndTermSemFacultyFeedback() {
                       <Text fontSize="sm">Primary Faculty: {record.primary_faculty_full_name || 'N/A'} ({boolDisplay(record.pf_visiting)})</Text>
                       <Text fontSize="sm">Primary Instr Avg: {formatAverage(record.primary_endterm_instructor_average)}</Text>
                       <Text fontSize="sm">Primary Course Avg: {formatAverage(record.primary_endterm_course_average)}</Text>
-                      <Text fontSize="sm">Comments: {record.comments || 'N/A'}</Text>
                     </Stack>
                   </Card>
                 ))
@@ -1013,6 +1011,12 @@ function EndTermSemFacultyFeedback() {
                   </Box>
                 ))}
               </VStack>
+            )}
+            {selectedRowForQuestions && (
+              <Box p={4} border="1px" borderColor="gray.200" borderRadius="md">
+                <Text fontWeight="bold" mb={2}>Comments</Text>
+                <Text color={textColor}>{selectedRowForQuestions.comments || 'No comment'}</Text>
+              </Box>
             )}
           </ModalBody>
         </ModalContent>

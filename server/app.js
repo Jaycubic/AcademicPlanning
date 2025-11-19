@@ -22,6 +22,7 @@ const startFacultyCronJob = require('./service/cacheFaculty');
 const startCacheCron = require('./service/cacheCourseAreaMaster');
 const startCacheCronClassroom = require('./service/cacheClassroomMaster');
 const startStudent = require('./service/cacheStudentMaster');
+const startcacheMidTermFacultyFeedback = require('./service/cacheMidTermFacultyFeedback');
 
 
 const EmployeeRoute = require("./routes/employeeRoutes.js");
@@ -43,6 +44,7 @@ const courseAreaMasterRoutes = require('./routes/courseAreaMasterRoutes');
 const classroomMasterRoutes = require('./routes/classroomMasterRoutes');
 const studentMasterRoutes = require('./routes/studentMasterRoutes');
 const endTermSemFacultyFeedbackRoutes = require('./routes/endTermSemFacultyFeedbackRoutes');
+const midTermSemFacultyFeedbackRoutes = require('./routes/midTermRoutes');
 const sectionCodingRoutes = require('./routes/sectionCodingRoutes');
 const app = express();
 
@@ -101,6 +103,8 @@ app.use('/api/course-area-master', courseAreaMasterRoutes);
 app.use('/api/classroom-masters', classroomMasterRoutes);
 app.use('/api/studentmaster', studentMasterRoutes);
 app.use('/api/end-term-sem-faculty-feedback', endTermSemFacultyFeedbackRoutes);
+app.use('/api/mid-term-faculty-feedback', midTermSemFacultyFeedbackRoutes);
+
 app.use('/api/section-coding', sectionCodingRoutes);
 // Error handling middleware
 app.use((err, req, res, next) => {
@@ -127,6 +131,7 @@ const startServer = async () => {
     startCacheCron();
     startCacheCronClassroom();
     startStudent();
+    startcacheMidTermFacultyFeedback();
     console.log(`Server running on port ${PORT}`);
   });
   return _server;

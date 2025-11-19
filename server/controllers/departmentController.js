@@ -5,6 +5,7 @@ const Department = require('../models/Department');
 const School = require('../models/School');
 const redis = require('redis');
 require('dotenv').config();
+const db = require('../config/connection');
 // Define associations
 School.hasMany(Department, { foreignKey: 'school_id', as: 'departments' });
 Department.belongsTo(School, { foreignKey: 'school_id', as: 'school' });
@@ -141,13 +142,29 @@ const departmentController = {
         const uniqueVals = [...new Set(values.map(v => v.val))].filter(Boolean).sort();
         uniques = uniqueVals.map(u => ({ value: u, label: u }));
       } else if (column === 'school') {
+        // Fetch distinct school_ids from departments
+        const distinctResults = await Department.findAll({
+          attributes: [[fn('DISTINCT', col('school_id')), 'sid']],
+          where: { school_id: { [Op.ne]: null } },
+          raw: true,
+        });
+        const schoolIds = [...new Set(distinctResults.map(r => r.sid))].filter(id => id != null);
+        if (schoolIds.length === 0) {
+          return res.json([]);
+        }
+        // Fetch all schools with search filter
         const schoolWhere = search ? { description: { [Op.iLike]: `%${search}%` } } : {};
         const schools = await School.findAll({
-          attributes: ['id', ['description', 'name']],
           where: schoolWhere,
+          attributes: [
+            'id',
+            [col('description'), 'name']
+          ],
           order: [['description', 'ASC']],
         });
-        uniques = schools.map(s => ({ value: s.id.toString(), label: s.name }));
+        // Filter to only those used in departments
+        const usedSchools = schools.filter(s => schoolIds.includes(s.id));
+        uniques = usedSchools.map(s => ({ value: s.id.toString(), label: s.name }));
       }
       res.json(uniques);
     } catch (error) {

@@ -4,6 +4,7 @@ const Area = require('../models/Area');
 const Department = require('../models/Department');
 const redis = require('redis');
 require('dotenv').config();
+const db = require('../config/connection');
 // Define associations
 Department.hasMany(Area, { foreignKey: 'department_id', as: 'area' });
 Area.belongsTo(Department, { foreignKey: 'department_id', as: 'department' });
@@ -121,13 +122,29 @@ const areaController = {
         const uniqueVals = [...new Set(values.map(v => v.val))].filter(Boolean).sort();
         uniques = uniqueVals.map(u => ({ value: u, label: u }));
       } else if (column === 'department') {
+        // Fetch distinct department_ids from areas
+        const distinctResults = await Area.findAll({
+          attributes: [[fn('DISTINCT', col('department_id')), 'did']],
+          where: { department_id: { [Op.ne]: null } },
+          raw: true,
+        });
+        const deptIds = [...new Set(distinctResults.map(r => r.did))].filter(id => id != null);
+        if (deptIds.length === 0) {
+          return res.json([]);
+        }
+        // Fetch all departments with search filter
         const deptWhere = search ? { description: { [Op.iLike]: `%${search}%` } } : {};
         const depts = await Department.findAll({
-          attributes: ['id', [col('description'), 'name']],
           where: deptWhere,
+          attributes: [
+            'id',
+            [col('description'), 'name']
+          ],
           order: [['description', 'ASC']],
         });
-        uniques = depts.map(d => ({ value: d.id.toString(), label: d.name }));
+        // Filter to only those used in areas
+        const usedDepts = depts.filter(d => deptIds.includes(d.id));
+        uniques = usedDepts.map(d => ({ value: d.id.toString(), label: d.name }));
       }
       res.json(uniques);
     } catch (error) {

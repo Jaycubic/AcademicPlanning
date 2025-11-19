@@ -4,6 +4,7 @@ const Hod = require('../models/Hod');
 const Department = require('../models/Department');
 const redis = require('redis');
 require('dotenv').config();
+const db = require('../config/connection');
 // Define associations
 Department.hasMany(Hod, { foreignKey: 'department_id', as: 'hod' });
 Hod.belongsTo(Department, { foreignKey: 'department_id', as: 'department' });
@@ -109,13 +110,29 @@ const hodController = {
       const { column, search = '' } = req.query;
       let uniques = [];
       if (column === 'department') {
+        // Fetch distinct department_ids from hods
+        const distinctResults = await Hod.findAll({
+          attributes: [[fn('DISTINCT', col('department_id')), 'did']],
+          where: { department_id: { [Op.ne]: null } },
+          raw: true,
+        });
+        const deptIds = [...new Set(distinctResults.map(r => r.did))].filter(id => id != null);
+        if (deptIds.length === 0) {
+          return res.json([]);
+        }
+        // Fetch all departments with search filter
         const deptWhere = search ? { description: { [Op.iLike]: `%${search}%` } } : {};
         const depts = await Department.findAll({
-          attributes: ['id', [col('description'), 'name']],
           where: deptWhere,
+          attributes: [
+            'id',
+            [col('description'), 'name']
+          ],
           order: [['description', 'ASC']],
         });
-        uniques = depts.map(d => ({ value: d.id.toString(), label: d.name }));
+        // Filter to only those used in hods
+        const usedDepts = depts.filter(d => deptIds.includes(d.id));
+        uniques = usedDepts.map(d => ({ value: d.id.toString(), label: d.name }));
       }
       res.json(uniques);
     } catch (error) {

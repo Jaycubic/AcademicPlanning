@@ -22,7 +22,7 @@ const startFacultyCronJob = require('./service/cacheFaculty');
 const startCacheCron = require('./service/cacheCourseAreaMaster');
 const startCacheCronClassroom = require('./service/cacheClassroomMaster');
 const startStudent = require('./service/cacheStudentMaster');
-const startcacheMidTermFacultyFeedback = require('./service/cacheMidTermFacultyFeedback');
+const startcacheMidTermFacultyFeedback = require('./service/cacheMidTermSemFacultyFeedback.js');
 
 
 const EmployeeRoute = require("./routes/employeeRoutes.js");

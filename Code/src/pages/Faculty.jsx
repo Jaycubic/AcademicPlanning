@@ -45,6 +45,9 @@ import {
   Checkbox,
   Select,
   Skeleton,
+  SimpleGrid,
+  Heading,
+  Link,
 } from '@chakra-ui/react';
 import {
   ChevronLeftIcon,
@@ -56,6 +59,7 @@ import {
   FunnelIcon,
   XMarkIcon,
   CloudArrowUpIcon,
+  EyeIcon,
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso, Virtuoso } from 'react-virtuoso';
 import { facultyService } from '../services/facultyService';
@@ -75,7 +79,7 @@ const Shimmer = () => (
 
 const SkeletonRow = () => (
   <Tr>
-    {[...Array(9)].map((_, i) => (
+    {[...Array(11)].map((_, i) => (
       <Td key={i} borderColor="gray.200">
         <Box position="relative" overflow="hidden" borderRadius="md">
           <Skeleton height="20px" />
@@ -93,6 +97,8 @@ const SkeletonMobileCard = () => (
       <Skeleton height="14px" width="80%" />
       <Skeleton height="14px" width="70%" />
       <Skeleton height="14px" width="50%" />
+      <Skeleton height="14px" width="40%" />
+      <Skeleton height="14px" width="30%" />
       <Skeleton height="32px" width="40px" borderRadius="full" />
     </VStack>
   </Card>
@@ -102,7 +108,14 @@ function Faculty() {
   const [facultyData, setFacultyData] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
   const [selectedFaculty, setSelectedFaculty] = useState(null);
-  const [editForm, setEditForm] = useState({ employee_id: '', name: '', designation: '', school_id: '', reporting_manager: '', department_id: '', area_id: '', active: true });
+  const [viewedFaculty, setViewedFaculty] = useState(null);
+  const [viewModalOpen, setViewModalOpen] = useState(false);
+  const [editForm, setEditForm] = useState({ 
+    employee_id: '', name: '', designation: '', school_id: '', reporting_manager: '', department_id: '', area_id: '', active: true,
+    sfdcid: '', email: '', mobile: '', regular_visiting: '', pan_card_number: '', pan_card_attachment: '',
+    aadhar_card_number: '', aadhar_card_attachment: '', gst_number: '', company_name: '', self_photo: '',
+    address: '', cancel_cheque_copy: '', workload: ''
+  });
   const [globalFilters, setGlobalFilters] = useState({ search: '' });
   const initialColumnFilters = {
     active: [],
@@ -110,6 +123,9 @@ function Faculty() {
     school: [],
     department: [],
     area: [],
+    regular_visiting: [],
+    address: [],
+    workload: [],
   };
   const [columnFilters, setColumnFilters] = useState(initialColumnFilters);
   const [sortField, setSortField] = useState('');
@@ -134,7 +150,12 @@ function Faculty() {
 
   const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
 
-  const initialEditForm = { employee_id: '', name: '', designation: '', school_id: '', reporting_manager: '', department_id: '', area_id: '', active: true };
+  const initialEditForm = { 
+    employee_id: '', name: '', designation: '', school_id: '', reporting_manager: '', department_id: '', area_id: '', active: true,
+    sfdcid: '', email: '', mobile: '', regular_visiting: '', pan_card_number: '', pan_card_attachment: '',
+    aadhar_card_number: '', aadhar_card_attachment: '', gst_number: '', company_name: '', self_photo: '',
+    address: '', cancel_cheque_copy: '', workload: ''
+  };
 
   // Fetch dropdowns
   useEffect(() => {
@@ -241,6 +262,12 @@ function Faculty() {
     }
   };
 
+  // Handle view more
+  const handleViewMore = (faculty) => {
+    setViewedFaculty(faculty);
+    setViewModalOpen(true);
+  };
+
   // Handle create click
   const handleCreateClick = () => {
     setSelectedFaculty(null);
@@ -260,6 +287,20 @@ function Faculty() {
       department_id: faculty.department_id ? faculty.department_id.toString() : '',
       area_id: faculty.area_id ? faculty.area_id.toString() : '',
       active: faculty.active === 'true',
+      sfdcid: faculty.sfdcid || '',
+      email: faculty.email || '',
+      mobile: faculty.mobile || '',
+      regular_visiting: faculty.regular_visiting || '',
+      pan_card_number: faculty.pan_card_number || '',
+      pan_card_attachment: faculty.pan_card_attachment || '',
+      aadhar_card_number: faculty.aadhar_card_number || '',
+      aadhar_card_attachment: faculty.aadhar_card_attachment || '',
+      gst_number: faculty.gst_number || '',
+      company_name: faculty.company_name || '',
+      self_photo: faculty.self_photo || '',
+      address: faculty.address || '',
+      cancel_cheque_copy: faculty.cancel_cheque_copy || '',
+      workload: faculty.workload || '',
     });
     onOpen();
   };
@@ -273,6 +314,7 @@ function Faculty() {
         department_id: editForm.department_id ? parseInt(editForm.department_id) : null,
         area_id: editForm.area_id ? parseInt(editForm.area_id) : null,
         active: editForm.active,
+        workload: editForm.workload ? parseInt(editForm.workload) : null,
       };
       let updated;
       const filters = { ...globalFilters };
@@ -390,6 +432,29 @@ function Faculty() {
   const handleSort = (column, dir) => {
     setSortField(column);
     setSortDir(dir);
+  };
+
+  // Regular/Visiting display
+  const getRegularVisitingDisplay = (value) => {
+    if (!value) return <Text color={textColor}>N/A</Text>;
+    switch (value) {
+      case 'R':
+        return <Text fontWeight="bold" color="green.600">R</Text>;
+      case 'V':
+        return <Text fontWeight="bold" color="orange.600">V</Text>;
+      default:
+        return <Text color={textColor}>{value}</Text>;
+    }
+  };
+
+  // Attachment link
+  const renderAttachment = (value) => {
+    if (!value) return <Text color={textColor}>N/A</Text>;
+    return (
+      <Link href={value} isExternal color="blue.500" fontSize="sm">
+        View Attachment
+      </Link>
+    );
   };
 
   // Filter Popover Content Component
@@ -621,6 +686,39 @@ function Faculty() {
             )}
           </Flex>
 
+          {/* Additional filters for new columns */}
+          {!isLoading && (
+            <HStack spacing={4} wrap="wrap" mb={4}>
+              {['regular_visiting', 'address', 'workload'].map(column => (
+                <Box key={column} display="flex" alignItems="center">
+                  <Text fontSize="sm" fontWeight="medium" minW="32px" whiteSpace="nowrap">
+                    {column.replace('_', ' ').toUpperCase()}:
+                  </Text>
+                  <Input
+                    placeholder={`Filter ${column} (comma separated)`}
+                    value={columnFilters[column]?.join(', ') || ''}
+                    onChange={e => {
+                      const vals = e.target.value.split(',').map(v => v.trim()).filter(v => v);
+                      setColumnFilters(prev => ({ ...prev, [column]: vals }));
+                    }}
+                    size="sm"
+                    w="150px"
+                  />
+                  {columnFilters[column].length > 0 && (
+                    <Button
+                      size="sm"
+                      ml={2}
+                      onClick={() => setColumnFilters(prev => ({ ...prev, [column]: [] }))}
+                      variant="outline"
+                    >
+                      Clear
+                    </Button>
+                  )}
+                </Box>
+              ))}
+            </HStack>
+          )}
+
           <Text color={textColor} fontSize="sm" mb={4}>
             {isLoading ? <Skeleton height="20px" width="180px" /> : `Showing ${facultyData.data.length} of ${facultyData.total} records`}
           </Text>
@@ -634,7 +732,7 @@ function Faculty() {
                 <Table>
                   <Thead>
                     <Tr bg={gradientBg}>
-                      {[...Array(9)].map((_, i) => (
+                      {[...Array(11)].map((_, i) => (
                         <Th key={i} color="white">
                           <Skeleton height="20px" width="80%" />
                         </Th>
@@ -658,7 +756,7 @@ function Faculty() {
                     TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
                     EmptyPlaceholder: () => (
                       <Tr>
-                        <Td colSpan={9} textAlign="center" py={8} borderColor={borderColor}>
+                        <Td colSpan={11} textAlign="center" py={8} borderColor={borderColor}>
                           No records found
                         </Td>
                       </Tr>
@@ -668,6 +766,9 @@ function Faculty() {
                     <Tr bg={gradientBg}>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         Employee ID
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        SFDC ID
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         Name
@@ -705,6 +806,9 @@ function Faculty() {
                           {renderFilterPopover('active')}
                         </Flex>
                       </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        Regular/Visiting
+                      </Th>
                       <Th color="white" borderBottom="1px solid white">Actions</Th>
                     </Tr>
                   )}
@@ -713,6 +817,11 @@ function Faculty() {
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                         <Text fontSize="sm" color={textColor}>
                           {record.employee_id || 'N/A'}
+                        </Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>
+                          {record.sfdcid || 'N/A'}
                         </Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
@@ -750,6 +859,9 @@ function Faculty() {
                           {record.active === 'true' ? 'Yes' : 'No'}
                         </Text>
                       </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        {getRegularVisitingDisplay(record.regular_visiting)}
+                      </Td>
                       <Td borderColor={borderColor}>
                         <HStack spacing={2}>
                           <Tooltip label="Edit record" hasArrow>
@@ -761,13 +873,13 @@ function Faculty() {
                               onClick={() => handleEditClick(record)}
                             />
                           </Tooltip>
-                          <Tooltip label="Delete record" hasArrow>
+                          <Tooltip label="View more details" hasArrow>
                             <IconButton
-                              icon={<TrashIcon className="h-4 w-4" />}
+                              icon={<EyeIcon className="h-4 w-4" />}
                               variant="ghost"
-                              colorScheme="red"
+                              colorScheme="gray"
                               size="sm"
-                              onClick={() => handleDelete(record.id)}
+                              onClick={() => handleViewMore(record)}
                             />
                           </Tooltip>
                         </HStack>
@@ -788,6 +900,7 @@ function Faculty() {
                   <Card key={record.id} bg={bgColor} w="100%" p={4}>
                     <Stack direction="column" align="start" spacing={2}>
                       <Text fontSize="sm">Employee ID: {record.employee_id || 'N/A'}</Text>
+                      <Text fontSize="sm">SFDC ID: {record.sfdcid || 'N/A'}</Text>
                       <Text fontSize="sm">Name: {record.name || 'N/A'}</Text>
                       <Text fontSize="sm">Designation: {record.designation || 'N/A'}</Text>
                       <Text fontSize="sm">School: {record.school?.name || 'N/A'}</Text>
@@ -795,6 +908,7 @@ function Faculty() {
                       <Text fontSize="sm">Area: {record.area?.name || 'N/A'}</Text>
                       <Text fontSize="sm">Reporting Manager: {record.reporting_manager || 'N/A'}</Text>
                       <Text fontSize="sm">Active: {record.active === 'true' ? 'Yes' : 'No'}</Text>
+                      <Text fontSize="sm">Regular/Visiting: {getRegularVisitingDisplay(record.regular_visiting)}</Text>
                       <HStack spacing={2}>
                         <IconButton
                           icon={<PencilSquareIcon className="h-4 w-4" />}
@@ -804,11 +918,11 @@ function Faculty() {
                           onClick={() => handleEditClick(record)}
                         />
                         <IconButton
-                          icon={<TrashIcon className="h-4 w-4" />}
+                          icon={<EyeIcon className="h-4 w-4" />}
                           variant="outline"
-                          colorScheme="red"
+                          colorScheme="gray"
                           size="sm"
-                          onClick={() => handleDelete(record.id)}
+                          onClick={() => handleViewMore(record)}
                         />
                       </HStack>
                     </Stack>
@@ -839,6 +953,15 @@ function Faculty() {
                     value={editForm.employee_id}
                     onChange={e => setEditForm(prev => ({ ...prev, employee_id: e.target.value }))}
                     placeholder="Enter employee ID"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>SFDC ID</FormLabel>
+                  <Input
+                    value={editForm.sfdcid}
+                    onChange={e => setEditForm(prev => ({ ...prev, sfdcid: e.target.value }))}
+                    placeholder="Enter SFDC ID"
                   />
                 </FormControl>
 
@@ -909,6 +1032,124 @@ function Faculty() {
                 </FormControl>
 
                 <FormControl>
+                  <FormLabel>Email</FormLabel>
+                  <Input
+                    value={editForm.email}
+                    onChange={e => setEditForm(prev => ({ ...prev, email: e.target.value }))}
+                    placeholder="Enter email"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>Mobile</FormLabel>
+                  <Input
+                    value={editForm.mobile}
+                    onChange={e => setEditForm(prev => ({ ...prev, mobile: e.target.value }))}
+                    placeholder="Enter mobile"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>Regular Visiting</FormLabel>
+                  <Input
+                    value={editForm.regular_visiting}
+                    onChange={e => setEditForm(prev => ({ ...prev, regular_visiting: e.target.value }))}
+                    placeholder="Enter R or V"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>PAN Card Number</FormLabel>
+                  <Input
+                    value={editForm.pan_card_number}
+                    onChange={e => setEditForm(prev => ({ ...prev, pan_card_number: e.target.value }))}
+                    placeholder="Enter PAN number"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>PAN Card Attachment</FormLabel>
+                  <Input
+                    value={editForm.pan_card_attachment}
+                    onChange={e => setEditForm(prev => ({ ...prev, pan_card_attachment: e.target.value }))}
+                    placeholder="Enter attachment URL/path"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>Aadhar Card Number</FormLabel>
+                  <Input
+                    value={editForm.aadhar_card_number}
+                    onChange={e => setEditForm(prev => ({ ...prev, aadhar_card_number: e.target.value }))}
+                    placeholder="Enter Aadhar number"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>Aadhar Card Attachment</FormLabel>
+                  <Input
+                    value={editForm.aadhar_card_attachment}
+                    onChange={e => setEditForm(prev => ({ ...prev, aadhar_card_attachment: e.target.value }))}
+                    placeholder="Enter attachment URL/path"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>GST Number</FormLabel>
+                  <Input
+                    value={editForm.gst_number}
+                    onChange={e => setEditForm(prev => ({ ...prev, gst_number: e.target.value }))}
+                    placeholder="Enter GST number"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>Company Name</FormLabel>
+                  <Input
+                    value={editForm.company_name}
+                    onChange={e => setEditForm(prev => ({ ...prev, company_name: e.target.value }))}
+                    placeholder="Enter company name"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>Self Photo</FormLabel>
+                  <Input
+                    value={editForm.self_photo}
+                    onChange={e => setEditForm(prev => ({ ...prev, self_photo: e.target.value }))}
+                    placeholder="Enter photo URL/path"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>Address</FormLabel>
+                  <Input
+                    value={editForm.address}
+                    onChange={e => setEditForm(prev => ({ ...prev, address: e.target.value }))}
+                    placeholder="Enter address"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>Cancel Cheque Copy</FormLabel>
+                  <Input
+                    value={editForm.cancel_cheque_copy}
+                    onChange={e => setEditForm(prev => ({ ...prev, cancel_cheque_copy: e.target.value }))}
+                    placeholder="Enter cheque copy URL/path"
+                  />
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel>Workload</FormLabel>
+                  <Input
+                    type="number"
+                    value={editForm.workload}
+                    onChange={e => setEditForm(prev => ({ ...prev, workload: e.target.value }))}
+                    placeholder="Enter workload"
+                  />
+                </FormControl>
+
+                <FormControl>
                   <Checkbox
                     isChecked={editForm.active}
                     onChange={e => setEditForm(prev => ({ ...prev, active: e.target.checked }))}
@@ -927,6 +1168,104 @@ function Faculty() {
               {selectedFaculty ? 'Save Changes' : 'Create'}
             </Button>
           </ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      {/* View More Modal */}
+      <Modal isOpen={viewModalOpen} onClose={() => setViewModalOpen(false)} size="2xl">
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader>Faculty Details</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            {viewedFaculty && (
+              <Stack spacing={6}>
+                {/* Profile Photo */}
+                {viewedFaculty.self_photo && (
+                  <Box>
+                    <FormLabel>Profile Photo</FormLabel>
+                    <img 
+                      src={viewedFaculty.self_photo} 
+                      alt="Profile" 
+                      style={{ maxWidth: '200px', height: 'auto', borderRadius: 'md' }} 
+                    />
+                  </Box>
+                )}
+
+                {/* Contact Information */}
+                <Box>
+                  <Heading size="sm" mb={3}>Contact Information</Heading>
+                  <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
+                    <FormControl>
+                      <FormLabel>Email</FormLabel>
+                      <Text fontSize="sm" color={textColor}>{viewedFaculty.email || 'N/A'}</Text>
+                    </FormControl>
+                    <FormControl>
+                      <FormLabel>Mobile</FormLabel>
+                      <Text fontSize="sm" color={textColor}>{viewedFaculty.mobile || 'N/A'}</Text>
+                    </FormControl>
+                    <FormControl>
+                      <FormLabel>Address</FormLabel>
+                      <Text fontSize="sm" color={textColor}>{viewedFaculty.address || 'N/A'}</Text>
+                    </FormControl>
+                  </SimpleGrid>
+                </Box>
+
+                {/* Documents */}
+                <Box>
+                  <Heading size="sm" mb={3}>Documents</Heading>
+                  <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
+                    <FormControl>
+                      <FormLabel>PAN Card Number</FormLabel>
+                      <Text fontSize="sm" color={textColor}>{viewedFaculty.pan_card_number || 'N/A'}</Text>
+                    </FormControl>
+                    <FormControl>
+                      <FormLabel>PAN Card Attachment</FormLabel>
+                      {renderAttachment(viewedFaculty.pan_card_attachment)}
+                    </FormControl>
+                    <FormControl>
+                      <FormLabel>Aadhar Card Number</FormLabel>
+                      <Text fontSize="sm" color={textColor}>{viewedFaculty.aadhar_card_number || 'N/A'}</Text>
+                    </FormControl>
+                    <FormControl>
+                      <FormLabel>Aadhar Card Attachment</FormLabel>
+                      {renderAttachment(viewedFaculty.aadhar_card_attachment)}
+                    </FormControl>
+                  </SimpleGrid>
+                </Box>
+
+                {/* Company Information */}
+                <Box>
+                  <Heading size="sm" mb={3}>Company Information</Heading>
+                  <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
+                    <FormControl>
+                      <FormLabel>GST Number</FormLabel>
+                      <Text fontSize="sm" color={textColor}>{viewedFaculty.gst_number || 'N/A'}</Text>
+                    </FormControl>
+                    <FormControl>
+                      <FormLabel>Company Name</FormLabel>
+                      <Text fontSize="sm" color={textColor}>{viewedFaculty.company_name || 'N/A'}</Text>
+                    </FormControl>
+                  </SimpleGrid>
+                </Box>
+
+                {/* Banking */}
+                <Box>
+                  <Heading size="sm" mb={3}>Banking</Heading>
+                  <FormControl>
+                    <FormLabel>Cancel Cheque Copy</FormLabel>
+                    {renderAttachment(viewedFaculty.cancel_cheque_copy)}
+                  </FormControl>
+                </Box>
+
+                {/* Workload */}
+                <Box>
+                  <Heading size="sm" mb={3}>Workload</Heading>
+                  <Text fontSize="sm" color={textColor}>{viewedFaculty.workload || 'N/A'}</Text>
+                </Box>
+              </Stack>
+            )}
+          </ModalBody>
         </ModalContent>
       </Modal>
     </Box>

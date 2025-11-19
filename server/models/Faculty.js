@@ -11,7 +11,7 @@ const Faculty = sequelize.define('faculty', {
   },
   employee_id: {
     type: DataTypes.TEXT,
-    allowNull: false,
+    allowNull: true,  // Updated to allow NULL
     unique: true,
   },
   name: {
@@ -53,6 +53,63 @@ const Faculty = sequelize.define('faculty', {
   active: {
     type: DataTypes.TEXT,
     allowNull: false,
+  },
+  // New columns (all allowNull: true by default)
+  sfdcid: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  email: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  mobile: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  regular_visiting: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  pan_card_number: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  pan_card_attachment: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  aadhar_card_number: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  aadhar_card_attachment: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  gst_number: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  company_name: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  self_photo: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  address: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  cancel_cheque_copy: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  workload: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
   },
 }, {
   schema: 'app',

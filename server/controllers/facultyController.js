@@ -123,8 +123,8 @@ const facultyController = {
         ];
       }
 
-      // Column filters for active and designation (exact matches)
-      const columns = ['active', 'designation'];
+      // Column filters for active, designation, and new ones: regular_visiting, address, workload (exact matches)
+      const columns = ['active', 'designation', 'regular_visiting', 'address', 'workload'];
       for (const column of columns) {
         if (req.query[column]) {
           const vals = req.query[column].split(',');
@@ -368,7 +368,12 @@ const facultyController = {
 
   async createFaculty(req, res) {
     try {
-      const { employee_id, name, designation, school_id, reporting_manager, department_id, area_id, active } = req.body;
+      const { 
+        employee_id, name, designation, school_id, reporting_manager, department_id, area_id, active,
+        sfdcid, email, mobile, regular_visiting, pan_card_number, pan_card_attachment, 
+        aadhar_card_number, aadhar_card_attachment, gst_number, company_name, self_photo, 
+        address, cancel_cheque_copy, workload 
+      } = req.body;
       if (!employee_id || !name || !designation || !reporting_manager || active === undefined) {
         return res.status(400).json({ message: 'Missing required fields: employee_id, name, designation, reporting_manager, active' });
       }
@@ -387,6 +392,21 @@ const facultyController = {
         department_id,
         area_id,
         active: active ? 'true' : 'false',
+        // New optional fields
+        sfdcid,
+        email,
+        mobile,
+        regular_visiting,
+        pan_card_number,
+        pan_card_attachment,
+        aadhar_card_number,
+        aadhar_card_attachment,
+        gst_number,
+        company_name,
+        self_photo,
+        address,
+        cancel_cheque_copy,
+        workload,
       });
 
       // Refresh cache after write
@@ -420,7 +440,12 @@ const facultyController = {
   async updateFaculty(req, res) {
     try {
       const { id } = req.params;
-      const { employee_id, name, designation, school_id, reporting_manager, department_id, area_id, active } = req.body;
+      const { 
+        employee_id, name, designation, school_id, reporting_manager, department_id, area_id, active,
+        sfdcid, email, mobile, regular_visiting, pan_card_number, pan_card_attachment, 
+        aadhar_card_number, aadhar_card_attachment, gst_number, company_name, self_photo, 
+        address, cancel_cheque_copy, workload 
+      } = req.body;
 
       const faculty = await Faculty.findByPk(id);
       if (!faculty) {
@@ -436,6 +461,21 @@ const facultyController = {
       if (department_id !== undefined) updateData.department_id = department_id;
       if (area_id !== undefined) updateData.area_id = area_id;
       if (active !== undefined) updateData.active = active ? 'true' : 'false';
+      // New optional fields
+      if (sfdcid !== undefined) updateData.sfdcid = sfdcid;
+      if (email !== undefined) updateData.email = email;
+      if (mobile !== undefined) updateData.mobile = mobile;
+      if (regular_visiting !== undefined) updateData.regular_visiting = regular_visiting;
+      if (pan_card_number !== undefined) updateData.pan_card_number = pan_card_number;
+      if (pan_card_attachment !== undefined) updateData.pan_card_attachment = pan_card_attachment;
+      if (aadhar_card_number !== undefined) updateData.aadhar_card_number = aadhar_card_number;
+      if (aadhar_card_attachment !== undefined) updateData.aadhar_card_attachment = aadhar_card_attachment;
+      if (gst_number !== undefined) updateData.gst_number = gst_number;
+      if (company_name !== undefined) updateData.company_name = company_name;
+      if (self_photo !== undefined) updateData.self_photo = self_photo;
+      if (address !== undefined) updateData.address = address;
+      if (cancel_cheque_copy !== undefined) updateData.cancel_cheque_copy = cancel_cheque_copy;
+      if (workload !== undefined) updateData.workload = workload;
 
       await faculty.update(updateData);
 

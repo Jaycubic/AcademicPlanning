@@ -113,7 +113,7 @@ const hodController = {
         const depts = await Department.findAll({
           attributes: ['id', [col('description'), 'name']],
           where: deptWhere,
-          order: [[col('description'), 'ASC']],
+          order: [['description', 'ASC']],
         });
         uniques = depts.map(d => ({ value: d.id.toString(), label: d.name }));
       }

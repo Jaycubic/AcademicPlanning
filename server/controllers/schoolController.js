@@ -109,8 +109,8 @@ const schoolController = {
     try {
       const { column, search = '' } = req.query;
       let uniques = [];
-      const where = search ? { [column]: { [Op.iLike]: `%${search}%` } } : {};
       const dbColumn = column === 'name' ? 'description' : column;
+      const where = search ? { [dbColumn]: { [Op.iLike]: `%${search}%` } } : {};
       const values = await School.findAll({
         attributes: [[fn('DISTINCT', col(dbColumn)), 'val']],
         where: { ...where, [dbColumn]: { [Op.not]: null } },

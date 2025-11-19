@@ -39,21 +39,10 @@ const hodController = {
       }
 
       // Column filters
-      if (req.query.name) {
-        const names = req.query.name.split(',');
-        filters.name = { [Op.in]: names };
-      }
       if (req.query.department) {
         const deptIds = req.query.department.split(',').map(id => parseInt(id)).filter(id => !isNaN(id));
         if (deptIds.length > 0) {
           filters.department_id = { [Op.in]: deptIds };
-        }
-      }
-      if (req.query.active) {
-        const vals = req.query.active.split(',');
-        const bools = vals.map(v => v === 'true');
-        if (bools.length > 0) {
-          filters.active = { [Op.in]: bools };
         }
       }
 
@@ -130,16 +119,7 @@ const hodController = {
       const { column, search = '' } = req.query;
       let uniques = [];
 
-      if (column === 'name') {
-        const where = search ? { name: { [Op.iLike]: `%${search}%` } } : { name: { [Op.not]: null } };
-        const values = await Hod.findAll({
-          attributes: [[fn('DISTINCT', col('name')), 'val']],
-          where,
-          raw: true,
-        });
-        const uniqueVals = [...new Set(values.map(v => v.val))].filter(Boolean).sort();
-        uniques = uniqueVals.map(u => ({ value: u, label: u }));
-      } else if (column === 'department') {
+      if (column === 'department') {
         const deptWhere = search ? { description: { [Op.iLike]: `%${search}%` } } : {};
         const depts = await Department.findAll({
           attributes: ['id', [col('description'), 'name']],
@@ -147,14 +127,6 @@ const hodController = {
           order: [[col('description'), 'ASC']],
         });
         uniques = depts.map(d => ({ value: d.id.toString(), label: d.name }));
-      } else if (column === 'active') {
-        const values = await Hod.findAll({
-          attributes: [[fn('DISTINCT', col('active')), 'val']],
-          where: { active: { [Op.not]: null } },
-          raw: true,
-        });
-        const uniqueVals = [...new Set(values.map(v => v.val))];
-        uniques = uniqueVals.map(av => ({ value: av.toString(), label: av ? 'Active' : 'Inactive' }));
       }
 
       res.json(uniques);

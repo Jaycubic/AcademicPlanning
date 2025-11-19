@@ -115,10 +115,10 @@ function SDAHManager() {
   const [editForm, setEditForm] = useState({});
   const [globalFilters, setGlobalFilters] = useState({ search: '' });
   const initialColumnFilters = {
-    school: { code: [], name: [], dean: [], email_id: [] },
+    school: { code: [], name: [] },
     department: { name: [], school: [] },
     area: { name: [], department: [] },
-    hod: { name: [], department: [], active: [] },
+    hod: { department: [] },
     sectionCode: {},
   };
   const [columnFilters, setColumnFilters] = useState(initialColumnFilters);
@@ -138,10 +138,10 @@ function SDAHManager() {
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
   const tabData = [
-    { key: 'school', service: schoolService, filterable: ['code', 'name', 'dean', 'email_id'], columns: ['Code', 'Name', 'Dean', 'Email ID'] },
+    { key: 'school', service: schoolService, filterable: ['code', 'name'], columns: ['Code', 'Name', 'Dean', 'Email ID'] },
     { key: 'department', service: departmentService, filterable: ['name', 'school'], columns: ['Name', 'School'] },
     { key: 'area', service: areaService, filterable: ['name', 'department'], columns: ['Name', 'Department'] },
-    { key: 'hod', service: hodService, filterable: ['name', 'department', 'active'], columns: ['Name', 'Email', 'Department', 'Active'] },
+    { key: 'hod', service: hodService, filterable: ['department'], columns: ['Name', 'Email', 'Department', 'Active'] },
     { key: 'sectionCode', service: sectionCodingService, filterable: [], columns: ['Code', 'Section Alphabet'] },
   ];
   const getCurrentData = () => {

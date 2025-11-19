@@ -45,14 +45,6 @@ const schoolController = {
         const names = req.query.name.split(',');
         filters.description = { [Op.in]: names };
       }
-      if (req.query.dean) {
-        const deans = req.query.dean.split(',');
-        filters.dean = { [Op.in]: deans };
-      }
-      if (req.query.email_id) {
-        const emails = req.query.email_id.split(',');
-        filters.email_id = { [Op.in]: emails };
-      }
 
       // Order
       const order = [[sortField, sortDir]];

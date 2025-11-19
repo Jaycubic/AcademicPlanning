@@ -1,7 +1,7 @@
 const { DataTypes } = require('sequelize');
 const sequelize = require('../config/connection');
 
-const MidTermFacultyFeedback = sequelize.define('mid_term_faculty_feedback', {
+const MidTermSemFacultyFeedback = sequelize.define('mid_term_sem_faculty_feedback', {
   id: {
     type: DataTypes.INTEGER,
     primaryKey: true,
@@ -10,8 +10,7 @@ const MidTermFacultyFeedback = sequelize.define('mid_term_faculty_feedback', {
   },
   course_feedback_name: {
     type: DataTypes.TEXT,
-    allowNull: false,
-    unique: true,
+    allowNull: true,
   },
   primary_faculty_full_name: {
     type: DataTypes.TEXT,
@@ -45,39 +44,39 @@ const MidTermFacultyFeedback = sequelize.define('mid_term_faculty_feedback', {
     type: DataTypes.BOOLEAN,
     allowNull: true,
   },
-  q1: {
-    type: DataTypes.BOOLEAN,
-    allowNull: true,
-  },
-  q2: {
-    type: DataTypes.BOOLEAN,
-    allowNull: true,
-  },
-  q3: {
-    type: DataTypes.BOOLEAN,
-    allowNull: true,
-  },
-  q4: {
-    type: DataTypes.BOOLEAN,
-    allowNull: true,
-  },
-  q5: {
-    type: DataTypes.BOOLEAN,
-    allowNull: true,
-  },
-  q6: {
+  m1: {
     type: DataTypes.TEXT,
     allowNull: true,
   },
-  q7: {
+  m2: {
     type: DataTypes.TEXT,
     allowNull: true,
   },
-  q8: {
+  m3: {
     type: DataTypes.TEXT,
     allowNull: true,
   },
-  q9: {
+  m4: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  m5: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  m6: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  m7: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  m8: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  m9: {
     type: DataTypes.TEXT,
     allowNull: true,
   },
@@ -92,7 +91,7 @@ const MidTermFacultyFeedback = sequelize.define('mid_term_faculty_feedback', {
   },
 }, {
   schema: 'app',
-  tableName: 'mid_term_faculty_feedback',
+  tableName: 'mid_term_sem_faculty_feedback',
   timestamps: true,
   createdAt: 'created_at',
   updatedAt: 'updated_at',
@@ -100,9 +99,8 @@ const MidTermFacultyFeedback = sequelize.define('mid_term_faculty_feedback', {
     { fields: ['course_offering'] },
     { fields: ['department_account_name'] },
     { fields: ['primary_faculty_full_name'] },
-    { fields: ['course_feedback_name'] },
     { fields: ['department_account_name', 'course_offering'] },
   ],
 });
 
-module.exports = MidTermFacultyFeedback;
+module.exports = MidTermSemFacultyFeedback;

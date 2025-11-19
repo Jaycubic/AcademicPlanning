@@ -1,11 +1,11 @@
 const { Op, fn, col } = require('sequelize');
 const sequelize = require('../config/connection');
-const MidTermFacultyFeedback = require('../models/MidTermFacultyFeedback');
-const FeedbackQuestion = require('../models/FeedbackQuestion');
+const MidTermSemFacultyFeedback = require('../models/MidTermSemFacultyFeedback');
+const MidTermFeedbackQuestion = require('../models/MidTermFeedbackQuestion');
 const redis = require('redis');
-const cacheMidTermFacultyFeedback = require('../service/cacheMidTermFacultyFeedback'); // Import to trigger refresh on writes
+const cacheMidTermSemFacultyFeedback = require('../service/cacheMidTermSemFacultyFeedback'); // Import to trigger refresh on writes
 require('dotenv').config();
-const { importMidTermFacultyFeedbackData } = require('./importMidTermFacultyFeedbackController');
+const { importMidTermSemFacultyFeedbackData } = require('./importMidTermSemFacultyFeedbackController');
 
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
@@ -15,8 +15,8 @@ const redisClient = redis.createClient({
 redisClient.on('error', (err) => console.error('Redis Client Error:', err));
 redisClient.connect();
 
-const midTermFacultyFeedbackController = {
-  async getAllMidTermFacultyFeedback(req, res) {
+const midTermSemFacultyFeedbackController = {
+  async getAllMidTermSemFacultyFeedback(req, res) {
     try {
       const page = parseInt(req.query.page) || 1;
       const limit = parseInt(req.query.limit) || 100;
@@ -37,10 +37,15 @@ const midTermFacultyFeedbackController = {
           { secondary_faculty_full_name: { [Op.iLike]: `%${search}%` } },
           { third_faculty_full_name: { [Op.iLike]: `%${search}%` } },
           { fourth_faculty_full_name: { [Op.iLike]: `%${search}%` } },
-          { q6: { [Op.iLike]: `%${search}%` } },
-          { q7: { [Op.iLike]: `%${search}%` } },
-          { q8: { [Op.iLike]: `%${search}%` } },
-          { q9: { [Op.iLike]: `%${search}%` } },
+          { m1: { [Op.iLike]: `%${search}%` } },
+          { m2: { [Op.iLike]: `%${search}%` } },
+          { m3: { [Op.iLike]: `%${search}%` } },
+          { m4: { [Op.iLike]: `%${search}%` } },
+          { m5: { [Op.iLike]: `%${search}%` } },
+          { m6: { [Op.iLike]: `%${search}%` } },
+          { m7: { [Op.iLike]: `%${search}%` } },
+          { m8: { [Op.iLike]: `%${search}%` } },
+          { m9: { [Op.iLike]: `%${search}%` } },
         ];
       }
 
@@ -69,14 +74,14 @@ const midTermFacultyFeedbackController = {
 
       if (Object.keys(filters).length > 0 || search) {
         // If filters or search present, query DB directly (efficient with indexes)
-        const { count, rows } = await MidTermFacultyFeedback.findAndCountAll({
+        const { count, rows } = await MidTermSemFacultyFeedback.findAndCountAll({
           where: filters,
           limit,
           offset,
           order,
         });
         // Fetch questions once
-        const questions = await FeedbackQuestion.findAll({
+        const questions = await MidTermFeedbackQuestion.findAll({
           order: [['question_order', 'ASC']],
           raw: true,
         });
@@ -89,13 +94,13 @@ const midTermFacultyFeedbackController = {
         });
       } else {
         // No filters: Try Redis first
-        const cachedTotal = await redisClient.get('totalMidTermFacultyFeedbackCount');
-        const cachedPageData = await redisClient.get(`midTermFacultyFeedback:page:${page}`);
+        const cachedTotal = await redisClient.get('totalMidTermSemFacultyFeedbackCount');
+        const cachedPageData = await redisClient.get(`midTermSemFacultyFeedback:page:${page}`);
         if (cachedTotal && cachedPageData) {
           const total = JSON.parse(cachedTotal).total;
           const data = JSON.parse(cachedPageData);
           // Fetch questions once
-          const questions = await FeedbackQuestion.findAll({
+          const questions = await MidTermFeedbackQuestion.findAll({
             order: [['question_order', 'ASC']],
             raw: true,
           });
@@ -108,13 +113,13 @@ const midTermFacultyFeedbackController = {
           });
         } else {
           // Fallback to DB if cache miss
-          const { count, rows } = await MidTermFacultyFeedback.findAndCountAll({
+          const { count, rows } = await MidTermSemFacultyFeedback.findAndCountAll({
             limit,
             offset,
             order,
           });
           // Fetch questions once
-          const questions = await FeedbackQuestion.findAll({
+          const questions = await MidTermFeedbackQuestion.findAll({
             order: [['question_order', 'ASC']],
             raw: true,
           });
@@ -126,12 +131,12 @@ const midTermFacultyFeedbackController = {
             questions,
           });
           // Trigger cache refresh in background
-          cacheMidTermFacultyFeedback();
+          cacheMidTermSemFacultyFeedback();
         }
       }
     } catch (error) {
-      console.error('Error fetching mid term faculty feedback:', error);
-      res.status(500).json({ message: 'Error fetching mid term faculty feedback', error: error.message });
+      console.error('Error fetching mid term sem faculty feedback:', error);
+      res.status(500).json({ message: 'Error fetching mid term sem faculty feedback', error: error.message });
     }
   },
 
@@ -149,7 +154,7 @@ const midTermFacultyFeedbackController = {
         where[column][Op.iLike] = `%${search}%`;
       }
 
-      const values = await MidTermFacultyFeedback.findAll({
+      const values = await MidTermSemFacultyFeedback.findAll({
         attributes: [[fn('DISTINCT', col(column)), column]],
         where,
         order: [[column, 'ASC']],
@@ -165,90 +170,106 @@ const midTermFacultyFeedbackController = {
     }
   },
 
-  async createMidTermFacultyFeedback(req, res) {
+  async createMidTermSemFacultyFeedback(req, res) {
     try {
-      const { course_feedback_name, course_offering, primary_faculty_full_name /* add all other fields as needed */ } = req.body;
-      if (!course_feedback_name || !course_offering) {
+      const { course_feedback_name, primary_faculty_full_name, pf_visiting, secondary_faculty_full_name, sf_visiting, third_faculty_full_name, tf_visiting, fourth_faculty_full_name, ff_visiting, m1, m2, m3, m4, m5, m6, m7, m8, m9, department_account_name, course_offering } = req.body;
+      if (!course_offering) {
         return res.status(400).json({ message: 'Missing required fields' });
       }
 
-      const newMidTermFacultyFeedback = await MidTermFacultyFeedback.create({
+      const newMidTermSemFacultyFeedback = await MidTermSemFacultyFeedback.create({
         course_feedback_name,
-        course_offering,
         primary_faculty_full_name,
-        // ... map other body fields
+        pf_visiting,
+        secondary_faculty_full_name,
+        sf_visiting,
+        third_faculty_full_name,
+        tf_visiting,
+        fourth_faculty_full_name,
+        ff_visiting,
+        m1,
+        m2,
+        m3,
+        m4,
+        m5,
+        m6,
+        m7,
+        m8,
+        m9,
+        department_account_name,
+        course_offering,
       });
 
       // Refresh cache after write
-      cacheMidTermFacultyFeedback();
+      cacheMidTermSemFacultyFeedback();
 
-      res.status(201).json({ message: 'Mid term faculty feedback created successfully', midTermFacultyFeedback: newMidTermFacultyFeedback });
+      res.status(201).json({ message: 'Mid term sem faculty feedback created successfully', midTermSemFacultyFeedback: newMidTermSemFacultyFeedback });
     } catch (error) {
-      console.error('Error creating mid term faculty feedback:', error);
-      res.status(500).json({ message: 'Error creating mid term faculty feedback', error: error.message });
+      console.error('Error creating mid term sem faculty feedback:', error);
+      res.status(500).json({ message: 'Error creating mid term sem faculty feedback', error: error.message });
     }
   },
 
-  async getMidTermFacultyFeedbackById(req, res) {
+  async getMidTermSemFacultyFeedbackById(req, res) {
     try {
       const { id } = req.params;
-      const midTermFacultyFeedback = await MidTermFacultyFeedback.findByPk(id);
-      if (!midTermFacultyFeedback) {
-        return res.status(404).json({ message: 'Mid term faculty feedback not found' });
+      const midTermSemFacultyFeedback = await MidTermSemFacultyFeedback.findByPk(id);
+      if (!midTermSemFacultyFeedback) {
+        return res.status(404).json({ message: 'Mid term sem faculty feedback not found' });
       }
-      res.json(midTermFacultyFeedback);
+      res.json(midTermSemFacultyFeedback);
     } catch (error) {
-      console.error('Error fetching mid term faculty feedback:', error);
-      res.status(500).json({ message: 'Error fetching mid term faculty feedback', error: error.message });
+      console.error('Error fetching mid term sem faculty feedback:', error);
+      res.status(500).json({ message: 'Error fetching mid term sem faculty feedback', error: error.message });
     }
   },
 
-  async updateMidTermFacultyFeedback(req, res) {
+  async updateMidTermSemFacultyFeedback(req, res) {
     try {
       const { id } = req.params;
       const updateData = req.body; // Assume partial updates
 
-      const midTermFacultyFeedback = await MidTermFacultyFeedback.findByPk(id);
-      if (!midTermFacultyFeedback) {
-        return res.status(404).json({ message: 'Mid term faculty feedback not found' });
+      const midTermSemFacultyFeedback = await MidTermSemFacultyFeedback.findByPk(id);
+      if (!midTermSemFacultyFeedback) {
+        return res.status(404).json({ message: 'Mid term sem faculty feedback not found' });
       }
 
-      await midTermFacultyFeedback.update(updateData);
+      await midTermSemFacultyFeedback.update(updateData);
 
       // Refresh cache after write
-      cacheMidTermFacultyFeedback();
+      cacheMidTermSemFacultyFeedback();
 
-      res.json({ message: 'Mid term faculty feedback updated successfully', midTermFacultyFeedback });
+      res.json({ message: 'Mid term sem faculty feedback updated successfully', midTermSemFacultyFeedback });
     } catch (error) {
-      console.error('Error updating mid term faculty feedback:', error);
-      res.status(500).json({ message: 'Error updating mid term faculty feedback', error: error.message });
+      console.error('Error updating mid term sem faculty feedback:', error);
+      res.status(500).json({ message: 'Error updating mid term sem faculty feedback', error: error.message });
     }
   },
 
-  async deleteMidTermFacultyFeedback(req, res) {
+  async deleteMidTermSemFacultyFeedback(req, res) {
     try {
       const { id } = req.params;
-      const midTermFacultyFeedback = await MidTermFacultyFeedback.findByPk(id);
-      if (!midTermFacultyFeedback) {
-        return res.status(404).json({ message: 'Mid term faculty feedback not found' });
+      const midTermSemFacultyFeedback = await MidTermSemFacultyFeedback.findByPk(id);
+      if (!midTermSemFacultyFeedback) {
+        return res.status(404).json({ message: 'Mid term sem faculty feedback not found' });
       }
-      await midTermFacultyFeedback.destroy();
+      await midTermSemFacultyFeedback.destroy();
 
       // Refresh cache after write
-      cacheMidTermFacultyFeedback();
+      cacheMidTermSemFacultyFeedback();
 
-      res.json({ message: 'Mid term faculty feedback deleted successfully' });
+      res.json({ message: 'Mid term sem faculty feedback deleted successfully' });
     } catch (error) {
-      console.error('Error deleting mid term faculty feedback:', error);
-      res.status(500).json({ message: 'Error deleting mid term faculty feedback', error: error.message });
+      console.error('Error deleting mid term sem faculty feedback:', error);
+      res.status(500).json({ message: 'Error deleting mid term sem faculty feedback', error: error.message });
     }
   },
 
   async importFromSheet(req, res) {
     try {
-      const response = await importMidTermFacultyFeedbackData();
+      const response = await importMidTermSemFacultyFeedbackData();
       if (response.success) {
-        cacheMidTermFacultyFeedback();
+        cacheMidTermSemFacultyFeedback();
         res.json({ message: response.message });
       } else {
         res.status(400).json({ message: response.message });
@@ -260,4 +281,4 @@ const midTermFacultyFeedbackController = {
   },
 };
 
-module.exports = midTermFacultyFeedbackController;
+module.exports = midTermSemFacultyFeedbackController;

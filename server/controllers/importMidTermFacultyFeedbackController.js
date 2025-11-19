@@ -2,8 +2,8 @@ const { google } = require('googleapis');
 const { OAuth2Client } = require('google-auth-library');
 const sequelize = require('../config/connection');
 const { Op, QueryTypes } = require('sequelize');
-const MidTermFacultyFeedback = require('../models/MidTermFacultyFeedback');
-const FeedbackQuestion = require('../models/FeedbackQuestion');
+const MidTermSemFacultyFeedback = require('../models/MidTermSemFacultyFeedback');
+const MidTermFeedbackQuestion = require('../models/MidTermFeedbackQuestion');
 const { Op: SequelizeOp } = require('sequelize');
 
 async function findUserRowWithRefreshToken() {
@@ -22,8 +22,8 @@ async function findUserRowWithRefreshToken() {
   }
 }
 
-async function importMidTermFacultyFeedbackData() {
-  console.log('Starting importMidTermFacultyFeedbackData...');
+async function importMidTermSemFacultyFeedbackData() {
+  console.log('Starting importMidTermSemFacultyFeedbackData...');
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
     console.error('Missing GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET in env');
     return { success: false, message: "Missing GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET in env" };
@@ -75,9 +75,9 @@ async function importMidTermFacultyFeedbackData() {
 
   // Try multiple possible ranges
   const possibleRanges = [
-    "Mid Term Faculty Feedback!A:T",
     "'Mid Term Faculty Feedback'!A:T",
-    ...sheetInfo.map(s => `${s.title}!A:T`), // Try all sheet names
+    "Mid Term Faculty Feedback!A:T",
+    ...sheetInfo.map(s => `'${s.title}'!A:T`), // Try all sheet names
   ];
 
   let fetchSuccess = false;
@@ -127,17 +127,12 @@ async function importMidTermFacultyFeedbackData() {
     'Course Offering ID': 'course_offering',
   };
 
-  // Find question range - fixed based on structure: questions start at index 9 (J), end before Department (index 18)
-  const questionStartIndex = 9; // J
-  const questionEndIndex = 17; // R
-  const numQuestions = questionEndIndex - questionStartIndex + 1; // 9
-  if (numQuestions !== 9) {
-    return { success: false, message: `Expected 9 questions, found ${numQuestions}` };
-  }
-  console.log(`Detected ${numQuestions} questions`);
+  // Questions are fixed 9, from index 9 to 17 (0-based: 9-17)
+  const questionStartIndex = 9; // J column, 0-based index 9
+  const numQuestions = 9;
 
   // Required columns check
-  const requiredHeaders = ['Course feedback Name', 'Department: Account Name', 'Course Offering ID'];
+  const requiredHeaders = ['Course Offering ID'];
   const missingHeaders = requiredHeaders.filter(h => !headers.includes(h));
   if (missingHeaders.length > 0) {
     return { success: false, message: `Missing required headers: ${missingHeaders.join(', ')}` };
@@ -152,7 +147,7 @@ async function importMidTermFacultyFeedbackData() {
   // Validate required fields
   console.log('Validating required fields...');
   const errors = [];
-  const requiredFields = ['course_feedback_name', 'course_offering'];
+  const requiredFields = ['course_offering'];
   dataRows.forEach((row, idx) => {
     const rowDict = {};
     headers.forEach((h, i) => {
@@ -162,6 +157,13 @@ async function importMidTermFacultyFeedbackData() {
         rowDict[cleanHeader] = row[i] || null;
       }
     });
+    // Map questions m1-m9
+    for (let q = 1; q <= numQuestions; q++) {
+      const qIndex = questionStartIndex + q - 1;
+      if (qIndex < headers.length && row[qIndex]) {
+        rowDict[`m${q}`] = row[qIndex];
+      }
+    }
     requiredFields.forEach(f => {
       if (!rowDict[f]) {
         errors.push(`Row ${idx + 2}: Field "${f}" cannot be null.`);
@@ -178,18 +180,18 @@ async function importMidTermFacultyFeedbackData() {
   try {
     const transactionResult = await sequelize.transaction(async (t) => {
       // Sync questions table (truncate & rebuild for flexibility)
-      await FeedbackQuestion.destroy({ where: {}, transaction: t, truncate: true });
+      await MidTermFeedbackQuestion.destroy({ where: {}, transaction: t, truncate: true });
       for (let i = 0; i < numQuestions; i++) {
         const qText = headers[questionStartIndex + i];
-        await FeedbackQuestion.create({
+        await MidTermFeedbackQuestion.create({
           question_order: i + 1,
           question_text: qText,
         }, { transaction: t });
       }
-      console.log(`Synced ${numQuestions} questions to feedback_questions table`);
+      console.log(`Synced ${numQuestions} questions to mid_term_feedback_questions table`);
 
       // Fetch existing records' course_offering
-      const existingRecords = await MidTermFacultyFeedback.findAll({
+      const existingRecords = await MidTermSemFacultyFeedback.findAll({
         attributes: ['course_offering'],
         where: { course_offering: { [SequelizeOp.ne]: null } },
         raw: true,
@@ -206,20 +208,14 @@ async function importMidTermFacultyFeedbackData() {
         headers.forEach((h, i) => {
           if (!h) return;
           let field = headerToField[h];
-          if (!field && i >= questionStartIndex && i <= questionEndIndex) {
+          if (!field && i >= questionStartIndex && i < questionStartIndex + numQuestions) {
             const qOrder = i - questionStartIndex + 1;
-            field = `q${qOrder}`;
+            field = `m${qOrder}`;
           }
           if (field) {
             let val = row[i];
             if (field.endsWith('_visiting')) {
-              rowDict[field] = val ? (val.toUpperCase() === 'TRUE' || val.toLowerCase() === 'true' || val.toLowerCase() === 'yes') : false;
-            } else if (field.startsWith('q') && parseInt(field.slice(1)) <= 5) {
-              // q1-q5: boolean (Yes/No)
-              rowDict[field] = val ? (val.toLowerCase() === 'yes' || val.toLowerCase() === 'true') : false;
-            } else if (field.startsWith('q') && parseInt(field.slice(1)) > 5) {
-              // q6-q9: text
-              rowDict[field] = val || null;
+              rowDict[field] = val ? (val.toUpperCase() === 'TRUE' || val.toLowerCase() === 'true') : false;
             } else {
               rowDict[field] = val || null;
             }
@@ -241,7 +237,7 @@ async function importMidTermFacultyFeedbackData() {
       const toRemoveCourseOfferings = Array.from(dbCourseOfferings).filter(c => !sheetCourseOfferings.has(c));
       console.log(`Records to remove: ${toRemoveCourseOfferings.length}`);
       if (toRemoveCourseOfferings.length > 0) {
-        removed = await MidTermFacultyFeedback.destroy({
+        removed = await MidTermSemFacultyFeedback.destroy({
           where: { course_offering: { [SequelizeOp.in]: toRemoveCourseOfferings } },
           transaction: t,
         });
@@ -251,7 +247,7 @@ async function importMidTermFacultyFeedbackData() {
       // Upsert each row (uses unique course_offering)
       for (let i = 0; i < upsertDataList.length; i++) {
         const upsertData = upsertDataList[i];
-        const [instance, created] = await MidTermFacultyFeedback.upsert(upsertData, { transaction: t });
+        const [instance, created] = await MidTermSemFacultyFeedback.upsert(upsertData, { transaction: t });
         if (created) {
           appended++;
         } else {
@@ -278,4 +274,4 @@ async function importMidTermFacultyFeedbackData() {
   }
 }
 
-module.exports = { importMidTermFacultyFeedbackData };
+module.exports = { importMidTermSemFacultyFeedbackData };

@@ -109,23 +109,10 @@ const hodController = {
       const { column, search = '' } = req.query;
       let uniques = [];
       if (column === 'department') {
-        // Fetch distinct department_ids used in hods
-        const deptIdResults = await Hod.findAll({
-          attributes: [[fn('DISTINCT', col('department_id')), 'did']],
-          where: { department_id: { [Op.ne]: null } },
-          raw: true,
-        });
-        const distinctDeptIds = [...new Set(deptIdResults.map(r => r.did))].filter(id => id != null);
-        if (distinctDeptIds.length === 0) {
-          return res.json([]);
-        }
         const deptWhere = search ? { description: { [Op.iLike]: `%${search}%` } } : {};
         const depts = await Department.findAll({
-          where: {
-            ...deptWhere,
-            id: { [Op.in]: distinctDeptIds }
-          },
           attributes: ['id', [col('description'), 'name']],
+          where: deptWhere,
           order: [['description', 'ASC']],
         });
         uniques = depts.map(d => ({ value: d.id.toString(), label: d.name }));

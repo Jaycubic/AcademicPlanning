@@ -141,23 +141,10 @@ const departmentController = {
         const uniqueVals = [...new Set(values.map(v => v.val))].filter(Boolean).sort();
         uniques = uniqueVals.map(u => ({ value: u, label: u }));
       } else if (column === 'school') {
-        // Fetch distinct school_ids used in departments
-        const schoolIdResults = await Department.findAll({
-          attributes: [[fn('DISTINCT', col('school_id')), 'sid']],
-          where: { school_id: { [Op.ne]: null } },
-          raw: true,
-        });
-        const distinctSchoolIds = [...new Set(schoolIdResults.map(r => r.sid))].filter(id => id != null);
-        if (distinctSchoolIds.length === 0) {
-          return res.json([]);
-        }
         const schoolWhere = search ? { description: { [Op.iLike]: `%${search}%` } } : {};
         const schools = await School.findAll({
-          where: {
-            ...schoolWhere,
-            id: { [Op.in]: distinctSchoolIds }
-          },
-          attributes: ['id', [col('description'), 'name']],
+          attributes: ['id', ['description', 'name']],
+          where: schoolWhere,
           order: [['description', 'ASC']],
         });
         uniques = schools.map(s => ({ value: s.id.toString(), label: s.name }));

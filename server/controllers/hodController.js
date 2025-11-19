@@ -4,19 +4,15 @@ const Hod = require('../models/Hod');
 const Department = require('../models/Department');
 const redis = require('redis');
 require('dotenv').config();
-
 // Define associations
 Department.hasMany(Hod, { foreignKey: 'department_id', as: 'hod' });
 Hod.belongsTo(Department, { foreignKey: 'department_id', as: 'department' });
-
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
   password: process.env.REDIS_PASSWORD || undefined,
 });
-
 redisClient.on('error', (err) => console.error('Redis Client Error:', err));
 redisClient.connect();
-
 const hodController = {
   async getAllHods(req, res) {
     try {
@@ -26,10 +22,8 @@ const hodController = {
       const search = req.query.search || '';
       const sortField = req.query.sortField || 'id';
       const sortDir = req.query.sortDir || 'ASC';
-
       // Build filters
       const filters = {};
-
       // Global search on name, email
       if (search) {
         filters[Op.or] = [
@@ -37,7 +31,6 @@ const hodController = {
           { email: { [Op.iLike]: `%${search}%` } },
         ];
       }
-
       // Column filters
       if (req.query.department) {
         const deptIds = req.query.department.split(',').map(id => parseInt(id)).filter(id => !isNaN(id));
@@ -45,16 +38,14 @@ const hodController = {
           filters.department_id = { [Op.in]: deptIds };
         }
       }
-
       // Order
       const order = [[sortField, sortDir]];
-
       if (Object.keys(filters).length > 0 || search) {
         // If filters or search present, query DB
         const { count, rows } = await Hod.findAndCountAll({
           where: filters,
-          include: [{ 
-            model: Department, 
+          include: [{
+            model: Department,
             as: 'department',
             attributes: [
               'id',
@@ -87,8 +78,8 @@ const hodController = {
         } else {
           // Fallback to DB if cache miss
           const { count, rows } = await Hod.findAndCountAll({
-            include: [{ 
-              model: Department, 
+            include: [{
+              model: Department,
               as: 'department',
               attributes: [
                 'id',
@@ -113,12 +104,10 @@ const hodController = {
       res.status(500).json({ message: 'Error fetching HODs', error: error.message });
     }
   },
-
   async getUnique(req, res) {
     try {
       const { column, search = '' } = req.query;
       let uniques = [];
-
       if (column === 'department') {
         const deptWhere = search ? { description: { [Op.iLike]: `%${search}%` } } : {};
         const depts = await Department.findAll({
@@ -128,47 +117,42 @@ const hodController = {
         });
         uniques = depts.map(d => ({ value: d.id.toString(), label: d.name }));
       }
-
       res.json(uniques);
     } catch (error) {
       console.error('Error fetching unique values:', error);
       res.status(500).json({ message: 'Error fetching unique values', error: error.message });
     }
   },
-
   async createHod(req, res) {
     try {
       const { name, email, department_id, active } = req.body;
       if (!name || !email || active === undefined) {
         return res.status(400).json({ message: 'Missing required fields: name, email, active' });
       }
-
       const newHod = await Hod.create({
         name,
         email,
         department_id,
         active,
       });
-
       res.status(201).json({ message: 'HOD created successfully', hod: newHod });
     } catch (error) {
       console.error('Error creating HOD:', error);
       res.status(500).json({ message: 'Error creating HOD', error: error.message });
     }
   },
-
   async getHodById(req, res) {
     try {
       const { id } = req.params;
-      const hod = await Hod.findByPk(id, { 
-        include: [{ 
-          model: Department, 
+      const hod = await Hod.findByPk(id, {
+        include: [{
+          model: Department,
           as: 'department',
           attributes: [
             'id',
             [col('description'), 'name']
           ]
-        }] 
+        }]
       });
       if (!hod) {
         return res.status(404).json({ message: 'HOD not found' });
@@ -179,32 +163,26 @@ const hodController = {
       res.status(500).json({ message: 'Error fetching HOD', error: error.message });
     }
   },
-
   async updateHod(req, res) {
     try {
       const { id } = req.params;
       const { name, email, department_id, active } = req.body;
-
       const hod = await Hod.findByPk(id);
       if (!hod) {
         return res.status(404).json({ message: 'HOD not found' });
       }
-
       const updateData = {};
       if (name !== undefined) updateData.name = name;
       if (email !== undefined) updateData.email = email;
       if (department_id !== undefined) updateData.department_id = department_id;
       if (active !== undefined) updateData.active = active;
-
       await hod.update(updateData);
-
       res.json({ message: 'HOD updated successfully', hod });
     } catch (error) {
       console.error('Error updating HOD:', error);
       res.status(500).json({ message: 'Error updating HOD', error: error.message });
     }
   },
-
   async deleteHod(req, res) {
     try {
       const { id } = req.params;
@@ -213,7 +191,6 @@ const hodController = {
         return res.status(404).json({ message: 'HOD not found' });
       }
       await hod.destroy();
-
       res.json({ message: 'HOD deleted successfully' });
     } catch (error) {
       console.error('Error deleting HOD:', error);
@@ -221,5 +198,4 @@ const hodController = {
     }
   },
 };
-
 module.exports = hodController;

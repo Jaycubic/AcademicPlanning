@@ -4,19 +4,15 @@ const Area = require('../models/Area');
 const Department = require('../models/Department');
 const redis = require('redis');
 require('dotenv').config();
-
 // Define associations
 Department.hasMany(Area, { foreignKey: 'department_id', as: 'area' });
 Area.belongsTo(Department, { foreignKey: 'department_id', as: 'department' });
-
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
   password: process.env.REDIS_PASSWORD || undefined,
 });
-
 redisClient.on('error', (err) => console.error('Redis Client Error:', err));
 redisClient.connect();
-
 const areaController = {
   async getAllAreas(req, res) {
     try {
@@ -26,17 +22,14 @@ const areaController = {
       const search = req.query.search || '';
       const sortField = req.query.sortField || 'id';
       const sortDir = req.query.sortDir || 'ASC';
-
       // Build filters
       const filters = {};
-
       // Global search on name
       if (search) {
         filters[Op.or] = [
           { name: { [Op.iLike]: `%${search}%` } },
         ];
       }
-
       // Column filters
       if (req.query.name) {
         const names = req.query.name.split(',');
@@ -48,16 +41,14 @@ const areaController = {
           filters.department_id = { [Op.in]: deptIds };
         }
       }
-
       // Order
       const order = [[sortField, sortDir]];
-
       if (Object.keys(filters).length > 0 || search) {
         // If filters or search present, query DB
         const { count, rows } = await Area.findAndCountAll({
           where: filters,
-          include: [{ 
-            model: Department, 
+          include: [{
+            model: Department,
             as: 'department',
             attributes: [
               'id',
@@ -90,8 +81,8 @@ const areaController = {
         } else {
           // Fallback to DB if cache miss
           const { count, rows } = await Area.findAndCountAll({
-            include: [{ 
-              model: Department, 
+            include: [{
+              model: Department,
               as: 'department',
               attributes: [
                 'id',
@@ -116,12 +107,10 @@ const areaController = {
       res.status(500).json({ message: 'Error fetching areas', error: error.message });
     }
   },
-
   async getUnique(req, res) {
     try {
       const { column, search = '' } = req.query;
       let uniques = [];
-
       if (column === 'name') {
         const where = search ? { name: { [Op.iLike]: `%${search}%` } } : { name: { [Op.not]: null } };
         const values = await Area.findAll({
@@ -140,45 +129,40 @@ const areaController = {
         });
         uniques = depts.map(d => ({ value: d.id.toString(), label: d.name }));
       }
-
       res.json(uniques);
     } catch (error) {
       console.error('Error fetching unique values:', error);
       res.status(500).json({ message: 'Error fetching unique values', error: error.message });
     }
   },
-
   async createArea(req, res) {
     try {
       const { name, department_id } = req.body;
       if (!name) {
         return res.status(400).json({ message: 'Missing required field: name' });
       }
-
       const newArea = await Area.create({
         name,
         department_id,
       });
-
       res.status(201).json({ message: 'Area created successfully', area: newArea });
     } catch (error) {
       console.error('Error creating area:', error);
       res.status(500).json({ message: 'Error creating area', error: error.message });
     }
   },
-
   async getAreaById(req, res) {
     try {
       const { id } = req.params;
-      const area = await Area.findByPk(id, { 
-        include: [{ 
-          model: Department, 
+      const area = await Area.findByPk(id, {
+        include: [{
+          model: Department,
           as: 'department',
           attributes: [
             'id',
             [col('description'), 'name']
           ]
-        }] 
+        }]
       });
       if (!area) {
         return res.status(404).json({ message: 'Area not found' });
@@ -189,30 +173,24 @@ const areaController = {
       res.status(500).json({ message: 'Error fetching area', error: error.message });
     }
   },
-
   async updateArea(req, res) {
     try {
       const { id } = req.params;
       const { name, department_id } = req.body;
-
       const area = await Area.findByPk(id);
       if (!area) {
         return res.status(404).json({ message: 'Area not found' });
       }
-
       const updateData = {};
       if (name !== undefined) updateData.name = name;
       if (department_id !== undefined) updateData.department_id = department_id;
-
       await area.update(updateData);
-
       res.json({ message: 'Area updated successfully', area });
     } catch (error) {
       console.error('Error updating area:', error);
       res.status(500).json({ message: 'Error updating area', error: error.message });
     }
   },
-
   async deleteArea(req, res) {
     try {
       const { id } = req.params;
@@ -221,7 +199,6 @@ const areaController = {
         return res.status(404).json({ message: 'Area not found' });
       }
       await area.destroy();
-
       res.json({ message: 'Area deleted successfully' });
     } catch (error) {
       console.error('Error deleting area:', error);
@@ -229,5 +206,4 @@ const areaController = {
     }
   },
 };
-
 module.exports = areaController;

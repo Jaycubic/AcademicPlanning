@@ -78,7 +78,6 @@ def get_last_synced(table_name):
         if row:
             return row[0]
         return datetime(1900, 1, 1)
-    return datetime(1900, 1, 1)
 
 def update_last_synced(table_name, timestamp):
     qry = text("""
@@ -115,11 +114,11 @@ def sync_devicelog():
     last_synced = get_last_synced('sportsatt_devicelog1part1')
     last_date_str = last_synced.strftime('%Y-%m-%d') if last_synced else '1900-01-01'
     
-    # Fetch existing IDs locally (only recent to optimize, but for deletion, sample)
-    qry_local = "SELECT id FROM app.sportsatt_devicelog1part1"
-    local_df = pd.read_sql_query(qry_local, pg_engine)
+    # Fetch existing IDs locally (recent only for incremental deletion check)
+    qry_local = "SELECT id FROM app.sportsatt_devicelog1part1 WHERE punch_date >= :last_date"
+    local_df = pd.read_sql_query(qry_local, pg_engine, params={'last_date': last_date_str})
     local_set = set(local_df['id'].astype(str))
-    print(f"[{datetime.now().isoformat()}] Found {len(local_set)} existing IDs locally for devicelog.")
+    print(f"[{datetime.now().isoformat()}] Found {len(local_set)} existing recent IDs locally for devicelog.")
     
     # Fetch only new/changed from source (assuming PunchDate >= last_synced date)
     qry_source = """
@@ -132,10 +131,10 @@ def sync_devicelog():
       [PA] AS pa,
       [StuNum] AS stu_num
     FROM [dbo].[SportsAtt_DeviceLog1Part1]
-    WHERE [PunchDate] >= :last_date OR [PunchDate] IS NULL
+    WHERE [PunchDate] >= ? OR [PunchDate] IS NULL
     ORDER BY [PunchDate], [PunchTime]
     """
-    source_df = pd.read_sql_query(qry_source, mssql_engine, params={'last_date': last_date_str})
+    source_df = pd.read_sql_query(qry_source, mssql_engine, params=[last_date_str])
     print(f"[{datetime.now().isoformat()}] Fetched {len(source_df)} new records from source devicelog (since {last_date_str}).")
     
     if source_df.empty:
@@ -144,19 +143,24 @@ def sync_devicelog():
     
     source_set = set(source_df['id'].astype(str))
     
-    # For logs, assume append-only: skip full deletion, only check for orphans in fetched batch (rare)
-    missing = sorted(local_set & source_set - source_set)  # Actually, new ones won't be missing; skip deletion for efficiency
+    # Detect and delete orphans in recent batch
+    missing = sorted(local_set - source_set)
+    num_deletes = 0
     if missing:
         if len(missing) <= DELETION_THRESHOLD:
-            print(f"[{datetime.now().isoformat()}] Deleting {len(missing)} orphan IDs in batch.")
+            print(f"[{datetime.now().isoformat()}] Deleting {len(missing)} orphan IDs in devicelog batch.")
             ids_str = ",".join([f"'{mid}'" for mid in missing])
             delete_sql = text(f"DELETE FROM app.sportsatt_devicelog1part1 WHERE id IN ({ids_str})")
             with pg_engine.begin() as conn:
                 conn.execute(delete_sql)
+            num_deletes = len(missing)
         else:
             print(f"[{datetime.now().isoformat()}] Skipping large deletion in devicelog batch.")
     
-    # Upsert new records (logs likely inserts only)
+    # Get count before upsert
+    old_count = pd.read_sql_query("SELECT COUNT(*) FROM app.sportsatt_devicelog1part1", pg_engine).iloc[0,0]
+    
+    # Upsert new/updated records
     records = []
     for _, row in source_df.iterrows():
         records.append({
@@ -194,16 +198,19 @@ def sync_devicelog():
         except Exception as e:
             print(f"[{datetime.now().isoformat()}] Error during devicelog upsert: {e}")
     
+    # Get count after
+    new_count = pd.read_sql_query("SELECT COUNT(*) FROM app.sportsatt_devicelog1part1", pg_engine).iloc[0,0]
+    
+    # Calculate expected
+    num_inserts = len(source_set - local_set)
+    expected_count = old_count - num_deletes + num_inserts
+    if new_count == expected_count:
+        print(f"[{datetime.now().isoformat()}] Devicelog counts match: {new_count}")
+    else:
+        print(f"[{datetime.now().isoformat()}] Warning: Devicelog counts mismatch. Local: {new_count}, Expected: {expected_count}")
+    
     # Update last_synced to now
     update_last_synced('sportsatt_devicelog1part1', datetime.now())
-    
-    # Verify batch counts (not full)
-    try:
-        batch_local = pd.read_sql_query("SELECT COUNT(*) FROM app.sportsatt_devicelog1part1 WHERE updated_at >= :last_synced", pg_engine, params={'last_synced': last_synced}).iloc[0,0]
-        if batch_local != len(records):
-            print(f"[{datetime.now().isoformat()}] Warning: Devicelog batch mismatch. Local new: {batch_local}, Fetched: {len(records)}")
-    except Exception as e:
-        print(f"[{datetime.now().isoformat()}] Error verifying devicelog batch: {e}")
 
 def sync_schedule():
     """Incremental sync for SportsStudentScheduleandDate: Fetch only recent changes"""
@@ -212,7 +219,7 @@ def sync_schedule():
     last_synced = get_last_synced('sportsstudent_scheduleanddate')
     last_date_str = last_synced.strftime('%Y-%m-%d') if last_synced else '1900-01-01'
     
-    # Fetch existing (stu_num, date) locally
+    # Fetch existing (stu_num, date) locally (recent only)
     qry_local = """
     SELECT stu_num, date FROM app.sportsstudent_scheduleanddate
     WHERE date >= :last_date
@@ -233,9 +240,9 @@ def sync_schedule():
       [Term] AS term,
       [TimeSlot] AS time_slot
     FROM [dbo].[SportsStudentScheduleandDate]
-    WHERE [Date] >= :last_date OR [Date] IS NULL
+    WHERE [Date] >= ? OR [Date] IS NULL
     """
-    source_df = pd.read_sql_query(qry_source, mssql_engine, params={'last_date': last_date_str})
+    source_df = pd.read_sql_query(qry_source, mssql_engine, params=[last_date_str])
     print(f"[{datetime.now().isoformat()}] Fetched {len(source_df)} new records from source schedule (since {last_date_str}).")
     
     if source_df.empty:
@@ -246,6 +253,7 @@ def sync_schedule():
     
     # Detect orphans in batch
     missing = sorted(local_tuples - source_tuples)
+    num_deletes = 0
     if missing:
         if len(missing) <= DELETION_THRESHOLD:
             print(f"[{datetime.now().isoformat()}] Deleting {len(missing)} orphan (stu_num, date) in schedule batch.")
@@ -256,8 +264,12 @@ def sync_schedule():
             """)
             with pg_engine.begin() as conn:
                 conn.execute(delete_sql)
+            num_deletes = len(missing)
         else:
             print(f"[{datetime.now().isoformat()}] Skipping large deletion in schedule batch.")
+    
+    # Get count before upsert
+    old_count = pd.read_sql_query("SELECT COUNT(*) FROM app.sportsstudent_scheduleanddate", pg_engine).iloc[0,0]
     
     # Upsert new/updated records
     records = []
@@ -298,16 +310,19 @@ def sync_schedule():
         except Exception as e:
             print(f"[{datetime.now().isoformat()}] Error during schedule upsert: {e}")
     
+    # Get count after
+    new_count = pd.read_sql_query("SELECT COUNT(*) FROM app.sportsstudent_scheduleanddate", pg_engine).iloc[0,0]
+    
+    # Calculate expected
+    num_inserts = len(source_tuples - local_tuples)
+    expected_count = old_count - num_deletes + num_inserts
+    if new_count == expected_count:
+        print(f"[{datetime.now().isoformat()}] Schedule counts match: {new_count}")
+    else:
+        print(f"[{datetime.now().isoformat()}] Warning: Schedule counts mismatch. Local: {new_count}, Expected: {expected_count}")
+    
     # Update last_synced
     update_last_synced('sportsstudent_scheduleanddate', datetime.now())
-    
-    # Verify batch
-    try:
-        batch_local = pd.read_sql_query("SELECT COUNT(*) FROM app.sportsstudent_scheduleanddate WHERE updated_at >= :last_synced", pg_engine, params={'last_synced': last_synced}).iloc[0,0]
-        if batch_local != len(records):
-            print(f"[{datetime.now().isoformat()}] Warning: Schedule batch mismatch. Local new: {batch_local}, Fetched: {len(records)}")
-    except Exception as e:
-        print(f"[{datetime.now().isoformat()}] Error verifying schedule batch: {e}")
 
 def sync_job():
     """Main sync job: Run both syncs with timeout-aware lock"""
@@ -315,7 +330,7 @@ def sync_job():
     lock_file = f'/tmp/{lock}.lock'
     
     if not acquire_lock(lock_file):
-        print(f"[{datetime.now().isoformat()}] Lock active (or expired); skipping sync.")
+        print(f"[{datetime.now().isoformat()}] Lock active; skipping sync.")
         return
     
     try:
@@ -339,7 +354,7 @@ def initial_full_sync():
 schedule.every(10).seconds.do(sync_job)
 
 print("Starting sports data sync server...")
-# Uncomment next line if you want initial full sync on start
+# Uncomment next line if you want initial full sync on start (will run full on first schedule)
 # initial_full_sync()
 
 while running:

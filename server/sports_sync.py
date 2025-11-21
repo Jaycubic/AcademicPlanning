@@ -115,7 +115,7 @@ def sync_devicelog():
     last_date_str = last_synced.strftime('%Y-%m-%d') if last_synced else '1900-01-01'
     
     # Fetch existing IDs locally (recent only for incremental deletion check)
-    qry_local = "SELECT id FROM app.sportsatt_devicelog1part1 WHERE punch_date >= :last_date"
+    qry_local = text("SELECT id FROM app.sportsatt_devicelog1part1 WHERE punch_date >= :last_date")
     local_df = pd.read_sql_query(qry_local, pg_engine, params={'last_date': last_date_str})
     local_set = set(local_df['id'].astype(str))
     print(f"[{datetime.now().isoformat()}] Found {len(local_set)} existing recent IDs locally for devicelog.")
@@ -220,10 +220,10 @@ def sync_schedule():
     last_date_str = last_synced.strftime('%Y-%m-%d') if last_synced else '1900-01-01'
     
     # Fetch existing (stu_num, date) locally (recent only)
-    qry_local = """
+    qry_local = text("""
     SELECT stu_num, date FROM app.sportsstudent_scheduleanddate
     WHERE date >= :last_date
-    """
+    """)
     local_df = pd.read_sql_query(qry_local, pg_engine, params={'last_date': last_date_str})
     local_tuples = set(zip(local_df['stu_num'].astype(str), local_df['date'].astype(str)))
     print(f"[{datetime.now().isoformat()}] Found {len(local_tuples)} existing recent (stu_num, date) locally for schedule.")

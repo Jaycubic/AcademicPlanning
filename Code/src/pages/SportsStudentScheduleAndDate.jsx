@@ -91,7 +91,17 @@ const SkeletonMobileCard = () => (
   </Card>
 );
 // Calendar Component
-const ScheduleCalendar = ({ schedule, studentName, isOpen, onClose }) => {
+const ScheduleCalendar = ({ schedule, timeSlot, studentName, isOpen, onClose }) => {
+  const formatTime = (time24) => {
+    if (!time24) return 'N/A';
+    const [hourStr, minuteStr] = time24.split(':');
+    let hour = parseInt(hourStr);
+    const minute = minuteStr || '00';
+    const ampm = hour >= 12 ? 'PM' : 'AM';
+    hour = hour % 12;
+    hour = hour ? hour : 12;
+    return `${hour.toString().padStart(2, '0')}:${minute} ${ampm}`;
+  };
   if (!schedule || Object.keys(schedule).length === 0) {
     return (
       <Modal isOpen={isOpen} onClose={onClose} size="xl" position="fixed">
@@ -148,9 +158,8 @@ const ScheduleCalendar = ({ schedule, studentName, isOpen, onClose }) => {
               return <Box key={idx} h={6} />;
             }
             const isScheduled = monthDates.includes(day);
-            return (
+            const badgeContent = (
               <Badge
-                key={idx}
                 variant={isScheduled ? 'solid' : 'ghost'}
                 colorScheme={isScheduled ? 'blue' : 'gray'}
                 py={1}
@@ -166,6 +175,13 @@ const ScheduleCalendar = ({ schedule, studentName, isOpen, onClose }) => {
               >
                 {day}
               </Badge>
+            );
+            return isScheduled ? (
+              <Tooltip label={formatTime(timeSlot)} hasArrow>
+                {badgeContent}
+              </Tooltip>
+            ) : (
+              badgeContent
             );
           })}
         </SimpleGrid>
@@ -194,6 +210,17 @@ const ScheduleCalendar = ({ schedule, studentName, isOpen, onClose }) => {
   );
 };
 function SportsStudentScheduleAndDate() {
+  const formatTerm = (term) => term ? parseInt(term, 10) : 'N/A';
+  const formatTime = (time24) => {
+    if (!time24) return 'N/A';
+    const [hourStr, minuteStr] = time24.split(':');
+    let hour = parseInt(hourStr);
+    const minute = minuteStr || '00';
+    const ampm = hour >= 12 ? 'PM' : 'AM';
+    hour = hour % 12;
+    hour = hour ? hour : 12;
+    return `${hour.toString().padStart(2, '0')}:${minute} ${ampm}`;
+  };
   const [scheduleData, setScheduleData] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
   const [globalFilters, setGlobalFilters] = useState({ search: '' });
@@ -523,11 +550,11 @@ function SportsStudentScheduleAndDate() {
                         <Text fontSize="sm" color={textColor}>{record.student_name || 'N/A'}</Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{record.term || 'N/A'}</Text>
+                        <Text fontSize="sm" color={textColor}>{formatTerm(record.term)}</Text>
                       </Td>
                       <Td borderColor={borderColor}>
                         <Flex justify="space-between" align="center" width="100%">
-                          <Text fontSize="sm" color={textColor}>{record.time_slot || 'N/A'}</Text>
+                          <Text fontSize="sm" color={textColor}>{formatTime(record.time_slot)}</Text>
                           <Tooltip label="View Schedule">
                             <IconButton
                               icon={<CalendarIcon className="h-4 w-4" />}
@@ -559,8 +586,8 @@ function SportsStudentScheduleAndDate() {
                       <Text fontSize="sm"><strong>Sports Course:</strong> {record.sports_course || 'N/A'}</Text>
                       <Text fontSize="sm"><strong>Stu Num:</strong> {record.stu_num || 'N/A'}</Text>
                       <Text fontSize="sm"><strong>Student Name:</strong> {record.student_name || 'N/A'}</Text>
-                      <Text fontSize="sm"><strong>Term:</strong> {record.term || 'N/A'}</Text>
-                      <Text fontSize="sm"><strong>Time Slot:</strong> {record.time_slot || 'N/A'}</Text>
+                      <Text fontSize="sm"><strong>Term:</strong> {formatTerm(record.term)}</Text>
+                      <Text fontSize="sm"><strong>Time Slot:</strong> {formatTime(record.time_slot)}</Text>
                       <HStack justify="space-between" w="full">
                         <Text fontSize="sm"><strong>Schedule:</strong></Text>
                         <Tooltip label="View Schedule">
@@ -585,6 +612,7 @@ function SportsStudentScheduleAndDate() {
       {/* Schedule Modal */}
       <ScheduleCalendar 
         schedule={selectedRecord?.schedule} 
+        timeSlot={selectedRecord?.time_slot}
         studentName={selectedRecord?.student_name || 'Unknown Student'} 
         isOpen={isOpen} 
         onClose={() => { onClose(); setSelectedRecord(null); }} 

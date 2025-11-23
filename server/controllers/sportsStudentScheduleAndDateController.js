@@ -1,5 +1,5 @@
 // server/controllers/sportsStudentScheduleAndDateController.js
-const { Op, fn, col, literal } = require('sequelize');
+const { Op, fn, col, literal, QueryTypes } = require('sequelize');
 const sequelize = require('../config/connection');
 const SportsStudentUniqueSchedule = require('../models/SportsStudentUniqueSchedule');
 const redis = require('redis');
@@ -20,118 +20,106 @@ const sportsStudentScheduleAndDateController = {
       const search = req.query.search || '';
       const sortField = req.query.sortField || 'stu_num';
       const sortDir = req.query.sortDir || 'ASC';
-      // Build conditions
-      let conditions = [];
-      // Global search across text columns (excluding JSONB for simplicity; can be extended)
+      // Build WHERE clause and params
+      let whereClause = 'WHERE 1=1';
+      let params = [];
+      let hasFilters = false;
+      // Global search
       if (search) {
-        const searchConditions = [
-          { coach_name: { [Op.iLike]: `%${search}%` } },
-          { sports_course: { [Op.iLike]: `%${search}%` } },
-          { stu_num: { [Op.iLike]: `%${search}%` } },
-          { student_name: { [Op.iLike]: `%${search}%` } },
-          { time_slot: { [Op.iLike]: `%${search}%` } },
-          // For term (numeric), approximate search
-          sequelize.where(sequelize.fn('CAST', col('term'), 'text'), { [Op.iLike]: `%${search}%` }),
-        ];
-        conditions.push({ [Op.or]: searchConditions });
+        hasFilters = true;
+        const s = `%${search}%`;
+        params.push(s, s, s, s, s, s);
+        whereClause += ` AND (coach_name ILIKE $1 OR sports_course ILIKE $2 OR stu_num ILIKE $3 OR student_name ILIKE $4 OR time_slot ILIKE $5 OR CAST(term AS text) ILIKE $6)`;
       }
-      // Column filters (exact matches)
+      // Column filters
       const columns = ['coach_name', 'sports_course', 'day', 'date', 'term', 'time_slot'];
       for (const column of columns) {
-        if (req.query[column]) {
-          const vals = req.query[column].split(',').map(v => v.trim());
+        if (req.query[column] !== undefined) {
+          hasFilters = true;
+          const filterValue = req.query[column];
+          const vals = (filterValue || '').split(',').map(v => v.trim());
           const nonEmpty = vals.filter(v => v !== '');
-          const hasBlank = vals.some(v => v.trim() === '');
-          let colWhere;
+          const hasBlank = vals.some(v => v.trim() === '') || filterValue === '';
+          let colCond = '';
           if (column === 'day') {
             // JSONB: any key in array
             if (nonEmpty.length > 0) {
-              const escapedDays = nonEmpty.map(d => `'${d.replace(/'/g, "''")}'`);
-              const condition = `schedule ?| array[${escapedDays.join(',')}]`;
-              colWhere = sequelize.where(literal(condition), true);
+              let dayPlaceholders = [];
+              for (const d of nonEmpty) {
+                params.push(d);
+                dayPlaceholders.push(`$${params.length}`);
+              }
+              colCond += `schedule ?| ARRAY[${dayPlaceholders.join(',')}]::text[]`;
             }
             if (hasBlank) {
-              const blankCond = { schedule: { [Op.is]: null } };
-              if (colWhere) {
-                colWhere = { [Op.or]: [colWhere, blankCond] };
-              } else {
-                colWhere = blankCond;
-              }
+              if (colCond) colCond += ' OR ';
+              colCond += 'schedule IS NULL';
             }
           } else if (column === 'date') {
             // JSONB: any value contains the date
             if (nonEmpty.length > 0) {
-              const dateConditions = nonEmpty.map(date =>
-                `EXISTS (SELECT 1 FROM jsonb_each(schedule) e WHERE e.value @> '[\"${date.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}\"]')`
-              );
-              colWhere = sequelize.where(literal(`(${dateConditions.join(' OR ')})`), true);
+              let dateOrs = [];
+              for (const date of nonEmpty) {
+                const jsonArray = JSON.stringify([date]);
+                params.push(jsonArray);
+                dateOrs.push(`EXISTS (SELECT 1 FROM jsonb_each(schedule) e WHERE e.value @> $${params.length}::jsonb)`);
+              }
+              colCond += `(${dateOrs.join(' OR ')})`;
             }
             if (hasBlank) {
-              const blankCond = { schedule: { [Op.is]: null } };
-              if (colWhere) {
-                colWhere = { [Op.or]: [colWhere, blankCond] };
-              } else {
-                colWhere = blankCond;
-              }
+              if (colCond) colCond += ' OR ';
+              colCond += 'schedule IS NULL';
             }
           } else if (column === 'term') {
             // Numeric: exact or in
-            const numericNonEmpty = nonEmpty.filter(v => !isNaN(parseFloat(v)));
-            let innerWhere;
+            const numericNonEmpty = nonEmpty.filter(v => !isNaN(parseFloat(v))).map(v => parseFloat(v));
             if (numericNonEmpty.length > 0) {
-              innerWhere = { [Op.in]: numericNonEmpty.map(v => parseFloat(v)) };
+              let termParams = [];
+              for (const num of numericNonEmpty) {
+                params.push(num);
+                termParams.push(`$${params.length}`);
+              }
+              colCond += `term IN (${termParams.join(',')})`;
             }
             if (hasBlank) {
-              const nullCond = { [Op.is]: null };
-              if (innerWhere) {
-                innerWhere = { [Op.or]: [innerWhere, nullCond] };
-              } else {
-                innerWhere = nullCond;
-              }
-            }
-            if (innerWhere) {
-              colWhere = { term: innerWhere };
+              if (colCond) colCond += ' OR ';
+              colCond += 'term IS NULL';
             }
           } else {
             // Standard string columns
-            let innerWhere;
             if (nonEmpty.length > 0) {
-              innerWhere = { [Op.in]: nonEmpty };
+              let strParams = [];
+              for (const val of nonEmpty) {
+                params.push(val);
+                strParams.push(`$${params.length}`);
+              }
+              colCond += `"${column}" IN (${strParams.join(',')})`;
             }
             if (hasBlank) {
-              const nullCond = { [Op.is]: null };
-              if (innerWhere) {
-                innerWhere = { [Op.or]: [innerWhere, nullCond] };
-              } else {
-                innerWhere = nullCond;
-              }
-            }
-            if (innerWhere) {
-              colWhere = { [column]: innerWhere };
+              if (colCond) colCond += ' OR ';
+              colCond += `"${column}" IS NULL`;
             }
           }
-          if (colWhere) {
-            conditions.push(colWhere);
+          if (colCond) {
+            whereClause += ` AND (${colCond})`;
           }
         }
       }
-      const where = conditions.length > 0 ? { [Op.and]: conditions } : {};
       // Order
-      const order = [[sortField, sortDir]];
-      if (Object.keys(where).length > 0 || search) {
-        // If filters or search present, query DB directly (JSONB filters may not cache well)
-        const { count, rows } = await SportsStudentUniqueSchedule.findAndCountAll({
-          where,
-          limit,
-          offset,
-          order,
-          raw: true,
-        });
+      const orderBy = `ORDER BY "${sortField}" ${sortDir.toUpperCase()}`;
+      if (hasFilters || search) {
+        // Use raw query for filters/search
+        const countSql = `SELECT COUNT(*) as count FROM app.sportsstudent_unique_schedule ${whereClause}`;
+        const [countResults] = await sequelize.query(countSql, { replacements: params, type: QueryTypes.SELECT });
+        const total = parseInt(countResults[0].count);
+        const dataParams = [...params, limit, offset];
+        const dataSql = `SELECT * FROM app.sportsstudent_unique_schedule ${whereClause} ${orderBy} LIMIT $${dataParams.length - 1} OFFSET $${dataParams.length}`;
+        const [rows] = await sequelize.query(dataSql, { replacements: dataParams, type: QueryTypes.SELECT });
         res.json({
           data: rows,
-          total: count,
+          total,
           page,
-          pages: Math.ceil(count / limit),
+          pages: Math.ceil(total / limit),
         });
       } else {
         // No filters: Try Redis first
@@ -151,7 +139,7 @@ const sportsStudentScheduleAndDateController = {
           const { count, rows } = await SportsStudentUniqueSchedule.findAndCountAll({
             limit,
             offset,
-            order,
+            order: [[sortField, sortDir]],
             raw: true,
           });
           res.json({
@@ -201,27 +189,23 @@ const sportsStudentScheduleAndDateController = {
         const unique = results.map(r => r[column]).filter(val => val !== '');
         res.json(unique);
       } else if (column === 'term') {
-        // Handle numeric term with cast for search
-        let whereObj;
+        let where;
         if (search) {
-          whereObj = sequelize.where(sequelize.fn('CAST', col('term'), 'text'), { [Op.iLike]: `%${search}%` });
+          where = sequelize.where(sequelize.fn('CAST', col('term'), 'text'), { [Op.iLike]: `%${search}%` });
         } else {
-          whereObj = { term: { [Op.not]: null } };
+          where = { term: { [Op.not]: null } };
         }
         const values = await SportsStudentUniqueSchedule.findAll({
-          attributes: [[fn('DISTINCT', col(column)), column]],
-          where: whereObj,
-          order: [[column, 'ASC']],
+          attributes: [[fn('DISTINCT', col('term')), 'term']],
+          where,
+          order: [[sequelize.fn('CAST', col('term'), 'text'), 'ASC']],
           raw: true,
         });
-        const unique = values.map(v => v[column]).filter(val => val !== '' && val != null);
+        const unique = values.map(v => v.term).filter(val => val !== null);
         res.json(unique);
       } else {
-        // Standard columns
-        const where = { [column]: { [Op.not]: null } };
-        if (search) {
-          where[column][Op.iLike] = `%${search}%`;
-        }
+        // Standard string columns
+        const where = search ? { [column]: { [Op.iLike]: `%${search}%` } } : { [column]: { [Op.not]: null } };
         const values = await SportsStudentUniqueSchedule.findAll({
           attributes: [[fn('DISTINCT', col(column)), column]],
           where,

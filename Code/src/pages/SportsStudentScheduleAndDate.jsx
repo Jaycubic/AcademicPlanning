@@ -92,16 +92,21 @@ const SkeletonMobileCard = () => (
 );
 const formatTimeRange = (timeRange) => {
   if (!timeRange) return '';
-  const parts = timeRange.split(' - ');
+  // Split flexibly on '-' with or without spaces
+  const parts = timeRange.split(/\s*-\s*/).map(p => p.trim());
   const formatPart = (time) => {
-    const [h] = time.split(':').map(Number);
-    const ampm = h >= 12 ? 'PM' : 'AM';
-    return `${time} ${ampm}`;
+    if (!time) return '';
+    let [h, m = '00'] = time.split(':');
+    h = h.padStart(2, '0');
+    m = m.padEnd(2, '0');
+    const hh = parseInt(h, 10);
+    const ampm = hh >= 12 ? 'PM' : 'AM';
+    return `${h}:${m} ${ampm}`;
   };
   if (parts.length === 2) {
     return `${formatPart(parts[0])} - ${formatPart(parts[1])}`;
   }
-  return `${formatPart(parts[0])}`;
+  return formatPart(parts[0]);
 };
 const formatTerm = (term) => {
   const num = parseFloat(term);
@@ -128,8 +133,9 @@ const ScheduleCalendar = ({ schedule, studentName, isOpen, onClose }) => {
     dates.forEach(dateStr => {
       const [day, month, year] = dateStr.split('-').map(Number);
       allDates.push({ day, month: month - 1, year }); // JS months 0-indexed
-      if (!dateToTimeSlots[dateStr]) dateToTimeSlots[dateStr] = [];
-      dateToTimeSlots[dateStr].push(timeSlot);
+      const key = `${String(day).padStart(2, '0')}-${String(month).padStart(2, '0')}-${year}`;
+      if (!dateToTimeSlots[key]) dateToTimeSlots[key] = [];
+      dateToTimeSlots[key].push(timeSlot);
     });
   });
   const uniqueMonths = [...new Set(allDates.map(d => `${d.year}-${String(d.month + 1).padStart(2, '0')}`))].sort();
@@ -169,7 +175,7 @@ const ScheduleCalendar = ({ schedule, studentName, isOpen, onClose }) => {
             }
             const dateStr = `${String(day).padStart(2, '0')}-${String(month + 1).padStart(2, '0')}-${year}`;
             const timeSlotsForDay = dateToTimeSlots[dateStr] || [];
-            const isScheduled = monthDates.includes(day);
+            const isScheduled = timeSlotsForDay.length > 0;
             const badge = (
               <Badge
                 variant={isScheduled ? 'solid' : 'ghost'}
@@ -197,6 +203,9 @@ const ScheduleCalendar = ({ schedule, studentName, isOpen, onClose }) => {
                 label={timeSlotsForDay.map(formatTimeRange).join('\n')}
                 hasArrow
                 placement="top"
+                bg="gray.700"
+                color="white"
+                fontSize="sm"
               >
                 {badge}
               </Tooltip>

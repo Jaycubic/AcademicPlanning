@@ -4,7 +4,7 @@ const router = express.Router();
 const sportsStudentScheduleAndDateController = require('../controllers/sportsStudentScheduleAndDateController');
 const { validateToken } = require('../middleware/auth');
 
-// Sports Student Schedule and Date management routes
+// Sports Student Unique Schedule management routes
 router.get('/', validateToken, sportsStudentScheduleAndDateController.getAllSportsStudentScheduleAndDate);
 router.get('/unique', validateToken, sportsStudentScheduleAndDateController.getUnique);
 

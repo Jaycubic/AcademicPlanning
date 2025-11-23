@@ -1,7 +1,7 @@
-// server/service/cacheSportsStudentScheduleAndDate.js
+// server/service/cacheSportsStudentUniqueSchedule.js
 const cron = require('node-cron');
 const { fn, col } = require('sequelize');
-const SportsStudentScheduleAndDate = require('../models/SportsStudentScheduleAndDate');
+const SportsStudentUniqueSchedule = require('../models/SportsStudentUniqueSchedule');
 const redis = require('redis');
 require('dotenv').config();
 
@@ -13,17 +13,17 @@ const redisClient = redis.createClient({
 redisClient.on('error', (err) => console.error('Redis Client Error:', err));
 redisClient.connect();
 
-async function cacheSportsStudentScheduleAndDate() {
+async function cacheSportsStudentUniqueSchedule() {
   try {
-    console.log('Caching sports student schedule and date data...');
-    // Pagination settings
+    console.log('Caching sports student unique schedule data...');
+    // Since unique table is small, PAGE_SIZE can be larger or cache all
     const PAGE_SIZE = 100;
     // Total Count
-    const totalCount = await SportsStudentScheduleAndDate.count();
-    await redisClient.setEx('totalSportsStudentScheduleAndDateCount', 600, JSON.stringify({ total: totalCount }));
-    console.log('Cached totalSportsStudentScheduleAndDateCount:', { total: totalCount });
+    const totalCount = await SportsStudentUniqueSchedule.count();
+    await redisClient.setEx('totalSportsStudentUniqueScheduleCount', 600, JSON.stringify({ total: totalCount }));
+    console.log('Cached totalSportsStudentUniqueScheduleCount:', { total: totalCount });
     // Example aggregate: Sports Course Counts
-    const sportsCourseCounts = await SportsStudentScheduleAndDate.findAll({
+    const sportsCourseCounts = await SportsStudentUniqueSchedule.findAll({
       attributes: ['sports_course', [fn('COUNT', col('sports_course')), 'count']],
       group: ['sports_course'],
       order: [['sports_course', 'ASC']],
@@ -39,28 +39,28 @@ async function cacheSportsStudentScheduleAndDate() {
     const totalPages = Math.ceil(totalCount / PAGE_SIZE);
     for (let page = 1; page <= totalPages; page++) {
       const offset = (page - 1) * PAGE_SIZE;
-      const records = await SportsStudentScheduleAndDate.findAll({
+      const records = await SportsStudentUniqueSchedule.findAll({
         limit: PAGE_SIZE,
         offset,
-        order: [['id', 'ASC']],
+        order: [['stu_num', 'ASC']],
         raw: true,
       });
-      await redisClient.setEx(`sportsStudentScheduleAndDate:page:${page}`, 600, JSON.stringify(records));
-      console.log(`Cached sportsStudentScheduleAndDate page ${page}:`, { count: records.length });
+      await redisClient.setEx(`sportsStudentUniqueSchedule:page:${page}`, 600, JSON.stringify(records));
+      console.log(`Cached sportsStudentUniqueSchedule page ${page}:`, { count: records.length });
     }
-    await redisClient.setEx('totalPagesSportsStudentScheduleAndDate', 600, totalPages.toString());
-    console.log('Cached totalPagesSportsStudentScheduleAndDate:', totalPages);
+    await redisClient.setEx('totalPagesSportsStudentUniqueSchedule', 600, totalPages.toString());
+    console.log('Cached totalPagesSportsStudentUniqueSchedule:', totalPages);
   } catch (error) {
-    console.error('Error in cacheSportsStudentScheduleAndDate:', error);
+    console.error('Error in cacheSportsStudentUniqueSchedule:', error);
   }
 }
 
 function startCronJob() {
-  console.log('Cron job started: Caching sports student schedule and date data every 5 seconds.');
+  console.log('Cron job started: Caching sports student unique schedule data every 5 seconds.');
   // node-cron supports an optional seconds field as the first field.
   // Use '*/5 * * * * *' to run every 5 seconds.
-  cron.schedule('*/5 * * * * *', cacheSportsStudentScheduleAndDate);
-  cacheSportsStudentScheduleAndDate(); // Run immediately on start
+  cron.schedule('*/5 * * * * *', cacheSportsStudentUniqueSchedule);
+  cacheSportsStudentUniqueSchedule(); // Run immediately on start
 }
 
 module.exports = startCronJob;

@@ -34,6 +34,16 @@ import {
   Checkbox,
   Skeleton,
   Button,
+  Modal,
+  ModalOverlay,
+  ModalContent,
+  ModalHeader,
+  ModalCloseButton,
+  ModalBody,
+  ModalFooter,
+  SimpleGrid,
+  Badge,
+  Heading,
 } from '@chakra-ui/react';
 import {
   MagnifyingGlassIcon,
@@ -41,9 +51,11 @@ import {
   XMarkIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  CalendarIcon,
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso } from 'react-virtuoso';
 import { sportsStudentScheduleAndDateService } from '../services/sportsStudentScheduleAndDateService';
+
 // Shimmer Animation
 const Shimmer = () => (
   <Box
@@ -56,9 +68,10 @@ const Shimmer = () => (
     animation="shimmer 2s infinite"
   />
 );
+
 const SkeletonRow = () => (
   <Tr>
-    {[...Array(8)].map((_, i) => (
+    {[...Array(6)].map((_, i) => (
       <Td key={i} borderColor="gray.200">
         <Box position="relative" overflow="hidden" borderRadius="md">
           <Skeleton height="20px" />
@@ -68,6 +81,7 @@ const SkeletonRow = () => (
     ))}
   </Tr>
 );
+
 const SkeletonMobileCard = () => (
   <Card p={4} mb={4}>
     <VStack align="start" spacing={3}>
@@ -79,6 +93,119 @@ const SkeletonMobileCard = () => (
     </VStack>
   </Card>
 );
+
+// Calendar Component
+const ScheduleCalendar = ({ schedule, isOpen, onClose }) => {
+  if (!schedule || Object.keys(schedule).length === 0) {
+    return (
+      <Modal isOpen={isOpen} onClose={onClose}>
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader>No Schedule Available</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>No scheduled dates found.</ModalBody>
+        </ModalContent>
+      </Modal>
+    );
+  }
+
+  // Parse dates to extract unique months and build calendar data
+  const allDates = [];
+  Object.values(schedule).forEach(dates => {
+    dates.forEach(dateStr => {
+      const [day, month, year] = dateStr.split('-').map(Number);
+      allDates.push({ day, month: month - 1, year }); // JS months 0-indexed
+    });
+  });
+
+  const uniqueMonths = [...new Set(allDates.map(d => `${d.year}-${String(d.month).padStart(2, '0')}`))].sort();
+
+  const monthNames = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
+  ];
+
+  const getDaysInMonth = (year, month) => new Date(year, month + 1, 0).getDate();
+  const getFirstDayOfMonth = (year, month) => new Date(year, month, 1).getDay();
+
+  const renderMonthCalendar = (year, month) => {
+    const daysInMonth = getDaysInMonth(year, month);
+    const firstDay = getFirstDayOfMonth(year, month);
+    const monthDates = allDates.filter(d => d.year === year && d.month === month).map(d => d.day);
+
+    const days = [];
+    // Empty cells for start
+    for (let i = 0; i < firstDay; i++) {
+      days.push(null);
+    }
+    // Days of month
+    for (let day = 1; day <= daysInMonth; day++) {
+      days.push(day);
+    }
+
+    return (
+      <Box key={`${year}-${month}`} mb={6}>
+        <Heading size="sm" mb={3} textAlign="center" color={useColorModeValue('gray.700', 'white')}>
+          {monthNames[month]} {year}
+        </Heading>
+        <SimpleGrid columns={7} spacing={1} textAlign="center">
+          {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
+            <Text key={day} fontWeight="bold" color={useColorModeValue('gray.600', 'gray.300')} fontSize="xs">
+              {day}
+            </Text>
+          ))}
+          {days.map((day, idx) => {
+            if (day === null) {
+              return <Box key={idx} h={6} />;
+            }
+            const isScheduled = monthDates.includes(day);
+            return (
+              <Badge
+                key={idx}
+                variant={isScheduled ? 'solid' : 'ghost'}
+                colorScheme={isScheduled ? 'blue' : 'gray'}
+                py={1}
+                px={2}
+                borderRadius="md"
+                fontSize="xs"
+                bg={isScheduled ? 'blue.500' : 'gray.200'}
+                color={isScheduled ? 'white' : 'gray.600'}
+                _dark={{
+                  bg: isScheduled ? 'blue.600' : 'gray.700',
+                  color: isScheduled ? 'white' : 'gray.300',
+                }}
+              >
+                {day}
+              </Badge>
+            );
+          })}
+        </SimpleGrid>
+      </Box>
+    );
+  };
+
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} size="4xl">
+      <ModalOverlay />
+      <ModalContent>
+        <ModalHeader>Schedule Calendar</ModalHeader>
+        <ModalCloseButton />
+        <ModalBody p={6}>
+          <VStack spacing={4} align="stretch">
+            {uniqueMonths.map(m => {
+              const [year, month] = m.split('-').map(Number);
+              return renderMonthCalendar(year, month);
+            })}
+          </VStack>
+        </ModalBody>
+        <ModalFooter>
+          <Button variant="ghost" onClick={onClose}>Close</Button>
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
+  );
+};
+
 function SportsStudentScheduleAndDate() {
   const [scheduleData, setScheduleData] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
@@ -92,6 +219,9 @@ function SportsStudentScheduleAndDate() {
   const [currentPage, setCurrentPage] = useState(1);
   const [loadingFilters, setLoadingFilters] = useState({});
   const [searchInput, setSearchInput] = useState('');
+  const [selectedSchedule, setSelectedSchedule] = useState(null);
+  const { isOpen, onOpen, onClose } = useDisclosure();
+
   const toast = useToast();
   const displayMode = useBreakpointValue({ base: 'mobile', md: 'desktop' });
   const bgColor = useColorModeValue('white', 'gray.800');
@@ -102,15 +232,18 @@ function SportsStudentScheduleAndDate() {
   const hoverBg = useColorModeValue('gray.50', 'gray.700');
   const filterableColumns = ['coach_name', 'sports_course', 'day', 'date', 'term', 'time_slot'];
   const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
+
   useEffect(() => {
     const timer = setTimeout(() => {
       setGlobalFilters(prev => ({ ...prev, search: searchInput }));
     }, 500);
     return () => clearTimeout(timer);
   }, [searchInput]);
+
   useEffect(() => {
     setCurrentPage(1);
   }, [globalFilters, columnFilters, sortField, sortDir]);
+
   useEffect(() => {
     const fetchData = async () => {
       setIsLoading(true);
@@ -136,9 +269,11 @@ function SportsStudentScheduleAndDate() {
       }
     };
     fetchData();
-  }, [currentPage, globalFilters, columnFilters, sortField, sortDir]);
+  }, [currentPage, globalFilters, columnFilters, sortField, sortDir, toast]);
+
   const goToPreviousPage = () => { if (currentPage > 1) setCurrentPage(currentPage - 1); };
   const goToNextPage = () => { if (currentPage < scheduleData.pages) setCurrentPage(currentPage + 1); };
+
   const handleCheckboxChange = (column, val, isChecked) => {
     setLoadingFilters(prev => ({
       ...prev,
@@ -155,14 +290,22 @@ function SportsStudentScheduleAndDate() {
       return { ...prev, [column]: current };
     });
   };
+
   const handleSort = (column, dir) => {
     setSortField(column);
     setSortDir(dir);
   };
+
+  const handleScheduleClick = (schedule) => {
+    setSelectedSchedule(schedule);
+    onOpen();
+  };
+
   const FilterPopoverContent = ({ column }) => {
     const [filterText, setFilterText] = useState('');
     const [filteredValues, setFilteredValues] = useState([]);
     const [blanksMatch, setBlanksMatch] = useState(true);
+
     useEffect(() => {
       const lcFilter = filterText.toLowerCase();
       setBlanksMatch(filterText === '' || '(blank)'.toLowerCase().includes(lcFilter));
@@ -177,6 +320,7 @@ function SportsStudentScheduleAndDate() {
       }, 300);
       return () => clearTimeout(timer);
     }, [filterText, column]);
+
     const handleSelectAll = () => {
       const loadObj = filteredValues.reduce((acc, val) => ({ ...acc, [val]: true }), {});
       if (blanksMatch) loadObj['blank'] = true;
@@ -185,12 +329,14 @@ function SportsStudentScheduleAndDate() {
       if (blanksMatch) fullFiltered.push('');
       setColumnFilters(prev => ({ ...prev, [column]: fullFiltered }));
     };
+
     const handleClear = () => {
       const current = columnFilters[column] || [];
       const loadObj = current.reduce((acc, val) => ({ ...acc, [val || 'blank']: true }), {});
       setLoadingFilters(prev => ({ ...prev, [column]: loadObj }));
       setColumnFilters(prev => ({ ...prev, [column]: [] }));
     };
+
     return (
       <VStack align="stretch" spacing={2}>
         <Button size="sm" onClick={() => handleSort(column, 'asc')}>Sort A to Z</Button>
@@ -223,6 +369,7 @@ function SportsStudentScheduleAndDate() {
       </VStack>
     );
   };
+
   const renderFilterPopover = (column) => (
     <Popover placement="bottom-end">
       <PopoverTrigger>
@@ -238,6 +385,7 @@ function SportsStudentScheduleAndDate() {
       </Portal>
     </Popover>
   );
+
   return (
     <Box p={8}>
       <style jsx>{`
@@ -279,7 +427,7 @@ function SportsStudentScheduleAndDate() {
                   <Skeleton height="40px" flex="1" />
                 ) : (
                   <Input
-                    placeholder="Search schedules..."
+                    placeholder="Search by student name or ID..."
                     value={searchInput}
                     onChange={e => setSearchInput(e.target.value)}
                   />
@@ -319,7 +467,7 @@ function SportsStudentScheduleAndDate() {
                 <Table>
                   <Thead>
                     <Tr bg={gradientBg}>
-                      {[...Array(8)].map((_, i) => (
+                      {[...Array(6)].map((_, i) => (
                         <Th key={i} color="white">
                           <Skeleton height="20px" width="80%" />
                         </Th>
@@ -343,7 +491,7 @@ function SportsStudentScheduleAndDate() {
                     TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
                     EmptyPlaceholder: () => (
                       <Tr>
-                        <Td colSpan={8} textAlign="center" py={8} borderColor={borderColor}>
+                        <Td colSpan={6} textAlign="center" py={8} borderColor={borderColor}>
                           No records found
                         </Td>
                       </Tr>
@@ -375,18 +523,6 @@ function SportsStudentScheduleAndDate() {
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
                         <Flex justify="space-between" align="center">
-                          <Text color="white">Day</Text>
-                          {renderFilterPopover('day')}
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
-                          <Text color="white">Date</Text>
-                          {renderFilterPopover('date')}
-                        </Flex>
-                      </Th>
-                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
-                        <Flex justify="space-between" align="center">
                           <Text color="white">Term</Text>
                           {renderFilterPopover('term')}
                         </Flex>
@@ -414,16 +550,19 @@ function SportsStudentScheduleAndDate() {
                         <Text fontSize="sm" color={textColor}>{record.student_name || 'N/A'}</Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{record.day || 'N/A'}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{record.date || 'N/A'}</Text>
-                      </Td>
-                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                         <Text fontSize="sm" color={textColor}>{record.term || 'N/A'}</Text>
                       </Td>
                       <Td borderColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{record.time_slot || 'N/A'}</Text>
+                        <Tooltip label="View Schedule">
+                          <IconButton
+                            icon={<CalendarIcon className="h-4 w-4" />}
+                            variant="ghost"
+                            colorScheme="blue"
+                            size="sm"
+                            onClick={() => handleScheduleClick(record.schedule)}
+                            aria-label="View Schedule"
+                          />
+                        </Tooltip>
                       </Td>
                     </>
                   )}
@@ -440,14 +579,25 @@ function SportsStudentScheduleAndDate() {
                 scheduleData.data.map(record => (
                   <Card key={record.id} bg={bgColor} w="100%" p={4}>
                     <Stack direction="column" align="start" spacing={2}>
-                      <Text fontSize="sm">Coach Name: {record.coach_name || 'N/A'}</Text>
-                      <Text fontSize="sm">Sports Course: {record.sports_course || 'N/A'}</Text>
-                      <Text fontSize="sm">Stu Num: {record.stu_num || 'N/A'}</Text>
-                      <Text fontSize="sm">Student Name: {record.student_name || 'N/A'}</Text>
-                      <Text fontSize="sm">Day: {record.day || 'N/A'}</Text>
-                      <Text fontSize="sm">Date: {record.date || 'N/A'}</Text>
-                      <Text fontSize="sm">Term: {record.term || 'N/A'}</Text>
-                      <Text fontSize="sm">Time Slot: {record.time_slot || 'N/A'}</Text>
+                      <Text fontSize="sm"><strong>Coach Name:</strong> {record.coach_name || 'N/A'}</Text>
+                      <Text fontSize="sm"><strong>Sports Course:</strong> {record.sports_course || 'N/A'}</Text>
+                      <Text fontSize="sm"><strong>Stu Num:</strong> {record.stu_num || 'N/A'}</Text>
+                      <Text fontSize="sm"><strong>Student Name:</strong> {record.student_name || 'N/A'}</Text>
+                      <Text fontSize="sm"><strong>Term:</strong> {record.term || 'N/A'}</Text>
+                      <Text fontSize="sm"><strong>Time Slot:</strong> {record.time_slot || 'N/A'}</Text>
+                      <HStack justify="space-between" w="full">
+                        <Text fontSize="sm"><strong>Schedule:</strong></Text>
+                        <Tooltip label="View Schedule">
+                          <IconButton
+                            icon={<CalendarIcon className="h-4 w-4" />}
+                            variant="ghost"
+                            colorScheme="blue"
+                            size="sm"
+                            onClick={() => handleScheduleClick(record.schedule)}
+                            aria-label="View Schedule"
+                          />
+                        </Tooltip>
+                      </HStack>
                     </Stack>
                   </Card>
                 ))
@@ -456,7 +606,11 @@ function SportsStudentScheduleAndDate() {
           )}
         </Box>
       </Card>
+
+      {/* Schedule Modal */}
+      <ScheduleCalendar schedule={selectedSchedule} isOpen={isOpen} onClose={() => { onClose(); setSelectedSchedule(null); }} />
     </Box>
   );
 }
+
 export default SportsStudentScheduleAndDate;

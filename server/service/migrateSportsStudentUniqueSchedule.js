@@ -106,8 +106,10 @@ async function migrateSportsStudentUniqueSchedule() {
 }
 
 function startCronJob() {
-  console.log('Cron job started: Migrating unique sports student schedules every 5 seconds.');
-  cron.schedule('*/5 * * * * *', migrateSportsStudentUniqueSchedule);
+  console.log('Cron job started: Migrating unique sports student schedules every 2 minutes during day (9 AM - 6 PM IST).');
+  cron.schedule('0 */2 9-18 * * *', migrateSportsStudentUniqueSchedule, {
+    timezone: 'Asia/Kolkata'
+  });
   migrateSportsStudentUniqueSchedule(); // Run immediately on start
 }
 

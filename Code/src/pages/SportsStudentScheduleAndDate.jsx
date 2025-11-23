@@ -99,28 +99,14 @@ const formatTimeRange = (timeRange) => {
     let [h, m = '00'] = time.split(':');
     h = h.padStart(2, '0');
     m = m.padEnd(2, '0');
-    return `${h}:${m}`;
+    const hh = parseInt(h, 10);
+    const ampm = hh >= 12 ? 'PM' : 'AM';
+    return `${h}:${m} ${ampm}`;
   };
   if (parts.length === 2) {
-    const start = parts[0].trim();
-    const end = parts[1].trim();
-    let [h1, m1 = '00'] = start.split(':');
-    h1 = h1.padStart(2, '0');
-    m1 = m1.padEnd(2, '0');
-    let [h2, m2 = '00'] = end.split(':');
-    h2 = h2.padStart(2, '0');
-    m2 = m2.padEnd(2, '0');
-    const hh2 = parseInt(h2, 10);
-    const ampm = hh2 >= 12 ? 'PM' : 'AM';
-    return `${h1}:${m1} - ${h2}:${m2} ${ampm}`;
+    return `${formatPart(parts[0])} - ${formatPart(parts[1])}`;
   }
-  const time = parts[0].trim();
-  let [h, m = '00'] = time.split(':');
-  h = h.padStart(2, '0');
-  m = m.padEnd(2, '0');
-  const hh = parseInt(h, 10);
-  const ampm = hh >= 12 ? 'PM' : 'AM';
-  return `${h}:${m} ${ampm}`;
+  return formatPart(parts[0]);
 };
 const formatTerm = (term) => {
   const num = parseFloat(term);

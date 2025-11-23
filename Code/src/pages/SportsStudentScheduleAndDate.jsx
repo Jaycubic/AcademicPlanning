@@ -15,6 +15,7 @@ import {
   Card,
   useToast,
   useColorModeValue,
+  useBreakpointValue,
   Input,
   InputGroup,
   InputLeftElement,
@@ -32,16 +33,17 @@ import {
   VStack,
   Checkbox,
   Skeleton,
-  SkeletonText,
+  Button,
 } from '@chakra-ui/react';
 import {
   MagnifyingGlassIcon,
   FunnelIcon,
   XMarkIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso } from 'react-virtuoso';
 import { sportsStudentScheduleAndDateService } from '../services/sportsStudentScheduleAndDateService';
-
 // Shimmer Animation
 const Shimmer = () => (
   <Box
@@ -54,7 +56,6 @@ const Shimmer = () => (
     animation="shimmer 2s infinite"
   />
 );
-
 const SkeletonRow = () => (
   <Tr>
     {[...Array(8)].map((_, i) => (
@@ -67,7 +68,6 @@ const SkeletonRow = () => (
     ))}
   </Tr>
 );
-
 const SkeletonMobileCard = () => (
   <Card p={4} mb={4}>
     <VStack align="start" spacing={3}>
@@ -79,7 +79,6 @@ const SkeletonMobileCard = () => (
     </VStack>
   </Card>
 );
-
 function SportsStudentScheduleAndDate() {
   const [scheduleData, setScheduleData] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
@@ -93,7 +92,6 @@ function SportsStudentScheduleAndDate() {
   const [currentPage, setCurrentPage] = useState(1);
   const [loadingFilters, setLoadingFilters] = useState({});
   const [searchInput, setSearchInput] = useState('');
-
   const toast = useToast();
   const displayMode = useBreakpointValue({ base: 'mobile', md: 'desktop' });
   const bgColor = useColorModeValue('white', 'gray.800');
@@ -102,21 +100,17 @@ function SportsStudentScheduleAndDate() {
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
   const titleColor = useColorModeValue('gray.700', 'white');
   const hoverBg = useColorModeValue('gray.50', 'gray.700');
-
   const filterableColumns = ['coach_name', 'sports_course', 'day', 'date', 'term', 'time_slot'];
   const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
-
   useEffect(() => {
     const timer = setTimeout(() => {
       setGlobalFilters(prev => ({ ...prev, search: searchInput }));
     }, 500);
     return () => clearTimeout(timer);
   }, [searchInput]);
-
   useEffect(() => {
     setCurrentPage(1);
   }, [globalFilters, columnFilters, sortField, sortDir]);
-
   useEffect(() => {
     const fetchData = async () => {
       setIsLoading(true);
@@ -141,19 +135,15 @@ function SportsStudentScheduleAndDate() {
         setLoadingFilters({});
       }
     };
-
     fetchData();
   }, [currentPage, globalFilters, columnFilters, sortField, sortDir]);
-
   const goToPreviousPage = () => { if (currentPage > 1) setCurrentPage(currentPage - 1); };
   const goToNextPage = () => { if (currentPage < scheduleData.pages) setCurrentPage(currentPage + 1); };
-
   const handleCheckboxChange = (column, val, isChecked) => {
     setLoadingFilters(prev => ({
       ...prev,
       [column]: { ...prev[column], [val || 'blank']: true }
     }));
-
     setColumnFilters(prev => {
       const current = [...(prev[column] || [])];
       if (isChecked) {
@@ -165,21 +155,17 @@ function SportsStudentScheduleAndDate() {
       return { ...prev, [column]: current };
     });
   };
-
   const handleSort = (column, dir) => {
     setSortField(column);
     setSortDir(dir);
   };
-
   const FilterPopoverContent = ({ column }) => {
     const [filterText, setFilterText] = useState('');
     const [filteredValues, setFilteredValues] = useState([]);
     const [blanksMatch, setBlanksMatch] = useState(true);
-
     useEffect(() => {
       const lcFilter = filterText.toLowerCase();
       setBlanksMatch(filterText === '' || '(blank)'.toLowerCase().includes(lcFilter));
-
       const timer = setTimeout(async () => {
         try {
           const vals = await sportsStudentScheduleAndDateService.getUnique(column, filterText);
@@ -189,10 +175,8 @@ function SportsStudentScheduleAndDate() {
           console.error(`Error fetching filtered unique for ${column}:`, error);
         }
       }, 300);
-
       return () => clearTimeout(timer);
     }, [filterText, column]);
-
     const handleSelectAll = () => {
       const loadObj = filteredValues.reduce((acc, val) => ({ ...acc, [val]: true }), {});
       if (blanksMatch) loadObj['blank'] = true;
@@ -201,14 +185,12 @@ function SportsStudentScheduleAndDate() {
       if (blanksMatch) fullFiltered.push('');
       setColumnFilters(prev => ({ ...prev, [column]: fullFiltered }));
     };
-
     const handleClear = () => {
       const current = columnFilters[column] || [];
       const loadObj = current.reduce((acc, val) => ({ ...acc, [val || 'blank']: true }), {});
       setLoadingFilters(prev => ({ ...prev, [column]: loadObj }));
       setColumnFilters(prev => ({ ...prev, [column]: [] }));
     };
-
     return (
       <VStack align="stretch" spacing={2}>
         <Button size="sm" onClick={() => handleSort(column, 'asc')}>Sort A to Z</Button>
@@ -241,7 +223,6 @@ function SportsStudentScheduleAndDate() {
       </VStack>
     );
   };
-
   const renderFilterPopover = (column) => (
     <Popover placement="bottom-end">
       <PopoverTrigger>
@@ -257,7 +238,6 @@ function SportsStudentScheduleAndDate() {
       </Portal>
     </Popover>
   );
-
   return (
     <Box p={8}>
       <style jsx>{`
@@ -266,7 +246,6 @@ function SportsStudentScheduleAndDate() {
           100% { transform: translateX(150%); }
         }
       `}</style>
-
       <Card variant="outline" bg={bgColor} overflow="hidden">
         <Box px={6} py={4}>
           {/* Header */}
@@ -289,7 +268,6 @@ function SportsStudentScheduleAndDate() {
               )}
             </Box>
           </Flex>
-
           {/* Controls */}
           <Flex justify="space-between" align="center" mb={4}>
             <HStack spacing={2}>
@@ -329,12 +307,10 @@ function SportsStudentScheduleAndDate() {
               </HStack>
             )}
           </Flex>
-
           <Text color={textColor} fontSize="sm" mb={4}>
             {isLoading ? <Skeleton height="20px" width="180px" /> : `Showing ${scheduleData.data.length} of ${scheduleData.total} records`}
           </Text>
         </Box>
-
         {/* Table */}
         <Box>
           {displayMode === 'desktop' ? (
@@ -483,5 +459,4 @@ function SportsStudentScheduleAndDate() {
     </Box>
   );
 }
-
 export default SportsStudentScheduleAndDate;

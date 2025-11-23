@@ -256,16 +256,17 @@ function SportsStudentScheduleAndDate() {
   const goToPreviousPage = () => { if (currentPage > 1) setCurrentPage(currentPage - 1); };
   const goToNextPage = () => { if (currentPage < scheduleData.pages) setCurrentPage(currentPage + 1); };
   const handleCheckboxChange = (column, val, isChecked) => {
+    const valStr = String(val || '');
     setLoadingFilters(prev => ({
       ...prev,
-      [column]: { ...prev[column], [val || 'blank']: true }
+      [column]: { ...prev[column], [valStr]: true }
     }));
     setColumnFilters(prev => {
       const current = [...(prev[column] || [])];
       if (isChecked) {
-        if (!current.includes(val || '')) current.push(val || '');
+        if (!current.includes(valStr)) current.push(valStr);
       } else {
-        const index = current.indexOf(val || '');
+        const index = current.indexOf(valStr);
         if (index > -1) current.splice(index, 1);
       }
       return { ...prev, [column]: current };
@@ -298,16 +299,16 @@ function SportsStudentScheduleAndDate() {
       return () => clearTimeout(timer);
     }, [filterText, column]);
     const handleSelectAll = () => {
-      const loadObj = filteredValues.reduce((acc, val) => ({ ...acc, [val]: true }), {});
-      if (blanksMatch) loadObj['blank'] = true;
+      const loadObj = filteredValues.reduce((acc, val) => ({ ...acc, [String(val)]: true }), {});
+      if (blanksMatch) loadObj[''] = true;
       setLoadingFilters(prev => ({ ...prev, [column]: loadObj }));
-      const fullFiltered = filteredValues.map(val => '' + val);
+      const fullFiltered = filteredValues.map(val => String(val));
       if (blanksMatch) fullFiltered.push('');
       setColumnFilters(prev => ({ ...prev, [column]: fullFiltered }));
     };
     const handleClear = () => {
       const current = columnFilters[column] || [];
-      const loadObj = current.reduce((acc, val) => ({ ...acc, [val || 'blank']: true }), {});
+      const loadObj = current.reduce((acc, val) => ({ ...acc, [String(val)]: true }), {});
       setLoadingFilters(prev => ({ ...prev, [column]: loadObj }));
       setColumnFilters(prev => ({ ...prev, [column]: [] }));
     };
@@ -328,15 +329,15 @@ function SportsStudentScheduleAndDate() {
               <Checkbox isChecked={columnFilters[column]?.includes('')} onChange={e => handleCheckboxChange(column, '', e.target.checked)}>
                 (Blanks)
               </Checkbox>
-              {loadingFilters[column]?.['blank'] && <Spinner size="xs" ml="auto" />}
+              {loadingFilters[column]?.[''] && <Spinner size="xs" ml="auto" />}
             </Flex>
           )}
           {filteredValues.map(val => (
             <Flex key={val} align="center" p={1}>
-              <Checkbox isChecked={columnFilters[column]?.includes(val)} onChange={e => handleCheckboxChange(column, val, e.target.checked)}>
+              <Checkbox isChecked={columnFilters[column]?.includes(String(val))} onChange={e => handleCheckboxChange(column, val, e.target.checked)}>
                 {val}
               </Checkbox>
-              {loadingFilters[column]?.[val] && <Spinner size="xs" ml="auto" />}
+              {loadingFilters[column]?.[String(val)] && <Spinner size="xs" ml="auto" />}
             </Flex>
           ))}
         </Box>
@@ -525,16 +526,19 @@ function SportsStudentScheduleAndDate() {
                         <Text fontSize="sm" color={textColor}>{record.term || 'N/A'}</Text>
                       </Td>
                       <Td borderColor={borderColor}>
-                        <Tooltip label="View Schedule">
-                          <IconButton
-                            icon={<CalendarIcon className="h-4 w-4" />}
-                            variant="ghost"
-                            colorScheme="blue"
-                            size="sm"
-                            onClick={() => handleScheduleClick(record)}
-                            aria-label="View Schedule"
-                          />
-                        </Tooltip>
+                        <Flex justify="space-between" align="center" width="100%">
+                          <Text fontSize="sm" color={textColor}>{record.time_slot || 'N/A'}</Text>
+                          <Tooltip label="View Schedule">
+                            <IconButton
+                              icon={<CalendarIcon className="h-4 w-4" />}
+                              variant="ghost"
+                              colorScheme="blue"
+                              size="sm"
+                              onClick={() => handleScheduleClick(record)}
+                              aria-label="View Schedule"
+                            />
+                          </Tooltip>
+                        </Flex>
                       </Td>
                     </>
                   )}

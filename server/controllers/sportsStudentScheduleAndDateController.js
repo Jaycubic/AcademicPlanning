@@ -86,14 +86,14 @@ const sportsStudentScheduleAndDateController = {
               colCond += 'term IS NULL';
             }
           } else {
-            // Standard string columns
+            // Standard string columns - case insensitive exact match
             if (nonEmpty.length > 0) {
-              let strParams = [];
+              let strEqs = [];
               for (const val of nonEmpty) {
-                params.push(val);
-                strParams.push(`$${params.length}`);
+                params.push(val.toLowerCase());
+                strEqs.push(`lower("${column}") = $${params.length}`);
               }
-              colCond += `"${column}" IN (${strParams.join(',')})`;
+              colCond += `(${strEqs.join(' OR ')})`;
             }
             if (hasBlank) {
               if (colCond) colCond += ' OR ';
@@ -167,25 +167,35 @@ const sportsStudentScheduleAndDateController = {
       }
       if (column === 'day') {
         // Raw query for JSONB keys
-        const [results] = await sequelize.query(`
+        let daySql = `
           SELECT DISTINCT jsonb_object_keys(schedule)::text AS ${column}
           FROM app.sportsstudent_unique_schedule
           WHERE schedule IS NOT NULL
-          ${search ? `AND jsonb_object_keys(schedule) ILIKE '%${search}%'` : ''}
-          ORDER BY ${column} ASC
-        `);
+        `;
+        let dayParams = [];
+        if (search) {
+          daySql += ` AND jsonb_object_keys(schedule) ILIKE $1`;
+          dayParams.push(`%${search}%`);
+        }
+        daySql += ` ORDER BY ${column} ASC`;
+        const [results] = await sequelize.query(daySql, { replacements: dayParams, type: QueryTypes.SELECT });
         const unique = results.map(r => r[column]).filter(val => val !== '');
         res.json(unique);
       } else if (column === 'date') {
         // Distinct dates: unnest all arrays from schedule
-        const [results] = await sequelize.query(`
+        let dateSql = `
           SELECT DISTINCT jsonb_array_elements_text(e.value)::text AS ${column}
           FROM app.sportsstudent_unique_schedule,
           jsonb_each(schedule) e
           WHERE schedule IS NOT NULL
-          ${search ? `AND jsonb_array_elements_text(e.value) ILIKE '%${search}%'` : ''}
-          ORDER BY ${column} ASC
-        `);
+        `;
+        let dateParams = [];
+        if (search) {
+          dateSql += ` AND jsonb_array_elements_text(e.value) ILIKE $1`;
+          dateParams.push(`%${search}%`);
+        }
+        dateSql += ` ORDER BY ${column} ASC`;
+        const [results] = await sequelize.query(dateSql, { replacements: dateParams, type: QueryTypes.SELECT });
         const unique = results.map(r => r[column]).filter(val => val !== '');
         res.json(unique);
       } else if (column === 'term') {
@@ -198,7 +208,7 @@ const sportsStudentScheduleAndDateController = {
         const values = await SportsStudentUniqueSchedule.findAll({
           attributes: [[fn('DISTINCT', col('term')), 'term']],
           where,
-          order: [[sequelize.fn('CAST', col('term'), 'text'), 'ASC']],
+          order: [['term', 'ASC']],
           raw: true,
         });
         const unique = values.map(v => v.term).filter(val => val !== null);

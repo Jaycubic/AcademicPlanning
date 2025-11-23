@@ -23,7 +23,7 @@ const startCacheCron = require('./service/cacheCourseAreaMaster');
 const startCacheCronClassroom = require('./service/cacheClassroomMaster');
 const startStudent = require('./service/cacheStudentMaster');
 const startcacheMidTermFacultyFeedback = require('./service/cacheMidTermSemFacultyFeedback.js');
-const startSportsStudentScheduleAndDateCron = require('./service/cacheSportsStudentScheduleAndDate');
+const startmigrateSportsStudentUniqueScheduleCron = require('./service/migrateSportsStudentUniqueSchedule.js');
 
 
 
@@ -136,7 +136,7 @@ const startServer = async () => {
     startCacheCronClassroom();
     startStudent();
     startcacheMidTermFacultyFeedback();
-    startSportsStudentScheduleAndDateCron();
+    startmigrateSportsStudentUniqueScheduleCron();
     console.log(`Server running on port ${PORT}`);
   });
   return _server;

@@ -5,15 +5,12 @@ const SportsStudentUniqueSchedule = require('../models/SportsStudentUniqueSchedu
 const redis = require('redis');
 const cacheSportsStudentUniqueSchedule = require('../service/cacheSportsStudentUniqueSchedule'); // Import to trigger refresh on writes
 require('dotenv').config();
-
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
   password: process.env.REDIS_PASSWORD || undefined,
 });
-
 redisClient.on('error', (err) => console.error('Redis Client Error:', err));
 redisClient.connect();
-
 const sportsStudentScheduleAndDateController = {
   async getAllSportsStudentScheduleAndDate(req, res) {
     try {
@@ -23,10 +20,8 @@ const sportsStudentScheduleAndDateController = {
       const search = req.query.search || '';
       const sortField = req.query.sortField || 'stu_num';
       const sortDir = req.query.sortDir || 'ASC';
-
       // Build filters
       const filters = {};
-
       // Global search across text columns (excluding JSONB for simplicity; can be extended)
       if (search) {
         filters[Op.or] = [
@@ -39,64 +34,81 @@ const sportsStudentScheduleAndDateController = {
           sequelize.where(sequelize.fn('CAST', col('term'), 'text'), { [Op.iLike]: `%${search}%` }),
         ];
       }
-
       // Column filters (exact matches)
       const columns = ['coach_name', 'sports_course', 'day', 'date', 'term', 'time_slot'];
       for (const column of columns) {
-        if (req.query[column]) {
-          const vals = req.query[column].split(',').map(v => v.trim());
+        if (req.query[column] !== undefined) {
+          const filterValue = req.query[column];
+          const vals = (filterValue || '').split(',').map(v => v.trim());
           const nonEmpty = vals.filter(v => v !== '');
-          const hasBlank = vals.some(v => v.trim() === '');
-          let colFilter = [];
-
+          const hasBlank = vals.some(v => v.trim() === '') || filterValue === '';
+          let colWhere;
           if (column === 'day') {
-            // JSONB: check if schedule contains any of the days as keys
+            // JSONB: any key in array
             if (nonEmpty.length > 0) {
-              const dayConditions = nonEmpty.map(day => literal(`schedule ? '${sequelize.escape(day).slice(1, -1)}'`));
-              colFilter.push({ [Op.or]: dayConditions });
+              const escapedDays = nonEmpty.map(d => `'${d.replace(/'/g, "''")}'`);
+              const condition = `schedule ?| array[${escapedDays.join(',')}]`;
+              colWhere = sequelize.where(literal(condition), true);
             }
             if (hasBlank) {
-              colFilter.push({ schedule: { [Op.is]: null } });
+              const blankCond = { schedule: { [Op.is]: null } };
+              if (colWhere) {
+                colWhere = { [Op.or]: [colWhere, blankCond] };
+              } else {
+                colWhere = blankCond;
+              }
             }
           } else if (column === 'date') {
-            // JSONB: check if any date is in any day array
+            // JSONB: any value contains the date
             if (nonEmpty.length > 0) {
-              const dateConditions = nonEmpty.map(date => literal(`EXISTS (SELECT 1 FROM jsonb_each(schedule) e WHERE e.value @> '[\"${sequelize.escape(date).slice(1, -1)}\"]')`));
-              colFilter.push({ [Op.or]: dateConditions });
+              const dateConditions = nonEmpty.map(date =>
+                `EXISTS (SELECT 1 FROM jsonb_each(schedule) e WHERE e.value @> '[\"${date.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}\"]')`
+              );
+              colWhere = sequelize.where(literal(`(${dateConditions.join(' OR ')})`), true);
             }
             if (hasBlank) {
-              colFilter.push({ schedule: { [Op.is]: null } });
+              const blankCond = { schedule: { [Op.is]: null } };
+              if (colWhere) {
+                colWhere = { [Op.or]: [colWhere, blankCond] };
+              } else {
+                colWhere = blankCond;
+              }
             }
           } else if (column === 'term') {
             // Numeric: exact or in
-            if (nonEmpty.length > 0) {
-              const numericVals = nonEmpty.map(v => parseFloat(v)).filter(n => !isNaN(n));
-              if (numericVals.length > 0) {
-                colFilter.push({ term: { [Op.in]: numericVals } });
-              }
+            const numericNonEmpty = nonEmpty.filter(v => !isNaN(parseFloat(v)));
+            if (numericNonEmpty.length > 0) {
+              colWhere = { term: { [Op.in]: numericNonEmpty.map(v => parseFloat(v)) } };
             }
             if (hasBlank) {
-              colFilter.push({ term: { [Op.is]: null } });
+              const blankCond = { term: { [Op.is]: null } };
+              if (colWhere) {
+                colWhere = { [Op.or]: [colWhere, blankCond] };
+              } else {
+                colWhere = blankCond;
+              }
             }
           } else {
             // Standard string columns
             if (nonEmpty.length > 0) {
-              colFilter.push({ [column]: { [Op.in]: nonEmpty } });
+              colWhere = { [column]: { [Op.in]: nonEmpty } };
             }
             if (hasBlank) {
-              colFilter.push({ [column]: { [Op.is]: null } });
+              const blankCond = { [column]: { [Op.is]: null } };
+              if (colWhere) {
+                colWhere = { [Op.or]: [colWhere, blankCond] };
+              } else {
+                colWhere = blankCond;
+              }
             }
           }
-
-          if (colFilter.length > 0) {
-            filters[column] = { [Op.or]: colFilter };
+          if (colWhere) {
+            filters[column] = colWhere;
           }
         }
       }
-
       // Order
       const order = [[sortField, sortDir]];
-
       if (Object.keys(filters).length > 0 || search) {
         // If filters or search present, query DB directly (JSONB filters may not cache well)
         const { count, rows } = await SportsStudentUniqueSchedule.findAndCountAll({
@@ -148,7 +160,6 @@ const sportsStudentScheduleAndDateController = {
       res.status(500).json({ message: 'Error fetching sports student unique schedule', error: error.message });
     }
   },
-
   async getUnique(req, res) {
     try {
       const { column } = req.query;
@@ -157,7 +168,6 @@ const sportsStudentScheduleAndDateController = {
       if (!allowedColumns.includes(column)) {
         return res.status(400).json({ message: 'Invalid column' });
       }
-
       if (column === 'day') {
         // Raw query for JSONB keys
         const [results] = await sequelize.query(`
@@ -193,7 +203,6 @@ const sportsStudentScheduleAndDateController = {
           order: [[column, 'ASC']],
           raw: true,
         });
-
         const unique = values.map(v => v[column]).filter(val => val !== '');
         res.json(unique);
       }
@@ -203,5 +212,4 @@ const sportsStudentScheduleAndDateController = {
     }
   },
 };
-
 module.exports = sportsStudentScheduleAndDateController;

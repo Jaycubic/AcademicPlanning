@@ -108,6 +108,22 @@ const formatTimeRange = (timeRange) => {
   }
   return formatPart(parts[0]);
 };
+const formatCalendarTimeSlot = (timeSlot) => {
+  if (!timeSlot) return '';
+  const parts = timeSlot.split(/\s*-\s*/).map(p => p.trim());
+  if (parts.length === 2) {
+    let [startH, startM = '00'] = parts[0].split(':');
+    startH = startH.padStart(2, '0');
+    startM = startM.padEnd(2, '0');
+    let [endH, endM = '00'] = parts[1].split(':');
+    endH = endH.padStart(2, '0');
+    endM = endM.padEnd(2, '0');
+    const startHH = parseInt(startH, 10);
+    const period = startHH >= 12 ? 'PM' : 'AM';
+    return `${startH}:${startM}-${endH}:${endM} ${period}`;
+  }
+  return formatTimeRange(timeSlot);
+};
 const formatTerm = (term) => {
   const num = parseFloat(term);
   return isNaN(num) ? 'N/A' : Math.floor(num).toString();
@@ -200,7 +216,7 @@ const ScheduleCalendar = ({ schedule, studentName, isOpen, onClose }) => {
             return (
               <Tooltip
                 key={idx}
-                label={timeSlotsForDay.map(formatTimeRange).join('\n')}
+                label={timeSlotsForDay.map(formatCalendarTimeSlot).join('\n')}
                 hasArrow
                 placement="top"
                 bg="gray.700"

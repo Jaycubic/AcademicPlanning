@@ -55,7 +55,6 @@ import {
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso } from 'react-virtuoso';
 import { sportsStudentScheduleAndDateService } from '../services/sportsStudentScheduleAndDateService';
-
 // Shimmer Animation
 const Shimmer = () => (
   <Box
@@ -68,7 +67,6 @@ const Shimmer = () => (
     animation="shimmer 2s infinite"
   />
 );
-
 const SkeletonRow = () => (
   <Tr>
     {[...Array(6)].map((_, i) => (
@@ -81,7 +79,6 @@ const SkeletonRow = () => (
     ))}
   </Tr>
 );
-
 const SkeletonMobileCard = () => (
   <Card p={4} mb={4}>
     <VStack align="start" spacing={3}>
@@ -93,12 +90,11 @@ const SkeletonMobileCard = () => (
     </VStack>
   </Card>
 );
-
 // Calendar Component
-const ScheduleCalendar = ({ schedule, isOpen, onClose }) => {
+const ScheduleCalendar = ({ schedule, studentName, isOpen, onClose }) => {
   if (!schedule || Object.keys(schedule).length === 0) {
     return (
-      <Modal isOpen={isOpen} onClose={onClose}>
+      <Modal isOpen={isOpen} onClose={onClose} size="xl" position="fixed">
         <ModalOverlay />
         <ModalContent>
           <ModalHeader>No Schedule Available</ModalHeader>
@@ -108,7 +104,6 @@ const ScheduleCalendar = ({ schedule, isOpen, onClose }) => {
       </Modal>
     );
   }
-
   // Parse dates to extract unique months and build calendar data
   const allDates = [];
   Object.values(schedule).forEach(dates => {
@@ -117,22 +112,17 @@ const ScheduleCalendar = ({ schedule, isOpen, onClose }) => {
       allDates.push({ day, month: month - 1, year }); // JS months 0-indexed
     });
   });
-
   const uniqueMonths = [...new Set(allDates.map(d => `${d.year}-${String(d.month).padStart(2, '0')}`))].sort();
-
   const monthNames = [
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'
   ];
-
   const getDaysInMonth = (year, month) => new Date(year, month + 1, 0).getDate();
   const getFirstDayOfMonth = (year, month) => new Date(year, month, 1).getDay();
-
   const renderMonthCalendar = (year, month) => {
     const daysInMonth = getDaysInMonth(year, month);
     const firstDay = getFirstDayOfMonth(year, month);
     const monthDates = allDates.filter(d => d.year === year && d.month === month).map(d => d.day);
-
     const days = [];
     // Empty cells for start
     for (let i = 0; i < firstDay; i++) {
@@ -142,7 +132,6 @@ const ScheduleCalendar = ({ schedule, isOpen, onClose }) => {
     for (let day = 1; day <= daysInMonth; day++) {
       days.push(day);
     }
-
     return (
       <Box key={`${year}-${month}`} mb={6}>
         <Heading size="sm" mb={3} textAlign="center" color={useColorModeValue('gray.700', 'white')}>
@@ -183,14 +172,13 @@ const ScheduleCalendar = ({ schedule, isOpen, onClose }) => {
       </Box>
     );
   };
-
   return (
-    <Modal isOpen={isOpen} onClose={onClose} size="4xl">
+    <Modal isOpen={isOpen} onClose={onClose} size="xl" position="fixed">
       <ModalOverlay />
       <ModalContent>
-        <ModalHeader>Schedule Calendar</ModalHeader>
+        <ModalHeader>{studentName} - Sports Schedule</ModalHeader>
         <ModalCloseButton />
-        <ModalBody p={6}>
+        <ModalBody p={6} overflowY="auto" maxH="70vh">
           <VStack spacing={4} align="stretch">
             {uniqueMonths.map(m => {
               const [year, month] = m.split('-').map(Number);
@@ -205,7 +193,6 @@ const ScheduleCalendar = ({ schedule, isOpen, onClose }) => {
     </Modal>
   );
 };
-
 function SportsStudentScheduleAndDate() {
   const [scheduleData, setScheduleData] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
@@ -219,9 +206,8 @@ function SportsStudentScheduleAndDate() {
   const [currentPage, setCurrentPage] = useState(1);
   const [loadingFilters, setLoadingFilters] = useState({});
   const [searchInput, setSearchInput] = useState('');
-  const [selectedSchedule, setSelectedSchedule] = useState(null);
+  const [selectedRecord, setSelectedRecord] = useState(null);
   const { isOpen, onOpen, onClose } = useDisclosure();
-
   const toast = useToast();
   const displayMode = useBreakpointValue({ base: 'mobile', md: 'desktop' });
   const bgColor = useColorModeValue('white', 'gray.800');
@@ -232,18 +218,15 @@ function SportsStudentScheduleAndDate() {
   const hoverBg = useColorModeValue('gray.50', 'gray.700');
   const filterableColumns = ['coach_name', 'sports_course', 'day', 'date', 'term', 'time_slot'];
   const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
-
   useEffect(() => {
     const timer = setTimeout(() => {
       setGlobalFilters(prev => ({ ...prev, search: searchInput }));
     }, 500);
     return () => clearTimeout(timer);
   }, [searchInput]);
-
   useEffect(() => {
     setCurrentPage(1);
   }, [globalFilters, columnFilters, sortField, sortDir]);
-
   useEffect(() => {
     const fetchData = async () => {
       setIsLoading(true);
@@ -270,10 +253,8 @@ function SportsStudentScheduleAndDate() {
     };
     fetchData();
   }, [currentPage, globalFilters, columnFilters, sortField, sortDir, toast]);
-
   const goToPreviousPage = () => { if (currentPage > 1) setCurrentPage(currentPage - 1); };
   const goToNextPage = () => { if (currentPage < scheduleData.pages) setCurrentPage(currentPage + 1); };
-
   const handleCheckboxChange = (column, val, isChecked) => {
     setLoadingFilters(prev => ({
       ...prev,
@@ -290,22 +271,18 @@ function SportsStudentScheduleAndDate() {
       return { ...prev, [column]: current };
     });
   };
-
   const handleSort = (column, dir) => {
     setSortField(column);
     setSortDir(dir);
   };
-
-  const handleScheduleClick = (schedule) => {
-    setSelectedSchedule(schedule);
+  const handleScheduleClick = (record) => {
+    setSelectedRecord(record);
     onOpen();
   };
-
   const FilterPopoverContent = ({ column }) => {
     const [filterText, setFilterText] = useState('');
     const [filteredValues, setFilteredValues] = useState([]);
     const [blanksMatch, setBlanksMatch] = useState(true);
-
     useEffect(() => {
       const lcFilter = filterText.toLowerCase();
       setBlanksMatch(filterText === '' || '(blank)'.toLowerCase().includes(lcFilter));
@@ -320,7 +297,6 @@ function SportsStudentScheduleAndDate() {
       }, 300);
       return () => clearTimeout(timer);
     }, [filterText, column]);
-
     const handleSelectAll = () => {
       const loadObj = filteredValues.reduce((acc, val) => ({ ...acc, [val]: true }), {});
       if (blanksMatch) loadObj['blank'] = true;
@@ -329,14 +305,12 @@ function SportsStudentScheduleAndDate() {
       if (blanksMatch) fullFiltered.push('');
       setColumnFilters(prev => ({ ...prev, [column]: fullFiltered }));
     };
-
     const handleClear = () => {
       const current = columnFilters[column] || [];
       const loadObj = current.reduce((acc, val) => ({ ...acc, [val || 'blank']: true }), {});
       setLoadingFilters(prev => ({ ...prev, [column]: loadObj }));
       setColumnFilters(prev => ({ ...prev, [column]: [] }));
     };
-
     return (
       <VStack align="stretch" spacing={2}>
         <Button size="sm" onClick={() => handleSort(column, 'asc')}>Sort A to Z</Button>
@@ -369,7 +343,6 @@ function SportsStudentScheduleAndDate() {
       </VStack>
     );
   };
-
   const renderFilterPopover = (column) => (
     <Popover placement="bottom-end">
       <PopoverTrigger>
@@ -385,7 +358,6 @@ function SportsStudentScheduleAndDate() {
       </Portal>
     </Popover>
   );
-
   return (
     <Box p={8}>
       <style jsx>{`
@@ -559,7 +531,7 @@ function SportsStudentScheduleAndDate() {
                             variant="ghost"
                             colorScheme="blue"
                             size="sm"
-                            onClick={() => handleScheduleClick(record.schedule)}
+                            onClick={() => handleScheduleClick(record)}
                             aria-label="View Schedule"
                           />
                         </Tooltip>
@@ -593,7 +565,7 @@ function SportsStudentScheduleAndDate() {
                             variant="ghost"
                             colorScheme="blue"
                             size="sm"
-                            onClick={() => handleScheduleClick(record.schedule)}
+                            onClick={() => handleScheduleClick(record)}
                             aria-label="View Schedule"
                           />
                         </Tooltip>
@@ -606,11 +578,14 @@ function SportsStudentScheduleAndDate() {
           )}
         </Box>
       </Card>
-
       {/* Schedule Modal */}
-      <ScheduleCalendar schedule={selectedSchedule} isOpen={isOpen} onClose={() => { onClose(); setSelectedSchedule(null); }} />
+      <ScheduleCalendar 
+        schedule={selectedRecord?.schedule} 
+        studentName={selectedRecord?.student_name || 'Unknown Student'} 
+        isOpen={isOpen} 
+        onClose={() => { onClose(); setSelectedRecord(null); }} 
+      />
     </Box>
   );
 }
-
 export default SportsStudentScheduleAndDate;

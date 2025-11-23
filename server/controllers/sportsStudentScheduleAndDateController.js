@@ -47,73 +47,49 @@ const sportsStudentScheduleAndDateController = {
           const vals = req.query[column].split(',').map(v => v.trim());
           const nonEmpty = vals.filter(v => v !== '');
           const hasBlank = vals.some(v => v.trim() === '');
-          let colWhere;
+          let colFilter = [];
 
           if (column === 'day') {
-            // JSONB: any key in array
+            // JSONB: check if schedule contains any of the days as keys
             if (nonEmpty.length > 0) {
-              const escapedDays = nonEmpty.map(d => sequelize.escape(d)).map(esc => `'${esc.slice(1, -1)}'`).join(', '); // escape and remove quotes
-              const condition = `schedule ?| array[${escapedDays}]`;
-              colWhere = sequelize.where(literal(condition), true);
+              const dayConditions = nonEmpty.map(day => literal(`schedule ? '${sequelize.escape(day).slice(1, -1)}'`));
+              colFilter.push({ [Op.or]: dayConditions });
             }
             if (hasBlank) {
-              const blankCond = { schedule: { [Op.is]: null } };
-              if (colWhere) {
-                colWhere = { [Op.or]: [colWhere, blankCond] };
-              } else {
-                colWhere = blankCond;
-              }
+              colFilter.push({ schedule: { [Op.is]: null } });
             }
           } else if (column === 'date') {
-            // JSONB: any value contains the date
+            // JSONB: check if any date is in any day array
             if (nonEmpty.length > 0) {
-              const dateConditions = nonEmpty.map(date => {
-                const escapedDate = sequelize.escape(date).slice(1, -1).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-                return `EXISTS (SELECT 1 FROM jsonb_each(schedule) e WHERE e.value @> '[\"${escapedDate}\"]')`;
-              });
-              colWhere = sequelize.where(literal(`(${dateConditions.join(' OR ')})`), true);
+              const dateConditions = nonEmpty.map(date => literal(`EXISTS (SELECT 1 FROM jsonb_each(schedule) e WHERE e.value @> '[\"${sequelize.escape(date).slice(1, -1)}\"]')`));
+              colFilter.push({ [Op.or]: dateConditions });
             }
             if (hasBlank) {
-              const blankCond = { schedule: { [Op.is]: null } };
-              if (colWhere) {
-                colWhere = { [Op.or]: [colWhere, blankCond] };
-              } else {
-                colWhere = blankCond;
-              }
+              colFilter.push({ schedule: { [Op.is]: null } });
             }
           } else if (column === 'term') {
             // Numeric: exact or in
-            const numericNonEmpty = nonEmpty.filter(v => !isNaN(parseFloat(v)));
-            if (numericNonEmpty.length > 0) {
-              colWhere = { term: { [Op.in]: numericNonEmpty.map(v => parseFloat(v)) } };
+            if (nonEmpty.length > 0) {
+              const numericVals = nonEmpty.map(v => parseFloat(v)).filter(n => !isNaN(n));
+              if (numericVals.length > 0) {
+                colFilter.push({ term: { [Op.in]: numericVals } });
+              }
             }
             if (hasBlank) {
-              const blankCond = { term: { [Op.is]: null } };
-              if (colWhere) {
-                colWhere = { [Op.or]: [colWhere, blankCond] };
-              } else {
-                colWhere = blankCond;
-              }
+              colFilter.push({ term: { [Op.is]: null } });
             }
           } else {
-            // Standard string columns - use literal with replacements for safety
+            // Standard string columns
             if (nonEmpty.length > 0) {
-              const placeholders = nonEmpty.map(() => '?').join(', ');
-              const condition = `${col(column)} IN (${placeholders})`;
-              colWhere = sequelize.where(literal(condition), nonEmpty);
+              colFilter.push({ [column]: { [Op.in]: nonEmpty } });
             }
             if (hasBlank) {
-              const blankCond = { [column]: { [Op.is]: null } };
-              if (colWhere) {
-                colWhere = { [Op.or]: [colWhere, blankCond] };
-              } else {
-                colWhere = blankCond;
-              }
+              colFilter.push({ [column]: { [Op.is]: null } });
             }
           }
 
-          if (colWhere) {
-            filters[column] = colWhere;
+          if (colFilter.length > 0) {
+            filters[column] = { [Op.or]: colFilter };
           }
         }
       }

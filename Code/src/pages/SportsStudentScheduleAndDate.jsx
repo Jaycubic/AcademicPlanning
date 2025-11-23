@@ -90,18 +90,25 @@ const SkeletonMobileCard = () => (
     </VStack>
   </Card>
 );
-// Calendar Component
-const ScheduleCalendar = ({ schedule, timeSlot, studentName, isOpen, onClose }) => {
-  const formatTime = (time24) => {
-    if (!time24) return 'N/A';
-    const [hourStr, minuteStr] = time24.split(':');
-    let hour = parseInt(hourStr);
-    const minute = minuteStr || '00';
-    const ampm = hour >= 12 ? 'PM' : 'AM';
-    hour = hour % 12;
-    hour = hour ? hour : 12;
-    return `${hour.toString().padStart(2, '0')}:${minute} ${ampm}`;
+const formatTimeRange = (timeRange) => {
+  if (!timeRange) return '';
+  const parts = timeRange.split(' - ');
+  const formatPart = (time) => {
+    const [h] = time.split(':').map(Number);
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    return `${time} ${ampm}`;
   };
+  if (parts.length === 2) {
+    return `${formatPart(parts[0])} - ${formatPart(parts[1])}`;
+  }
+  return `${formatPart(parts[0])}`;
+};
+const formatTerm = (term) => {
+  const num = parseFloat(term);
+  return isNaN(num) ? 'N/A' : Math.floor(num).toString();
+};
+// Calendar Component
+const ScheduleCalendar = ({ schedule, studentName, isOpen, onClose }) => {
   if (!schedule || Object.keys(schedule).length === 0) {
     return (
       <Modal isOpen={isOpen} onClose={onClose} size="xl" position="fixed">
@@ -116,13 +123,16 @@ const ScheduleCalendar = ({ schedule, timeSlot, studentName, isOpen, onClose }) 
   }
   // Parse dates to extract unique months and build calendar data
   const allDates = [];
-  Object.values(schedule).forEach(dates => {
+  const dateToTimeSlots = {};
+  Object.entries(schedule).forEach(([timeSlot, dates]) => {
     dates.forEach(dateStr => {
       const [day, month, year] = dateStr.split('-').map(Number);
       allDates.push({ day, month: month - 1, year }); // JS months 0-indexed
+      if (!dateToTimeSlots[dateStr]) dateToTimeSlots[dateStr] = [];
+      dateToTimeSlots[dateStr].push(timeSlot);
     });
   });
-  const uniqueMonths = [...new Set(allDates.map(d => `${d.year}-${String(d.month).padStart(2, '0')}`))].sort();
+  const uniqueMonths = [...new Set(allDates.map(d => `${d.year}-${String(d.month + 1).padStart(2, '0')}`))].sort();
   const monthNames = [
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'
@@ -157,8 +167,10 @@ const ScheduleCalendar = ({ schedule, timeSlot, studentName, isOpen, onClose }) 
             if (day === null) {
               return <Box key={idx} h={6} />;
             }
+            const dateStr = `${String(day).padStart(2, '0')}-${String(month + 1).padStart(2, '0')}-${year}`;
+            const timeSlotsForDay = dateToTimeSlots[dateStr] || [];
             const isScheduled = monthDates.includes(day);
-            const badgeContent = (
+            const badge = (
               <Badge
                 variant={isScheduled ? 'solid' : 'ghost'}
                 colorScheme={isScheduled ? 'blue' : 'gray'}
@@ -176,12 +188,18 @@ const ScheduleCalendar = ({ schedule, timeSlot, studentName, isOpen, onClose }) 
                 {day}
               </Badge>
             );
-            return isScheduled ? (
-              <Tooltip label={formatTime(timeSlot)} hasArrow>
-                {badgeContent}
+            if (!isScheduled) {
+              return badge;
+            }
+            return (
+              <Tooltip
+                key={idx}
+                label={timeSlotsForDay.map(formatTimeRange).join('\n')}
+                hasArrow
+                placement="top"
+              >
+                {badge}
               </Tooltip>
-            ) : (
-              badgeContent
             );
           })}
         </SimpleGrid>
@@ -197,8 +215,8 @@ const ScheduleCalendar = ({ schedule, timeSlot, studentName, isOpen, onClose }) 
         <ModalBody p={6} overflowY="auto" maxH="70vh">
           <VStack spacing={4} align="stretch">
             {uniqueMonths.map(m => {
-              const [year, month] = m.split('-').map(Number);
-              return renderMonthCalendar(year, month);
+              const [year, monthStr] = m.split('-');
+              return renderMonthCalendar(Number(year), Number(monthStr) - 1);
             })}
           </VStack>
         </ModalBody>
@@ -210,17 +228,6 @@ const ScheduleCalendar = ({ schedule, timeSlot, studentName, isOpen, onClose }) 
   );
 };
 function SportsStudentScheduleAndDate() {
-  const formatTerm = (term) => term ? parseInt(term, 10) : 'N/A';
-  const formatTime = (time24) => {
-    if (!time24) return 'N/A';
-    const [hourStr, minuteStr] = time24.split(':');
-    let hour = parseInt(hourStr);
-    const minute = minuteStr || '00';
-    const ampm = hour >= 12 ? 'PM' : 'AM';
-    hour = hour % 12;
-    hour = hour ? hour : 12;
-    return `${hour.toString().padStart(2, '0')}:${minute} ${ampm}`;
-  };
   const [scheduleData, setScheduleData] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
   const [globalFilters, setGlobalFilters] = useState({ search: '' });
@@ -407,7 +414,7 @@ function SportsStudentScheduleAndDate() {
               ) : (
                 <>
                   <Text fontSize="2xl" fontWeight="bold" color={titleColor}>
-                    Sports Student Schedule and Date
+                    Sports Schedule Per Student
                   </Text>
                   <Text color={textColor} fontSize="sm">
                     Manage sports student schedules
@@ -554,7 +561,7 @@ function SportsStudentScheduleAndDate() {
                       </Td>
                       <Td borderColor={borderColor}>
                         <Flex justify="space-between" align="center" width="100%">
-                          <Text fontSize="sm" color={textColor}>{formatTime(record.time_slot)}</Text>
+                          <Text fontSize="sm" color={textColor}>{formatTimeRange(record.time_slot) || 'N/A'}</Text>
                           <Tooltip label="View Schedule">
                             <IconButton
                               icon={<CalendarIcon className="h-4 w-4" />}
@@ -587,7 +594,7 @@ function SportsStudentScheduleAndDate() {
                       <Text fontSize="sm"><strong>Stu Num:</strong> {record.stu_num || 'N/A'}</Text>
                       <Text fontSize="sm"><strong>Student Name:</strong> {record.student_name || 'N/A'}</Text>
                       <Text fontSize="sm"><strong>Term:</strong> {formatTerm(record.term)}</Text>
-                      <Text fontSize="sm"><strong>Time Slot:</strong> {formatTime(record.time_slot)}</Text>
+                      <Text fontSize="sm"><strong>Time Slot:</strong> {formatTimeRange(record.time_slot) || 'N/A'}</Text>
                       <HStack justify="space-between" w="full">
                         <Text fontSize="sm"><strong>Schedule:</strong></Text>
                         <Tooltip label="View Schedule">
@@ -612,7 +619,6 @@ function SportsStudentScheduleAndDate() {
       {/* Schedule Modal */}
       <ScheduleCalendar 
         schedule={selectedRecord?.schedule} 
-        timeSlot={selectedRecord?.time_slot}
         studentName={selectedRecord?.student_name || 'Unknown Student'} 
         isOpen={isOpen} 
         onClose={() => { onClose(); setSelectedRecord(null); }} 

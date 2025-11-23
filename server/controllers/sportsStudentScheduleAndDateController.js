@@ -52,8 +52,8 @@ const sportsStudentScheduleAndDateController = {
           if (column === 'day') {
             // JSONB: any key in array
             if (nonEmpty.length > 0) {
-              const escapedDays = nonEmpty.map(d => `'${d.replace(/'/g, "''")}'`);
-              const condition = `schedule ?| array[${escapedDays.join(',')}]`;
+              const escapedDays = nonEmpty.map(d => sequelize.escape(d)).map(esc => `'${esc.slice(1, -1)}'`).join(', '); // escape and remove quotes
+              const condition = `schedule ?| array[${escapedDays}]`;
               colWhere = sequelize.where(literal(condition), true);
             }
             if (hasBlank) {
@@ -67,9 +67,10 @@ const sportsStudentScheduleAndDateController = {
           } else if (column === 'date') {
             // JSONB: any value contains the date
             if (nonEmpty.length > 0) {
-              const dateConditions = nonEmpty.map(date => 
-                `EXISTS (SELECT 1 FROM jsonb_each(schedule) e WHERE e.value @> '[\"${date.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}\"]')`
-              );
+              const dateConditions = nonEmpty.map(date => {
+                const escapedDate = sequelize.escape(date).slice(1, -1).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+                return `EXISTS (SELECT 1 FROM jsonb_each(schedule) e WHERE e.value @> '[\"${escapedDate}\"]')`;
+              });
               colWhere = sequelize.where(literal(`(${dateConditions.join(' OR ')})`), true);
             }
             if (hasBlank) {
@@ -95,9 +96,11 @@ const sportsStudentScheduleAndDateController = {
               }
             }
           } else {
-            // Standard string columns
+            // Standard string columns - use literal with replacements for safety
             if (nonEmpty.length > 0) {
-              colWhere = { [column]: { [Op.in]: nonEmpty } };
+              const placeholders = nonEmpty.map(() => '?').join(', ');
+              const condition = `${col(column)} IN (${placeholders})`;
+              colWhere = sequelize.where(literal(condition), nonEmpty);
             }
             if (hasBlank) {
               const blankCond = { [column]: { [Op.is]: null } };

@@ -1,5 +1,5 @@
 // server/controllers/sportsStudentScheduleAndDateController.js
-const { Op, fn, col, where, literal } = require('sequelize');
+const { Op, fn, col, literal } = require('sequelize');
 const sequelize = require('../config/connection');
 const SportsStudentUniqueSchedule = require('../models/SportsStudentUniqueSchedule');
 const redis = require('redis');
@@ -25,7 +25,7 @@ const sportsStudentScheduleAndDateController = {
       const sortDir = req.query.sortDir || 'ASC';
 
       // Build filters
-      let filters = {};
+      const filters = {};
 
       // Global search across text columns (excluding JSONB for simplicity; can be extended)
       if (search) {
@@ -44,65 +44,76 @@ const sportsStudentScheduleAndDateController = {
       const columns = ['coach_name', 'sports_course', 'day', 'date', 'term', 'time_slot'];
       for (const column of columns) {
         if (req.query[column]) {
-          const vals = req.query[column].split(',');
+          const vals = req.query[column].split(',').map(v => v.trim());
           const nonEmpty = vals.filter(v => v !== '');
-          const hasBlank = vals.includes('');
-          const colFilter = [];
+          const hasBlank = vals.some(v => v.trim() === '');
+          let colWhere;
 
           if (column === 'day') {
-            // JSONB: check if schedule key exists
+            // JSONB: any key in array
             if (nonEmpty.length > 0) {
-              colFilter.push({ schedule: { [Op.ne]: null } }); // Placeholder; use literal for ?
-              // For multiple, use OR of literals
-              const dayConditions = nonEmpty.map(day => literal(`schedule ? '${day}'`));
-              if (dayConditions.length > 1) {
-                colFilter.push(sequelize.where(literal(`(${dayConditions.join(' OR ')})`), true));
-              } else {
-                colFilter.push(sequelize.where(literal(`schedule ? '${nonEmpty[0]}'`), true));
-              }
+              const escapedDays = nonEmpty.map(d => `'${d.replace(/'/g, "''")}'`);
+              const condition = `schedule ?| array[${escapedDays.join(',')}]`;
+              colWhere = sequelize.where(literal(condition), true);
             }
             if (hasBlank) {
-              colFilter.push({ schedule: { [Op.is]: null } });
+              const blankCond = { schedule: { [Op.is]: null } };
+              if (colWhere) {
+                colWhere = { [Op.or]: [colWhere, blankCond] };
+              } else {
+                colWhere = blankCond;
+              }
             }
           } else if (column === 'date') {
-            // JSONB: check if any day array contains the date
+            // JSONB: any value contains the date
             if (nonEmpty.length > 0) {
-              const dateConditions = nonEmpty.map(date => literal(`EXISTS (SELECT 1 FROM jsonb_each(schedule) e WHERE e.value @> '["${date}"]')`));
-              if (dateConditions.length > 1) {
-                colFilter.push(sequelize.where(literal(`(${dateConditions.join(' OR ')})`), true));
-              } else {
-                colFilter.push(sequelize.where(dateConditions[0], true));
-              }
+              const dateConditions = nonEmpty.map(date => 
+                `EXISTS (SELECT 1 FROM jsonb_each(schedule) e WHERE e.value @> '[\"${date.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}\"]')`
+              );
+              colWhere = sequelize.where(literal(`(${dateConditions.join(' OR ')})`), true);
             }
             if (hasBlank) {
-              colFilter.push({ schedule: { [Op.is]: null } });
+              const blankCond = { schedule: { [Op.is]: null } };
+              if (colWhere) {
+                colWhere = { [Op.or]: [colWhere, blankCond] };
+              } else {
+                colWhere = blankCond;
+              }
             }
           } else if (column === 'term') {
             // Numeric: exact or in
-            if (nonEmpty.length > 0) {
-              colFilter.push({ term: { [Op.in]: nonEmpty.map(v => parseFloat(v)) } });
+            const numericNonEmpty = nonEmpty.filter(v => !isNaN(parseFloat(v)));
+            if (numericNonEmpty.length > 0) {
+              colWhere = { term: { [Op.in]: numericNonEmpty.map(v => parseFloat(v)) } };
             }
             if (hasBlank) {
-              colFilter.push({ term: { [Op.is]: null } });
+              const blankCond = { term: { [Op.is]: null } };
+              if (colWhere) {
+                colWhere = { [Op.or]: [colWhere, blankCond] };
+              } else {
+                colWhere = blankCond;
+              }
             }
           } else {
             // Standard string columns
             if (nonEmpty.length > 0) {
-              colFilter.push({ [column]: { [Op.in]: nonEmpty } });
+              colWhere = { [column]: { [Op.in]: nonEmpty } };
             }
             if (hasBlank) {
-              colFilter.push({ [column]: { [Op.is]: null } });
+              const blankCond = { [column]: { [Op.is]: null } };
+              if (colWhere) {
+                colWhere = { [Op.or]: [colWhere, blankCond] };
+              } else {
+                colWhere = blankCond;
+              }
             }
           }
 
-          if (colFilter.length > 0) {
-            filters[column] = { [Op.or]: colFilter };
+          if (colWhere) {
+            filters[column] = colWhere;
           }
         }
       }
-
-      // Combine filters if multiple
-      const whereClause = Object.keys(filters).length > 0 ? filters : {};
 
       // Order
       const order = [[sortField, sortDir]];
@@ -110,7 +121,7 @@ const sportsStudentScheduleAndDateController = {
       if (Object.keys(filters).length > 0 || search) {
         // If filters or search present, query DB directly (JSONB filters may not cache well)
         const { count, rows } = await SportsStudentUniqueSchedule.findAndCountAll({
-          where: whereClause,
+          where: filters,
           limit,
           offset,
           order,
@@ -168,51 +179,38 @@ const sportsStudentScheduleAndDateController = {
         return res.status(400).json({ message: 'Invalid column' });
       }
 
-      let whereClause = {};
-      let attributes;
-      let groupBy;
-
       if (column === 'day') {
-        // Distinct keys from JSONB schedule
-        attributes = [[literal('jsonb_object_keys(schedule)'), 'day']];
-        whereClause = { schedule: { [Op.ne]: null } };
-        if (search) {
-          whereClause = { ...whereClause, [Op.and]: literal(`jsonb_object_keys(schedule) ILIKE '%${search}%'`) };
-        }
-        groupBy = [literal('jsonb_object_keys(schedule)')];
+        // Raw query for JSONB keys
+        const [results] = await sequelize.query(`
+          SELECT DISTINCT jsonb_object_keys(schedule)::text AS ${column}
+          FROM app.sportsstudent_unique_schedule
+          WHERE schedule IS NOT NULL
+          ${search ? `AND jsonb_object_keys(schedule) ILIKE '%${search}%'` : ''}
+          ORDER BY ${column} ASC
+        `);
+        const unique = results.map(r => r[column]).filter(val => val !== '');
+        res.json(unique);
       } else if (column === 'date') {
         // Distinct dates: unnest all arrays from schedule
-        attributes = [[literal('jsonb_array_elements_text(e.value)::text'), 'date']];
-        const subquery = sequelize.literal(`
-          FROM app.sportsstudent_unique_schedule,
-          jsonb_each(schedule) e
-        `);
-        // This requires raw query for unnest
         const [results] = await sequelize.query(`
-          SELECT DISTINCT jsonb_array_elements_text(e.value) AS date
+          SELECT DISTINCT jsonb_array_elements_text(e.value)::text AS ${column}
           FROM app.sportsstudent_unique_schedule,
           jsonb_each(schedule) e
           WHERE schedule IS NOT NULL
           ${search ? `AND jsonb_array_elements_text(e.value) ILIKE '%${search}%'` : ''}
-          ORDER BY date ASC
+          ORDER BY ${column} ASC
         `);
-        const unique = results.map(r => r.date).filter(val => val !== '');
-        return res.json(unique);
+        const unique = results.map(r => r[column]).filter(val => val !== '');
+        res.json(unique);
       } else {
         // Standard columns
-        whereClause = { [column]: { [Op.not]: null } };
+        const where = { [column]: { [Op.not]: null } };
         if (search) {
-          whereClause[column][Op.iLike] = `%${search}%`;
+          where[column][Op.iLike] = `%${search}%`;
         }
-        attributes = [[fn('DISTINCT', col(column)), column]];
-        groupBy = [column];
-      }
-
-      if (column !== 'date') {
         const values = await SportsStudentUniqueSchedule.findAll({
-          attributes,
-          where: whereClause,
-          group: groupBy,
+          attributes: [[fn('DISTINCT', col(column)), column]],
+          where,
           order: [[column, 'ASC']],
           raw: true,
         });

@@ -23,7 +23,7 @@ const StudentMaster = lazy(() => import('./pages/StudentMaster'))
 const TaskManager = lazy(() => import('./pages/TaskManager'))
 const EndTermSemFacultyFeedback = lazy(() => import('./pages/EndTermSemFacultyFeedback'))
 const MidTermSemFacultyFeedback = lazy(() => import('./pages/MidTermSemFacultyFeedback'))
-const StudentStatus = lazy(() => import('./pages/StudentStatusTracking'))
+const SportsStudent = lazy(() => import('./pages/SportsStudentScheduleAndDate'))
 
 // Loading fallback component (restored to Chakra for theme consistency)
 const LoadingFallback = () => (
@@ -61,7 +61,7 @@ function App() {
             <Route path="/student-master" element={<StudentMaster />} />
             <Route path="/faculty-feedback" element={<EndTermSemFacultyFeedback />} />
             <Route path="/midterm-faculty-feedback" element={<MidTermSemFacultyFeedback />} />
-            <Route path="/studentStatus" element={<StudentStatus />} />
+            <Route path="/sports-schedule" element={<SportsStudent />} />
             <Route path="/" element={<Dashboard />} />
           </Route>
 

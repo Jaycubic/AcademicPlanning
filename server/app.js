@@ -23,6 +23,8 @@ const startCacheCron = require('./service/cacheCourseAreaMaster');
 const startCacheCronClassroom = require('./service/cacheClassroomMaster');
 const startStudent = require('./service/cacheStudentMaster');
 const startcacheMidTermFacultyFeedback = require('./service/cacheMidTermSemFacultyFeedback.js');
+const startSportsStudentScheduleAndDateCron = require('./service/cacheSportsStudentScheduleAndDate');
+
 
 
 const EmployeeRoute = require("./routes/employeeRoutes.js");
@@ -46,6 +48,7 @@ const studentMasterRoutes = require('./routes/studentMasterRoutes');
 const endTermSemFacultyFeedbackRoutes = require('./routes/endTermSemFacultyFeedbackRoutes');
 const midTermSemFacultyFeedbackRoutes = require('./routes/midTermRoutes');
 const sectionCodingRoutes = require('./routes/sectionCodingRoutes');
+const sportsStudentScheduleAndDateRoutes = require('./routes/sportsStudentScheduleAndDateRoutes');
 const app = express();
 
 app.use(helmet());
@@ -104,6 +107,7 @@ app.use('/api/classroom-masters', classroomMasterRoutes);
 app.use('/api/studentmaster', studentMasterRoutes);
 app.use('/api/end-term-sem-faculty-feedback', endTermSemFacultyFeedbackRoutes);
 app.use('/api/mid-term-faculty-feedback', midTermSemFacultyFeedbackRoutes);
+app.use('/api/sportsstudent_scheduleanddate', sportsStudentScheduleAndDateRoutes);
 
 app.use('/api/section-coding', sectionCodingRoutes);
 // Error handling middleware
@@ -132,6 +136,7 @@ const startServer = async () => {
     startCacheCronClassroom();
     startStudent();
     startcacheMidTermFacultyFeedback();
+    startSportsStudentScheduleAndDateCron();
     console.log(`Server running on port ${PORT}`);
   });
   return _server;

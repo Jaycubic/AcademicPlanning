@@ -112,7 +112,7 @@ def sync_devicelog():
     print(f"[{datetime.now().isoformat()}] Starting devicelog incremental sync...")
    
     last_synced = get_last_synced('sportsatt_devicelog1part1')
-    last_date_str = '1900-01-01'
+    last_date_str = last_synced.strftime('%Y-%m-%d') if last_synced else '1900-01-01'
    
     # Fetch only new/changed from source using CONVERT for proper date comparison
     qry_source = """
@@ -170,6 +170,11 @@ def sync_devicelog():
                 for chunk in [records[i:i+1000] for i in range(0, len(records), 1000)]:
                     conn.execute(sql, chunk)
             print(f"[{datetime.now().isoformat()}] Upserted {len(records)} records for devicelog.")
+            # Verify count after upsert
+            count_sql = text("SELECT COUNT(*) FROM app.sportsatt_devicelog1part1")
+            with pg_engine.connect() as verify_conn:
+                count = verify_conn.execute(count_sql).scalar()
+            print(f"[{datetime.now().isoformat()}] Verified: devicelog table now has {count} total records.")
         except Exception as e:
             print(f"[{datetime.now().isoformat()}] Error during devicelog upsert: {e}")
    
@@ -241,6 +246,11 @@ def sync_schedule():
                 for chunk in [records[i:i+1000] for i in range(0, len(records), 1000)]:
                     conn.execute(sql, chunk)
             print(f"[{datetime.now().isoformat()}] Upserted {len(records)} records for schedule.")
+            # Verify count after upsert
+            count_sql = text("SELECT COUNT(*) FROM app.sportsstudent_scheduleanddate")
+            with pg_engine.connect() as verify_conn:
+                count = verify_conn.execute(count_sql).scalar()
+            print(f"[{datetime.now().isoformat()}] Verified: schedule table now has {count} total records.")
         except Exception as e:
             print(f"[{datetime.now().isoformat()}] Error during schedule upsert: {e}")
     
@@ -278,7 +288,7 @@ schedule.every(10).seconds.do(sync_job)
 
 print("Starting sports data sync server...")
 # Uncomment next line if you want initial full sync on start (will run full on first schedule)
-# initial_full_sync()
+initial_full_sync()
 
 while running:
     schedule.run_pending()

@@ -3,10 +3,16 @@ const { DataTypes } = require('sequelize');
 const sequelize = require('../config/connection');
 
 const SportsAttDeviceLog1Part1 = sequelize.define('sportsatt_devicelog1part1', {
-  id: {
-    type: DataTypes.STRING(50),
+  local_id: {
+    type: DataTypes.BIGINT,
     primaryKey: true,
+    autoIncrement: true,
     allowNull: false,
+  },
+  essl_id: {
+    type: DataTypes.STRING(50),
+    allowNull: false,
+    unique: true,
   },
   student_name: {
     type: DataTypes.STRING(50),
@@ -38,7 +44,7 @@ const SportsAttDeviceLog1Part1 = sequelize.define('sportsatt_devicelog1part1', {
   timestamps: true,
   underscored: true,
   indexes: [
-    { fields: ['id'] },
+    { fields: ['essl_id'] },
     { fields: ['stu_num'] },
     { fields: ['student_name'] },
     { fields: ['punch_date'] },

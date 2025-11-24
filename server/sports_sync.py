@@ -135,7 +135,7 @@ def sync_devicelog():
     """
     source_df = pd.read_sql_query(qry_source, mssql_engine, params=(last_date_str,))
     print(f"[{datetime.now().isoformat()}] Fetched {len(source_df)} new records from source devicelog (since {last_date_str}).")
-    print(f"[{datetime.now().isoformat()}] Unique IDs in fetched records: {source_df['id'].nunique()}")
+    print(f"[{datetime.now().isoformat()}] Unique essl_ids in fetched records: {source_df['id'].nunique()}")
    
     if source_df.empty:
         update_last_synced('sportsatt_devicelog1part1', datetime.now())
@@ -145,7 +145,7 @@ def sync_devicelog():
     records = []
     for _, row in source_df.iterrows():
         records.append({
-            'id': str(row['id']),
+            'essl_id': str(row['id']),
             'student_name': row['student_name'],
             'punch_date': row['punch_date'],
             'punch_time': row['punch_time'],
@@ -159,11 +159,11 @@ def sync_devicelog():
         before_count = get_table_count('app.sportsatt_devicelog1part1')
         sql = text("""
         INSERT INTO app.sportsatt_devicelog1part1 (
-          id, student_name, punch_date, punch_time, weekday, pa, stu_num, updated_at
+          essl_id, student_name, punch_date, punch_time, weekday, pa, stu_num, updated_at
         ) VALUES (
-          :id, :student_name, :punch_date, :punch_time, :weekday, :pa, :stu_num, :updated_at
+          :essl_id, :student_name, :punch_date, :punch_time, :weekday, :pa, :stu_num, :updated_at
         )
-        ON CONFLICT (id) DO UPDATE SET
+        ON CONFLICT (essl_id) DO UPDATE SET
           student_name = EXCLUDED.student_name,
           punch_date = EXCLUDED.punch_date,
           punch_time = EXCLUDED.punch_time,
@@ -290,9 +290,9 @@ def initial_full_sync():
     print("Performing initial full sync...")
     # Truncate tables to ensure full insert without conflicts from old data
     with pg_engine.begin() as conn:
-        conn.execute(text("TRUNCATE TABLE app.sportsatt_devicelog1part1"))
-        conn.execute(text("TRUNCATE TABLE app.sportsstudent_scheduleanddate"))
-        print(f"[{datetime.now().isoformat()}] Truncated both tables for full sync.")
+        conn.execute(text("TRUNCATE TABLE app.sportsatt_devicelog1part1 RESTART IDENTITY"))
+        conn.execute(text("TRUNCATE TABLE app.sportsstudent_scheduleanddate RESTART IDENTITY"))
+        print(f"[{datetime.now().isoformat()}] Truncated both tables for full sync (IDENTITY restarted).")
     # Temporarily set last_synced to 1900 for full fetch
     with pg_engine.begin() as conn:
         conn.execute(text("UPDATE app.sync_metadata SET last_synced = '1900-01-01'"))
@@ -303,7 +303,6 @@ def initial_full_sync():
 schedule.every(10).seconds.do(sync_job)
 
 print("Starting sports data sync server...")
-# Uncomment next line if you want initial full sync on start (will run full on first schedule)
 initial_full_sync()
 
 while running:

@@ -87,6 +87,11 @@ def update_last_synced(table_name, timestamp):
     with pg_engine.begin() as conn:
         conn.execute(qry, {'table_name': table_name, 'timestamp': timestamp})
 
+def get_table_count(table_name):
+    count_sql = text(f"SELECT COUNT(*) FROM {table_name}")
+    with pg_engine.connect() as conn:
+        return conn.execute(count_sql).scalar()
+
 def is_lock_expired(lock_file):
     if not os.path.exists(lock_file):
         return True
@@ -130,6 +135,7 @@ def sync_devicelog():
     """
     source_df = pd.read_sql_query(qry_source, mssql_engine, params=(last_date_str,))
     print(f"[{datetime.now().isoformat()}] Fetched {len(source_df)} new records from source devicelog (since {last_date_str}).")
+    print(f"[{datetime.now().isoformat()}] Unique IDs in fetched records: {source_df['id'].nunique()}")
    
     if source_df.empty:
         update_last_synced('sportsatt_devicelog1part1', datetime.now())
@@ -150,6 +156,7 @@ def sync_devicelog():
         })
    
     if records:
+        before_count = get_table_count('app.sportsatt_devicelog1part1')
         sql = text("""
         INSERT INTO app.sportsatt_devicelog1part1 (
           id, student_name, punch_date, punch_time, weekday, pa, stu_num, updated_at
@@ -167,14 +174,15 @@ def sync_devicelog():
         """)
         try:
             with pg_engine.begin() as conn:
+                total_affected = 0
                 for chunk in [records[i:i+1000] for i in range(0, len(records), 1000)]:
-                    conn.execute(sql, chunk)
-            print(f"[{datetime.now().isoformat()}] Upserted {len(records)} records for devicelog.")
-            # Verify count after upsert
-            count_sql = text("SELECT COUNT(*) FROM app.sportsatt_devicelog1part1")
-            with pg_engine.connect() as verify_conn:
-                count = verify_conn.execute(count_sql).scalar()
-            print(f"[{datetime.now().isoformat()}] Verified: devicelog table now has {count} total records.")
+                    result = conn.execute(sql, chunk)
+                    total_affected += result.rowcount
+            after_count = get_table_count('app.sportsatt_devicelog1part1')
+            new_inserts = after_count - before_count
+            updates = total_affected - new_inserts
+            print(f"[{datetime.now().isoformat()}] Processed {len(records)} records: {new_inserts} inserts, {updates} updates.")
+            print(f"[{datetime.now().isoformat()}] Verified: devicelog table now has {after_count} total records.")
         except Exception as e:
             print(f"[{datetime.now().isoformat()}] Error during devicelog upsert: {e}")
    
@@ -205,6 +213,7 @@ def sync_schedule():
     """
     source_df = pd.read_sql_query(qry_source, mssql_engine, params=(last_date_str,))
     print(f"[{datetime.now().isoformat()}] Fetched {len(source_df)} new records from source schedule (since {last_date_str}).")
+    print(f"[{datetime.now().isoformat()}] Unique (stu_num, date) in fetched records: {source_df.duplicated(subset=['stu_num', 'date']).sum() == 0 and len(source_df) or source_df.drop_duplicates(subset=['stu_num', 'date']).shape[0]}")
     
     if source_df.empty:
         update_last_synced('sportsstudent_scheduleanddate', datetime.now())
@@ -226,6 +235,7 @@ def sync_schedule():
         })
     
     if records:
+        before_count = get_table_count('app.sportsstudent_scheduleanddate')
         sql = text("""
         INSERT INTO app.sportsstudent_scheduleanddate (
           coach_name, sports_course, stu_num, student_name, day, date, term, time_slot, updated_at
@@ -243,14 +253,15 @@ def sync_schedule():
         """)
         try:
             with pg_engine.begin() as conn:
+                total_affected = 0
                 for chunk in [records[i:i+1000] for i in range(0, len(records), 1000)]:
-                    conn.execute(sql, chunk)
-            print(f"[{datetime.now().isoformat()}] Upserted {len(records)} records for schedule.")
-            # Verify count after upsert
-            count_sql = text("SELECT COUNT(*) FROM app.sportsstudent_scheduleanddate")
-            with pg_engine.connect() as verify_conn:
-                count = verify_conn.execute(count_sql).scalar()
-            print(f"[{datetime.now().isoformat()}] Verified: schedule table now has {count} total records.")
+                    result = conn.execute(sql, chunk)
+                    total_affected += result.rowcount
+            after_count = get_table_count('app.sportsstudent_scheduleanddate')
+            new_inserts = after_count - before_count
+            updates = total_affected - new_inserts
+            print(f"[{datetime.now().isoformat()}] Processed {len(records)} records: {new_inserts} inserts, {updates} updates.")
+            print(f"[{datetime.now().isoformat()}] Verified: schedule table now has {after_count} total records.")
         except Exception as e:
             print(f"[{datetime.now().isoformat()}] Error during schedule upsert: {e}")
     

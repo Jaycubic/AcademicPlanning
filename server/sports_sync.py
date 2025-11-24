@@ -110,10 +110,10 @@ def release_lock(lock_file):
 def sync_devicelog():
     """Incremental sync for SportsAtt_DeviceLog1Part1: Fetch only recent punches using date conversion"""
     print(f"[{datetime.now().isoformat()}] Starting devicelog incremental sync...")
-    
+   
     last_synced = get_last_synced('sportsatt_devicelog1part1')
-    last_date_str = last_synced.strftime('%Y-%m-%d') if last_synced else '1900-01-01'
-    
+    last_date_str = '1900-01-01'
+   
     # Fetch only new/changed from source using CONVERT for proper date comparison
     qry_source = """
     SELECT
@@ -130,11 +130,11 @@ def sync_devicelog():
     """
     source_df = pd.read_sql_query(qry_source, mssql_engine, params=(last_date_str,))
     print(f"[{datetime.now().isoformat()}] Fetched {len(source_df)} new records from source devicelog (since {last_date_str}).")
-    
+   
     if source_df.empty:
         update_last_synced('sportsatt_devicelog1part1', datetime.now())
         return
-    
+   
     # Upsert new/updated records (skipping deletion detection for simplicity, assuming append/update only)
     records = []
     for _, row in source_df.iterrows():
@@ -148,7 +148,7 @@ def sync_devicelog():
             'stu_num': row['stu_num'],
             'updated_at': datetime.now()
         })
-    
+   
     if records:
         sql = text("""
         INSERT INTO app.sportsatt_devicelog1part1 (
@@ -172,7 +172,7 @@ def sync_devicelog():
             print(f"[{datetime.now().isoformat()}] Upserted {len(records)} records for devicelog.")
         except Exception as e:
             print(f"[{datetime.now().isoformat()}] Error during devicelog upsert: {e}")
-    
+   
     # Update last_synced to now
     update_last_synced('sportsatt_devicelog1part1', datetime.now())
 

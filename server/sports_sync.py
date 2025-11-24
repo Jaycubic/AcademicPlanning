@@ -113,16 +113,15 @@ def release_lock(lock_file):
         os.remove(lock_file)
 
 def sync_devicelog():
-    """Incremental sync for SportsAtt_DeviceLog1Part1: Fetch only recent punches using date conversion"""
-    print(f"[{datetime.now().isoformat()}] Starting devicelog incremental sync...")
+    """Append-only sync for SportsAtt_DeviceLog1Part1: Fetch recent punches and append"""
+    print(f"[{datetime.now().isoformat()}] Starting devicelog append sync...")
    
     last_synced = get_last_synced('sportsatt_devicelog1part1')
     last_date_str = last_synced.strftime('%Y-%m-%d') if last_synced else '1900-01-01'
    
-    # Fetch only new/changed from source using CONVERT for proper date comparison
+    # Fetch only new from source using CONVERT for proper date comparison
     qry_source = """
     SELECT
-      [ID] AS source_id,  -- Ignored; for logging only
       [StudentName] AS student_name,
       [PunchDate] AS punch_date,
       [PunchTime] AS punch_time,
@@ -135,15 +134,12 @@ def sync_devicelog():
     """
     source_df = pd.read_sql_query(qry_source, mssql_engine, params=(last_date_str,))
     print(f"[{datetime.now().isoformat()}] Fetched {len(source_df)} new records from source devicelog (since {last_date_str}).")
-    print(f"[{datetime.now().isoformat()}] Unique stu_num in fetched records: {source_df['stu_num'].nunique()}")
-    if source_df['stu_num'].nunique() < len(source_df):
-        print(f"[{datetime.now().isoformat()}] WARNING: {len(source_df) - source_df['stu_num'].nunique()} duplicate stu_num detected; upserts may skip.")
    
     if source_df.empty:
         update_last_synced('sportsatt_devicelog1part1', datetime.now())
         return
    
-    # Prepare records (omit id; auto-generated)
+    # Prepare records for append (no ID mapping; local_id auto-generates)
     records = []
     for _, row in source_df.iterrows():
         records.append({
@@ -164,27 +160,18 @@ def sync_devicelog():
         ) VALUES (
           :student_name, :punch_date, :punch_time, :weekday, :pa, :stu_num, :updated_at
         )
-        ON CONFLICT (stu_num) DO UPDATE SET
-          student_name = EXCLUDED.student_name,
-          punch_date = EXCLUDED.punch_date,
-          punch_time = EXCLUDED.punch_time,
-          weekday = EXCLUDED.weekday,
-          pa = EXCLUDED.pa,
-          updated_at = EXCLUDED.updated_at
         """)
         try:
             with pg_engine.begin() as conn:
-                total_affected = 0
+                inserted_count = 0
                 for chunk in [records[i:i+1000] for i in range(0, len(records), 1000)]:
                     result = conn.execute(sql, chunk)
-                    total_affected += result.rowcount
+                    inserted_count += result.rowcount
             after_count = get_table_count('app.sportsatt_devicelog1part1')
-            new_inserts = after_count - before_count
-            updates = total_affected - new_inserts
-            print(f"[{datetime.now().isoformat()}] Processed {len(records)} records: {new_inserts} inserts, {updates} updates.")
+            print(f"[{datetime.now().isoformat()}] Appended {inserted_count} records for devicelog (fetched: {len(records)}).")
             print(f"[{datetime.now().isoformat()}] Verified: devicelog table now has {after_count} total records.")
         except Exception as e:
-            print(f"[{datetime.now().isoformat()}] Error during devicelog upsert: {e}")
+            print(f"[{datetime.now().isoformat()}] Error during devicelog insert: {e}")
    
     # Update last_synced to now
     update_last_synced('sportsatt_devicelog1part1', datetime.now())

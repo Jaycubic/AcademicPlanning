@@ -3,7 +3,7 @@ const { DataTypes } = require('sequelize');
 const sequelize = require('../config/connection');
 
 const SportsAttDeviceLog1Part1 = sequelize.define('sportsatt_devicelog1part1', {
-  id: {
+  local_id: {
     type: DataTypes.BIGINT,
     primaryKey: true,
     autoIncrement: true,
@@ -31,8 +31,7 @@ const SportsAttDeviceLog1Part1 = sequelize.define('sportsatt_devicelog1part1', {
   },
   stu_num: {
     type: DataTypes.STRING(255),
-    allowNull: false,
-    unique: true,
+    allowNull: true,
   },
 }, {
   schema: 'app',

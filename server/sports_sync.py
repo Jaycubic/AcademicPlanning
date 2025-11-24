@@ -122,7 +122,7 @@ def sync_devicelog():
     # Fetch only new/changed from source using CONVERT for proper date comparison
     qry_source = """
     SELECT
-      [ID] AS id,
+      [ID] AS source_id,  -- Ignored; for logging only
       [StudentName] AS student_name,
       [PunchDate] AS punch_date,
       [PunchTime] AS punch_time,
@@ -135,17 +135,18 @@ def sync_devicelog():
     """
     source_df = pd.read_sql_query(qry_source, mssql_engine, params=(last_date_str,))
     print(f"[{datetime.now().isoformat()}] Fetched {len(source_df)} new records from source devicelog (since {last_date_str}).")
-    print(f"[{datetime.now().isoformat()}] Unique essl_ids in fetched records: {source_df['id'].nunique()}")
+    print(f"[{datetime.now().isoformat()}] Unique stu_num in fetched records: {source_df['stu_num'].nunique()}")
+    if source_df['stu_num'].nunique() < len(source_df):
+        print(f"[{datetime.now().isoformat()}] WARNING: {len(source_df) - source_df['stu_num'].nunique()} duplicate stu_num detected; upserts may skip.")
    
     if source_df.empty:
         update_last_synced('sportsatt_devicelog1part1', datetime.now())
         return
    
-    # Upsert new/updated records (skipping deletion detection for simplicity, assuming append/update only)
+    # Prepare records (omit id; auto-generated)
     records = []
     for _, row in source_df.iterrows():
         records.append({
-            'essl_id': str(row['id']),
             'student_name': row['student_name'],
             'punch_date': row['punch_date'],
             'punch_time': row['punch_time'],
@@ -159,17 +160,16 @@ def sync_devicelog():
         before_count = get_table_count('app.sportsatt_devicelog1part1')
         sql = text("""
         INSERT INTO app.sportsatt_devicelog1part1 (
-          essl_id, student_name, punch_date, punch_time, weekday, pa, stu_num, updated_at
+          student_name, punch_date, punch_time, weekday, pa, stu_num, updated_at
         ) VALUES (
-          :essl_id, :student_name, :punch_date, :punch_time, :weekday, :pa, :stu_num, :updated_at
+          :student_name, :punch_date, :punch_time, :weekday, :pa, :stu_num, :updated_at
         )
-        ON CONFLICT (essl_id) DO UPDATE SET
+        ON CONFLICT (stu_num) DO UPDATE SET
           student_name = EXCLUDED.student_name,
           punch_date = EXCLUDED.punch_date,
           punch_time = EXCLUDED.punch_time,
           weekday = EXCLUDED.weekday,
           pa = EXCLUDED.pa,
-          stu_num = EXCLUDED.stu_num,
           updated_at = EXCLUDED.updated_at
         """)
         try:

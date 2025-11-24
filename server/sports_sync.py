@@ -277,6 +277,11 @@ def sync_job():
 # Initial full sync (run once, then incremental)
 def initial_full_sync():
     print("Performing initial full sync...")
+    # Truncate tables to ensure full insert without conflicts from old data
+    with pg_engine.begin() as conn:
+        conn.execute(text("TRUNCATE TABLE app.sportsatt_devicelog1part1"))
+        conn.execute(text("TRUNCATE TABLE app.sportsstudent_scheduleanddate"))
+        print(f"[{datetime.now().isoformat()}] Truncated both tables for full sync.")
     # Temporarily set last_synced to 1900 for full fetch
     with pg_engine.begin() as conn:
         conn.execute(text("UPDATE app.sync_metadata SET last_synced = '1900-01-01'"))

@@ -1,0 +1,276 @@
+// server/controllers/sportsRegisteredStudentsController.js
+const { Op, fn, col } = require('sequelize');
+const sequelize = require('../config/connection');
+const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
+const redis = require('redis');
+const cacheSportsRegisteredStudents = require('../service/cacheSportsRegisteredStudents'); // Import to trigger refresh on writes
+require('dotenv').config();
+
+const redisClient = redis.createClient({
+  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
+  password: process.env.REDIS_PASSWORD || undefined,
+});
+
+redisClient.on('error', (err) => console.error('Redis Client Error:', err));
+redisClient.connect();
+
+const sportsRegisteredStudentsController = {
+  async getAllSportsRegisteredStudents(req, res) {
+    try {
+      const page = parseInt(req.query.page) || 1;
+      const limit = parseInt(req.query.limit) || 100;
+      const offset = (page - 1) * limit;
+      const search = req.query.search || '';
+      const sortField = req.query.sortField || 'id';
+      const sortDir = req.query.sortDir || 'ASC';
+
+      // Build filters
+      const filters = {};
+
+      // Efficient search: Fuzzy-like on student_name (leveraging trgm index) or exact/iLike on stu_num
+      if (search) {
+        filters[Op.or] = [
+          { student_name: { [Op.iLike]: `%${search}%` } }, // Supports fuzzy via trgm
+          { stu_num: { [Op.iLike]: `%${search}%` } },
+        ];
+      }
+
+      // Efficient filters on sports_course and term (exact or comma-separated)
+      const filterColumns = ['sports_course', 'term'];
+      for (const column of filterColumns) {
+        if (req.query[column]) {
+          const vals = req.query[column].split(',');
+          const nonEmpty = vals.filter(v => v !== '');
+          const hasBlank = vals.includes('');
+          const colFilter = [];
+          if (nonEmpty.length > 0) {
+            colFilter.push({ [Op.in]: nonEmpty });
+          }
+          if (hasBlank) {
+            colFilter.push({ [Op.is]: null });
+          }
+          if (colFilter.length > 0) {
+            filters[column] = { [Op.or]: colFilter };
+          }
+        }
+      }
+
+      // Order
+      const order = [[sortField, sortDir]];
+
+      if (Object.keys(filters).length > 0 || search) {
+        // If filters or search present, query DB
+        const { count, rows } = await SportsRegisteredStudents.findAndCountAll({
+          where: filters,
+          limit,
+          offset,
+          order,
+        });
+        res.json({
+          data: rows,
+          total: count,
+          page,
+          pages: Math.ceil(count / limit),
+        });
+      } else {
+        // No filters: Try Redis first
+        const cachedTotal = await redisClient.get('totalSportsRegisteredStudentsCount');
+        const cachedPageData = await redisClient.get(`sportsRegisteredStudents:page:${page}`);
+        if (cachedTotal && cachedPageData) {
+          const total = JSON.parse(cachedTotal).total;
+          const data = JSON.parse(cachedPageData);
+          res.json({
+            data,
+            total,
+            page,
+            pages: Math.ceil(total / limit),
+          });
+        } else {
+          // Fallback to DB if cache miss
+          const { count, rows } = await SportsRegisteredStudents.findAndCountAll({
+            limit,
+            offset,
+            order,
+          });
+          res.json({
+            data: rows,
+            total: count,
+            page,
+            pages: Math.ceil(count / limit),
+          });
+          // Trigger cache refresh in background
+          cacheSportsRegisteredStudents();
+        }
+      }
+    } catch (error) {
+      console.error('Error fetching sports registered students:', error);
+      res.status(500).json({ message: 'Error fetching sports registered students', error: error.message });
+    }
+  },
+
+  async getUniqueSportsCoursesWithCoaches(req, res) {
+    try {
+      const search = req.query.search || '';
+      const where = {};
+      if (search) {
+        where[Op.or] = [
+          { sports_course: { [Op.iLike]: `%${search}%` } },
+          { coach_name: { [Op.iLike]: `%${search}%` } },
+        ];
+      }
+
+      const uniqueCourses = await SportsRegisteredStudents.findAll({
+        attributes: [
+          [fn('DISTINCT', col('sports_course')), 'sports_course'],
+          [fn('MAX', col('coach_name')), 'coach_name'], // Assuming one coach per course; use MAX or FIRST
+        ],
+        where,
+        group: ['sports_course'],
+        order: [[col('sports_course'), 'ASC']],
+        raw: true,
+      });
+
+      const formatted = uniqueCourses.map(v => ({
+        sports_course: v.sports_course,
+        coach_name: v.coach_name,
+      })).filter(item => item.sports_course && item.coach_name);
+
+      res.json(formatted);
+    } catch (error) {
+      console.error('Error fetching unique sports courses with coaches:', error);
+      res.status(500).json({ message: 'Error fetching unique sports courses with coaches', error: error.message });
+    }
+  },
+
+  async createAddDropRecord(req, res) {
+    try {
+      const { stu_num, student_name, term, sports_course, coach_name, add_drop_date, action } = req.body; // action: 'add' or 'drop' to prefix date if needed
+      if (!stu_num || !student_name || !term || !sports_course || !add_drop_date) {
+        return res.status(400).json({ message: 'Missing required fields for add/drop' });
+      }
+
+      // Auto-fill coach_name if not provided (fetch from mapping)
+      let finalCoachName = coach_name;
+      if (!finalCoachName) {
+        const mapping = await SportsRegisteredStudents.findOne({
+          where: { sports_course },
+          attributes: ['coach_name'],
+          raw: true,
+        });
+        if (!mapping) {
+          return res.status(400).json({ message: 'No coach mapping found for sports course' });
+        }
+        finalCoachName = mapping.coach_name;
+      }
+
+      // Create new record (copy-like, but new entry for add/drop)
+      const newRecord = await SportsRegisteredStudents.create({
+        sports_course,
+        stu_num,
+        student_name,
+        coach_name: finalCoachName,
+        term,
+        add_drop_date: `${action} ${add_drop_date}`, // Prefix with action, e.g., "add 2025-11-30"
+      });
+
+      // Refresh cache after write
+      cacheSportsRegisteredStudents();
+
+      res.status(201).json({ message: `${action} record created successfully`, record: newRecord });
+    } catch (error) {
+      console.error('Error creating add/drop record:', error);
+      res.status(500).json({ message: 'Error creating add/drop record', error: error.message });
+    }
+  },
+
+  async createSportsRegisteredStudent(req, res) {
+    try {
+      const { sports_course, stu_num, student_name, coach_name, term, add_drop_date } = req.body;
+      if (!sports_course || !stu_num || !student_name || !coach_name || !term) {
+        return res.status(400).json({ message: 'Missing required fields' });
+      }
+
+      const newRecord = await SportsRegisteredStudents.create({
+        sports_course,
+        stu_num,
+        student_name,
+        coach_name,
+        term,
+        add_drop_date, // Optional for regular create
+      });
+
+      // Refresh cache after write
+      cacheSportsRegisteredStudents();
+
+      res.status(201).json({ message: 'Sports registered student created successfully', record: newRecord });
+    } catch (error) {
+      console.error('Error creating sports registered student:', error);
+      res.status(500).json({ message: 'Error creating sports registered student', error: error.message });
+    }
+  },
+
+  async getSportsRegisteredStudentById(req, res) {
+    try {
+      const { id } = req.params;
+      const record = await SportsRegisteredStudents.findByPk(id);
+      if (!record) {
+        return res.status(404).json({ message: 'Record not found' });
+      }
+      res.json(record);
+    } catch (error) {
+      console.error('Error fetching sports registered student:', error);
+      res.status(500).json({ message: 'Error fetching sports registered student', error: error.message });
+    }
+  },
+
+  async updateSportsRegisteredStudent(req, res) {
+    try {
+      const { id } = req.params;
+      const { sports_course, stu_num, student_name, coach_name, term, add_drop_date } = req.body;
+
+      const record = await SportsRegisteredStudents.findByPk(id);
+      if (!record) {
+        return res.status(404).json({ message: 'Record not found' });
+      }
+
+      const updateData = {};
+      if (sports_course !== undefined) updateData.sports_course = sports_course;
+      if (stu_num !== undefined) updateData.stu_num = stu_num;
+      if (student_name !== undefined) updateData.student_name = student_name;
+      if (coach_name !== undefined) updateData.coach_name = coach_name;
+      if (term !== undefined) updateData.term = term;
+      if (add_drop_date !== undefined) updateData.add_drop_date = add_drop_date; // Optional
+
+      await record.update(updateData);
+
+      // Refresh cache after write
+      cacheSportsRegisteredStudents();
+
+      res.json({ message: 'Sports registered student updated successfully', record });
+    } catch (error) {
+      console.error('Error updating sports registered student:', error);
+      res.status(500).json({ message: 'Error updating sports registered student', error: error.message });
+    }
+  },
+
+  async deleteSportsRegisteredStudent(req, res) {
+    try {
+      const { id } = req.params;
+      const record = await SportsRegisteredStudents.findByPk(id);
+      if (!record) {
+        return res.status(404).json({ message: 'Record not found' });
+      }
+      await record.destroy();
+
+      // Refresh cache after write
+      cacheSportsRegisteredStudents();
+
+      res.json({ message: 'Sports registered student deleted successfully' });
+    } catch (error) {
+      console.error('Error deleting sports registered student:', error);
+      res.status(500).json({ message: 'Error deleting sports registered student', error: error.message });
+    }
+  },
+};
+
+module.exports = sportsRegisteredStudentsController;

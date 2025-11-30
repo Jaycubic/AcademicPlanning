@@ -39,7 +39,7 @@ import {
   ClipboardDocumentIcon,
   DocumentIcon,
   FolderOpenIcon,
-  ClipboardListIcon,
+  ClipboardDocumentListIcon,
   BookOpenIcon,
   TrophyIcon,
 } from '@heroicons/react/24/outline'
@@ -188,7 +188,7 @@ function Sidebar() {
     { name: 'Mid-Term Faculty Feedback', href: '/midterm-faculty-feedback', icon: ClipboardDocumentIcon, roles: ['admin', 'AdminLite', 'user'] },
      { name: 'Sports-Registered-Students', href: '/sports-registered', icon: TrophyIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
     { name: 'Sports-Schedule', href: '/sports-schedule', icon: CalendarIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
-    { name: 'TaskManger', href: '/task-manager', icon: ClipboardListIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'] },
+    { name: 'TaskManger', href: '/task-manager', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'] },
     { name: 'Users', href: '/users', icon: UserGroupIcon, roles: ['admin'] },
     { name: 'Documentation & License', href: '/profile', icon: QueueListIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite', 'Council'] },
   ]

@@ -39,6 +39,9 @@ import {
   ClipboardDocumentIcon,
   DocumentIcon,
   FolderOpenIcon,
+  ClipboardListIcon,
+  BookOpenIcon,
+  TrophyIcon,
 } from '@heroicons/react/24/outline'
 
 import { authService } from '../../services/authService'
@@ -179,16 +182,14 @@ function Sidebar() {
     { name: 'Course Allocation', href: '/annexureStudent', icon: CalendarIcon, roles: ['admin', 'Faculty'] },
     { name: 'Faculty Info', href: '/faculty', icon: IdentificationIcon, roles: ['admin', 'AdminLite'] },
     { name: 'Student Master', href: '/student-master', icon: UsersIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
-    { name: 'Academic Cluster', href: '/academic-cluster', icon: FolderOpenIcon, roles: ['admin', 'AdminLite'] },
-    { name: 'CourseAreaMaster', href: '/coursearea-master', icon: ChartBarIcon, roles: ['admin', 'Faculty', 'user'] },
+    { name: 'Academic Cluster', href: '/academic-cluster', icon: BuildingOfficeIcon, roles: ['admin', 'AdminLite'] },
+    { name: 'CourseAreaMaster', href: '/coursearea-master', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
     { name: 'End-Term Faculty Feedback', href: '/faculty-feedback', icon: ClipboardDocumentIcon, roles: ['admin', 'AdminLite', 'user'] },
     { name: 'Mid-Term Faculty Feedback', href: '/midterm-faculty-feedback', icon: ClipboardDocumentIcon, roles: ['admin', 'AdminLite', 'user'] },
-     { name: 'Sports-Registered-Students', href: '/sports-registered', icon: MapPinIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
-    { name: 'Sports-Schedule', href: '/sports-schedule', icon: MapPinIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
-    { name: 'TaskManger', href: '/task-manager', icon: BuildingOfficeIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'] },
+     { name: 'Sports-Registered-Students', href: '/sports-registered', icon: TrophyIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
+    { name: 'Sports-Schedule', href: '/sports-schedule', icon: CalendarIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
+    { name: 'TaskManger', href: '/task-manager', icon: ClipboardListIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'] },
     { name: 'Users', href: '/users', icon: UserGroupIcon, roles: ['admin'] },
-    //{ name: 'Queue Grabber', href: '/queue-grabber', icon: QueueListIcon, roles: ['user'] },
-    //{ name: 'Report Day Dashboard', href: '/report-day-dashboard', icon: ChartBarIcon, roles: ['admin', 'AdminLite', 'user'] },
     { name: 'Documentation & License', href: '/profile', icon: QueueListIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite', 'Council'] },
   ]
 

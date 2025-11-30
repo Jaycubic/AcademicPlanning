@@ -2,16 +2,107 @@
 const { Op, fn, col } = require('sequelize');
 const SportsStudentUniqueSchedule = require('../models/SportsStudentUniqueSchedule');
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
-const redis = require('redis');
 require('dotenv').config();
 
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
+async function processSchedules() {
+  try {
+    console.log('Processing sports student unique schedules...');
 
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
-redisClient.connect();
+    // Fetch all raw unique schedules
+    const allUniqueSchedules = await SportsStudentUniqueSchedule.findAll({ raw: true });
+
+    if (allUniqueSchedules.length === 0) {
+      console.log('No data to process.');
+      return [];
+    }
+
+    // Fetch all registrations once for optimization
+    const allRegistrations = await SportsRegisteredStudents.findAll({ raw: true });
+
+    // Group registrations by stu_num
+    const regGroups = allRegistrations.reduce((acc, r) => {
+      const key = r.stu_num.trim();
+      if (!acc[key]) {
+        acc[key] = [];
+      }
+      acc[key].push(r);
+      return acc;
+    }, {});
+
+    // Group unique schedules by stu_num
+    const groups = allUniqueSchedules.reduce((acc, rec) => {
+      const key = rec.stu_num.trim();
+      if (!acc[key]) {
+        acc[key] = [];
+      }
+      acc[key].push(rec);
+      return acc;
+    }, {});
+
+    const processed = [];
+
+    for (const [stuNum, records] of Object.entries(groups)) {
+      if (records.length === 1) {
+        processed.push(records[0]);
+        continue;
+      }
+
+      // Multiple records: Get registrations for this stu_num
+      const registrations = regGroups[stuNum] || [];
+
+      // Filter enrolled (ends with ' - ENROLLED')
+      const enrolledRegs = registrations.filter(r => 
+        r.add_drop_date && r.add_drop_date.endsWith(' - ENROLLED')
+      );
+
+      if (enrolledRegs.length === 0) {
+        // Fallback to first record
+        processed.push(records[0]);
+        console.log(`No enrolled found for ${stuNum}, using fallback.`);
+        continue;
+      }
+
+      // Parse dates and find latest
+      const withParsedDates = enrolledRegs.map(r => {
+        const datePart = r.add_drop_date.split(' - ')[0]; // e.g., '02-12-2025'
+        const [day, month, year] = datePart.split('-');
+        const parsedDate = new Date(`${year}-${month}-${day}`);
+        return {
+          ...r,
+          parsedDate,
+          sports_course: r.sports_course,
+        };
+      });
+
+      const latestEnrolled = withParsedDates.reduce((latest, current) => 
+        current.parsedDate > latest.parsedDate ? current : latest
+      );
+
+      const enrolledCourse = latestEnrolled.sports_course;
+
+      // Find matching record in unique schedules
+      const selected = records.find(r => r.sports_course === enrolledCourse);
+
+      if (selected) {
+        processed.push(selected);
+        console.log(`Selected enrolled course ${enrolledCourse} for ${stuNum}.`);
+      } else {
+        // Fallback
+        processed.push(records[0]);
+        console.log(`No matching schedule for enrolled course ${enrolledCourse} for ${stuNum}, using fallback.`);
+      }
+    }
+
+    // Sort by stu_num
+    processed.sort((a, b) => a.stu_num.localeCompare(b.stu_num));
+
+    console.log('Processed data:', { count: processed.length });
+    return processed;
+  } catch (error) {
+    console.error('Error in processSchedules:', error);
+    throw error;
+  }
+}
 
 const sportsStudentUniqueScheduleController = {
   async getAll(req, res) {
@@ -24,47 +115,8 @@ const sportsStudentUniqueScheduleController = {
       const sortField = req.query.sortField || 'stu_num';
       const sortDir = req.query.sortDir || 'ASC';
 
-      const hasSearchOrFilter = search || sportsCourseFilter;
-      const fullKey = 'sportsStudentUnique:full';
-      const totalKey = 'totalSportsStudentUniqueCount';
-      const pageKey = `sportsStudentUnique:page:${page}`;
-      const totalPagesKey = 'totalPagesSportsStudentUnique';
-
-      let data = [];
-      let total = 0;
-
-      if (!hasSearchOrFilter) {
-        // No search/filter: Use cached paginated data
-        const cachedTotal = await redisClient.get(totalKey);
-        const cachedPageData = await redisClient.get(pageKey);
-        const cachedTotalPages = await redisClient.get(totalPagesKey);
-
-        if (cachedTotal && cachedPageData && cachedTotalPages) {
-          total = JSON.parse(cachedTotal).total;
-          data = JSON.parse(cachedPageData);
-          const totalPages = parseInt(cachedTotalPages);
-          return res.json({
-            data,
-            total,
-            page,
-            pages: totalPages,
-          });
-        } else {
-          // Cache miss: Trigger cache refresh in background and fallback to full process
-          const { cacheSportsStudentUniqueSchedules } = require('../service/cacheSportsStudentUniqueSchedule');
-          cacheSportsStudentUniqueSchedules().catch(console.error);
-        }
-      }
-
-      // Fallback or with search/filter: Get full processed data and filter/paginate in memory
-      let fullData = await redisClient.get(fullKey);
-      if (!fullData) {
-        const { cacheSportsStudentUniqueSchedules } = require('../service/cacheSportsStudentUniqueSchedule');
-        await cacheSportsStudentUniqueSchedules();
-        fullData = await redisClient.get(fullKey);
-      }
-
-      data = JSON.parse(fullData || '[]');
+      // Process fresh data real-time (applies smart logic for duplicates)
+      let data = await processSchedules();
 
       // Apply sports_course filter
       if (sportsCourseFilter) {
@@ -78,8 +130,8 @@ const sportsStudentUniqueScheduleController = {
       if (search) {
         const lowerSearch = search.toLowerCase();
         data = data.filter(item => 
-          item.stu_num.toLowerCase().includes(lowerSearch) ||
-          (item.student_name && item.student_name.toLowerCase().includes(lowerSearch))
+          (item.stu_num || '').toLowerCase().includes(lowerSearch) ||
+          (item.student_name || '').toLowerCase().includes(lowerSearch)
         );
       }
 
@@ -93,7 +145,7 @@ const sportsStudentUniqueScheduleController = {
         return valA.localeCompare(valB);
       });
 
-      total = data.length;
+      const total = data.length;
       const paginatedData = data.slice(offset, offset + limit);
       const pages = Math.ceil(total / limit);
 

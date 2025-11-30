@@ -131,15 +131,15 @@ async function migrateSportsStudentUniqueSchedule() {
 }
 
 async function startCronJob() {
-  console.log('Cron job started: Migrating unique sports student schedules every hour during the day (9AM-8PM IST).');
+  console.log('Cron job started: Migrating unique sports student schedules every 1 minute.');
 
   // On start/restart, force full sync by deleting lastSync key
   const lastSyncKey = 'lastSyncSportsUniqueSchedule';
   await redisClient.del(lastSyncKey);
   await migrateSportsStudentUniqueSchedule(); // Run full sync immediately on start
 
-  // Schedule hourly during day (9-20 hour)
-  cron.schedule('0 9-20 * * *', migrateSportsStudentUniqueSchedule, {
+  // Schedule every 1 minute
+  cron.schedule('*/1 * * * *', migrateSportsStudentUniqueSchedule, {
     timezone: 'Asia/Kolkata'
   });
 }

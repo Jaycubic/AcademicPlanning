@@ -421,7 +421,7 @@ function SportsStudentUniqueSchedule() {
               ) : (
                 <>
                   <Text fontSize="2xl" fontWeight="bold" color={titleColor}>
-                    Unique Sports Student Schedules
+                    Sports Student Schedules
                   </Text>
                   <Text color={textColor} fontSize="sm">
                     View enrolled sports schedules per student

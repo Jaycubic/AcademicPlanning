@@ -25,8 +25,7 @@ const startStudent = require('./service/cacheStudentMaster');
 const startcacheMidTermFacultyFeedback = require('./service/cacheMidTermSemFacultyFeedback.js');
 const startmigrateSportsStudentUniqueScheduleCron = require('./service/migrateSportsStudentUniqueSchedule.js');
 const startSportsRegisteredStudentsCron = require('./service/cacheSportsRegisteredStudents');
-
-
+const startCacheSportsStudentUniqueCron = require('./service/cacheSportsStudentUniqueSchedule');
 
 
 const EmployeeRoute = require("./routes/employeeRoutes.js");
@@ -50,8 +49,8 @@ const studentMasterRoutes = require('./routes/studentMasterRoutes');
 const endTermSemFacultyFeedbackRoutes = require('./routes/endTermSemFacultyFeedbackRoutes');
 const midTermSemFacultyFeedbackRoutes = require('./routes/midTermRoutes');
 const sectionCodingRoutes = require('./routes/sectionCodingRoutes');
-const sportsStudentScheduleAndDateRoutes = require('./routes/sportsStudentScheduleAndDateRoutes');
-const sportsRegisteredStudentsRoutes = require('./routes/sportsRegisteredStudentsRoutes');;
+const sportsRegisteredStudentsRoutes = require('./routes/sportsRegisteredStudentsRoutes');
+const sportsStudentUniqueScheduleRoutes = require('./routes/sportsStudentUniqueScheduleRoutes');
 const app = express();
 
 app.use(helmet());
@@ -110,8 +109,8 @@ app.use('/api/classroom-masters', classroomMasterRoutes);
 app.use('/api/studentmaster', studentMasterRoutes);
 app.use('/api/end-term-sem-faculty-feedback', endTermSemFacultyFeedbackRoutes);
 app.use('/api/mid-term-faculty-feedback', midTermSemFacultyFeedbackRoutes);
-app.use('/api/sportsstudent_scheduleanddate', sportsStudentScheduleAndDateRoutes);
-app.use('/api/sports-registered-students', sportsRegisteredStudentsRoutes)
+app.use('/api/sports-registered-students', sportsRegisteredStudentsRoutes);
+app.use('/api/sports-student-unique-schedule', sportsStudentUniqueScheduleRoutes);
 
 app.use('/api/section-coding', sectionCodingRoutes);
 // Error handling middleware
@@ -142,6 +141,7 @@ const startServer = async () => {
     startcacheMidTermFacultyFeedback();
     startmigrateSportsStudentUniqueScheduleCron();
     startSportsRegisteredStudentsCron();
+    startCacheSportsStudentUniqueCron();
     console.log(`Server running on port ${PORT}`);
   });
   return _server;

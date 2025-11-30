@@ -23,7 +23,7 @@ const StudentMaster = lazy(() => import('./pages/StudentMaster'))
 const TaskManager = lazy(() => import('./pages/TaskManager'))
 const EndTermSemFacultyFeedback = lazy(() => import('./pages/EndTermSemFacultyFeedback'))
 const MidTermSemFacultyFeedback = lazy(() => import('./pages/MidTermSemFacultyFeedback'))
-const SportsStudent = lazy(() => import('./pages/SportsStudentScheduleAndDate'))
+const SportsStudent = lazy(() => import('./pages/SportsStudentUniqueSchedule'))
 const SportsRegistredStudent = lazy(() => import('./pages/SportsRegisteredStudents'))
 
 // Loading fallback component (restored to Chakra for theme consistency)

@@ -3,7 +3,7 @@ const { Op, fn, col } = require('sequelize');
 const sequelize = require('../config/connection');
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const redis = require('redis');
-const cacheSportsRegisteredStudents = require('../service/cacheSportsRegisteredStudents'); // Import to trigger refresh on writes
+const { cacheSportsRegisteredStudents } = require('../service/cacheSportsRegisteredStudents'); // Import to trigger refresh on writes
 require('dotenv').config();
 
 const redisClient = redis.createClient({
@@ -144,13 +144,26 @@ const sportsRegisteredStudentsController = {
 
   async createAddDropRecord(req, res) {
     try {
-      const { stu_num, student_name, term, sports_course, coach_name, add_drop_date, action } = req.body; // action: 'add' or 'drop' to prefix date if needed
+      const { stu_num, student_name, term, sports_course, old_sports_course, add_drop_date } = req.body;
       if (!stu_num || !student_name || !term || !sports_course || !add_drop_date) {
         return res.status(400).json({ message: 'Missing required fields for add/drop' });
       }
+      if (old_sports_course === sports_course) {
+        return res.status(400).json({ message: 'New sports course must be different from old' });
+      }
 
-      // Auto-fill coach_name if not provided (fetch from mapping)
-      let finalCoachName = coach_name;
+      // Format date to dd-mm-yyyy
+      const dateObj = new Date(add_drop_date + 'T00:00:00');
+      if (isNaN(dateObj.getTime())) {
+        return res.status(400).json({ message: 'Invalid date format' });
+      }
+      const day = String(dateObj.getDate()).padStart(2, '0');
+      const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const year = dateObj.getFullYear();
+      const formattedDate = `${day}-${month}-${year}`;
+
+      // Auto-fill coach_name if not provided (fetch from mapping for new course)
+      let finalCoachName = req.body.coach_name;
       if (!finalCoachName) {
         const mapping = await SportsRegisteredStudents.findOne({
           where: { sports_course },
@@ -163,20 +176,37 @@ const sportsRegisteredStudentsController = {
         finalCoachName = mapping.coach_name;
       }
 
-      // Create new record (copy-like, but new entry for add/drop)
+      // Drop old enrollment if exists (update existing record)
+      if (old_sports_course) {
+        const existing = await SportsRegisteredStudents.findOne({
+          where: {
+            stu_num,
+            sports_course: old_sports_course,
+            term,
+            add_drop_date: { [Op.is]: null },
+          },
+        });
+        if (existing) {
+          await existing.update({
+            add_drop_date: `${formattedDate} - DROPPED`,
+          });
+        }
+      }
+
+      // Create new enrollment record
       const newRecord = await SportsRegisteredStudents.create({
         sports_course,
         stu_num,
         student_name,
         coach_name: finalCoachName,
         term,
-        add_drop_date: `${action} ${add_drop_date}`, // Prefix with action, e.g., "add 2025-11-30"
+        add_drop_date: `${formattedDate} - ENROLLED`,
       });
 
       // Refresh cache after write
       cacheSportsRegisteredStudents();
 
-      res.status(201).json({ message: `${action} record created successfully`, record: newRecord });
+      res.status(201).json({ message: 'Enrollment updated successfully', record: newRecord });
     } catch (error) {
       console.error('Error creating add/drop record:', error);
       res.status(500).json({ message: 'Error creating add/drop record', error: error.message });

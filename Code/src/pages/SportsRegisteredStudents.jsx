@@ -52,6 +52,7 @@ import {
   AlertDialogHeader,
   AlertDialogBody,
   AlertDialogFooter,
+  Badge,
 } from '@chakra-ui/react';
 import {
   ChevronLeftIcon,
@@ -111,7 +112,7 @@ function SportsRegisteredStudents() {
   const [isLoading, setIsLoading] = useState(true);
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [isEditModal, setIsEditModal] = useState(true); // true for edit, false for add/drop
-  const [editForm, setEditForm] = useState({ stu_num: '', student_name: '', sports_course: '', coach_name: '', term: '', add_drop_date: '' });
+  const [editForm, setEditForm] = useState({ stu_num: '', student_name: '', sports_course: '', coach_name: '', term: '', add_drop_date: '', old_sports_course: '' });
   const [globalFilters, setGlobalFilters] = useState({ search: '' });
   const initialColumnFilters = {
     sports_course: [],
@@ -201,6 +202,7 @@ function SportsRegisteredStudents() {
       coach_name: student.coach_name || '',
       term: student.term || '',
       add_drop_date: student.add_drop_date || '',
+      old_sports_course: '',
     });
     setIsEditModal(true);
     onOpen();
@@ -215,6 +217,7 @@ function SportsRegisteredStudents() {
       coach_name: '',
       term: student.term || '',
       add_drop_date: '',
+      old_sports_course: student.sports_course || '',
     });
     setIsEditModal(false);
     onOpen();
@@ -241,12 +244,16 @@ function SportsRegisteredStudents() {
         setStudentsData(updatedData);
         toast({ title: 'Success', description: 'Record updated successfully', status: 'success', duration: 2000 });
       } else {
-        if (!editForm.add_drop_date || !editForm.sports_course) throw new Error('Add/Drop date and sports course are required');
-        const action = editForm.add_drop_date.startsWith('add ') || editForm.add_drop_date.startsWith('drop ') ? editForm.add_drop_date.split(' ')[0] : 'add'; // Default to add if not prefixed
+        if (!editForm.add_drop_date || !editForm.sports_course || editForm.sports_course === editForm.old_sports_course) {
+          throw new Error('Please select a different sports course and date');
+        }
         const recordData = {
-          ...editForm,
-          action,
-          add_drop_date: `${action} ${editForm.add_drop_date.split(' ').slice(1).join(' ')}`.trim(),
+          stu_num: editForm.stu_num,
+          student_name: editForm.student_name,
+          term: editForm.term,
+          sports_course: editForm.sports_course,
+          add_drop_date: editForm.add_drop_date,
+          old_sports_course: editForm.old_sports_course,
         };
         const newRecord = await sportsRegisteredStudentsService.createAddDropRecord(recordData);
         // Refresh data after create
@@ -256,7 +263,7 @@ function SportsRegisteredStudents() {
         }
         const refreshedData = await sportsRegisteredStudentsService.getSportsRegisteredStudents(currentPage, 100, filters, sortField, sortDir);
         setStudentsData(refreshedData);
-        toast({ title: 'Success', description: `${action} record created successfully`, status: 'success', duration: 2000 });
+        toast({ title: 'Success', description: 'Enrollment updated successfully', status: 'success', duration: 2000 });
       }
       onClose();
     } catch (error) {
@@ -394,6 +401,23 @@ function SportsRegisteredStudents() {
       </Portal>
     </Popover>
   );
+
+  const renderAddDropDate = (dateVal) => {
+    if (!dateVal || dateVal === 'N/A') {
+      return <Text fontSize="sm" color={textColor}>N/A</Text>;
+    }
+    const parts = dateVal.split(' - ');
+    if (parts.length === 2) {
+      const [dateStr, status] = parts;
+      const colorScheme = status.toUpperCase() === 'ENROLLED' ? 'green' : 'red';
+      return (
+        <Badge colorScheme={colorScheme} fontSize="sm">
+          {status} on {dateStr}
+        </Badge>
+      );
+    }
+    return <Text fontSize="sm" color={textColor}>{dateVal}</Text>;
+  };
 
   return (
     <Box p={8}>
@@ -549,7 +573,7 @@ function SportsRegisteredStudents() {
                         <Text fontSize="sm" color={textColor}>{student.term || 'N/A'}</Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
-                        <Text fontSize="sm" color={textColor}>{student.add_drop_date || 'N/A'}</Text>
+                        {renderAddDropDate(student.add_drop_date)}
                       </Td>
                       <Td borderColor={borderColor}>
                         <HStack spacing={2}>
@@ -602,7 +626,7 @@ function SportsRegisteredStudents() {
                       <Text fontSize="sm" color={textColor}>Sports Course: {student.sports_course || 'N/A'}</Text>
                       <Text fontSize="sm" color={textColor}>Coach: {student.coach_name || 'N/A'}</Text>
                       <Text fontSize="sm" color={textColor}>Term: {student.term || 'N/A'}</Text>
-                      <Text fontSize="sm" color={textColor}>Add/Drop Date: {student.add_drop_date || 'N/A'}</Text>
+                      <Text fontSize="sm" color={textColor}>Add/Drop Date: {renderAddDropDate(student.add_drop_date)}</Text>
                       <HStack spacing={2}>
                         <IconButton
                           icon={<PencilSquareIcon className="h-4 w-4" />}
@@ -677,36 +701,22 @@ function SportsRegisteredStudents() {
                     <InputLeftElement pointerEvents="none">
                       <CalendarIcon className="h-5 w-5 text-gray.400" />
                     </InputLeftElement>
-                    <Input
-                      type="date"
-                      value={editForm.add_drop_date.split(' ').slice(1).join(' ') || ''}
-                      onChange={e => setEditForm({ ...editForm, add_drop_date: e.target.value })}
-                      placeholder="Select date"
-                    />
+                    {isEditModal ? (
+                      <Input
+                        value={editForm.add_drop_date}
+                        onChange={e => setEditForm({ ...editForm, add_drop_date: e.target.value })}
+                        placeholder="Enter date"
+                      />
+                    ) : (
+                      <Input
+                        type="date"
+                        value={editForm.add_drop_date}
+                        onChange={e => setEditForm({ ...editForm, add_drop_date: e.target.value })}
+                        placeholder="Select date"
+                      />
+                    )}
                   </InputGroup>
-                  {!isEditModal && (
-                    <Text fontSize="sm" color="gray.500">Date will be prefixed with 'add ' or 'drop '</Text>
-                  )}
                 </FormControl>
-                {!isEditModal && (
-                  <FormControl>
-                    <FormLabel>Action</FormLabel>
-                    <HStack spacing={4}>
-                      <Button
-                        onClick={() => setEditForm(prev => ({ ...prev, add_drop_date: `add ${prev.add_drop_date.split(' ').slice(1).join(' ')}`.trim() }))}
-                        colorScheme={editForm.add_drop_date.startsWith('add ') ? 'green' : 'gray'}
-                      >
-                        Add
-                      </Button>
-                      <Button
-                        onClick={() => setEditForm(prev => ({ ...prev, add_drop_date: `drop ${prev.add_drop_date.split(' ').slice(1).join(' ')}`.trim() }))}
-                        colorScheme={editForm.add_drop_date.startsWith('drop ') ? 'red' : 'gray'}
-                      >
-                        Drop
-                      </Button>
-                    </HStack>
-                  </FormControl>
-                )}
               </VStack>
             )}
           </ModalBody>

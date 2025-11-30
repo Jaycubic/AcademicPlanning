@@ -121,7 +121,7 @@ const sportsStudentUniqueScheduleController = {
       const values = await SportsStudentUniqueSchedule.findAll({
         attributes: [[fn('DISTINCT', col('sports_course')), 'sports_course']],
         where,
-        order: [[fn('DISTINCT', col('sports_course')), 'ASC']],
+        order: [['sports_course', 'ASC']],
         raw: true,
       });
 

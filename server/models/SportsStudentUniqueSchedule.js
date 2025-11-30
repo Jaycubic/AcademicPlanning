@@ -12,18 +12,17 @@ const SportsStudentUniqueSchedule = sequelize.define('sportsstudent_unique_sched
   stu_num: {
     type: DataTypes.CHAR(10),
     allowNull: false,
-    unique: true,
   },
   coach_name: {
-    type: DataTypes.STRING(50),
+    type: DataTypes.STRING(60),
     allowNull: true,
   },
   sports_course: {
-    type: DataTypes.STRING(50),
+    type: DataTypes.STRING(200),
     allowNull: true,
   },
   student_name: {
-    type: DataTypes.STRING(50),
+    type: DataTypes.STRING(80),
     allowNull: true,
   },
   term: {
@@ -44,16 +43,18 @@ const SportsStudentUniqueSchedule = sequelize.define('sportsstudent_unique_sched
   timestamps: true,
   underscored: true,
   indexes: [
-    { fields: ['stu_num'] },
-    { fields: ['student_name'] },
-    { fields: ['sports_course'] },
-    { fields: ['time_slot'] },
+    { name: 'idx_sportsstudent_unique_schedule_student_name_trgm', fields: ['student_name'], parser: 'gin_trgm_ops' }, // Note: Requires pg_trgm extension; Sequelize may need custom index definition
+    { name: 'idx_sportsstudent_unique_schedule_schedule_gin', fields: ['schedule'] },
+    { name: 'sportsstudent_unique_schedule_sports_course', fields: ['sports_course'] },
+    { name: 'sportsstudent_unique_schedule_stu_num', fields: ['stu_num'] },
+    { name: 'sportsstudent_unique_schedule_student_name', fields: ['student_name'] },
+    { name: 'sportsstudent_unique_schedule_time_slot', fields: ['time_slot'] },
+    {
+      unique: true,
+      name: 'uq_sportsstudent_unique_schedule_stu_num_course_term',
+      fields: ['stu_num', 'sports_course', 'term'],
+    },
   ],
-  uniqueKeys: {
-    stu_num_unique: {
-      fields: ['stu_num']
-    }
-  }
 });
 
 module.exports = SportsStudentUniqueSchedule;

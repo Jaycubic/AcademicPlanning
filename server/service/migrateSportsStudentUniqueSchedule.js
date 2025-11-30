@@ -1,7 +1,8 @@
 // server/cron/migrateSportsStudentUniqueSchedule.js
 const cron = require('node-cron');
 const { Op } = require('sequelize');
-const SportsStudentScheduleAndDate = require('../models/SportsStudentScheduleAndDate');
+const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
+const SportsCourseSetup = require('../models/SportsCourseSetup');
 const SportsStudentUniqueSchedule = require('../models/SportsStudentUniqueSchedule');
 const redis = require('redis');
 require('dotenv').config();
@@ -24,8 +25,8 @@ async function migrateSportsStudentUniqueSchedule() {
       lastSync = '1970-01-01T00:00:00.000Z'; // Distant past for initial full sync
     }
 
-    // Query changed records from main table
-    const changedRecords = await SportsStudentScheduleAndDate.findAll({
+    // Query changed records from registered students table
+    const changedRecords = await SportsRegisteredStudents.findAll({
       where: {
         updated_at: { [Op.gt]: lastSync }
       },
@@ -38,62 +39,86 @@ async function migrateSportsStudentUniqueSchedule() {
     }
 
     // Get unique stu_nums affected
-    const changedStuNums = [...new Set(changedRecords.map(rec => rec.stu_num.trim()))]; // Trim spaces as seen in CSV
+    const changedStuNums = [...new Set(changedRecords.map(rec => rec.stu_num.trim()))]; // Trim spaces if any
 
-    console.log(`Rebuilding ${changedStuNums.length} unique student schedules...`);
+    console.log(`Rebuilding schedules for ${changedStuNums.length} unique students...`);
 
     for (const stuNum of changedStuNums) {
-      // Fetch FULL group for this stu_num to rebuild accurately
-      const fullGroupRecords = await SportsStudentScheduleAndDate.findAll({
+      // Fetch FULL registrations for this stu_num to rebuild accurately
+      const fullRegistrations = await SportsRegisteredStudents.findAll({
         where: { stu_num: stuNum },
         raw: true,
       });
 
-      if (fullGroupRecords.length === 0) {
-        // Student has no records (e.g., deleted) - remove from unique table
+      if (fullRegistrations.length === 0) {
+        // Student has no registrations (e.g., all deleted) - remove all schedules for this stu_num
         await SportsStudentUniqueSchedule.destroy({
           where: { stu_num: stuNum }
         });
-        console.log(`Deleted unique schedule for stu_num: ${stuNum}`);
+        console.log(`Deleted all schedules for stu_num: ${stuNum}`);
         continue;
       }
 
-      // Group and aggregate
-      const aggregated = fullGroupRecords.reduce((acc, rec) => {
-        const key = rec.stu_num.trim();
-        if (!acc[key]) {
-          acc[key] = {
-            stu_num: key,
-            coach_name: rec.coach_name,
-            sports_course: rec.sports_course,
-            student_name: rec.student_name,
-            term: rec.term,
-            time_slot: rec.time_slot,
-            schedule: {},
-          };
-        }
-
-        const sched = acc[key].schedule;
-        if (!sched[rec.day]) {
-          sched[rec.day] = [];
-        }
-        if (!sched[rec.day].includes(rec.date)) {
-          sched[rec.day].push(rec.date);
-        }
-
-        return acc;
-      }, {});
-
-      const uniqueRec = Object.values(aggregated)[0];
-
-      // Sort dates per day for consistency
-      Object.keys(uniqueRec.schedule).forEach(day => {
-        uniqueRec.schedule[day].sort((a, b) => a.localeCompare(b));
+      // First, delete existing schedules for this stu_num to handle removals
+      await SportsStudentUniqueSchedule.destroy({
+        where: { stu_num: stuNum }
       });
 
-      // Upsert into unique table
-      await SportsStudentUniqueSchedule.upsert(uniqueRec);
-      console.log(`Upserted unique schedule for stu_num: ${stuNum}`);
+      // Now, rebuild and create one entry per unique (stu_num, sports_course, term)
+      for (const registration of fullRegistrations) {
+        const { sports_course, coach_name, term, student_name } = registration;
+
+        // Fetch all setups for this sports_course and term
+        const setups = await SportsCourseSetup.findAll({
+          where: {
+            sports_course: sports_course,
+            term: term,
+          },
+          raw: true,
+        });
+
+        if (setups.length === 0) {
+          console.log(`No setups found for ${stuNum} - ${sports_course} (term ${term}). Skipping.`);
+          continue;
+        }
+
+        // Extract time_slot (assume consistent across setups)
+        const time_slot = setups[0].time_slot;
+
+        // Group setups by day, collect formatted dates (DD-MM-YYYY)
+        const schedule = setups.reduce((acc, setup) => {
+          const day = setup.day;
+          if (!acc[day]) {
+            acc[day] = [];
+          }
+          const formattedDate = new Date(setup.date).toLocaleDateString('en-GB'); // DD/MM/YYYY, but replace / with -
+          const dateStr = formattedDate.replace(/\//g, '-');
+          if (!acc[day].includes(dateStr)) {
+            acc[day].push(dateStr);
+          }
+          return acc;
+        }, {});
+
+        // Sort dates per day
+        Object.keys(schedule).forEach(day => {
+          schedule[day].sort((a, b) => a.localeCompare(b));
+        });
+
+        // Prepare the unique schedule record
+        const uniqueRec = {
+          stu_num: stuNum.trim(),
+          coach_name: coach_name,
+          sports_course: sports_course,
+          student_name: student_name,
+          term: term,
+          time_slot: time_slot,
+          schedule: schedule,
+        };
+
+        // Create the record (unique constraint ensures no duplicates)
+        await SportsStudentUniqueSchedule.create(uniqueRec);
+        console.log(`Created schedule for ${stuNum} - ${sports_course} (term ${term})`);
+      }
     }
 
     // Update last sync timestamp

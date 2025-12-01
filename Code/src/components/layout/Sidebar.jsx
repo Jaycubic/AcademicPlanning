@@ -19,6 +19,7 @@ import {
   Tooltip,
   useBreakpointValue,
   Skeleton,
+  Collapse,
 } from '@chakra-ui/react'
 
 import {
@@ -42,6 +43,7 @@ import {
   ClipboardDocumentListIcon,
   BookOpenIcon,
   TrophyIcon,
+  ChevronDownIcon,
 } from '@heroicons/react/24/outline'
 
 import { authService } from '../../services/authService'
@@ -138,6 +140,7 @@ function Sidebar() {
   const { isOpen, onOpen, onClose } = useDisclosure()
   const isDesktop = useBreakpointValue({ base: false, md: true })
   const [isCollapsed, setIsCollapsed] = useState(isDesktop)
+  const [expandedGroups, setExpandedGroups] = useState({})
   const timeoutRef = useRef(null)
 
   // Refs for container
@@ -184,139 +187,251 @@ function Sidebar() {
     { name: 'Student Master', href: '/student-master', icon: UsersIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
     { name: 'Academic Cluster', href: '/academic-cluster', icon: BuildingOfficeIcon, roles: ['admin', 'AdminLite'] },
     { name: 'CourseAreaMaster', href: '/coursearea-master', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
-    { name: 'End-Term Faculty Feedback', href: '/faculty-feedback', icon: ClipboardDocumentIcon, roles: ['admin', 'AdminLite', 'user'] },
-    { name: 'Mid-Term Faculty Feedback', href: '/midterm-faculty-feedback', icon: ClipboardDocumentIcon, roles: ['admin', 'AdminLite', 'user'] },
-     { name: 'Sports-Registered-Students', href: '/sports-registered', icon: TrophyIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
-    { name: 'Sports-Schedule', href: '/sports-schedule', icon: CalendarIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
+    {
+      type: 'group',
+      name: 'Course Feedback',
+      icon: ClipboardDocumentIcon,
+      children: [
+        { name: 'End-Term Faculty Feedback', href: '/faculty-feedback', icon: ClipboardDocumentIcon, roles: ['admin', 'AdminLite', 'user'] },
+        { name: 'Mid-Term Faculty Feedback', href: '/midterm-faculty-feedback', icon: ClipboardDocumentIcon, roles: ['admin', 'AdminLite', 'user'] },
+      ],
+    },
+    {
+      type: 'group',
+      name: 'Sports Management',
+      icon: TrophyIcon,
+      children: [
+        { name: 'Sports-Registered-Students', href: '/sports-registered', icon: TrophyIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
+        { name: 'Sports-Schedule', href: '/sports-schedule', icon: CalendarIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
+      ],
+    },
     { name: 'TaskManger', href: '/task-manager', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'] },
     { name: 'Users', href: '/users', icon: UserGroupIcon, roles: ['admin'] },
     { name: 'Documentation & License', href: '/profile', icon: QueueListIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite', 'Council'] },
   ]
 
-  const mainNavigation = user?.role
-    ? allNavigation.filter(item => item.roles.includes(user.role))
-    : [
-        { name: 'Home', href: '/', icon: HomeIcon, roles: [] },
-      ];
+  let processedMainNav = []
+  if (user?.role) {
+    allNavigation.forEach((item) => {
+      if (item.type === 'group') {
+        const visibleChildren = item.children.filter((child) => child.roles.includes(user.role))
+        if (visibleChildren.length > 0) {
+          const groupCopy = { ...item, children: visibleChildren }
+          processedMainNav.push(groupCopy)
+        }
+      } else if (item.roles.includes(user.role)) {
+        processedMainNav.push(item)
+      }
+    })
+  } else {
+    processedMainNav = [{ name: 'Home', href: '/', icon: HomeIcon, roles: [] }]
+  }
 
   const secondaryNavigation = user?.role
     ? [
         { name: 'Settings', href: '/settings', icon: Cog6ToothIcon, roles: ['admin'] },
         { name: 'Logout', href: '#', icon: ArrowLeftOnRectangleIcon, onClick: () => { authService.logout(); navigate('/login') }, roles: ['admin', 'Student', 'user'] },
       ].filter(item => item.roles.includes(user.role))
-    : [];
+    : []
 
-  const SidebarContent = ({ onClose: onDrawerClose = () => {}, isMobile = false }) => (
-    <Box
-      ref={containerRef}
-      bgGradient={bgGradient}
-      backdropFilter="blur(12px)"
-      color="white"
-      py={spacing}
-      px={isCollapsed && !isMobile ? 2 : paddingX}
-      position="relative"
-      transition="all 0.28s ease-in-out"
-      w={isCollapsed && !isMobile ? collapsedWidth : sidebarWidth}
-      borderRadius={borderRadius}
-      boxShadow="xl"
-      border="1px solid"
-      borderColor={borderColor}
-      onMouseEnter={!isMobile ? () => {
-        if (timeoutRef.current) clearTimeout(timeoutRef.current)
-        setIsCollapsed(false)
-      } : undefined}
-      onMouseLeave={!isMobile ? () => {
-        timeoutRef.current = setTimeout(() => {
-          setIsCollapsed(true)
-        }, 1000)
-      } : undefined}
-      // Set height to 100% to inherit from parent and fit perfectly
-      h="100%"
-      // Enable auto vertical scroll with hidden scrollbar and smooth behavior
-      overflowY="auto"
-      overflowX="hidden"
-      sx={{
-        scrollbarWidth: 'none',
-        msOverflowStyle: 'none',
-        '&::-webkit-scrollbar': { display: 'none' },
-      }}
-      css={{ scrollBehavior: 'smooth', WebkitOverflowScrolling: 'touch' }}
-    >
-      {/* Content */}
-      <Flex direction="column" minH="full">
-        {/* Logo */}
-        <Flex
-          justify="center"
-          align="center"
-          mb={2} 
-          overflow="hidden"
-          transition="all 0.2s ease-in-out"
-        >
-          <Image
-            boxSize={isCollapsed && !isMobile ? '32px' : logoSize} // Slightly smaller logo
-            src={Logo}
-            alt="FLAME Logo"
-            fallbackSrc="https://via.placeholder.com/80"
-            bg="white"
-            borderRadius="lg"
-            objectFit="contain"
-            transition="transform 0.2s ease-in-out"
-            _hover={{ transform: "scale(1.04)" }}
-          />
-        </Flex>
-
-        {/* Navigation */}
-        <VStack spacing={1} align='stretch' flex="1" minH={0}> {/* Reduced spacing from variable to 1 */}
-          {!(isCollapsed && !isMobile) && <Text fontSize="2xs" color={secondaryTextColor} textTransform="uppercase" letterSpacing="wider" mb={1} textAlign="center">Main Menu</Text>}
-
-          <Box>
-            {mainNavigation.map(item => (
-              <NavItem 
-                key={item.name} 
-                item={item} 
-                onClose={onDrawerClose} 
-                activeItemBg={activeItemBg} 
-                hoverBg={hoverBg} 
-                isCollapsed={isCollapsed && !isMobile} 
-                iconSize={iconSize} 
-                fontSize={fontSize} 
-                textColor={textColor} 
-                iconColor={iconColor}
-                activeTextColor={activeTextColor}
-                activeIconColor={activeIconColor}
-                activeIndicatorColor={activeIndicatorColor}
-              />
-            ))}
-          </Box>
-
-          <Box mt="auto">
-            <Divider my={spacing} borderColor={borderColor} opacity="0.5" />
-            {!(isCollapsed && !isMobile) && <Text fontSize="xs" color={secondaryTextColor} textTransform="uppercase" letterSpacing="wider" mb={spacing}>System</Text>}
-            {secondaryNavigation.map(item => (
-              <NavItem 
-                key={item.name} 
-                item={item} 
-                isSecondary 
-                onClose={onDrawerClose} 
-                activeItemBg={activeItemBg} 
-                hoverBg={hoverBg} 
-                isCollapsed={isCollapsed && !isMobile} 
-                iconSize={iconSize} 
-                fontSize={fontSize} 
-                textColor={textColor} 
-                iconColor={iconColor}
-                activeTextColor={activeTextColor}
-                activeIconColor={activeIconColor}
-                activeIndicatorColor={activeIndicatorColor}
-              />
-            ))}
-          </Box>
-        </VStack>
+  const GroupHeader = ({ item, isExpanded, onToggle, isCollapsed, iconSize, fontSize, textColor, iconColor, hoverBg, secondaryTextColor }) => (
+    <Tooltip label={isCollapsed ? item.name : ''} placement="right">
+      <Flex
+        as="button"
+        w="full"
+        align="center"
+        justify={isCollapsed ? 'center' : 'flex-start'}
+        px={isCollapsed ? 2 : 3}
+        py={2}
+        rounded={isCollapsed ? 'full' : 'md'}
+        transition="all 0.18s ease-in-out"
+        _hover={{ bgGradient: hoverBg, transform: isCollapsed ? 'none' : 'translateX(6px)' }}
+        onClick={() => { if (!isCollapsed || isCollapsed === false) onToggle() }}
+        whiteSpace="nowrap"
+        overflow="hidden"
+      >
+        <Icon as={item.icon} boxSize={iconSize} color={iconColor} transition="all 0.18s ease-in-out" />
+        {!isCollapsed && (
+          <>
+            <Text ml={3} fontSize={fontSize} fontWeight="semibold" color={textColor} transition="all 0.18s ease-in-out" textOverflow="ellipsis" overflow="hidden">
+              {item.name}
+            </Text>
+            <Icon
+              as={ChevronDownIcon}
+              boxSize={iconSize === '24px' ? '20px' : '16px'}
+              ml="auto"
+              mr={2}
+              color={secondaryTextColor}
+              transition="transform 0.2s ease-in-out"
+              transform={isExpanded ? 'rotate(180deg)' : 'rotate(0deg)'}
+            />
+          </>
+        )}
       </Flex>
-    </Box>
+    </Tooltip>
   )
 
-  const NavItem = ({ item, isSecondary = false, onClose, activeItemBg, hoverBg, isCollapsed, iconSize, fontSize, textColor, iconColor, activeTextColor, activeIconColor, activeIndicatorColor }) => {
+  const SidebarContent = ({ onClose: onDrawerClose = () => {}, isMobile = false }) => {
+    const currentIsCollapsed = isCollapsed && !isMobile
+    return (
+      <Box
+        ref={containerRef}
+        bgGradient={bgGradient}
+        backdropFilter="blur(12px)"
+        color="white"
+        py={spacing}
+        px={currentIsCollapsed ? 2 : paddingX}
+        position="relative"
+        transition="all 0.28s ease-in-out"
+        w={currentIsCollapsed ? collapsedWidth : sidebarWidth}
+        borderRadius={borderRadius}
+        boxShadow="xl"
+        border="1px solid"
+        borderColor={borderColor}
+        onMouseEnter={!isMobile ? () => {
+          if (timeoutRef.current) clearTimeout(timeoutRef.current)
+          setIsCollapsed(false)
+        } : undefined}
+        onMouseLeave={!isMobile ? () => {
+          timeoutRef.current = setTimeout(() => {
+            setIsCollapsed(true)
+            setExpandedGroups({})
+          }, 1000)
+        } : undefined}
+        // Set height to 100% to inherit from parent and fit perfectly
+        h="100%"
+        // Enable auto vertical scroll with hidden scrollbar and smooth behavior
+        overflowY="auto"
+        overflowX="hidden"
+        sx={{
+          scrollbarWidth: 'none',
+          msOverflowStyle: 'none',
+          '&::-webkit-scrollbar': { display: 'none' },
+        }}
+        css={{ scrollBehavior: 'smooth', WebkitOverflowScrolling: 'touch' }}
+      >
+        {/* Content */}
+        <Flex direction="column" minH="full">
+          {/* Logo */}
+          <Flex
+            justify="center"
+            align="center"
+            mb={2} 
+            overflow="hidden"
+            transition="all 0.2s ease-in-out"
+          >
+            <Image
+              boxSize={currentIsCollapsed ? '32px' : logoSize} // Slightly smaller logo
+              src={Logo}
+              alt="FLAME Logo"
+              fallbackSrc="https://via.placeholder.com/80"
+              bg="white"
+              borderRadius="lg"
+              objectFit="contain"
+              transition="transform 0.2s ease-in-out"
+              _hover={{ transform: "scale(1.04)" }}
+            />
+          </Flex>
+
+          {/* Navigation */}
+          <VStack spacing={1} align='stretch' flex="1" minH={0}> {/* Reduced spacing from variable to 1 */}
+            {!(currentIsCollapsed) && <Text fontSize="2xs" color={secondaryTextColor} textTransform="uppercase" letterSpacing="wider" mb={1} textAlign="center">Main Menu</Text>}
+
+            <Box>
+              {processedMainNav.flatMap((item) => {
+                if (item.type === 'group') {
+                  const isExpanded = expandedGroups[item.name] || false
+                  const groupHeader = (
+                    <GroupHeader
+                      key={`${item.name}-header`}
+                      item={item}
+                      isExpanded={isExpanded}
+                      onToggle={() => setExpandedGroups((prev) => ({ ...prev, [item.name]: !prev[item.name] }))}
+                      isCollapsed={currentIsCollapsed}
+                      iconSize={iconSize}
+                      fontSize={fontSize}
+                      textColor={textColor}
+                      iconColor={iconColor}
+                      hoverBg={hoverBg}
+                      secondaryTextColor={secondaryTextColor}
+                    />
+                  )
+                  const groupChildren = isExpanded ? (
+                    <Collapse key={`${item.name}-collapse`} in={isExpanded} animateOpacity>
+                      <VStack spacing={0} align="stretch" pl={currentIsCollapsed ? 0 : 4}>
+                        {item.children.map((child) => (
+                          <NavItem
+                            key={child.name}
+                            item={child}
+                            onClose={onDrawerClose}
+                            activeItemBg={activeItemBg}
+                            hoverBg={hoverBg}
+                            isCollapsed={currentIsCollapsed}
+                            iconSize={iconSize}
+                            fontSize={fontSize}
+                            textColor={textColor}
+                            iconColor={iconColor}
+                            activeTextColor={activeTextColor}
+                            activeIconColor={activeIconColor}
+                            activeIndicatorColor={activeIndicatorColor}
+                            isSub={true}
+                          />
+                        ))}
+                      </VStack>
+                    </Collapse>
+                  ) : null
+                  return [groupHeader, groupChildren].filter(Boolean)
+                } else {
+                  return (
+                    <NavItem
+                      key={item.name}
+                      item={item}
+                      onClose={onDrawerClose}
+                      activeItemBg={activeItemBg}
+                      hoverBg={hoverBg}
+                      isCollapsed={currentIsCollapsed}
+                      iconSize={iconSize}
+                      fontSize={fontSize}
+                      textColor={textColor}
+                      iconColor={iconColor}
+                      activeTextColor={activeTextColor}
+                      activeIconColor={activeIconColor}
+                      activeIndicatorColor={activeIndicatorColor}
+                    />
+                  )
+                }
+              })}
+            </Box>
+
+            <Box mt="auto">
+              <Divider my={spacing} borderColor={borderColor} opacity="0.5" />
+              {!(currentIsCollapsed) && <Text fontSize="xs" color={secondaryTextColor} textTransform="uppercase" letterSpacing="wider" mb={spacing}>System</Text>}
+              {secondaryNavigation.map(item => (
+                <NavItem 
+                  key={item.name} 
+                  item={item} 
+                  isSecondary 
+                  onClose={onDrawerClose} 
+                  activeItemBg={activeItemBg} 
+                  hoverBg={hoverBg} 
+                  isCollapsed={currentIsCollapsed} 
+                  iconSize={iconSize} 
+                  fontSize={fontSize} 
+                  textColor={textColor} 
+                  iconColor={iconColor}
+                  activeTextColor={activeTextColor}
+                  activeIconColor={activeIconColor}
+                  activeIndicatorColor={activeIndicatorColor}
+                />
+              ))}
+            </Box>
+          </VStack>
+        </Flex>
+      </Box>
+    )
+  }
+
+  const NavItem = ({ item, isSecondary = false, onClose, activeItemBg, hoverBg, isCollapsed, iconSize, fontSize, textColor, iconColor, activeTextColor, activeIconColor, activeIndicatorColor, isSub = false }) => {
     if (item.onClick) {
       return (
         <Box as="button" w="full" onClick={() => { item.onClick(); onClose?.(); }} className="transition">
@@ -332,6 +447,7 @@ function Sidebar() {
             iconColor={iconColor} 
             activeTextColor={activeTextColor}
             activeIconColor={activeIconColor}
+            isSub={isSub}
           />
         </Box>
       )
@@ -376,6 +492,7 @@ function Sidebar() {
               iconColor={iconColor} 
               activeTextColor={activeTextColor}
               activeIconColor={activeIconColor}
+              isSub={isSub}
             />
           </Box>
         )}
@@ -383,25 +500,29 @@ function Sidebar() {
     )
   }
 
-  const NavItemContent = ({ item, isActive, isCollapsed, hoverBg, isSecondary, iconSize, fontSize, textColor, iconColor, activeTextColor, activeIconColor }) => (
-    <Tooltip label={isCollapsed ? item.name : ''} placement="right">
-      <Flex
-        align="center"
-        justify={isCollapsed ? 'center' : 'flex-start'}
-        px={isCollapsed ? 2 : 3}
-        py={2}
-        rounded={isCollapsed ? 'full' : 'md'}
-        transition="all 0.18s ease-in-out"
-        _hover={{ bgGradient: hoverBg, transform: isCollapsed ? 'none' : 'translateX(6px)' }}
-        opacity={isSecondary ? 0.9 : 1}
-        whiteSpace="nowrap"
-        overflow="hidden"
-      >
-        <Icon as={item.icon} boxSize={iconSize} color={isActive ? activeIconColor : iconColor} transition="all 0.18s ease-in-out" />
-        {!isCollapsed && <Text ml={3} fontSize={fontSize} fontWeight={isActive ? "bold" : "medium"} color={isActive ? activeTextColor : textColor} transition="all 0.18s ease-in-out" textOverflow="ellipsis" overflow="hidden">{item.name}</Text>}
-      </Flex>
-    </Tooltip>
-  )
+  const NavItemContent = ({ item, isActive, isCollapsed, hoverBg, isSecondary, iconSize, fontSize, textColor, iconColor, activeTextColor, activeIconColor, isSub = false }) => {
+    const effectiveFontSize = isSub ? useBreakpointValue({ base: '10px', md: '12px' }) : fontSize
+    const effectivePx = isCollapsed ? 2 : isSub ? 5 : 3
+    return (
+      <Tooltip label={isCollapsed ? item.name : ''} placement="right">
+        <Flex
+          align="center"
+          justify={isCollapsed ? 'center' : 'flex-start'}
+          px={effectivePx}
+          py={2}
+          rounded={isCollapsed ? 'full' : 'md'}
+          transition="all 0.18s ease-in-out"
+          _hover={{ bgGradient: hoverBg, transform: isCollapsed ? 'none' : 'translateX(6px)' }}
+          opacity={isSecondary ? 0.9 : 1}
+          whiteSpace="nowrap"
+          overflow="hidden"
+        >
+          <Icon as={item.icon} boxSize={iconSize} color={isActive ? activeIconColor : iconColor} transition="all 0.18s ease-in-out" />
+          {!isCollapsed && <Text ml={3} fontSize={effectiveFontSize} fontWeight={isActive ? "bold" : "medium"} color={isActive ? activeTextColor : textColor} transition="all 0.18s ease-in-out" textOverflow="ellipsis" overflow="hidden">{item.name}</Text>}
+        </Flex>
+      </Tooltip>
+    )
+  }
 const MobileMenuButton = () => (
   <Portal>
     <IconButton

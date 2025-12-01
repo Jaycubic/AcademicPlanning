@@ -95,11 +95,11 @@ const SkeletonMobileCard = () => (
   </Card>
 );
 
-// Calendar Component
+// Attendance Calendar Modal (Maintained from old code logic, with new modal size)
 const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
   if (!studentDetails || !studentDetails.calendar || studentDetails.calendar.length === 0) {
     return (
-      <Modal isOpen={isOpen} onClose={onClose} size="2xl" position="fixed">
+      <Modal isOpen={isOpen} onClose={onClose} size="2xl">
         <ModalOverlay />
         <ModalContent>
           <ModalHeader>No Attendance Data</ModalHeader>
@@ -110,20 +110,6 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
     );
   }
 
-  // Parse dates to extract unique months and build calendar data
-  const allDates = [];
-  const dateToDays = {};
-  Object.entries(studentDetails.calendar).forEach(([sport, dates]) => {
-    Object.keys(dates).forEach(dateStr => {
-      const [dayNum, month, year] = dateStr.split('-').map(Number);
-      allDates.push({ day: dayNum, month: month - 1, year, sport }); // JS months 0-indexed
-      const key = `${String(dayNum).padStart(2, '0')}-${String(month).padStart(2, '0')}-${year}`;
-      if (!dateToDays[key]) dateToDays[key] = [];
-      dateToDays[key].push(sport);
-    });
-  });
-
-  const uniqueMonths = [...new Set(allDates.map(d => `${d.year}-${String(d.month + 1).padStart(2, '0')}`))].sort();
   const monthNames = [
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'
@@ -132,68 +118,69 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
   const getDaysInMonth = (year, month) => new Date(year, month + 1, 0).getDate();
   const getFirstDayOfMonth = (year, month) => new Date(year, month, 1).getDay();
 
-  const renderMonthCalendar = (year, month) => {
+  const renderMonthCalendar = (sport, dates, year, month) => {
+    const monthDates = Object.keys(dates).filter(dateStr => {
+      const [d, m, y] = dateStr.split('-').map(Number);
+      return y === year && m - 1 === month;
+    });
+    if (monthDates.length === 0) return null;
+
     const daysInMonth = getDaysInMonth(year, month);
     const firstDay = getFirstDayOfMonth(year, month);
-    const monthDates = allDates.filter(d => d.year === year && d.month === month).map(d => d.day);
     const days = [];
-    // Empty cells for start
     for (let i = 0; i < firstDay; i++) {
       days.push(null);
     }
-    // Days of month
     for (let day = 1; day <= daysInMonth; day++) {
       days.push(day);
     }
 
     return (
-      <Box key={`${year}-${month}`} mb={6}>
-        <Heading size="sm" mb={3} textAlign="center" color={useColorModeValue('gray.700', 'white')}>
-          {monthNames[month]} {year}
+      <Box key={`${year}-${month}`} mb={4} border={`2px solid ${sport.color}`} borderRadius="md" p={2} bg="gray.50">
+        <Heading size="xs" mb={1} textAlign="center" color="gray.700">
+          {monthNames[month]} {year} - {sport.title}
         </Heading>
-        <SimpleGrid columns={7} spacing={1} textAlign="center">
+        <SimpleGrid columns={7} spacing={0.5} textAlign="center">
           {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
-            <Text key={day} fontWeight="bold" color={useColorModeValue('gray.600', 'gray.300')} fontSize="xs">
+            <Text key={day} fontWeight="bold" color="gray.600" fontSize="xs">
               {day}
             </Text>
           ))}
           {days.map((day, idx) => {
             if (day === null) {
-              return <Box key={idx} h={6} />;
+              return <Box key={idx} h={4} />;
             }
             const dateStr = `${String(day).padStart(2, '0')}-${String(month + 1).padStart(2, '0')}-${year}`;
-            const daysForDate = dateToDays[dateStr] || [];
-            const isAttended = daysForDate.length > 0;
+            const dateData = dates[dateStr];
+            const bgColor = dateData ? (dateData.attendance === 'P' ? 'green.100' : 'gray.100') : 'transparent';
+            const textColor = dateData ? (dateData.attendance === 'P' ? 'green.700' : 'gray.500') : 'gray.300';
             const badge = (
               <Badge
-                variant={isAttended ? 'solid' : 'ghost'}
-                colorScheme={isAttended ? 'green' : 'gray'}
-                py={1}
-                px={2}
+                variant="subtle"
+                colorScheme={dateData ? (dateData.attendance === 'P' ? 'green' : 'gray') : 'gray'}
+                py={0.5}
+                px={1}
                 borderRadius="md"
                 fontSize="xs"
-                bg={isAttended ? 'green.500' : 'gray.200'}
-                color={isAttended ? 'white' : 'gray.600'}
-                _dark={{
-                  bg: isAttended ? 'green.600' : 'gray.700',
-                  color: isAttended ? 'white' : 'gray.300',
-                }}
+                bg={bgColor}
+                color={textColor}
               >
                 {day}
+                {dateData && ` (${dateData.attendance})`}
               </Badge>
             );
-            if (!isAttended) {
+            if (!dateData) {
               return badge;
             }
             return (
               <Tooltip
                 key={idx}
-                label={daysForDate.join('\n')}
+                label={`${dateStr}: ${dateData.weekday}, ${dateData.punchtime || 'No Punch'}, ${dateData.attendance}`}
                 hasArrow
                 placement="top"
                 bg="gray.700"
                 color="white"
-                fontSize="sm"
+                fontSize="xs"
               >
                 {badge}
               </Tooltip>
@@ -204,18 +191,36 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
     );
   };
 
+  const allMonths = {};
+  studentDetails.calendar.forEach(sport => {
+    Object.keys(sport.dates).forEach(dateStr => {
+      const [d, m, y] = dateStr.split('-').map(Number);
+      const monthKey = `${y}-${m}`;
+      if (!allMonths[monthKey]) allMonths[monthKey] = { year: y, month: m - 1 };
+    });
+  });
+  const uniqueMonths = Object.values(allMonths).sort((a, b) => a.year - b.year || a.month - b.month);
+
   return (
-    <Modal isOpen={isOpen} onClose={onClose} size="2xl" position="fixed">
+    <Modal isOpen={isOpen} onClose={onClose} size="2xl">
       <ModalOverlay />
       <ModalContent>
-        <ModalHeader>{studentDetails.student_name} - Sports Attendance Calendar</ModalHeader>
+        <ModalHeader>{studentDetails.student_name} - Attendance Calendar</ModalHeader>
         <ModalCloseButton />
         <ModalBody p={6} overflowY="auto" maxH="70vh">
           <VStack spacing={4} align="stretch">
-            {uniqueMonths.map(m => {
-              const [year, monthStr] = m.split('-');
-              return renderMonthCalendar(Number(year), Number(monthStr) - 1);
-            })}
+            {uniqueMonths.map(({ year, month }) => (
+              <Box key={`${year}-${month}`}>
+                <Heading size="sm" mb={3} textAlign="center" color="gray.600">
+                  {monthNames[month]} {year}
+                </Heading>
+                {studentDetails.calendar.map(sport => (
+                  <Box key={sport.title}>
+                    {renderMonthCalendar(sport, sport.dates, year, month)}
+                  </Box>
+                ))}
+              </Box>
+            ))}
           </VStack>
         </ModalBody>
         <ModalFooter>
@@ -656,7 +661,7 @@ function SportsAttendanceDashboard() {
       <AttendanceCalendar 
         studentDetails={selectedStudent} 
         isOpen={calendarOpen} 
-        onClose={() => { onClose(); setSelectedStudent(null); }} 
+        onClose={() => { closeCalendar(); setSelectedStudent(null); }} 
       />
     </Box>
   );

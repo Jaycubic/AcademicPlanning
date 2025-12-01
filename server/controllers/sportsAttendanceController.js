@@ -69,8 +69,9 @@ async function getFilteredStudents(filters = {}) {
     academic_years = '',
     sport_names = '',
     terms = '',
-    sortField = 'stu_num',
-    sortDir = 'ASC',
+    sports_courses = '',
+    sortField = '',
+    sortDir = '',
   } = filters;
 
   const offset = (page - 1) * limit;
@@ -108,6 +109,11 @@ async function getFilteredStudents(filters = {}) {
     conditions.push(`term IN (${ts})`);
   }
 
+  if (sports_courses) {
+    const courses = sports_courses.split(',').map(c => `'${c.trim()}'`).join(',');
+    conditions.push(`sa.sports_course IN (${courses})`);
+  }
+
   if (academic_year) {
     conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\3', 'g') = '${academic_year}'`);
   }
@@ -119,6 +125,14 @@ async function getFilteredStudents(filters = {}) {
   if (conditions.length > 0) {
     whereClause = `WHERE ${conditions.join(' AND ')}`;
   }
+
+  const effectiveSortField = sortField || 'stu_num';
+  const effectiveSortDir = sortDir || 'ASC';
+  let orderByField = effectiveSortField;
+  if (effectiveSortField === 'sports_courses') {
+    orderByField = 'MIN(sports_course)';
+  }
+  const orderBy = `${orderByField} ${effectiveSortDir}`;
 
   // Raw query for unique students with aggregates
   const rawQuery = `
@@ -138,7 +152,7 @@ async function getFilteredStudents(filters = {}) {
       ${whereClause}
     ) sa
     GROUP BY stu_num, student_name
-    ORDER BY ${sortField} ${sortDir}
+    ORDER BY ${orderBy}
     LIMIT ${limit} OFFSET ${offset}
   `;
 

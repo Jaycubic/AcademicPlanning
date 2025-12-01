@@ -121,7 +121,7 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
       case 'P':
         return { bg: '#2ECC71', color: 'white' };
       case 'A':
-        return { bg: '#F1C40F', color: 'black' };
+        return { bg: '#D4C7A1', color: 'black' };
       case 'F':
         return { bg: '#95A5A6', color: 'white' };
       default:

@@ -16,22 +16,28 @@ class SportsAttendanceService {
     return deviceId;
   }
 
-  async getDashboard(filters = {}) {
+  async getAll(page = 1, limit = 50, filters = {}, sortField = '', sortDir = '') {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
+    const params = { page, limit, ...filters };
+    if (sortField) {
+      params.sortField = sortField;
+      params.sortDir = sortDir;
+    }
     try {
-      const response = await axios.get(`${API_URL}/dashboard`, { params: filters, headers, withCredentials: true });
+      const response = await axios.get(API_URL, { params, headers, withCredentials: true });
       return response.data;
     } catch (error) {
       this.handleError(error);
     }
   }
 
-  async getFilters(search = '') {
+  async getUnique(column, search = '') {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
+    const searchParam = search ? `&search=${encodeURIComponent(search)}` : '';
     try {
-      const response = await axios.get(`${API_URL}/filters?search=${encodeURIComponent(search)}`, { headers, withCredentials: true });
+      const response = await axios.get(`${API_URL}/unique?column=${column}${searchParam}`, { headers, withCredentials: true });
       return response.data;
     } catch (error) {
       this.handleError(error);
@@ -46,20 +52,6 @@ class SportsAttendanceService {
       return response.data;
     } catch (error) {
       this.handleError(error);
-    }
-  }
-
-  async getOverallStats() {
-    // Assume this is fetched from cache or separate endpoint; for now, mock or integrate
-    const deviceId = await this.getDeviceId();
-    const headers = { 'x-device-id': deviceId };
-    try {
-      // If backend has /stats, use it; else derive from dashboard
-      const response = await axios.get(`${API_URL}/stats`, { headers, withCredentials: true });
-      return response.data;
-    } catch (error) {
-      this.handleError(error);
-      return { totalStudents: 0, totalSessions: 0, totalPresent: 0, overallPercentage: 0 };
     }
   }
 

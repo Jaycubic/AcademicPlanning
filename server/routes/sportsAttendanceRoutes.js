@@ -4,9 +4,9 @@ const router = express.Router();
 const sportsAttendanceController = require('../controllers/sportsAttendanceController');
 const { validateToken } = require('../middleware/auth');
 
-// Dashboard and filter routes
-router.get('/dashboard', validateToken, sportsAttendanceController.getDashboardData);
-router.get('/filters', validateToken, sportsAttendanceController.getFilters);
+// Sports attendance management routes
+router.get('/', validateToken, sportsAttendanceController.getAll);
+router.get('/unique', validateToken, sportsAttendanceController.getUnique);
 router.get('/student/:stu_num', validateToken, sportsAttendanceController.getStudentDetails);
 
 module.exports = router;

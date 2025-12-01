@@ -61,13 +61,8 @@ async function getFilteredStudents(filters = {}) {
   const {
     page = 1,
     limit = 50,
-    search = '', // stu_num, student_name, course_code or sport_name
-    academic_year = '',
-    section = '',
-    course_codes = '',
-    sections = '',
-    academic_years = '',
-    sport_names = '',
+    search = '', // stu_num, student_name, sports_course
+    sports_courses = '',
     terms = '',
     sortField = 'stu_num',
     sortDir = 'ASC',
@@ -80,40 +75,17 @@ async function getFilteredStudents(filters = {}) {
   let conditions = [];
 
   if (search) {
-    conditions.push(`(sa.stu_num ILIKE '%${search}%' OR sa.student_name ILIKE '%${search}%' OR REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') ILIKE '%${search}%' OR REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') ILIKE '%${search}%')`);
+    conditions.push(`(sa.stu_num ILIKE '%${search}%' OR sa.student_name ILIKE '%${search}%' OR sa.sports_course ILIKE '%${search}%')`);
   }
 
-  if (course_codes) {
-    const codes = course_codes.split(',').map(c => `'${c.trim()}'`).join(',');
-    conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') IN (${codes})`);
-  }
-
-  if (sections) {
-    const secs = sections.split(',').map(s => `'${s.trim()}'`).join(',');
-    conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\2', 'g') IN (${secs})`);
-  }
-
-  if (academic_years) {
-    const years = academic_years.split(',').map(y => `'${y.trim()}'`).join(',');
-    conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\3', 'g') IN (${years})`);
-  }
-
-  if (sport_names) {
-    const sports = sport_names.split(',').map(sn => `'${sn.trim()}'`).join(',');
-    conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') IN (${sports})`);
+  if (sports_courses) {
+    const courses = sports_courses.split(',').map(c => `'${c.trim()}'`).join(',');
+    conditions.push(`sa.sports_course IN (${courses})`);
   }
 
   if (terms) {
     const ts = terms.split(',').map(t => `'${t.trim()}'`).join(',');
     conditions.push(`term IN (${ts})`);
-  }
-
-  if (academic_year) {
-    conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\3', 'g') = '${academic_year}'`);
-  }
-
-  if (section) {
-    conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\2', 'g') = '${section}'`);
   }
 
   if (conditions.length > 0) {
@@ -178,55 +150,28 @@ async function getFilteredStudents(filters = {}) {
   };
 }
 
-// Get unique filter options (for dropdowns/pivot)
-async function getUniqueFilters(search = '') {
-  const whereClause = search ? `WHERE sa.stu_num ILIKE '%${search}%' OR sa.student_name ILIKE '%${search}%' OR REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') ILIKE '%${search}%' OR REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') ILIKE '%${search}%'` : '';
+// Get unique values for a column
+async function getUniqueValues(column, search = '') {
+  const allowedColumns = ['sports_course', 'term'];
+  if (!allowedColumns.includes(column)) {
+    throw new Error('Invalid column');
+  }
 
-  const [courseCodes, sections, academicYears, sportsNames, termsRes] = await Promise.all([
-    SportsAttendance.sequelize.query(`
-      SELECT DISTINCT REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') AS course_code
-      FROM app.sports_attendance sa
-      ${whereClause}
-      WHERE sa.sports_course IS NOT NULL
-      ORDER BY course_code
-    `, { type: Sequelize.QueryTypes.SELECT }),
-    SportsAttendance.sequelize.query(`
-      SELECT DISTINCT REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\2', 'g') AS section
-      FROM app.sports_attendance sa
-      ${whereClause}
-      WHERE sa.sports_course IS NOT NULL
-      ORDER BY section
-    `, { type: Sequelize.QueryTypes.SELECT }),
-    SportsAttendance.sequelize.query(`
-      SELECT DISTINCT REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\3', 'g') AS academic_year
-      FROM app.sports_attendance sa
-      ${whereClause}
-      WHERE sa.sports_course IS NOT NULL
-      ORDER BY academic_year
-    `, { type: Sequelize.QueryTypes.SELECT }),
-    SportsAttendance.sequelize.query(`
-      SELECT DISTINCT REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') AS sport_name
-      FROM app.sports_attendance sa
-      ${whereClause}
-      WHERE sa.sports_course IS NOT NULL
-      ORDER BY sport_name
-    `, { type: Sequelize.QueryTypes.SELECT }),
-    SportsAttendance.sequelize.query(`
-      SELECT DISTINCT term AS term
-      FROM app.sports_attendance sa
-      ${whereClause}
-      WHERE sa.term IS NOT NULL
-      ORDER BY term
-    `, { type: Sequelize.QueryTypes.SELECT }),
-  ]);
+  const where = { [column]: { [Op.not]: null } };
+  if (search) {
+    where[column][Op.iLike] = `%${search}%`;
+  }
 
-  return {
-    course_codes: courseCodes.map(c => c.course_code).filter(Boolean).sort(),
-    sections: sections.map(s => s.section).filter(Boolean).sort(),
-    academic_years: academicYears.map(a => a.academic_year).filter(Boolean).sort(),
-    sport_names: sportsNames.map(s => s.sport_name).filter(Boolean).sort(),
-    terms: termsRes.map(t => t.term).filter(Boolean).sort(),
-  };
+  const values = await SportsAttendance.findAll({
+    attributes: [[fn('DISTINCT', col(column)), column]],
+    where,
+    order: [[column, 'ASC']],
+    raw: true,
+  });
+
+  const unique = values.map(v => v[column]).filter(val => val !== '');
+
+  return unique;
 }
 
 // Get detailed calendar data for a student
@@ -251,35 +196,32 @@ async function getStudentCalendar(stuNum) {
 }
 
 const sportsAttendanceController = {
-  async getDashboardData(req, res) {
+  async getAll(req, res) {
     try {
       const filters = req.query; // All query params as filters
       const data = await getFilteredStudents(filters);
 
       // Cache result if no specific filters (for default dashboard)
       if (Object.keys(filters).length === 0 || (filters.page && parseInt(filters.page) === 1)) {
-        await redisClient.setEx('sportsAttendanceDashboard', 300, JSON.stringify(data)); // 5 min cache
+        await redisClient.setEx('sportsAttendanceAll', 300, JSON.stringify(data)); // 5 min cache
       }
 
       res.json(data);
     } catch (error) {
-      console.error('Error in getDashboardData:', error);
-      res.status(500).json({ message: 'Error fetching dashboard data', error: error.message });
+      console.error('Error in getAll:', error);
+      res.status(500).json({ message: 'Error fetching sports attendance data', error: error.message });
     }
   },
 
-  async getFilters(req, res) {
+  async getUnique(req, res) {
     try {
+      const { column } = req.query;
       const search = req.query.search || '';
-      let filters = await getUniqueFilters(search);
-
-      // Cache
-      await redisClient.setEx('sportsAttendanceFilters', 600, JSON.stringify(filters)); // 10 min
-
-      res.json(filters);
+      const uniqueValues = await getUniqueValues(column, search);
+      res.json(uniqueValues);
     } catch (error) {
-      console.error('Error in getFilters:', error);
-      res.status(500).json({ message: 'Error fetching filters', error: error.message });
+      console.error('Error fetching unique values:', error);
+      res.status(500).json({ message: 'Error fetching unique values', error: error.message });
     }
   },
 

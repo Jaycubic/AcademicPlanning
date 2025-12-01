@@ -2,15 +2,39 @@
 import React, { useState, useEffect } from 'react';
 import {
   Box,
-  Card,
-  CardBody,
-  IconButton,
-  Table as ChakraTable,
+  Table,
   Thead,
   Tbody,
   Tr,
   Th,
   Td,
+  IconButton,
+  useDisclosure,
+  Flex,
+  Text,
+  Card,
+  useToast,
+  useColorModeValue,
+  useBreakpointValue,
+  Input,
+  InputGroup,
+  InputLeftElement,
+  InputRightElement,
+  Stack,
+  Spinner,
+  Tooltip,
+  HStack,
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+  PopoverArrow,
+  PopoverBody,
+  Portal,
+  VStack,
+  Checkbox,
+  Skeleton,
+  Button,
+  ButtonGroup,
   Modal,
   ModalOverlay,
   ModalContent,
@@ -18,82 +42,64 @@ import {
   ModalCloseButton,
   ModalBody,
   ModalFooter,
-  Button,
-  Icon,
-  Text,
-  VStack,
-  HStack,
-  useDisclosure,
-  useColorModeValue,
-  Skeleton,
-  Heading,
-  Input,
-  InputGroup,
-  InputLeftElement,
-  Popover,
-  PopoverTrigger,
-  PopoverContent,
-  PopoverArrow,
-  PopoverBody,
-  Portal,
-  Checkbox,
-  Spinner,
-  Tooltip,
-  Flex,
-  Tabs,
-  TabList,
-  TabPanels,
-  Tab,
-  TabPanel,
-  useToast,
   SimpleGrid,
   Badge,
+  Heading,
 } from '@chakra-ui/react';
 import {
-  CalendarIcon,
+  MagnifyingGlassIcon,
   FunnelIcon,
   XMarkIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  MagnifyingGlassIcon,
+  CalendarIcon,
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso } from 'react-virtuoso';
 import { sportsAttendanceService } from '../services/sportsAttendanceService';
 
-function SkeletonTable({ rows = 4, cols = 4 }) {
-  return (
-    <Box overflowX="auto">
-      <ChakraTable size="sm" width="100%">
-        <Thead>
-          <Tr>
-            {[...Array(cols)].map((_, i) => (
-              <Th key={i} bg="gray.200">
-                <Skeleton height="20px" width="80%" />
-              </Th>
-            ))}
-          </Tr>
-        </Thead>
-        <Tbody>
-          {[...Array(rows)].map((_, rowIdx) => (
-            <Tr key={rowIdx}>
-              {[...Array(cols)].map((_, colIdx) => (
-                <Td key={colIdx}>
-                  <Skeleton height="16px" width={`${70 + (colIdx * 10)}%`} />
-                </Td>
-              ))}
-            </Tr>
-          ))}
-        </Tbody>
-      </ChakraTable>
-    </Box>
-  );
-}
+// Shimmer Animation
+const Shimmer = () => (
+  <Box
+    position="absolute"
+    top={0}
+    left="-150%"
+    height="100%"
+    width="150%"
+    background="linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent)"
+    animation="shimmer 2s infinite"
+  />
+);
 
-// Attendance Calendar Modal
+const SkeletonRow = () => (
+  <Tr>
+    {[...Array(4)].map((_, i) => (
+      <Td key={i} borderColor="gray.200">
+        <Box position="relative" overflow="hidden" borderRadius="md">
+          <Skeleton height="20px" />
+          <Shimmer />
+        </Box>
+      </Td>
+    ))}
+  </Tr>
+);
+
+const SkeletonMobileCard = () => (
+  <Card p={4} mb={4}>
+    <VStack align="start" spacing={3}>
+      <Skeleton height="16px" width="70%" />
+      <Skeleton height="14px" width="60%" />
+      <Skeleton height="14px" width="80%" />
+      <Skeleton height="14px" width="50%" />
+      <Skeleton height="32px" width="40px" borderRadius="full" />
+    </VStack>
+  </Card>
+);
+
+// Calendar Component
 const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
   if (!studentDetails || !studentDetails.calendar || studentDetails.calendar.length === 0) {
     return (
-      <Modal isOpen={isOpen} onClose={onClose} size="xl">
+      <Modal isOpen={isOpen} onClose={onClose} size="2xl" position="fixed">
         <ModalOverlay />
         <ModalContent>
           <ModalHeader>No Attendance Data</ModalHeader>
@@ -104,6 +110,20 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
     );
   }
 
+  // Parse dates to extract unique months and build calendar data
+  const allDates = [];
+  const dateToDays = {};
+  Object.entries(studentDetails.calendar).forEach(([sport, dates]) => {
+    Object.keys(dates).forEach(dateStr => {
+      const [dayNum, month, year] = dateStr.split('-').map(Number);
+      allDates.push({ day: dayNum, month: month - 1, year, sport }); // JS months 0-indexed
+      const key = `${String(dayNum).padStart(2, '0')}-${String(month).padStart(2, '0')}-${year}`;
+      if (!dateToDays[key]) dateToDays[key] = [];
+      dateToDays[key].push(sport);
+    });
+  });
+
+  const uniqueMonths = [...new Set(allDates.map(d => `${d.year}-${String(d.month + 1).padStart(2, '0')}`))].sort();
   const monthNames = [
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'
@@ -112,69 +132,68 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
   const getDaysInMonth = (year, month) => new Date(year, month + 1, 0).getDate();
   const getFirstDayOfMonth = (year, month) => new Date(year, month, 1).getDay();
 
-  const renderMonthCalendar = (sport, dates, year, month) => {
-    const monthDates = Object.keys(dates).filter(dateStr => {
-      const [d, m, y] = dateStr.split('-').map(Number);
-      return y === year && m - 1 === month;
-    });
-    if (monthDates.length === 0) return null;
-
+  const renderMonthCalendar = (year, month) => {
     const daysInMonth = getDaysInMonth(year, month);
     const firstDay = getFirstDayOfMonth(year, month);
+    const monthDates = allDates.filter(d => d.year === year && d.month === month).map(d => d.day);
     const days = [];
+    // Empty cells for start
     for (let i = 0; i < firstDay; i++) {
       days.push(null);
     }
+    // Days of month
     for (let day = 1; day <= daysInMonth; day++) {
       days.push(day);
     }
 
     return (
-      <Box key={`${year}-${month}`} mb={4} border={`2px solid ${sport.color}`} borderRadius="md" p={2} bg="gray.50">
-        <Heading size="xs" mb={1} textAlign="center" color="gray.700">
-          {monthNames[month]} {year} - {sport.title}
+      <Box key={`${year}-${month}`} mb={6}>
+        <Heading size="sm" mb={3} textAlign="center" color={useColorModeValue('gray.700', 'white')}>
+          {monthNames[month]} {year}
         </Heading>
-        <SimpleGrid columns={7} spacing={0.5} textAlign="center">
+        <SimpleGrid columns={7} spacing={1} textAlign="center">
           {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
-            <Text key={day} fontWeight="bold" color="gray.600" fontSize="xs">
+            <Text key={day} fontWeight="bold" color={useColorModeValue('gray.600', 'gray.300')} fontSize="xs">
               {day}
             </Text>
           ))}
           {days.map((day, idx) => {
             if (day === null) {
-              return <Box key={idx} h={4} />;
+              return <Box key={idx} h={6} />;
             }
             const dateStr = `${String(day).padStart(2, '0')}-${String(month + 1).padStart(2, '0')}-${year}`;
-            const dateData = dates[dateStr];
-            const bgColor = dateData ? (dateData.attendance === 'P' ? 'green.100' : 'gray.100') : 'transparent';
-            const textColor = dateData ? (dateData.attendance === 'P' ? 'green.700' : 'gray.500') : 'gray.300';
+            const daysForDate = dateToDays[dateStr] || [];
+            const isAttended = daysForDate.length > 0;
             const badge = (
               <Badge
-                variant="subtle"
-                colorScheme={dateData ? (dateData.attendance === 'P' ? 'green' : 'gray') : 'gray'}
-                py={0.5}
-                px={1}
+                variant={isAttended ? 'solid' : 'ghost'}
+                colorScheme={isAttended ? 'green' : 'gray'}
+                py={1}
+                px={2}
                 borderRadius="md"
                 fontSize="xs"
-                bg={bgColor}
-                color={textColor}
+                bg={isAttended ? 'green.500' : 'gray.200'}
+                color={isAttended ? 'white' : 'gray.600'}
+                _dark={{
+                  bg: isAttended ? 'green.600' : 'gray.700',
+                  color: isAttended ? 'white' : 'gray.300',
+                }}
               >
                 {day}
-                {dateData && ` (${dateData.attendance})`}
               </Badge>
             );
-            if (!dateData) {
+            if (!isAttended) {
               return badge;
             }
             return (
               <Tooltip
                 key={idx}
-                label={`${dateStr}: ${dateData.weekday}, ${dateData.punchtime || 'No Punch'}, ${dateData.attendance}`}
+                label={daysForDate.join('\n')}
                 hasArrow
                 placement="top"
                 bg="gray.700"
                 color="white"
-                fontSize="xs"
+                fontSize="sm"
               >
                 {badge}
               </Tooltip>
@@ -185,36 +204,18 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
     );
   };
 
-  const allMonths = {};
-  studentDetails.calendar.forEach(sport => {
-    Object.keys(sport.dates).forEach(dateStr => {
-      const [d, m, y] = dateStr.split('-').map(Number);
-      const monthKey = `${y}-${m}`;
-      if (!allMonths[monthKey]) allMonths[monthKey] = { year: y, month: m - 1 };
-    });
-  });
-  const uniqueMonths = Object.values(allMonths).sort((a, b) => a.year - b.year || a.month - b.month);
-
   return (
-    <Modal isOpen={isOpen} onClose={onClose} size="xl">
+    <Modal isOpen={isOpen} onClose={onClose} size="2xl" position="fixed">
       <ModalOverlay />
       <ModalContent>
-        <ModalHeader>{studentDetails.student_name} - Attendance Calendar</ModalHeader>
+        <ModalHeader>{studentDetails.student_name} - Sports Attendance Calendar</ModalHeader>
         <ModalCloseButton />
         <ModalBody p={6} overflowY="auto" maxH="70vh">
           <VStack spacing={4} align="stretch">
-            {uniqueMonths.map(({ year, month }) => (
-              <Box key={`${year}-${month}`}>
-                <Heading size="sm" mb={3} textAlign="center" color="gray.600">
-                  {monthNames[month]} {year}
-                </Heading>
-                {studentDetails.calendar.map(sport => (
-                  <Box key={sport.title}>
-                    {renderMonthCalendar(sport, sport.dates, year, month)}
-                  </Box>
-                ))}
-              </Box>
-            ))}
+            {uniqueMonths.map(m => {
+              const [year, monthStr] = m.split('-');
+              return renderMonthCalendar(Number(year), Number(monthStr) - 1);
+            })}
           </VStack>
         </ModalBody>
         <ModalFooter>
@@ -225,184 +226,20 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
   );
 };
 
-// Filters Modal (Pivot-like)
-const FiltersModal = ({ isOpen, onClose, filters, onApply, onClear }) => {
-  const [localFilters, setLocalFilters] = useState({
-    course_codes: [],
-    sections: [],
-    academic_years: [],
-    sport_names: [],
-    terms: [],
-    search: '',
-  });
-  const [filterOptions, setFilterOptions] = useState({});
-
-  useEffect(() => {
-    const fetchFilters = async () => {
-      try {
-        const options = await sportsAttendanceService.getFilters(localFilters.search);
-        setFilterOptions(options);
-      } catch (error) {
-        console.error('Error fetching filters:', error);
-      }
-    };
-    if (isOpen) fetchFilters();
-  }, [isOpen, localFilters.search]);
-
-  const handleCheckboxChange = (type, value) => {
-    setLocalFilters(prev => ({
-      ...prev,
-      [type]: prev[type].includes(value)
-        ? prev[type].filter(v => v !== value)
-        : [...prev[type], value],
-    }));
-  };
-
-  const applyFilters = () => {
-    onApply(localFilters);
-    onClose();
-  };
-
-  const clearFilters = () => {
-    setLocalFilters({ course_codes: [], sections: [], academic_years: [], sport_names: [], terms: [], search: '' });
-    onClear();
-    onClose();
-  };
-
-  return (
-    <Modal isOpen={isOpen} onClose={onClose} size="4xl">
-      <ModalOverlay />
-      <ModalContent maxH="80vh" overflowY="auto">
-        <ModalHeader>Pivot Filters - Select Multiple Criteria</ModalHeader>
-        <ModalCloseButton />
-        <ModalBody>
-          <Tabs>
-            <TabList>
-              <Tab>Course Code</Tab>
-              <Tab>Section</Tab>
-              <Tab>Academic Year</Tab>
-              <Tab>Sport Name</Tab>
-              <Tab>Term</Tab>
-            </TabList>
-            <TabPanels>
-              <TabPanel>
-                <Input
-                  placeholder="Search Course Codes..."
-                  value={localFilters.search}
-                  onChange={e => setLocalFilters(prev => ({ ...prev, search: e.target.value }))}
-                  mb={4}
-                />
-                <VStack align="start" spacing={2} maxH="300px" overflowY="auto">
-                  {filterOptions.course_codes?.map(code => (
-                    <Checkbox
-                      key={code}
-                      isChecked={localFilters.course_codes.includes(code)}
-                      onChange={() => handleCheckboxChange('course_codes', code)}
-                    >
-                      {code}
-                    </Checkbox>
-                  ))}
-                </VStack>
-              </TabPanel>
-              <TabPanel>
-                <Input
-                  placeholder="Search Sections..."
-                  value={localFilters.search}
-                  onChange={e => setLocalFilters(prev => ({ ...prev, search: e.target.value }))}
-                  mb={4}
-                />
-                <VStack align="start" spacing={2} maxH="300px" overflowY="auto">
-                  {filterOptions.sections?.map(sec => (
-                    <Checkbox
-                      key={sec}
-                      isChecked={localFilters.sections.includes(sec)}
-                      onChange={() => handleCheckboxChange('sections', sec)}
-                    >
-                      {sec}
-                    </Checkbox>
-                  ))}
-                </VStack>
-              </TabPanel>
-              <TabPanel>
-                <Input
-                  placeholder="Search Academic Years..."
-                  value={localFilters.search}
-                  onChange={e => setLocalFilters(prev => ({ ...prev, search: e.target.value }))}
-                  mb={4}
-                />
-                <VStack align="start" spacing={2} maxH="300px" overflowY="auto">
-                  {filterOptions.academic_years?.map(year => (
-                    <Checkbox
-                      key={year}
-                      isChecked={localFilters.academic_years.includes(year)}
-                      onChange={() => handleCheckboxChange('academic_years', year)}
-                    >
-                      {year}
-                    </Checkbox>
-                  ))}
-                </VStack>
-              </TabPanel>
-              <TabPanel>
-                <Input
-                  placeholder="Search Sport Names..."
-                  value={localFilters.search}
-                  onChange={e => setLocalFilters(prev => ({ ...prev, search: e.target.value }))}
-                  mb={4}
-                />
-                <VStack align="start" spacing={2} maxH="300px" overflowY="auto">
-                  {filterOptions.sport_names?.map(sport => (
-                    <Checkbox
-                      key={sport}
-                      isChecked={localFilters.sport_names.includes(sport)}
-                      onChange={() => handleCheckboxChange('sport_names', sport)}
-                    >
-                      {sport}
-                    </Checkbox>
-                  ))}
-                </VStack>
-              </TabPanel>
-              <TabPanel>
-                <Input
-                  placeholder="Search Terms..."
-                  value={localFilters.search}
-                  onChange={e => setLocalFilters(prev => ({ ...prev, search: e.target.value }))}
-                  mb={4}
-                />
-                <VStack align="start" spacing={2} maxH="300px" overflowY="auto">
-                  {filterOptions.terms?.map(term => (
-                    <Checkbox
-                      key={term}
-                      isChecked={localFilters.terms.includes(term)}
-                      onChange={() => handleCheckboxChange('terms', term)}
-                    >
-                      {term}
-                    </Checkbox>
-                  ))}
-                </VStack>
-              </TabPanel>
-            </TabPanels>
-          </Tabs>
-        </ModalBody>
-        <ModalFooter>
-          <Button variant="ghost" onClick={clearFilters}>Clear All</Button>
-          <Button colorScheme="blue" ml={3} onClick={applyFilters} isDisabled={false}>
-            Apply Filters
-          </Button>
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
-  );
-};
-
 function SportsAttendanceDashboard() {
+  const [data, setData] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
-  const [dashboardData, setDashboardData] = useState({ data: [], total: 0, page: 1, pages: 1 });
-  const [filters, setFilters] = useState({ page: 1, limit: 50, search: '', academic_year: '', section: '' });
+  const [globalFilters, setGlobalFilters] = useState({ search: '' });
+  const [columnFilters, setColumnFilters] = useState({ sports_courses: [] });
+  const [sortField, setSortField] = useState('');
+  const [sortDir, setSortDir] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [loadingFilters, setLoadingFilters] = useState({});
   const [searchInput, setSearchInput] = useState('');
   const [selectedStudent, setSelectedStudent] = useState(null);
   const { isOpen: calendarOpen, onOpen: openCalendar, onClose: closeCalendar } = useDisclosure();
-  const { isOpen: filtersOpen, onOpen: openFilters, onClose: closeFilters } = useDisclosure();
   const toast = useToast();
+  const displayMode = useBreakpointValue({ base: 'mobile', md: 'desktop' });
   const bgColor = useColorModeValue('white', 'gray.800');
   const textColor = useColorModeValue('gray.600', 'gray.300');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
@@ -410,19 +247,32 @@ function SportsAttendanceDashboard() {
   const titleColor = useColorModeValue('gray.700', 'white');
   const hoverBg = useColorModeValue('gray.50', 'gray.700');
 
+  const filterableColumns = ['sports_courses'];
+  const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
+
   useEffect(() => {
     const timer = setTimeout(() => {
-      setFilters(prev => ({ ...prev, search: searchInput }));
+      setGlobalFilters(prev => ({ ...prev, search: searchInput }));
     }, 500);
     return () => clearTimeout(timer);
   }, [searchInput]);
 
   useEffect(() => {
-    const fetchDashboardData = async () => {
+    setCurrentPage(1);
+  }, [globalFilters, columnFilters, sortField, sortDir]);
+
+  useEffect(() => {
+    const fetchData = async () => {
       setIsLoading(true);
       try {
-        const data = await sportsAttendanceService.getDashboard(filters);
-        setDashboardData(data);
+        const filters = { ...globalFilters };
+        for (const col in columnFilters) {
+          if (columnFilters[col].length > 0) {
+            filters[col] = columnFilters[col].join(',');
+          }
+        }
+        const fetchedData = await sportsAttendanceService.getAll(currentPage, 50, filters, sortField, sortDir);
+        setData(fetchedData);
       } catch (error) {
         toast({
           title: 'Error loading data',
@@ -432,10 +282,11 @@ function SportsAttendanceDashboard() {
         });
       } finally {
         setIsLoading(false);
+        setLoadingFilters({});
       }
     };
-    fetchDashboardData();
-  }, [filters, toast]);
+    fetchData();
+  }, [currentPage, globalFilters, columnFilters, sortField, sortDir, toast]);
 
   const handleCalendarClick = async (stuNum) => {
     try {
@@ -452,35 +303,118 @@ function SportsAttendanceDashboard() {
     }
   };
 
-  const applyFilters = (localFilters) => {
-    setFilters(prev => ({
+  const goToPreviousPage = () => { if (currentPage > 1) setCurrentPage(currentPage - 1); };
+  const goToNextPage = () => { if (currentPage < data.pages) setCurrentPage(currentPage + 1); };
+
+  const handleCheckboxChange = (column, val, isChecked) => {
+    setLoadingFilters(prev => ({
       ...prev,
-      ...localFilters,
-      course_codes: localFilters.course_codes.join(','),
-      sections: localFilters.sections.join(','),
-      academic_years: localFilters.academic_years.join(','),
-      sport_names: localFilters.sport_names.join(','),
-      terms: localFilters.terms.join(','),
-      page: 1,
+      [column]: { ...prev[column], [val || 'blank']: true }
     }));
+
+    setColumnFilters(prev => {
+      const current = [...(prev[column] || [])];
+      if (isChecked) {
+        if (!current.includes(val || '')) current.push(val || '');
+      } else {
+        const index = current.indexOf(val || '');
+        if (index > -1) current.splice(index, 1);
+      }
+      return { ...prev, [column]: current };
+    });
   };
 
-  const clearFilters = () => {
-    setFilters({ page: 1, limit: 50, search: '', academic_year: '', section: '', course_codes: '', sections: '', academic_years: '', sport_names: '', terms: '' });
-    setSearchInput('');
+  const handleSort = (column, dir) => {
+    setSortField(column);
+    setSortDir(dir);
   };
 
-  const goToPreviousPage = () => {
-    if (filters.page > 1) {
-      setFilters(prev => ({ ...prev, page: prev.page - 1 }));
-    }
+  const FilterPopoverContent = ({ column }) => {
+    const [filterText, setFilterText] = useState('');
+    const [filteredValues, setFilteredValues] = useState([]);
+    const [blanksMatch, setBlanksMatch] = useState(true);
+
+    useEffect(() => {
+      const lcFilter = filterText.toLowerCase();
+      setBlanksMatch(filterText === '' || '(blank)'.toLowerCase().includes(lcFilter));
+
+      const timer = setTimeout(async () => {
+        try {
+          const vals = await sportsAttendanceService.getUnique(column, filterText);
+          const sorted = vals.sort((a, b) => ('' + a).localeCompare('' + b));
+          setFilteredValues(sorted);
+        } catch (error) {
+          console.error(`Error fetching filtered unique for ${column}:`, error);
+        }
+      }, 300);
+
+      return () => clearTimeout(timer);
+    }, [filterText, column]);
+
+    const handleSelectAll = () => {
+      const loadObj = filteredValues.reduce((acc, val) => ({ ...acc, [val]: true }), {});
+      if (blanksMatch) loadObj['blank'] = true;
+      setLoadingFilters(prev => ({ ...prev, [column]: loadObj }));
+      const fullFiltered = filteredValues.map(val => '' + val);
+      if (blanksMatch) fullFiltered.push('');
+      setColumnFilters(prev => ({ ...prev, [column]: fullFiltered }));
+    };
+
+    const handleClear = () => {
+      const current = columnFilters[column] || [];
+      const loadObj = current.reduce((acc, val) => ({ ...acc, [val || 'blank']: true }), {});
+      setLoadingFilters(prev => ({ ...prev, [column]: loadObj }));
+      setColumnFilters(prev => ({ ...prev, [column]: [] }));
+    };
+
+    return (
+      <VStack align="stretch" spacing={2}>
+        <Button size="sm" onClick={() => handleSort(column, 'asc')}>Sort A to Z</Button>
+        <Button size="sm" onClick={() => handleSort(column, 'desc')}>Sort Z to A</Button>
+        <Text fontSize="sm" fontWeight="bold">Filter by values</Text>
+        <Input placeholder="Search" size="sm" value={filterText} onChange={e => setFilterText(e.target.value)} />
+        <Flex justify="space-between" align="center">
+          <Button variant="link" size="sm" onClick={handleSelectAll}>Select all</Button>
+          <Button variant="link" size="sm" onClick={handleClear}>Clear</Button>
+          <Text fontSize="sm">{filteredValues.length + (blanksMatch ? 1 : 0)}</Text>
+        </Flex>
+        <Box height="150px" overflowY="auto" border="1px solid" borderColor="gray.200" borderRadius="md" p={1}>
+          {blanksMatch && (
+            <Flex align="center" p={1}>
+              <Checkbox isChecked={columnFilters[column]?.includes('')} onChange={e => handleCheckboxChange(column, '', e.target.checked)}>
+                (Blanks)
+              </Checkbox>
+              {loadingFilters[column]?.['blank'] && <Spinner size="xs" ml="auto" />}
+            </Flex>
+          )}
+          {filteredValues.map(val => (
+            <Flex key={val} align="center" p={1}>
+              <Checkbox isChecked={columnFilters[column]?.includes(val)} onChange={e => handleCheckboxChange(column, val, e.target.checked)}>
+                {val}
+              </Checkbox>
+              {loadingFilters[column]?.[val] && <Spinner size="xs" ml="auto" />}
+            </Flex>
+          ))}
+        </Box>
+      </VStack>
+    );
   };
 
-  const goToNextPage = () => {
-    if (filters.page < dashboardData.pages) {
-      setFilters(prev => ({ ...prev, page: prev.page + 1 }));
-    }
-  };
+  const renderFilterPopover = (column) => (
+    <Popover placement="bottom-end">
+      <PopoverTrigger>
+        <IconButton icon={<FunnelIcon className="h-4 w-4" />} variant="ghost" size="sm" aria-label={`Filter ${column}`} />
+      </PopoverTrigger>
+      <Portal>
+        <PopoverContent>
+          <PopoverArrow />
+          <PopoverBody>
+            <FilterPopoverContent column={column} />
+          </PopoverBody>
+        </PopoverContent>
+      </Portal>
+    </Popover>
+  );
 
   const renderStudentInfo = (student) => (
     <VStack align="start" spacing={0}>
@@ -512,8 +446,36 @@ function SportsAttendanceDashboard() {
 
   return (
     <Box p={8}>
+      <style jsx>{`
+        @keyframes shimmer {
+          0% { transform: translateX(-150%); }
+          100% { transform: translateX(150%); }
+        }
+      `}</style>
+
       <Card variant="outline" bg={bgColor} overflow="hidden">
         <Box px={6} py={4}>
+          {/* Header */}
+          <Flex justify="space-between" align="center" mb={4}>
+            <Box>
+              {isLoading ? (
+                <>
+                  <Skeleton height="32px" width="280px" mb={2} />
+                  <Skeleton height="20px" width="200px" />
+                </>
+              ) : (
+                <>
+                  <Text fontSize="2xl" fontWeight="bold" color={titleColor}>
+                    Sports Attendance Dashboard
+                  </Text>
+                  <Text color={textColor} fontSize="sm">
+                    View sports attendance records per student
+                  </Text>
+                </>
+              )}
+            </Box>
+          </Flex>
+
           {/* Controls */}
           <Flex justify="space-between" align="center" mb={4}>
             <HStack spacing={2}>
@@ -521,119 +483,180 @@ function SportsAttendanceDashboard() {
                 <InputLeftElement pointerEvents="none">
                   <MagnifyingGlassIcon className="h-5 w-5 text-gray.400" />
                 </InputLeftElement>
-                <Input
-                  placeholder="Search by Student ID or Name..."
-                  value={searchInput}
-                  onChange={e => setSearchInput(e.target.value)}
-                />
+                {isLoading ? (
+                  <Skeleton height="40px" flex="1" />
+                ) : (
+                  <Input
+                    placeholder="Search by student ID or name..."
+                    value={searchInput}
+                    onChange={e => setSearchInput(e.target.value)}
+                  />
+                )}
+                {(!isLoading && searchInput !== globalFilters.search) && <InputRightElement><Spinner size="sm" /></InputRightElement>}
               </InputGroup>
-              <Popover>
-                <PopoverTrigger>
-                  <IconButton icon={<FunnelIcon className="h-5 w-5" />} variant="outline" aria-label="Filters" />
-                </PopoverTrigger>
-                <Portal>
-                  <PopoverContent>
-                    <PopoverArrow />
-                    <PopoverBody>
-                      <Button onClick={openFilters} size="sm">Advanced Pivot Filters</Button>
-                    </PopoverBody>
-                  </PopoverContent>
-                </Portal>
-              </Popover>
-              {Object.values(filters).some(v => v && v !== '1' && v !== '50') && (
-                <Tooltip label="Clear Filters">
+              {hasFilters && !isLoading && (
+                <Tooltip label="Clear all filters" hasArrow>
                   <IconButton
                     icon={<XMarkIcon className="h-5 w-5" />}
                     variant="ghost"
-                    onClick={clearFilters}
-                    aria-label="Clear filters"
+                    onClick={() => setColumnFilters({ sports_courses: [] })}
+                    aria-label="Clear all filters"
                   />
                 </Tooltip>
               )}
             </HStack>
-            <HStack spacing={2}>
-              <IconButton icon={<ChevronLeftIcon className="h-5 w-5" />} onClick={goToPreviousPage} disabled={filters.page === 1} />
-              <Text>Page {filters.page} of {dashboardData.pages}</Text>
-              <IconButton icon={<ChevronRightIcon className="h-5 w-5" />} onClick={goToNextPage} disabled={filters.page === dashboardData.pages} />
-            </HStack>
+            {isLoading ? (
+              <Skeleton height="40px" width="200px" borderRadius="md" />
+            ) : (
+              <ButtonGroup isAttached>
+                <IconButton icon={<ChevronLeftIcon className="h-5 w-5" />} onClick={goToPreviousPage} isDisabled={currentPage === 1} />
+                <Button minWidth="100px">Page {currentPage} of {data.pages}</Button>
+                <IconButton icon={<ChevronRightIcon className="h-5 w-5" />} onClick={goToNextPage} isDisabled={currentPage === data.pages} />
+              </ButtonGroup>
+            )}
           </Flex>
 
           <Text color={textColor} fontSize="sm" mb={4}>
-            {isLoading ? <Skeleton height="20px" width="180px" /> : `Showing ${dashboardData.data.length} of ${dashboardData.total} records`}
+            {isLoading ? <Skeleton height="20px" width="180px" /> : `Showing ${data.data.length} of ${data.total} records`}
           </Text>
         </Box>
+
         {/* Table */}
         <Box>
-          {isLoading ? (
-            <SkeletonTable rows={10} cols={4} />
-          ) : (
+          {displayMode === 'desktop' ? (
             <Box overflowX="auto">
-              <TableVirtuoso
-                data={dashboardData.data || []}
-                style={{ height: 'calc(100vh - 300px)' }}
-                components={{
-                  Table: ({ style, ...props }) => <ChakraTable {...props} style={{ ...style }} />,
-                  TableHead: Thead,
-                  TableRow: ({ item: student, ...props }) => <Tr {...props} _hover={{ bg: hoverBg }} />,
-                  TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
-                  EmptyPlaceholder: () => (
-                    <Tr>
-                      <Td colSpan={4} textAlign="center" py={8}>
-                        No records found
-                      </Td>
+              {isLoading ? (
+                <Table>
+                  <Thead>
+                    <Tr bg={gradientBg}>
+                      {[...Array(4)].map((_, i) => (
+                        <Th key={i} color="white">
+                          <Skeleton height="20px" width="80%" />
+                        </Th>
+                      ))}
                     </Tr>
-                  ),
-                }}
-                fixedHeaderContent={() => (
-                  <Tr bg={gradientBg}>
-                    <Th color="white">Student</Th>
-                    <Th color="white">Courses</Th>
-                    <Th color="white">Term</Th>
-                    <Th color="white">Actions</Th>
-                  </Tr>
-                )}
-                itemContent={(index, student) => (
-                  <>
-                    <Td borderColor={borderColor}>
-                      {renderStudentInfo(student)}
-                    </Td>
-                    <Td borderColor={borderColor}>
-                      {renderCourses(student)}
-                    </Td>
-                    <Td borderColor={borderColor}>
-                      {renderTerms(student)}
-                    </Td>
-                    <Td borderColor={borderColor}>
-                      <Tooltip label="View Calendar">
-                        <IconButton
-                          icon={<CalendarIcon className="h-4 w-4" />}
-                          variant="ghost"
-                          colorScheme="blue"
-                          size="sm"
-                          onClick={() => handleCalendarClick(student.stu_num)}
-                        />
-                      </Tooltip>
-                    </Td>
-                  </>
-                )}
-              />
+                  </Thead>
+                  <Tbody>
+                    {[...Array(8)].map((_, i) => (
+                      <SkeletonRow key={i} />
+                    ))}
+                  </Tbody>
+                </Table>
+              ) : (
+                <TableVirtuoso
+                  data={data.data || []}
+                  style={{ height: 'calc(100vh - 300px)' }}
+                  components={{
+                    Table: ({ style, ...props }) => <Table {...props} style={{ ...style }} />,
+                    TableHead: Thead,
+                    TableRow: ({ item: record, ...props }) => <Tr {...props} _hover={{ bg: hoverBg }} />,
+                    TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
+                    EmptyPlaceholder: () => (
+                      <Tr>
+                        <Td colSpan={4} textAlign="center" py={8} borderColor={borderColor}>
+                          No records found
+                        </Td>
+                      </Tr>
+                    ),
+                  }}
+                  fixedHeaderContent={() => (
+                    <Tr bg={gradientBg}>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text color="white">Student</Text>
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text color="white">Courses</Text>
+                          {renderFilterPopover('sports_courses')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text color="white">Term</Text>
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderBottom="1px solid white">Actions</Th>
+                    </Tr>
+                  )}
+                  itemContent={(index, record) => (
+                    <>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        {renderStudentInfo(record)}
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        {renderCourses(record)}
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        {renderTerms(record)}
+                      </Td>
+                      <Td borderColor={borderColor}>
+                        <HStack spacing={2}>
+                          <Tooltip label="View Calendar">
+                            <IconButton
+                              icon={<CalendarIcon className="h-4 w-4" />}
+                              variant="ghost"
+                              colorScheme="blue"
+                              size="sm"
+                              onClick={() => handleCalendarClick(record.stu_num)}
+                              aria-label="View Calendar"
+                            />
+                          </Tooltip>
+                        </HStack>
+                      </Td>
+                    </>
+                  )}
+                />
+              )}
             </Box>
+          ) : (
+            <Stack spacing={4} px={4} py={2}>
+              {isLoading ? (
+                [...Array(6)].map((_, i) => <SkeletonMobileCard key={i} />)
+              ) : data.data.length === 0 ? (
+                <Text color={textColor}>No records found</Text>
+              ) : (
+                data.data.map(record => (
+                  <Card key={record.stu_num} bg={bgColor} w="100%" p={4}>
+                    <Stack direction="column" align="start" spacing={2}>
+                      <Text fontSize="sm"><strong>Student:</strong> {record.student_name} ({record.stu_num})</Text>
+                      <Text fontSize="sm"><strong>Courses:</strong></Text>
+                      <VStack align="start" pl={4}>
+                        {record.course_summaries?.map((course, idx) => (
+                          <Text key={idx} fontSize="xs">{course.sports_course} | {course.coach_name}</Text>
+                        ))}
+                      </VStack>
+                      <Text fontSize="sm"><strong>Terms:</strong></Text>
+                      <VStack align="start" pl={4}>
+                        {renderTerms(record)}
+                      </VStack>
+                      <HStack spacing={2}>
+                        <Tooltip label="View Calendar">
+                          <IconButton
+                            icon={<CalendarIcon className="h-4 w-4" />}
+                            variant="ghost"
+                            colorScheme="blue"
+                            size="sm"
+                            onClick={() => handleCalendarClick(record.stu_num)}
+                            aria-label="View Calendar"
+                          />
+                        </Tooltip>
+                      </HStack>
+                    </Stack>
+                  </Card>
+                ))
+              )}
+            </Stack>
           )}
         </Box>
       </Card>
 
-      {/* Modals */}
-      <AttendanceCalendar
-        studentDetails={selectedStudent}
-        isOpen={calendarOpen}
-        onClose={() => { closeCalendar(); setSelectedStudent(null); }}
-      />
-      <FiltersModal
-        isOpen={filtersOpen}
-        onClose={closeFilters}
-        filters={filters}
-        onApply={applyFilters}
-        onClear={clearFilters}
+      {/* Attendance Calendar Modal */}
+      <AttendanceCalendar 
+        studentDetails={selectedStudent} 
+        isOpen={calendarOpen} 
+        onClose={() => { onClose(); setSelectedStudent(null); }} 
       />
     </Box>
   );

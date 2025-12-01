@@ -10,6 +10,11 @@ const redisClient = redis.createClient({
 });
 redisClient.connect();
 
+const getCurrentISTDate = () => {
+  const formatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
+  return formatter.format(new Date());
+};
+
 // Helper: Parse sports_course
 function parseSportsCourse(courseStr) {
   if (!courseStr) return {};
@@ -33,6 +38,8 @@ function buildSummary(attendances) {
 
 // Helper: Group attendances for calendar (by sport, dates with status)
 function groupForCalendar(attendances) {
+  const currentDateStr = getCurrentISTDate();
+  const currentDate = new Date(currentDateStr);
   const grouped = {};
   attendances.forEach(att => {
     const parsed = parseSportsCourse(att.sports_course);
@@ -45,12 +52,22 @@ function groupForCalendar(attendances) {
       };
     }
     const dateKey = att.punchdate;
+    const [day, month, year] = dateKey.split('-').map(Number);
+    const attDate = new Date(year, month - 1, day);
+    let attendanceStatus = att.attendance;
+    let color;
+    if (attDate > currentDate) {
+      attendanceStatus = 'F';
+      color = '#95A5A6';
+    } else {
+      color = attendanceStatus === 'P' ? '#2ECC71' : '#F1C40F';
+    }
     grouped[sportKey].dates[dateKey] = {
       date: dateKey,
       weekday: att.weekday,
-      attendance: att.attendance,
+      attendance: attendanceStatus,
       punchtime: att.punchtime,
-      color: att.attendance === 'P' ? '#28a745' : '#6c757d', // Green/Grey
+      color: color,
     };
   });
   return Object.values(grouped);
@@ -229,9 +246,16 @@ async function getStudentCalendar(stuNum) {
 
   if (attendances.length === 0) return { calendar: [], summary: {} };
 
+  const currentDateStr = getCurrentISTDate();
+  const currentDate = new Date(currentDateStr);
+  const pastAttendances = attendances.filter(att => {
+    const [day, month, year] = att.punchdate.split('-').map(Number);
+    const attDate = new Date(year, month - 1, day);
+    return attDate <= currentDate;
+  });
+
   const calendarGroups = groupForCalendar(attendances);
-  const allAttendances = attendances; // For overall summary
-  const overallSummary = buildSummary(allAttendances);
+  const overallSummary = buildSummary(pastAttendances);
 
   return {
     stu_num: stuNum,

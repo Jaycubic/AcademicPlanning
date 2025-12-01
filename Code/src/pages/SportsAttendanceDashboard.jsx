@@ -115,6 +115,20 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
     'July', 'August', 'September', 'October', 'November', 'December'
   ];
 
+  const getBadgeStyle = (attendance) => {
+    if (!attendance) return { bg: 'transparent', color: 'gray.300' };
+    switch (attendance) {
+      case 'P':
+        return { bg: '#2ECC71', color: 'white' };
+      case 'A':
+        return { bg: '#F1C40F', color: 'black' };
+      case 'F':
+        return { bg: '#95A5A6', color: 'white' };
+      default:
+        return { bg: 'transparent', color: 'gray.300' };
+    }
+  };
+
   const getDaysInMonth = (year, month) => new Date(year, month + 1, 0).getDate();
   const getFirstDayOfMonth = (year, month) => new Date(year, month, 1).getDay();
 
@@ -152,30 +166,34 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
             }
             const dateStr = `${String(day).padStart(2, '0')}-${String(month + 1).padStart(2, '0')}-${year}`;
             const dateData = dates[dateStr];
-            const bgColor = dateData ? (dateData.attendance === 'P' ? 'green.100' : 'gray.100') : 'transparent';
-            const textColor = dateData ? (dateData.attendance === 'P' ? 'green.700' : 'gray.500') : 'gray.300';
+            const badgeProps = getBadgeStyle(dateData ? dateData.attendance : null);
             const badge = (
               <Badge
                 variant="subtle"
-                colorScheme={dateData ? (dateData.attendance === 'P' ? 'green' : 'gray') : 'gray'}
                 py={0.5}
                 px={1}
                 borderRadius="md"
                 fontSize="xs"
-                bg={bgColor}
-                color={textColor}
+                {...badgeProps}
               >
                 {day}
-                {dateData && ` (${dateData.attendance})`}
               </Badge>
             );
             if (!dateData) {
               return badge;
             }
+            const tooltipText = `${dateStr}: ${dateData.weekday}`;
+            if (dateData.attendance === 'P') {
+              tooltipText += `, Present, ${dateData.punchtime || 'No Punch'}`;
+            } else if (dateData.attendance === 'A') {
+              tooltipText += `, Absent`;
+            } else if (dateData.attendance === 'F') {
+              tooltipText += `, Not Yet Attended`;
+            }
             return (
               <Tooltip
                 key={idx}
-                label={`${dateStr}: ${dateData.weekday}, ${dateData.punchtime || 'No Punch'}, ${dateData.attendance}`}
+                label={tooltipText}
                 hasArrow
                 placement="top"
                 bg="gray.700"
@@ -208,6 +226,12 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
         <ModalHeader>{studentDetails.student_name} - Attendance Calendar</ModalHeader>
         <ModalCloseButton />
         <ModalBody p={6} overflowY="auto" maxH="70vh">
+          <HStack spacing={4} mb={4} justify="center">
+            <Text fontSize="sm" fontWeight="bold">Legend:</Text>
+            <Badge bg="#2ECC71" color="white" px={3} py={1}>Present</Badge>
+            <Badge bg="#F1C40F" color="black" px={3} py={1}>Absent</Badge>
+            <Badge bg="#95A5A6" color="white" px={3} py={1}>Not Yet Attended</Badge>
+          </HStack>
           <VStack spacing={4} align="stretch">
             {uniqueMonths.map(({ year, month }) => (
               <Box key={`${year}-${month}`}>

@@ -26,6 +26,7 @@ const startcacheMidTermFacultyFeedback = require('./service/cacheMidTermSemFacul
 const startmigrateSportsStudentUniqueScheduleCron = require('./service/migrateSportsStudentUniqueSchedule.js');
 const startSportsRegisteredStudentsCron = require('./service/cacheSportsRegisteredStudents');
 const startGenerateSportsAttendanceCron = require('./service/generateSportsAttendance.js');
+const startCacheSportsAttendanceCron = require('./service/cacheSportsAttendance.js');
 
 
 
@@ -52,7 +53,8 @@ const endTermSemFacultyFeedbackRoutes = require('./routes/endTermSemFacultyFeedb
 const midTermSemFacultyFeedbackRoutes = require('./routes/midTermRoutes');
 const sectionCodingRoutes = require('./routes/sectionCodingRoutes');
 const sportsRegisteredStudentsRoutes = require('./routes/sportsRegisteredStudentsRoutes');
-const sportsStudentUniqueScheduleRoutes = require('./routes/sportsStudentUniqueScheduleRoutes');
+const sportsStudentUniqueScheduleRoutes = require('./routes/sportsStudentUniqueScheduleRoutes'); 
+const sportsAttendanceRoutes = require('./routes/sportsAttendanceRoutes');
 const app = express();
 
 app.use(helmet());
@@ -113,6 +115,7 @@ app.use('/api/end-term-sem-faculty-feedback', endTermSemFacultyFeedbackRoutes);
 app.use('/api/mid-term-faculty-feedback', midTermSemFacultyFeedbackRoutes);
 app.use('/api/sports-registered-students', sportsRegisteredStudentsRoutes);
 app.use('/api/sports-student-unique-schedule', sportsStudentUniqueScheduleRoutes);
+app.use('/api/sports-attendance', sportsAttendanceRoutes);
 
 app.use('/api/section-coding', sectionCodingRoutes);
 // Error handling middleware
@@ -144,6 +147,7 @@ const startServer = async () => {
     startmigrateSportsStudentUniqueScheduleCron();
     startSportsRegisteredStudentsCron();
     startGenerateSportsAttendanceCron();
+    startCacheSportsAttendanceCron();
     console.log(`Server running on port ${PORT}`);
   });
   return _server;

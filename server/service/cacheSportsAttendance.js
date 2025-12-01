@@ -1,7 +1,7 @@
 // server/cron/cacheSportsAttendance.js
 const cron = require('node-cron');
+const { Op, fn, col, Sequelize } = require('sequelize');
 const SportsAttendance = require('../models/SportsAttendance');
-const { fn, col } = require('sequelize');
 const redis = require('redis');
 require('dotenv').config();
 
@@ -28,24 +28,23 @@ async function cacheSportsAttendance() {
     const overallSummary = await SportsAttendance.findAll({
       attributes: [
         [fn('COUNT', col('*')), 'total_sessions'],
-        [fn('SUM', fn('CASE', [col('attendance'), 'P', 1, 0])), 'total_present'],
-        [fn('COUNT', col('*')) - fn('SUM', fn('CASE', [col('attendance'), 'P', 1, 0])), 'total_absent'],
+        [Sequelize.literal(`SUM(CASE WHEN "attendance" = 'P' THEN 1 ELSE 0 END)`), 'total_present'],
+        [Sequelize.literal(`COUNT(*) - SUM(CASE WHEN "attendance" = 'P' THEN 1 ELSE 0 END)`), 'total_absent'],
       ],
       raw: true,
     });
     await redisClient.setEx('overallSportsSummary', 300, JSON.stringify(overallSummary[0]));
 
     // Unique sports names (parsed)
-    const uniqueSports = await SportsAttendance.findAll({
-      attributes: [[fn('DISTINCT', fn('REGEXP_REPLACE', col('sports_course'), "'^(.*?)\\-(.*?)\\-(.*?)\\-(.*)$'", "'\\4'", 'g')), 'sport_name']],
-      where: { sports_course: { [Op.ne]: null } },
-      raw: true,
-    });
+    const uniqueSportsQuery = `
+      SELECT DISTINCT REGEXP_REPLACE(sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') AS sport_name
+      FROM app.sports_attendance
+      WHERE sports_course IS NOT NULL
+      ORDER BY sport_name
+    `;
+    const uniqueSports = await SportsAttendance.sequelize.query(uniqueSportsQuery, { type: Sequelize.QueryTypes.SELECT });
     const sportsList = uniqueSports.map(s => s.sport_name).filter(Boolean).sort();
     await redisClient.setEx('uniqueSportsNames', 600, JSON.stringify(sportsList));
-
-    // Similar for other filters if needed (course_codes, etc.)
-    // Paginated data cache can be handled in controller for dynamism
 
     console.log('Sports attendance cache updated.');
   } catch (error) {

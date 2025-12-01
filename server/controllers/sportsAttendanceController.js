@@ -64,28 +64,54 @@ async function getFilteredStudents(filters = {}) {
     search = '', // course_code or sport_name
     academic_year = '',
     section = '',
+    course_codes = '',
+    sections = '',
+    academic_years = '',
+    sport_names = '',
     sortField = 'stu_num',
     sortDir = 'ASC',
   } = filters;
 
   const offset = (page - 1) * limit;
 
-  // Build where clause
-  const where = {};
+  // Build where clause as string
+  let whereClause = '';
+  let conditions = [];
+
   if (search) {
-    // Raw SQL for ILIKE on parsed parts
-    where[Op.or] = Sequelize.literal(`
-      REGEXP_REPLACE(sports_course, '^(.*?)\\-(.*?)\\-(.*?)\\-(.*)$', '\\1', 'g') ILIKE '%${search}%'
-      OR REGEXP_REPLACE(sports_course, '^(.*?)\\-(.*?)\\-(.*?)\\-(.*)$', '\\4', 'g') ILIKE '%${search}%'
-    `);
+    conditions.push(`(REGEXP_REPLACE(sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') ILIKE '%${search}%' OR REGEXP_REPLACE(sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') ILIKE '%${search}%')`);
   }
+
+  if (course_codes) {
+    const codes = course_codes.split(',').map(c => `'${c.trim()}'`).join(',');
+    conditions.push(`REGEXP_REPLACE(sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') IN (${codes})`);
+  }
+
+  if (sections) {
+    const secs = sections.split(',').map(s => `'${s.trim()}'`).join(',');
+    conditions.push(`REGEXP_REPLACE(sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\2', 'g') IN (${secs})`);
+  }
+
+  if (academic_years) {
+    const years = academic_years.split(',').map(y => `'${y.trim()}'`).join(',');
+    conditions.push(`REGEXP_REPLACE(sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\3', 'g') IN (${years})`);
+  }
+
+  if (sport_names) {
+    const sports = sport_names.split(',').map(sn => `'${sn.trim()}'`).join(',');
+    conditions.push(`REGEXP_REPLACE(sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') IN (${sports})`);
+  }
+
   if (academic_year) {
-    where[Op.and] = where[Op.and] || [];
-    where[Op.and].push(Sequelize.literal(`REGEXP_REPLACE(sports_course, '^(.*?)\\-(.*?)\\-(.*?)\\-(.*)$', '\\3', 'g') = '${academic_year}'`));
+    conditions.push(`REGEXP_REPLACE(sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\3', 'g') = '${academic_year}'`);
   }
+
   if (section) {
-    where[Op.and] = where[Op.and] || [];
-    where[Op.and].push(Sequelize.literal(`REGEXP_REPLACE(sports_course, '^(.*?)\\-(.*?)\\-(.*?)\\-(.*)$', '\\2', 'g') = '${section}'`));
+    conditions.push(`REGEXP_REPLACE(sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\2', 'g') = '${section}'`);
+  }
+
+  if (conditions.length > 0) {
+    whereClause = `WHERE ${conditions.join(' AND ')}`;
   }
 
   // Raw query for unique students with aggregates
@@ -103,7 +129,7 @@ async function getFilteredStudents(filters = {}) {
               'total', COUNT(*),
               'present', SUM(CASE WHEN attendance = 'P' THEN 1 ELSE 0 END),
               'absent', COUNT(*) - SUM(CASE WHEN attendance = 'P' THEN 1 ELSE 0 END),
-              'percentage', ROUND((SUM(CASE WHEN attendance = 'P' THEN 1 ELSE 0 END)::numeric / COUNT(*) * 100), 0)
+              'percentage', ROUND((SUM(CASE WHEN attendance = 'P' THEN 1 ELSE 0 END)::numeric / GREATEST(COUNT(*), 1) * 100), 0)
             )
             FROM app.sports_attendance sa2 
             WHERE sa2.stu_num = sa.stu_num 
@@ -115,7 +141,7 @@ async function getFilteredStudents(filters = {}) {
     FROM (
       SELECT DISTINCT stu_num, student_name, sports_course, coach_name, term
       FROM app.sports_attendance sa
-      ${Object.keys(where).length > 0 ? 'WHERE ' + (where[Op.or] ? where[Op.or] : '') + (where[Op.and] ? ' AND ' + where[Op.and].join(' AND ') : '') : ''}
+      ${whereClause}
     ) sa
     GROUP BY stu_num, student_name
     ORDER BY ${sortField} ${sortDir}
@@ -128,44 +154,55 @@ async function getFilteredStudents(filters = {}) {
   const countQuery = `
     SELECT COUNT(DISTINCT stu_num) as total
     FROM app.sports_attendance sa
-    ${Object.keys(where).length > 0 ? 'WHERE ' + (where[Op.or] ? where[Op.or] : '') + (where[Op.and] ? ' AND ' + where[Op.and].join(' AND ') : '') : ''}
+    ${whereClause}
   `;
   const [{ total }] = await SportsAttendance.sequelize.query(countQuery, { type: Sequelize.QueryTypes.SELECT });
 
   return {
     data: students.map(s => ({
       ...s,
-      course_summaries: JSON.parse(s.course_summaries), // Parse JSON
-    })),
-    total: parseInt(total),
+      course_summaries: s.course_summaries ? JSON.parse(s.course_summaries) : [],
+      overall_percentage: s.course_summaries ? Math.round(s.course_summaries.reduce((acc, c) => acc + c.summary.percentage, 0) / s.course_summaries.length) || 0 : 0,
+    })).filter(s => s.course_summaries && s.course_summaries.length > 0),
+    total: parseInt(total || 0),
     page: parseInt(page),
-    pages: Math.ceil(parseInt(total) / limit),
+    pages: Math.ceil(parseInt(total || 0) / limit),
   };
 }
 
 // Get unique filter options (for dropdowns/pivot)
-async function getUniqueFilters() {
+async function getUniqueFilters(search = '') {
+  const whereClause = search ? `WHERE REGEXP_REPLACE(sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') ILIKE '%${search}%' OR REGEXP_REPLACE(sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') ILIKE '%${search}%'` : '';
+
   const [courseCodes, sections, academicYears, sportsNames] = await Promise.all([
-    SportsAttendance.findAll({
-      attributes: [[fn('DISTINCT', fn('REGEXP_REPLACE', col('sports_course'), "'^(.*?)\\-(.*?)\\-(.*?)\\-(.*)$'", "'\\1'", 'g')), 'course_code']],
-      where: { sports_course: { [Op.ne]: null } },
-      raw: true,
-    }),
-    SportsAttendance.findAll({
-      attributes: [[fn('DISTINCT', fn('REGEXP_REPLACE', col('sports_course'), "'^(.*?)\\-(.*?)\\-(.*?)\\-(.*)$'", "'\\2'", 'g')), 'section']],
-      where: { sports_course: { [Op.ne]: null } },
-      raw: true,
-    }),
-    SportsAttendance.findAll({
-      attributes: [[fn('DISTINCT', fn('REGEXP_REPLACE', col('sports_course'), "'^(.*?)\\-(.*?)\\-(.*?)\\-(.*)$'", "'\\3'", 'g')), 'academic_year']],
-      where: { sports_course: { [Op.ne]: null } },
-      raw: true,
-    }),
-    SportsAttendance.findAll({
-      attributes: [[fn('DISTINCT', fn('REGEXP_REPLACE', col('sports_course'), "'^(.*?)\\-(.*?)\\-(.*?)\\-(.*)$'", "'\\4'", 'g')), 'sport_name']],
-      where: { sports_course: { [Op.ne]: null } },
-      raw: true,
-    }),
+    SportsAttendance.sequelize.query(`
+      SELECT DISTINCT REGEXP_REPLACE(sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') AS course_code
+      FROM app.sports_attendance
+      ${whereClause}
+      WHERE sports_course IS NOT NULL
+      ORDER BY course_code
+    `, { type: Sequelize.QueryTypes.SELECT }),
+    SportsAttendance.sequelize.query(`
+      SELECT DISTINCT REGEXP_REPLACE(sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\2', 'g') AS section
+      FROM app.sports_attendance
+      ${whereClause}
+      WHERE sports_course IS NOT NULL
+      ORDER BY section
+    `, { type: Sequelize.QueryTypes.SELECT }),
+    SportsAttendance.sequelize.query(`
+      SELECT DISTINCT REGEXP_REPLACE(sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\3', 'g') AS academic_year
+      FROM app.sports_attendance
+      ${whereClause}
+      WHERE sports_course IS NOT NULL
+      ORDER BY academic_year
+    `, { type: Sequelize.QueryTypes.SELECT }),
+    SportsAttendance.sequelize.query(`
+      SELECT DISTINCT REGEXP_REPLACE(sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') AS sport_name
+      FROM app.sports_attendance
+      ${whereClause}
+      WHERE sports_course IS NOT NULL
+      ORDER BY sport_name
+    `, { type: Sequelize.QueryTypes.SELECT }),
   ]);
 
   return {
@@ -218,16 +255,7 @@ const sportsAttendanceController = {
   async getFilters(req, res) {
     try {
       const search = req.query.search || '';
-      let filters = await getUniqueFilters();
-
-      // Apply search to all
-      if (search) {
-        const lowerSearch = search.toLowerCase();
-        filters.course_codes = filters.course_codes.filter(c => c.toLowerCase().includes(lowerSearch));
-        filters.sections = filters.sections.filter(s => s.toLowerCase().includes(lowerSearch));
-        filters.academic_years = filters.academic_years.filter(a => a.toLowerCase().includes(lowerSearch));
-        filters.sport_names = filters.sport_names.filter(sn => sn.toLowerCase().includes(lowerSearch));
-      }
+      let filters = await getUniqueFilters(search);
 
       // Cache
       await redisClient.setEx('sportsAttendanceFilters', 600, JSON.stringify(filters)); // 10 min

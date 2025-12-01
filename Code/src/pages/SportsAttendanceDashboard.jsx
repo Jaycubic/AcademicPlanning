@@ -1,4 +1,4 @@
-// src/components/SportsAttendanceDashboard.jsx
+// src/pages/SportsAttendanceDashboard.jsx
 import React, { useState, useEffect } from 'react';
 import { io } from "socket.io-client";
 import { motion } from 'framer-motion';
@@ -52,6 +52,7 @@ import {
   TabPanels,
   Tab,
   TabPanel,
+  useToast,
 } from '@chakra-ui/react';
 import {
   UserGroupIcon,
@@ -64,12 +65,12 @@ import {
   MagnifyingGlassIcon,
 } from '@heroicons/react/24/outline';
 import { Bar } from 'react-chartjs-2';
-import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend } from 'chart.js';
+import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip as ChartTooltip, Legend } from 'chart.js';
 import { TableVirtuoso } from 'react-virtuoso';
 import PageHeader from '../components/layout/PageHeader';
 import { sportsAttendanceService } from '../services/sportsAttendanceService';
 
-ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
+ChartJS.register(CategoryScale, LinearScale, BarElement, Title, ChartTooltip, Legend);
 
 const MotionCard = motion(Card);
 const MotionTr = motion(Tr);

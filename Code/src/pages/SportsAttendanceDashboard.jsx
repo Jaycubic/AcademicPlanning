@@ -182,7 +182,7 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
             if (!dateData) {
               return badge;
             }
-            const tooltipText = `${dateStr}: ${dateData.weekday}`;
+            let tooltipText = `${dateStr}: ${dateData.weekday}`;
             if (dateData.attendance === 'P') {
               tooltipText += `, Present, ${dateData.punchtime || 'No Punch'}`;
             } else if (dateData.attendance === 'A') {

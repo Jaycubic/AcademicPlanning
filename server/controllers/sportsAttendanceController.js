@@ -61,8 +61,13 @@ async function getFilteredStudents(filters = {}) {
   const {
     page = 1,
     limit = 50,
-    search = '', // stu_num, student_name, sports_course
-    sports_courses = '',
+    search = '', // stu_num, student_name, course_code or sport_name
+    academic_year = '',
+    section = '',
+    course_codes = '',
+    sections = '',
+    academic_years = '',
+    sport_names = '',
     terms = '',
     sortField = 'stu_num',
     sortDir = 'ASC',
@@ -75,17 +80,40 @@ async function getFilteredStudents(filters = {}) {
   let conditions = [];
 
   if (search) {
-    conditions.push(`(sa.stu_num ILIKE '%${search}%' OR sa.student_name ILIKE '%${search}%' OR sa.sports_course ILIKE '%${search}%')`);
+    conditions.push(`(sa.stu_num ILIKE '%${search}%' OR sa.student_name ILIKE '%${search}%' OR REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') ILIKE '%${search}%' OR REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') ILIKE '%${search}%')`);
   }
 
-  if (sports_courses) {
-    const courses = sports_courses.split(',').map(c => `'${c.trim()}'`).join(',');
-    conditions.push(`sa.sports_course IN (${courses})`);
+  if (course_codes) {
+    const codes = course_codes.split(',').map(c => `'${c.trim()}'`).join(',');
+    conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') IN (${codes})`);
+  }
+
+  if (sections) {
+    const secs = sections.split(',').map(s => `'${s.trim()}'`).join(',');
+    conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\2', 'g') IN (${secs})`);
+  }
+
+  if (academic_years) {
+    const years = academic_years.split(',').map(y => `'${y.trim()}'`).join(',');
+    conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\3', 'g') IN (${years})`);
+  }
+
+  if (sport_names) {
+    const sports = sport_names.split(',').map(sn => `'${sn.trim()}'`).join(',');
+    conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') IN (${sports})`);
   }
 
   if (terms) {
     const ts = terms.split(',').map(t => `'${t.trim()}'`).join(',');
     conditions.push(`term IN (${ts})`);
+  }
+
+  if (academic_year) {
+    conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\3', 'g') = '${academic_year}'`);
+  }
+
+  if (section) {
+    conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\2', 'g') = '${section}'`);
   }
 
   if (conditions.length > 0) {
@@ -152,24 +180,28 @@ async function getFilteredStudents(filters = {}) {
 
 // Get unique values for a column
 async function getUniqueValues(column, search = '') {
+  let actualColumn = column;
+  if (column === 'sports_courses') {
+    actualColumn = 'sports_course';
+  }
   const allowedColumns = ['sports_course', 'term'];
-  if (!allowedColumns.includes(column)) {
+  if (!allowedColumns.includes(actualColumn)) {
     throw new Error('Invalid column');
   }
 
-  const where = { [column]: { [Op.not]: null } };
+  const where = { [actualColumn]: { [Op.not]: null } };
   if (search) {
-    where[column][Op.iLike] = `%${search}%`;
+    where[actualColumn][Op.iLike] = `%${search}%`;
   }
 
   const values = await SportsAttendance.findAll({
-    attributes: [[fn('DISTINCT', col(column)), column]],
+    attributes: [[fn('DISTINCT', col(actualColumn)), actualColumn]],
     where,
-    order: [[column, 'ASC']],
+    order: [[actualColumn, 'ASC']],
     raw: true,
   });
 
-  const unique = values.map(v => v[column]).filter(val => val !== '');
+  const unique = values.map(v => v[actualColumn]).filter(val => val !== '');
 
   return unique;
 }

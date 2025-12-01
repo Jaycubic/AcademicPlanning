@@ -46,6 +46,8 @@ import {
   Tab,
   TabPanel,
   useToast,
+  SimpleGrid,
+  Badge,
 } from '@chakra-ui/react';
 import {
   CalendarIcon,
@@ -58,9 +60,7 @@ import {
 import { TableVirtuoso } from 'react-virtuoso';
 import { sportsAttendanceService } from '../services/sportsAttendanceService';
 
-const MotionTr = ({ children, ...props }) => <Tr {...props}>{children}</Tr>;
-
-function SkeletonTable({ rows = 4, cols = 5 }) {
+function SkeletonTable({ rows = 4, cols = 4 }) {
   return (
     <Box overflowX="auto">
       <ChakraTable size="sm" width="100%">
@@ -136,7 +136,7 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
         </Heading>
         <SimpleGrid columns={7} spacing={0.5} textAlign="center">
           {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
-            <Text key={day} fontWeight="bold" color="gray.600" fontSize="2xs">
+            <Text key={day} fontWeight="bold" color="gray.600" fontSize="xs">
               {day}
             </Text>
           ))}
@@ -155,7 +155,7 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
                 py={0.5}
                 px={1}
                 borderRadius="md"
-                fontSize="2xs"
+                fontSize="xs"
                 bg={bgColor}
                 color={textColor}
               >
@@ -407,6 +407,7 @@ function SportsAttendanceDashboard() {
   const textColor = useColorModeValue('gray.600', 'gray.300');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
+  const titleColor = useColorModeValue('gray.700', 'white');
   const hoverBg = useColorModeValue('gray.50', 'gray.700');
 
   useEffect(() => {
@@ -511,10 +512,9 @@ function SportsAttendanceDashboard() {
 
   return (
     <Box p={8}>
-      {/* Table */}
       <Card variant="outline" bg={bgColor} overflow="hidden">
-        <CardBody>
-          {/* Controls inside table card */}
+        <Box px={6} py={4}>
+          {/* Controls */}
           <Flex justify="space-between" align="center" mb={4}>
             <HStack spacing={2}>
               <InputGroup maxW="300px">
@@ -557,13 +557,20 @@ function SportsAttendanceDashboard() {
               <IconButton icon={<ChevronRightIcon className="h-5 w-5" />} onClick={goToNextPage} disabled={filters.page === dashboardData.pages} />
             </HStack>
           </Flex>
+
+          <Text color={textColor} fontSize="sm" mb={4}>
+            {isLoading ? <Skeleton height="20px" width="180px" /> : `Showing ${dashboardData.data.length} of ${dashboardData.total} records`}
+          </Text>
+        </Box>
+        {/* Table */}
+        <Box>
           {isLoading ? (
             <SkeletonTable rows={10} cols={4} />
           ) : (
             <Box overflowX="auto">
               <TableVirtuoso
                 data={dashboardData.data || []}
-                style={{ height: 'calc(100vh - 400px)' }}
+                style={{ height: 'calc(100vh - 300px)' }}
                 components={{
                   Table: ({ style, ...props }) => <ChakraTable {...props} style={{ ...style }} />,
                   TableHead: Thead,
@@ -612,7 +619,7 @@ function SportsAttendanceDashboard() {
               />
             </Box>
           )}
-        </CardBody>
+        </Box>
       </Card>
 
       {/* Modals */}

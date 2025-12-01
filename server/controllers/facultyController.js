@@ -661,9 +661,9 @@ const facultyController = {
       }
       console.log(`${facultyRows.length} rows validated successfully. Proceeding to upsert.`);
       // Proceed to upsert in transaction (no truncate)
+      let insertedCount = 0;
+      let updatedCount = 0;
       await sequelize.transaction(async (t) => {
-        let insertedCount = 0;
-        let updatedCount = 0;
         for (const [idx, row] of facultyRows.entries()) {
           // Build full row data
           const fullRowData = {};
@@ -735,8 +735,8 @@ const facultyController = {
             throw new Error(`Failed to upsert row ${idx + 2} (employee_id: ${upsertData.employee_id}): ${upsertError.message}. Check if foreign key constraints are violated or data types match.`);
           }
         }
-        console.log(`Successfully upserted: ${insertedCount} inserted, ${updatedCount} updated.`);
       });
+      console.log(`Successfully upserted: ${insertedCount} inserted, ${updatedCount} updated.`);
       console.log('Transaction committed successfully.');
       await invalidateFacultyCache();
       require('../service/cacheFaculty')();

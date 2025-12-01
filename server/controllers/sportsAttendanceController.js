@@ -159,11 +159,26 @@ async function getFilteredStudents(filters = {}) {
   const [{ total }] = await SportsAttendance.sequelize.query(countQuery, { type: Sequelize.QueryTypes.SELECT });
 
   return {
-    data: students.map(s => ({
-      ...s,
-      course_summaries: s.course_summaries ? JSON.parse(s.course_summaries) : [],
-      overall_percentage: s.course_summaries ? Math.round(s.course_summaries.reduce((acc, c) => acc + c.summary.percentage, 0) / s.course_summaries.length) || 0 : 0,
-    })).filter(s => s.course_summaries && s.course_summaries.length > 0),
+    data: students.map(s => {
+      let parsedSummaries = [];
+      if (s.course_summaries) {
+        try {
+          if (typeof s.course_summaries === 'string') {
+            parsedSummaries = JSON.parse(s.course_summaries);
+          } else {
+            parsedSummaries = s.course_summaries;
+          }
+        } catch (e) {
+          console.error('Parse error:', e, s.course_summaries);
+          parsedSummaries = [];
+        }
+      }
+      return {
+        ...s,
+        course_summaries: parsedSummaries,
+        overall_percentage: parsedSummaries.length > 0 ? Math.round(parsedSummaries.reduce((acc, c) => acc + (c.summary?.percentage || 0), 0) / parsedSummaries.length) || 0 : 0,
+      };
+    }).filter(s => s.course_summaries && s.course_summaries.length > 0),
     total: parseInt(total || 0),
     page: parseInt(page),
     pages: Math.ceil(parseInt(total || 0) / limit),

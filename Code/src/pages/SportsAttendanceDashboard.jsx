@@ -64,13 +64,9 @@ import {
   ChevronRightIcon,
   MagnifyingGlassIcon,
 } from '@heroicons/react/24/outline';
-import { Bar } from 'react-chartjs-2';
-import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip as ChartTooltip, Legend } from 'chart.js';
 import { TableVirtuoso } from 'react-virtuoso';
 import PageHeader from '../components/layout/PageHeader';
 import { sportsAttendanceService } from '../services/sportsAttendanceService';
-
-ChartJS.register(CategoryScale, LinearScale, BarElement, Title, ChartTooltip, Legend);
 
 const MotionCard = motion(Card);
 const MotionTr = motion(Tr);
@@ -148,43 +144,6 @@ function SkeletonTable({ rows = 4, cols = 4 }) {
           ))}
         </Tbody>
       </ChakraTable>
-    </Box>
-  );
-}
-
-function SkeletonChart() {
-  return (
-    <Box height="300px" position="relative">
-      <Box
-        position="absolute"
-        top={0}
-        left={0}
-        right={0}
-        bottom={0}
-        bg="gray.50"
-        borderRadius="md"
-        overflow="hidden"
-      >
-        {[...Array(6)].map((_, i) => (
-          <Box
-            key={i}
-            position="absolute"
-            bottom="10%"
-            left={`${15 + i * 12}%`}
-            width="10%"
-            height={`${30 + Math.random() * 50}%`}
-            bg="gray.200"
-            borderRadius="md"
-            animation="pulse 2s infinite"
-          />
-        ))}
-      </Box>
-      <style jsx>{`
-        @keyframes pulse {
-          0%, 100% { opacity: 0.6; }
-          50% { opacity: 1; }
-        }
-      `}</style>
     </Box>
   );
 }
@@ -577,23 +536,6 @@ function SportsAttendanceDashboard() {
     </VStack>
   );
 
-  const chartData = {
-    labels: ['Present', 'Absent'],
-    datasets: [
-      {
-        data: [overallStats.totalPresent, overallStats.totalSessions - overallStats.totalPresent],
-        backgroundColor: ['rgba(34, 197, 94, 0.6)', 'rgba(239, 68, 68, 0.6)'],
-      },
-    ],
-  };
-
-  const chartOptions = {
-    maintainAspectRatio: false,
-    responsive: true,
-    plugins: { legend: { position: 'top' } },
-    scales: { y: { beginAtZero: true } },
-  };
-
   return (
     <Box p={8}>
       <PageHeader
@@ -633,53 +575,52 @@ function SportsAttendanceDashboard() {
         />
       </SimpleGrid>
 
-      {/* Controls */}
-      <Flex justify="space-between" align="center" mb={4}>
-        <HStack spacing={2}>
-          <InputGroup maxW="300px">
-            <InputLeftElement pointerEvents="none">
-              <MagnifyingGlassIcon className="h-5 w-5 text-gray.400" />
-            </InputLeftElement>
-            <Input
-              placeholder="Search by Student ID or Name..."
-              value={searchInput}
-              onChange={e => setSearchInput(e.target.value)}
-            />
-          </InputGroup>
-          <Popover>
-            <PopoverTrigger>
-              <IconButton icon={<FunnelIcon className="h-5 w-5" />} variant="outline" aria-label="Filters" />
-            </PopoverTrigger>
-            <Portal>
-              <PopoverContent>
-                <PopoverArrow />
-                <PopoverBody>
-                  <Button onClick={openFilters} size="sm">Advanced Pivot Filters</Button>
-                </PopoverBody>
-              </PopoverContent>
-            </Portal>
-          </Popover>
-          {Object.values(filters).some(v => v && v !== '1' && v !== '50') && (
-            <Tooltip label="Clear Filters">
-              <IconButton
-                icon={<XMarkIcon className="h-5 w-5" />}
-                variant="ghost"
-                onClick={clearFilters}
-                aria-label="Clear filters"
-              />
-            </Tooltip>
-          )}
-        </HStack>
-        <HStack spacing={2}>
-          <IconButton icon={<ChevronLeftIcon className="h-5 w-5" />} onClick={goToPreviousPage} disabled={filters.page === 1} />
-          <Text>Page {filters.page} of {dashboardData.pages}</Text>
-          <IconButton icon={<ChevronRightIcon className="h-5 w-5" />} onClick={goToNextPage} disabled={filters.page === dashboardData.pages} />
-        </HStack>
-      </Flex>
-
       {/* Table */}
       <Card variant="outline" bg={bgColor} overflow="hidden">
         <CardBody>
+          {/* Controls inside table card */}
+          <Flex justify="space-between" align="center" mb={4}>
+            <HStack spacing={2}>
+              <InputGroup maxW="300px">
+                <InputLeftElement pointerEvents="none">
+                  <MagnifyingGlassIcon className="h-5 w-5 text-gray.400" />
+                </InputLeftElement>
+                <Input
+                  placeholder="Search by Student ID or Name..."
+                  value={searchInput}
+                  onChange={e => setSearchInput(e.target.value)}
+                />
+              </InputGroup>
+              <Popover>
+                <PopoverTrigger>
+                  <IconButton icon={<FunnelIcon className="h-5 w-5" />} variant="outline" aria-label="Filters" />
+                </PopoverTrigger>
+                <Portal>
+                  <PopoverContent>
+                    <PopoverArrow />
+                    <PopoverBody>
+                      <Button onClick={openFilters} size="sm">Advanced Pivot Filters</Button>
+                    </PopoverBody>
+                  </PopoverContent>
+                </Portal>
+              </Popover>
+              {Object.values(filters).some(v => v && v !== '1' && v !== '50') && (
+                <Tooltip label="Clear Filters">
+                  <IconButton
+                    icon={<XMarkIcon className="h-5 w-5" />}
+                    variant="ghost"
+                    onClick={clearFilters}
+                    aria-label="Clear filters"
+                  />
+                </Tooltip>
+              )}
+            </HStack>
+            <HStack spacing={2}>
+              <IconButton icon={<ChevronLeftIcon className="h-5 w-5" />} onClick={goToPreviousPage} disabled={filters.page === 1} />
+              <Text>Page {filters.page} of {dashboardData.pages}</Text>
+              <IconButton icon={<ChevronRightIcon className="h-5 w-5" />} onClick={goToNextPage} disabled={filters.page === dashboardData.pages} />
+            </HStack>
+          </Flex>
           {isLoading ? (
             <SkeletonTable rows={10} cols={4} />
           ) : (
@@ -737,22 +678,6 @@ function SportsAttendanceDashboard() {
           )}
         </CardBody>
       </Card>
-
-      {/* Overall Chart */}
-      <SimpleGrid columns={1} spacing={6} mt={6}>
-        <MotionCard bg={bgColor} border="1px solid" borderColor={borderColor} whileHover={{ y: -5 }} transition={{ duration: 0.2 }}>
-          <CardHeader>
-            <Text fontSize="lg" fontWeight="bold" color={titleColor}>Overall Attendance Distribution</Text>
-          </CardHeader>
-          <CardBody>
-            {isLoading ? <SkeletonChart /> : (
-              <Box height="300px">
-                <Bar data={chartData} options={chartOptions} />
-              </Box>
-            )}
-          </CardBody>
-        </MotionCard>
-      </SimpleGrid>
 
       {/* Modals */}
       <AttendanceCalendar

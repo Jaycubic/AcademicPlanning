@@ -201,6 +201,7 @@ function Sidebar() {
       name: 'Sports Management',
       icon: TrophyIcon,
       children: [
+        { name: 'Dashboard', href: '/sports-dashboard', icon: HomeIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
         { name: 'Sports-Registered-Students', href: '/sports-registered', icon: TrophyIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
         { name: 'Sports-Schedule', href: '/sports-schedule', icon: CalendarIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
       ],

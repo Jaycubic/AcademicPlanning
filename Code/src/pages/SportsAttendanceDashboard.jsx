@@ -226,6 +226,11 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
         <ModalHeader>{studentDetails.student_name} - Attendance Calendar</ModalHeader>
         <ModalCloseButton />
         <ModalBody p={6} overflowY="auto" maxH="70vh">
+          <Box textAlign="center" mb={4}>
+            <Heading size="md" color="blue.600">
+              Attendance Percentage - {studentDetails.summary.percentage}%
+            </Heading>
+          </Box>
           <HStack spacing={4} mb={4} justify="center">
             <Text fontSize="sm" fontWeight="bold">Legend:</Text>
             <Badge bg="#2ECC71" color="white" px={3} py={1}>Present</Badge>

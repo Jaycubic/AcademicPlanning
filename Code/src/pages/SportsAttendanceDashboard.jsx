@@ -1,13 +1,9 @@
 // src/pages/SportsAttendanceDashboard.jsx
 import React, { useState, useEffect } from 'react';
-import { io } from "socket.io-client";
-import { motion } from 'framer-motion';
 import {
   Box,
-  SimpleGrid,
   Card,
   CardBody,
-  CardHeader,
   IconButton,
   Table as ChakraTable,
   Thead,
@@ -30,9 +26,6 @@ import {
   useDisclosure,
   useColorModeValue,
   Skeleton,
-  SkeletonText,
-  SkeletonCircle,
-  Badge,
   Heading,
   Input,
   InputGroup,
@@ -55,8 +48,6 @@ import {
   useToast,
 } from '@chakra-ui/react';
 import {
-  UserGroupIcon,
-  CheckCircleIcon,
   CalendarIcon,
   FunnelIcon,
   XMarkIcon,
@@ -65,61 +56,11 @@ import {
   MagnifyingGlassIcon,
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso } from 'react-virtuoso';
-import PageHeader from '../components/layout/PageHeader';
 import { sportsAttendanceService } from '../services/sportsAttendanceService';
 
-const MotionCard = motion(Card);
-const MotionTr = motion(Tr);
+const MotionTr = ({ children, ...props }) => <Tr {...props}>{children}</Tr>;
 
-function StatCard({ title, stat, icon, color, isLoading }) {
-  const bgColor = useColorModeValue('white', 'gray.800');
-  const textColor = useColorModeValue(color, color);
-
-  if (isLoading) {
-    return (
-      <MotionCard
-        bg={bgColor}
-        border="1px solid"
-        borderColor="#304945"
-        whileHover={{ y: -5 }}
-        transition={{ duration: 0.2 }}
-      >
-        <CardBody>
-          <HStack spacing={4}>
-            <SkeletonCircle size="12" />
-            <Box flex={1}>
-              <SkeletonText mt="2" noOfLines={2} spacing="2" width="120px" />
-            </Box>
-          </HStack>
-        </CardBody>
-      </MotionCard>
-    );
-  }
-
-  return (
-    <MotionCard
-      bg={bgColor}
-      border="1px solid"
-      borderColor="#304945"
-      whileHover={{ y: -5 }}
-      transition={{ duration: 0.2 }}
-    >
-      <CardBody>
-        <HStack spacing={4}>
-          <Box p={3} bg="gray.100" borderRadius="lg">
-            <Icon as={icon} boxSize={6} color={color} />
-          </Box>
-          <Box flex={1}>
-            <Text fontSize="sm" color={textColor}>{title}</Text>
-            <Text fontSize="2xl" fontWeight="bold" color={textColor}>{stat}</Text>
-          </Box>
-        </HStack>
-      </CardBody>
-    </MotionCard>
-  );
-}
-
-function SkeletonTable({ rows = 4, cols = 4 }) {
+function SkeletonTable({ rows = 4, cols = 5 }) {
   return (
     <Box overflowX="auto">
       <ChakraTable size="sm" width="100%">
@@ -152,9 +93,9 @@ function SkeletonTable({ rows = 4, cols = 4 }) {
 const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
   if (!studentDetails || !studentDetails.calendar || studentDetails.calendar.length === 0) {
     return (
-      <Modal isOpen={isOpen} onClose={onClose} size="6xl" position="fixed">
+      <Modal isOpen={isOpen} onClose={onClose} size="xl">
         <ModalOverlay />
-        <ModalContent maxH="90vh" overflow="hidden">
+        <ModalContent>
           <ModalHeader>No Attendance Data</ModalHeader>
           <ModalCloseButton />
           <ModalBody>No attendance records found for this student.</ModalBody>
@@ -172,12 +113,14 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
   const getFirstDayOfMonth = (year, month) => new Date(year, month, 1).getDay();
 
   const renderMonthCalendar = (sport, dates, year, month) => {
-    const daysInMonth = getDaysInMonth(year, month);
-    const firstDay = getFirstDayOfMonth(year, month);
     const monthDates = Object.keys(dates).filter(dateStr => {
       const [d, m, y] = dateStr.split('-').map(Number);
       return y === year && m - 1 === month;
     });
+    if (monthDates.length === 0) return null;
+
+    const daysInMonth = getDaysInMonth(year, month);
+    const firstDay = getFirstDayOfMonth(year, month);
     const days = [];
     for (let i = 0; i < firstDay; i++) {
       days.push(null);
@@ -187,19 +130,19 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
     }
 
     return (
-      <Box key={`${year}-${month}`} mb={6} border={`2px solid ${sport.color}`} borderRadius="md" p={4} bg="gray.50">
-        <Heading size="xs" mb={2} textAlign="center" color="gray.700">
+      <Box key={`${year}-${month}`} mb={4} border={`2px solid ${sport.color}`} borderRadius="md" p={2} bg="gray.50">
+        <Heading size="xs" mb={1} textAlign="center" color="gray.700">
           {monthNames[month]} {year} - {sport.title}
         </Heading>
-        <SimpleGrid columns={7} spacing={1} textAlign="center">
+        <SimpleGrid columns={7} spacing={0.5} textAlign="center">
           {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
-            <Text key={day} fontWeight="bold" color="gray.600" fontSize="xs">
+            <Text key={day} fontWeight="bold" color="gray.600" fontSize="2xs">
               {day}
             </Text>
           ))}
           {days.map((day, idx) => {
             if (day === null) {
-              return <Box key={idx} h={6} />;
+              return <Box key={idx} h={4} />;
             }
             const dateStr = `${String(day).padStart(2, '0')}-${String(month + 1).padStart(2, '0')}-${year}`;
             const dateData = dates[dateStr];
@@ -209,10 +152,10 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
               <Badge
                 variant="subtle"
                 colorScheme={dateData ? (dateData.attendance === 'P' ? 'green' : 'gray') : 'gray'}
-                py={1}
-                px={2}
+                py={0.5}
+                px={1}
                 borderRadius="md"
-                fontSize="xs"
+                fontSize="2xs"
                 bg={bgColor}
                 color={textColor}
               >
@@ -231,7 +174,7 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
                 placement="top"
                 bg="gray.700"
                 color="white"
-                fontSize="sm"
+                fontSize="xs"
               >
                 {badge}
               </Tooltip>
@@ -253,12 +196,12 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
   const uniqueMonths = Object.values(allMonths).sort((a, b) => a.year - b.year || a.month - b.month);
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} size="6xl" position="fixed">
+    <Modal isOpen={isOpen} onClose={onClose} size="xl">
       <ModalOverlay />
-      <ModalContent maxH="90vh" overflow="hidden">
+      <ModalContent>
         <ModalHeader>{studentDetails.student_name} - Attendance Calendar</ModalHeader>
         <ModalCloseButton />
-        <ModalBody p={6} overflowY="auto">
+        <ModalBody p={6} overflowY="auto" maxH="70vh">
           <VStack spacing={4} align="stretch">
             {uniqueMonths.map(({ year, month }) => (
               <Box key={`${year}-${month}`}>
@@ -289,6 +232,7 @@ const FiltersModal = ({ isOpen, onClose, filters, onApply, onClear }) => {
     sections: [],
     academic_years: [],
     sport_names: [],
+    terms: [],
     search: '',
   });
   const [filterOptions, setFilterOptions] = useState({});
@@ -320,7 +264,7 @@ const FiltersModal = ({ isOpen, onClose, filters, onApply, onClear }) => {
   };
 
   const clearFilters = () => {
-    setLocalFilters({ course_codes: [], sections: [], academic_years: [], sport_names: [], search: '' });
+    setLocalFilters({ course_codes: [], sections: [], academic_years: [], sport_names: [], terms: [], search: '' });
     onClear();
     onClose();
   };
@@ -338,6 +282,7 @@ const FiltersModal = ({ isOpen, onClose, filters, onApply, onClear }) => {
               <Tab>Section</Tab>
               <Tab>Academic Year</Tab>
               <Tab>Sport Name</Tab>
+              <Tab>Term</Tab>
             </TabList>
             <TabPanels>
               <TabPanel>
@@ -416,6 +361,25 @@ const FiltersModal = ({ isOpen, onClose, filters, onApply, onClear }) => {
                   ))}
                 </VStack>
               </TabPanel>
+              <TabPanel>
+                <Input
+                  placeholder="Search Terms..."
+                  value={localFilters.search}
+                  onChange={e => setLocalFilters(prev => ({ ...prev, search: e.target.value }))}
+                  mb={4}
+                />
+                <VStack align="start" spacing={2} maxH="300px" overflowY="auto">
+                  {filterOptions.terms?.map(term => (
+                    <Checkbox
+                      key={term}
+                      isChecked={localFilters.terms.includes(term)}
+                      onChange={() => handleCheckboxChange('terms', term)}
+                    >
+                      {term}
+                    </Checkbox>
+                  ))}
+                </VStack>
+              </TabPanel>
             </TabPanels>
           </Tabs>
         </ModalBody>
@@ -431,10 +395,8 @@ const FiltersModal = ({ isOpen, onClose, filters, onApply, onClear }) => {
 };
 
 function SportsAttendanceDashboard() {
-  const user = JSON.parse(localStorage.getItem('user'));
   const [isLoading, setIsLoading] = useState(true);
   const [dashboardData, setDashboardData] = useState({ data: [], total: 0, page: 1, pages: 1 });
-  const [overallStats, setOverallStats] = useState({ totalStudents: 0, totalSessions: 0, totalPresent: 0, overallPercentage: 0 });
   const [filters, setFilters] = useState({ page: 1, limit: 50, search: '', academic_year: '', section: '' });
   const [searchInput, setSearchInput] = useState('');
   const [selectedStudent, setSelectedStudent] = useState(null);
@@ -445,7 +407,6 @@ function SportsAttendanceDashboard() {
   const textColor = useColorModeValue('gray.600', 'gray.300');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
-  const titleColor = useColorModeValue('gray.700', 'white');
   const hoverBg = useColorModeValue('gray.50', 'gray.700');
 
   useEffect(() => {
@@ -461,9 +422,6 @@ function SportsAttendanceDashboard() {
       try {
         const data = await sportsAttendanceService.getDashboard(filters);
         setDashboardData(data);
-        // Assume overall stats from cache or API
-        const stats = await sportsAttendanceService.getOverallStats();
-        setOverallStats(stats);
       } catch (error) {
         toast({
           title: 'Error loading data',
@@ -501,12 +459,13 @@ function SportsAttendanceDashboard() {
       sections: localFilters.sections.join(','),
       academic_years: localFilters.academic_years.join(','),
       sport_names: localFilters.sport_names.join(','),
+      terms: localFilters.terms.join(','),
       page: 1,
     }));
   };
 
   const clearFilters = () => {
-    setFilters({ page: 1, limit: 50, search: '', academic_year: '', section: '', course_codes: '', sections: '', academic_years: '', sport_names: '' });
+    setFilters({ page: 1, limit: 50, search: '', academic_year: '', section: '', course_codes: '', sections: '', academic_years: '', sport_names: '', terms: '' });
     setSearchInput('');
   };
 
@@ -522,59 +481,36 @@ function SportsAttendanceDashboard() {
     }
   };
 
-  const renderStudentSummary = (student) => (
-    <VStack align="start" spacing={1}>
-      {student.course_summaries?.map((course, idx) => (
-        <HStack key={idx} justify="space-between" w="full">
-          <Text fontSize="xs" color="gray.500">{course.sports_course.split('-').pop()}</Text>
-          <Badge colorScheme={course.summary.percentage >= 80 ? 'green' : course.summary.percentage >= 50 ? 'yellow' : 'red'}>
-            {course.summary.percentage}%
-          </Badge>
-        </HStack>
-      ))}
-      <Text fontSize="xs" color="gray.600" fontStyle="italic">Overall: {student.overall_percentage || 0}%</Text>
+  const renderStudentInfo = (student) => (
+    <VStack align="start" spacing={0}>
+      <Text fontSize="sm" fontWeight="medium" color={textColor}>{student.student_name}</Text>
+      <Text fontSize="xs" color="gray.500">{student.stu_num}</Text>
     </VStack>
   );
 
+  const renderCourses = (student) => (
+    <VStack align="start" spacing={1}>
+      {student.course_summaries?.map((course, idx) => (
+        <Text key={idx} fontSize="xs" color="gray.600">
+          {course.sports_course} | {course.coach_name}
+        </Text>
+      ))}
+    </VStack>
+  );
+
+  const renderTerms = (student) => {
+    const uniqueTerms = [...new Set(student.course_summaries?.map(c => c.term) || [])];
+    return (
+      <VStack align="start" spacing={1}>
+        {uniqueTerms.map((term, idx) => (
+          <Text key={idx} fontSize="xs" color="gray.600">{term}</Text>
+        ))}
+      </VStack>
+    );
+  };
+
   return (
     <Box p={8}>
-      <PageHeader
-        title={`Welcome back, ${user?.username || 'Admin'}`}
-        description="Sports Attendance Dashboard - Interactive Overview"
-      />
-
-      {/* Stats Cards */}
-      <SimpleGrid columns={{ base: 1, md: 2, lg: 4 }} spacing={6} mb={6}>
-        <StatCard
-          title="Total Students"
-          stat={overallStats.totalStudents}
-          icon={UserGroupIcon}
-          color="#2563eb"
-          isLoading={isLoading}
-        />
-        <StatCard
-          title="Total Sessions"
-          stat={overallStats.totalSessions}
-          icon={UserGroupIcon}
-          color="#10b981"
-          isLoading={isLoading}
-        />
-        <StatCard
-          title="Overall Attendance %"
-          stat={`${overallStats.overallPercentage}%`}
-          icon={CheckCircleIcon}
-          color="#f97316"
-          isLoading={isLoading}
-        />
-        <StatCard
-          title="Active Sports"
-          stat={new Set(dashboardData.data.map(s => s.course_summaries?.map(c => c.sports_course.split('-').pop())?.flat() || [])).size}
-          icon={CalendarIcon}
-          color="#6366f1"
-          isLoading={isLoading}
-        />
-      </SimpleGrid>
-
       {/* Table */}
       <Card variant="outline" bg={bgColor} overflow="hidden">
         <CardBody>
@@ -643,22 +579,22 @@ function SportsAttendanceDashboard() {
                 }}
                 fixedHeaderContent={() => (
                   <Tr bg={gradientBg}>
-                    <Th color="white">Student ID</Th>
-                    <Th color="white">Student Name</Th>
-                    <Th color="white">Courses & Summaries</Th>
+                    <Th color="white">Student</Th>
+                    <Th color="white">Courses</Th>
+                    <Th color="white">Term</Th>
                     <Th color="white">Actions</Th>
                   </Tr>
                 )}
                 itemContent={(index, student) => (
                   <>
                     <Td borderColor={borderColor}>
-                      <Text fontSize="sm" color={textColor}>{student.stu_num}</Text>
+                      {renderStudentInfo(student)}
                     </Td>
                     <Td borderColor={borderColor}>
-                      <Text fontSize="sm" color={textColor}>{student.student_name}</Text>
+                      {renderCourses(student)}
                     </Td>
                     <Td borderColor={borderColor}>
-                      {renderStudentSummary(student)}
+                      {renderTerms(student)}
                     </Td>
                     <Td borderColor={borderColor}>
                       <Tooltip label="View Calendar">

@@ -184,17 +184,20 @@ const sportsRegisteredStudentsController = {
             sports_course: old_sports_course,
             term,
             [Op.or]: [
-              { add_drop_date: { [Op.is]: null } },
-              { add_drop_date: { [Op.iLike]: `% - ENROLLED` } }
+              { add_drop_date: { [Op.is]: null } },        // was never filled
+              { add_drop_date: '' },                       // empty string case
+              { add_drop_date: { [Op.iLike]: `% - ENROLLED` } }, // still marked as ENROLLED
             ],
           },
         });
+
         if (existing) {
           await existing.update({
             add_drop_date: `${formattedDate} - DROPPED`,
           });
         }
       }
+
 
       // Create new enrollment record
       const newRecord = await SportsRegisteredStudents.create({

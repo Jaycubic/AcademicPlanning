@@ -183,7 +183,10 @@ const sportsRegisteredStudentsController = {
             stu_num,
             sports_course: old_sports_course,
             term,
-            add_drop_date: { [Op.is]: null },
+            [Op.or]: [
+              { add_drop_date: { [Op.is]: null } },
+              { add_drop_date: { [Op.iLike]: `% - ENROLLED` } }
+            ],
           },
         });
         if (existing) {

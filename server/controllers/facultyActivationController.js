@@ -35,21 +35,21 @@ async function getVisitingPasswordHash() {
   await redisClient.set(cacheKey, hash, { EX: 86400 }); // Cache for 24 hours
   return hash;
 }
-class FacultyActivationController {
-  async createUserSafely(userData) {
-    try {
-      return await User.create(userData);
-    } catch (createErr) {
-      if (createErr.name === 'SequelizeUniqueConstraintError' && createErr.errors[0]?.path === 'id') {
-        const maxId = await User.max('id');
-        const nextId = (maxId || 0) + 1;
-        const userWithId = { ...userData, id: nextId };
-        return await User.create(userWithId);
-      } else {
-        throw createErr;
-      }
+async function createUserSafely(userData) {
+  try {
+    return await User.create(userData);
+  } catch (createErr) {
+    if (createErr.name === 'SequelizeUniqueConstraintError' && createErr.errors[0]?.path === 'id') {
+      const maxId = await User.max('id');
+      const nextId = (maxId || 0) + 1;
+      const userWithId = { ...userData, id: nextId };
+      return await User.create(userWithId);
+    } else {
+      throw createErr;
     }
   }
+}
+class FacultyActivationController {
   async activateFaculty(req, res) {
     try {
       const { id } = req.params;
@@ -116,7 +116,7 @@ class FacultyActivationController {
         delete mappedUser.token_expires;
         return res.status(200).json({ message: 'Faculty user activated/updated successfully', user: mappedUser });
       }
-      const user = await this.createUserSafely(userData);
+      const user = await createUserSafely(userData);
       const createdUser = await User.findByPk(user.id, {
         attributes: { exclude: ['password'] },
       });
@@ -227,7 +227,7 @@ class FacultyActivationController {
           updatedCount++;
           results.push({ facultyId: faculty.id, status: 'updated' });
         } else {
-          await this.createUserSafely(userData);
+          await createUserSafely(userData);
           createdCount++;
           results.push({ facultyId: faculty.id, status: 'created' });
         }
@@ -368,7 +368,7 @@ class FacultyActivationController {
       delete mappedUser.token_expires;
       return { status: 'updated', user: mappedUser };
     }
-    const user = await this.createUserSafely(userData);
+    const user = await createUserSafely(userData);
     const createdUser = await User.findByPk(user.id, { attributes: { exclude: ['password'] } });
     const json = createdUser.toJSON();
     const mappedUser = {
@@ -450,7 +450,7 @@ class FacultyActivationController {
           updatedCount++;
           results.push({ facultyId: faculty.id, status: 'updated' });
         } else {
-          await this.createUserSafely(userData);
+          await createUserSafely(userData);
           createdCount++;
           results.push({ facultyId: faculty.id, status: 'created' });
         }

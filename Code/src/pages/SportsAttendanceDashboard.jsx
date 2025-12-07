@@ -119,9 +119,9 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
       case 'F':
         return { bg: '#D5D8DC', color: 'white' };
       case 'ENROLLED':
-        return { bg: '#38a169', color: 'white' };
+        return { bg: '#319795', color: 'white' };
       case 'DROPPED':
-        return { bg: '#e53e3e', color: 'white' };
+        return { bg: '#DD6B20', color: 'white' };
       default:
         return { bg: 'transparent', color: 'gray.300' };
     }
@@ -235,8 +235,8 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
             <Badge bg="#2ECC71" color="white" px={3} py={1}>Present</Badge>
             <Badge bg="#95A5A6" color="black" px={3} py={1}>Absent</Badge>
             <Badge bg="#D5D8DC" color="white" px={3} py={1}>Not Yet Attended</Badge>
-            <Badge bg="#38a169" color="white" px={3} py={1}>Enrolled</Badge>
-            <Badge bg="#e53e3e" color="white" px={3} py={1}>Dropped</Badge>
+            <Badge bg="#319795" color="white" px={3} py={1}>Enrolled</Badge>
+            <Badge bg="#DD6B20" color="white" px={3} py={1}>Dropped</Badge>
           </HStack>
           <VStack spacing={4} align="stretch">
             {uniqueMonths.map(({ year, month }) => (

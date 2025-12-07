@@ -5,14 +5,12 @@ const Role = require('../models/Role');
 const bcrypt = require('bcrypt');
 const { Op } = require('sequelize');
 const redis = require('redis');
-
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
   password: process.env.REDIS_PASSWORD || undefined,
 });
 redisClient.on('error', (err) => console.error('Redis Client Error:', err));
 redisClient.connect();
-
 async function getRoleId(roleName) {
   const cacheKey = `role_id:${roleName}`;
   let roleId = await redisClient.get(cacheKey);
@@ -27,7 +25,6 @@ async function getRoleId(roleName) {
   await redisClient.set(cacheKey, roleId, { EX: 3600 }); // Cache for 1 hour
   return roleId;
 }
-
 async function getVisitingPasswordHash() {
   const cacheKey = 'visiting_password_hash';
   let hash = await redisClient.get(cacheKey);
@@ -38,8 +35,21 @@ async function getVisitingPasswordHash() {
   await redisClient.set(cacheKey, hash, { EX: 86400 }); // Cache for 24 hours
   return hash;
 }
-
 class FacultyActivationController {
+  async createUserSafely(userData) {
+    try {
+      return await User.create(userData);
+    } catch (createErr) {
+      if (createErr.name === 'SequelizeUniqueConstraintError' && createErr.errors[0]?.path === 'id') {
+        const maxId = await User.max('id');
+        const nextId = (maxId || 0) + 1;
+        const userWithId = { ...userData, id: nextId };
+        return await User.create(userWithId);
+      } else {
+        throw createErr;
+      }
+    }
+  }
   async activateFaculty(req, res) {
     try {
       const { id } = req.params;
@@ -106,7 +116,7 @@ class FacultyActivationController {
         delete mappedUser.token_expires;
         return res.status(200).json({ message: 'Faculty user activated/updated successfully', user: mappedUser });
       }
-      const user = await User.create(userData);
+      const user = await this.createUserSafely(userData);
       const createdUser = await User.findByPk(user.id, {
         attributes: { exclude: ['password'] },
       });
@@ -143,7 +153,6 @@ class FacultyActivationController {
       res.status(500).json({ message: 'Error activating faculty user', error: error.message });
     }
   }
-
   async deactivateFaculty(req, res) {
     try {
       const { id } = req.params;
@@ -166,7 +175,6 @@ class FacultyActivationController {
       res.status(500).json({ message: 'Error deactivating faculty user', error: error.message });
     }
   }
-
   async activateBulk(req, res) {
     try {
       const { ids } = req.body;
@@ -219,7 +227,7 @@ class FacultyActivationController {
           updatedCount++;
           results.push({ facultyId: faculty.id, status: 'updated' });
         } else {
-          await User.create(userData);
+          await this.createUserSafely(userData);
           createdCount++;
           results.push({ facultyId: faculty.id, status: 'created' });
         }
@@ -236,7 +244,6 @@ class FacultyActivationController {
       res.status(500).json({ message: 'Error in bulk activation', error: error.message });
     }
   }
-
   async deactivateBulk(req, res) {
     try {
       const { ids } = req.body;
@@ -262,7 +269,6 @@ class FacultyActivationController {
       res.status(500).json({ message: 'Error in bulk deactivation', error: error.message });
     }
   }
-
   async resetFaculty(req, res) {
     try {
       const { id } = req.params;
@@ -276,7 +282,6 @@ class FacultyActivationController {
       res.status(500).json({ message: 'Error resetting faculty user', error: error.message });
     }
   }
-
   async resetBulk(req, res) {
     try {
       const { ids } = req.body;
@@ -296,7 +301,6 @@ class FacultyActivationController {
       res.status(500).json({ message: 'Error in bulk reset', error: error.message });
     }
   }
-
   // Internal methods to avoid duplication
   async deactivateFacultyLogic(facultyId) {
     const faculty = await Faculty.findByPk(facultyId);
@@ -306,7 +310,6 @@ class FacultyActivationController {
     const user = await User.findOne({ where: { user_id: employeeId } });
     if (user) await user.destroy();
   }
-
   async activateFacultyLogic(facultyId) {
     const faculty = await Faculty.findByPk(facultyId);
     if (!faculty) throw new Error('Faculty not found');
@@ -365,7 +368,7 @@ class FacultyActivationController {
       delete mappedUser.token_expires;
       return { status: 'updated', user: mappedUser };
     }
-    const user = await User.create(userData);
+    const user = await this.createUserSafely(userData);
     const createdUser = await User.findByPk(user.id, { attributes: { exclude: ['password'] } });
     const json = createdUser.toJSON();
     const mappedUser = {
@@ -392,7 +395,6 @@ class FacultyActivationController {
     delete mappedUser.token_expires;
     return { status: 'created', user: mappedUser };
   }
-
   async deactivateBulkLogic(facultyIds) {
     const faculties = await Faculty.findAll({ where: { id: { [Op.in]: facultyIds } } });
     const employeeIds = faculties
@@ -402,7 +404,6 @@ class FacultyActivationController {
       await User.destroy({ where: { user_id: { [Op.in]: employeeIds } } });
     }
   }
-
   async activateBulkLogic(body) {
     const { ids } = body;
     const faculties = await Faculty.findAll({ where: { id: { [Op.in]: ids } } });
@@ -449,7 +450,7 @@ class FacultyActivationController {
           updatedCount++;
           results.push({ facultyId: faculty.id, status: 'updated' });
         } else {
-          await User.create(userData);
+          await this.createUserSafely(userData);
           createdCount++;
           results.push({ facultyId: faculty.id, status: 'created' });
         }
@@ -465,6 +466,5 @@ class FacultyActivationController {
     };
   }
 }
-
 const controller = new FacultyActivationController();
 module.exports = controller;

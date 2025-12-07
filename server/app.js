@@ -55,6 +55,7 @@ const sectionCodingRoutes = require('./routes/sectionCodingRoutes');
 const sportsRegisteredStudentsRoutes = require('./routes/sportsRegisteredStudentsRoutes');
 const sportsStudentUniqueScheduleRoutes = require('./routes/sportsStudentUniqueScheduleRoutes'); 
 const sportsAttendanceRoutes = require('./routes/sportsAttendanceRoutes');
+const facultyActivationRoutes = require('./routes/facultyActivationRoutes');
 const app = express();
 
 app.use(helmet());
@@ -116,6 +117,7 @@ app.use('/api/mid-term-faculty-feedback', midTermSemFacultyFeedbackRoutes);
 app.use('/api/sports-registered-students', sportsRegisteredStudentsRoutes);
 app.use('/api/sports-student-unique-schedule', sportsStudentUniqueScheduleRoutes);
 app.use('/api/sports-attendance', sportsAttendanceRoutes);
+app.use('/api/faculty-activation', facultyActivationRoutes);
 
 app.use('/api/section-coding', sectionCodingRoutes);
 // Error handling middleware

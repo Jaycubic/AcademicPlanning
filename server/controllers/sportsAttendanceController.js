@@ -16,6 +16,12 @@ const getCurrentISTDate = () => {
   return formatter.format(new Date());
 };
 
+function parseDate(dateStr) {
+  if (!dateStr) return null;
+  const [d, m, y] = dateStr.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
 // Helper: Parse sports_course
 function parseSportsCourse(courseStr) {
   if (!courseStr) return {};
@@ -26,15 +32,6 @@ function parseSportsCourse(courseStr) {
     academic_year: parts[2] || '',
     sport_name: parts[3] || '',
   };
-}
-
-// Helper: Build attendance summary for a student-sport combo
-function buildSummary(attendances) {
-  const total = attendances.length;
-  const present = attendances.filter(a => a.attendance === 'P').length;
-  const absent = total - present;
-  const percentage = total > 0 ? Math.round((present / total) * 100) : 0;
-  return { total, present, absent, percentage };
 }
 
 // Helper: Group attendances for calendar (by sport, dates with status)
@@ -289,21 +286,63 @@ async function getStudentCalendar(stuNum) {
 
   const calendarGroups = groupForCalendar(attendances, dropMap);
 
-  const currentDateStr = getCurrentISTDate();
-  const currentDate = new Date(currentDateStr);
-  const pastAttendances = attendances.filter(att => {
-    const [day, month, year] = att.punchdate.split('-').map(Number);
-    const attDate = new Date(year, month - 1, day);
-    return attDate <= currentDate;
+  // Group attendances by sports_course
+  const attendancesByCourse = {};
+  attendances.forEach(att => {
+    const course = att.sports_course;
+    if (!attendancesByCourse[course]) attendancesByCourse[course] = [];
+    attendancesByCourse[course].push(att);
   });
 
-  const overallSummary = buildSummary(pastAttendances);
+  // Calculate weighted summary
+  let totalPresent = 0;
+  let totalSessions = 0;
+  const currentDateStr = getCurrentISTDate();
+  const currentDate = parseDate(currentDateStr);
+  registrations.forEach(reg => {
+    const course = reg.sports_course;
+    let startDate = null;
+    let endDate = currentDate;
+    if (reg.add_drop_date && reg.add_drop_date.trim()) {
+      const parts = reg.add_drop_date.split(' - ');
+      if (parts.length === 2) {
+        const eventDateStr = parts[0];
+        const status = parts[1];
+        const eventDate = parseDate(eventDateStr);
+        if (status === 'ENROLLED') {
+          startDate = eventDate;
+        } else if (status === 'DROPPED') {
+          endDate = eventDate;
+        }
+      }
+    }
+    const courseAttendances = attendancesByCourse[course] || [];
+    const validPastAttendances = courseAttendances.filter(att => {
+      const attDate = parseDate(att.punchdate);
+      const isPast = attDate <= currentDate;
+      const isAfterStart = !startDate || attDate >= startDate;
+      const isBeforeEnd = attDate <= endDate;
+      return isPast && isAfterStart && isBeforeEnd;
+    });
+    const presents = validPastAttendances.filter(a => a.attendance === 'P').length;
+    const totalForSport = validPastAttendances.length;
+    totalPresent += presents;
+    totalSessions += totalForSport;
+  });
+
+  const percentage = totalSessions > 0 ? Math.round((totalPresent / totalSessions) * 100) : 0;
+  const summary = {
+    total: totalSessions,
+    present: totalPresent,
+    absent: totalSessions - totalPresent,
+    percentage,
+  };
 
   return {
     stu_num: stuNum,
     student_name: attendances[0].student_name,
     calendar: calendarGroups,
-    summary: overallSummary,
+    summary: summary,
   };
 }
 

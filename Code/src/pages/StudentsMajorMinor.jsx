@@ -415,7 +415,7 @@ function MajorMinor() {
         {/* Table */}
         <Box>
           {displayMode === 'desktop' ? (
-            <Box overflowX="auto">
+            <Box height="calc(100vh - 300px)" overflow="auto">
               {isLoading ? (
                 <Table>
                   <Thead>
@@ -428,7 +428,7 @@ function MajorMinor() {
                     </Tr>
                   </Thead>
                   <Tbody>
-                    {[...Array(8)].map((_, i) => (
+                    {[...Array(20)].map((_, i) => (
                       <SkeletonRow key={i} />
                     ))}
                   </Tbody>
@@ -436,7 +436,7 @@ function MajorMinor() {
               ) : (
                 <TableVirtuoso
                   data={studentsData.data || []}
-                  style={{ height: 'calc(100vh - 300px)' }}
+                  style={{ height: '100%' }}
                   components={{
                     Table: ({ style, ...props }) => <Table {...props} style={{ ...style }} />,
                     TableHead: Thead,

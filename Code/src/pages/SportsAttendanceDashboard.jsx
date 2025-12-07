@@ -56,7 +56,6 @@ import {
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso } from 'react-virtuoso';
 import { sportsAttendanceService } from '../services/sportsAttendanceService';
-
 // Shimmer Animation
 const Shimmer = () => (
   <Box
@@ -69,7 +68,6 @@ const Shimmer = () => (
     animation="shimmer 2s infinite"
   />
 );
-
 const SkeletonRow = () => (
   <Tr>
     {[...Array(4)].map((_, i) => (
@@ -82,7 +80,6 @@ const SkeletonRow = () => (
     ))}
   </Tr>
 );
-
 const SkeletonMobileCard = () => (
   <Card p={4} mb={4}>
     <VStack align="start" spacing={3}>
@@ -94,7 +91,6 @@ const SkeletonMobileCard = () => (
     </VStack>
   </Card>
 );
-
 // Attendance Calendar Modal (Maintained from old code logic, with new modal size)
 const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
   if (!studentDetails || !studentDetails.calendar || studentDetails.calendar.length === 0) {
@@ -109,12 +105,10 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
       </Modal>
     );
   }
-
   const monthNames = [
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'
   ];
-
   const getBadgeStyle = (attendance) => {
     if (!attendance) return { bg: 'transparent', color: 'gray.300' };
     switch (attendance) {
@@ -124,21 +118,22 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
         return { bg: '#95A5A6', color: 'black' };
       case 'F':
         return { bg: '#D5D8DC', color: 'white' };
+      case 'ENROLLED':
+        return { bg: '#38a169', color: 'white' };
+      case 'DROPPED':
+        return { bg: '#e53e3e', color: 'white' };
       default:
         return { bg: 'transparent', color: 'gray.300' };
     }
   };
-
   const getDaysInMonth = (year, month) => new Date(year, month + 1, 0).getDate();
   const getFirstDayOfMonth = (year, month) => new Date(year, month, 1).getDay();
-
   const renderMonthCalendar = (sport, dates, year, month) => {
     const monthDates = Object.keys(dates).filter(dateStr => {
       const [d, m, y] = dateStr.split('-').map(Number);
       return y === year && m - 1 === month;
     });
     if (monthDates.length === 0) return null;
-
     const daysInMonth = getDaysInMonth(year, month);
     const firstDay = getFirstDayOfMonth(year, month);
     const days = [];
@@ -148,7 +143,6 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
     for (let day = 1; day <= daysInMonth; day++) {
       days.push(day);
     }
-
     return (
       <Box key={`${year}-${month}`} mb={4} border={`2px solid ${sport.color}`} borderRadius="md" p={2} bg="gray.50">
         <Heading size="xs" mb={1} textAlign="center" color="gray.700">
@@ -167,6 +161,9 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
             const dateStr = `${String(day).padStart(2, '0')}-${String(month + 1).padStart(2, '0')}-${year}`;
             const dateData = dates[dateStr];
             const badgeProps = getBadgeStyle(dateData ? dateData.attendance : null);
+            const badgeContent = dateData && (dateData.attendance === 'ENROLLED' || dateData.attendance === 'DROPPED') 
+              ? dateData.attendance.substring(0, 3) 
+              : day;
             const badge = (
               <Badge
                 variant="subtle"
@@ -176,7 +173,7 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
                 fontSize="xs"
                 {...badgeProps}
               >
-                {day}
+                {badgeContent}
               </Badge>
             );
             if (!dateData) {
@@ -189,6 +186,10 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
               tooltipText += `, Absent`;
             } else if (dateData.attendance === 'F') {
               tooltipText += `, Not Yet Attended`;
+            } else if (dateData.attendance === 'ENROLLED') {
+              tooltipText += `, Enrolled`;
+            } else if (dateData.attendance === 'DROPPED') {
+              tooltipText += `, Dropped`;
             }
             return (
               <Tooltip
@@ -208,7 +209,6 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
       </Box>
     );
   };
-
   const allMonths = {};
   studentDetails.calendar.forEach(sport => {
     Object.keys(sport.dates).forEach(dateStr => {
@@ -218,7 +218,6 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
     });
   });
   const uniqueMonths = Object.values(allMonths).sort((a, b) => a.year - b.year || a.month - b.month);
-
   return (
     <Modal isOpen={isOpen} onClose={onClose} size="2xl">
       <ModalOverlay />
@@ -231,11 +230,13 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
               Attendance Percentage - {studentDetails.summary.percentage}%
             </Heading>
           </Box>
-          <HStack spacing={4} mb={4} justify="center">
+          <HStack spacing={4} mb={4} justify="center" flexWrap="wrap">
             <Text fontSize="sm" fontWeight="bold">Legend:</Text>
             <Badge bg="#2ECC71" color="white" px={3} py={1}>Present</Badge>
             <Badge bg="#95A5A6" color="black" px={3} py={1}>Absent</Badge>
             <Badge bg="#D5D8DC" color="white" px={3} py={1}>Not Yet Attended</Badge>
+            <Badge bg="#38a169" color="white" px={3} py={1}>Enrolled</Badge>
+            <Badge bg="#e53e3e" color="white" px={3} py={1}>Dropped</Badge>
           </HStack>
           <VStack spacing={4} align="stretch">
             {uniqueMonths.map(({ year, month }) => (
@@ -259,7 +260,6 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
     </Modal>
   );
 };
-
 function SportsAttendanceDashboard() {
   const [data, setData] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
@@ -280,21 +280,17 @@ function SportsAttendanceDashboard() {
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
   const titleColor = useColorModeValue('gray.700', 'white');
   const hoverBg = useColorModeValue('gray.50', 'gray.700');
-
   const filterableColumns = ['sports_courses'];
   const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
-
   useEffect(() => {
     const timer = setTimeout(() => {
       setGlobalFilters(prev => ({ ...prev, search: searchInput }));
     }, 500);
     return () => clearTimeout(timer);
   }, [searchInput]);
-
   useEffect(() => {
     setCurrentPage(1);
   }, [globalFilters, columnFilters, sortField, sortDir]);
-
   useEffect(() => {
     const fetchData = async () => {
       setIsLoading(true);
@@ -321,7 +317,6 @@ function SportsAttendanceDashboard() {
     };
     fetchData();
   }, [currentPage, globalFilters, columnFilters, sortField, sortDir, toast]);
-
   const handleCalendarClick = async (stuNum) => {
     try {
       const details = await sportsAttendanceService.getStudentDetails(stuNum);
@@ -336,16 +331,13 @@ function SportsAttendanceDashboard() {
       });
     }
   };
-
   const goToPreviousPage = () => { if (currentPage > 1) setCurrentPage(currentPage - 1); };
   const goToNextPage = () => { if (currentPage < data.pages) setCurrentPage(currentPage + 1); };
-
   const handleCheckboxChange = (column, val, isChecked) => {
     setLoadingFilters(prev => ({
       ...prev,
       [column]: { ...prev[column], [val || 'blank']: true }
     }));
-
     setColumnFilters(prev => {
       const current = [...(prev[column] || [])];
       if (isChecked) {
@@ -357,21 +349,17 @@ function SportsAttendanceDashboard() {
       return { ...prev, [column]: current };
     });
   };
-
   const handleSort = (column, dir) => {
     setSortField(column);
     setSortDir(dir);
   };
-
   const FilterPopoverContent = ({ column }) => {
     const [filterText, setFilterText] = useState('');
     const [filteredValues, setFilteredValues] = useState([]);
     const [blanksMatch, setBlanksMatch] = useState(true);
-
     useEffect(() => {
       const lcFilter = filterText.toLowerCase();
       setBlanksMatch(filterText === '' || '(blank)'.toLowerCase().includes(lcFilter));
-
       const timer = setTimeout(async () => {
         try {
           const vals = await sportsAttendanceService.getUnique(column, filterText);
@@ -381,10 +369,8 @@ function SportsAttendanceDashboard() {
           console.error(`Error fetching filtered unique for ${column}:`, error);
         }
       }, 300);
-
       return () => clearTimeout(timer);
     }, [filterText, column]);
-
     const handleSelectAll = () => {
       const loadObj = filteredValues.reduce((acc, val) => ({ ...acc, [val]: true }), {});
       if (blanksMatch) loadObj['blank'] = true;
@@ -393,14 +379,12 @@ function SportsAttendanceDashboard() {
       if (blanksMatch) fullFiltered.push('');
       setColumnFilters(prev => ({ ...prev, [column]: fullFiltered }));
     };
-
     const handleClear = () => {
       const current = columnFilters[column] || [];
       const loadObj = current.reduce((acc, val) => ({ ...acc, [val || 'blank']: true }), {});
       setLoadingFilters(prev => ({ ...prev, [column]: loadObj }));
       setColumnFilters(prev => ({ ...prev, [column]: [] }));
     };
-
     return (
       <VStack align="stretch" spacing={2}>
         <Button size="sm" onClick={() => handleSort(column, 'asc')}>Sort A to Z</Button>
@@ -433,7 +417,6 @@ function SportsAttendanceDashboard() {
       </VStack>
     );
   };
-
   const renderFilterPopover = (column) => (
     <Popover placement="bottom-end">
       <PopoverTrigger>
@@ -449,14 +432,12 @@ function SportsAttendanceDashboard() {
       </Portal>
     </Popover>
   );
-
   const renderStudentInfo = (student) => (
     <VStack align="start" spacing={0}>
       <Text fontSize="sm" fontWeight="medium" color={textColor}>{student.student_name}</Text>
       <Text fontSize="xs" color="gray.500">{student.stu_num}</Text>
     </VStack>
   );
-
   const renderCourses = (student) => (
     <VStack align="start" spacing={1}>
       {student.course_summaries?.map((course, idx) => (
@@ -466,7 +447,6 @@ function SportsAttendanceDashboard() {
       ))}
     </VStack>
   );
-
   const renderTerms = (student) => {
     const uniqueTerms = [...new Set(student.course_summaries?.map(c => c.term) || [])];
     return (
@@ -477,7 +457,6 @@ function SportsAttendanceDashboard() {
       </VStack>
     );
   };
-
   return (
     <Box p={8}>
       <style jsx>{`
@@ -486,7 +465,6 @@ function SportsAttendanceDashboard() {
           100% { transform: translateX(150%); }
         }
       `}</style>
-
       <Card variant="outline" bg={bgColor} overflow="hidden">
         <Box px={6} py={4}>
           {/* Header */}
@@ -509,7 +487,6 @@ function SportsAttendanceDashboard() {
               )}
             </Box>
           </Flex>
-
           {/* Controls */}
           <Flex justify="space-between" align="center" mb={4}>
             <HStack spacing={2}>
@@ -549,12 +526,10 @@ function SportsAttendanceDashboard() {
               </ButtonGroup>
             )}
           </Flex>
-
           <Text color={textColor} fontSize="sm" mb={4}>
             {isLoading ? <Skeleton height="20px" width="180px" /> : `Showing ${data.data.length} of ${data.total} records`}
           </Text>
         </Box>
-
         {/* Table */}
         <Box>
           {displayMode === 'desktop' ? (
@@ -685,15 +660,13 @@ function SportsAttendanceDashboard() {
           )}
         </Box>
       </Card>
-
       {/* Attendance Calendar Modal */}
-      <AttendanceCalendar 
-        studentDetails={selectedStudent} 
-        isOpen={calendarOpen} 
-        onClose={() => { closeCalendar(); setSelectedStudent(null); }} 
+      <AttendanceCalendar
+        studentDetails={selectedStudent}
+        isOpen={calendarOpen}
+        onClose={() => { closeCalendar(); setSelectedStudent(null); }}
       />
     </Box>
   );
 }
-
 export default SportsAttendanceDashboard;

@@ -1,9 +1,45 @@
 // controllers/facultyActivationController.js
-const { User, Faculty, Role } = require('../models');
+const User = require('../models/User');
+const Faculty = require('../models/Faculty');
+const Role = require('../models/Role');
 const bcrypt = require('bcrypt');
 const { Op } = require('sequelize');
+const redis = require('redis');
+
+const redisClient = redis.createClient({
+  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
+  password: process.env.REDIS_PASSWORD || undefined,
+});
+redisClient.on('error', (err) => console.error('Redis Client Error:', err));
+redisClient.connect();
 
 const facultyActivationController = {
+  async getRoleId(roleName) {
+    const cacheKey = `role_id:${roleName}`;
+    let roleId = await redisClient.get(cacheKey);
+    if (roleId !== null) {
+      return parseInt(roleId);
+    }
+    const role = await Role.findOne({ where: { name: roleName } });
+    if (!role) {
+      throw new Error(`Role '${roleName}' not found`);
+    }
+    roleId = role.id;
+    await redisClient.set(cacheKey, roleId, { EX: 3600 }); // Cache for 1 hour
+    return roleId;
+  },
+
+  async getVisitingPasswordHash() {
+    const cacheKey = 'visiting_password_hash';
+    let hash = await redisClient.get(cacheKey);
+    if (hash !== null) {
+      return hash;
+    }
+    hash = await bcrypt.hash('Flame@2026', 10);
+    await redisClient.set(cacheKey, hash, { EX: 86400 }); // Cache for 24 hours
+    return hash;
+  },
+
   async activateFaculty(req, res) {
     try {
       const { id } = req.params;
@@ -19,13 +55,10 @@ const facultyActivationController = {
 
       const isVisiting = faculty.designation === 'Visiting Faculty' && faculty.regular_visiting === 'V';
       const roleName = isVisiting ? 'Visiting Faculty' : 'Faculty';
-      const role = await Role.findOne({ where: { name: roleName } });
-      if (!role) {
-        return res.status(400).json({ message: `Role '${roleName}' not found` });
-      }
+      const roleId = await this.getRoleId(roleName);
 
       const department = isVisiting ? 'VISITING FACULTY' : 'FACULTY';
-      const password = isVisiting ? await bcrypt.hash('Flame@2026', 10) : null;
+      const password = isVisiting ? await this.getVisitingPasswordHash() : null;
 
       const userData = {
         user_id: employeeId,
@@ -34,7 +67,7 @@ const facultyActivationController = {
         department,
         password,
         is_active: true,
-        role_id: role.id,
+        role_id: roleId,
         created_at: new Date(),
         updated_at: new Date(),
       };
@@ -156,6 +189,11 @@ const facultyActivationController = {
         return res.status(400).json({ message: 'Some faculty IDs not found' });
       }
 
+      // Pre-fetch roles and password hash using Redis cache
+      const facultyRoleId = await this.getRoleId('Faculty');
+      const visitingRoleId = await this.getRoleId('Visiting Faculty');
+      const visitingPasswordHash = await this.getVisitingPasswordHash();
+
       let createdCount = 0;
       let updatedCount = 0;
       const results = [];
@@ -168,15 +206,9 @@ const facultyActivationController = {
         }
 
         const isVisiting = faculty.designation === 'Visiting Faculty' && faculty.regular_visiting === 'V';
-        const roleName = isVisiting ? 'Visiting Faculty' : 'Faculty';
-        const role = await Role.findOne({ where: { name: roleName } });
-        if (!role) {
-          results.push({ facultyId: faculty.id, error: `Role '${roleName}' not found` });
-          continue;
-        }
-
+        const roleId = isVisiting ? visitingRoleId : facultyRoleId;
         const department = isVisiting ? 'VISITING FACULTY' : 'FACULTY';
-        const password = isVisiting ? await bcrypt.hash('Flame@2026', 10) : null;
+        const password = isVisiting ? visitingPasswordHash : null;
 
         const userData = {
           user_id: employeeId,
@@ -185,7 +217,7 @@ const facultyActivationController = {
           department,
           password,
           is_active: true,
-          role_id: role.id,
+          role_id: roleId,
           created_at: new Date(),
           updated_at: new Date(),
         };
@@ -259,9 +291,9 @@ const facultyActivationController = {
     try {
       const { id } = req.params;
       // First deactivate
-      await this.deactivateFacultyLogic(id); // Internal call to avoid res
+      await this.deactivateFacultyLogic(id);
       // Then activate
-      const activateResult = await this.activateFacultyLogic(id); // Internal
+      const activateResult = await this.activateFacultyLogic(id);
       res.status(200).json({ message: 'Faculty user reset successfully', ...activateResult });
     } catch (error) {
       console.error('Error resetting faculty user:', error);
@@ -277,9 +309,9 @@ const facultyActivationController = {
       }
 
       // First bulk deactivate
-      await this.deactivateBulkLogic(ids); // Internal
+      await this.deactivateBulkLogic(ids);
       // Then bulk activate
-      const activateResult = await this.activateBulkLogic(req.body); // Internal, but since it's async, await the whole
+      const activateResult = await this.activateBulkLogic({ ids });
       res.json({
         message: 'Bulk reset completed',
         ...activateResult,
@@ -311,11 +343,10 @@ const facultyActivationController = {
 
     const isVisiting = faculty.designation === 'Visiting Faculty' && faculty.regular_visiting === 'V';
     const roleName = isVisiting ? 'Visiting Faculty' : 'Faculty';
-    const role = await Role.findOne({ where: { name: roleName } });
-    if (!role) throw new Error(`Role '${roleName}' not found`);
+    const roleId = await this.getRoleId(roleName);
 
     const department = isVisiting ? 'VISITING FACULTY' : 'FACULTY';
-    const password = isVisiting ? await bcrypt.hash('Flame@2026', 10) : null;
+    const password = isVisiting ? await this.getVisitingPasswordHash() : null;
 
     const userData = {
       user_id: employeeId,
@@ -324,7 +355,7 @@ const facultyActivationController = {
       department,
       password,
       is_active: true,
-      role_id: role.id,
+      role_id: roleId,
       created_at: new Date(),
       updated_at: new Date(),
     };
@@ -409,16 +440,60 @@ const facultyActivationController = {
   async activateBulkLogic(body) {
     const { ids } = body;
     const faculties = await Faculty.findAll({ where: { id: { [Op.in]: ids } } });
+
+    // Pre-fetch roles and password hash using Redis cache
+    const facultyRoleId = await this.getRoleId('Faculty');
+    const visitingRoleId = await this.getRoleId('Visiting Faculty');
+    const visitingPasswordHash = await this.getVisitingPasswordHash();
+
     let createdCount = 0;
     let updatedCount = 0;
     const results = [];
 
     for (const faculty of faculties) {
       try {
-        const result = await this.activateFacultyLogic(faculty.id);
-        if (result.status === 'created') createdCount++;
-        else updatedCount++;
-        results.push({ facultyId: faculty.id, ...result });
+        const employeeId = parseInt(faculty.employee_id);
+        if (isNaN(employeeId)) {
+          results.push({ facultyId: faculty.id, error: 'Invalid employee_id' });
+          continue;
+        }
+
+        const isVisiting = faculty.designation === 'Visiting Faculty' && faculty.regular_visiting === 'V';
+        const roleId = isVisiting ? visitingRoleId : facultyRoleId;
+        const department = isVisiting ? 'VISITING FACULTY' : 'FACULTY';
+        const password = isVisiting ? visitingPasswordHash : null;
+
+        const userData = {
+          user_id: employeeId,
+          username: faculty.name,
+          email: faculty.email,
+          department,
+          password,
+          is_active: true,
+          role_id: roleId,
+          created_at: new Date(),
+          updated_at: new Date(),
+        };
+
+        const existingUser = await User.findOne({
+          where: {
+            [Op.or]: [
+              { email: faculty.email },
+              { user_id: employeeId },
+            ],
+          },
+        });
+
+        if (existingUser) {
+          const updateData = { ...userData, updated_at: new Date() };
+          await existingUser.update(updateData);
+          updatedCount++;
+          results.push({ facultyId: faculty.id, status: 'updated' });
+        } else {
+          await User.create(userData);
+          createdCount++;
+          results.push({ facultyId: faculty.id, status: 'created' });
+        }
       } catch (err) {
         results.push({ facultyId: faculty.id, error: err.message });
       }

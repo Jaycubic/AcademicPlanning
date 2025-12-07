@@ -1,6 +1,7 @@
 // server/controllers/sportsAttendanceController.js
 const { Op, fn, col, Sequelize } = require('sequelize');
 const SportsAttendance = require('../models/SportsAttendance');
+const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const redis = require('redis');
 require('dotenv').config();
 
@@ -37,7 +38,7 @@ function buildSummary(attendances) {
 }
 
 // Helper: Group attendances for calendar (by sport, dates with status)
-function groupForCalendar(attendances) {
+function groupForCalendar(attendances, dropMap = {}) {
   const currentDateStr = getCurrentISTDate();
   const currentDate = new Date(currentDateStr);
   const grouped = {};
@@ -69,6 +70,29 @@ function groupForCalendar(attendances) {
       punchtime: att.punchtime,
       color: color,
     };
+  });
+  // Add or override dates for enrollment/drop events
+  Object.keys(grouped).forEach(sportKey => {
+    if (dropMap[sportKey]) {
+      const { date: dropDateStr, status } = dropMap[sportKey];
+      const [d, m, y] = dropDateStr.split('-').map(Number);
+      const dropDate = new Date(y, m - 1, d);
+      const weekday = dropDate.toLocaleDateString('en-US', { weekday: 'short' });
+      const eventColor = status === 'DROPPED' ? '#e53e3e' : '#38a169';
+      if (!grouped[sportKey].dates[dropDateStr]) {
+        grouped[sportKey].dates[dropDateStr] = {
+          date: dropDateStr,
+          weekday,
+          attendance: status,
+          punchtime: null,
+          color: eventColor,
+        };
+      } else {
+        grouped[sportKey].dates[dropDateStr].attendance = status;
+        grouped[sportKey].dates[dropDateStr].color = eventColor;
+        grouped[sportKey].dates[dropDateStr].punchtime = null; // Override punch if event
+      }
+    }
   });
   return Object.values(grouped);
 }
@@ -246,6 +270,25 @@ async function getStudentCalendar(stuNum) {
 
   if (attendances.length === 0) return { calendar: [], summary: {} };
 
+  // Fetch all registrations for this student
+  const registrations = await SportsRegisteredStudents.findAll({
+    where: { stu_num: stuNum },
+    raw: true,
+  });
+
+  // Map sports to add_drop_date
+  const dropMap = {};
+  registrations.forEach(reg => {
+    const parsed = parseSportsCourse(reg.sports_course);
+    const sportKey = parsed.sport_name;
+    if (reg.add_drop_date) {
+      const [datePart, status] = reg.add_drop_date.split(' - ');
+      dropMap[sportKey] = { date: datePart, status };
+    }
+  });
+
+  const calendarGroups = groupForCalendar(attendances, dropMap);
+
   const currentDateStr = getCurrentISTDate();
   const currentDate = new Date(currentDateStr);
   const pastAttendances = attendances.filter(att => {
@@ -254,7 +297,6 @@ async function getStudentCalendar(stuNum) {
     return attDate <= currentDate;
   });
 
-  const calendarGroups = groupForCalendar(attendances);
   const overallSummary = buildSummary(pastAttendances);
 
   return {

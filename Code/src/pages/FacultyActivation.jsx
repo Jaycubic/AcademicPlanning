@@ -237,6 +237,27 @@ function FacultyActivation() {
             </Box>
           </Flex>
 
+          {/* Top Pagination */}
+          <Flex justify="flex-end" mb={4}>
+            <ButtonGroup isAttached>
+              <IconButton
+                icon={<ChevronLeftIcon className="h-5 w-5" />}
+                onClick={goToPreviousPage}
+                isDisabled={currentPage === 1}
+                aria-label="Previous page"
+              />
+              <Button minWidth="100px">
+                Page {currentPage} of {facultyData.pages}
+              </Button>
+              <IconButton
+                icon={<ChevronRightIcon className="h-5 w-5" />}
+                onClick={goToNextPage}
+                isDisabled={currentPage === facultyData.pages}
+                aria-label="Next page"
+              />
+            </ButtonGroup>
+          </Flex>
+
           {/* Search and Bulk Actions */}
           <Flex justify="space-between" align="center" mb={4}>
             <InputGroup maxW="300px">
@@ -419,26 +440,7 @@ function FacultyActivation() {
           )}
         </Box>
 
-        {/* Pagination */}
-        <Box px={6} py={4} borderTop="1px solid" borderTopColor={borderColor}>
-          <ButtonGroup isAttached>
-            <IconButton
-              icon={<ChevronLeftIcon className="h-5 w-5" />}
-              onClick={goToPreviousPage}
-              isDisabled={currentPage === 1}
-              aria-label="Previous page"
-            />
-            <Button minWidth="100px">
-              Page {currentPage} of {facultyData.pages}
-            </Button>
-            <IconButton
-              icon={<ChevronRightIcon className="h-5 w-5" />}
-              onClick={goToNextPage}
-              isDisabled={currentPage === facultyData.pages}
-              aria-label="Next page"
-            />
-          </ButtonGroup>
-        </Box>
+        {/* Bottom Pagination - Removed to avoid duplication */}
       </Card>
     </Box>
   );

@@ -44,6 +44,7 @@ import {
   BookOpenIcon,
   TrophyIcon,
   ChevronDownIcon,
+  KeyIcon,
 } from '@heroicons/react/24/outline'
 
 import { authService } from '../../services/authService'
@@ -184,7 +185,6 @@ function Sidebar() {
     { name: 'Annexure', href: '/annexure', icon: DocumentIcon, roles: ['admin', 'Faculty', 'user'] },
     { name: 'Course Allocation', href: '/annexureStudent', icon: CalendarIcon, roles: ['admin', 'Faculty'] },
     { name: 'Faculty Info', href: '/faculty', icon: IdentificationIcon, roles: ['admin', 'AdminLite'] },
-    { name: 'Faculty Activation', href: '/faculty-activation', icon: IdentificationIcon, roles: ['admin', 'AdminLite'] },
     { name: 'Student Master', href: '/student-master', icon: UsersIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
     { name: 'Academic Cluster', href: '/academic-cluster', icon: BuildingOfficeIcon, roles: ['admin', 'AdminLite'] },
     { name: 'CourseAreaMaster', href: '/coursearea-master', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
@@ -208,7 +208,15 @@ function Sidebar() {
       ],
     },
     { name: 'TaskManger', href: '/task-manager', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'] },
-    { name: 'Users', href: '/users', icon: UserGroupIcon, roles: ['admin'] },
+    {
+      type: 'group',
+      name: 'User Management',
+      icon: UserGroupIcon,
+      children: [
+        { name: 'All users', href: '/users', icon: UserGroupIcon, roles: ['admin'] },
+        { name: 'Faculty Activation', href: '/faculty-activation', icon: KeyIcon, roles: ['admin', 'AdminLite'] },
+      ],
+    },
     { name: 'Documentation & License', href: '/profile', icon: QueueListIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite', 'Council'] },
   ]
 

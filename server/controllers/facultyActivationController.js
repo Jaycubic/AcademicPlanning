@@ -13,33 +13,33 @@ const redisClient = redis.createClient({
 redisClient.on('error', (err) => console.error('Redis Client Error:', err));
 redisClient.connect();
 
-class FacultyActivationController {
-  async getRoleId(roleName) {
-    const cacheKey = `role_id:${roleName}`;
-    let roleId = await redisClient.get(cacheKey);
-    if (roleId !== null) {
-      return parseInt(roleId);
-    }
-    const role = await Role.findOne({ where: { name: roleName } });
-    if (!role) {
-      throw new Error(`Role '${roleName}' not found`);
-    }
-    roleId = role.id;
-    await redisClient.set(cacheKey, roleId, { EX: 3600 }); // Cache for 1 hour
-    return roleId;
+async function getRoleId(roleName) {
+  const cacheKey = `role_id:${roleName}`;
+  let roleId = await redisClient.get(cacheKey);
+  if (roleId !== null) {
+    return parseInt(roleId);
   }
+  const role = await Role.findOne({ where: { name: roleName } });
+  if (!role) {
+    throw new Error(`Role '${roleName}' not found`);
+  }
+  roleId = role.id;
+  await redisClient.set(cacheKey, roleId, { EX: 3600 }); // Cache for 1 hour
+  return roleId;
+}
 
-  async getVisitingPasswordHash() {
-    const cacheKey = 'visiting_password_hash';
-    let hash = await redisClient.get(cacheKey);
-    if (hash !== null) {
-      return hash;
-    }
-    hash = await bcrypt.hash('Flame@2026', 10);
-    await redisClient.set(cacheKey, hash, { EX: 86400 }); // Cache for 24 hours
+async function getVisitingPasswordHash() {
+  const cacheKey = 'visiting_password_hash';
+  let hash = await redisClient.get(cacheKey);
+  if (hash !== null) {
     return hash;
   }
+  hash = await bcrypt.hash('Flame@2026', 10);
+  await redisClient.set(cacheKey, hash, { EX: 86400 }); // Cache for 24 hours
+  return hash;
+}
 
+class FacultyActivationController {
   async activateFaculty(req, res) {
     try {
       const { id } = req.params;
@@ -53,9 +53,9 @@ class FacultyActivationController {
       }
       const isVisiting = faculty.designation === 'Visiting Faculty' && faculty.regular_visiting === 'V';
       const roleName = isVisiting ? 'Visiting Faculty' : 'Faculty';
-      const roleId = await this.getRoleId(roleName);
+      const roleId = await getRoleId(roleName);
       const department = isVisiting ? 'VISITING FACULTY' : 'FACULTY';
-      const password = isVisiting ? await this.getVisitingPasswordHash() : null;
+      const password = isVisiting ? await getVisitingPasswordHash() : null;
       const userData = {
         user_id: employeeId,
         username: faculty.name,
@@ -178,9 +178,9 @@ class FacultyActivationController {
         return res.status(400).json({ message: 'Some faculty IDs not found' });
       }
       // Pre-fetch roles and password hash using Redis cache
-      const facultyRoleId = await this.getRoleId('Faculty');
-      const visitingRoleId = await this.getRoleId('Visiting Faculty');
-      const visitingPasswordHash = await this.getVisitingPasswordHash();
+      const facultyRoleId = await getRoleId('Faculty');
+      const visitingRoleId = await getRoleId('Visiting Faculty');
+      const visitingPasswordHash = await getVisitingPasswordHash();
       let createdCount = 0;
       let updatedCount = 0;
       const results = [];
@@ -314,9 +314,9 @@ class FacultyActivationController {
     if (isNaN(employeeId)) throw new Error('Invalid employee_id');
     const isVisiting = faculty.designation === 'Visiting Faculty' && faculty.regular_visiting === 'V';
     const roleName = isVisiting ? 'Visiting Faculty' : 'Faculty';
-    const roleId = await this.getRoleId(roleName);
+    const roleId = await getRoleId(roleName);
     const department = isVisiting ? 'VISITING FACULTY' : 'FACULTY';
-    const password = isVisiting ? await this.getVisitingPasswordHash() : null;
+    const password = isVisiting ? await getVisitingPasswordHash() : null;
     const userData = {
       user_id: employeeId,
       username: faculty.name,
@@ -407,9 +407,9 @@ class FacultyActivationController {
     const { ids } = body;
     const faculties = await Faculty.findAll({ where: { id: { [Op.in]: ids } } });
     // Pre-fetch roles and password hash using Redis cache
-    const facultyRoleId = await this.getRoleId('Faculty');
-    const visitingRoleId = await this.getRoleId('Visiting Faculty');
-    const visitingPasswordHash = await this.getVisitingPasswordHash();
+    const facultyRoleId = await getRoleId('Faculty');
+    const visitingRoleId = await getRoleId('Visiting Faculty');
+    const visitingPasswordHash = await getVisitingPasswordHash();
     let createdCount = 0;
     let updatedCount = 0;
     const results = [];

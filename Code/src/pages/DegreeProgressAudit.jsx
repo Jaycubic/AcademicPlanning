@@ -164,9 +164,9 @@ function DegreeProgressAudit() {
     setColumnFilters(prev => {
       const current = [...(prev[column] || [])];
       if (isChecked) {
-        if (!current.includes(val || '')) current.push(val || '');
+        if (!current.includes(val)) current.push(val);
       } else {
-        const index = current.indexOf(val || '');
+        const index = current.indexOf(val);
         if (index > -1) current.splice(index, 1);
       }
       return { ...prev, [column]: current };
@@ -208,7 +208,7 @@ function DegreeProgressAudit() {
       const timer = setTimeout(async () => {
         try {
           const vals = await degreeProgressAuditService.getUnique(column, filterText);
-          const sorted = vals.sort((a, b) => ('' + a).localeCompare('' + b));
+          const sorted = vals.sort((a, b) => a.value.localeCompare(b.value));
           setFilteredValues(sorted);
         } catch (error) {
           console.error(`Error fetching filtered unique for ${column}:`, error);
@@ -219,10 +219,10 @@ function DegreeProgressAudit() {
     }, [filterText, column]);
 
     const handleSelectAll = () => {
-      const loadObj = filteredValues.reduce((acc, val) => ({ ...acc, [val]: true }), {});
+      const loadObj = filteredValues.reduce((acc, val) => ({ ...acc, [val.value]: true }), {});
       if (blanksMatch) loadObj['blank'] = true;
       setLoadingFilters(prev => ({ ...prev, [column]: loadObj }));
-      const fullFiltered = filteredValues.map(val => '' + val);
+      const fullFiltered = filteredValues.map(val => val.value);
       if (blanksMatch) fullFiltered.push('');
       setColumnFilters(prev => ({ ...prev, [column]: fullFiltered }));
     };
@@ -255,11 +255,11 @@ function DegreeProgressAudit() {
             </Flex>
           )}
           {filteredValues.map(val => (
-            <Flex key={val} align="center" p={1}>
-              <Checkbox isChecked={columnFilters[column]?.includes(val)} onChange={e => handleCheckboxChange(column, val, e.target.checked)}>
-                {val}
+            <Flex key={val.value} align="center" p={1}>
+              <Checkbox isChecked={columnFilters[column]?.includes(val.value)} onChange={e => handleCheckboxChange(column, val.value, e.target.checked)}>
+                {val.value}
               </Checkbox>
-              {loadingFilters[column]?.[val] && <Spinner size="xs" ml="auto" />}
+              {loadingFilters[column]?.[val.value] && <Spinner size="xs" ml="auto" />}
             </Flex>
           ))}
         </Box>

@@ -42,7 +42,7 @@ async function cacheDegreeProgressAudit() {
         order: [['id', 'ASC']],
         raw: true,
         attributes: {
-          exclude: ['updated_at']
+          exclude: ['updatedAt']
         }
       });
       await redisClient.setEx(`degreeprogressaudit:page:${page}`, 600, JSON.stringify(records));

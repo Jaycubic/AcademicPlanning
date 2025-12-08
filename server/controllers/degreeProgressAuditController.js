@@ -7,6 +7,9 @@ const { google } = require('googleapis');
 const { OAuth2Client } = require('google-auth-library');
 const { QueryTypes } = require('sequelize');
 const redis = require('redis');
+const fs = require('fs');
+const path = require('path');
+const { spawn } = require('child_process');
 require('dotenv').config();
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
@@ -345,66 +348,89 @@ const degreeProgressAuditController = {
           errors
         });
       }
-      console.log(`${rows.length} rows validated successfully. Proceeding to upsert.`);
-      // Upsert in transaction
-      let insertedCount = 0;
-      let updatedCount = 0;
-      await sequelize.transaction(async (t) => {
-        for (const [idx, row] of rows.entries()) {
-          // Build full row data
-          const fullRowData = {};
-          Object.keys(fieldToHeader).forEach(dbField => {
-            const headerKey = fieldToHeader[dbField];
-            const i = headerMap[headerKey];
-            if (i !== undefined && row[i]) {
-              let val = row[i].toString().trim();
-              // Type conversions
-              if (['admission_date', 'start_date', 'end_date'].includes(dbField)) {
-                fullRowData[dbField] = val ? new Date(val) : null;
-              } else if (['gpa', 'cumulative_gpa', 'term_gpa', 'grade_points_course', 'program_grade_points', 'program_quality_points', 'cumulative_quality_points', 'quality_points', 'quality_points_transcript', 'term_grade_points', 'previous_quality_points'].includes(dbField)) {
-                fullRowData[dbField] = val ? parseFloat(val) : null;
-              } else if (['total_required_credits', 'remaining_credits_required', 'program_credits_attempted', 'program_credits_earned', 'term_credits_attempted', 'term_credits_earned', 'term_credits_enrolled', 'cumulative_credits_attempted', 'previous_credits_attempted', 'course_credits_attempted', 'course_credits_earned', 'credits_offered'].includes(dbField)) {
-                fullRowData[dbField] = val ? parseInt(val, 10) : null;
-              } else if (['ignore_credits_earned', 'ignore_gpa_calc', 'retake', 'manual_override'].includes(dbField)) {
-                fullRowData[dbField] = val.toLowerCase() === 'true';
-              } else {
-                fullRowData[dbField] = val || null;
-              }
+      console.log(`${rows.length} rows validated successfully. Preparing CSV for bulk import.`);
+      // Truncate table before import (full replace)
+      await sequelize.query('TRUNCATE TABLE app.degreeprogressaudit CASCADE;');
+      // Prepare CSV
+      const dbFields = Object.keys(fieldToHeader);
+      const tempDir = path.join(__dirname, '../temp');
+      if (!fs.existsSync(tempDir)) {
+        fs.mkdirSync(tempDir, { recursive: true });
+      }
+      const csvPath = path.join(tempDir, `degree_audit_${Date.now()}.csv`);
+      const csvHeader = dbFields.join(',');
+      let csvContent = [csvHeader];
+      for (const [idx, row] of rows.entries()) {
+        const fullRowData = {};
+        dbFields.forEach(dbField => {
+          const headerKey = fieldToHeader[dbField];
+          const i = headerMap[headerKey];
+          if (i !== undefined && row[i]) {
+            let val = row[i].toString().trim();
+            // Type conversions for CSV (PostgreSQL COPY expects specific formats)
+            if (['admission_date', 'start_date', 'end_date'].includes(dbField)) {
+              const date = new Date(val);
+              fullRowData[dbField] = isNaN(date.getTime()) ? '' : date.toISOString().split('T')[0];
+            } else if (['gpa', 'cumulative_gpa', 'term_gpa', 'grade_points_course', 'program_grade_points', 'program_quality_points', 'cumulative_quality_points', 'quality_points', 'quality_points_transcript', 'term_grade_points', 'previous_quality_points'].includes(dbField)) {
+              fullRowData[dbField] = parseFloat(val) || '';
+            } else if (['total_required_credits', 'remaining_credits_required', 'program_credits_attempted', 'program_credits_earned', 'term_credits_attempted', 'term_credits_earned', 'term_credits_enrolled', 'cumulative_credits_attempted', 'previous_credits_attempted', 'course_credits_attempted', 'course_credits_earned', 'credits_offered'].includes(dbField)) {
+              fullRowData[dbField] = parseInt(val, 10) || '';
+            } else if (['ignore_credits_earned', 'ignore_gpa_calc', 'retake', 'manual_override'].includes(dbField)) {
+              fullRowData[dbField] = val.toLowerCase() === 'true' ? 't' : 'f';
             } else {
-              fullRowData[dbField] = null;
+              fullRowData[dbField] = val;
             }
-          });
-          // Prepare upsert data (use course_connection_id as unique key if needed, but upsert on all)
-          const upsertData = fullRowData;
-          try {
-            console.log(`Upserting row ${idx + 2}: student_id=${upsertData.student_id}, course_code=${upsertData.course_code}`);
-            const result = await DegreeProgressAudit.upsert(upsertData, { transaction: t });
-            const isNew = result[1];
-            if (isNew) {
-              insertedCount++;
-            } else {
-              updatedCount++;
-            }
-          } catch (upsertError) {
-            console.error(`Error upserting row ${idx + 2}:`, upsertError);
-            throw new Error(`Failed to upsert row ${idx + 2}: ${upsertError.message}`);
+          } else {
+            fullRowData[dbField] = '';
           }
-        }
+        });
+        // Escape CSV values
+        const csvRow = dbFields.map(field => {
+          let val = fullRowData[field];
+          if (val === null || val === undefined || val === '') {
+            return '';
+          }
+          if (typeof val === 'string' && (val.includes(',') || val.includes('"') || val.includes('\n'))) {
+            val = `"${val.toString().replace(/"/g, '""')}"`;
+          }
+          return val;
+        }).join(',');
+        csvContent.push(csvRow);
+      }
+      // Write CSV (for large files, consider streaming, but for now synchronous)
+      fs.writeFileSync(csvPath, csvContent.join('\n'));
+      console.log(`CSV written to ${csvPath} with ${rows.length} rows.`);
+      // Spawn Python for bulk import
+      const pythonScript = path.join(__dirname, '../scripts/bulk_import.py');
+      const pythonProcess = spawn('python3', [pythonScript, csvPath, process.env.DB_NAME || 'yourdb', process.env.DB_USER || 'postgres', process.env.DB_PASSWORD || '', process.env.DB_HOST || 'localhost', process.env.DB_PORT || '5432']);
+      pythonProcess.stdout.on('data', (data) => {
+        console.log(`Python stdout: ${data}`);
       });
-      console.log(`Successfully upserted: ${insertedCount} inserted, ${updatedCount} updated.`);
-      await invalidateDegreeProgressAuditCache();
-      require('../service/cacheDegreeProgressAudit')();
-      const response = {
-        message: `Successfully upserted records: ${insertedCount} inserted, ${updatedCount} updated.`,
-        inserted: insertedCount,
-        updated: updatedCount,
-        total: insertedCount + updatedCount,
-        skipped: 0
-      };
-      res.json(response);
+      pythonProcess.stderr.on('data', (data) => {
+        console.error(`Python stderr: ${data}`);
+      });
+      pythonProcess.on('close', async (code) => {
+        // Clean up CSV
+        fs.unlinkSync(csvPath);
+        if (code !== 0) {
+          console.error('Python process exited with code:', code);
+          return res.status(500).json({ message: 'Bulk import failed. Check logs.' });
+        }
+        // Get final count
+        const [{ count }] = await sequelize.query('SELECT COUNT(*) as count FROM app.degreeprogressaudit;', { type: QueryTypes.SELECT });
+        await invalidateDegreeProgressAuditCache();
+        require('../service/cacheDegreeProgressAudit')();
+        res.json({
+          message: `Import completed successfully. ${count} records imported.`,
+          inserted: count,
+          total: count
+        });
+      });
+      // Set timeout for response if needed, but since async, frontend can poll or use websocket
+      res.json({ message: 'Import started. Check logs or poll for status.' });
     } catch (e) {
       console.error('Import error:', e);
-      res.status(500).json({ message: `Failed to import: ${e.message}` });
+      res.status(500).json({ message: `Failed to start import: ${e.message}` });
     }
   },
 };

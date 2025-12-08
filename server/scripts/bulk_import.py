@@ -6,24 +6,19 @@ import os
 from psycopg2 import sql
 
 def main():
-    if len(sys.argv) != 7:
-        print("Usage: python3 bulk_import.py <csv_path> <db_name> <db_user> <db_password> <db_host> <db_port>")
+    if len(sys.argv) != 2:
+        print("Usage: python3 bulk_import.py <csv_path>")
         sys.exit(1)
 
     csv_path = sys.argv[1]
-    db_name = sys.argv[2]
-    db_user = sys.argv[3]
-    db_password = sys.argv[4]
-    db_host = sys.argv[5]
-    db_port = sys.argv[6]
 
-    # Connection params from env or args
+    # Connection params from environment variables
     conn_params = {
-        'host': db_host,
-        'database': db_name,
-        'user': db_user,
-        'password': db_password,
-        'port': db_port
+        'host': os.environ.get('DBP_HOST', 'localhost'),
+        'database': os.environ.get('DBP_NAME', 'academicplanning'),
+        'user': os.environ.get('DBP_USER', 'jofrey'),
+        'password': os.environ.get('DBP_PASSWORD', '2025'),
+        'port': int(os.environ.get('DBP_PORT', 5432))
     }
 
     try:

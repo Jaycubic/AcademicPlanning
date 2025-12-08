@@ -10,7 +10,6 @@ const redisClient = redis.createClient({
 });
 redisClient.on('error', (err) => console.error('Redis Client Error:', err));
 redisClient.connect();
-
 async function cacheDegreeProgressAudit() {
   try {
     console.log('Caching degree progress audit data...');
@@ -42,6 +41,9 @@ async function cacheDegreeProgressAudit() {
         offset,
         order: [['id', 'ASC']],
         raw: true,
+        attributes: {
+          exclude: ['updated_at']
+        }
       });
       await redisClient.setEx(`degreeprogressaudit:page:${page}`, 600, JSON.stringify(records));
       console.log(`Cached degreeprogressaudit page ${page}:`, { count: records.length });
@@ -52,11 +54,9 @@ async function cacheDegreeProgressAudit() {
     console.error('Error in cacheDegreeProgressAudit:', error);
   }
 }
-
 function startCronJob() {
   console.log('Cron job started: Caching degree progress audit data every 5 seconds.');
   cron.schedule('*/5 * * * * *', cacheDegreeProgressAudit);
   cacheDegreeProgressAudit(); // Run immediately
 }
-
 module.exports = startCronJob;

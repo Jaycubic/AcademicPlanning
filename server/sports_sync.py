@@ -68,54 +68,7 @@ def init_metadata_table():
         conn.execute(init_sql)
     print(f"[{datetime.now().isoformat()}] Initialized sync_metadata table.")
 
-def init_tables():
-    # Create tables if not exists
-    devicelog_create = text("""
-    CREATE TABLE IF NOT EXISTS app.sportsatt_devicelog1part1 (
-        id SERIAL PRIMARY KEY,
-        student_name VARCHAR(255),
-        punch_date VARCHAR(10),
-        punch_time VARCHAR(10),
-        weekday VARCHAR(20),
-        pa VARCHAR(5),
-        stu_num VARCHAR(20),
-        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-    );
-    """)
-    schedule_create = text("""
-    CREATE TABLE IF NOT EXISTS app.sportsstudent_scheduleanddate (
-        id SERIAL PRIMARY KEY,
-        coach_name VARCHAR(255),
-        sports_course VARCHAR(255),
-        stu_num VARCHAR(50),
-        student_name VARCHAR(255),
-        day VARCHAR(20),
-        date VARCHAR(50),
-        term VARCHAR(50),
-        time_slot VARCHAR(50),
-        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-    );
-    """)
-    # Add unique constraints if not exists
-    devicelog_unique = text("""
-    ALTER TABLE app.sportsatt_devicelog1part1
-    ADD CONSTRAINT IF NOT EXISTS unique_stu_date_time
-    UNIQUE (stu_num, punch_date, punch_time);
-    """)
-    schedule_unique = text("""
-    ALTER TABLE app.sportsstudent_scheduleanddate
-    ADD CONSTRAINT IF NOT EXISTS unique_stu_date
-    UNIQUE (stu_num, date);
-    """)
-    with pg_engine.begin() as conn:
-        conn.execute(devicelog_create)
-        conn.execute(schedule_create)
-        conn.execute(devicelog_unique)
-        conn.execute(schedule_unique)
-    print(f"[{datetime.now().isoformat()}] Initialized tables and constraints if not exists.")
-
 init_metadata_table()
-init_tables()
 
 def get_last_synced(table_name):
     qry = text("SELECT last_synced FROM app.sync_metadata WHERE table_name = :table_name")
@@ -160,8 +113,8 @@ def release_lock(lock_file):
         os.remove(lock_file)
 
 def sync_devicelog():
-    """Upsert sync for SportsAtt_DeviceLog1Part1: Fetch recent punches and upsert on (stu_num, punch_date, punch_time)"""
-    print(f"[{datetime.now().isoformat()}] Starting devicelog upsert sync...")
+    """Append-only sync for SportsAtt_DeviceLog1Part1: Fetch recent punches and append"""
+    print(f"[{datetime.now().isoformat()}] Starting devicelog append sync...")
    
     last_synced = get_last_synced('sportsatt_devicelog1part1')
     last_date_str = last_synced.strftime('%Y-%m-%d') if last_synced else '1900-01-01'
@@ -176,17 +129,18 @@ def sync_devicelog():
       [PA] AS pa,
       [StuNum] AS stu_num
     FROM [dbo].[SportsAtt_DeviceLog1Part1]
-    WHERE CONVERT(date, [PunchDate], 105) >= CAST(? AS date) OR [PunchDate] IS NULL
+    WHERE CONVERT(date, [PunchDate], 105) >= CAST(? AS date)
     ORDER BY CONVERT(date, [PunchDate], 105), [PunchTime]
     """
     source_df = pd.read_sql_query(qry_source, mssql_engine, params=(last_date_str,))
-    print(f"[{datetime.now().isoformat()}] Fetched {len(source_df)} records from source devicelog (since {last_date_str}).")
+    print(f"[{datetime.now().isoformat()}] Fetched {len(source_df)} new records from source devicelog (since {last_date_str}).")
+    print(f"[{datetime.now().isoformat()}] Unique (stu_num, punch_date) in fetched records: {len(source_df.drop_duplicates(subset=['stu_num', 'punch_date']))}")
    
     if source_df.empty:
         update_last_synced('sportsatt_devicelog1part1', datetime.now())
         return
    
-    # Prepare records for upsert (no ID mapping; local_id auto-generates)
+    # Prepare records for append (no ID mapping; local_id auto-generates)
     records = []
     for _, row in source_df.iterrows():
         records.append({
@@ -195,7 +149,7 @@ def sync_devicelog():
             'punch_time': row['punch_time'],
             'weekday': row['weekday'],
             'pa': row['pa'],
-            'stu_num': row['stu_num'],
+            'stu_num': str(row['stu_num']),
             'updated_at': datetime.now()
         })
    
@@ -207,8 +161,9 @@ def sync_devicelog():
         ) VALUES (
           :student_name, :punch_date, :punch_time, :weekday, :pa, :stu_num, :updated_at
         )
-        ON CONFLICT (stu_num, punch_date, punch_time) DO UPDATE SET
+        ON CONFLICT (stu_num, punch_date) DO UPDATE SET
           student_name = EXCLUDED.student_name,
+          punch_time = EXCLUDED.punch_time,
           weekday = EXCLUDED.weekday,
           pa = EXCLUDED.pa,
           updated_at = EXCLUDED.updated_at
@@ -225,7 +180,7 @@ def sync_devicelog():
             print(f"[{datetime.now().isoformat()}] Processed {len(records)} records for devicelog: {new_inserts} inserts, {updates} updates.")
             print(f"[{datetime.now().isoformat()}] Verified: devicelog table now has {after_count} total records.")
         except Exception as e:
-            print(f"[{datetime.now().isoformat()}] Error during devicelog upsert: {e}")
+            print(f"[{datetime.now().isoformat()}] Error during devicelog insert: {e}")
    
     # Update last_synced to now
     update_last_synced('sportsatt_devicelog1part1', datetime.now())

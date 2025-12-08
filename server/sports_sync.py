@@ -113,8 +113,8 @@ def release_lock(lock_file):
         os.remove(lock_file)
 
 def sync_devicelog():
-    """Append-only sync for SportsAtt_DeviceLog1Part1: Fetch recent punches and append"""
-    print(f"[{datetime.now().isoformat()}] Starting devicelog append sync...")
+    """Upsert sync for SportsAtt_DeviceLog1Part1: Fetch recent punches and upsert on (stu_num, punch_date)"""
+    print(f"[{datetime.now().isoformat()}] Starting devicelog upsert sync...")
    
     last_synced = get_last_synced('sportsatt_devicelog1part1')
     last_date_str = last_synced.strftime('%Y-%m-%d') if last_synced else '1900-01-01'
@@ -133,13 +133,13 @@ def sync_devicelog():
     ORDER BY CONVERT(date, [PunchDate], 105), [PunchTime]
     """
     source_df = pd.read_sql_query(qry_source, mssql_engine, params=(last_date_str,))
-    print(f"[{datetime.now().isoformat()}] Fetched {len(source_df)} new records from source devicelog (since {last_date_str}).")
+    print(f"[{datetime.now().isoformat()}] Fetched {len(source_df)} records from source devicelog (since {last_date_str}).")
    
     if source_df.empty:
         update_last_synced('sportsatt_devicelog1part1', datetime.now())
         return
    
-    # Prepare records for append (no ID mapping; local_id auto-generates)
+    # Prepare records for upsert (no ID mapping; local_id auto-generates)
     records = []
     for _, row in source_df.iterrows():
         records.append({
@@ -160,18 +160,26 @@ def sync_devicelog():
         ) VALUES (
           :student_name, :punch_date, :punch_time, :weekday, :pa, :stu_num, :updated_at
         )
+        ON CONFLICT (stu_num, punch_date) DO UPDATE SET
+          student_name = EXCLUDED.student_name,
+          punch_time = EXCLUDED.punch_time,
+          weekday = EXCLUDED.weekday,
+          pa = EXCLUDED.pa,
+          updated_at = EXCLUDED.updated_at
         """)
         try:
             with pg_engine.begin() as conn:
-                inserted_count = 0
+                total_affected = 0
                 for chunk in [records[i:i+1000] for i in range(0, len(records), 1000)]:
                     result = conn.execute(sql, chunk)
-                    inserted_count += result.rowcount
+                    total_affected += result.rowcount
             after_count = get_table_count('app.sportsatt_devicelog1part1')
-            print(f"[{datetime.now().isoformat()}] Appended {inserted_count} records for devicelog (fetched: {len(records)}).")
+            new_inserts = after_count - before_count
+            updates = total_affected - new_inserts
+            print(f"[{datetime.now().isoformat()}] Processed {len(records)} records for devicelog: {new_inserts} inserts, {updates} updates.")
             print(f"[{datetime.now().isoformat()}] Verified: devicelog table now has {after_count} total records.")
         except Exception as e:
-            print(f"[{datetime.now().isoformat()}] Error during devicelog insert: {e}")
+            print(f"[{datetime.now().isoformat()}] Error during devicelog upsert: {e}")
    
     # Update last_synced to now
     update_last_synced('sportsatt_devicelog1part1', datetime.now())

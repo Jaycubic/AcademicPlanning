@@ -99,6 +99,7 @@ const degreeProgressAuditController = {
       }
       // Column filters for enrollment_status, grade (exact matches)
       const columns = ['enrollment_status', 'grade'];
+      let filterIndex = 0;
       for (const column of columns) {
         if (req.query[column]) {
           const vals = req.query[column].split(',');
@@ -106,8 +107,9 @@ const degreeProgressAuditController = {
           const hasBlank = vals.includes('');
           let colCond = '';
           if (nonEmpty.length > 0) {
-            colCond += `"${column}" IN (${nonEmpty.map(() => '?').join(',')})`;
-            replacements[column] = nonEmpty;
+            const placeholders = nonEmpty.map((_, i) => `$${filterIndex + i + 1}`).join(',');
+            colCond += `"${column}" IN (${placeholders})`;
+            nonEmpty.forEach(val => replacements[`${column}_${filterIndex++}`] = val);
           }
           if (hasBlank) {
             if (colCond) colCond += ' OR ';
@@ -143,7 +145,7 @@ const degreeProgressAuditController = {
       const orderBy = ` ORDER BY "${sortField}" ${sortDir}`;
       // Raw queries to avoid timestamps issue
       const countQuery = `SELECT COUNT(*) as count FROM "app"."degreeprogressaudit" ${whereClause}`;
-      const rowsQuery = `SELECT * FROM "app"."degreeprogressaudit" ${whereClause}${orderBy} LIMIT ${limit} OFFSET ${offset}`;
+      const rowsQuery = `SELECT "id", "student_id", "student_name", "scholastic_name", "email", "admission_date", "gpa", "total_required_credits", "remaining_credits_required", "program_credits_attempted", "program_credits_earned", "program_grade_points", "program_quality_points", "discipline_description", "major", "minor", "class_year", "my_term", "pe_pathway_id", "enrollment_status", "term_name", "term_credits_attempted", "term_credits_earned", "term_credits_enrolled", "cumulative_credits_attempted", "cumulative_gpa", "cumulative_quality_points", "term_gpa", "term_grade_points", "quality_points", "quality_points_transcript", "previous_credits_attempted", "previous_quality_points", "course_connection_id", "course_offering_id", "course_code", "course_title", "section_id", "start_date", "end_date", "ignore_credits_earned", "ignore_gpa_calc", "course_credits_attempted", "course_credits_earned", "credits_offered", "grade", "retake", "grade_points_course", "grade_result", "pe_group_name", "plan_requirement_name", "discipline_req_shortname", "parent_pe_discipline_req_name", "degree_awarded", "degree", "manual_override", "parent_text", "created_at" FROM "app"."degreeprogressaudit" ${whereClause}${orderBy} LIMIT ${limit} OFFSET ${offset}`;
       const [countResult] = await sequelize.query(countQuery, { replacements, type: QueryTypes.SELECT });
       const rows = await sequelize.query(rowsQuery, { replacements, type: QueryTypes.SELECT });
       const count = parseInt(countResult.count);
@@ -154,7 +156,7 @@ const degreeProgressAuditController = {
         pages: Math.ceil(count / limit),
       });
       // Trigger cache refresh in background if no filters/search
-      if (Object.keys(filters).length === 0 && !search) {
+      if (!search && Object.keys(req.query).filter(k => !['page', 'limit', 'sortField', 'sortDir'].includes(k)).length === 0) {
         require('../service/cacheDegreeProgressAudit')();
       }
     } catch (error) {
@@ -269,64 +271,64 @@ const degreeProgressAuditController = {
       if (rows.length === 0) {
         return res.status(400).json({ message: "No records found to import" });
       }
-      // Column mapping: Excel header (cleaned lower) to DB field
+      // Column mapping: Excel header (cleaned lower) to DB field - Updated to match actual cleaned headers
       const fieldToHeader = {
-        student_id: 'cvuestudentnumber',
-        student_name: 'contactfullname',
-        scholastic_name: 'programenrollmentcontactscholasticname',
-        email: 'contactemail',
-        admission_date: 'programenrollmentadmissiondate',
-        gpa: 'programenrollmentgpa',
-        total_required_credits: 'programenrollmenttotalrequiredcredits',
-        remaining_credits_required: 'programenrollmentremainingcreditsrequired',
-        program_credits_attempted: 'programenrollmentcreditsattempted',
-        program_credits_earned: 'programenrollmentcreditsearned',
-        program_grade_points: 'programenrollmentgradepoints',
-        program_quality_points: 'programenrollmentqualitypoints',
-        discipline_description: 'programenrollmentdisciplinedescription',
-        major: 'programenrollmentmajor',
-        minor: 'programenrollmentminor',
-        class_year: 'programenrollmentclassyear',
-        my_term: 'myterm',
-        pe_pathway_id: 'pepathwayid',
-        enrollment_status: 'enrollmentstatus',
-        term_name: 'termtermname',
-        term_credits_attempted: 'creditsattempted',
-        term_credits_earned: 'creditsearned',
-        term_credits_enrolled: 'creditsenrolled',
-        cumulative_credits_attempted: 'cumulativecreditattempted',
-        cumulative_gpa: 'cumulativegpa',
-        cumulative_quality_points: 'cumulativequalitypoint',
+        student_id: 'cvue student number',
+        student_name: 'contact full name',
+        scholastic_name: 'program enrollment contact scholastic name',
+        email: 'contact email',
+        admission_date: 'program enrollment admission date',
+        gpa: 'program enrollment gpa',
+        total_required_credits: 'program enrollment total required credits',
+        remaining_credits_required: 'program enrollment remaining credits required',
+        program_credits_attempted: 'program enrollment credits attempted',
+        program_credits_earned: 'program enrollment credits earned',
+        program_grade_points: 'program enrollment grade points',
+        program_quality_points: 'program enrollment quality points',
+        discipline_description: 'program enrollment discipline description',
+        major: 'program enrollment major',
+        minor: 'program enrollment minor',
+        class_year: 'program enrollment class year',
+        my_term: 'my term',
+        pe_pathway_id: 'pe pathway id',
+        enrollment_status: 'enrollment status',
+        term_name: 'term term name',
+        term_credits_attempted: 'credits attempted',
+        term_credits_earned: 'credits earned',
+        term_credits_enrolled: 'credits enrolled',
+        cumulative_credits_attempted: 'cumulative credit attempted',
+        cumulative_gpa: 'cumulative gpa',
+        cumulative_quality_points: 'cumulative quality point',
         term_gpa: 'gpa',
-        term_grade_points: 'gradepoints',
-        quality_points: 'qualitypoints',
-        quality_points_transcript: 'qualitypointstranscript',
-        previous_credits_attempted: 'previoussumcreditattempted',
-        previous_quality_points: 'previoussumqualitypoint',
-        course_connection_id: 'courseconnectionid',
-        course_offering_id: 'courseofferingidcourseofferingid',
-        course_code: 'coursecodetranscript',
-        course_title: 'courseofferingidcoursetranscriptcoursename',
-        section_id: 'courseofferingidsectionid',
-        start_date: 'courseofferingidstartdate',
-        end_date: 'courseofferingidenddate',
-        ignore_credits_earned: 'ignorecreditsearned',
-        ignore_gpa_calc: 'ignoreforgpacalculation',
-        course_credits_attempted: 'creditsattempted',
-        course_credits_earned: 'creditsearned',
-        credits_offered: 'creditsoffered',
+        term_grade_points: 'grade points',
+        quality_points: 'quality points',
+        quality_points_transcript: 'quality points transcript',
+        previous_credits_attempted: 'previous sum credit attempted',
+        previous_quality_points: 'previous sum quality point',
+        course_connection_id: 'course connection id',
+        course_offering_id: 'course offering id course offering id',
+        course_code: 'course code transcript',
+        course_title: 'course offering id course transcript course name',
+        section_id: 'course offering id section id',
+        start_date: 'course offering id start date',
+        end_date: 'course offering id end date',
+        ignore_credits_earned: 'ignore credits earned',
+        ignore_gpa_calc: 'ignore for gpa calculation',
+        course_credits_attempted: 'credits attempted',
+        course_credits_earned: 'credits earned',
+        credits_offered: 'credits offered',
         grade: 'grade',
         retake: 'retake',
-        grade_points_course: 'gradepoints',
-        grade_result: 'graderesult',
-        pe_group_name: 'pegrouppegrouname',
-        plan_requirement_name: 'planrequirementcourseplanrequirementname',
-        discipline_req_shortname: 'disciplinereqshortname',
-        parent_pe_discipline_req_name: 'parentpedisciplinerequirementname',
-        degree_awarded: 'disciplinerequirementprogramdisciplinedegreeawarded',
-        degree: 'programenrollmentdegree',
-        manual_override: 'manualoverride',
-        parent_text: 'parenttext',
+        grade_points_course: 'grade points',
+        grade_result: 'grade result',
+        pe_group_name: 'pe group pe group name',
+        plan_requirement_name: 'plan requirement course plan requirement name',
+        discipline_req_shortname: 'discipline req shortname',
+        parent_pe_discipline_req_name: 'parent pe discipline requirement name',
+        degree_awarded: 'discipline requirement program discipline degree awarded',
+        degree: 'program enrollment degree',
+        manual_override: 'manual override',
+        parent_text: 'parent text',
       };
       // Validate required columns
       const requiredFields = ['student_id', 'student_name', 'email', 'course_code', 'course_title', 'enrollment_status', 'term_name', 'course_connection_id'];

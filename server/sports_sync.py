@@ -140,20 +140,33 @@ def sync_devicelog():
         update_last_synced('sportsatt_devicelog1part1', datetime.now())
         return
    
-    # Prepare records for append (no ID mapping; local_id auto-generates)
-    records = []
-    for _, row in source_df.iterrows():
-        records.append({
-            'student_name': row['student_name'],
-            'punch_date': row['punch_date'],
-            'punch_time': row['punch_time'],
-            'weekday': row['weekday'],
-            'pa': row['pa'],
-            'stu_num': str(row['stu_num']),
-            'updated_at': datetime.now()
-        })
+    # Check for existing records to avoid duplicates (using stu_num, punch_date, punch_time as key)
+    print(f"[{datetime.now().isoformat()}] Checking for existing records to avoid duplicates...")
+    existing_sql = text("SELECT stu_num, punch_date, punch_time FROM app.sportsatt_devicelog1part1")
+    existing_df = pd.read_sql(existing_sql, pg_engine)
+    if not existing_df.empty:
+        existing_keys = set(zip(existing_df['stu_num'], existing_df['punch_date'], existing_df['punch_time']))
+    else:
+        existing_keys = set()
    
-    if records:
+    # Filter to new records
+    new_records = []
+    for _, row in source_df.iterrows():
+        key = (str(row['stu_num']), row['punch_date'], row['punch_time'])
+        if key not in existing_keys:
+            new_records.append({
+                'student_name': row['student_name'],
+                'punch_date': row['punch_date'],
+                'punch_time': row['punch_time'],
+                'weekday': row['weekday'],
+                'pa': row['pa'],
+                'stu_num': str(row['stu_num']),
+                'updated_at': datetime.now()
+            })
+   
+    print(f"[{datetime.now().isoformat()}] Filtered to {len(new_records)} new records (from {len(source_df)} fetched).")
+   
+    if new_records:
         before_count = get_table_count('app.sportsatt_devicelog1part1')
         sql = text("""
         INSERT INTO app.sportsatt_devicelog1part1 (
@@ -161,26 +174,21 @@ def sync_devicelog():
         ) VALUES (
           :student_name, :punch_date, :punch_time, :weekday, :pa, :stu_num, :updated_at
         )
-        ON CONFLICT (stu_num, punch_date) DO UPDATE SET
-          student_name = EXCLUDED.student_name,
-          punch_time = EXCLUDED.punch_time,
-          weekday = EXCLUDED.weekday,
-          pa = EXCLUDED.pa,
-          updated_at = EXCLUDED.updated_at
         """)
         try:
             with pg_engine.begin() as conn:
                 total_affected = 0
-                for chunk in [records[i:i+1000] for i in range(0, len(records), 1000)]:
+                for chunk in [new_records[i:i+1000] for i in range(0, len(new_records), 1000)]:
                     result = conn.execute(sql, chunk)
                     total_affected += result.rowcount
             after_count = get_table_count('app.sportsatt_devicelog1part1')
             new_inserts = after_count - before_count
             updates = total_affected - new_inserts
-            print(f"[{datetime.now().isoformat()}] Processed {len(records)} records for devicelog: {new_inserts} inserts, {updates} updates.")
+            print(f"[{datetime.now().isoformat()}] Processed {len(new_records)} records for devicelog: {new_inserts} inserts, {updates} updates.")
             print(f"[{datetime.now().isoformat()}] Verified: devicelog table now has {after_count} total records.")
         except Exception as e:
             print(f"[{datetime.now().isoformat()}] Error during devicelog insert: {e}")
+            return  # Don't update last_synced on error
    
     # Update last_synced to now
     update_last_synced('sportsatt_devicelog1part1', datetime.now())
@@ -209,7 +217,7 @@ def sync_schedule():
     """
     source_df = pd.read_sql_query(qry_source, mssql_engine, params=(last_date_str,))
     print(f"[{datetime.now().isoformat()}] Fetched {len(source_df)} new records from source schedule (since {last_date_str}).")
-    print(f"[{datetime.now().isoformat()}] Unique (stu_num, date) in fetched records: {source_df.duplicated(subset=['stu_num', 'date']).sum() == 0 and len(source_df) or source_df.drop_duplicates(subset=['stu_num', 'date']).shape[0]}")
+    print(f"[{datetime.now().isoformat()}] Unique (stu_num, date) in fetched records: {len(source_df.drop_duplicates(subset=['stu_num', 'date']))}")
     
     if source_df.empty:
         update_last_synced('sportsstudent_scheduleanddate', datetime.now())

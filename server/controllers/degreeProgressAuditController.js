@@ -274,20 +274,6 @@ const degreeProgressAuditController = {
           headerMap[norm] = i;
         }
       });
-      // One-time debug log
-      console.log('=== DEBUG HEADERS ===');
-      console.log('Original headers:', headersOriginal.map(h => h ? h.toString().trim() : 'EMPTY').join(' | '));
-      console.log('Normalized keys in headerMap:', Object.keys(headerMap).sort().join(' | '));
-      const requiredFields = ['student_id', 'student_name', 'email', 'course_code', 'course_title', 'enrollment_status', 'term_name', 'course_connection_id'];
-      const requiredNorms = requiredFields.map(c => normalizeHeader(fieldToHeader[c]));
-      console.log('Expected normalized for required:', requiredNorms.join(' | '));
-      const missingDetails = requiredFields.filter((c, idx) => headerMap[requiredNorms[idx]] === undefined).map((c, idx) => `${c} (expected norm: "${requiredNorms[idx]}")`);
-      if (missingDetails.length > 0) {
-        console.log('MISSING after norm:', missingDetails.join(', '));
-      } else {
-        console.log('All required fields matched successfully!');
-      }
-      console.log('=== END DEBUG ===');
       const rows = sheetData.slice(1);
       if (rows.length === 0) {
         return res.status(400).json({ message: "No records found to import" });
@@ -351,6 +337,20 @@ const degreeProgressAuditController = {
         manual_override: 'Manual Override',
         parent_text: 'Parent text',
       };
+      // One-time debug log
+      console.log('=== DEBUG HEADERS ===');
+      console.log('Original headers:', headersOriginal.map(h => h ? h.toString().trim() : 'EMPTY').join(' | '));
+      console.log('Normalized keys in headerMap:', Object.keys(headerMap).sort().join(' | '));
+      const requiredFields = ['student_id', 'student_name', 'email', 'course_code', 'course_title', 'enrollment_status', 'term_name', 'course_connection_id'];
+      const requiredNorms = requiredFields.map(c => normalizeHeader(fieldToHeader[c]));
+      console.log('Expected normalized for required:', requiredNorms.join(' | '));
+      const missingDetails = requiredFields.filter((c, idx) => headerMap[requiredNorms[idx]] === undefined).map((c, idx) => `${c} (expected norm: "${requiredNorms[idx]}")`);
+      if (missingDetails.length > 0) {
+        console.log('MISSING after norm:', missingDetails.join(', '));
+      } else {
+        console.log('All required fields matched successfully!');
+      }
+      console.log('=== END DEBUG ===');
       // Validate required columns
       const missing = requiredFields.filter(c => {
         const expectedNorm = normalizeHeader(fieldToHeader[c]);

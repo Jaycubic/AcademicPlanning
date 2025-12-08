@@ -23,15 +23,6 @@ function timeToMinutes(timeStr) {
   return h * 60 + m;
 }
 
-function isWithinSlot(punchTime, timeSlot) {
-  if (!punchTime || !timeSlot) return false;
-  const [startStr, endStr] = timeSlot.split('-').map(s => s.trim());
-  const startMin = timeToMinutes(startStr);
-  const endMin = timeToMinutes(endStr);
-  const punchMin = timeToMinutes(punchTime);
-  return punchMin >= startMin && punchMin <= endMin;
-}
-
 function parseDate(dateStr) {
   const [d, m, y] = dateStr.split('-').map(Number);
   return new Date(y, m - 1, d);
@@ -102,16 +93,14 @@ async function rebuildAttendanceForStudent(stuNum) {
         // Get punches for this date
         const datePunches = punchesByDate[dateStr] || [];
 
-        // Find the earliest punch within time_slot
+        // Find the earliest punch
         let selectedPunch = null;
         let minTime = Infinity;
         for (const punch of datePunches) {
-          if (isWithinSlot(punch.punch_time, time_slot)) {
-            const pMin = timeToMinutes(punch.punch_time);
-            if (pMin < minTime) {
-              minTime = pMin;
-              selectedPunch = punch;
-            }
+          const pMin = timeToMinutes(punch.punch_time);
+          if (pMin < minTime) {
+            minTime = pMin;
+            selectedPunch = punch;
           }
         }
 

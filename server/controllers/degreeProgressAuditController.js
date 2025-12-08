@@ -81,6 +81,11 @@ async function invalidateDegreeProgressAuditCache() {
   }
 }
 
+function normalizeHeader(h) {
+  if (!h) return '';
+  return h.toString().trim().toLowerCase().replace(/[:\(\)\-\.\/\\]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 const degreeProgressAuditController = {
   async getAllDegreeProgressAudit(req, res) {
     try {
@@ -264,17 +269,33 @@ const degreeProgressAuditController = {
       const headersOriginal = sheetData[0];
       const headerMap = {};
       headersOriginal.forEach((h, i) => {
-        const trimmedLower = h ? h.toString().trim().toLowerCase().replace(/[:\(\)]/g, '') : ''; // Clean headers
-        headerMap[trimmedLower] = i;
+        const norm = normalizeHeader(h);
+        if (norm) {
+          headerMap[norm] = i;
+        }
       });
+      // One-time debug log
+      console.log('=== DEBUG HEADERS ===');
+      console.log('Original headers:', headersOriginal.map(h => h ? h.toString().trim() : 'EMPTY').join(' | '));
+      console.log('Normalized keys in headerMap:', Object.keys(headerMap).sort().join(' | '));
+      const requiredFields = ['student_id', 'student_name', 'email', 'course_code', 'course_title', 'enrollment_status', 'term_name', 'course_connection_id'];
+      const requiredNorms = requiredFields.map(c => normalizeHeader(fieldToHeader[c]));
+      console.log('Expected normalized for required:', requiredNorms.join(' | '));
+      const missingDetails = requiredFields.filter((c, idx) => headerMap[requiredNorms[idx]] === undefined).map((c, idx) => `${c} (expected norm: "${requiredNorms[idx]}")`);
+      if (missingDetails.length > 0) {
+        console.log('MISSING after norm:', missingDetails.join(', '));
+      } else {
+        console.log('All required fields matched successfully!');
+      }
+      console.log('=== END DEBUG ===');
       const rows = sheetData.slice(1);
       if (rows.length === 0) {
         return res.status(400).json({ message: "No records found to import" });
       }
-      // Column mapping: Excel header (cleaned lower) to DB field - Updated to match actual cleaned headers
+      // Column mapping: Excel header (raw) to DB field - Updated to match actual sheet headers
       const fieldToHeader = {
         student_id: 'CVUE Student Number',
-        student_name: 'Contact: Full name',
+        student_name: 'Contact: Full Name',
         scholastic_name: 'Program Enrollment: Contact: Scholastic Name',
         email: 'Contact: Email',
         admission_date: 'Program Enrollment: Admission Date',
@@ -302,28 +323,28 @@ const degreeProgressAuditController = {
         term_gpa: 'GPA',
         term_grade_points: 'Grade Points',
         quality_points: 'Quality Points',
-        quality_points_transcript: 'Quality Points Transcript',
+        quality_points_transcript: 'Quality Points (Transcript)',
         previous_credits_attempted: 'Previous Sum Credit Attempted',
         previous_quality_points: 'Previous Sum Quality Point',
         course_connection_id: 'Course Connection ID',
         course_offering_id: 'Course Offering ID: Course Offering ID',
         course_code: 'Course Code (Transcript)',
-        course_title: 'Course Offering ID: Course Transcript Course Name',
+        course_title: 'Course Offering ID: Course: Transcript Course Name',
         section_id: 'Course Offering ID: Section ID',
         start_date: 'Course Offering ID: Start Date',
         end_date: 'Course Offering ID: End Date',
         ignore_credits_earned: 'Ignore Credits Earned',
-        ignore_gpa_calc: 'Ignore for GPA Calculation',
+        ignore_gpa_calc: 'Ignore for GPA calculation',
         course_credits_attempted: 'Credits Attempted',
         course_credits_earned: 'Credits Earned',
         credits_offered: 'Credits Offered',
         grade: 'Grade',
         retake: 'Retake',
-        grade_points_course: 'Grade points',
-        grade_result: 'Grade result',
+        grade_points_course: 'Grade Points',
+        grade_result: 'Grade Result',
         pe_group_name: 'PE Group: PE Group Name',
         plan_requirement_name: 'Plan Requirement (Course): Plan Requirement Name',
-        discipline_req_shortname: 'Discipline Req: Shortname',
+        discipline_req_shortname: 'Discipline Req. Shortname',
         parent_pe_discipline_req_name: 'Parent: PE Discipline Requirement Name',
         degree_awarded: 'Discipline Requirement: Program Discipline Degree Awarded',
         degree: 'Program Enrollment: Degree',
@@ -331,8 +352,10 @@ const degreeProgressAuditController = {
         parent_text: 'Parent text',
       };
       // Validate required columns
-      const requiredFields = ['student_id', 'student_name', 'email', 'course_code', 'course_title', 'enrollment_status', 'term_name', 'course_connection_id'];
-      const missing = requiredFields.filter(c => headerMap[fieldToHeader[c]] === undefined);
+      const missing = requiredFields.filter(c => {
+        const expectedNorm = normalizeHeader(fieldToHeader[c]);
+        return headerMap[expectedNorm] === undefined;
+      });
       if (missing.length > 0) {
         return res.status(400).json({ message: `Missing required columns: ${missing.join(', ')}. Available: ${headersOriginal.map(h => h ? h.toString().trim() : '').join(', ')}` });
       }
@@ -342,7 +365,8 @@ const degreeProgressAuditController = {
         const rowDict = {};
         requiredFields.forEach(c => {
           const headerKey = fieldToHeader[c];
-          const i = headerMap[headerKey];
+          const expectedNorm = normalizeHeader(headerKey);
+          const i = headerMap[expectedNorm];
           const val = row[i];
           rowDict[c] = val ? val.toString().trim() : '';
         });
@@ -375,7 +399,8 @@ const degreeProgressAuditController = {
         const fullRowData = {};
         dbFields.forEach(dbField => {
           const headerKey = fieldToHeader[dbField];
-          const i = headerMap[headerKey];
+          const expectedNorm = normalizeHeader(headerKey);
+          const i = headerMap[expectedNorm];
           if (i !== undefined && row[i]) {
             let val = row[i].toString().trim();
             // Type conversions for CSV (PostgreSQL COPY expects specific formats)

@@ -90,16 +90,12 @@ const degreeProgressAuditController = {
       const search = req.query.search || '';
       const sortField = req.query.sortField || 'id';
       const sortDir = req.query.sortDir || 'ASC';
-      // Build filters
-      const filters = {};
-      // Global search on student_name, email, course_code, course_title
+      // Build WHERE clause
+      let whereClause = '';
+      const replacements = {};
       if (search) {
-        filters[Op.or] = [
-          { student_name: { [Op.iLike]: `%${search}%` } },
-          { email: { [Op.iLike]: `%${search}%` } },
-          { course_code: { [Op.iLike]: `%${search}%` } },
-          { course_title: { [Op.iLike]: `%${search}%` } },
-        ];
+        whereClause += ' WHERE (LOWER("student_name") LIKE LOWER(:search) OR LOWER("email") LIKE LOWER(:search) OR LOWER("course_code") LIKE LOWER(:search) OR LOWER("course_title") LIKE LOWER(:search))';
+        replacements.search = `%${search}%`;
       }
       // Column filters for enrollment_status, grade (exact matches)
       const columns = ['enrollment_status', 'grade'];
@@ -108,34 +104,49 @@ const degreeProgressAuditController = {
           const vals = req.query[column].split(',');
           const nonEmpty = vals.filter(v => v !== '');
           const hasBlank = vals.includes('');
-          const colFilter = [];
+          let colCond = '';
           if (nonEmpty.length > 0) {
-            colFilter.push({ [Op.in]: nonEmpty });
+            colCond += `"${column}" IN (${nonEmpty.map(() => '?').join(',')})`;
+            replacements[column] = nonEmpty;
           }
           if (hasBlank) {
-            colFilter.push({ [Op.is]: null });
+            if (colCond) colCond += ' OR ';
+            colCond += `"${column}" IS NULL`;
           }
-          if (colFilter.length > 0) {
-            filters[column] = { [Op.or]: colFilter };
+          if (colCond) {
+            if (whereClause.includes('WHERE')) {
+              whereClause += ` AND (${colCond})`;
+            } else {
+              whereClause += ` WHERE (${colCond})`;
+            }
           }
         }
       }
       // Filters for student_id, term_name (text search)
       if (req.query.student_id) {
-        filters.student_id = { [Op.iLike]: `%${req.query.student_id}%` };
+        if (whereClause.includes('WHERE')) {
+          whereClause += ' AND LOWER("student_id") LIKE LOWER(:student_id)';
+        } else {
+          whereClause += ' WHERE LOWER("student_id") LIKE LOWER(:student_id)';
+        }
+        replacements.student_id = `%${req.query.student_id}%`;
       }
       if (req.query.term_name) {
-        filters.term_name = { [Op.iLike]: `%${req.query.term_name}%` };
+        if (whereClause.includes('WHERE')) {
+          whereClause += ' AND LOWER("term_name") LIKE LOWER(:term_name)';
+        } else {
+          whereClause += ' WHERE LOWER("term_name") LIKE LOWER(:term_name)';
+        }
+        replacements.term_name = `%${req.query.term_name}%`;
       }
       // Order
-      const order = [[sortField, sortDir]];
-      // Query DB
-      const { count, rows } = await DegreeProgressAudit.findAndCountAll({
-        where: filters,
-        limit,
-        offset,
-        order,
-      });
+      const orderBy = ` ORDER BY "${sortField}" ${sortDir}`;
+      // Raw queries to avoid timestamps issue
+      const countQuery = `SELECT COUNT(*) as count FROM "app"."degreeprogressaudit" ${whereClause}`;
+      const rowsQuery = `SELECT * FROM "app"."degreeprogressaudit" ${whereClause}${orderBy} LIMIT ${limit} OFFSET ${offset}`;
+      const [countResult] = await sequelize.query(countQuery, { replacements, type: QueryTypes.SELECT });
+      const rows = await sequelize.query(rowsQuery, { replacements, type: QueryTypes.SELECT });
+      const count = parseInt(countResult.count);
       res.json({
         data: rows,
         total: count,
@@ -160,41 +171,15 @@ const degreeProgressAuditController = {
         return res.status(400).json({ message: 'Invalid column' });
       }
       let unique = [];
-      if (column === 'enrollment_status' || column === 'grade') {
-        const whereCond = { [column]: { [Op.ne]: null } };
-        if (search) {
-          whereCond[column][Op.iLike] = `%${search}%`;
-        }
-        const values = await DegreeProgressAudit.findAll({
-          attributes: [[fn('DISTINCT', col(column)), 'value']],
-          where: whereCond,
-          raw: true,
-        });
-        unique = values.map(v => ({ value: v.value, label: v.value }));
-      } else if (column === 'student_name') {
-        const whereCond = { student_name: { [Op.ne]: null } };
-        if (search) {
-          whereCond.student_name[Op.iLike] = `%${search}%`;
-        }
-        const values = await DegreeProgressAudit.findAll({
-          attributes: [[fn('DISTINCT', col('student_name')), 'value']],
-          where: whereCond,
-          raw: true,
-        });
-        unique = values.map(v => ({ value: v.value, label: v.value }));
-      } else if (column === 'term_name') {
-        const whereCond = { term_name: { [Op.ne]: null } };
-        if (search) {
-          whereCond.term_name[Op.iLike] = `%${search}%`;
-        }
-        const values = await DegreeProgressAudit.findAll({
-          attributes: [[fn('DISTINCT', col('term_name')), 'value']],
-          where: whereCond,
-          raw: true,
-        });
-        unique = values.map(v => ({ value: v.value, label: v.value }));
+      let whereCond = `"${column}" IS NOT NULL`;
+      const replacements = {};
+      if (search) {
+        whereCond += ` AND LOWER("${column}") LIKE LOWER(:search)`;
+        replacements.search = `%${search}%`;
       }
-      unique.sort((a, b) => a.label.localeCompare(b.label));
+      const query = `SELECT DISTINCT "${column}" as value FROM "app"."degreeprogressaudit" WHERE ${whereCond} ORDER BY "${column}"`;
+      const values = await sequelize.query(query, { replacements, type: QueryTypes.SELECT });
+      unique = values.map(v => ({ value: v.value, label: v.value }));
       res.json(unique);
     } catch (error) {
       console.error('Error fetching unique values:', error);
@@ -206,10 +191,7 @@ const degreeProgressAuditController = {
     if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
       return res.status(400).json({ message: "Missing GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET in env" });
     }
-    if (!process.env.SHEET_ID) {
-      return res.status(400).json({ message: "Missing SHEET_ID in env. Set it to '1OiHRpriYcrNg9HUfjprFXeNEdOYPj3ID321UU2J_YBI' or your working spreadsheet ID." });
-    }
-    const spreadsheetId = process.env.SHEET_ID;
+    const spreadsheetId = '1xEXmdzQXYjnxtqgs8hmmcw6o_RNZWdaKkh3w8FUSINI';
     try {
       const userRow = await findUserRowWithRefreshToken();
       if (!userRow) {
@@ -230,22 +212,49 @@ const degreeProgressAuditController = {
       }
       // Fetch and log available sheet names
       let availableSheets;
+      let sheetInfo = null;
       try {
-        availableSheets = await getSheetNames(oAuth2Client, spreadsheetId);
+        console.log('Fetching spreadsheet metadata...');
+        const spreadsheetResponse = await google.sheets({ version: 'v4', auth: oAuth2Client }).spreadsheets.get({
+          spreadsheetId,
+        });
+        sheetInfo = spreadsheetResponse.data.sheets.map(s => ({
+          title: s.properties.title,
+          gid: s.properties.sheetId,
+        }));
+        console.log('Available sheets in spreadsheet:', JSON.stringify(sheetInfo, null, 2));
+        availableSheets = sheetInfo.map(s => s.title);
       } catch (e) {
-        return res.status(400).json({ message: e.message });
+        return res.status(400).json({ message: `Failed to access spreadsheet: ${e.message}` });
       }
-      const requiredSheets = ['Degree Progress Audit - Master'];
+      const requiredSheets = ['DegreeAudit'];
       const missingSheets = requiredSheets.filter(name => !availableSheets.includes(name));
       if (missingSheets.length > 0) {
-        return res.status(400).json({ message: `Missing required sheet tabs: ${missingSheets.join(', ')}. Available: ${availableSheets.join(', ')}. Check https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit?gid=1319503918#gid=1319503918` });
+        return res.status(400).json({ message: `Missing required sheet tabs: ${missingSheets.join(', ')}. Available: ${availableSheets.join(', ')}` });
       }
-      // Read sheet
+      // Read sheet - try multiple possible ranges
       let sheetData;
-      try {
-        sheetData = await readSheetData(oAuth2Client, spreadsheetId, 'Degree Progress Audit - Master');
-      } catch (e) {
-        return res.status(400).json({ message: e.message });
+      let fetchSuccess = false;
+      const possibleRanges = [
+        "DegreeAudit!A:AZ",
+        "'DegreeAudit'!A:AZ",
+        ...sheetInfo.map(s => `${s.title}!A:AZ`), // Try all sheet names
+      ];
+      for (const range of possibleRanges) {
+        try {
+          console.log(`Trying to fetch data with range: ${range}`);
+          const result = await readSheetData(oAuth2Client, spreadsheetId, range.split('!')[0]);
+          sheetData = result;
+          console.log(`Successfully fetched data from range: ${range}. Rows: ${sheetData ? sheetData.length : 0}`);
+          fetchSuccess = true;
+          break;
+        } catch (e) {
+          console.error(`Failed to fetch with range ${range}:`, e.message);
+          continue;
+        }
+      }
+      if (!fetchSuccess) {
+        return res.status(400).json({ message: `Failed to fetch sheet data with any range. Available sheets: ${JSON.stringify(sheetInfo)}` });
       }
       if (!sheetData || sheetData.length === 0) {
         return res.status(400).json({ message: "No data found in the sheet" });
@@ -402,7 +411,7 @@ const degreeProgressAuditController = {
       console.log(`CSV written to ${csvPath} with ${rows.length} rows.`);
       // Spawn Python for bulk import
       const pythonScript = path.join(__dirname, '../scripts/bulk_import.py');
-      const pythonProcess = spawn('python3', [pythonScript, csvPath, process.env.DB_NAME || 'yourdb', process.env.DB_USER || 'postgres', process.env.DB_PASSWORD || '', process.env.DB_HOST || 'localhost', process.env.DB_PORT || '5432']);
+      const pythonProcess = spawn('python3', [pythonScript, csvPath]);
       pythonProcess.stdout.on('data', (data) => {
         console.log(`Python stdout: ${data}`);
       });
@@ -411,7 +420,9 @@ const degreeProgressAuditController = {
       });
       pythonProcess.on('close', async (code) => {
         // Clean up CSV
-        fs.unlinkSync(csvPath);
+        if (fs.existsSync(csvPath)) {
+          fs.unlinkSync(csvPath);
+        }
         if (code !== 0) {
           console.error('Python process exited with code:', code);
           return res.status(500).json({ message: 'Bulk import failed. Check logs.' });

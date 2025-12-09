@@ -297,7 +297,7 @@ async function getStudentCalendar(stuNum) {
 
   // Determine if multiple sports
   const uniqueSportNames = new Set(registrations.map(reg => parseSportsCourse(reg.sports_course).sport_name));
-  const hasMultipleSports = uniqueSportNames.size > 1;
+  const hasMultipleSports = uniqueSportNames.size > 2;
 
   let summary;
   if (!hasMultipleSports) {

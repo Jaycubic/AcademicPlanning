@@ -44,7 +44,7 @@ function buildSummary(attendances) {
 }
 
 // Helper: Group attendances for calendar (by sport, dates with status)
-function groupForCalendar(attendances, dropMap = {}) {
+function groupForCalendar(attendances, enrollmentDates, dropDates, hasMultipleSports) {
   const currentDateStr = getCurrentISTDate();
   const currentDate = new Date(currentDateStr);
   const grouped = {};
@@ -61,13 +61,30 @@ function groupForCalendar(attendances, dropMap = {}) {
     const dateKey = att.punchdate;
     const [day, month, year] = dateKey.split('-').map(Number);
     const attDate = new Date(year, month - 1, day);
+
+    // Determine if this date should be included based on enrollment/drop logic
+    let includeDate = true;
+    if (hasMultipleSports && (enrollmentDates[sportKey] || dropDates[sportKey])) {
+      const enrolledStr = enrollmentDates[sportKey];
+      const droppedStr = dropDates[sportKey];
+      let enrolledD = enrolledStr ? parseDate(enrolledStr) : null;
+      let droppedD = droppedStr ? parseDate(droppedStr) : null;
+      if (enrolledD && attDate < enrolledD) {
+        includeDate = false;
+      }
+      if (droppedD && attDate > droppedD) {
+        includeDate = false;
+      }
+    }
+    if (!includeDate) return;
+
     let attendanceStatus = att.attendance;
     let color;
     if (attDate > currentDate) {
       attendanceStatus = 'F';
       color = '#95A5A6';
     } else {
-      color = attendanceStatus === 'P' ? '#2ECC71' : '#F1C40F';
+      color = attendanceStatus === 'P' ? '#2ECC71' : '#95A5A6';
     }
     grouped[sportKey].dates[dateKey] = {
       date: dateKey,
@@ -77,29 +94,77 @@ function groupForCalendar(attendances, dropMap = {}) {
       color: color,
     };
   });
-  // Add or override dates for enrollment/drop events
-  Object.keys(grouped).forEach(sportKey => {
-    if (dropMap[sportKey]) {
-      const { date: dropDateStr, status } = dropMap[sportKey];
-      const [d, m, y] = dropDateStr.split('-').map(Number);
-      const dropDate = new Date(y, m - 1, d);
-      const weekday = dropDate.toLocaleDateString('en-US', { weekday: 'short' });
-      const eventColor = status === 'DROPPED' ? '#e53e3e' : '#38a169';
-      if (!grouped[sportKey].dates[dropDateStr]) {
-        grouped[sportKey].dates[dropDateStr] = {
-          date: dropDateStr,
-          weekday,
-          attendance: status,
-          punchtime: null,
-          color: eventColor,
-        };
-      } else {
-        grouped[sportKey].dates[dropDateStr].attendance = status;
-        grouped[sportKey].dates[dropDateStr].color = eventColor;
-        grouped[sportKey].dates[dropDateStr].punchtime = null; // Override punch if event
+
+  // Add or override dates for enrollment events
+  Object.keys(enrollmentDates).forEach(sportKey => {
+    if (!grouped[sportKey]) return;
+    const enrolledStr = enrollmentDates[sportKey];
+    const [d, m, y] = enrolledStr.split('-').map(Number);
+    const enDate = new Date(y, m - 1, d);
+    if (enDate > currentDate) return;
+
+    let includeEvent = true;
+    if (hasMultipleSports && dropDates[sportKey]) {
+      const droppedD = parseDate(dropDates[sportKey]);
+      if (droppedD && enDate > droppedD) {
+        includeEvent = false;
       }
     }
+    if (!includeEvent) return;
+
+    const weekday = enDate.toLocaleDateString('en-US', { weekday: 'short' });
+    const eventColor = '#38a169';
+    const dateKey = enrolledStr;
+    if (!grouped[sportKey].dates[dateKey]) {
+      grouped[sportKey].dates[dateKey] = {
+        date: dateKey,
+        weekday,
+        attendance: 'ENROLLED',
+        punchtime: null,
+        color: eventColor,
+      };
+    } else {
+      grouped[sportKey].dates[dateKey].attendance = 'ENROLLED';
+      grouped[sportKey].dates[dateKey].color = eventColor;
+      grouped[sportKey].dates[dateKey].punchtime = null; // Override punch if event
+    }
   });
+
+  // Add or override dates for drop events
+  Object.keys(dropDates).forEach(sportKey => {
+    if (!grouped[sportKey]) return;
+    const droppedStr = dropDates[sportKey];
+    const [d, m, y] = droppedStr.split('-').map(Number);
+    const drDate = new Date(y, m - 1, d);
+    if (drDate > currentDate) return;
+
+    let includeEvent = true;
+    if (hasMultipleSports && enrollmentDates[sportKey]) {
+      const enrolledD = parseDate(enrollmentDates[sportKey]);
+      if (enrolledD && drDate < enrolledD) {
+        includeEvent = false;
+      }
+    }
+    if (!includeEvent) return;
+
+    const weekday = drDate.toLocaleDateString('en-US', { weekday: 'short' });
+    const eventColor = '#e53e3e';
+    const dateKey = droppedStr;
+    if (!grouped[sportKey].dates[dateKey]) {
+      grouped[sportKey].dates[dateKey] = {
+        date: dateKey,
+        weekday,
+        attendance: 'DROPPED',
+        punchtime: null,
+        color: eventColor,
+      };
+    } else {
+      grouped[sportKey].dates[dateKey].attendance = 'DROPPED';
+      grouped[sportKey].dates[dateKey].color = eventColor;
+      grouped[sportKey].dates[dateKey].punchtime = null; // Override punch if event
+    }
+  });
+
   return Object.values(grouped);
 }
 
@@ -282,19 +347,6 @@ async function getStudentCalendar(stuNum) {
     raw: true,
   });
 
-  // Map sports to add_drop_date
-  const dropMap = {};
-  registrations.forEach(reg => {
-    const parsed = parseSportsCourse(reg.sports_course);
-    const sportKey = parsed.sport_name;
-    if (reg.add_drop_date && reg.add_drop_date.trim()) {
-      const [datePart, status] = reg.add_drop_date.split(' - ');
-      dropMap[sportKey] = { date: datePart, status };
-    }
-  });
-
-  const calendarGroups = groupForCalendar(attendances, dropMap);
-
   // Determine if multiple sports based on attendances
   const uniqueSportNames = new Set();
   attendances.forEach(att => {
@@ -303,78 +355,96 @@ async function getStudentCalendar(stuNum) {
   });
   const hasMultipleSports = uniqueSportNames.size > 1;
 
-  // Check if has enrolled/dropped
-  const hasEnrolledDropped = registrations.some(r => r.add_drop_date && r.add_drop_date.trim());
-
-  let summary;
-  const currentDateStr = getCurrentISTDate();
-  const currentDate = new Date(currentDateStr);
-
-  // Build courseToPeriod map
-  const courseToPeriod = {};
+  // Map sports to enrollment and drop dates
+  const enrollmentDates = {};
+  const dropDates = {};
   registrations.forEach(reg => {
-    const course = reg.sports_course;
-    if (!courseToPeriod[course]) {
-      courseToPeriod[course] = { startDate: null, endDate: currentDate };
-    }
+    const parsed = parseSportsCourse(reg.sports_course);
+    const sportKey = parsed.sport_name;
     if (reg.add_drop_date && reg.add_drop_date.trim()) {
-      const parts = reg.add_drop_date.split(' - ');
-      if (parts.length === 2) {
-        const eventDateStr = parts[0];
-        const status = parts[1].trim();
-        const eventDate = parseDate(eventDateStr);
-        if (status === 'ENROLLED') {
-          if (!courseToPeriod[course].startDate || eventDate < courseToPeriod[course].startDate) {
-            courseToPeriod[course].startDate = eventDate;
-          }
-        } else if (status === 'DROPPED') {
-          if (!courseToPeriod[course].endDate || eventDate < courseToPeriod[course].endDate) {
-            courseToPeriod[course].endDate = eventDate;
-          }
-        }
+      const [datePart, status] = reg.add_drop_date.split(' - ');
+      if (status === 'ENROLLED') {
+        enrollmentDates[sportKey] = datePart;
+      } else if (status === 'DROPPED') {
+        dropDates[sportKey] = datePart;
       }
     }
   });
 
-  const pastAttendances = attendances.filter(att => {
-    const attDate = parseDate(att.punchdate);
-    return attDate && attDate <= currentDate;
-  });
+  const calendarGroups = groupForCalendar(attendances, enrollmentDates, dropDates, hasMultipleSports);
 
-  if (!hasMultipleSports || !hasEnrolledDropped) {
-    // Simple calculation: general case
+  let summary;
+  const currentDateStr = getCurrentISTDate();
+  const currentDate = new Date(currentDateStr);
+  if (!hasMultipleSports) {
+    // Simple calculation for single sport
+    const pastAttendances = attendances.filter(att => {
+      const [day, month, year] = att.punchdate.split('-').map(Number);
+      const attDate = new Date(year, month - 1, day);
+      return attDate <= currentDate;
+    });
     summary = buildSummary(pastAttendances);
   } else {
-    // Special case: multiple sports with enrolled/dropped - include all past sessions in total, but only count 'P' within periods as present
-    const attendancesByCourse = {};
-    pastAttendances.forEach(att => {
-      const course = att.sports_course;
-      if (!attendancesByCourse[course]) attendancesByCourse[course] = [];
-      attendancesByCourse[course].push(att);
-    });
+    // Multiple sports
+    if (registrations.length === 0) {
+      // Automatic assigned: simple calculation across all sports (no enrolled/dropped)
+      const pastAttendances = attendances.filter(att => {
+        const [day, month, year] = att.punchdate.split('-').map(Number);
+        const attDate = new Date(year, month - 1, day);
+        return attDate <= currentDate;
+      });
+      summary = buildSummary(pastAttendances);
+    } else {
+      // Enrolled/dropped: weighted calculation for multiple sports
+      // Group attendances by sports_course
+      const attendancesByCourse = {};
+      attendances.forEach(att => {
+        const course = att.sports_course;
+        if (!attendancesByCourse[course]) attendancesByCourse[course] = [];
+        attendancesByCourse[course].push(att);
+      });
 
-    let totalPresent = 0;
-    const totalSessions = pastAttendances.length;
+      let totalPresent = 0;
+      let totalSessions = 0;
+      registrations.forEach(reg => {
+        const course = reg.sports_course;
+        let startDate = null;
+        let endDate = currentDate;
+        if (reg.add_drop_date && reg.add_drop_date.trim()) {
+          const parts = reg.add_drop_date.split(' - ');
+          if (parts.length === 2) {
+            const eventDateStr = parts[0];
+            const status = parts[1];
+            const eventDate = parseDate(eventDateStr);
+            if (status === 'ENROLLED') {
+              startDate = eventDate;
+            } else if (status === 'DROPPED') {
+              endDate = eventDate;
+            }
+          }
+        }
+        const courseAttendances = attendancesByCourse[course] || [];
+        const validPastAttendances = courseAttendances.filter(att => {
+          const attDate = parseDate(att.punchdate);
+          const isPast = attDate <= currentDate;
+          const isAfterStart = !startDate || attDate >= startDate;
+          const isBeforeEnd = attDate <= endDate;
+          return isPast && isAfterStart && isBeforeEnd;
+        });
+        const presents = validPastAttendances.filter(a => a.attendance === 'P').length;
+        const totalForSport = validPastAttendances.length;
+        totalPresent += presents;
+        totalSessions += totalForSport;
+      });
 
-    Object.keys(attendancesByCourse).forEach(course => {
-      const courseAtts = attendancesByCourse[course];
-      const period = courseToPeriod[course] || { startDate: null, endDate: currentDate };
-      const validPresents = courseAtts.filter(att => {
-        const attDate = parseDate(att.punchdate);
-        const isAfterStart = !period.startDate || attDate >= period.startDate;
-        const isBeforeEnd = attDate <= period.endDate;
-        return att.attendance === 'P' && isAfterStart && isBeforeEnd;
-      }).length;
-      totalPresent += validPresents;
-    });
-
-    const percentage = totalSessions > 0 ? Math.round((totalPresent / totalSessions) * 100) : 0;
-    summary = {
-      total: totalSessions,
-      present: totalPresent,
-      absent: totalSessions - totalPresent,
-      percentage,
-    };
+      const percentage = totalSessions > 0 ? Math.round((totalPresent / totalSessions) * 100) : 0;
+      summary = {
+        total: totalSessions,
+        present: totalPresent,
+        absent: totalSessions - totalPresent,
+        percentage,
+      };
+    }
   }
 
   return {

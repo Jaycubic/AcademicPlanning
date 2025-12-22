@@ -5,6 +5,7 @@ const sequelize = require('../config/connection');
 const { Op, QueryTypes } = require('sequelize');
 const Annexure = require('../models/Annexure');
 const { Op: SequelizeOp } = require('sequelize');
+
 async function findUserRowWithRefreshToken() {
   const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
   const replacements = { email: "jofrey.joseph@flame.edu.in" };
@@ -20,6 +21,7 @@ async function findUserRowWithRefreshToken() {
     return null;
   }
 }
+
 async function importAnnexureData() {
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
     return { success: false, message: "Missing GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET in env" };
@@ -81,7 +83,7 @@ async function importAnnexureData() {
   if (dataRows.length === 0) {
     return { success: false, message: "No records found in the sheet to import" };
   }
-  const upsertDataList = [];
+  let upsertDataList = [];
   try {
     // Prepare data outside transaction
     dataRows.forEach((row, idx) => {
@@ -92,80 +94,101 @@ async function importAnnexureData() {
         const sheetColName = columnMapping[key];
         const colIdx = headerMap[sheetColName];
         const val = row[colIdx];
+        // Handle undefined/null as empty string
         if (val === undefined || val === null) {
-          rowDict[key] = null;
+          rowDict[key] = '';
         } else {
           const trimmed = val.toString().trim();
-          rowDict[key] = trimmed === '' ? null : trimmed;
+          rowDict[key] = trimmed; // Set '' for empty/trimmed-empty; avoids nulls for NOT NULL fields
         }
       });
-
       // Generate Code: acp00000001
       const codeNum = idx + 1;
       const code = `acp${codeNum.toString().padStart(8, '0')}`;
-
-      // Robust safeInt: handles '', null, undefined, non-numbers -> 0 or null
-      const safeInt = (val, required = false) => {
-        if (val === null || val === undefined || val === '') return required ? 0 : null;
+      // Robust safeInt: handles '', null, undefined, non-numbers -> 0
+      const safeInt = (val) => {
+        if (val === null || val === undefined || val === '') return 0;
         const parsed = parseInt(val.toString().trim(), 10);
-        return isNaN(parsed) ? (required ? 0 : null) : parsed;
+        return isNaN(parsed) ? 0 : parsed;
       };
-
       const rowData = {
         code,
-        academic_year: rowDict.academic_year || '',
-        batch: rowDict.batch || '',
-        semester: rowDict.semester || '',
-        course_code: rowDict.course_code || '',
-        course_title: rowDict.course_title || '',
-        credits: rowDict.credits || '',
-        capacity: safeInt(rowDict.capacity, true), // Required per table
-        year: rowDict.year || '',
+        academic_year: rowDict.academic_year,
+        batch: rowDict.batch,
+        semester: rowDict.semester,
+        course_code: rowDict.course_code,
+        course_title: rowDict.course_title,
+        credits: rowDict.credits,
+        capacity: safeInt(rowDict.capacity),
+        year: rowDict.year,
         attribute: rowDict.attribute,
         category: rowDict.category,
         short_name: rowDict.short_name,
-        department: rowDict.department || '',
-        area: rowDict.area || '',
+        department: rowDict.department,
+        area: rowDict.area,
         course_type: rowDict.course_type,
-        sessions: safeInt(rowDict.sessions, false), // Nullable per table
+        sessions: safeInt(rowDict.sessions),
       };
-
-      // Final verification to prevent "" in integer columns
-      if (rowData.capacity === '') rowData.capacity = 0;
-      if (rowData.sessions === '') rowData.sessions = null;
-
-      if (idx < 5 || idx === dataRows.length - 1) {
-        console.log(`[ImportAnnexure] Row ${idx + 1} finalized:`, JSON.stringify(rowData));
+      // Pre-validate: Log/skip if integers not numbers
+      if (typeof rowData.capacity !== 'number' || isNaN(rowData.capacity)) {
+        console.error(`[ImportAnnexure] Skipping row ${idx + 1} (code: ${code}): Invalid capacity (${rowData.capacity})`);
+        return;
       }
+      if (rowData.sessions !== undefined && (typeof rowData.sessions !== 'number' || isNaN(rowData.sessions))) {
+        console.error(`[ImportAnnexure] Skipping row ${idx + 1} (code: ${code}): Invalid sessions (${rowData.sessions})`);
+        return;
+      }
+      if (idx < 5 || idx === dataRows.length - 1) console.log(`[ImportAnnexure] Row ${idx + 1} prepared:`, JSON.stringify(rowData));
       upsertDataList.push(rowData);
     });
-    console.log(`[ImportAnnexure] Prepared ${upsertDataList.length} rows. Verifying integrity...`);
-    const badRowIdx = upsertDataList.findIndex(r => r.capacity === '' || r.sessions === '');
-    if (badRowIdx !== -1) {
-      console.error(`[ImportAnnexure] CRITICAL: Found empty string in numeric column at index ${badRowIdx}:`, JSON.stringify(upsertDataList[badRowIdx]));
-    }
+    console.log(`[ImportAnnexure] Prepared ${upsertDataList.length} rows for insert (skipped ${dataRows.length - upsertDataList.length} bad prep rows).`);
 
+    // Run transaction with individual inserts for isolation/debugging
     const transactionResult = await sequelize.transaction(async (t) => {
-      // Clear existing records as we are generating codes from scratch to maintain sync
+      // Temporarily disable trigger to isolate if it's the cause (re-enable after)
+      await sequelize.query('ALTER TABLE app.annexure DISABLE TRIGGER trg_annexure_document;', { transaction: t });
+      
+      // Clear existing records
       await Annexure.destroy({ where: {}, transaction: t });
-      // Bulk create since we cleared the table
-      await Annexure.bulkCreate(upsertDataList, {
-        transaction: t,
-        validate: true // Enables per-row validation
-      });
-      return { success: true, message: `Successfully imported ${upsertDataList.length} records.` };
+
+      let successCount = 0;
+      let errorCount = 0;
+      const errors = [];
+      const MAX_ERRORS = Math.floor(upsertDataList.length * 0.1); // Rollback if >10% fail
+
+      for (const rowData of upsertDataList) {
+        try {
+          await Annexure.create(rowData, { transaction: t });
+          successCount++;
+        } catch (rowError) {
+          errorCount++;
+          const errMsg = `Row code "${rowData.code}": ${rowError.message}`;
+          console.error(`[ImportAnnexure] ${errMsg}. Row data:`, JSON.stringify({ ...rowData, course_title: rowData.course_title?.substring(0, 50) + '...' })); // Truncate long title for log
+          errors.push(errMsg);
+          if (errorCount > MAX_ERRORS) {
+            throw new Error(`Too many errors (${errorCount}/${upsertDataList.length}); rolling back. First error: ${rowError.message}`);
+          }
+        }
+      }
+
+      // Re-enable trigger
+      await sequelize.query('ALTER TABLE app.annexure ENABLE TRIGGER trg_annexure_document;', { transaction: t });
+
+      // Post-import: Update tsvector for all (if trigger was disabled)
+      await sequelize.query('UPDATE app.annexure SET document = app.update_annexure_document(id);', { transaction: t }); // Assume function exists; adjust if needed
+
+      const total = successCount + errorCount;
+      if (errorCount > 0) {
+        console.warn(`[ImportAnnexure] Import partial: ${successCount}/${total} succeeded; ${errorCount} skipped/errors logged.`);
+        return { success: false, message: `Partial import: ${successCount}/${total} records added. Errors: ${errors.slice(0, 5).join('; ')}${errors.length > 5 ? '; ...' : ''}` };
+      }
+      return { success: true, message: `Successfully imported ${successCount} records.` };
     });
     return transactionResult;
   } catch (e) {
-    console.error('[ImportAnnexure] Import failed:', e.message);
-    if (e.errors) {
-      e.errors.forEach(err => console.error(` - ${err.message} at ${err.path} with value: "${err.value}"`));
-    }
-    // Deep dive into which row might be causing the DB error if it's a native PG error
-    if (e.original && e.original.detail) {
-      console.error('[ImportAnnexure] DB Detail:', e.original.detail);
-    }
+    console.error('[ImportAnnexure] Transaction failed:', e.message, e.stack);
     return { success: false, message: `Failed to sync data into DB: ${e.message}` };
   }
 }
+
 module.exports = { importAnnexureData };

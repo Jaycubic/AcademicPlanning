@@ -59,35 +59,35 @@ const DegreeProgressAudit = sequelize.define('degreeprogressaudit', {
   },
   discipline_description: {
     type: DataTypes.TEXT,
-    allowNull: false,
+    allowNull: true,
   },
   major: {
     type: DataTypes.TEXT,
-    allowNull: false,
+    allowNull: true,
   },
   minor: {
     type: DataTypes.TEXT,
-    allowNull: false,
+    allowNull: true,
   },
   class_year: {
     type: DataTypes.TEXT,
-    allowNull: false,
+    allowNull: true,
   },
   my_term: {
     type: DataTypes.TEXT,
-    allowNull: false,
+    allowNull: true,
   },
   pe_pathway_id: {
     type: DataTypes.TEXT,
-    allowNull: false,
+    allowNull: true,
   },
   enrollment_status: {
     type: DataTypes.TEXT,
-    allowNull: false,
+    allowNull: true,
   },
   term_name: {
     type: DataTypes.TEXT,
-    allowNull: false,
+    allowNull: true,
   },
   term_credits_attempted: {
     type: DataTypes.INTEGER,
@@ -139,23 +139,23 @@ const DegreeProgressAudit = sequelize.define('degreeprogressaudit', {
   },
   course_connection_id: {
     type: DataTypes.TEXT,
-    allowNull: false,
+    allowNull: true,
   },
   course_offering_id: {
     type: DataTypes.TEXT,
-    allowNull: false,
+    allowNull: true,
   },
   course_code: {
     type: DataTypes.TEXT,
-    allowNull: false,
+    allowNull: true,
   },
   course_title: {
     type: DataTypes.TEXT,
-    allowNull: false,
+    allowNull: true,
   },
   section_id: {
     type: DataTypes.TEXT,
-    allowNull: false,
+    allowNull: true,
   },
   start_date: {
     type: DataTypes.DATEONLY,

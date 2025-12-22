@@ -92,40 +92,41 @@ async function importAnnexureData() {
         const sheetColName = columnMapping[key];
         const colIdx = headerMap[sheetColName];
         const val = row[colIdx];
-        // Handle undefined/null as empty string
-        if (val === undefined || val === null) {
-          rowDict[key] = '';
+        if (val === undefined || val === null || val.toString().trim() === '') {
+          rowDict[key] = null;
         } else {
-          const trimmed = val.toString().trim();
-          rowDict[key] = trimmed; // Set '' for empty/trimmed-empty; avoids nulls for NOT NULL fields
+          rowDict[key] = val.toString().trim();
         }
       });
+
       // Generate Code: acp00000001
       const codeNum = idx + 1;
       const code = `acp${codeNum.toString().padStart(8, '0')}`;
-      // Robust safeInt: handles '', null, undefined, non-numbers -> 0
-      const safeInt = (val) => {
-        if (val === null || val === undefined || val === '') return 0;
+
+      // Robust safeInt: handles '', null, undefined, non-numbers -> 0 or null
+      const safeInt = (val, required = false) => {
+        if (val === null || val === undefined || val === '') return required ? 0 : null;
         const parsed = parseInt(val.toString().trim(), 10);
-        return isNaN(parsed) ? 0 : parsed;
+        return isNaN(parsed) ? (required ? 0 : null) : parsed;
       };
+
       const rowData = {
         code,
-        academic_year: rowDict.academic_year,
-        batch: rowDict.batch,
-        semester: rowDict.semester,
-        course_code: rowDict.course_code,
-        course_title: rowDict.course_title,
-        credits: rowDict.credits,
-        capacity: safeInt(rowDict.capacity),
+        academic_year: rowDict.academic_year || '',
+        batch: rowDict.batch || '',
+        semester: rowDict.semester || '',
+        course_code: rowDict.course_code || '',
+        course_title: rowDict.course_title || '',
+        credits: rowDict.credits || '',
+        capacity: safeInt(rowDict.capacity, true), // Required per table
         year: rowDict.year,
         attribute: rowDict.attribute,
         category: rowDict.category,
         short_name: rowDict.short_name,
-        department: rowDict.department,
-        area: rowDict.area,
+        department: rowDict.department || '',
+        area: rowDict.area || '',
         course_type: rowDict.course_type,
-        sessions: safeInt(rowDict.sessions),
+        sessions: safeInt(rowDict.sessions, false), // Nullable per table
       };
       if (idx < 5 || idx === dataRows.length - 1) console.log(`[ImportAnnexure] Row ${idx + 1} prepared:`, JSON.stringify(rowData));
       upsertDataList.push(rowData);
@@ -143,15 +144,13 @@ async function importAnnexureData() {
     });
     return transactionResult;
   } catch (e) {
-    // Enhanced logging for debugging: find the likely bad row
-    if (upsertDataList && upsertDataList.length > 0) {
-      const badRow = upsertDataList.find(r =>
-        (typeof r.capacity !== 'number' || isNaN(r.capacity)) ||
-        (r.sessions !== undefined && typeof r.sessions !== 'number' || isNaN(r.sessions))
-      );
-      if (badRow) {
-        console.error('[ImportAnnexure] Bad row detected:', JSON.stringify(badRow));
-      }
+    console.error('[ImportAnnexure] Import failed:', e.message);
+    if (e.errors) {
+      e.errors.forEach(err => console.error(` - ${err.message} at ${err.path} with value: "${err.value}"`));
+    }
+    // Deep dive into which row might be causing the DB error if it's a native PG error
+    if (e.original && e.original.detail) {
+      console.error('[ImportAnnexure] DB Detail:', e.original.detail);
     }
     return { success: false, message: `Failed to sync data into DB: ${e.message}` };
   }

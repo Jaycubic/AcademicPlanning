@@ -174,8 +174,10 @@ async function importAnnexureData() {
       // Re-enable trigger
       await sequelize.query('ALTER TABLE app.annexure ENABLE TRIGGER trg_annexure_document;', { transaction: t });
 
-      // Post-import: Update tsvector for all (if trigger was disabled)
-      await sequelize.query('UPDATE app.annexure SET document = app.update_annexure_document(id);', { transaction: t }); // Assume function exists; adjust if needed
+      // Post-import: Trigger tsvector population by firing a dummy update on all rows (since trigger is BEFORE UPDATE)
+      if (successCount > 0) {
+        await sequelize.query('UPDATE app.annexure SET updated_at = updated_at;', { transaction: t });
+      }
 
       const total = successCount + errorCount;
       if (errorCount > 0) {

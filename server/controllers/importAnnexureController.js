@@ -103,15 +103,21 @@ async function importAnnexureData() {
 
       const upsertDataList = [];
       dataRows.forEach((row, idx) => {
-        // Skip empty rows
-        if (!row || row.length === 0 || !row.some(cell => cell && cell.trim())) return;
+        // Skip completely empty rows
+        if (!row || row.length === 0 || !row.some(cell => cell && typeof cell === 'string' && cell.trim())) return;
 
         const rowDict = {};
         Object.keys(columnMapping).forEach(key => {
           const sheetColName = columnMapping[key];
           const colIdx = headerMap[sheetColName];
           const val = row[colIdx];
-          rowDict[key] = (val !== undefined && val !== '') ? val.trim() : null;
+          // Robustly handle empty strings and whitespace
+          if (val === undefined || val === null) {
+            rowDict[key] = null;
+          } else {
+            const trimmed = val.toString().trim();
+            rowDict[key] = trimmed === '' ? null : trimmed;
+          }
         });
 
         // Generate Code: acp00000001
@@ -143,7 +149,7 @@ async function importAnnexureData() {
           sessions: safeInt(rowDict.sessions),
         };
 
-        if (idx < 5) console.log(`[ImportAnnexure] Row ${idx + 1} prepared:`, JSON.stringify(rowData));
+        if (idx < 5 || idx === dataRows.length - 1) console.log(`[ImportAnnexure] Row ${idx + 1} prepared:`, JSON.stringify(rowData));
         upsertDataList.push(rowData);
       });
 

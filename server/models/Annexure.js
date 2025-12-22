@@ -36,7 +36,7 @@ const Annexure = sequelize.define('annexure', {
   },
   credits: {
     type: DataTypes.TEXT,
-    allowNull: false,
+    allowNull: true,
   },
   capacity: {
     type: DataTypes.INTEGER,

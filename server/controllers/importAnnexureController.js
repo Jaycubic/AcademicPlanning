@@ -103,18 +103,28 @@ async function importAnnexureData() {
 
       const upsertDataList = [];
       dataRows.forEach((row, idx) => {
+        // Skip empty rows
+        if (!row || row.length === 0 || !row.some(cell => cell && cell.trim())) return;
+
         const rowDict = {};
         Object.keys(columnMapping).forEach(key => {
           const sheetColName = columnMapping[key];
           const colIdx = headerMap[sheetColName];
-          rowDict[key] = row[colIdx] || null;
+          const val = row[colIdx];
+          rowDict[key] = (val !== undefined && val !== '') ? val.trim() : null;
         });
 
         // Generate Code: acp00000001
         const codeNum = idx + 1;
         const code = `acp${codeNum.toString().padStart(8, '0')}`;
 
-        const upsertData = {
+        const safeInt = (val) => {
+          if (val === null || val === undefined) return 0;
+          const parsed = parseInt(val, 10);
+          return isNaN(parsed) ? 0 : parsed;
+        };
+
+        const rowData = {
           code,
           academic_year: rowDict.academic_year,
           batch: rowDict.batch,
@@ -122,7 +132,7 @@ async function importAnnexureData() {
           course_code: rowDict.course_code,
           course_title: rowDict.course_title,
           credits: rowDict.credits,
-          capacity: parseInt(rowDict.capacity) || 0,
+          capacity: safeInt(rowDict.capacity),
           year: rowDict.year,
           attribute: rowDict.attribute,
           category: rowDict.category,
@@ -130,11 +140,14 @@ async function importAnnexureData() {
           department: rowDict.department,
           area: rowDict.area,
           course_type: rowDict.course_type,
-          sessions: parseInt(rowDict.sessions) || 0,
+          sessions: safeInt(rowDict.sessions),
         };
-        upsertDataList.push(upsertData);
+
+        if (idx < 5) console.log(`[ImportAnnexure] Row ${idx + 1} prepared:`, JSON.stringify(rowData));
+        upsertDataList.push(rowData);
       });
 
+      console.log(`[ImportAnnexure] Prepared ${upsertDataList.length} rows for bulk insert.`);
       // Bulk create since we cleared the table
       await Annexure.bulkCreate(upsertDataList, { transaction: t });
 

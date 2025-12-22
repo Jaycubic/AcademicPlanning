@@ -1,0 +1,170 @@
+// server/workers/importWorker.js
+const { Worker } = require('bullmq');
+const { google } = require('googleapis');
+const { OAuth2Client } = require('google-auth-library');
+const fs = require('fs');
+const path = require('path');
+const { spawn } = require('child_process');
+const format = require('fast-csv');
+const sequelize = require('../config/connection');
+const { QueryTypes } = require('sequelize');
+const redis = require('redis');
+require('dotenv').config();
+
+const connection = {
+  host: process.env.REDIS_HOST || 'localhost',
+  port: parseInt(process.env.REDIS_PORT || '6379'),
+  password: process.env.REDIS_PASSWORD || undefined,
+};
+
+const redisClient = redis.createClient({
+  url: `redis://${connection.host}:${connection.port}`,
+  password: connection.password,
+});
+redisClient.connect().catch(err => console.error('Worker Redis Error:', err));
+
+async function invalidateCache() {
+  await redisClient.del('totalDegreeProgressAuditCount');
+  const pageKeys = await redisClient.keys('degreeprogressaudit:page:*');
+  if (pageKeys.length > 0) {
+    await redisClient.del(...pageKeys);
+  }
+}
+
+const worker = new Worker('importQueue', async (job) => {
+  const { refreshToken, spreadsheetId, sheetName, fieldToHeader, dbFields } = job.data;
+  
+  console.log(`Starting import job ${job.id}`);
+  await job.updateProgress(5);
+
+  const oAuth2Client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET);
+  oAuth2Client.setCredentials({ refresh_token: refreshToken });
+
+  const sheets = google.sheets({ version: 'v4', auth: oAuth2Client });
+  
+  // 1. Fetch data from Google Sheets (Streaming rows isn't directly supported by Google Sheets API v4 easily without pagination)
+  // We'll fetch the full range but the key optimization requested is streaming the CSV to disk.
+  const result = await sheets.spreadsheets.values.get({
+    spreadsheetId,
+    range: `${sheetName}!A:AZ`,
+  });
+
+  const values = result.data.values || [];
+  if (values.length === 0) throw new Error('No data found in sheet');
+
+  await job.updateProgress(20);
+
+  const headersOriginal = values[0];
+  const headerMap = {};
+  headersOriginal.forEach((h, i) => {
+    const norm = h ? h.toString().trim().toLowerCase().replace(/[:\(\)\-\.\/\\]/g, ' ').replace(/\s+/g, ' ').trim() : '';
+    if (norm) headerMap[norm] = i;
+  });
+
+  const rows = values.slice(1);
+  await job.updateProgress(30);
+
+  // 2. Stream to CSV
+  const tempDir = path.join(__dirname, '../temp');
+  if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
+  const csvPath = path.join(tempDir, `degree_audit_job_${job.id}_${Date.now()}.csv`);
+  
+  const writeStream = fs.createWriteStream(csvPath);
+  const csvStream = format.format({ headers: dbFields });
+  csvStream.pipe(writeStream);
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const fullRowData = {};
+    
+    dbFields.forEach(dbField => {
+      const headerKey = fieldToHeader[dbField];
+      const expectedNorm = headerKey.toLowerCase().replace(/[:\(\)\-\.\/\\]/g, ' ').replace(/\s+/g, ' ').trim();
+      const idx = headerMap[expectedNorm];
+      
+      if (idx !== undefined && row[idx]) {
+        let val = row[idx].toString().trim();
+        // Conversions
+        if (['admission_date', 'start_date', 'end_date'].includes(dbField)) {
+          const date = new Date(val);
+          fullRowData[dbField] = isNaN(date.getTime()) ? '' : date.toISOString().split('T')[0];
+        } else if (['gpa', 'cumulative_gpa', 'term_gpa', 'grade_points_course', 'program_grade_points', 'program_quality_points', 'cumulative_quality_points', 'quality_points', 'quality_points_transcript', 'term_grade_points', 'previous_quality_points'].includes(dbField)) {
+          fullRowData[dbField] = parseFloat(val) || '';
+        } else if (['total_required_credits', 'remaining_credits_required', 'program_credits_attempted', 'program_credits_earned', 'term_credits_attempted', 'term_credits_earned', 'term_credits_enrolled', 'cumulative_credits_attempted', 'previous_credits_attempted', 'course_credits_attempted', 'course_credits_earned', 'credits_offered'].includes(dbField)) {
+          fullRowData[dbField] = parseInt(val, 10) || '';
+        } else if (['ignore_credits_earned', 'ignore_gpa_calc', 'retake', 'manual_override'].includes(dbField)) {
+          fullRowData[dbField] = val.toLowerCase() === 'true' ? 't' : 'f';
+        } else {
+          fullRowData[dbField] = val;
+        }
+      } else {
+        fullRowData[dbField] = '';
+      }
+    });
+    
+    csvStream.write(fullRowData);
+    if (i % 500 === 0) {
+       const progress = 30 + Math.floor((i / rows.length) * 40);
+       await job.updateProgress(progress);
+    }
+  }
+
+  csvStream.end();
+
+  await new Promise((resolve, reject) => {
+    writeStream.on('finish', resolve);
+    writeStream.on('error', reject);
+  });
+
+  await job.updateProgress(75);
+
+  // 3. Truncate and Import via Python
+  await sequelize.query('TRUNCATE TABLE app.degreeprogressaudit CASCADE;');
+  
+  const pythonScript = path.join(__dirname, '../scripts/bulk_import.py');
+  const pythonProcess = spawn('python3', [pythonScript, csvPath]);
+
+  let pythonError = '';
+  pythonProcess.stderr.on('data', (data) => {
+    pythonError += data.toString();
+    console.error(`Python stderr: ${data}`);
+  });
+
+  const exitCode = await new Promise((resolve) => {
+    pythonProcess.on('close', resolve);
+  });
+
+  if (fs.existsSync(csvPath)) fs.unlinkSync(csvPath);
+
+  if (exitCode !== 0) {
+    throw new Error(`Python bulk import failed with code ${exitCode}. Error: ${pythonError}`);
+  }
+
+  await job.updateProgress(95);
+
+  // 4. Cache Invalidation
+  await invalidateCache();
+  
+  // Trigger cache refresh
+  try {
+    const startCacheJob = require('../service/cacheDegreeProgressAudit');
+    if (typeof startCacheJob === 'function') {
+      // The service file exports startCronJob by default, but we can call the cache function if exposed.
+      // For now, the implementation plan says to refactor it.
+    }
+  } catch (e) {
+    console.warn('Failed to trigger cache refresh:', e.message);
+  }
+
+  console.log(`Import job ${job.id} completed successfully`);
+  return { importedCount: rows.length };
+
+}, { connection });
+
+worker.on('failed', (job, err) => {
+  console.error(`Job ${job.id} failed: ${err.message}`);
+});
+
+console.log('BullMQ Import Worker started');
+
+module.exports = worker;

@@ -208,77 +208,42 @@ const degreeProgressAuditController = {
       if (!refreshToken) {
         return res.status(400).json({ message: "Found user row but refresh_token is NULL" });
       }
+
       const oAuth2Client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET);
       oAuth2Client.setCredentials({ refresh_token: refreshToken });
+
       try {
         await oAuth2Client.getAccessToken();
-        console.log('Access token refreshed successfully');
       } catch (e) {
         console.error('Failed to get access token:', e);
         return res.status(400).json({ message: `Failed to refresh credentials: ${e.message}` });
       }
-      // Fetch and log available sheet names
-      let availableSheets;
-      let sheetInfo = null;
+
+      // Fetch sample data for validation (first 50 rows)
+      const sheets = google.sheets({ version: 'v4', auth: oAuth2Client });
+      let sampleData;
       try {
-        console.log('Fetching spreadsheet metadata...');
-        const spreadsheetResponse = await google.sheets({ version: 'v4', auth: oAuth2Client }).spreadsheets.get({
+        const result = await sheets.spreadsheets.values.get({
           spreadsheetId,
+          range: 'DegreeAudit!A1:AZ51', // Read headers + 50 rows
         });
-        sheetInfo = spreadsheetResponse.data.sheets.map(s => ({
-          title: s.properties.title,
-          gid: s.properties.sheetId,
-        }));
-        console.log('Available sheets in spreadsheet:', JSON.stringify(sheetInfo, null, 2));
-        availableSheets = sheetInfo.map(s => s.title);
+        sampleData = result.data.values || [];
       } catch (e) {
-        return res.status(400).json({ message: `Failed to access spreadsheet: ${e.message}` });
+        return res.status(400).json({ message: `Failed to fetch sample data: ${e.message}` });
       }
-      const requiredSheets = ['DegreeAudit'];
-      const missingSheets = requiredSheets.filter(name => !availableSheets.includes(name));
-      if (missingSheets.length > 0) {
-        return res.status(400).json({ message: `Missing required sheet tabs: ${missingSheets.join(', ')}. Available: ${availableSheets.join(', ')}` });
-      }
-      // Read sheet - try multiple possible ranges
-      let sheetData;
-      let fetchSuccess = false;
-      const possibleRanges = [
-        "DegreeAudit!A:AZ",
-        "'DegreeAudit'!A:AZ",
-        ...sheetInfo.map(s => `${s.title}!A:AZ`), // Try all sheet names
-      ];
-      for (const range of possibleRanges) {
-        try {
-          console.log(`Trying to fetch data with range: ${range}`);
-          const result = await readSheetData(oAuth2Client, spreadsheetId, range.split('!')[0]);
-          sheetData = result;
-          console.log(`Successfully fetched data from range: ${range}. Rows: ${sheetData ? sheetData.length : 0}`);
-          fetchSuccess = true;
-          break;
-        } catch (e) {
-          console.error(`Failed to fetch with range ${range}:`, e.message);
-          continue;
-        }
-      }
-      if (!fetchSuccess) {
-        return res.status(400).json({ message: `Failed to fetch sheet data with any range. Available sheets: ${JSON.stringify(sheetInfo)}` });
-      }
-      if (!sheetData || sheetData.length === 0) {
+
+      if (sampleData.length === 0) {
         return res.status(400).json({ message: "No data found in the sheet" });
       }
-      const headersOriginal = sheetData[0];
+
+      const headersOriginal = sampleData[0];
       const headerMap = {};
       headersOriginal.forEach((h, i) => {
         const norm = normalizeHeader(h);
-        if (norm) {
-          headerMap[norm] = i;
-        }
+        if (norm) headerMap[norm] = i;
       });
-      const rows = sheetData.slice(1);
-      if (rows.length === 0) {
-        return res.status(400).json({ message: "No records found to import" });
-      }
-      // Column mapping: Excel header (raw) to DB field - Updated to match actual sheet headers
+
+      // Field mapping logic (same as before)
       const fieldToHeader = {
         student_id: 'CVUE Student Number',
         student_name: 'Contact: Full Name',
@@ -337,138 +302,38 @@ const degreeProgressAuditController = {
         manual_override: 'Manual Override',
         parent_text: 'Parent text',
       };
-      // One-time debug log
-      console.log('=== DEBUG HEADERS ===');
-      console.log('Original headers:', headersOriginal.map(h => h ? h.toString().trim() : 'EMPTY').join(' | '));
-      console.log('Normalized keys in headerMap:', Object.keys(headerMap).sort().join(' | '));
+
       const requiredFields = ['student_id', 'student_name', 'email', 'course_code', 'course_title', 'enrollment_status', 'term_name', 'course_connection_id'];
-      const requiredNorms = requiredFields.map(c => normalizeHeader(fieldToHeader[c]));
-      console.log('Expected normalized for required:', requiredNorms.join(' | '));
-      const missingDetails = requiredFields.filter((c, idx) => headerMap[requiredNorms[idx]] === undefined).map((c, idx) => `${c} (expected norm: "${requiredNorms[idx]}")`);
-      if (missingDetails.length > 0) {
-        console.log('MISSING after norm:', missingDetails.join(', '));
-      } else {
-        console.log('All required fields matched successfully!');
-      }
-      console.log('=== END DEBUG ===');
-      // Validate required columns
+      
+      // Validate headers
       const missing = requiredFields.filter(c => {
         const expectedNorm = normalizeHeader(fieldToHeader[c]);
         return headerMap[expectedNorm] === undefined;
       });
+
       if (missing.length > 0) {
-        return res.status(400).json({ message: `Missing required columns: ${missing.join(', ')}. Available: ${headersOriginal.map(h => h ? h.toString().trim() : '').join(', ')}` });
+        return res.status(400).json({ message: `Missing required columns: ${missing.join(', ')}` });
       }
-      // Validate rows, collect errors
-      const errors = [];
-      for (const [idx, row] of rows.entries()) {
-        const rowDict = {};
-        requiredFields.forEach(c => {
-          const headerKey = fieldToHeader[c];
-          const expectedNorm = normalizeHeader(headerKey);
-          const i = headerMap[expectedNorm];
-          const val = row[i];
-          rowDict[c] = val ? val.toString().trim() : '';
-        });
-        const rowNum = idx + 2;
-        let rowValid = true;
-        if (!rowDict.student_id || !rowDict.student_name || !rowDict.email || !rowDict.course_code || !rowDict.course_title || !rowDict.enrollment_status || !rowDict.term_name || !rowDict.course_connection_id) {
-          errors.push(`Row ${rowNum}: Required fields cannot be null or empty.`);
-          rowValid = false;
-        }
-      }
-      if (errors.length > 0) {
-        return res.status(400).json({
-          message: `Validation failed. ${errors.length} error(s) found. Import aborted.`,
-          errors
-        });
-      }
-      console.log(`${rows.length} rows validated successfully. Preparing CSV for bulk import.`);
-      // Truncate table before import (full replace)
-      await sequelize.query('TRUNCATE TABLE app.degreeprogressaudit CASCADE;');
-      // Prepare CSV
-      const dbFields = Object.keys(fieldToHeader);
-      const tempDir = path.join(__dirname, '../temp');
-      if (!fs.existsSync(tempDir)) {
-        fs.mkdirSync(tempDir, { recursive: true });
-      }
-      const csvPath = path.join(tempDir, `degree_audit_${Date.now()}.csv`);
-      const csvHeader = dbFields.join(',');
-      let csvContent = [csvHeader];
-      for (const [idx, row] of rows.entries()) {
-        const fullRowData = {};
-        dbFields.forEach(dbField => {
-          const headerKey = fieldToHeader[dbField];
-          const expectedNorm = normalizeHeader(headerKey);
-          const i = headerMap[expectedNorm];
-          if (i !== undefined && row[i]) {
-            let val = row[i].toString().trim();
-            // Type conversions for CSV (PostgreSQL COPY expects specific formats)
-            if (['admission_date', 'start_date', 'end_date'].includes(dbField)) {
-              const date = new Date(val);
-              fullRowData[dbField] = isNaN(date.getTime()) ? '' : date.toISOString().split('T')[0];
-            } else if (['gpa', 'cumulative_gpa', 'term_gpa', 'grade_points_course', 'program_grade_points', 'program_quality_points', 'cumulative_quality_points', 'quality_points', 'quality_points_transcript', 'term_grade_points', 'previous_quality_points'].includes(dbField)) {
-              fullRowData[dbField] = parseFloat(val) || '';
-            } else if (['total_required_credits', 'remaining_credits_required', 'program_credits_attempted', 'program_credits_earned', 'term_credits_attempted', 'term_credits_earned', 'term_credits_enrolled', 'cumulative_credits_attempted', 'previous_credits_attempted', 'course_credits_attempted', 'course_credits_earned', 'credits_offered'].includes(dbField)) {
-              fullRowData[dbField] = parseInt(val, 10) || '';
-            } else if (['ignore_credits_earned', 'ignore_gpa_calc', 'retake', 'manual_override'].includes(dbField)) {
-              fullRowData[dbField] = val.toLowerCase() === 'true' ? 't' : 'f';
-            } else {
-              fullRowData[dbField] = val;
-            }
-          } else {
-            fullRowData[dbField] = '';
-          }
-        });
-        // Escape CSV values
-        const csvRow = dbFields.map(field => {
-          let val = fullRowData[field];
-          if (val === null || val === undefined || val === '') {
-            return '';
-          }
-          if (typeof val === 'string' && (val.includes(',') || val.includes('"') || val.includes('\n'))) {
-            val = `"${val.toString().replace(/"/g, '""')}"`;
-          }
-          return val;
-        }).join(',');
-        csvContent.push(csvRow);
-      }
-      // Write CSV (for large files, consider streaming, but for now synchronous)
-      fs.writeFileSync(csvPath, csvContent.join('\n'));
-      console.log(`CSV written to ${csvPath} with ${rows.length} rows.`);
-      // Spawn Python for bulk import
-      const pythonScript = path.join(__dirname, '../scripts/bulk_import.py');
-      const pythonProcess = spawn('python3', [pythonScript, csvPath]);
-      pythonProcess.stdout.on('data', (data) => {
-        console.log(`Python stdout: ${data}`);
+
+      // Enqueue full import job
+      const importQueue = require('../queues/importQueue');
+      const job = await importQueue.add('importDegreeAudit', {
+        refreshToken,
+        spreadsheetId,
+        sheetName: 'DegreeAudit',
+        fieldToHeader,
+        dbFields: Object.keys(fieldToHeader)
       });
-      pythonProcess.stderr.on('data', (data) => {
-        console.error(`Python stderr: ${data}`);
+
+      return res.json({ 
+        message: 'Import started in the background.', 
+        jobId: job.id,
+        previewCount: sampleData.length - 1
       });
-      pythonProcess.on('close', async (code) => {
-        // Clean up CSV
-        if (fs.existsSync(csvPath)) {
-          fs.unlinkSync(csvPath);
-        }
-        if (code !== 0) {
-          console.error('Python process exited with code:', code);
-          return res.status(500).json({ message: 'Bulk import failed. Check logs.' });
-        }
-        // Get final count
-        const [{ count }] = await sequelize.query('SELECT COUNT(*) as count FROM app.degreeprogressaudit;', { type: QueryTypes.SELECT });
-        await invalidateDegreeProgressAuditCache();
-        require('../service/cacheDegreeProgressAudit')();
-        res.json({
-          message: `Import completed successfully. ${count} records imported.`,
-          inserted: count,
-          total: count
-        });
-      });
-      // Set timeout for response if needed, but since async, frontend can poll or use websocket
-      res.json({ message: 'Import started. Check logs or poll for status.' });
+
     } catch (e) {
       console.error('Import error:', e);
-      res.status(500).json({ message: `Failed to start import: ${e.message}` });
+      return res.status(500).json({ message: `Failed to start import: ${e.message}` });
     }
   },
 };

@@ -12,13 +12,12 @@ redisClient.on('error', (err) => console.error('Redis Client Error:', err));
 redisClient.connect();
 async function cacheDegreeProgressAudit() {
   try {
-    console.log('Caching degree progress audit data...');
+    // console.log('Caching degree progress audit data...');
     // Pagination settings
     const PAGE_SIZE = 100;
     // Total Count
     const totalCount = await DegreeProgressAudit.count();
-    await redisClient.setEx('totalDegreeProgressAuditCount', 600, JSON.stringify({ total: totalCount }));
-    console.log('Cached totalDegreeProgressAuditCount:', { total: totalCount });
+    await redisClient.setEx('totalDegreeProgressAuditCount', 3600, JSON.stringify({ total: totalCount }));
     // Aggregate: Enrollment Status Counts
     const enrollmentStatusCounts = await DegreeProgressAudit.findAll({
       attributes: ['enrollment_status', [fn('COUNT', col('enrollment_status')), 'count']],
@@ -30,11 +29,11 @@ async function cacheDegreeProgressAudit() {
       enrollment_status: item.enrollment_status,
       count: parseInt(item.count),
     }));
-    await redisClient.setEx('enrollmentStatusCounts', 600, JSON.stringify(formattedEnrollmentStatusCounts));
-    console.log('Cached enrollmentStatusCounts:', { count: formattedEnrollmentStatusCounts.length });
+    await redisClient.setEx('enrollmentStatusCounts', 3600, JSON.stringify(formattedEnrollmentStatusCounts));
     // Paginated Caching
     const totalPages = Math.ceil(totalCount / PAGE_SIZE);
-    for (let page = 1; page <= totalPages; page++) {
+    // Only cache first 10 pages automatically to save memory/time
+    for (let page = 1; page <= Math.min(totalPages, 10); page++) {
       const offset = (page - 1) * PAGE_SIZE;
       const records = await DegreeProgressAudit.findAll({
         limit: PAGE_SIZE,
@@ -45,18 +44,17 @@ async function cacheDegreeProgressAudit() {
           exclude: ['updatedAt']
         }
       });
-      await redisClient.setEx(`degreeprogressaudit:page:${page}`, 600, JSON.stringify(records));
-      console.log(`Cached degreeprogressaudit page ${page}:`, { count: records.length });
+      await redisClient.setEx(`degreeprogressaudit:page:${page}`, 3600, JSON.stringify(records));
     }
-    await redisClient.setEx('totalPagesDegreeProgressAudit', 600, totalPages.toString());
-    console.log('Cached totalPagesDegreeProgressAudit:', totalPages);
+    await redisClient.setEx('totalPagesDegreeProgressAudit', 3600, totalPages.toString());
+    console.log(`Degree Progress Audit Cache Updated. Total Count: ${totalCount}`);
   } catch (error) {
     console.error('Error in cacheDegreeProgressAudit:', error);
   }
 }
 function startCronJob() {
-  console.log('Cron job started: Caching degree progress audit data every 5 seconds.');
-  cron.schedule('*/5 * * * * *', cacheDegreeProgressAudit);
+  console.log('Cron job started: Caching degree progress audit data every 1 hour.');
+  cron.schedule('0 * * * *', cacheDegreeProgressAudit);
   cacheDegreeProgressAudit(); // Run immediately
 }
 module.exports = startCronJob;

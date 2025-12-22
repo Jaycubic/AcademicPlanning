@@ -56,7 +56,9 @@ def main():
         sys.exit(0)
 
     except Exception as e:
-        print(f"Error during bulk import: {str(e)}")
+        import traceback
+        print(f"Error during bulk import: {str(e)}", file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
         sys.exit(1)
 
 if __name__ == "__main__":

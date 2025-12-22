@@ -105,12 +105,24 @@ async function importAnnexureData() {
       // Generate Code: acp00000001
       const codeNum = idx + 1;
       const code = `acp${codeNum.toString().padStart(8, '0')}`;
-      // Robust safeInt: handles '', null, undefined, non-numbers -> 0
-      const safeInt = (val) => {
-        if (val === null || val === undefined || val === '') return 0;
-        const parsed = parseInt(val.toString().trim(), 10);
-        return isNaN(parsed) ? 0 : parsed;
+      // Ultra-robust safeInt: Force to number, default 0, log raw if suspicious
+      const safeInt = (val, fieldName, rowIdx, code) => {
+        let rawVal = val;
+        if (val === undefined || val === null) rawVal = '';
+        else rawVal = val.toString ? val.toString().trim() : String(val).trim();
+        if (rawVal === '' || !rawVal) {
+          if (idx < 5 || idx > dataRows.length - 6) console.log(`[ImportAnnexure] Defaulting ${fieldName} to 0 for row ${rowIdx + 1} (code: ${code}, raw: "${val}")`);
+          return 0;
+        }
+        const parsed = parseInt(rawVal, 10);
+        if (isNaN(parsed)) {
+          console.warn(`[ImportAnnexure] Non-numeric ${fieldName} "${rawVal}" defaulted to 0 for row ${rowIdx + 1} (code: ${code})`);
+          return 0;
+        }
+        return parsed;
       };
+      const capacityRaw = rowDict.capacity;
+      const sessionsRaw = rowDict.sessions;
       const rowData = {
         code,
         academic_year: rowDict.academic_year,
@@ -119,7 +131,7 @@ async function importAnnexureData() {
         course_code: rowDict.course_code,
         course_title: rowDict.course_title,
         credits: rowDict.credits,
-        capacity: safeInt(rowDict.capacity),
+        capacity: safeInt(capacityRaw, 'capacity', idx, code),
         year: rowDict.year,
         attribute: rowDict.attribute,
         category: rowDict.category,
@@ -127,15 +139,18 @@ async function importAnnexureData() {
         department: rowDict.department,
         area: rowDict.area,
         course_type: rowDict.course_type,
-        sessions: safeInt(rowDict.sessions),
+        sessions: safeInt(sessionsRaw, 'sessions', idx, code),
       };
-      // Pre-validate: Log/skip if integers not numbers
+      // Force to number (belt-and-suspenders)
+      rowData.capacity = Number(rowData.capacity) || 0;
+      rowData.sessions = Number(rowData.sessions) || 0;
+      // Pre-validate: Double-check
       if (typeof rowData.capacity !== 'number' || isNaN(rowData.capacity)) {
-        console.error(`[ImportAnnexure] Skipping row ${idx + 1} (code: ${code}): Invalid capacity (${rowData.capacity})`);
+        console.error(`[ImportAnnexure] Skipping row ${idx + 1} (code: ${code}): Invalid capacity after safeInt (${rowData.capacity}, raw: "${capacityRaw}")`);
         return;
       }
       if (rowData.sessions !== undefined && (typeof rowData.sessions !== 'number' || isNaN(rowData.sessions))) {
-        console.error(`[ImportAnnexure] Skipping row ${idx + 1} (code: ${code}): Invalid sessions (${rowData.sessions})`);
+        console.error(`[ImportAnnexure] Skipping row ${idx + 1} (code: ${code}): Invalid sessions after safeInt (${rowData.sessions}, raw: "${sessionsRaw}")`);
         return;
       }
       if (idx < 5 || idx === dataRows.length - 1) console.log(`[ImportAnnexure] Row ${idx + 1} prepared:`, JSON.stringify(rowData));
@@ -174,10 +189,10 @@ async function importAnnexureData() {
       // Re-enable trigger
       await sequelize.query('ALTER TABLE app.annexure ENABLE TRIGGER trg_annexure_document;', { transaction: t });
 
-      // Post-import: Trigger tsvector population by firing a dummy update on all rows (since trigger is BEFORE UPDATE)
-      if (successCount > 0) {
-        await sequelize.query('UPDATE app.annexure SET updated_at = updated_at;', { transaction: t });
-      }
+      // Temporarily skip dummy UPDATE to avoid potential issues; run manual tsvector update if needed post-import
+      // if (successCount > 0) {
+      //   await sequelize.query('UPDATE app.annexure SET updated_at = updated_at;', { transaction: t });
+      // }
 
       const total = successCount + errorCount;
       if (errorCount > 0) {

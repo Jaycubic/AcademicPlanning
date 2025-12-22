@@ -94,12 +94,13 @@ async function importAnnexureData() {
     return { success: false, message: "No records found in the sheet to import" };
   }
 
+  let upsertDataList; // Declare outside the transaction for catch block access
   try {
     const transactionResult = await sequelize.transaction(async (t) => {
       // Clear existing records as we are generating codes from scratch to maintain sync
       await Annexure.destroy({ where: {}, transaction: t });
 
-      const upsertDataList = [];
+      upsertDataList = [];
       dataRows.forEach((row, idx) => {
         // Skip completely empty rows
         if (!row || row.length === 0 || !row.some(cell => cell && typeof cell === 'string' && cell.trim())) return;

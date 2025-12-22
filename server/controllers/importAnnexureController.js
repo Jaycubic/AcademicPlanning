@@ -97,8 +97,6 @@ async function importAnnexureData() {
   try {
     const transactionResult = await sequelize.transaction(async (t) => {
       // Clear existing records as we are generating codes from scratch to maintain sync
-      // If the user wants to keep manually added records, we would need to handle collisions
-      // But usually "sync" with sheet means sheet is source of truth.
       await Annexure.destroy({ where: {}, transaction: t });
 
       const upsertDataList = [];
@@ -111,12 +109,12 @@ async function importAnnexureData() {
           const sheetColName = columnMapping[key];
           const colIdx = headerMap[sheetColName];
           const val = row[colIdx];
-          // Robustly handle empty strings and whitespace
+          // Handle undefined/null as empty string
           if (val === undefined || val === null) {
-            rowDict[key] = null;
+            rowDict[key] = '';
           } else {
             const trimmed = val.toString().trim();
-            rowDict[key] = trimmed === '' ? null : trimmed;
+            rowDict[key] = trimmed;  // Set '' for empty/trimmed-empty; avoids nulls for NOT NULL fields
           }
         });
 
@@ -124,9 +122,10 @@ async function importAnnexureData() {
         const codeNum = idx + 1;
         const code = `acp${codeNum.toString().padStart(8, '0')}`;
 
+        // Robust safeInt: handles '', null, undefined, non-numbers -> 0
         const safeInt = (val) => {
-          if (val === null || val === undefined) return 0;
-          const parsed = parseInt(val, 10);
+          if (val === null || val === undefined || val === '') return 0;
+          const parsed = parseInt(val.toString().trim(), 10);
           return isNaN(parsed) ? 0 : parsed;
         };
 
@@ -154,13 +153,26 @@ async function importAnnexureData() {
       });
 
       console.log(`[ImportAnnexure] Prepared ${upsertDataList.length} rows for bulk insert.`);
-      // Bulk create since we cleared the table
-      await Annexure.bulkCreate(upsertDataList, { transaction: t });
+      // Bulk create with validation enabled (catches model issues early)
+      await Annexure.bulkCreate(upsertDataList, { 
+        transaction: t,
+        validate: true  // Enables per-row validation
+      });
 
       return { success: true, message: `Successfully imported ${upsertDataList.length} records.` };
     });
     return transactionResult;
   } catch (e) {
+    // Enhanced logging for debugging: find the likely bad row
+    if (upsertDataList && upsertDataList.length > 0) {
+      const badRow = upsertDataList.find(r => 
+        (typeof r.capacity !== 'number' || isNaN(r.capacity)) || 
+        (r.sessions !== undefined && typeof r.sessions !== 'number' || isNaN(r.sessions))
+      );
+      if (badRow) {
+        console.error('[ImportAnnexure] Bad row detected:', JSON.stringify(badRow));
+      }
+    }
     return { success: false, message: `Failed to sync data into DB: ${e.message}` };
   }
 }

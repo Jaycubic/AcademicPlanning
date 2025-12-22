@@ -36,11 +36,11 @@ const Annexure = sequelize.define('annexure', {
   },
   credits: {
     type: DataTypes.TEXT,
-    allowNull: true,
+    allowNull: false,  // Match table NOT NULL; empties will be ""
   },
   capacity: {
     type: DataTypes.INTEGER,
-    allowNull: true,
+    allowNull: false,  // Match table NOT NULL; empties become 0
   },
   year: {
     type: DataTypes.TEXT,
@@ -60,11 +60,11 @@ const Annexure = sequelize.define('annexure', {
   },
   department: {
     type: DataTypes.TEXT,
-    allowNull: false,
+    allowNull: false,  // Match table
   },
   area: {
     type: DataTypes.TEXT,
-    allowNull: false,
+    allowNull: false,  // Match table
   },
   course_type: {
     type: DataTypes.TEXT,
@@ -72,7 +72,7 @@ const Annexure = sequelize.define('annexure', {
   },
   sessions: {
     type: DataTypes.INTEGER,
-    allowNull: true,
+    allowNull: true,  // Matches table
   },
 }, {
   schema: 'app',

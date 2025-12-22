@@ -103,9 +103,14 @@ const worker = new Worker('importQueue', async (job) => {
     });
     
     csvStream.write(fullRowData);
-    if (i % 500 === 0) {
-       const progress = 30 + Math.floor((i / rows.length) * 40);
-       await job.updateProgress(progress);
+    if (i % 200 === 0 || i === rows.length - 1) {
+       const progressPercent = 30 + Math.floor((i / rows.length) * 50);
+       await job.updateProgress({
+         percent: progressPercent,
+         processed: i + 1,
+         total: rows.length,
+         stage: 'Streaming to CSV'
+       });
     }
   }
 

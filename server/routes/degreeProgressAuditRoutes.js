@@ -8,5 +8,6 @@ const { validateToken } = require('../middleware/auth');
 router.get('/', validateToken, degreeProgressAuditController.getAllDegreeProgressAudit);
 router.get('/unique', validateToken, degreeProgressAuditController.getUnique);
 router.post('/import', validateToken, degreeProgressAuditController.importFromSheet);
+router.get('/import-status/:jobId', validateToken, degreeProgressAuditController.getImportStatus);
 
 module.exports = router;

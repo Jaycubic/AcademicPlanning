@@ -98,6 +98,7 @@ function DegreeProgressAudit() {
   const [sortDir, setSortDir] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [isImporting, setIsImporting] = useState(false);
+  const [importProgress, setImportProgress] = useState(null); // { percent, processed, total, stage }
   const [loadingFilters, setLoadingFilters] = useState({});
   const [searchInput, setSearchInput] = useState('');
 
@@ -124,31 +125,31 @@ function DegreeProgressAudit() {
     setCurrentPage(1);
   }, [globalFilters, columnFilters, sortField, sortDir]);
 
-  useEffect(() => {
-    const fetchData = async () => {
-      setIsLoading(true);
-      try {
-        const filters = { ...globalFilters };
-        for (const col in columnFilters) {
-          if (columnFilters[col].length > 0) {
-            filters[col] = columnFilters[col].join(',');
-          }
+  const fetchData = async () => {
+    setIsLoading(true);
+    try {
+      const filters = { ...globalFilters };
+      for (const col in columnFilters) {
+        if (columnFilters[col].length > 0) {
+          filters[col] = columnFilters[col].join(',');
         }
-        const response = await degreeProgressAuditService.getDegreeProgressAudit(currentPage, 100, filters, sortField, sortDir);
-        setData(response);
-      } catch (error) {
-        toast({
-          title: 'Error loading data',
-          description: error.message,
-          status: 'error',
-          duration: 3000,
-        });
-      } finally {
-        setIsLoading(false);
-        setLoadingFilters({});
       }
-    };
+      const response = await degreeProgressAuditService.getDegreeProgressAudit(currentPage, 100, filters, sortField, sortDir);
+      setData(response);
+    } catch (error) {
+      toast({
+        title: 'Error loading data',
+        description: error.message,
+        status: 'error',
+        duration: 3000,
+      });
+    } finally {
+      setIsLoading(false);
+      setLoadingFilters({});
+    }
+  };
 
+  useEffect(() => {
     fetchData();
   }, [currentPage, globalFilters, columnFilters, sortField, sortDir]);
 
@@ -180,19 +181,44 @@ function DegreeProgressAudit() {
 
   const handleImport = async () => {
     setIsImporting(true);
+    setImportProgress({ percent: 0, processed: 0, total: 0, stage: 'Starting...' });
     try {
       const result = await degreeProgressAuditService.importFromSheet();
-      toast({ title: 'Success', description: result.message, status: 'success', duration: 3000 });
-      const filters = { ...globalFilters };
-      for (const col in columnFilters) {
-        if (columnFilters[col].length > 0) filters[col] = columnFilters[col].join(',');
+      const jobId = result.jobId;
+
+      if (!jobId) {
+        toast({ title: 'Success', description: result.message, status: 'success', duration: 3000 });
+        setIsImporting(false);
+        return;
       }
-      const response = await degreeProgressAuditService.getDegreeProgressAudit(currentPage, 100, filters, sortField, sortDir);
-      setData(response);
+
+      // Poll for status
+      const pollInterval = setInterval(async () => {
+        try {
+          const status = await degreeProgressAuditService.getImportStatus(jobId);
+          if (status.state === 'completed') {
+            clearInterval(pollInterval);
+            setIsImporting(false);
+            setImportProgress(null);
+            toast({ title: 'Import Complete', description: 'Records imported successfully.', status: 'success', duration: 5000 });
+            fetchData();
+          } else if (status.state === 'failed') {
+            clearInterval(pollInterval);
+            setIsImporting(false);
+            setImportProgress(null);
+            toast({ title: 'Import Failed', description: status.failedReason || 'Unknown error', status: 'error', duration: 5000 });
+          } else {
+            setImportProgress(status.progress || { percent: 0, processed: 0, total: 0, stage: 'Processing...' });
+          }
+        } catch (err) {
+          console.error('Polling error:', err);
+        }
+      }, 1000);
+
     } catch (error) {
       toast({ title: 'Error', description: error.response?.data?.message || error.message, status: 'error', duration: 3000 });
-    } finally {
       setIsImporting(false);
+      setImportProgress(null);
     }
   };
 
@@ -314,7 +340,25 @@ function DegreeProgressAudit() {
               )}
             </Box>
 
-            <VStack align="flex-end" spacing={2}>
+            <VStack align="flex-end" spacing={2} width="100%">
+              {isImporting && importProgress && (
+                <Box width="100%" maxW="400px">
+                  <Flex justify="space-between" mb={1}>
+                    <Text fontSize="xs" fontWeight="bold">
+                      {importProgress.stage}: {importProgress.processed || 0} / {importProgress.total || '?'}
+                    </Text>
+                    <Text fontSize="xs" fontWeight="bold">{importProgress.percent || 0}%</Text>
+                  </Flex>
+                  <Box height="8px" bg="gray.100" borderRadius="full" overflow="hidden">
+                    <Box
+                      height="100%"
+                      bg="blue.500"
+                      width={`${importProgress.percent || 0}%`}
+                      transition="width 0.5s ease-in-out"
+                    />
+                  </Box>
+                </Box>
+              )}
               <Tooltip label="Import from Sheet" hasArrow>
                 <IconButton
                   icon={isImporting ? <Spinner size="sm" /> : <CloudArrowDownIcon className="h-5 w-5" />}

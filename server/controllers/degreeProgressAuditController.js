@@ -243,7 +243,7 @@ const degreeProgressAuditController = {
         if (norm) headerMap[norm] = i;
       });
 
-      // Field mapping logic (same as before)
+      // Field mapping logic
       const fieldToHeader = {
         student_id: 'CVUE Student Number',
         student_name: 'Contact: Full Name',
@@ -334,6 +334,35 @@ const degreeProgressAuditController = {
     } catch (e) {
       console.error('Import error:', e);
       return res.status(500).json({ message: `Failed to start import: ${e.message}` });
+    }
+  },
+
+  async getImportStatus(req, res) {
+    const { jobId } = req.params;
+    if (!jobId) return res.status(400).json({ message: 'Missing jobId' });
+
+    try {
+      const importQueue = require('../queues/importQueue');
+      const job = await importQueue.getJob(jobId);
+      if (!job) {
+        return res.status(404).json({ message: 'Job not found' });
+      }
+
+      const state = await job.getState();
+      const progress = job.progress;
+      const result = job.returnvalue;
+      const failedReason = job.failedReason;
+
+      res.json({
+        id: job.id,
+        state,
+        progress: typeof progress === 'object' ? progress : { percent: progress || 0 },
+        result,
+        failedReason,
+      });
+    } catch (error) {
+      console.error('Error fetching job status:', error);
+      res.status(500).json({ message: 'Error fetching job status', error: error.message });
     }
   },
 };

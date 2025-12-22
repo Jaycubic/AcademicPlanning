@@ -49,6 +49,16 @@ class DegreeProgressAuditService {
       this.handleError(error);
     }
   }
+  async getImportStatus(jobId) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.get(`${API_URL}/import-status/${jobId}`, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
   handleError(error) {
     const errorDetails = {
       message: error.message,

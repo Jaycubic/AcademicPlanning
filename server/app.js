@@ -28,11 +28,10 @@ const startSportsRegisteredStudentsCron = require('./service/cacheSportsRegister
 const startGenerateSportsAttendanceCron = require('./service/generateSportsAttendance.js');
 const startCacheSportsAttendanceCron = require('./service/cacheSportsAttendance.js');
 const startCacheCronDegreeProgressAudit = require('./service/cacheDegreeProgressAudit.js');
+const startBatchAcademicYearsCron = require('./service/updateBatchAcademicYears.js');
+const startUokAuditingCron = require('./service/uokAuditingCron.js');
 // Import and start background workers
 require('./workers/importWorker');
-
-
-
 
 const EmployeeRoute = require("./routes/employeeRoutes.js");
 const authRoutes = require('./routes/authRoutes.js');
@@ -60,6 +59,7 @@ const sportsStudentUniqueScheduleRoutes = require('./routes/sportsStudentUniqueS
 const sportsAttendanceRoutes = require('./routes/sportsAttendanceRoutes.js');
 const facultyActivationRoutes = require('./routes/facultyActivationRoutes.js');
 const degreeProgressAuditRoutes = require('./routes/degreeProgressAuditRoutes.js');
+const uokAuditingRoutes = require('./routes/uokAuditingRoutes');
 const app = express();
 
 app.use(helmet());
@@ -123,6 +123,7 @@ app.use('/api/sports-student-unique-schedule', sportsStudentUniqueScheduleRoutes
 app.use('/api/sports-attendance', sportsAttendanceRoutes);
 app.use('/api/faculty-activation', facultyActivationRoutes);
 app.use('/api/degreeprogressaudit', degreeProgressAuditRoutes);
+app.use('/api/uok-auditing', uokAuditingRoutes);
 
 
 app.use('/api/section-coding', sectionCodingRoutes);
@@ -157,6 +158,8 @@ const startServer = async () => {
     startGenerateSportsAttendanceCron();
     startCacheSportsAttendanceCron();
     startCacheCronDegreeProgressAudit();
+    startBatchAcademicYearsCron();
+    startUokAuditingCron();
     console.log(`Server running on port ${PORT}`);
   });
   return _server;

@@ -39,8 +39,8 @@ const Annexure = sequelize.define('annexure', {
     allowNull: false,
   },
   capacity: {
-    type: DataTypes.TEXT,
-    allowNull: false,
+    type: DataTypes.INTEGER,
+    allowNull: true,
   },
   year: {
     type: DataTypes.TEXT,
@@ -65,6 +65,14 @@ const Annexure = sequelize.define('annexure', {
   area: {
     type: DataTypes.TEXT,
     allowNull: false,
+  },
+  course_type: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  sessions: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
   },
 }, {
   schema: 'app',

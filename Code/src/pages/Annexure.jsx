@@ -73,7 +73,7 @@ const Shimmer = () => (
 
 const SkeletonRow = () => (
   <Tr>
-    {[...Array(14)].map((_, i) => (
+    {[...Array(16)].map((_, i) => (
       <Td key={i} borderColor="gray.200">
         <Box position="relative" overflow="hidden" borderRadius="md">
           <Skeleton height="20px" />
@@ -100,10 +100,10 @@ function Annexure() {
   const [annexureData, setAnnexureData] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
   const [selectedAnnexure, setSelectedAnnexure] = useState(null);
-  const [editForm, setEditForm] = useState({ code: '', academic_year: '', batch: '', semester: '', course_code: '', course_title: '', credits: '', capacity: '', year: '', attribute: '', category: '', short_name: '', department: '', area: '' });
+  const [editForm, setEditForm] = useState({ code: '', academic_year: '', batch: '', semester: '', course_code: '', course_title: '', credits: '', capacity: '', year: '', attribute: '', category: '', short_name: '', department: '', area: '', course_type: '', sessions: '' });
   const [globalFilters, setGlobalFilters] = useState({ search: '' });
   const initialColumnFilters = {
-    academic_year: [], batch: [], semester: [], course_code: [], course_title: [], credits: [], capacity: [], year: [], attribute: [], category: [], short_name: [], department: [], area: [],
+    academic_year: [], batch: [], semester: [], course_code: [], course_title: [], credits: [], capacity: [], year: [], attribute: [], category: [], short_name: [], department: [], area: [], course_type: [], sessions: [],
   };
   const [columnFilters, setColumnFilters] = useState(initialColumnFilters);
   const [sortField, setSortField] = useState('');
@@ -123,7 +123,7 @@ function Annexure() {
   const titleColor = useColorModeValue('gray.700', 'white');
   const hoverBg = useColorModeValue('gray.50', 'gray.700');
 
-  const filterableColumns = ['academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'year', 'attribute', 'category', 'short_name', 'department', 'area'];
+  const filterableColumns = ['academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'year', 'attribute', 'category', 'short_name', 'department', 'area', 'course_type', 'sessions'];
   const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
 
   useEffect(() => {
@@ -182,6 +182,8 @@ function Annexure() {
       short_name: annexure.short_name || '',
       department: annexure.department || '',
       area: annexure.area || '',
+      course_type: annexure.course_type || '',
+      sessions: annexure.sessions || '',
     });
     onOpen();
   };
@@ -429,7 +431,7 @@ function Annexure() {
                 <Table>
                   <Thead>
                     <Tr bg={gradientBg}>
-                      {[...Array(14)].map((_, i) => (
+                      {[...Array(16)].map((_, i) => (
                         <Th key={i} color="white">
                           <Skeleton height="20px" width="80%" />
                         </Th>
@@ -453,7 +455,7 @@ function Annexure() {
                     TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
                     EmptyPlaceholder: () => (
                       <Tr>
-                        <Td colSpan={14} textAlign="center" py={8} borderColor={borderColor}>
+                        <Td colSpan={16} textAlign="center" py={8} borderColor={borderColor}>
                           No records found
                         </Td>
                       </Tr>
@@ -539,6 +541,18 @@ function Annexure() {
                           {renderFilterPopover('area')}
                         </Flex>
                       </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text color="white">Course Type</Text>
+                          {renderFilterPopover('course_type')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text color="white">Sessions</Text>
+                          {renderFilterPopover('sessions')}
+                        </Flex>
+                      </Th>
                       <Th color="white" borderBottom="1px solid white">Actions</Th>
                     </Tr>
                   )}
@@ -583,6 +597,12 @@ function Annexure() {
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                         <Text fontSize="sm" color={textColor}>{record.area || 'N/A'}</Text>
                       </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>{record.course_type || 'N/A'}</Text>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>{record.sessions || 'N/A'}</Text>
+                      </Td>
                       <Td borderColor={borderColor}>
                         <HStack spacing={2}>
                           <Tooltip label="Edit record" hasArrow>
@@ -624,6 +644,8 @@ function Annexure() {
                       <Text fontSize="sm">Short Name: {record.short_name || 'N/A'}</Text>
                       <Text fontSize="sm">Department: {record.department || 'N/A'}</Text>
                       <Text fontSize="sm">Area: {record.area || 'N/A'}</Text>
+                      <Text fontSize="sm">Course Type: {record.course_type || 'N/A'}</Text>
+                      <Text fontSize="sm">Sessions: {record.sessions || 'N/A'}</Text>
                       <HStack spacing={2}>
                         <IconButton
                           icon={<PencilSquareIcon className="h-4 w-4" />}
@@ -651,20 +673,22 @@ function Annexure() {
           <ModalBody>
             {selectedAnnexure && (
               <Stack direction="column" spacing={4}>
-                <FormControl><FormLabel>Code</FormLabel><Input value={editForm.code} onChange={e => setEditForm({ ...editForm, code: e.target.value })} /></FormControl>
-                <FormControl><FormLabel>Academic Year</FormLabel><Input value={editForm.academic_year} onChange={e => setEditForm({ ...editForm, academic_year: e.target.value })} /></FormControl>
-                <FormControl><FormLabel>Batch</FormLabel><Input value={editForm.batch} onChange={e => setEditForm({ ...editForm, batch: e.target.value })} /></FormControl>
-                <FormControl><FormLabel>Semester</FormLabel><Input value={editForm.semester} onChange={e => setEditForm({ ...editForm, semester: e.target.value })} /></FormControl>
-                <FormControl><FormLabel>Course Code</FormLabel><Input value={editForm.course_code} onChange={e => setEditForm({ ...editForm, course_code: e.target.value })} /></FormControl>
-                <FormControl><FormLabel>Course Title</FormLabel><Input value={editForm.course_title} onChange={e => setEditForm({ ...editForm, course_title: e.target.value })} /></FormControl>
-                <FormControl><FormLabel>Credits</FormLabel><Input value={editForm.credits} onChange={e => setEditForm({ ...editForm, credits: e.target.value })} /></FormControl>
+                <FormControl isReadOnly><FormLabel>Code</FormLabel><Input value={editForm.code} variant="filled" /></FormControl>
+                <FormControl isReadOnly><FormLabel>Academic Year</FormLabel><Input value={editForm.academic_year} variant="filled" /></FormControl>
+                <FormControl isReadOnly><FormLabel>Batch</FormLabel><Input value={editForm.batch} variant="filled" /></FormControl>
+                <FormControl isReadOnly><FormLabel>Semester</FormLabel><Input value={editForm.semester} variant="filled" /></FormControl>
+                <FormControl isReadOnly><FormLabel>Course Code</FormLabel><Input value={editForm.course_code} variant="filled" /></FormControl>
+                <FormControl isReadOnly><FormLabel>Course Title</FormLabel><Input value={editForm.course_title} variant="filled" /></FormControl>
+                <FormControl isReadOnly><FormLabel>Credits</FormLabel><Input value={editForm.credits} variant="filled" /></FormControl>
                 <FormControl><FormLabel>Capacity</FormLabel><Input value={editForm.capacity} onChange={e => setEditForm({ ...editForm, capacity: e.target.value })} /></FormControl>
-                <FormControl><FormLabel>Year</FormLabel><Input value={editForm.year} onChange={e => setEditForm({ ...editForm, year: e.target.value })} /></FormControl>
-                <FormControl><FormLabel>Attribute</FormLabel><Input value={editForm.attribute} onChange={e => setEditForm({ ...editForm, attribute: e.target.value })} /></FormControl>
-                <FormControl><FormLabel>Category</FormLabel><Input value={editForm.category} onChange={e => setEditForm({ ...editForm, category: e.target.value })} /></FormControl>
-                <FormControl><FormLabel>Short Name</FormLabel><Input value={editForm.short_name} onChange={e => setEditForm({ ...editForm, short_name: e.target.value })} /></FormControl>
-                <FormControl><FormLabel>Department</FormLabel><Input value={editForm.department} onChange={e => setEditForm({ ...editForm, department: e.target.value })} /></FormControl>
-                <FormControl><FormLabel>Area</FormLabel><Input value={editForm.area} onChange={e => setEditForm({ ...editForm, area: e.target.value })} /></FormControl>
+                <FormControl isReadOnly><FormLabel>Year</FormLabel><Input value={editForm.year} variant="filled" /></FormControl>
+                <FormControl isReadOnly><FormLabel>Attribute</FormLabel><Input value={editForm.attribute} variant="filled" /></FormControl>
+                <FormControl isReadOnly><FormLabel>Category</FormLabel><Input value={editForm.category} variant="filled" /></FormControl>
+                <FormControl isReadOnly><FormLabel>Short Name</FormLabel><Input value={editForm.short_name} variant="filled" /></FormControl>
+                <FormControl isReadOnly><FormLabel>Department</FormLabel><Input value={editForm.department} variant="filled" /></FormControl>
+                <FormControl isReadOnly><FormLabel>Area</FormLabel><Input value={editForm.area} variant="filled" /></FormControl>
+                <FormControl isReadOnly><FormLabel>Course Type</FormLabel><Input value={editForm.course_type} variant="filled" /></FormControl>
+                <FormControl><FormLabel>Sessions</FormLabel><Input value={editForm.sessions} onChange={e => setEditForm({ ...editForm, sessions: e.target.value })} /></FormControl>
               </Stack>
             )}
           </ModalBody>

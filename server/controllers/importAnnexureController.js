@@ -50,8 +50,8 @@ async function importAnnexureData() {
   let values;
   try {
     const result = await sheets.spreadsheets.values.get({
-      spreadsheetId: '1YDNd1Iuc9ZoqqnDPd1sB-aOsemdn90E3n2mqyP5nV2E', // Hardcoded SHEET ID
-      range: "Annexure!A:G", // Hardcoded sheet name
+      spreadsheetId: '1xEXmdzQXYjnxtqgs8hmmcw6o_RNZWdaKkh3w8FUSINI',
+      range: "Annexure!A:Z",
     });
     values = result.data.values;
   } catch (e) {
@@ -62,12 +62,31 @@ async function importAnnexureData() {
     return { success: false, message: "No data found in the sheet" };
   }
 
-  const headers = values[0];
-  const requiredColumns = new Set(['code', 'academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'department', 'area']);
-  const existingColumns = new Set(headers);
-  const missingColumns = [...requiredColumns].filter(c => !existingColumns.has(c));
+  const headers = values[0].map(h => h.trim());
+  const headerMap = {};
+  headers.forEach((h, i) => headerMap[h] = i);
+
+  const columnMapping = {
+    academic_year: "Academic Year",
+    batch: "Batch",
+    semester: "SemTerm",
+    course_code: "Course Code",
+    course_title: "Course Description",
+    credits: "Credits",
+    year: "Year",
+    attribute: "Attribute",
+    category: "Category",
+    short_name: "ShortName",
+    department: "Department",
+    area: "Area",
+    capacity: "Capacity",
+    course_type: "Course Type",
+    sessions: "Sessions"
+  };
+
+  const missingColumns = Object.values(columnMapping).filter(c => headerMap[c] === undefined);
   if (missingColumns.length > 0) {
-    return { success: false, message: `The following required columns are missing: ${missingColumns.join(', ')}. Please verify the sheet before proceeding with importing.` };
+    return { success: false, message: `The following required columns are missing: ${missingColumns.join(', ')}.` };
   }
 
   const dataRows = values.slice(1);
@@ -75,42 +94,26 @@ async function importAnnexureData() {
     return { success: false, message: "No records found in the sheet to import" };
   }
 
-  const errors = [];
-  const requiredFields = new Set(['code', 'academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'department', 'area']);
-  dataRows.forEach((row, idx) => {
-    const rowDict = {};
-    headers.forEach((h, i) => rowDict[h] = row[i] || null);
-    requiredFields.forEach(f => {
-      if (!rowDict[f]) {
-        errors.push(`Row ${idx + 2}: Column "${f}" cannot be null. Please check your records before importing.`);
-      }
-    });
-  });
-
-  if (errors.length > 0) {
-    return { success: false, message: errors.join('\n') };
-  }
-
   try {
     const transactionResult = await sequelize.transaction(async (t) => {
-      // Fetch existing records' codes
-      const existingRecords = await Annexure.findAll({
-        attributes: ['code'],
-        where: { code: { [SequelizeOp.ne]: null } },
-        raw: true,
-        transaction: t,
-      });
-      const dbCodes = new Set(existingRecords.map(r => r.code));
-      const wasEmpty = dbCodes.size === 0;
+      // Clear existing records as we are generating codes from scratch to maintain sync
+      // If the user wants to keep manually added records, we would need to handle collisions
+      // But usually "sync" with sheet means sheet is source of truth.
+      await Annexure.destroy({ where: {}, transaction: t });
 
-      const sheetCodes = new Set();
       const upsertDataList = [];
-      dataRows.forEach((row) => {
+      dataRows.forEach((row, idx) => {
         const rowDict = {};
-        headers.forEach((h, i) => rowDict[h] = row[i] || null);
-        const code = rowDict.code;
-        if (!code) return; // Already validated, but safety
-        sheetCodes.add(code);
+        Object.keys(columnMapping).forEach(key => {
+          const sheetColName = columnMapping[key];
+          const colIdx = headerMap[sheetColName];
+          rowDict[key] = row[colIdx] || null;
+        });
+
+        // Generate Code: acp00000001
+        const codeNum = idx + 1;
+        const code = `acp${codeNum.toString().padStart(8, '0')}`;
+
         const upsertData = {
           code,
           academic_year: rowDict.academic_year,
@@ -119,47 +122,23 @@ async function importAnnexureData() {
           course_code: rowDict.course_code,
           course_title: rowDict.course_title,
           credits: rowDict.credits,
-          capacity: rowDict.capacity,
-          year: rowDict.year || null,
-          attribute: rowDict.attribute || null,
-          category: rowDict.category || null,
-          short_name: rowDict.short_name || null,
+          capacity: parseInt(rowDict.capacity) || 0,
+          year: rowDict.year,
+          attribute: rowDict.attribute,
+          category: rowDict.category,
+          short_name: rowDict.short_name,
           department: rowDict.department,
           area: rowDict.area,
+          course_type: rowDict.course_type,
+          sessions: parseInt(rowDict.sessions) || 0,
         };
         upsertDataList.push(upsertData);
       });
 
-      let appended = 0;
-      let updated = 0;
-      let removed = 0;
+      // Bulk create since we cleared the table
+      await Annexure.bulkCreate(upsertDataList, { transaction: t });
 
-      // Remove records in DB but not in sheet
-      const toRemoveCodes = Array.from(dbCodes).filter(c => !sheetCodes.has(c));
-      if (toRemoveCodes.length > 0) {
-        removed = await Annexure.destroy({
-          where: { code: { [SequelizeOp.in]: toRemoveCodes } },
-          transaction: t,
-        });
-      }
-
-      // Upsert each row
-      for (const upsertData of upsertDataList) {
-        const [instance, created] = await Annexure.upsert(upsertData, { transaction: t });
-        if (created) {
-          appended++;
-        } else {
-          updated++;
-        }
-      }
-
-      let message;
-      if (wasEmpty) {
-        message = `Successfully imported ${appended} records into an empty table.`;
-      } else {
-        message = `Sync completed: ${appended} rows appended, ${updated} rows updated, ${removed} rows removed.`;
-      }
-      return { success: true, message };
+      return { success: true, message: `Successfully imported ${upsertDataList.length} records.` };
     });
     return transactionResult;
   } catch (e) {

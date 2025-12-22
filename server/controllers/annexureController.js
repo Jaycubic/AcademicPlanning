@@ -45,11 +45,13 @@ const annexureController = {
           { short_name: { [Op.iLike]: `%${search}%` } },
           { department: { [Op.iLike]: `%${search}%` } },
           { area: { [Op.iLike]: `%${search}%` } },
+          { course_type: { [Op.iLike]: `%${search}%` } },
+          { sessions: { [Op.iLike]: `%${search}%` } },
         ];
       }
 
       // Column filters (exact matches)
-      const columns = ['code', 'academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'year', 'attribute', 'category', 'short_name', 'department', 'area'];
+      const columns = ['code', 'academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'year', 'attribute', 'category', 'short_name', 'department', 'area', 'course_type', 'sessions'];
       for (const column of columns) {
         if (req.query[column]) {
           const vals = req.query[column].split(',');
@@ -125,7 +127,7 @@ const annexureController = {
     try {
       const { column } = req.query;
       const search = req.query.search || '';
-      const allowedColumns = ['code', 'academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'year', 'attribute', 'category', 'short_name', 'department', 'area'];
+      const allowedColumns = ['code', 'academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'capacity', 'year', 'attribute', 'category', 'short_name', 'department', 'area', 'course_type', 'sessions'];
       if (!allowedColumns.includes(column)) {
         return res.status(400).json({ message: 'Invalid column' });
       }
@@ -153,7 +155,7 @@ const annexureController = {
 
   async createAnnexure(req, res) {
     try {
-      const { code, academic_year, batch, semester, course_code, course_title, credits, capacity, year, attribute, category, short_name, department, area } = req.body;
+      const { code, academic_year, batch, semester, course_code, course_title, credits, capacity, year, attribute, category, short_name, department, area, course_type, sessions } = req.body;
       if (!code || !academic_year || !batch || !semester || !course_code || !course_title || !credits || !capacity || !department || !area) {
         return res.status(400).json({ message: 'Missing required fields' });
       }
@@ -173,6 +175,8 @@ const annexureController = {
         short_name,
         department,
         area,
+        course_type,
+        sessions,
       });
 
       // Refresh cache after write
@@ -202,7 +206,7 @@ const annexureController = {
   async updateAnnexure(req, res) {
     try {
       const { id } = req.params;
-      const { code, academic_year, batch, semester, course_code, course_title, credits, capacity, year, attribute, category, short_name, department, area } = req.body;
+      const { code, academic_year, batch, semester, course_code, course_title, credits, capacity, year, attribute, category, short_name, department, area, course_type, sessions } = req.body;
 
       const annexure = await Annexure.findByPk(id);
       if (!annexure) {
@@ -224,6 +228,8 @@ const annexureController = {
       if (short_name !== undefined) updateData.short_name = short_name;
       if (department !== undefined) updateData.department = department;
       if (area !== undefined) updateData.area = area;
+      if (course_type !== undefined) updateData.course_type = course_type;
+      if (sessions !== undefined) updateData.sessions = sessions;
 
       await annexure.update(updateData);
 

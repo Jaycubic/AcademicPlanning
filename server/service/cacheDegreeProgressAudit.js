@@ -32,21 +32,22 @@ async function cacheDegreeProgressAudit() {
     await redisClient.setEx('enrollmentStatusCounts', 3600, JSON.stringify(formattedEnrollmentStatusCounts));
     // Paginated Caching
     const totalPages = Math.ceil(totalCount / PAGE_SIZE);
+    await redisClient.setEx('totalPagesDegreeProgressAudit', 3600, totalPages.toString());
+    console.log(`[CacheDegreeProgressAudit] Started caching. Pages to cache: ${Math.min(totalPages, 10)}`);
     // Only cache first 10 pages automatically to save memory/time
     for (let page = 1; page <= Math.min(totalPages, 10); page++) {
       const offset = (page - 1) * PAGE_SIZE;
-      const records = await DegreeProgressAudit.findAll({
-        limit: PAGE_SIZE,
-        offset,
-        order: [['id', 'ASC']],
-        raw: true,
-        attributes: {
-          exclude: ['updatedAt']
-        }
-      });
-      await redisClient.setEx(`degreeprogressaudit:page:${page}`, 3600, JSON.stringify(records));
+      const rowsQuery = `SELECT "id", "student_id", "student_name", "scholastic_name", "email", "admission_date", "gpa", "total_required_credits", "remaining_credits_required", "program_credits_attempted", "program_credits_earned", "program_grade_points", "program_quality_points", "discipline_description", "major", "minor", "class_year", "my_term", "pe_pathway_id", "enrollment_status", "term_name", "term_credits_attempted", "term_credits_earned", "term_credits_enrolled", "cumulative_credits_attempted", "cumulative_gpa", "cumulative_quality_points", "term_gpa", "term_grade_points", "quality_points", "quality_points_transcript", "previous_credits_attempted", "previous_quality_points", "course_connection_id", "course_offering_id", "course_code", "course_title", "section_id", "start_date", "end_date", "ignore_credits_earned", "ignore_gpa_calc", "course_credits_attempted", "course_credits_earned", "credits_offered", "grade", "retake", "grade_points_course", "grade_result", "pe_group_name", "plan_requirement_name", "discipline_req_shortname", "parent_pe_discipline_req_name", "degree_awarded", "degree", "manual_override", "parent_text", "created_at" FROM "app"."degreeprogressaudit" ORDER BY "id" ASC LIMIT ${PAGE_SIZE} OFFSET ${offset}`;
+      const records = await sequelize.query(rowsQuery, { type: QueryTypes.SELECT });
+      await redisClient.setEx(`degreeprogressaudit:page:${page}`, 3600, JSON.stringify({
+        data: records,
+        total: totalCount,
+        page,
+        pages: totalPages
+      }));
+      if (page % 5 === 0) console.log(`[CacheDegreeProgressAudit] Cached page ${page}`);
     }
-    await redisClient.setEx('totalPagesDegreeProgressAudit', 3600, totalPages.toString());
+    console.log('[CacheDegreeProgressAudit] Finished caching process');
     console.log(`Degree Progress Audit Cache Updated. Total Count: ${totalCount}`);
   } catch (error) {
     console.error('Error in cacheDegreeProgressAudit:', error);

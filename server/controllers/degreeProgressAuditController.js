@@ -200,50 +200,55 @@ const degreeProgressAuditController = {
     }
     const spreadsheetId = '1xEXmdzQXYjnxtqgs8hmmcw6o_RNZWdaKkh3w8FUSINI';
     try {
+      console.log('--- Starting Degree Progress Audit Import ---');
       const userRow = await findUserRowWithRefreshToken();
       if (!userRow) {
+        console.error('Import Error: No user row with refresh_token found in DB');
         return res.status(400).json({ message: "No user row with refresh_token found in DB" });
       }
+      console.log('User found with refresh token');
       const refreshToken = userRow.refresh_token;
-      if (!refreshToken) {
-        return res.status(400).json({ message: "Found user row but refresh_token is NULL" });
-      }
-
+      
       const oAuth2Client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET);
       oAuth2Client.setCredentials({ refresh_token: refreshToken });
 
+      console.log('Refreshing Google access token...');
       try {
         await oAuth2Client.getAccessToken();
+        console.log('Access token refreshed successfully');
       } catch (e) {
         console.error('Failed to get access token:', e);
         return res.status(400).json({ message: `Failed to refresh credentials: ${e.message}` });
       }
 
-      // Fetch sample data for validation (first 50 rows)
+      console.log(`Fetching sample data from sheet: ${spreadsheetId}, range: DegreeAudit!A1:AZ51`);
       const sheets = google.sheets({ version: 'v4', auth: oAuth2Client });
       let sampleData;
       try {
         const result = await sheets.spreadsheets.values.get({
           spreadsheetId,
-          range: 'DegreeAudit!A1:AZ51', // Read headers + 50 rows
+          range: 'DegreeAudit!A1:AZ51',
         });
         sampleData = result.data.values || [];
+        console.log(`Successfully fetched ${sampleData.length} sample rows`);
       } catch (e) {
+        console.error('Failed to fetch sample data:', e);
         return res.status(400).json({ message: `Failed to fetch sample data: ${e.message}` });
       }
 
       if (sampleData.length === 0) {
+        console.warn('Sheet is empty');
         return res.status(400).json({ message: "No data found in the sheet" });
       }
 
       const headersOriginal = sampleData[0];
+      console.log('Validating headers:', headersOriginal.join(', ').substring(0, 100) + '...');
       const headerMap = {};
       headersOriginal.forEach((h, i) => {
         const norm = normalizeHeader(h);
         if (norm) headerMap[norm] = i;
       });
 
-      // Field mapping logic
       const fieldToHeader = {
         student_id: 'CVUE Student Number',
         student_name: 'Contact: Full Name',
@@ -305,17 +310,19 @@ const degreeProgressAuditController = {
 
       const requiredFields = ['student_id', 'student_name', 'email', 'course_code', 'course_title', 'enrollment_status', 'term_name', 'course_connection_id'];
       
-      // Validate headers
       const missing = requiredFields.filter(c => {
         const expectedNorm = normalizeHeader(fieldToHeader[c]);
         return headerMap[expectedNorm] === undefined;
       });
 
       if (missing.length > 0) {
+        console.error('Header Validation Failed. Missing:', missing.join(', '));
         return res.status(400).json({ message: `Missing required columns: ${missing.join(', ')}` });
       }
+      console.log('Header validation passed');
 
       // Enqueue full import job
+      console.log('Enqueueing background job to BullMQ...');
       const importQueue = require('../queues/importQueue');
       const job = await importQueue.add('importDegreeAudit', {
         refreshToken,
@@ -324,6 +331,7 @@ const degreeProgressAuditController = {
         fieldToHeader,
         dbFields: Object.keys(fieldToHeader)
       });
+      console.log(`Job enqueued successfully. JobID: ${job.id}`);
 
       return res.json({ 
         message: 'Import started in the background.', 
@@ -332,7 +340,7 @@ const degreeProgressAuditController = {
       });
 
     } catch (e) {
-      console.error('Import error:', e);
+      console.error('Critical Import error:', e);
       return res.status(500).json({ message: `Failed to start import: ${e.message}` });
     }
   },

@@ -44,12 +44,14 @@ const worker = new Worker('importQueue', async (job) => {
   
   // 1. Fetch data from Google Sheets (Streaming rows isn't directly supported by Google Sheets API v4 easily without pagination)
   // We'll fetch the full range but the key optimization requested is streaming the CSV to disk.
+  console.log(`[ImportWorker] Fetching data from range ${sheetName}!A:AZ...`);
   const result = await sheets.spreadsheets.values.get({
     spreadsheetId,
     range: `${sheetName}!A:AZ`,
   });
 
   const values = result.data.values || [];
+  console.log(`[ImportWorker] Fetched ${values.length} rows (including headers)`);
   if (values.length === 0) throw new Error('No data found in sheet');
 
   await job.updateProgress(20);
@@ -120,14 +122,19 @@ const worker = new Worker('importQueue', async (job) => {
     writeStream.on('finish', resolve);
     writeStream.on('error', reject);
   });
+  console.log(`[ImportWorker] CSV file created at: ${csvPath}. Size: ${fs.statSync(csvPath).size} bytes`);
 
   await job.updateProgress(75);
 
   // 3. Truncate and Import via Python
+  console.log('[ImportWorker] Truncating table app.degreeprogressaudit...');
   await sequelize.query('TRUNCATE TABLE app.degreeprogressaudit CASCADE;');
   
   const pythonScript = path.join(__dirname, '../scripts/bulk_import.py');
-  const pythonProcess = spawn('python3', [pythonScript, csvPath]);
+  console.log(`[ImportWorker] Starting Python bulk import script: ${pythonScript}`);
+  // Use python on Windows if python3 fails or just use python
+  const pythonCmd = process.platform === 'win32' ? 'python' : 'python3';
+  const pythonProcess = spawn(pythonCmd, [pythonScript, csvPath]);
 
   let pythonError = '';
   pythonProcess.stderr.on('data', (data) => {
@@ -138,6 +145,19 @@ const worker = new Worker('importQueue', async (job) => {
   const exitCode = await new Promise((resolve) => {
     pythonProcess.on('close', resolve);
   });
+  console.log(`[ImportWorker] Python process exited with code ${exitCode}`);
+
+  if (exitCode !== 0) {
+    throw new Error(`Python bulk import failed with code ${exitCode}. Error: ${pythonError}`);
+  }
+
+  // Cleanup: Delete the temp CSV file
+  try {
+    fs.unlinkSync(csvPath);
+    console.log(`[ImportWorker] Cleaned up temp CSV file: ${csvPath}`);
+  } catch (e) {
+    console.warn(`[ImportWorker] Failed to delete temp CSV: ${e.message}`);
+  }
 
   if (fs.existsSync(csvPath)) fs.unlinkSync(csvPath);
 
@@ -166,10 +186,26 @@ const worker = new Worker('importQueue', async (job) => {
 
 }, { connection });
 
-worker.on('failed', (job, err) => {
-  console.error(`Job ${job.id} failed: ${err.message}`);
+worker.on('active', (job) => {
+  console.log(`[ImportWorker] Job ${job.id} is now ACTIVE`);
 });
 
-console.log('BullMQ Import Worker started');
+worker.on('completed', (job, returnvalue) => {
+  console.log(`[ImportWorker] Job ${job.id} COMPLETED. Result:`, returnvalue);
+});
+
+worker.on('failed', (job, failedReason) => {
+  console.error(`[ImportWorker] Job ${job.id} FAILED. Reason:`, failedReason);
+});
+
+worker.on('progress', (job, progress) => {
+  if (typeof progress === 'object') {
+     console.log(`[ImportWorker] Job ${job.id} Progress: ${progress.percent}% - ${progress.stage} (${progress.processed || 0}/${progress.total || '?'})`);
+  } else {
+     console.log(`[ImportWorker] Job ${job.id} Progress: ${progress}%`);
+  }
+});
+
+console.log('BullMQ Import Worker started and listening for jobs...');
 
 module.exports = worker;

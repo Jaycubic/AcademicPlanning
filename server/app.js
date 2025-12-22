@@ -28,6 +28,8 @@ const startSportsRegisteredStudentsCron = require('./service/cacheSportsRegister
 const startGenerateSportsAttendanceCron = require('./service/generateSportsAttendance.js');
 const startCacheSportsAttendanceCron = require('./service/cacheSportsAttendance.js');
 const startCacheCronDegreeProgressAudit = require('./service/cacheDegreeProgressAudit.js');
+// Import and start background workers
+require('./workers/importWorker');
 
 
 

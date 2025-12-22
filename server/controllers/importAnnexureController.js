@@ -81,7 +81,7 @@ async function importAnnexureData() {
   if (dataRows.length === 0) {
     return { success: false, message: "No records found in the sheet to import" };
   }
-  let upsertDataList = [];
+  const upsertDataList = [];
   try {
     // Prepare data outside transaction
     dataRows.forEach((row, idx) => {
@@ -92,10 +92,11 @@ async function importAnnexureData() {
         const sheetColName = columnMapping[key];
         const colIdx = headerMap[sheetColName];
         const val = row[colIdx];
-        if (val === undefined || val === null || val.toString().trim() === '') {
+        if (val === undefined || val === null) {
           rowDict[key] = null;
         } else {
-          rowDict[key] = val.toString().trim();
+          const trimmed = val.toString().trim();
+          rowDict[key] = trimmed === '' ? null : trimmed;
         }
       });
 
@@ -119,7 +120,7 @@ async function importAnnexureData() {
         course_title: rowDict.course_title || '',
         credits: rowDict.credits || '',
         capacity: safeInt(rowDict.capacity, true), // Required per table
-        year: rowDict.year,
+        year: rowDict.year || '',
         attribute: rowDict.attribute,
         category: rowDict.category,
         short_name: rowDict.short_name,
@@ -128,14 +129,26 @@ async function importAnnexureData() {
         course_type: rowDict.course_type,
         sessions: safeInt(rowDict.sessions, false), // Nullable per table
       };
-      if (idx < 5 || idx === dataRows.length - 1) console.log(`[ImportAnnexure] Row ${idx + 1} prepared:`, JSON.stringify(rowData));
+
+      // Final verification to prevent "" in integer columns
+      if (rowData.capacity === '') rowData.capacity = 0;
+      if (rowData.sessions === '') rowData.sessions = null;
+
+      if (idx < 5 || idx === dataRows.length - 1) {
+        console.log(`[ImportAnnexure] Row ${idx + 1} finalized:`, JSON.stringify(rowData));
+      }
       upsertDataList.push(rowData);
     });
-    console.log(`[ImportAnnexure] Prepared ${upsertDataList.length} rows for bulk insert.`);
+    console.log(`[ImportAnnexure] Prepared ${upsertDataList.length} rows. Verifying integrity...`);
+    const badRowIdx = upsertDataList.findIndex(r => r.capacity === '' || r.sessions === '');
+    if (badRowIdx !== -1) {
+      console.error(`[ImportAnnexure] CRITICAL: Found empty string in numeric column at index ${badRowIdx}:`, JSON.stringify(upsertDataList[badRowIdx]));
+    }
+
     const transactionResult = await sequelize.transaction(async (t) => {
       // Clear existing records as we are generating codes from scratch to maintain sync
       await Annexure.destroy({ where: {}, transaction: t });
-      // Bulk create with validation enabled (catches model issues early)
+      // Bulk create since we cleared the table
       await Annexure.bulkCreate(upsertDataList, {
         transaction: t,
         validate: true // Enables per-row validation

@@ -29,7 +29,13 @@ import {
     Divider,
     Spinner,
     Tooltip,
-    Progress
+    Progress,
+    Modal,
+    ModalOverlay,
+    ModalContent,
+    ModalHeader,
+    ModalBody,
+    ModalCloseButton
 } from '@chakra-ui/react';
 import {
     PieChart,
@@ -79,12 +85,17 @@ const AuditingConsole = () => {
 
     const [loading, setLoading] = useState(false);
     const [auditData, setAuditData] = useState({
-        uok: { summary: {}, details: {} },
-        sports: { summary: {}, details: [] },
-        cgpa: { summary: {}, details: [] }
+        uok: { totalShortfalls: 0, byCategory: {}, affectedCategories: 0, details: {} },
+        sports: { totalFlagged: 0, requiredPasses: 4, details: [] },
+        cgpa: { totalFlagged: 0, minGpa: null, details: [] }
     });
 
-    // Per-Table Search States (for TanStack Table global filter)
+    // Modal States
+    const [openUokCategory, setOpenUokCategory] = useState(null);
+    const [openSports, setOpenSports] = useState(false);
+    const [openCgpa, setOpenCgpa] = useState(false);
+
+    // Search States for Full Modals
     const [uokSearch, setUokSearch] = useState('');
     const [sportsSearch, setSportsSearch] = useState('');
     const [cgpaSearch, setCgpaSearch] = useState('');
@@ -94,6 +105,23 @@ const AuditingConsole = () => {
     const pageBg = useColorModeValue('gray.50', 'gray.900');
     const gradientText = useColorModeValue('linear(to-r, blue.600, purple.600)', 'linear(to-r, blue.200, purple.200)');
     const borderColor = useColorModeValue('gray.200', 'gray.700');
+
+    // Computed for Banner
+    const yearNumber = useMemo(() => validYears.indexOf(filters.academicYear) + 1, [validYears, filters.academicYear]);
+    const isYearCompleted = useMemo(() => {
+        if (!filters.academicYear) return false;
+        const currentDate = new Date('2025-12-23');
+        const currentMonth = currentDate.getMonth() + 1;
+        const currentYear = currentDate.getFullYear();
+        let currentAcadStartYear = currentYear;
+        if (currentMonth < 8) currentAcadStartYear = currentYear - 1;
+        const currentAcadYearStr = `${currentAcadStartYear}-${currentAcadStartYear + 1}`;
+        return filters.academicYear < currentAcadYearStr;
+    }, [filters.academicYear]);
+    const auditMode = useMemo(() => {
+        if (isYearCompleted) return 'Global';
+        return filters.period ? 'Period-Specific' : 'Year In-Progress';
+    }, [isYearCompleted, filters.period]);
 
     // Load Batches on Mount
     useEffect(() => {
@@ -132,7 +160,6 @@ const AuditingConsole = () => {
         try {
             const data = await auditingService.getValidAcademicYears(filters.batch);
             setValidYears(data);
-            // Auto-select first year if available (self-driven feel)
             if (data.length > 0 && !filters.academicYear) {
                 setFilters(prev => ({ ...prev, academicYear: data[0], period: '' }));
             }
@@ -145,7 +172,6 @@ const AuditingConsole = () => {
         try {
             const data = await auditingService.getValidPeriods(filters.batch, filters.academicYear);
             setPeriods(data);
-            // Auto-select first period (self-driven)
             if (data.length > 0 && !filters.period) {
                 setFilters(prev => ({ ...prev, period: data[0] }));
             }
@@ -158,7 +184,14 @@ const AuditingConsole = () => {
         setValidYears([]);
         setPeriods([]);
         setFilters(prev => ({ ...prev, academicYear: '', period: '' }));
-        setAuditData({ uok: { summary: {}, details: {} }, sports: { summary: {}, details: [] }, cgpa: { summary: {}, details: [] } });
+        setAuditData({
+            uok: { totalShortfalls: 0, byCategory: {}, affectedCategories: 0, details: {} },
+            sports: { totalFlagged: 0, requiredPasses: 4, details: [] },
+            cgpa: { totalFlagged: 0, minGpa: null, details: [] }
+        });
+        setOpenUokCategory(null);
+        setOpenSports(false);
+        setOpenCgpa(false);
     };
 
     const handleRunAudit = async () => {
@@ -168,87 +201,88 @@ const AuditingConsole = () => {
         try {
             const { batch, academicYear, period } = filters;
 
-            // Trigger all audits concurrently
             await Promise.all([
                 auditingService.runUokAudit(batch, academicYear, period),
                 auditingService.runSportsAudit(batch, academicYear, period),
                 auditingService.runCgpaAudit(batch, academicYear, period)
             ]);
 
-            // Fetch fresh data
             const [uokRes, sportsRes, cgpaRes] = await Promise.all([
                 auditingService.fetchUokResults(batch, academicYear),
                 auditingService.fetchSportsResults(batch, academicYear, period),
                 auditingService.fetchCgpaResults(batch, academicYear, period)
             ]);
 
-            // Format UoK: Group details by category
             const uokDetails = {};
             uokRes.data.forEach(item => {
                 if (!uokDetails[item.uok_name]) uokDetails[item.uok_name] = [];
                 uokDetails[item.uok_name].push(item);
             });
 
+            const affectedUokCategories = Object.keys(uokRes.stats.byCategory).filter(k => uokRes.stats.byCategory[k] > 0).length;
+            const cgpaMin = cgpaRes.data.length > 0 ? Math.min(...cgpaRes.data.map(d => parseFloat(d.cumulative_gpa || 0))) : null;
+
             setAuditData({
-                uok: { summary: uokRes.stats.byCategory || {}, details: uokDetails },
-                sports: { summary: { totalShortfalls: sportsRes.stats.totalShortfalls || 0 }, details: sportsRes.data || [] },
-                cgpa: { summary: { totalShortfalls: cgpaRes.stats.totalShortfalls || 0 }, details: cgpaRes.data || [] }
+                uok: {
+                    ...uokRes.stats,
+                    affectedCategories,
+                    details: uokDetails
+                },
+                sports: {
+                    totalFlagged: sportsRes.stats.totalShortfalls || 0,
+                    requiredPasses: 4,
+                    details: sportsRes.data || []
+                },
+                cgpa: {
+                    totalFlagged: cgpaRes.stats.totalShortfalls || 0,
+                    minGpa: cgpaMin,
+                    details: cgpaRes.data || []
+                }
             });
 
         } catch (error) {
             console.error('Audit failed', error);
-            // TODO: Add toast notification
         } finally {
             setLoading(false);
         }
     };
 
-    // UoK Pie Chart Data (dynamic from summary)
-    const uokChartData = useMemo(() => {
-        return Object.entries(auditData.uok.summary).map(([name, count]) => ({ name, value: count }));
-    }, [auditData.uok.summary]);
+    // Render Summary Cards (Signals)
+    const renderSummaryCard = (title, flagged, secondary, icon, colorScheme, onClick) => (
+        <MotionCard
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1 }}
+            bg={cardBg}
+            boxShadow="lg"
+            borderRadius="xl"
+            borderLeft="4px solid"
+            borderColor={`${colorScheme}.500`}
+            overflow="hidden"
+            cursor="pointer"
+            _hover={{ boxShadow: '2xl', transform: 'translateY(-2px)' }}
+            onClick={onClick}
+        >
+            <CardBody py={6}>
+                <Flex align="center" mb={3}>
+                    <Icon as={icon} boxSize={5} color={`${colorScheme}.500`} mr={3} />
+                    <Text fontSize="lg" fontWeight="bold" color={`${colorScheme}.700`}>{title}</Text>
+                </Flex>
+                <VStack align="start" spacing={2}>
+                    <HStack>
+                        <Text color="red.500" fontSize="3xl" fontWeight="extrabold">{flagged}</Text>
+                        <Text fontSize="lg" color="gray.600">students flagged</Text>
+                    </HStack>
+                    <Text fontSize="sm" color="gray.500" fontStyle="italic">{secondary}</Text>
+                </VStack>
+            </CardBody>
+        </MotionCard>
+    );
 
-    // Render Stat Cards (enhanced with progress-like visuals)
-    const renderStatCard = (title, count, totalStudents, icon, colorScheme, isUok = false) => {
-        const percentage = totalStudents > 0 ? Math.round((count / totalStudents) * 100) : 0;
-        return (
-            <MotionCard
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.1 }}
-                bg={cardBg}
-                boxShadow="lg"
-                borderRadius="xl"
-                borderLeft="4px solid"
-                borderColor={`${colorScheme}.500`}
-                overflow="hidden"
-            >
-                <CardBody py={6}>
-                    <Flex justify="space-between" align="center">
-                        <Stat>
-                            <StatLabel fontSize="sm" color="gray.500" fontWeight="bold">{title}</StatLabel>
-                            <StatNumber fontSize="3xl" fontWeight="800" color={`${colorScheme}.600`}>{count}</StatNumber>
-                            {totalStudents > 0 && (
-                                <HStack spacing={1}>
-                                    <Progress size="xs" width="16" value={percentage} colorScheme={colorScheme} borderRadius="full" />
-                                    <StatHelpText mb={0} fontSize="xs" color="gray.400">{percentage}% of cohort</StatHelpText>
-                                </HStack>
-                            )}
-                        </Stat>
-                        <Box p={3} bg={`${colorScheme}.50`} borderRadius="full" color={`${colorScheme}.500`}>
-                            <Icon as={icon} boxSize={6} />
-                        </Box>
-                    </Flex>
-                </CardBody>
-            </MotionCard>
-        );
-    };
-
-    // Advanced Table Component using TanStack Table
-    const AdvancedTable = ({ data, searchState, setSearchState, tableId, emptyMsg = 'No shortfalls flagged. All requirements met!' }) => {
+    // Advanced Table Component
+    const AdvancedTable = ({ data, tableId, previewMode = false, onViewAll = () => { }, searchState, setSearchState, emptyMsg = 'No shortfalls flagged. All requirements met!' }) => {
         const columnHelper = createColumnHelper();
 
-        // Dynamic columns based on data (self-driven: auto-adapt)
         const finalColumns = useMemo(() => {
             if (data.length === 0) return [];
             const sampleRow = data[0];
@@ -285,7 +319,7 @@ const AuditingConsole = () => {
                 columnHelper.display({
                     id: 'actions',
                     header: 'Actions',
-                    cell: () => <Button size="xs" variant="ghost" colorScheme="red">Resolve</Button> // Placeholder for future
+                    cell: () => <Button size="xs" variant="ghost" colorScheme="red">Resolve</Button>
                 })
             ];
         }, [data, tableId]);
@@ -299,27 +333,33 @@ const AuditingConsole = () => {
             getPaginationRowModel: getPaginationRowModel(),
             getSortedRowModel: getSortedRowModel(),
             getFilteredRowModel: getFilteredRowModel(),
-            globalFilterFn: 'includesString', // Built-in search
-            initialState: { pagination: { pageSize: 10 } }
+            globalFilterFn: 'includesString',
+            initialState: { pagination: { pageSize: previewMode ? 5 : 10 } }
         });
+
+        const hasMore = previewMode && data.length > 5;
 
         return (
             <Card bg={cardBg} borderRadius="xl" overflow="hidden">
-                <CardHeader pb={0}>
-                    <Flex justify="space-between" align="center" w="full">
-                        <Heading size="md">Flagged Students</Heading>
-                        <InputGroup size="sm" maxW="300px">
-                            <InputLeftElement pointerEvents="none">
-                                <MagnifyingGlassIcon style={{ width: '16px' }} color="gray.400" />
-                            </InputLeftElement>
-                            <Input
-                                placeholder="Search students..."
-                                value={searchState ?? ''}
-                                onChange={e => setSearchState(e.target.value)}
-                                borderRadius="full"
-                            />
-                        </InputGroup>
-                    </Flex>
+                <CardHeader pb={2}>
+                    {previewMode ? (
+                        <Heading size="sm">Preview: {data.length} Flagged Students</Heading>
+                    ) : (
+                        <Flex justify="space-between" align="center" w="full">
+                            <Heading size="md">Flagged Students</Heading>
+                            <InputGroup size="sm" maxW="300px">
+                                <InputLeftElement pointerEvents="none">
+                                    <MagnifyingGlassIcon style={{ width: '16px' }} color="gray.400" />
+                                </InputLeftElement>
+                                <Input
+                                    placeholder="Search students..."
+                                    value={searchState ?? ''}
+                                    onChange={e => setSearchState(e.target.value)}
+                                    borderRadius="full"
+                                />
+                            </InputGroup>
+                        </Flex>
+                    )}
                 </CardHeader>
                 <CardBody p={0}>
                     {data.length === 0 ? (
@@ -375,24 +415,23 @@ const AuditingConsole = () => {
                                     </tbody>
                                 </table>
                             </Box>
-                            {/* Pagination */}
-                            <HStack justify="center" p={4} borderTop="1px solid" borderColor={borderColor}>
-                                <Button
-                                    size="sm"
-                                    onClick={() => table.previousPage()}
-                                    disabled={!table.getCanPreviousPage()}
-                                >
-                                    Previous
-                                </Button>
-                                <Text>Page {table.getState().pagination.pageIndex + 1} of {table.getPageCount()}</Text>
-                                <Button
-                                    size="sm"
-                                    onClick={() => table.nextPage()}
-                                    disabled={!table.getCanNextPage()}
-                                >
-                                    Next
-                                </Button>
-                            </HStack>
+                            {!previewMode ? (
+                                <HStack justify="center" p={4} borderTop="1px solid" borderColor={borderColor}>
+                                    <Button size="sm" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>
+                                        Previous
+                                    </Button>
+                                    <Text>Page {table.getState().pagination.pageIndex + 1} of {table.getPageCount()}</Text>
+                                    <Button size="sm" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}>
+                                        Next
+                                    </Button>
+                                </HStack>
+                            ) : hasMore ? (
+                                <Flex justify="flex-end" p={4}>
+                                    <Button size="sm" onClick={onViewAll} colorScheme="blue">
+                                        View Full Details ({data.length})
+                                    </Button>
+                                </Flex>
+                            ) : null}
                         </>
                     )}
                 </CardBody>
@@ -400,13 +439,76 @@ const AuditingConsole = () => {
         );
     };
 
+    // UoK Detail Modal
+    const UokDetailModal = ({ isOpen, onClose, category, data: categoryData, searchState, setSearchState }) => {
+        if (!category || !categoryData) return null;
+        return (
+            <Modal isOpen={isOpen} onClose={onClose} size="6xl" scrollBehavior="inside">
+                <ModalOverlay />
+                <ModalContent>
+                    <ModalHeader>{category} - Full Details</ModalHeader>
+                    <ModalCloseButton />
+                    <ModalBody pb={6}>
+                        <AdvancedTable
+                            data={categoryData}
+                            tableId="uok"
+                            previewMode={false}
+                            searchState={searchState}
+                            setSearchState={setSearchState}
+                        />
+                    </ModalBody>
+                </ModalContent>
+            </Modal>
+        );
+    };
+
+    // Sports Detail Modal
+    const SportsDetailModal = ({ isOpen, onClose, data, searchState, setSearchState }) => (
+        <Modal isOpen={isOpen} onClose={onClose} size="6xl" scrollBehavior="inside">
+            <ModalOverlay />
+            <ModalContent>
+                <ModalHeader>Sports Shortfalls - Full Details</ModalHeader>
+                <ModalCloseButton />
+                <ModalBody pb={6}>
+                    <AdvancedTable
+                        data={data}
+                        tableId="sports"
+                        previewMode={false}
+                        searchState={searchState}
+                        setSearchState={setSearchState}
+                    />
+                </ModalBody>
+            </ModalContent>
+        </Modal>
+    );
+
+    // CGPA Detail Modal
+    const CgpaDetailModal = ({ isOpen, onClose, data, searchState, setSearchState }) => (
+        <Modal isOpen={isOpen} onClose={onClose} size="6xl" scrollBehavior="inside">
+            <ModalOverlay />
+            <ModalContent>
+                <ModalHeader>CGPA Shortfalls - Full Details</ModalHeader>
+                <ModalCloseButton />
+                <ModalBody pb={6}>
+                    <AdvancedTable
+                        data={data}
+                        tableId="cgpa"
+                        previewMode={false}
+                        searchState={searchState}
+                        setSearchState={setSearchState}
+                    />
+                </ModalBody>
+            </ModalContent>
+        </Modal>
+    );
+
     // Main Render
-    const totalStudents = 100; // Placeholder; fetch real cohort size if needed via API
+    const totalFlagged = (auditData.uok.totalShortfalls || 0) + (auditData.sports.totalFlagged || 0) + (auditData.cgpa.totalFlagged || 0);
 
     return (
         <Box minH="100vh" bg={pageBg} p={[4, 6, 8]}>
             {/* Header & Filters */}
-            <MotionBox initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} mb={8}>
+            <MotionBox initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} mb={6}>
                 <Flex justify="space-between" align="center" direction={['column', 'row']} gap={4}>
                     <VStack align="start" spacing={1}>
                         <Text fontSize="3xl" fontWeight="900" bgGradient={gradientText} bgClip="text">
@@ -461,56 +563,67 @@ const AuditingConsole = () => {
                 </Flex>
             </MotionBox>
 
-            {/* Stats & Charts Grid (Inspired by Sneat/Materio: Compact stats + viz) */}
+            {/* Audit Context Banner */}
+            {filters.batch && filters.academicYear && (
+                <MotionBox
+                    initial={{ opacity: 0, y: -10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    position="sticky"
+                    top="20px"
+                    zIndex={10}
+                    bg={cardBg}
+                    py={3}
+                    shadow="sm"
+                    mb={6}
+                >
+                    <Flex justify="space-between" align="center" wrap="wrap" gap={4}>
+                        <Text fontWeight="bold" color="gray.700" fontSize="sm">Audit Scope:</Text>
+                        <HStack spacing={6} flexWrap="wrap">
+                            <Text fontSize="sm" color="gray.600">Year {yearNumber} ({isYearCompleted ? 'Completed' : 'In Progress'})</Text>
+                            <Text fontSize="sm" color="gray.600">Batch: {filters.batch}</Text>
+                            <Text fontSize="sm" color="gray.600">Academic Year: {filters.academicYear}</Text>
+                            <Text fontSize="sm" color="gray.600">Audit Mode: {auditMode}</Text>
+                        </HStack>
+                    </Flex>
+                </MotionBox>
+            )}
+
+            {/* Summary Cards (Signals) */}
             <AnimatePresence>
-                {!loading && Object.values(auditData.uok.summary).some(v => v > 0) && (
+                {!loading && totalFlagged > 0 && (
                     <MotionBox initial={{ opacity: 0 }} animate={{ opacity: 1 }} mb={8}>
-                        <Grid templateColumns={['1fr', 'repeat(3, 1fr)', '1fr 2fr 1fr']} gap={6}>
+                        <Grid templateColumns={['1fr', 'repeat(3, 1fr)']} gap={6}>
                             <GridItem>
-                                {renderStatCard(
-                                    'UoK Shortfalls',
-                                    Object.values(auditData.uok.summary).reduce((a, b) => a + b, 0),
-                                    totalStudents,
+                                {renderSummaryCard(
+                                    'UoK Audit',
+                                    auditData.uok.totalShortfalls || 0,
+                                    `${auditData.uok.affectedCategories || 0} categories affected`,
                                     AcademicCapIcon,
-                                    'purple'
+                                    'purple',
+                                    () => {
+                                        const cats = Object.keys(auditData.uok.details);
+                                        if (cats.length > 0) setOpenUokCategory(cats[0]);
+                                    }
                                 )}
                             </GridItem>
-                            <GridItem rowSpan={2}>
-                                <Card bg={cardBg} borderRadius="xl" boxShadow="lg">
-                                    <CardHeader pb={2}>
-                                        <Heading size="sm">UoK Shortfall Distribution</Heading>
-                                    </CardHeader>
-                                    <CardBody p={4}>
-                                        <ResponsiveContainer width="100%" height={200}>
-                                            <PieChart>
-                                                <Pie data={uokChartData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={60} fill="#8884d8">
-                                                    {uokChartData.map((entry, index) => (
-                                                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                                                    ))}
-                                                </Pie>
-                                                <RechartsTooltip />
-                                                <Legend />
-                                            </PieChart>
-                                        </ResponsiveContainer>
-                                    </CardBody>
-                                </Card>
-                            </GridItem>
                             <GridItem>
-                                {renderStatCard(
-                                    'Sports Shortfalls',
-                                    auditData.sports.summary.totalShortfalls,
-                                    totalStudents,
+                                {renderSummaryCard(
+                                    'Sports Audit',
+                                    auditData.sports.totalFlagged || 0,
+                                    `Required: ${auditData.sports.requiredPasses || 4} Passes (Year 1)`,
                                     TrophyIcon,
-                                    'orange'
+                                    'orange',
+                                    () => setOpenSports(true)
                                 )}
                             </GridItem>
                             <GridItem>
-                                {renderStatCard(
-                                    'CGPA Risks',
-                                    auditData.cgpa.summary.totalShortfalls,
-                                    totalStudents,
+                                {renderSummaryCard(
+                                    'CGPA Audit',
+                                    auditData.cgpa.totalFlagged || 0,
+                                    `Lowest: ${auditData.cgpa.minGpa ? auditData.cgpa.minGpa.toFixed(2) : 'N/A'}`,
                                     ExclamationTriangleIcon,
-                                    'red'
+                                    'red',
+                                    () => setOpenCgpa(true)
                                 )}
                             </GridItem>
                         </Grid>
@@ -518,7 +631,7 @@ const AuditingConsole = () => {
                 )}
             </AnimatePresence>
 
-            {/* Dynamic Tables Section (Vertical flow like Materio, with sub-sections for UoK) */}
+            {/* Preview Sections (Scope & Evidence Teasers) */}
             <AnimatePresence mode="wait">
                 {loading ? (
                     <MotionBox key="loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} py={20} textAlign="center">
@@ -528,63 +641,68 @@ const AuditingConsole = () => {
                             <Skeleton height="300px" width="100%" borderRadius="xl" />
                         </VStack>
                     </MotionBox>
-                ) : Object.values(auditData.uok.summary).some(v => v > 0) || auditData.sports.summary.totalShortfalls > 0 || auditData.cgpa.summary.totalShortfalls > 0 ? (
+                ) : totalFlagged > 0 ? (
                     <MotionBox key="data" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }}>
                         <VStack spacing={8} align="stretch">
-                            {/* UoK Section: Sub-tables per category */}
-                            <Card bg={cardBg} borderRadius="xl" overflow="hidden">
-                                <CardHeader>
-                                    <Flex justify="space-between">
-                                        <Heading size="lg">UoK Shortfalls</Heading>
-                                        <Badge colorScheme="purple" px={3} py={1}>Dynamic View</Badge>
-                                    </Flex>
-                                </CardHeader>
-                                <CardBody>
-                                    <VStack spacing={4} align="stretch">
-                                        {Object.entries(auditData.uok.details).map(([uokName, students]) => (
-                                            <Collapse key={uokName} in={true} animateOpacity>
-                                                <Box>
-                                                    <HStack mb={4} spacing={3}>
-                                                        <Box w={3} h={3} bg="purple.400" borderRadius="full" />
-                                                        <Text fontSize="lg" fontWeight="bold">{uokName}</Text>
-                                                        <Badge ml="auto" colorScheme="purple">{students.length} Flagged</Badge>
-                                                    </HStack>
-                                                    <AdvancedTable
-                                                        data={students}
-                                                        searchState={uokSearch}
-                                                        setSearchState={setUokSearch}
-                                                        tableId="uok"
-                                                    />
-                                                </Box>
-                                            </Collapse>
-                                        ))}
-                                    </VStack>
-                                </CardBody>
-                            </Card>
-
-                            {/* Sports Section */}
-                            <Divider />
-                            <Box>
-                                <Heading size="lg" mb={4}>Sports Shortfalls</Heading>
-                                <AdvancedTable
-                                    data={auditData.sports.details}
-                                    searchState={sportsSearch}
-                                    setSearchState={setSportsSearch}
-                                    tableId="sports"
-                                />
-                            </Box>
-
-                            {/* CGPA Section */}
-                            <Divider />
-                            <Box>
-                                <Heading size="lg" mb={4}>CGPA Shortfalls</Heading>
-                                <AdvancedTable
-                                    data={auditData.cgpa.details}
-                                    searchState={cgpaSearch}
-                                    setSearchState={setCgpaSearch}
-                                    tableId="cgpa"
-                                />
-                            </Box>
+                            {auditData.uok.totalShortfalls > 0 && (
+                                <Card bg={cardBg} borderRadius="xl" overflow="hidden">
+                                    <CardHeader>
+                                        <Flex justify="space-between">
+                                            <Heading size="lg">UoK Shortfalls</Heading>
+                                            <Badge colorScheme="purple" px={3} py={1}>Preview View</Badge>
+                                        </Flex>
+                                    </CardHeader>
+                                    <CardBody>
+                                        <VStack spacing={6} align="stretch">
+                                            {Object.entries(auditData.uok.details)
+                                                .filter(([, students]) => students.length > 0)
+                                                .map(([uokName, students]) => (
+                                                    <Box key={uokName}>
+                                                        <HStack mb={4} spacing={3}>
+                                                            <Box w={3} h={3} bg="purple.400" borderRadius="full" />
+                                                            <Text fontSize="lg" fontWeight="bold">{uokName}</Text>
+                                                            <Badge ml="auto" colorScheme="purple">{students.length} Flagged</Badge>
+                                                        </HStack>
+                                                        <AdvancedTable
+                                                            data={students}
+                                                            tableId="uok"
+                                                            previewMode={true}
+                                                            onViewAll={() => setOpenUokCategory(uokName)}
+                                                        />
+                                                    </Box>
+                                                ))}
+                                        </VStack>
+                                    </CardBody>
+                                </Card>
+                            )}
+                            {auditData.sports.totalFlagged > 0 && (
+                                <>
+                                    <Divider />
+                                    <Box>
+                                        <Heading size="lg" mb={4}>Sports Shortfalls</Heading>
+                                        <AdvancedTable
+                                            data={auditData.sports.details}
+                                            tableId="sports"
+                                            previewMode={true}
+                                            onViewAll={() => setOpenSports(true)}
+                                        />
+                                    </Box>
+                                </>
+                            )}
+                            {auditData.cgpa.totalFlagged > 0 && (
+                                <>
+                                    <Divider />
+                                    <Box>
+                                        <Heading size="lg" mb={4}>CGPA Shortfalls</Heading>
+                                        <AdvancedTable
+                                            data={auditData.cgpa.details}
+                                            tableId="cgpa"
+                                            previewMode={true}
+                                            onViewAll={() => setOpenCgpa(true)}
+                                        />
+                                    </Box>
+                                </>
+                            )}
                         </VStack>
                     </MotionBox>
                 ) : (
@@ -597,6 +715,30 @@ const AuditingConsole = () => {
                     </MotionBox>
                 )}
             </AnimatePresence>
+
+            {/* Modals */}
+            <UokDetailModal
+                isOpen={!!openUokCategory}
+                onClose={() => setOpenUokCategory(null)}
+                category={openUokCategory}
+                data={auditData.uok.details[openUokCategory] || []}
+                searchState={uokSearch}
+                setSearchState={setUokSearch}
+            />
+            <SportsDetailModal
+                isOpen={openSports}
+                onClose={() => setOpenSports(false)}
+                data={auditData.sports.details}
+                searchState={sportsSearch}
+                setSearchState={setSportsSearch}
+            />
+            <CgpaDetailModal
+                isOpen={openCgpa}
+                onClose={() => setOpenCgpa(false)}
+                data={auditData.cgpa.details}
+                searchState={cgpaSearch}
+                setSearchState={setCgpaSearch}
+            />
         </Box>
     );
 };

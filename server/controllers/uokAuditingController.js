@@ -217,7 +217,7 @@ const uokAuditingController = {
         
         console.log(`Term-Level UoK Audit for Batch: ${batch}, Year: ${academicYear}, Period: ${period}`);
 
-        const targetTerms = await uokAuditingController.getMyTermForPeriod(yearIndex, period);
+        const targetTerms = (await uokAuditingController.getMyTermForPeriod(yearIndex, period)).map(String);
 
         // We need list of all Active students to ensure we handle "Not Reached" implicitly (by not finding bad records)
         // Actually, we only care about flagging Failures.

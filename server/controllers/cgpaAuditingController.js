@@ -103,13 +103,19 @@ const cgpaAuditingController = {
       const yearIndex = validYears.indexOf(academicYear);
       if (yearIndex === -1) return res.status(400).json({ message: 'Invalid academic year for batch' });
 
-      const { minTerm, maxTerm } = this.getMyTermRange(yearIndex, period);
+      const { minTerm, maxTerm } = cgpaAuditingController.getMyTermRange(yearIndex, period); // Fix 'this' context
+
+      // Generate term array as strings for safe 'IN' query on text column
+      const termArray = [];
+      for (let i = minTerm; i <= maxTerm; i++) {
+        termArray.push(String(i));
+      }
 
       // Query relevant records
       const audits = await DegreeProgressAudit.findAll({
         where: {
           class_year: batch,
-          my_term: { [Op.between]: [minTerm, maxTerm] },
+          my_term: { [Op.in]: termArray }, // Safe text match
           enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
         },
         attributes: ['student_id', 'student_name', 'cumulative_gpa'],

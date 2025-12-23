@@ -30,6 +30,10 @@ const startCacheSportsAttendanceCron = require('./service/cacheSportsAttendance.
 const startCacheCronDegreeProgressAudit = require('./service/cacheDegreeProgressAudit.js');
 const startBatchAcademicYearsCron = require('./service/updateBatchAcademicYears.js');
 const startUokAuditingCron = require('./service/uokAuditingCron.js');
+const startSportsAuditingCron = require('./service/sportsAuditingCron');
+
+
+app.use('/api/sports-auditing', sportsAuditingRoutes);
 // Import and start background workers
 require('./workers/importWorker');
 
@@ -60,6 +64,8 @@ const sportsAttendanceRoutes = require('./routes/sportsAttendanceRoutes.js');
 const facultyActivationRoutes = require('./routes/facultyActivationRoutes.js');
 const degreeProgressAuditRoutes = require('./routes/degreeProgressAuditRoutes.js');
 const uokAuditingRoutes = require('./routes/uokAuditingRoutes');
+const cgpaAuditingRoutes = require('./routes/cgpaAuditingRoutes');
+const sportsAuditingRoutes = require('./routes/sportsAuditingRoutes');
 const app = express();
 
 app.use(helmet());
@@ -124,7 +130,8 @@ app.use('/api/sports-attendance', sportsAttendanceRoutes);
 app.use('/api/faculty-activation', facultyActivationRoutes);
 app.use('/api/degreeprogressaudit', degreeProgressAuditRoutes);
 app.use('/api/uok-auditing', uokAuditingRoutes);
-
+app.use('/api/cgpa-auditing', cgpaAuditingRoutes);
+app.use('/api/sports-auditing', sportsAuditingRoutes);
 
 app.use('/api/section-coding', sectionCodingRoutes);
 // Error handling middleware
@@ -160,6 +167,7 @@ const startServer = async () => {
     startCacheCronDegreeProgressAudit();
     startBatchAcademicYearsCron();
     startUokAuditingCron();
+    startSportsAuditingCron();
     console.log(`Server running on port ${PORT}`);
   });
   return _server;

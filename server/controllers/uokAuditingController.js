@@ -5,7 +5,7 @@ const { Op, fn, col } = require('sequelize');
 const sequelize = require('../config/connection');
 const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const BatchAcademicYears = require('../models/BatchAcademicYears');
-const { performUokAuditing } = require('../cron/uokAuditingCron');  // For on-demand
+const { performUokAuditing } = require('../service/uokAuditingCron');  // For on-demand
 // Assume UoK models imported as needed
 
 const uokAuditingController = {

@@ -33,7 +33,7 @@ const startUokAuditingCron = require('./service/uokAuditingCron.js');
 const startSportsAuditingCron = require('./service/sportsAuditingCron');
 
 
-app.use('/api/sports-auditing', sportsAuditingRoutes);
+
 // Import and start background workers
 require('./workers/importWorker');
 

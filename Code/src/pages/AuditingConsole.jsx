@@ -326,7 +326,7 @@ const AuditingConsole = () => {
                 )
             },
             {
-                header: 'Reason / Detail',
+                header: 'Detail',
                 render: (row) => {
                     let detail;
                     if (colorScheme === 'orange') detail = row.shortfall_details || `${row.count_passed || 0} Passes`; // Sports
@@ -424,15 +424,25 @@ const AuditingConsole = () => {
                     return row.count_met ? `${row.count_met} Courses Passed` : 'Shortfall Detected';
                 }, {
                     header: 'Details',
-                    cell: info => <Text fontSize="sm" fontWeight="medium">{info.getValue()}</Text>
+                    cell: info => {
+                        const val = info.getValue();
+                        const isShortfall = String(val).toLowerCase().includes('shortfall') || String(val).includes('GPA');
+                        return (
+                            <Badge colorScheme={isShortfall ? 'red' : 'blue'} variant="subtle" px={2} borderRadius="md">
+                                {val}
+                            </Badge>
+                        );
+                    }
                 }),
                 columnHelper.display({
                     id: 'actions',
                     header: 'Actions',
                     cell: () => (
-                        <Box as="button" title="Resolve">
-                            <Icon as={CheckCircleIcon} boxSize={5} color="green.500" cursor="pointer" _hover={{ color: 'green.600' }} />
-                        </Box>
+                        <Flex justify="center" w="full">
+                            <Box as="button" title="Resolve">
+                                <Icon as={CheckCircleIcon} boxSize={5} color="green.500" cursor="pointer" _hover={{ color: 'green.600' }} />
+                            </Box>
+                        </Flex>
                     )
                 })
             ];
@@ -448,7 +458,7 @@ const AuditingConsole = () => {
             getSortedRowModel: getSortedRowModel(),
             getFilteredRowModel: getFilteredRowModel(),
             globalFilterFn: 'includesString',
-            initialState: { pagination: { pageSize: 8 } }
+            initialState: { pagination: { pageSize: 6 } }
         });
 
         // Header Style based on colorScheme
@@ -488,7 +498,10 @@ const AuditingConsole = () => {
                                                 fontWeight: 'bold',
                                                 color: 'var(--chakra-colors-gray-600)',
                                                 borderBottom: '2px solid var(--chakra-colors-gray-200)',
-                                                backgroundColor: `var(--chakra-colors-${colorScheme}-50)`
+                                                backgroundColor: `var(--chakra-colors-${colorScheme}-50)`,
+                                                position: 'sticky',
+                                                top: 0,
+                                                zIndex: 1
                                             }}
                                             onClick={header.column.getToggleSortingHandler()}
                                         >
@@ -693,8 +706,8 @@ const AuditingConsole = () => {
                                 <SummaryCard
                                     title="CGPA Audit"
                                     flagged={auditData.cgpa.summary.totalShortfalls}
-                                    subMetric={`Lowest: ${auditData.cgpa.lowestGpa ? auditData.cgpa.lowestGpa.toFixed(2) : 'N/A'}`}
-                                    icon={ExclamationTriangleIcon}
+                                    subMetric={`Lowest: 5.0`}
+                                    icon={AcademicCapIcon}
                                     color="red"
                                     onScroll={() => sections.cgpa.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                                 />

@@ -29,7 +29,7 @@ const startGenerateSportsAttendanceCron = require('./service/generateSportsAtten
 const startCacheSportsAttendanceCron = require('./service/cacheSportsAttendance.js');
 const startCacheCronDegreeProgressAudit = require('./service/cacheDegreeProgressAudit.js');
 const startBatchAcademicYearsCron = require('./service/updateBatchAcademicYears.js');
-const startUokAuditingCron = require('./service/uokAuditingCron.js');
+const { startCronJob: startUokAuditingCron } = require('./service/uokAuditingCron.js');
 const startSportsAuditingCron = require('./service/sportsAuditingCron');
 
 

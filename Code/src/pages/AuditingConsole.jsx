@@ -428,7 +428,11 @@ const AuditingConsole = () => {
                 columnHelper.display({
                     id: 'actions',
                     header: 'Actions',
-                    cell: () => <Button size="xs" variant="ghost" colorScheme="blue">Resolve</Button>
+                    cell: () => (
+                        <Box as="button" title="Resolve">
+                            <Icon as={CheckCircleIcon} boxSize={5} color="green.500" cursor="pointer" _hover={{ color: 'green.600' }} />
+                        </Box>
+                    )
                 })
             ];
         }, [data, tableId]);
@@ -443,7 +447,7 @@ const AuditingConsole = () => {
             getSortedRowModel: getSortedRowModel(),
             getFilteredRowModel: getFilteredRowModel(),
             globalFilterFn: 'includesString',
-            initialState: { pagination: { pageSize: 10 } }
+            initialState: { pagination: { pageSize: 8 } }
         });
 
         // Header Style based on colorScheme
@@ -453,7 +457,6 @@ const AuditingConsole = () => {
         return (
             <Box>
                 <Flex justify="space-between" align="center" mb={4}>
-
                     <InputGroup size="sm" maxW="300px">
                         <InputLeftElement pointerEvents="none">
                             <MagnifyingGlassIcon style={{ width: '16px' }} color="gray.400" />
@@ -543,7 +546,7 @@ const AuditingConsole = () => {
         }
         if (type === 'uok') {
             return (
-                <VStack spacing={6} align="stretch" px={6} py={6}>
+                <VStack spacing={6} align="stretch" py={2}>
                     {/* ... Chart code can remain ... */}
                     {Object.entries(data).map(([uokName, students]) => (
                         <Box key={uokName} p={4} border="1px solid" borderColor="purple.100" borderRadius="lg" bg="purple.50">
@@ -557,10 +560,10 @@ const AuditingConsole = () => {
             );
         }
         if (type === 'sports') {
-            return <Box p={6}><AdvancedTable data={data} searchState={sportsSearch} setSearchState={setSportsSearch} tableId="sports" colorScheme="orange" /></Box>;
+            return <Box><AdvancedTable data={data} searchState={sportsSearch} setSearchState={setSportsSearch} tableId="sports" colorScheme="orange" /></Box>;
         }
         if (type === 'cgpa') {
-            return <Box p={6}><AdvancedTable data={data} searchState={cgpaSearch} setSearchState={setCgpaSearch} tableId="cgpa" colorScheme="red" /></Box>;
+            return <Box><AdvancedTable data={data} searchState={cgpaSearch} setSearchState={setCgpaSearch} tableId="cgpa" colorScheme="red" /></Box>;
         }
         return null;
     };
@@ -770,7 +773,7 @@ const AuditingConsole = () => {
                 <ModalContent maxH="90vh">
                     <ModalHeader>{modalContent.title}</ModalHeader>
                     <ModalCloseButton />
-                    <ModalBody p={0}>{renderModalContent()}</ModalBody>
+                    <ModalBody p={6} pb={8}>{renderModalContent()}</ModalBody>
                 </ModalContent>
             </Modal>
         </Box>

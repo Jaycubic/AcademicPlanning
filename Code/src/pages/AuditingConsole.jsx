@@ -453,7 +453,7 @@ const AuditingConsole = () => {
         return (
             <Box>
                 <Flex justify="space-between" align="center" mb={4}>
-                    <Heading size="md" color={`${colorScheme}.600`}>Flagged Students</Heading>
+
                     <InputGroup size="sm" maxW="300px">
                         <InputLeftElement pointerEvents="none">
                             <MagnifyingGlassIcon style={{ width: '16px' }} color="gray.400" />
@@ -765,7 +765,7 @@ const AuditingConsole = () => {
             </AnimatePresence>
 
             {/* Full Details Modal */}
-            <Modal isOpen={isModalOpen} onClose={closeModal} size="6xl" scrollBehavior="inside">
+            <Modal isOpen={isModalOpen} onClose={closeModal} size="4xl" scrollBehavior="inside" isCentered>
                 <ModalOverlay />
                 <ModalContent maxH="90vh">
                     <ModalHeader>{modalContent.title}</ModalHeader>

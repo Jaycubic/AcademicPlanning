@@ -1,7 +1,8 @@
 // server/service/cacheDegreeProgressAudit.js
 const cron = require('node-cron');
-const { fn, col } = require('sequelize');
+const { fn, col, QueryTypes } = require('sequelize');
 const DegreeProgressAudit = require('../models/DegreeProgressAudit');
+const sequelize = require('../config/connection');
 const redis = require('redis');
 require('dotenv').config();
 const redisClient = redis.createClient({

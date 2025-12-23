@@ -72,71 +72,18 @@ class AuditingService {
     return this.fetch(`${CGPA_URL}/audit`, 'POST', { batch, academicYear, period });
   }
 
-  // --- Fetch Flagged Data ---
+  // --- Static Read Methods ---
 
-  async getUokFlagged(uokName, batch, academicYear) {
-    return this.fetch(`${UOK_URL}/flagged/${encodeURIComponent(uokName)}`, 'GET', null, { batch, academicYear });
-  }
-  
-  // Wrapper to get ALL UoK flagged categories
-  async getAllUokFlagged(batch, academicYear) {
-    const uoks = [
-      'UoK - Fine & Performing Arts', 
-      'UoK - Humanities', 
-      'UoK - Physical & Natural Sciences', 
-      'UoK - Global Studies', 
-      'UoK - Social Sciences'
-    ];
-    
-    const results = {};
-    await Promise.all(uoks.map(async (uok) => {
-      const students = await this.getUokFlagged(uok, batch, academicYear);
-      if (students && students.length > 0) {
-        results[uok] = students;
-      }
-    }));
-    return results;
+  async fetchUokResults(batch, academicYear, page = 1, limit = 100, search = '') {
+    return this.fetch(`${UOK_URL}/audit-Result`, 'GET', null, { batch, academicYear, page, limit, search });
   }
 
-  async getSportsFlagged(batch, academicYear, period) {
-    return this.fetch(`${SPORTS_URL}/flagged`, 'GET', null, { batch, academicYear, period });
+  async fetchSportsResults(batch, academicYear, period, page = 1, limit = 100, search = '') {
+    return this.fetch(`${SPORTS_URL}/audit-Result`, 'GET', null, { batch, academicYear, period, page, limit, search });
   }
 
-  async getCgpaFlagged(batch, academicYear, period) {
-    return this.fetch(`${CGPA_URL}/flagged`, 'GET', null, { batch, academicYear, period });
-  }
-
-  // --- Full Workflow ---
-  
-  async runFullAuditAndFetch(batch, academicYear, period) {
-    // 1. Trigger all audits in parallel
-    const [uokRes, sportsRes, cgpaRes] = await Promise.all([
-      this.runUokAudit(batch, academicYear, period),
-      this.runSportsAudit(batch, academicYear, period),
-      this.runCgpaAudit(batch, academicYear, period)
-    ]);
-
-    // 2. Fetch specific details for flagged items
-    // (Note: The trigger response includes summary counts, but we want full lists for the table)
-    
-    const [uokDetails, sportsDetails, cgpaDetails] = await Promise.all([
-      this.getAllUokFlagged(batch, academicYear),
-      this.getSportsFlagged(batch, academicYear, period),
-      this.getCgpaFlagged(batch, academicYear, period)
-    ]);
-
-    return {
-      summary: {
-        uok: uokRes.uokCounts,
-        sports: sportsRes.flaggedCount,
-        cgpa: cgpaRes.flaggedCount
-      },
-      details: {
-        uok: uokDetails,
-        sports: sportsDetails,
-        cgpa: cgpaDetails
-      }
-    };
+  async fetchCgpaResults(batch, academicYear, period, page = 1, limit = 100, search = '') {
+    return this.fetch(`${CGPA_URL}/audit-Result`, 'GET', null, { batch, academicYear, period, page, limit, search });
   }
 }
 

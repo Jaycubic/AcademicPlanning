@@ -83,37 +83,7 @@ const AuditingConsole = () => {
     }, [filters.batch]);
 
     // --- Socket Listener ---
-    useEffect(() => {
-        let socket;
-        import('socket.io-client').then(({ io }) => {
-            // Using logic from similar setups or default connection
-            socket = io('https://flameprogramoffice.in:5050'); // Ensure this matches backend URL
-
-            socket.on('connect', () => {
-                console.log('Auditing Console connected to socket');
-            });
-
-            socket.on('auditUpdate', (data) => {
-                console.log('Received audit update:', data);
-                // Refresh if update matches current view context
-                // If batch/year matches, we refresh. 
-                // Period check: strict or loose? 
-                // UoK Global emits 'Year-1', Sports Global emits 'Year-1'.
-                // If console is viewing Term-1, but Year-1 update comes (e.g. from background?), logic should be safe.
-                // We mainly check Batch + Year match.
-                if (data.batch === filters.batch && data.academicYear === filters.academicYear) {
-                    handleRunAudit();
-                }
-            });
-        });
-
-        return () => {
-            if (socket) socket.disconnect();
-        };
-    }, [filters.batch, filters.academicYear]);
-    // Re-bind listener if batch/year changes to ensure closure has latest state? 
-    // Actually handleRunAudit reads from state 'filters'. 
-    // 'filters' is a dependency here.
+    // Socket listener removed in favor of manual static fetch to prevent flickering
 
     // Load Periods on Year Change
     useEffect(() => {
@@ -138,7 +108,8 @@ const AuditingConsole = () => {
         try {
             const data = await auditingService.getValidAcademicYears(filters.batch);
             setValidYears(data);
-            // Reset dependent filters
+            // Reset dependent filters if year is now invalid? No, just keep selection or reset if not in list.
+            // Simpler to just reset:
             setFilters(prev => ({ ...prev, academicYear: '', period: '' }));
         } catch (error) {
             console.error("Failed to load years", error);
@@ -158,17 +129,51 @@ const AuditingConsole = () => {
     const handleRunAudit = async () => {
         if (!filters.batch || !filters.academicYear) return;
         setLoading(true);
+        // Do NOT clear results immediately to avoid flicker, just show loading state if desired, or overlay.
+        // Actually user complained about flicker, so maybe keep old data until new data arrives?
+        // But "Run Audit" implies a fresh check. A spinner is fine.
         setResults(null);
+
         try {
-            // Use period if available, but some audits (Global) might ignore it internally, handled by service/controller
-            const data = await auditingService.runFullAuditAndFetch(
-                filters.batch,
-                filters.academicYear,
-                filters.period
-            );
-            // Artificial delay for smooth UI feel if fast
-            await new Promise(r => setTimeout(r, 600));
-            setResults(data);
+            const { batch, academicYear, period } = filters;
+
+            // 1. Trigger Audits (Fire and forget? No, wait for completion to ensure DB is updated)
+            await Promise.all([
+                auditingService.runUokAudit(batch, academicYear, period),
+                auditingService.runSportsAudit(batch, academicYear, period),
+                auditingService.runCgpaAudit(batch, academicYear, period)
+            ]);
+
+            // 2. Fetch Latest Data
+            const [uokRes, sportsRes, cgpaRes] = await Promise.all([
+                auditingService.fetchUokResults(batch, academicYear),
+                auditingService.fetchSportsResults(batch, academicYear, period),
+                auditingService.fetchCgpaResults(batch, academicYear, period)
+            ]);
+
+            // 3. Adapt to UI State Format
+            // UoK data needs grouping by uok_name for the detailed view
+            const uokDetails = {};
+            uokRes.data.forEach(item => {
+                if (!uokDetails[item.uok_name]) uokDetails[item.uok_name] = [];
+                uokDetails[item.uok_name].push(item);
+            });
+
+            const formattedResults = {
+                summary: {
+                    uok: uokRes.stats.byCategory, // Map of counts
+                    sports: sportsRes.stats.totalShortfalls,
+                    cgpa: cgpaRes.stats.totalShortfalls
+                },
+                details: {
+                    uok: uokDetails,
+                    sports: sportsRes.data,
+                    cgpa: cgpaRes.data
+                }
+            };
+
+            setResults(formattedResults);
+
         } catch (error) {
             console.error("Audit run failed", error);
             // Add toast or error state here

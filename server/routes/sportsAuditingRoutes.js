@@ -7,6 +7,6 @@ const { validateToken } = require('../middleware/auth');  // Assume auth middlew
 // Routes for Sports auditing
 // Reuse /batches/unique, /academic-years, /periods from previous (e.g., uok or cgpa)
 router.post('/audit', validateToken, sportsAuditingController.triggerSportsAudit);
-router.get('/flagged', validateToken, sportsAuditingController.getFlaggedStudents);
+router.get('/audit-Result', validateToken, sportsAuditingController.getAuditData);
 
 module.exports = router;

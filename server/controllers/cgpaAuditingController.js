@@ -194,24 +194,40 @@ const cgpaAuditingController = {
     }
   },
 
-  async getFlaggedStudents(req, res) {
+  async getAuditData(req, res) {
     try {
-      const { batch, academicYear, period } = req.query;
+      const { batch, academicYear, period, page = 1, limit = 100, search = '' } = req.query;
+      
       const where = {};
       if (batch) where.batch = batch;
       if (academicYear) where.academic_year = academicYear;
       if (period) where.period = period;
+      
+      if (search) {
+        where.student_name = { [Op.iLike]: `%${search}%` };
+      }
 
-      const students = await CgpaShortfall.findAll({
+      const totalCount = await CgpaShortfall.count({ where });
+      const offset = (parseInt(page) - 1) * parseInt(limit);
+      
+      const rows = await CgpaShortfall.findAll({
         where,
         order: [['student_name', 'ASC']],
-        raw: true,
+        limit: parseInt(limit),
+        offset,
+        raw: true
       });
 
-      res.json(students);
+      res.json({
+        data: rows,
+        stats: { totalShortfalls: totalCount },
+        total: totalCount,
+        page: parseInt(page),
+        pages: Math.ceil(totalCount / parseInt(limit))
+      });
     } catch (error) {
-      console.error('Error fetching flagged CGPA students:', error);
-      res.status(500).json({ message: 'Error fetching flagged students', error: error.message });
+      console.error('Error fetching CGPA audit data:', error);
+      res.status(500).json({ message: 'Error fetching audit data', error: error.message });
     }
   },
 };

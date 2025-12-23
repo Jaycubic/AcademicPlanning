@@ -344,22 +344,71 @@ const uokAuditingController = {
     }
   },
 
-  async getFlaggedStudents(req, res) {
+  async getAuditData(req, res) {
     try {
-      const { uok, batch, academicYear } = req.query;
-      if (!uok || !batch) return res.status(400).json({ message: 'UoK and batch required' });
+      const { batch, academicYear, page = 1, limit = 100, search = '' } = req.query;
+      if (!batch || !academicYear) return res.status(400).json({ message: 'Batch and Academic Year required' });
 
-      const uokObj = UOKS.find(u => u.name === uok);
-      if (!uokObj) return res.status(400).json({ message: 'Invalid UoK' });
+      // Calculate offset
+      const offset = (parseInt(page) - 1) * parseInt(limit);
+      const limitVal = parseInt(limit);
 
-      const where = { batch };
-      if (academicYear) where.academic_year = academicYear;
+      // Prepare common where clause
+      const where = { batch, academic_year: academicYear };
+      if (search) {
+        where.student_name = { [Op.iLike]: `%${search}%` };
+      }
 
-      const students = await uokObj.model.findAll({ where, order: [['student_name', 'ASC']] });
-      res.json(students);
+      // Fetch from ALL 5 tables
+      // For efficiency, we can run Promise.all
+      // Note: Pagination across 5 tables is tricky.
+      // Better approach: 
+      // 1. Fetch ALL shortfalls matching filter (shouldn't be huge usually)
+      // 2. Combine and sort
+      // 3. Slice for pagination
+      // If dataset is huge, this is bad, but for auditing shortfalls it's usually manageable (< 1000).
+
+      const results = await Promise.all(UOKS.map(async (uok) => {
+        const rows = await uok.model.findAll({
+          where,
+          attributes: ['student_id', 'student_name', 'batch', 'academic_year', 'count_met'],
+          raw: true
+        });
+        return rows.map(r => ({ ...r, uok_name: uok.name }));
+      }));
+
+      // Flatten
+      let allShortfalls = results.flat();
+
+      // Sort by student name
+      allShortfalls.sort((a, b) => a.student_name.localeCompare(b.student_name));
+
+      // Calculate Stats
+      const stats = {
+        totalShortfalls: allShortfalls.length,
+        byCategory: {}
+      };
+      
+      UOKS.forEach(u => stats.byCategory[u.name] = 0);
+      allShortfalls.forEach(s => {
+        if (stats.byCategory[s.uok_name] !== undefined) {
+          stats.byCategory[s.uok_name]++;
+        }
+      });
+
+      // Apply Pagination
+      const paginatedData = allShortfalls.slice(offset, offset + limitVal);
+
+      res.json({
+        data: paginatedData,
+        stats,
+        total: allShortfalls.length,
+        page: parseInt(page),
+        pages: Math.ceil(allShortfalls.length / limitVal)
+      });
     } catch (error) {
-      console.error('Error fetching flagged students:', error);
-      res.status(500).json({ message: 'Error fetching flagged students', error: error.message });
+      console.error('Error fetching UoK audit data:', error);
+      res.status(500).json({ message: 'Error fetching audit data', error: error.message });
     }
   },
 };

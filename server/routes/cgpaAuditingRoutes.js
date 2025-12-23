@@ -8,6 +8,6 @@ const { validateToken } = require('../middleware/auth');  // Assume auth middlew
 // Note: For batches and academic years, can route to uok routes or duplicate
 router.get('/periods', validateToken, cgpaAuditingController.getValidPeriods);
 router.post('/audit', validateToken, cgpaAuditingController.triggerCgpaAudit);
-router.get('/flagged', validateToken, cgpaAuditingController.getFlaggedStudents);
+router.get('/audit-Result', validateToken, cgpaAuditingController.getAuditData);
 
 module.exports = router;

@@ -9,6 +9,7 @@ router.get('/batches/unique', validateToken, uokAuditingController.getUniqueBatc
 router.get('/academic-years', validateToken, uokAuditingController.getValidAcademicYears);
 router.get('/periods', validateToken, uokAuditingController.getValidPeriods);
 router.post('/audit', validateToken, uokAuditingController.triggerUokAudit);
-router.get('/flagged/:uok', validateToken, uokAuditingController.getFlaggedStudents);  // e.g., /flagged/UoK - Humanities
+// Retrieve audit data (static list + stats)
+router.get('/audit-Result', validateToken, uokAuditingController.getAuditData);
 
 module.exports = router;

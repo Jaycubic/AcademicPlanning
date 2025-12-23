@@ -151,7 +151,7 @@ const uokAuditingController = {
           where: {
             class_year: batch,
             // my_term range for Year 1 is 1-4.
-            my_term: { [Op.between]: [1, 4] }, 
+            my_term: { [Op.in]: ['1', '2', '3', '4'] }, 
             enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } 
           },
           attributes: ['student_id', 'student_name', 'pe_group_name', 'grade_result'],

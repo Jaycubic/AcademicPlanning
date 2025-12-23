@@ -156,7 +156,7 @@ const sportsAuditingController = {
               student_id: studentId,
               student_name: data.student_name,
               batch,
-              academic_year,
+              academic_year: academicYear,
               period: globalPeriod,
               shortfall_details: details,
               count_passed: numPassed,
@@ -165,7 +165,7 @@ const sportsAuditingController = {
             results.push({ student_id: studentId, student_name: data.student_name, count_passed: numPassed, details });
           } else {
             await SportsShortfall.destroy({
-              where: { student_id: studentId, batch, academic_year, period: globalPeriod },
+              where: { student_id: studentId, batch, academic_year: academicYear, period: globalPeriod },
             });
           }
         }
@@ -209,7 +209,7 @@ const sportsAuditingController = {
               student_id: studentId,
               student_name: data.student_name,
               batch,
-              academic_year,
+              academic_year: academicYear,
               period: termName,
               shortfall_details: details,
               count_passed: 0,
@@ -219,7 +219,7 @@ const sportsAuditingController = {
           } else {
             // No sports or current (null) or pass: don't flag
             await SportsShortfall.destroy({
-              where: { student_id: studentId, batch, academic_year, period: termName },
+              where: { student_id: studentId, batch, academic_year: academicYear, period: termName },
             });
           }
         }

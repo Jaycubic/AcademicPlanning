@@ -282,7 +282,7 @@ const AuditingConsole = () => {
             boxShadow="lg"
             borderRadius="xl"
             borderLeft="4px solid"
-            borderColor={`${color}.500`}
+            borderColor={flagged > 0 ? `${color}.500` : "green.500"}
             overflow="hidden"
             _hover={{ boxShadow: 'xl', transform: 'translateY(-2px)' }}
         >
@@ -290,10 +290,17 @@ const AuditingConsole = () => {
                 <Flex justify="space-between" align="center">
                     <VStack align="start" spacing={2}>
                         <Heading size="sm" color="gray.700">{title}</Heading>
-                        <Text fontSize="4xl" fontWeight="extrabold" color={`${color}.600`}>❌ {flagged}</Text>
+                        <HStack spacing={3} align="center">
+                            {flagged > 0 ? (
+                                <Icon as={ExclamationTriangleIcon} boxSize={8} color={`${color}.500`} />
+                            ) : (
+                                <Icon as={ClipboardDocumentCheckIcon} boxSize={8} color="green.500" />
+                            )}
+                            <Text fontSize="4xl" fontWeight="extrabold" color={flagged > 0 ? `${color}.600` : "green.600"}>{flagged}</Text>
+                        </HStack>
                         <Text fontSize="sm" color="gray.600" fontWeight="medium">{subMetric}</Text>
                     </VStack>
-                    <Box p={4} bg={`${color}.50`} borderRadius="full" color={`${color}.500`}>
+                    <Box p={4} bg={flagged > 0 ? `${color}.50` : "green.50"} borderRadius="full" color={flagged > 0 ? `${color}.500` : "green.500"}>
                         <Icon as={icon} boxSize={8} />
                     </Box>
                 </Flex>

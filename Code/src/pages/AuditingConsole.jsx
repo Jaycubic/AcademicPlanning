@@ -416,10 +416,7 @@ const AuditingConsole = () => {
                     header: 'Period',
                     cell: info => <Badge colorScheme="purple">{info.getValue()}</Badge>
                 }),
-                ...(tableId === 'uok' ? [columnHelper.accessor('uok_name', {
-                    header: 'UoK Category',
-                    cell: info => <Badge colorScheme="teal" variant="outline">{info.getValue()}</Badge>
-                })] : []),
+
                 columnHelper.display({
                     id: 'details',
                     header: 'Details',

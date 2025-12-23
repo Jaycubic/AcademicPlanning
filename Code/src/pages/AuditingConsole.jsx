@@ -333,8 +333,10 @@ const AuditingConsole = () => {
                     else if (colorScheme === 'red') detail = `GPA: ${row.cumulative_gpa || 'N/A'}`; // CGPA
                     else detail = row.count_met ? `${row.count_met} Courses Passed` : 'Shortfall Detected'; // UoK
 
+                    const badgeColor = 'orange'; // Force Amber/Red logic as requested by user
+
                     return (
-                        <Badge variant="subtle" colorScheme={colorScheme} fontSize="xs" px={2} py={1} borderRadius="md">
+                        <Badge variant="subtle" colorScheme={badgeColor} fontSize="xs" px={2} py={1} borderRadius="md">
                             {detail}
                         </Badge>
                     );
@@ -418,18 +420,21 @@ const AuditingConsole = () => {
                     header: 'UoK Category',
                     cell: info => <Badge colorScheme="teal" variant="outline">{info.getValue()}</Badge>
                 })] : []),
-                columnHelper.accessor(row => {
-                    if (tableId === 'sports') return row.shortfall_details || `${row.count_passed || 0} Passes`;
-                    if (tableId === 'cgpa') return `GPA: ${row.cumulative_gpa || 'N/A'}`;
-                    return row.count_met ? `${row.count_met} Courses Passed` : 'Shortfall Detected';
-                }, {
+                columnHelper.display({
+                    id: 'details',
                     header: 'Details',
                     cell: info => {
-                        const val = info.getValue();
-                        const isShortfall = String(val).toLowerCase().includes('shortfall') || String(val).includes('GPA');
+                        // Logic to get the detail value based on row content
+                        const row = info.row.original;
+                        let detailValue = '';
+                        if (tableId === 'sports') detailValue = row.shortfall_details || `${row.count_passed || 0} Passes`;
+                        else if (tableId === 'cgpa') detailValue = `GPA: ${row.cumulative_gpa || 'N/A'}`;
+                        else detailValue = row.count_met ? `${row.count_met} Courses Passed` : 'Shortfall Detected';
+
+                        const badgeColor = 'orange'; // Keep consistent Amber/Red badges inside table too
                         return (
-                            <Badge colorScheme={isShortfall ? 'red' : 'blue'} variant="subtle" px={2} borderRadius="md">
-                                {val}
+                            <Badge variant="subtle" colorScheme={badgeColor} fontSize="xs" px={2} py={1} borderRadius="md">
+                                {detailValue}
                             </Badge>
                         );
                     }
@@ -438,11 +443,9 @@ const AuditingConsole = () => {
                     id: 'actions',
                     header: 'Actions',
                     cell: () => (
-                        <Flex justify="center" w="full">
-                            <Box as="button" title="Resolve">
-                                <Icon as={CheckCircleIcon} boxSize={5} color="green.500" cursor="pointer" _hover={{ color: 'green.600' }} />
-                            </Box>
-                        </Flex>
+                        <Box as="button" title="Resolve" display="flex" justifyContent="center" width="100%">
+                            <Icon as={CheckCircleIcon} boxSize={5} color="green.500" cursor="pointer" _hover={{ color: 'green.600' }} />
+                        </Box>
                     )
                 })
             ];
@@ -460,10 +463,6 @@ const AuditingConsole = () => {
             globalFilterFn: 'includesString',
             initialState: { pagination: { pageSize: 6 } }
         });
-
-        // Header Style based on colorScheme
-        const headerBg = `${colorScheme}.50`;
-        const headerColor = `${colorScheme}.700`;
 
         return (
             <Box>
@@ -483,25 +482,24 @@ const AuditingConsole = () => {
                     </InputGroup>
                 </Flex>
 
-                <Box overflowX="auto" mb={4} borderRadius="lg" border="1px solid" borderColor={`${colorScheme}.100`}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <Box overflowX="auto" mb={4} borderRadius="lg" border="1px solid" borderColor={`${colorScheme}.100`} maxH="60vh" overflowY="auto">
+                    <table style={{ width: '100%', borderCollapse: 'collapse', position: 'relative' }}>
                         <thead>
                             {table.getHeaderGroups().map(headerGroup => (
                                 <tr key={headerGroup.id} style={{ backgroundColor: useColorModeValue('#f7fafc', '#1a202c') }}>
-                                    {/* Note: In Chakra hooks need to be top level, so using hardcoded hex for now or style prop logic */}
                                     {headerGroup.headers.map(header => (
                                         <th
                                             key={header.id}
                                             style={{
                                                 padding: '12px',
-                                                textAlign: 'left',
+                                                textAlign: header.id === 'actions' ? 'center' : 'left',
                                                 fontWeight: 'bold',
                                                 color: 'var(--chakra-colors-gray-600)',
                                                 borderBottom: '2px solid var(--chakra-colors-gray-200)',
                                                 backgroundColor: `var(--chakra-colors-${colorScheme}-50)`,
                                                 position: 'sticky',
                                                 top: 0,
-                                                zIndex: 1
+                                                zIndex: 10
                                             }}
                                             onClick={header.column.getToggleSortingHandler()}
                                         >
@@ -706,7 +704,7 @@ const AuditingConsole = () => {
                                 <SummaryCard
                                     title="CGPA Audit"
                                     flagged={auditData.cgpa.summary.totalShortfalls}
-                                    subMetric={`Lowest: 5.0`}
+                                    subMetric="Lowest: 5.0"
                                     icon={AcademicCapIcon}
                                     color="red"
                                     onScroll={() => sections.cgpa.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}

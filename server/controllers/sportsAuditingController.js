@@ -161,6 +161,14 @@ const sportsAuditingController = {
               shortfall_details: details,
               count_passed: numPassed,
             });
+            
+            // Emit socket event
+            try {
+               const { getIo } = require('../socket');
+               const io = getIo();
+               io.emit('auditUpdate', { type: 'SPORTS', batch, academicYear, period: globalPeriod });
+            } catch (e) { console.error('Socket emit failed', e); }
+
             flaggedCount++;
             results.push({ student_id: studentId, student_name: data.student_name, count_passed: numPassed, details });
           } else {
@@ -214,6 +222,14 @@ const sportsAuditingController = {
               shortfall_details: details,
               count_passed: 0,
             });
+            
+            // Emit socket event
+            try {
+               const { getIo } = require('../socket');
+               const io = getIo();
+               io.emit('auditUpdate', { type: 'SPORTS', batch, academicYear, period: termName });
+            } catch (e) { console.error('Socket emit failed', e); }
+
             flaggedCount++;
             results.push({ student_id: studentId, student_name: data.student_name, term: termName, details });
           } else {

@@ -194,6 +194,14 @@ const uokAuditingController = {
                 count_met: count, // This is count of PASSED courses
                 audit_date: new Date()
               });
+              
+              // Emit socket event
+              try {
+                const { getIo } = require('../socket');
+                const io = getIo();
+                io.emit('auditUpdate', { type: 'UOK', batch, academicYear, period: 'Year-1' });
+              } catch (e) { console.error('Socket emit failed', e); }
+
               results.push({ student: data.student_name, uok: uok.name, risk: 'Low Count', count });
             } else {
               // Clear flag if exists
@@ -267,6 +275,14 @@ const uokAuditingController = {
                count_met: 0, // Using 0 to represent flagged state (failure)
                audit_date: new Date()
              });
+             
+             // Emit socket event
+             try {
+               const { getIo } = require('../socket');
+               const io = getIo();
+               io.emit('auditUpdate', { type: 'UOK', batch, academicYear, period });
+             } catch (e) { console.error('Socket emit failed', e); }
+
              results.push({ student: record.student_name, uok: uokObj.name, risk: 'Failed Course', grade });
           } else {
              // If they are ongoing or passed, we do NOT flag.

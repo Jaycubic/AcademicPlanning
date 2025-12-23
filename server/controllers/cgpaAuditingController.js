@@ -153,6 +153,14 @@ const cgpaAuditingController = {
               period,
               cumulative_gpa: gpa,
             });
+
+            // Emit socket event
+            try {
+               const { getIo } = require('../socket');
+               const io = getIo();
+               io.emit('auditUpdate', { type: 'CGPA', batch, academicYear, period });
+            } catch (e) { console.error('Socket emit failed', e); }
+            
             flaggedCount++;
             results.push({ student_id: studentId, student_name: data.student_name, gpa });
           } else {

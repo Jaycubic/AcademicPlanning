@@ -82,6 +82,39 @@ const AuditingConsole = () => {
         }
     }, [filters.batch]);
 
+    // --- Socket Listener ---
+    useEffect(() => {
+        let socket;
+        import('socket.io-client').then(({ io }) => {
+            // Using logic from similar setups or default connection
+            socket = io('https://flameprogramoffice.in:5050'); // Ensure this matches backend URL
+
+            socket.on('connect', () => {
+                console.log('Auditing Console connected to socket');
+            });
+
+            socket.on('auditUpdate', (data) => {
+                console.log('Received audit update:', data);
+                // Refresh if update matches current view context
+                // If batch/year matches, we refresh. 
+                // Period check: strict or loose? 
+                // UoK Global emits 'Year-1', Sports Global emits 'Year-1'.
+                // If console is viewing Term-1, but Year-1 update comes (e.g. from background?), logic should be safe.
+                // We mainly check Batch + Year match.
+                if (data.batch === filters.batch && data.academicYear === filters.academicYear) {
+                    handleRunAudit();
+                }
+            });
+        });
+
+        return () => {
+            if (socket) socket.disconnect();
+        };
+    }, [filters.batch, filters.academicYear]);
+    // Re-bind listener if batch/year changes to ensure closure has latest state? 
+    // Actually handleRunAudit reads from state 'filters'. 
+    // 'filters' is a dependency here.
+
     // Load Periods on Year Change
     useEffect(() => {
         if (filters.batch && filters.academicYear) {

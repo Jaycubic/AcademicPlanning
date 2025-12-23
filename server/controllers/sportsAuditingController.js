@@ -117,7 +117,7 @@ const sportsAuditingController = {
         return res.status(400).json({ message: 'Sports auditing only for Year 1' });
       }
 
-      const isCompleted = await this.isYearCompleted(academicYear);
+      const isCompleted = await sportsAuditingController.isYearCompleted(academicYear);
       let flaggedCount = 0;
       let results = [];
 
@@ -126,7 +126,7 @@ const sportsAuditingController = {
         const audits = await DegreeProgressAudit.findAll({
           where: {
             class_year: batch,
-            my_term: { [Op.between]: [1, 4] },
+            my_term: { [Op.in]: ['1', '2', '3', '4'] },
             enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
           },
           attributes: ['student_id', 'student_name', 'pe_group_name', 'grade_result', 'my_term'],
@@ -173,7 +173,7 @@ const sportsAuditingController = {
         // Per-term audit: use period, check specific term(s)
         if (!period) return res.status(400).json({ message: 'Period required for ongoing year' });
 
-        const targetTerms = await this.getMyTermForPeriod(yearIndex, period);
+        const targetTerms = (await sportsAuditingController.getMyTermForPeriod(yearIndex, period)).map(String);
         const audits = await DegreeProgressAudit.findAll({
           where: {
             class_year: batch,

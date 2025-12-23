@@ -70,7 +70,8 @@ import {
     ExclamationTriangleIcon,
     PlayIcon,
     ChartBarIcon,
-    ChevronDownIcon
+    ChevronDownIcon,
+    CheckCircleIcon
 } from '@heroicons/react/24/outline';
 
 const MotionBox = motion(Box);

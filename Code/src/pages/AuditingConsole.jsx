@@ -35,7 +35,9 @@ import {
     ModalContent,
     ModalHeader,
     ModalBody,
-    ModalCloseButton
+    ModalCloseButton,
+    useDisclosure,
+    Container
 } from '@chakra-ui/react';
 import {
     PieChart,
@@ -63,13 +65,14 @@ import {
     TrophyIcon,
     ExclamationTriangleIcon,
     PlayIcon,
-    ChartBarIcon
+    ChartBarIcon,
+    ArrowsPointingOutIcon
 } from '@heroicons/react/24/outline';
 
 const MotionBox = motion(Box);
 const MotionCard = motion(Card);
 
-const COLORS = ['#8884d8', '#82ca9d', '#ffc658', '#ff7300', '#a4de6c']; // For pie chart segments
+const COLORS = ['#8884d8', '#82ca9d', '#ffc658', '#ff7300', '#a4de6c'];
 
 const AuditingConsole = () => {
     // Core State
@@ -85,56 +88,27 @@ const AuditingConsole = () => {
 
     const [loading, setLoading] = useState(false);
     const [auditData, setAuditData] = useState({
-        uok: { totalShortfalls: 0, byCategory: {}, affectedCategories: 0, details: {} },
-        sports: { totalFlagged: 0, requiredPasses: 4, details: [] },
-        cgpa: { totalFlagged: 0, minGpa: null, details: [] }
+        uok: { summary: {}, details: {} },
+        sports: { summary: {}, details: [] },
+        cgpa: { summary: {}, details: [] }
     });
 
-    // Modal States
-    const [openUokCategory, setOpenUokCategory] = useState(null);
-    const [openSports, setOpenSports] = useState(false);
-    const [openCgpa, setOpenCgpa] = useState(false);
-
-    // Search States for Full Modals
-    const [uokSearch, setUokSearch] = useState('');
-    const [sportsSearch, setSportsSearch] = useState('');
-    const [cgpaSearch, setCgpaSearch] = useState('');
+    // Modal State for Drill-down
+    const { isOpen, onOpen, onClose } = useDisclosure();
+    const [modalConfig, setModalConfig] = useState({ title: '', data: [], tableId: '' });
 
     // Theme Colors
     const cardBg = useColorModeValue('white', 'gray.800');
     const pageBg = useColorModeValue('gray.50', 'gray.900');
-    const gradientText = useColorModeValue('linear(to-r, blue.600, purple.600)', 'linear(to-r, blue.200, purple.200)');
     const borderColor = useColorModeValue('gray.200', 'gray.700');
+    const bannerBg = useColorModeValue('white', 'gray.800');
 
-    // Computed for Banner
-    const yearNumber = useMemo(() => validYears.indexOf(filters.academicYear) + 1, [validYears, filters.academicYear]);
-    const isYearCompleted = useMemo(() => {
-        if (!filters.academicYear) return false;
-        const currentDate = new Date('2025-12-23');
-        const currentMonth = currentDate.getMonth() + 1;
-        const currentYear = currentDate.getFullYear();
-        let currentAcadStartYear = currentYear;
-        if (currentMonth < 8) currentAcadStartYear = currentYear - 1;
-        const currentAcadYearStr = `${currentAcadStartYear}-${currentAcadStartYear + 1}`;
-        return filters.academicYear < currentAcadYearStr;
-    }, [filters.academicYear]);
-    const auditMode = useMemo(() => {
-        if (isYearCompleted) return 'Global';
-        return filters.period ? 'Period-Specific' : 'Year In-Progress';
-    }, [isYearCompleted, filters.period]);
+    // --- Effects (Data Loading) ---
 
-    // Load Batches on Mount
+    useEffect(() => { loadBatches(); }, []);
+
     useEffect(() => {
-        loadBatches();
-    }, []);
-
-    // Cascade Filters
-    useEffect(() => {
-        if (filters.batch) {
-            loadYears();
-        } else {
-            resetCascade();
-        }
+        if (filters.batch) { loadYears(); } else { resetCascade(); }
     }, [filters.batch]);
 
     useEffect(() => {
@@ -146,14 +120,12 @@ const AuditingConsole = () => {
         }
     }, [filters.academicYear]);
 
-    // Handlers
+    // --- Handlers ---
     const loadBatches = async () => {
         try {
             const data = await auditingService.getUniqueBatches();
             setBatches(data);
-        } catch (error) {
-            console.error('Failed to load batches', error);
-        }
+        } catch (e) { console.error(e); }
     };
 
     const loadYears = async () => {
@@ -163,9 +135,7 @@ const AuditingConsole = () => {
             if (data.length > 0 && !filters.academicYear) {
                 setFilters(prev => ({ ...prev, academicYear: data[0], period: '' }));
             }
-        } catch (error) {
-            console.error('Failed to load years', error);
-        }
+        } catch (e) { console.error(e); }
     };
 
     const loadPeriods = async () => {
@@ -175,32 +145,21 @@ const AuditingConsole = () => {
             if (data.length > 0 && !filters.period) {
                 setFilters(prev => ({ ...prev, period: data[0] }));
             }
-        } catch (error) {
-            console.error('Failed to load periods', error);
-        }
+        } catch (e) { console.error(e); }
     };
 
     const resetCascade = () => {
         setValidYears([]);
         setPeriods([]);
         setFilters(prev => ({ ...prev, academicYear: '', period: '' }));
-        setAuditData({
-            uok: { totalShortfalls: 0, byCategory: {}, affectedCategories: 0, details: {} },
-            sports: { totalFlagged: 0, requiredPasses: 4, details: [] },
-            cgpa: { totalFlagged: 0, minGpa: null, details: [] }
-        });
-        setOpenUokCategory(null);
-        setOpenSports(false);
-        setOpenCgpa(false);
+        setAuditData({ uok: { summary: {}, details: {} }, sports: { summary: {}, details: [] }, cgpa: { summary: {}, details: [] } });
     };
 
     const handleRunAudit = async () => {
         if (!filters.batch || !filters.academicYear) return;
         setLoading(true);
-
         try {
             const { batch, academicYear, period } = filters;
-
             await Promise.all([
                 auditingService.runUokAudit(batch, academicYear, period),
                 auditingService.runSportsAudit(batch, academicYear, period),
@@ -219,27 +178,11 @@ const AuditingConsole = () => {
                 uokDetails[item.uok_name].push(item);
             });
 
-            const affectedUokCategories = Object.keys(uokRes.stats.byCategory).filter(k => uokRes.stats.byCategory[k] > 0).length;
-            const cgpaMin = cgpaRes.data.length > 0 ? Math.min(...cgpaRes.data.map(d => parseFloat(d.cumulative_gpa || 0))) : null;
-
             setAuditData({
-                uok: {
-                    ...uokRes.stats,
-                    affectedCategories,
-                    details: uokDetails
-                },
-                sports: {
-                    totalFlagged: sportsRes.stats.totalShortfalls || 0,
-                    requiredPasses: 4,
-                    details: sportsRes.data || []
-                },
-                cgpa: {
-                    totalFlagged: cgpaRes.stats.totalShortfalls || 0,
-                    minGpa: cgpaMin,
-                    details: cgpaRes.data || []
-                }
+                uok: { summary: uokRes.stats.byCategory || {}, details: uokDetails },
+                sports: { summary: { totalShortfalls: sportsRes.stats.totalShortfalls || 0 }, details: sportsRes.data || [] },
+                cgpa: { summary: { totalShortfalls: cgpaRes.stats.totalShortfalls || 0 }, details: cgpaRes.data || [] }
             });
-
         } catch (error) {
             console.error('Audit failed', error);
         } finally {
@@ -247,498 +190,320 @@ const AuditingConsole = () => {
         }
     };
 
-    // Render Summary Cards (Signals)
-    const renderSummaryCard = (title, flagged, secondary, icon, colorScheme, onClick) => (
+    const openModal = (title, data, tableId) => {
+        setModalConfig({ title, data, tableId });
+        onOpen();
+    };
+
+    // --- Sub-Components ---
+
+    // 1. Sticky Context Banner
+    const ContextBanner = () => (
+        <Box
+            position="sticky"
+            top="0"
+            zIndex="20"
+            bg={bannerBg}
+            borderBottom="1px solid"
+            borderColor={borderColor}
+            px={[4, 8]}
+            py={3}
+            shadow="sm"
+            mb={6}
+        >
+            <Flex justify="space-between" align="center" wrap="wrap" gap={4}>
+                <HStack spacing={4} divider={<Divider orientation="vertical" h="20px" />}>
+                    <Box>
+                        <Text fontSize="xs" fontWeight="bold" textTransform="uppercase" color="gray.500">Audit Scope</Text>
+                        <Text fontWeight="bold" fontSize="sm">{filters.period || 'Full Year (Global)'}</Text>
+                    </Box>
+                    <Box>
+                        <Text fontSize="xs" fontWeight="bold" textTransform="uppercase" color="gray.500">Batch</Text>
+                        <Text fontWeight="bold" fontSize="sm">{filters.batch || 'Select Batch'}</Text>
+                    </Box>
+                    <Box>
+                        <Text fontSize="xs" fontWeight="bold" textTransform="uppercase" color="gray.500">Academic Year</Text>
+                        <Text fontWeight="bold" fontSize="sm">{filters.academicYear || '-'}</Text>
+                    </Box>
+                </HStack>
+                {/* Controls */}
+                <HStack spacing={2}>
+                    <Select
+                        size="sm"
+                        borderRadius="md"
+                        placeholder="Batch"
+                        value={filters.batch}
+                        onChange={e => setFilters(prev => ({ ...prev, batch: e.target.value }))}
+                        w="120px"
+                    >
+                        {batches.map(b => <option key={b} value={b}>{b}</option>)}
+                    </Select>
+                    <Select
+                        size="sm"
+                        borderRadius="md"
+                        placeholder="Year"
+                        value={filters.academicYear}
+                        onChange={e => setFilters(prev => ({ ...prev, academicYear: e.target.value }))}
+                        w="120px"
+                    >
+                        {validYears.map(y => <option key={y} value={y}>{y}</option>)}
+                    </Select>
+                    <Button
+                        size="sm"
+                        colorScheme="blue"
+                        leftIcon={<PlayIcon style={{ width: 14 }} />}
+                        onClick={handleRunAudit}
+                        isLoading={loading}
+                        isDisabled={!filters.batch || !filters.academicYear}
+                    >
+                        Run Audit
+                    </Button>
+                </HStack>
+            </Flex>
+        </Box>
+    );
+
+    // 2. Advanced Table (with Preview support)
+    const AdvancedTable = ({ data, tableId, limit, title }) => {
+        const [localSearch, setLocalSearch] = useState('');
+        const columnHelper = createColumnHelper();
+
+        const columns = useMemo(() => {
+            if (!data || data.length === 0) return [];
+            return [
+                columnHelper.accessor('student_name', {
+                    header: 'Student Name',
+                    cell: info => <Text fontWeight="bold" fontSize="sm">{info.getValue()}</Text>
+                }),
+                // Only show ID in full view or if space permits
+                ...(limit ? [] : [columnHelper.accessor('student_id', {
+                    header: 'ID',
+                    cell: info => <Text fontSize="xs" color="gray.500">{info.getValue()}</Text>
+                })]),
+                columnHelper.accessor(row => {
+                    if (tableId === 'sports') return row.shortfall_details || `${row.count_passed || 0} Passes`;
+                    if (tableId === 'cgpa') return `GPA: ${row.cumulative_gpa}`;
+                    return row.count_met ? `${row.count_met} Passed` : 'Shortfall';
+                }, {
+                    header: 'Issue / Details',
+                    cell: info => <Badge variant="subtle" colorScheme={tableId === 'cgpa' ? 'red' : 'orange'}>{info.getValue()}</Badge>
+                })
+            ];
+        }, [data, tableId, limit]);
+
+        const table = useReactTable({
+            data: limit ? data.slice(0, limit) : data,
+            columns,
+            getCoreRowModel: getCoreRowModel(),
+            getFilteredRowModel: getFilteredRowModel(),
+            getPaginationRowModel: limit ? undefined : getPaginationRowModel(),
+            state: { globalFilter: localSearch },
+            onGlobalFilterChange: setLocalSearch,
+        });
+
+        if (data.length === 0) {
+            return (
+                <Flex direction="column" align="center" py={6} color="gray.400">
+                    <ClipboardDocumentCheckIcon style={{ width: 24 }} />
+                    <Text fontSize="sm">No issues found.</Text>
+                </Flex>
+            );
+        }
+
+        return (
+            <Box>
+                {!limit && (
+                    <InputGroup size="sm" mb={3}>
+                        <InputLeftElement><MagnifyingGlassIcon style={{ width: 14 }} /></InputLeftElement>
+                        <Input placeholder="Search records..." value={localSearch} onChange={e => setLocalSearch(e.target.value)} borderRadius="full" />
+                    </InputGroup>
+                )}
+                <Box overflowX="auto">
+                    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                        <tbody>
+                            {table.getRowModel().rows.map(row => (
+                                <tr key={row.id} style={{ borderBottom: `1px solid ${useColorModeValue('#f0f0f0', '#2d3748')}` }}>
+                                    {row.getVisibleCells().map(cell => (
+                                        <td key={cell.id} style={{ padding: '10px 8px' }}>
+                                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                                        </td>
+                                    ))}
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </Box>
+                {limit && data.length > limit && (
+                    <Button
+                        size="xs"
+                        w="full"
+                        mt={2}
+                        variant="ghost"
+                        colorScheme="blue"
+                        onClick={() => openModal(title, data, tableId)}
+                    >
+                        View All ({data.length})
+                    </Button>
+                )}
+                {!limit && (
+                    <Flex justify="space-between" align="center" mt={4}>
+                        <Button size="xs" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>Prev</Button>
+                        <Text fontSize="xs">Page {table.getState().pagination.pageIndex + 1} of {table.getPageCount()}</Text>
+                        <Button size="xs" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}>Next</Button>
+                    </Flex>
+                )}
+            </Box>
+        );
+    };
+
+    // 3. Signal Card
+    const SignalCard = ({ title, count, total, subtitle, icon, color, onClick }) => (
         <MotionCard
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
+            whileHover={{ y: -4, boxShadow: "xl" }}
+            cursor="pointer"
+            onClick={onClick}
             bg={cardBg}
-            boxShadow="lg"
             borderRadius="xl"
             borderLeft="4px solid"
-            borderColor={`${colorScheme}.500`}
-            overflow="hidden"
-            cursor="pointer"
-            _hover={{ boxShadow: '2xl', transform: 'translateY(-2px)' }}
-            onClick={onClick}
+            borderColor={`${color}.500`}
         >
-            <CardBody py={6}>
-                <Flex align="center" mb={3}>
-                    <Icon as={icon} boxSize={5} color={`${colorScheme}.500`} mr={3} />
-                    <Text fontSize="lg" fontWeight="bold" color={`${colorScheme}.700`}>{title}</Text>
+            <CardBody py={4}>
+                <Flex justify="space-between" align="start">
+                    <VStack align="start" spacing={0}>
+                        <Text fontSize="xs" fontWeight="bold" textTransform="uppercase" color="gray.500">{title}</Text>
+                        <Text fontSize="2xl" fontWeight="900" color={`${color}.600`}>{count}</Text>
+                        {count > 0 ? (
+                            <Badge colorScheme="red" fontSize="xs" variant="subtle">Action Required</Badge>
+                        ) : (
+                            <Badge colorScheme="green" fontSize="xs" variant="subtle">All Good</Badge>
+                        )}
+                        <Text fontSize="xs" color="gray.400" mt={1}>{subtitle}</Text>
+                    </VStack>
+                    <Box p={2} bg={`${color}.50`} borderRadius="full" color={`${color}.500`}>
+                        <Icon as={icon} boxSize={5} />
+                    </Box>
                 </Flex>
-                <VStack align="start" spacing={2}>
-                    <HStack>
-                        <Text color="red.500" fontSize="3xl" fontWeight="extrabold">{flagged}</Text>
-                        <Text fontSize="lg" color="gray.600">students flagged</Text>
-                    </HStack>
-                    <Text fontSize="sm" color="gray.500" fontStyle="italic">{secondary}</Text>
-                </VStack>
             </CardBody>
         </MotionCard>
     );
 
-    // Advanced Table Component
-    const AdvancedTable = ({ data, tableId, previewMode = false, onViewAll = () => { }, searchState, setSearchState, emptyMsg = 'No shortfalls flagged. All requirements met!' }) => {
-        const columnHelper = createColumnHelper();
-
-        const finalColumns = useMemo(() => {
-            if (data.length === 0) return [];
-            const sampleRow = data[0];
-            return [
-                columnHelper.accessor('student_name', {
-                    header: 'Student Name',
-                    cell: info => <Text fontWeight="bold">{info.getValue()}</Text>
-                }),
-                columnHelper.accessor('student_id', {
-                    header: 'Student ID',
-                    cell: info => <Badge variant="subtle" colorScheme="gray">{info.getValue()}</Badge>
-                }),
-                columnHelper.accessor('batch', { header: 'Batch' }),
-                columnHelper.accessor(row => row.period || row.academic_year, {
-                    header: 'Period',
-                    cell: info => <Badge colorScheme="purple">{info.getValue()}</Badge>
-                }),
-                ...(tableId === 'uok' ? [columnHelper.accessor('uok_name', {
-                    header: 'UoK Category',
-                    cell: info => <Badge colorScheme="teal" variant="outline">{info.getValue()}</Badge>
-                })] : []),
-                columnHelper.accessor(row => {
-                    if (tableId === 'sports') return row.shortfall_details || `${row.count_passed || 0} Passes`;
-                    if (tableId === 'cgpa') return `GPA: ${row.cumulative_gpa || 'N/A'}`;
-                    return row.count_met ? `${row.count_met} Courses Passed` : 'Shortfall Detected';
-                }, {
-                    header: 'Details',
-                    cell: info => (
-                        <Tooltip label={info.getValue()} placement="top">
-                            <Text fontSize="sm" color="gray.600">{info.getValue()}</Text>
-                        </Tooltip>
-                    )
-                }),
-                columnHelper.display({
-                    id: 'actions',
-                    header: 'Actions',
-                    cell: () => <Button size="xs" variant="ghost" colorScheme="red">Resolve</Button>
-                })
-            ];
-        }, [data, tableId]);
-
-        const table = useReactTable({
-            data,
-            columns: finalColumns,
-            state: { globalFilter: searchState },
-            onGlobalFilterChange: setSearchState,
-            getCoreRowModel: getCoreRowModel(),
-            getPaginationRowModel: getPaginationRowModel(),
-            getSortedRowModel: getSortedRowModel(),
-            getFilteredRowModel: getFilteredRowModel(),
-            globalFilterFn: 'includesString',
-            initialState: { pagination: { pageSize: previewMode ? 5 : 10 } }
-        });
-
-        const hasMore = previewMode && data.length > 5;
-
-        return (
-            <Card bg={cardBg} borderRadius="xl" overflow="hidden">
-                <CardHeader pb={2}>
-                    {previewMode ? (
-                        <Heading size="sm">Preview: {data.length} Flagged Students</Heading>
-                    ) : (
-                        <Flex justify="space-between" align="center" w="full">
-                            <Heading size="md">Flagged Students</Heading>
-                            <InputGroup size="sm" maxW="300px">
-                                <InputLeftElement pointerEvents="none">
-                                    <MagnifyingGlassIcon style={{ width: '16px' }} color="gray.400" />
-                                </InputLeftElement>
-                                <Input
-                                    placeholder="Search students..."
-                                    value={searchState ?? ''}
-                                    onChange={e => setSearchState(e.target.value)}
-                                    borderRadius="full"
-                                />
-                            </InputGroup>
-                        </Flex>
-                    )}
-                </CardHeader>
-                <CardBody p={0}>
-                    {data.length === 0 ? (
-                        <Flex align="center" justify="center" p={12} direction="column" gap={3} color="green.500">
-                            <ClipboardDocumentCheckIcon style={{ width: 48 }} />
-                            <Text>{emptyMsg}</Text>
-                        </Flex>
-                    ) : (
-                        <>
-                            <Box overflowX="auto">
-                                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                                    <thead>
-                                        {table.getHeaderGroups().map(headerGroup => (
-                                            <tr key={headerGroup.id}>
-                                                {headerGroup.headers.map(header => (
-                                                    <th
-                                                        key={header.id}
-                                                        style={{
-                                                            padding: '12px',
-                                                            textAlign: 'left',
-                                                            fontWeight: 'bold',
-                                                            color: 'gray.500',
-                                                            borderBottom: `1px solid ${borderColor}`
-                                                        }}
-                                                        onClick={header.column.getToggleSortingHandler()}
-                                                    >
-                                                        {flexRender(header.column.columnDef.header, header.getContext())}
-                                                        {header.column.getCanSort() && (
-                                                            <span style={{ marginLeft: '4px', fontSize: '12px' }}>
-                                                                {header.column.getIsSorted() === 'asc' ? '↑' : '↓'}
-                                                            </span>
-                                                        )}
-                                                    </th>
-                                                ))}
-                                            </tr>
-                                        ))}
-                                    </thead>
-                                    <tbody>
-                                        {table.getRowModel().rows.map(row => (
-                                            <motion.tr
-                                                key={row.id}
-                                                initial={{ opacity: 0, y: 10 }}
-                                                animate={{ opacity: 1, y: 0 }}
-                                                transition={{ delay: row.index * 0.05 }}
-                                            >
-                                                {row.getVisibleCells().map(cell => (
-                                                    <td key={cell.id} style={{ padding: '12px', borderBottom: `1px solid ${borderColor}` }}>
-                                                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                                                    </td>
-                                                ))}
-                                            </motion.tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </Box>
-                            {!previewMode ? (
-                                <HStack justify="center" p={4} borderTop="1px solid" borderColor={borderColor}>
-                                    <Button size="sm" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>
-                                        Previous
-                                    </Button>
-                                    <Text>Page {table.getState().pagination.pageIndex + 1} of {table.getPageCount()}</Text>
-                                    <Button size="sm" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}>
-                                        Next
-                                    </Button>
-                                </HStack>
-                            ) : hasMore ? (
-                                <Flex justify="flex-end" p={4}>
-                                    <Button size="sm" onClick={onViewAll} colorScheme="blue">
-                                        View Full Details ({data.length})
-                                    </Button>
-                                </Flex>
-                            ) : null}
-                        </>
-                    )}
-                </CardBody>
-            </Card>
-        );
-    };
-
-    // UoK Detail Modal
-    const UokDetailModal = ({ isOpen, onClose, category, data: categoryData, searchState, setSearchState }) => {
-        if (!category || !categoryData) return null;
-        return (
-            <Modal isOpen={isOpen} onClose={onClose} size="6xl" scrollBehavior="inside">
-                <ModalOverlay />
-                <ModalContent>
-                    <ModalHeader>{category} - Full Details</ModalHeader>
-                    <ModalCloseButton />
-                    <ModalBody pb={6}>
-                        <AdvancedTable
-                            data={categoryData}
-                            tableId="uok"
-                            previewMode={false}
-                            searchState={searchState}
-                            setSearchState={setSearchState}
-                        />
-                    </ModalBody>
-                </ModalContent>
-            </Modal>
-        );
-    };
-
-    // Sports Detail Modal
-    const SportsDetailModal = ({ isOpen, onClose, data, searchState, setSearchState }) => (
-        <Modal isOpen={isOpen} onClose={onClose} size="6xl" scrollBehavior="inside">
-            <ModalOverlay />
-            <ModalContent>
-                <ModalHeader>Sports Shortfalls - Full Details</ModalHeader>
-                <ModalCloseButton />
-                <ModalBody pb={6}>
-                    <AdvancedTable
-                        data={data}
-                        tableId="sports"
-                        previewMode={false}
-                        searchState={searchState}
-                        setSearchState={setSearchState}
-                    />
-                </ModalBody>
-            </ModalContent>
-        </Modal>
-    );
-
-    // CGPA Detail Modal
-    const CgpaDetailModal = ({ isOpen, onClose, data, searchState, setSearchState }) => (
-        <Modal isOpen={isOpen} onClose={onClose} size="6xl" scrollBehavior="inside">
-            <ModalOverlay />
-            <ModalContent>
-                <ModalHeader>CGPA Shortfalls - Full Details</ModalHeader>
-                <ModalCloseButton />
-                <ModalBody pb={6}>
-                    <AdvancedTable
-                        data={data}
-                        tableId="cgpa"
-                        previewMode={false}
-                        searchState={searchState}
-                        setSearchState={setSearchState}
-                    />
-                </ModalBody>
-            </ModalContent>
-        </Modal>
-    );
-
-    // Main Render
-    const totalFlagged = (auditData.uok.totalShortfalls || 0) + (auditData.sports.totalFlagged || 0) + (auditData.cgpa.totalFlagged || 0);
+    // --- Main Render ---
+    const totalUok = Object.values(auditData.uok.summary).reduce((a, b) => a + b, 0);
 
     return (
-        <Box minH="100vh" bg={pageBg} p={[4, 6, 8]}>
-            {/* Header & Filters */}
-            <MotionBox initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} mb={6}>
-                <Flex justify="space-between" align="center" direction={['column', 'row']} gap={4}>
-                    <VStack align="start" spacing={1}>
-                        <Text fontSize="3xl" fontWeight="900" bgGradient={gradientText} bgClip="text">
-                            Auditing Console
-                        </Text>
-                        <Text color="gray.500" fontSize="sm">
-                            Self-driven shortfall detection: Focus on flagged students only.
-                        </Text>
-                    </VStack>
-                    <Card borderRadius="xl" shadow="sm" w={['100%', 'auto']}>
-                        <CardBody py={4} px={6}>
-                            <Grid templateColumns={['repeat(4, 1fr)', 'repeat(4, auto) 1fr']} gap={3} align="center">
-                                <Select
-                                    placeholder="Batch"
-                                    value={filters.batch}
-                                    onChange={e => setFilters(prev => ({ ...prev, batch: e.target.value }))}
-                                    size="md"
-                                >
-                                    {batches.map(b => <option key={b} value={b}>{b}</option>)}
-                                </Select>
-                                <Select
-                                    placeholder="Academic Year"
-                                    value={filters.academicYear}
-                                    onChange={e => setFilters(prev => ({ ...prev, academicYear: e.target.value }))}
-                                    isDisabled={!filters.batch}
-                                    size="md"
-                                >
-                                    {validYears.map(y => <option key={y} value={y}>{y}</option>)}
-                                </Select>
-                                <Select
-                                    placeholder="Period"
-                                    value={filters.period}
-                                    onChange={e => setFilters(prev => ({ ...prev, period: e.target.value }))}
-                                    isDisabled={!filters.academicYear}
-                                    size="md"
-                                >
-                                    {periods.map(p => <option key={p} value={p}>{p}</option>)}
-                                </Select>
-                                <Button
-                                    leftIcon={<PlayIcon style={{ width: '20px' }} />}
-                                    colorScheme="blue"
-                                    onClick={handleRunAudit}
-                                    isLoading={loading}
-                                    isDisabled={!filters.batch || !filters.academicYear}
-                                    w="full"
-                                >
-                                    Run Audit
-                                </Button>
-                            </Grid>
-                        </CardBody>
-                    </Card>
-                </Flex>
-            </MotionBox>
+        <Box minH="100vh" bg={pageBg}>
+            <ContextBanner />
 
-            {/* Audit Context Banner */}
-            {filters.batch && filters.academicYear && (
-                <MotionBox
-                    initial={{ opacity: 0, y: -10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    position="sticky"
-                    top="20px"
-                    zIndex={10}
-                    bg={cardBg}
-                    py={3}
-                    shadow="sm"
-                    mb={6}
-                >
-                    <Flex justify="space-between" align="center" wrap="wrap" gap={4}>
-                        <Text fontWeight="bold" color="gray.700" fontSize="sm">Audit Scope:</Text>
-                        <HStack spacing={6} flexWrap="wrap">
-                            <Text fontSize="sm" color="gray.600">Year {yearNumber} ({isYearCompleted ? 'Completed' : 'In Progress'})</Text>
-                            <Text fontSize="sm" color="gray.600">Batch: {filters.batch}</Text>
-                            <Text fontSize="sm" color="gray.600">Academic Year: {filters.academicYear}</Text>
-                            <Text fontSize="sm" color="gray.600">Audit Mode: {auditMode}</Text>
-                        </HStack>
-                    </Flex>
-                </MotionBox>
-            )}
-
-            {/* Summary Cards (Signals) */}
-            <AnimatePresence>
-                {!loading && totalFlagged > 0 && (
-                    <MotionBox initial={{ opacity: 0 }} animate={{ opacity: 1 }} mb={8}>
-                        <Grid templateColumns={['1fr', 'repeat(3, 1fr)']} gap={6}>
-                            <GridItem>
-                                {renderSummaryCard(
-                                    'UoK Audit',
-                                    auditData.uok.totalShortfalls || 0,
-                                    `${auditData.uok.affectedCategories || 0} categories affected`,
-                                    AcademicCapIcon,
-                                    'purple',
-                                    () => {
-                                        const cats = Object.keys(auditData.uok.details);
-                                        if (cats.length > 0) setOpenUokCategory(cats[0]);
-                                    }
-                                )}
-                            </GridItem>
-                            <GridItem>
-                                {renderSummaryCard(
-                                    'Sports Audit',
-                                    auditData.sports.totalFlagged || 0,
-                                    `Required: ${auditData.sports.requiredPasses || 4} Passes (Year 1)`,
-                                    TrophyIcon,
-                                    'orange',
-                                    () => setOpenSports(true)
-                                )}
-                            </GridItem>
-                            <GridItem>
-                                {renderSummaryCard(
-                                    'CGPA Audit',
-                                    auditData.cgpa.totalFlagged || 0,
-                                    `Lowest: ${auditData.cgpa.minGpa ? auditData.cgpa.minGpa.toFixed(2) : 'N/A'}`,
-                                    ExclamationTriangleIcon,
-                                    'red',
-                                    () => setOpenCgpa(true)
-                                )}
-                            </GridItem>
-                        </Grid>
-                    </MotionBox>
+            <Container maxW="container.xl">
+                {/* Signals Section */}
+                {Object.values(auditData.uok.summary).length > 0 && (
+                    <Grid templateColumns={['1fr', 'repeat(2, 1fr)', 'repeat(3, 1fr)']} gap={6} mb={8}>
+                        {/* UoK Signal */}
+                        <SignalCard
+                            title="UoK Audits"
+                            count={totalUok}
+                            subtitle={`${Object.keys(auditData.uok.summary).length} Categories`}
+                            icon={AcademicCapIcon}
+                            color="purple"
+                            onClick={() => openModal('UoK Shortfalls Details', Object.values(auditData.uok.details).flat(), 'uok')}
+                        />
+                        {/* Sports Signal */}
+                        <SignalCard
+                            title="Sports Audit"
+                            count={auditData.sports.summary.totalShortfalls}
+                            subtitle="Minimum Passes Check"
+                            icon={TrophyIcon}
+                            color="orange"
+                            onClick={() => openModal('Sports Shortfalls Details', auditData.sports.details, 'sports')}
+                        />
+                        {/* CGPA Signal */}
+                        <SignalCard
+                            title="CGPA At Risk"
+                            count={auditData.cgpa.summary.totalShortfalls}
+                            subtitle="Below Threshold"
+                            icon={ExclamationTriangleIcon}
+                            color="red"
+                            onClick={() => openModal('CGPA Shortfalls Details', auditData.cgpa.details, 'cgpa')}
+                        />
+                    </Grid>
                 )}
-            </AnimatePresence>
 
-            {/* Preview Sections (Scope & Evidence Teasers) */}
-            <AnimatePresence mode="wait">
-                {loading ? (
-                    <MotionBox key="loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} py={20} textAlign="center">
-                        <VStack spacing={6}>
+                {/* Evidence / Preview Section */}
+                <AnimatePresence>
+                    {/* Loading State */}
+                    {loading && (
+                        <VStack py={20}>
                             <Spinner size="xl" color="blue.500" />
-                            <Text>Auditing in progress...</Text>
-                            <Skeleton height="300px" width="100%" borderRadius="xl" />
+                            <Text color="gray.500">Scanning records...</Text>
                         </VStack>
-                    </MotionBox>
-                ) : totalFlagged > 0 ? (
-                    <MotionBox key="data" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }}>
-                        <VStack spacing={8} align="stretch">
-                            {auditData.uok.totalShortfalls > 0 && (
-                                <Card bg={cardBg} borderRadius="xl" overflow="hidden">
-                                    <CardHeader>
-                                        <Flex justify="space-between">
-                                            <Heading size="lg">UoK Shortfalls</Heading>
-                                            <Badge colorScheme="purple" px={3} py={1}>Preview View</Badge>
-                                        </Flex>
+                    )}
+
+                    {/* Empty State */}
+                    {!loading && totalUok === 0 && auditData.sports.summary.totalShortfalls === 0 && auditData.cgpa.summary.totalShortfalls === 0 && (
+                        <Flex direction="column" align="center" justify="center" py={20} color="gray.400">
+                            <ChartBarIcon style={{ width: 48 }} />
+                            <Text fontSize="lg" mt={4}>System Ready. Run an audit to start.</Text>
+                        </Flex>
+                    )}
+
+                    {/* Preview Grids */}
+                    {!loading && (totalUok > 0 || auditData.sports.summary.totalShortfalls > 0) && (
+                        <Grid templateColumns={['1fr', '1fr 1fr', 'repeat(3, 1fr)']} gap={6} alignItems="start">
+                            {/* UoK Previews (Dynamic Categories) */}
+                            {Object.entries(auditData.uok.details).map(([catName, records]) => records.length > 0 && (
+                                <Card key={catName} borderRadius="xl" shadow="sm">
+                                    <CardHeader pb={0}>
+                                        <HStack justify="space-between">
+                                            <Heading size="xs" textTransform="uppercase" color="gray.500">{catName}</Heading>
+                                            <Badge>{records.length}</Badge>
+                                        </HStack>
                                     </CardHeader>
                                     <CardBody>
-                                        <VStack spacing={6} align="stretch">
-                                            {Object.entries(auditData.uok.details)
-                                                .filter(([, students]) => students.length > 0)
-                                                .map(([uokName, students]) => (
-                                                    <Box key={uokName}>
-                                                        <HStack mb={4} spacing={3}>
-                                                            <Box w={3} h={3} bg="purple.400" borderRadius="full" />
-                                                            <Text fontSize="lg" fontWeight="bold">{uokName}</Text>
-                                                            <Badge ml="auto" colorScheme="purple">{students.length} Flagged</Badge>
-                                                        </HStack>
-                                                        <AdvancedTable
-                                                            data={students}
-                                                            tableId="uok"
-                                                            previewMode={true}
-                                                            onViewAll={() => setOpenUokCategory(uokName)}
-                                                        />
-                                                    </Box>
-                                                ))}
-                                        </VStack>
+                                        <AdvancedTable data={records} limit={5} title={catName} tableId="uok" />
+                                    </CardBody>
+                                </Card>
+                            ))}
+
+                            {/* Sports Preview */}
+                            {auditData.sports.details.length > 0 && (
+                                <Card borderRadius="xl" shadow="sm">
+                                    <CardHeader pb={0}>
+                                        <Heading size="xs" textTransform="uppercase" color="gray.500">Sports & Wellness</Heading>
+                                    </CardHeader>
+                                    <CardBody>
+                                        <AdvancedTable data={auditData.sports.details} limit={5} title="Sports Shortfalls" tableId="sports" />
                                     </CardBody>
                                 </Card>
                             )}
-                            {auditData.sports.totalFlagged > 0 && (
-                                <>
-                                    <Divider />
-                                    <Box>
-                                        <Heading size="lg" mb={4}>Sports Shortfalls</Heading>
-                                        <AdvancedTable
-                                            data={auditData.sports.details}
-                                            tableId="sports"
-                                            previewMode={true}
-                                            onViewAll={() => setOpenSports(true)}
-                                        />
-                                    </Box>
-                                </>
+                            {/* CGPA Preview */}
+                            {auditData.cgpa.details.length > 0 && (
+                                <Card borderRadius="xl" shadow="sm">
+                                    <CardHeader pb={0}>
+                                        <Heading size="xs" textTransform="uppercase" color="gray.500">CGPA Alerts</Heading>
+                                    </CardHeader>
+                                    <CardBody>
+                                        <AdvancedTable data={auditData.cgpa.details} limit={5} title="CGPA Risks" tableId="cgpa" />
+                                    </CardBody>
+                                </Card>
                             )}
-                            {auditData.cgpa.totalFlagged > 0 && (
-                                <>
-                                    <Divider />
-                                    <Box>
-                                        <Heading size="lg" mb={4}>CGPA Shortfalls</Heading>
-                                        <AdvancedTable
-                                            data={auditData.cgpa.details}
-                                            tableId="cgpa"
-                                            previewMode={true}
-                                            onViewAll={() => setOpenCgpa(true)}
-                                        />
-                                    </Box>
-                                </>
-                            )}
-                        </VStack>
-                    </MotionBox>
-                ) : (
-                    <MotionBox key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} py={20} textAlign="center" color="gray.400">
-                        <VStack spacing={4}>
-                            <ChartBarIcon style={{ width: 48 }} />
-                            <Text fontSize="xl" fontWeight="medium">No shortfalls detected yet.</Text>
-                            <Text fontSize="sm">Run an audit to scan for flagged students.</Text>
-                        </VStack>
-                    </MotionBox>
-                )}
-            </AnimatePresence>
+                        </Grid>
+                    )}
+                </AnimatePresence>
+            </Container>
 
-            {/* Modals */}
-            <UokDetailModal
-                isOpen={!!openUokCategory}
-                onClose={() => setOpenUokCategory(null)}
-                category={openUokCategory}
-                data={auditData.uok.details[openUokCategory] || []}
-                searchState={uokSearch}
-                setSearchState={setUokSearch}
-            />
-            <SportsDetailModal
-                isOpen={openSports}
-                onClose={() => setOpenSports(false)}
-                data={auditData.sports.details}
-                searchState={sportsSearch}
-                setSearchState={setSportsSearch}
-            />
-            <CgpaDetailModal
-                isOpen={openCgpa}
-                onClose={() => setOpenCgpa(false)}
-                data={auditData.cgpa.details}
-                searchState={cgpaSearch}
-                setSearchState={setCgpaSearch}
-            />
+            {/* Drill-Down Modal */}
+            <Modal isOpen={isOpen} onClose={onClose} size="xl" scrollBehavior="inside">
+                <ModalOverlay backdropFilter="blur(4px)" />
+                <ModalContent borderRadius="xl" maxW="900px">
+                    <ModalHeader borderBottom="1px solid" borderColor={borderColor}>
+                        {modalConfig.title}
+                    </ModalHeader>
+                    <ModalCloseButton />
+                    <ModalBody py={6}>
+                        <AdvancedTable data={modalConfig.data} tableId={modalConfig.tableId} />
+                    </ModalBody>
+                </ModalContent>
+            </Modal>
         </Box>
     );
 };

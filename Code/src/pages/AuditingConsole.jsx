@@ -1,11 +1,3 @@
-// First, install these advanced React libraries for enhanced UI and functionality:
-// npm install recharts @tanstack/react-table
-// Recharts: For dynamic charts (e.g., pie for UoK distribution, bar for shortfalls).
-// @tanstack/react-table: For supercharged tables with built-in search, filtering, pagination, sorting.
-// These will make the console feel more "self-driven" – tables auto-filter/search, charts update dynamically,
-// inspired by the clean, card-grid layouts in Sneat (Vue/Nuxt dashboard with stats + charts + tables)
-// and Materio (Bootstrap admin with vertical flow, responsive grids, and interactive elements).
-
 // src/components/AuditingConsole.jsx
 import React, { useState, useEffect, useMemo } from 'react';
 import {
@@ -33,7 +25,6 @@ import {
     InputLeftElement,
     Badge,
     Collapse,
-    useDisclosure,
     Heading,
     Divider,
     Spinner,
@@ -44,10 +35,6 @@ import {
     PieChart,
     Pie,
     Cell,
-    BarChart,
-    Bar,
-    XAxis,
-    YAxis,
     ResponsiveContainer,
     Tooltip as RechartsTooltip,
     Legend
@@ -70,8 +57,7 @@ import {
     TrophyIcon,
     ExclamationTriangleIcon,
     PlayIcon,
-    ChartBarIcon,
-    FunnelIcon
+    ChartBarIcon
 } from '@heroicons/react/24/outline';
 
 const MotionBox = motion(Box);
@@ -239,7 +225,7 @@ const AuditingConsole = () => {
             >
                 <CardBody py={6}>
                     <Flex justify="space-between" align="center">
-                        <VStack align="start" spacing={2}>
+                        <Stat>
                             <StatLabel fontSize="sm" color="gray.500" fontWeight="bold">{title}</StatLabel>
                             <StatNumber fontSize="3xl" fontWeight="800" color={`${colorScheme}.600`}>{count}</StatNumber>
                             {totalStudents > 0 && (
@@ -248,7 +234,7 @@ const AuditingConsole = () => {
                                     <StatHelpText mb={0} fontSize="xs" color="gray.400">{percentage}% of cohort</StatHelpText>
                                 </HStack>
                             )}
-                        </VStack>
+                        </Stat>
                         <Box p={3} bg={`${colorScheme}.50`} borderRadius="full" color={`${colorScheme}.500`}>
                             <Icon as={icon} boxSize={6} />
                         </Box>
@@ -259,7 +245,7 @@ const AuditingConsole = () => {
     };
 
     // Advanced Table Component using TanStack Table
-    const AdvancedTable = ({ data, columns, searchState, setSearchState, tableId, emptyMsg = 'No shortfalls flagged. All requirements met!' }) => {
+    const AdvancedTable = ({ data, searchState, setSearchState, tableId, emptyMsg = 'No shortfalls flagged. All requirements met!' }) => {
         const columnHelper = createColumnHelper();
 
         // Dynamic columns based on data (self-driven: auto-adapt)
@@ -301,14 +287,7 @@ const AuditingConsole = () => {
                     header: 'Actions',
                     cell: () => <Button size="xs" variant="ghost" colorScheme="red">Resolve</Button> // Placeholder for future
                 })
-            ].filter(col => {
-                // Ensure column has data in sample
-                if (col.accessor) {
-                    const key = typeof col.accessor === 'function' ? col.accessor(sampleRow, { row: { original: sampleRow } }) : col.accessor;
-                    return data.some(row => row[key] || (typeof key === 'string' && row[key]));
-                }
-                return true;
-            });
+            ];
         }, [data, tableId]);
 
         const table = useReactTable({
@@ -385,7 +364,6 @@ const AuditingConsole = () => {
                                                 initial={{ opacity: 0, y: 10 }}
                                                 animate={{ opacity: 1, y: 0 }}
                                                 transition={{ delay: row.index * 0.05 }}
-                                                style={{ '&:hover': { bg: useColorModeValue('gray.50', 'gray.700') } }}
                                             >
                                                 {row.getVisibleCells().map(cell => (
                                                     <td key={cell.id} style={{ padding: '12px', borderBottom: `1px solid ${borderColor}` }}>
@@ -554,33 +532,35 @@ const AuditingConsole = () => {
                     <MotionBox key="data" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }}>
                         <VStack spacing={8} align="stretch">
                             {/* UoK Section: Sub-tables per category */}
-                            <Box>
-                                <CardHeader borderBottom="1px solid" borderColor={borderColor}>
+                            <Card bg={cardBg} borderRadius="xl" overflow="hidden">
+                                <CardHeader>
                                     <Flex justify="space-between">
                                         <Heading size="lg">UoK Shortfalls</Heading>
                                         <Badge colorScheme="purple" px={3} py={1}>Dynamic View</Badge>
                                     </Flex>
                                 </CardHeader>
-                                <VStack spacing={4} p={6} align="stretch">
-                                    {Object.entries(auditData.uok.details).map(([uokName, students]) => (
-                                        <Collapse key={uokName} in={true} animateOpacity>
-                                            <Box>
-                                                <HStack mb={4} spacing={3}>
-                                                    <Box w={3} h={3} bg="purple.400" borderRadius="full" />
-                                                    <Text fontSize="lg" fontWeight="bold">{uokName}</Text>
-                                                    <Badge ml="auto" colorScheme="purple">{students.length} Flagged</Badge>
-                                                </HStack>
-                                                <AdvancedTable
-                                                    data={students}
-                                                    searchState={uokSearch}
-                                                    setSearchState={setUokSearch}
-                                                    tableId="uok"
-                                                />
-                                            </Box>
-                                        </Collapse>
-                                    ))}
-                                </VStack>
-                            </Box>
+                                <CardBody>
+                                    <VStack spacing={4} align="stretch">
+                                        {Object.entries(auditData.uok.details).map(([uokName, students]) => (
+                                            <Collapse key={uokName} in={true} animateOpacity>
+                                                <Box>
+                                                    <HStack mb={4} spacing={3}>
+                                                        <Box w={3} h={3} bg="purple.400" borderRadius="full" />
+                                                        <Text fontSize="lg" fontWeight="bold">{uokName}</Text>
+                                                        <Badge ml="auto" colorScheme="purple">{students.length} Flagged</Badge>
+                                                    </HStack>
+                                                    <AdvancedTable
+                                                        data={students}
+                                                        searchState={uokSearch}
+                                                        setSearchState={setUokSearch}
+                                                        tableId="uok"
+                                                    />
+                                                </Box>
+                                            </Collapse>
+                                        ))}
+                                    </VStack>
+                                </CardBody>
+                            </Card>
 
                             {/* Sports Section */}
                             <Divider />

@@ -3,11 +3,10 @@
 // For real-time, controller will trigger similar logic on demand for specific filters
 
 const cron = require('node-cron');
-const { Op, fn, col } = require('sequelize');
+const { Op } = require('sequelize');
 const sequelize = require('../config/connection');
 const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const BatchAcademicYears = require('../models/BatchAcademicYears');
-// Import UoK models (assume all imported)
 const UokFinePerformingArts = require('../models/UokFinePerformingArts');
 const UokHumanities = require('../models/UokHumanities');
 const UokPhysicalNaturalSciences = require('../models/UokPhysicalNaturalSciences');
@@ -28,7 +27,14 @@ async function performUokAuditing(batch = null, academicYear = null) {
     console.log(`Performing UoK auditing for batch: ${batch || 'ALL'}, academicYear: ${academicYear || 'UP TO CURRENT'}`);
 
     // Get batches to audit (if specific, else all non-year1)
-    let whereClause = { enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } };  // Active students only
+    let whereClause = { 
+      enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
+      // Important: For global audit we typically look at Year 1 specific terms (1-4) primarily?
+      // Or just look at all valid records?
+      // "Piece 1" says: "Requirement: Each student must complete ... by the end of Year 1."
+      // So filtering for Terms 1-4 is safer to exclude potentially extra courses later (optional)
+      my_term: { [Op.between]: [1, 4] } 
+    };
     if (batch) whereClause.class_year = batch;
 
     const audits = await DegreeProgressAudit.findAll({
@@ -38,9 +44,9 @@ async function performUokAuditing(batch = null, academicYear = null) {
         'student_name',
         'class_year',
         'pe_group_name',
-        'term_name',  // For term filtering if needed
+        'grade_result'
       ],
-      group: ['student_id', 'student_name', 'class_year', 'pe_group_name', 'term_name'],
+      // No grouping in SQL, handle in JS to count PASSES
       raw: true,
     });
 
@@ -54,31 +60,41 @@ async function performUokAuditing(batch = null, academicYear = null) {
           student_name: audit.student_name,
           batch: audit.class_year,
           uokCounts: {},
-          termsCompleted: new Set(),  // Track unique terms for year determination
         };
+        UOKS.forEach(u => studentGroups[key].uokCounts[u.name] = 0);
       }
-      if (audit.pe_group_name && UOKS.some(u => u.name === audit.pe_group_name)) {
-        studentGroups[key].uokCounts[audit.pe_group_name] = (studentGroups[key].uokCounts[audit.pe_group_name] || 0) + 1;
+      
+      const uokName = audit.pe_group_name;
+      const isUok = UOKS.some(u => u.name === uokName);
+      
+      // Enforce PASS grade
+      if (isUok && audit.grade_result === 'Pass') {
+        studentGroups[key].uokCounts[uokName] = (studentGroups[key].uokCounts[uokName] || 0) + 1;
       }
-      if (audit.term_name) studentGroups[key].termsCompleted.add(audit.term_name);
     }
 
     // For each student group, determine if year >1 and audit
     for (const [key, studentData] of Object.entries(studentGroups)) {
-      const { batch } = studentData;
-      const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
+      const { batch: studentBatch } = studentData;
+      
+      // For on-demand call with specific batch, we might skip DB lookup if we trust input?
+      // But we need valid_academic_years to know maxYear
+      const batchInfo = await BatchAcademicYears.findOne({ where: { batch: studentBatch } });
       if (!batchInfo) continue;
 
       const validYears = batchInfo.valid_academic_years;
-      const isYear1Only = validYears.length === 1;  // If only first year, skip auditing
-      if (isYear1Only) continue;
-
-      // Determine max year for this student (up to provided academicYear or current)
+      const isYear1Only = validYears.length === 1;  // If only first year, skip auditing (Cron usually for completed years)
+      
+      // If we are passing specific academicYear, use it; else logic
+      // Piece 1 logic: "Special Case: Batch Still in Year 1 ... No UoK auditing must occur"
+      // So Cron only runs if Year 1 is done?
+      if (isYear1Only && !academicYear) continue; 
+      
       const maxYear = academicYear || validYears[validYears.length - 1];
-      const yearIndex = validYears.indexOf(maxYear);
-      if (yearIndex < 1) continue;  // Year 0 or 1, skip
+      
+      // If manually triggered for Year 1 (which shouldn't happen for Global Audit per logic, but as safeguard)
+      // We'll proceed.
 
-      // Only audit if year >=2
       for (const uok of UOKS) {
         const count = studentData.uokCounts[uok.name] || 0;
         if (count < 2) {
@@ -86,7 +102,7 @@ async function performUokAuditing(batch = null, academicYear = null) {
           await uok.model.upsert({
             student_id: studentData.student_id,
             student_name: studentData.student_name,
-            batch,
+            batch: studentBatch,
             academic_year: maxYear,
             count_met: count,
           });
@@ -96,7 +112,7 @@ async function performUokAuditing(batch = null, academicYear = null) {
           await uok.model.destroy({
             where: {
               student_id: studentData.student_id,
-              batch,
+              batch: studentBatch,
               academic_year: maxYear,
             },
           });
@@ -113,7 +129,7 @@ async function performUokAuditing(batch = null, academicYear = null) {
 function startCronJob() {
   console.log('Cron job started: Full UoK auditing daily at 2 AM.');
   cron.schedule('0 2 * * *', () => performUokAuditing());  // Full audit
-  performUokAuditing();  // Run immediately
+  // performUokAuditing();  // Run immediately - commented out to prevent double run on startup if desired/called by other means
 }
 
-module.exports = { startCronJob, performUokAuditing };  // Export for controller trigger
+module.exports = { startCronJob, performUokAuditing };

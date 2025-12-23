@@ -28,6 +28,7 @@ const SportsRegistredStudent = lazy(() => import('./pages/SportsRegisteredStuden
 const SportsDashboard = lazy(() => import('./pages/SportsAttendanceDashboard'))
 const FacultyActivation = lazy(() => import('./pages/FacultyActivation'))
 const DegreeProgressAudit = lazy(() => import('./pages/DegreeProgressAudit'))
+const AuditingConsole = lazy(() => import('./pages/AuditingConsole'))
 
 // Loading fallback component (restored to Chakra for theme consistency)
 const LoadingFallback = () => (
@@ -42,7 +43,7 @@ function App() {
       <Suspense fallback={<LoadingFallback />}>
         <Routes>
           <Route path="/login" element={<Login />} />
-          
+
           <Route
             element={
               <ProtectedRoute>
@@ -70,6 +71,7 @@ function App() {
             <Route path="/sports-dashboard" element={<SportsDashboard />} />
             <Route path="/faculty-activation" element={<FacultyActivation />} />
             <Route path="/degree-progress-audit" element={<DegreeProgressAudit />} />
+            <Route path="/auditing-console" element={<AuditingConsole />} />
             <Route path="/" element={<Dashboard />} />
           </Route>
 

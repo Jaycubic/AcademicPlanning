@@ -90,7 +90,7 @@ function Sidebar() {
           <Flex
             justify="center"
             align="center"
-            mb={2} 
+            mb={2}
             overflow="hidden"
             transition="all 0.2s ease-in-out"
           >
@@ -209,6 +209,7 @@ function Sidebar() {
         { name: 'Sports-Schedule', href: '/sports-schedule', icon: CalendarIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
       ],
     },
+    { name: 'Auditing Console', href: '/auditing-console', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user'] },
     { name: 'TaskManger', href: '/task-manager', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'] },
     {
       type: 'group',
@@ -241,9 +242,9 @@ function Sidebar() {
 
   const secondaryNavigation = user?.role
     ? [
-        { name: 'Settings', href: '/settings', icon: Cog6ToothIcon, roles: ['admin'] },
-        { name: 'Logout', href: '#', icon: ArrowLeftOnRectangleIcon, onClick: () => { authService.logout(); navigate('/login') }, roles: ['admin', 'Student', 'user'] },
-      ].filter(item => item.roles.includes(user.role))
+      { name: 'Settings', href: '/settings', icon: Cog6ToothIcon, roles: ['admin'] },
+      { name: 'Logout', href: '#', icon: ArrowLeftOnRectangleIcon, onClick: () => { authService.logout(); navigate('/login') }, roles: ['admin', 'Student', 'user'] },
+    ].filter(item => item.roles.includes(user.role))
     : []
 
   const GroupHeader = ({ item, isExpanded, onToggle, isCollapsed, iconSize, fontSize, textColor, iconColor, hoverBg, secondaryTextColor }) => (
@@ -283,7 +284,7 @@ function Sidebar() {
     </Tooltip>
   )
 
-  const SidebarContent = ({ onClose: onDrawerClose = () => {}, isMobile = false }) => {
+  const SidebarContent = ({ onClose: onDrawerClose = () => { }, isMobile = false }) => {
     const currentIsCollapsed = isCollapsed && !isMobile
     return (
       <Box
@@ -328,7 +329,7 @@ function Sidebar() {
           <Flex
             justify="center"
             align="center"
-            mb={2} 
+            mb={2}
             overflow="hidden"
             transition="all 0.2s ease-in-out"
           >
@@ -419,17 +420,17 @@ function Sidebar() {
               <Divider my={spacing} borderColor={borderColor} opacity="0.5" />
               {!(currentIsCollapsed) && <Text fontSize="xs" color={secondaryTextColor} textTransform="uppercase" letterSpacing="wider" mb={spacing}>System</Text>}
               {secondaryNavigation.map(item => (
-                <NavItem 
-                  key={item.name} 
-                  item={item} 
-                  isSecondary 
-                  onClose={onDrawerClose} 
-                  activeItemBg={activeItemBg} 
-                  hoverBg={hoverBg} 
-                  isCollapsed={currentIsCollapsed} 
-                  iconSize={iconSize} 
-                  fontSize={fontSize} 
-                  textColor={textColor} 
+                <NavItem
+                  key={item.name}
+                  item={item}
+                  isSecondary
+                  onClose={onDrawerClose}
+                  activeItemBg={activeItemBg}
+                  hoverBg={hoverBg}
+                  isCollapsed={currentIsCollapsed}
+                  iconSize={iconSize}
+                  fontSize={fontSize}
+                  textColor={textColor}
                   iconColor={iconColor}
                   activeTextColor={activeTextColor}
                   activeIconColor={activeIconColor}
@@ -447,16 +448,16 @@ function Sidebar() {
     if (item.onClick) {
       return (
         <Box as="button" w="full" onClick={() => { item.onClick(); onClose?.(); }} className="transition">
-          <NavItemContent 
-            item={item} 
-            isActive={false} 
-            isCollapsed={isCollapsed} 
-            hoverBg={hoverBg} 
-            isSecondary={isSecondary} 
-            iconSize={iconSize} 
-            fontSize={fontSize} 
-            textColor={textColor} 
-            iconColor={iconColor} 
+          <NavItemContent
+            item={item}
+            isActive={false}
+            isCollapsed={isCollapsed}
+            hoverBg={hoverBg}
+            isSecondary={isSecondary}
+            iconSize={iconSize}
+            fontSize={fontSize}
+            textColor={textColor}
+            iconColor={iconColor}
             activeTextColor={activeTextColor}
             activeIconColor={activeIconColor}
             isSub={isSub}
@@ -492,16 +493,16 @@ function Sidebar() {
               })
             } : {}}
           >
-            <NavItemContent 
-              item={item} 
-              isActive={isActive} 
-              isCollapsed={isCollapsed} 
-              hoverBg={hoverBg} 
-              isSecondary={isSecondary} 
-              iconSize={iconSize} 
-              fontSize={fontSize} 
-              textColor={textColor} 
-              iconColor={iconColor} 
+            <NavItemContent
+              item={item}
+              isActive={isActive}
+              isCollapsed={isCollapsed}
+              hoverBg={hoverBg}
+              isSecondary={isSecondary}
+              iconSize={iconSize}
+              fontSize={fontSize}
+              textColor={textColor}
+              iconColor={iconColor}
               activeTextColor={activeTextColor}
               activeIconColor={activeIconColor}
               isSub={isSub}
@@ -535,31 +536,31 @@ function Sidebar() {
       </Tooltip>
     )
   }
-const MobileMenuButton = () => (
-  <Portal>
-    <IconButton
-      display={{ base: 'flex', md: 'none' }}
-      onClick={onOpen}
-      variant="ghost"
-      position="fixed"
-      top="50px"           // use px/rem for exact placement
-      left="16px"          // left="4" maps to theme space; you can use "16px" if you want exact
-      zIndex="13"          // or higher if needed, can also use "9999"
-      icon={<Bars3Icon className="h-6 w-6" color={useColorModeValue('black', 'white')} />} // Adjusted color for light and dark modes
-      aria-label="Open menu"
-      color="black"
-      _hover={{ bgGradient: useColorModeValue('linear(to-r, blue.300, blue.200)', 'linear(to-r, purple.500, pink.300)') }}
-    />
-  </Portal>
-)
+  const MobileMenuButton = () => (
+    <Portal>
+      <IconButton
+        display={{ base: 'flex', md: 'none' }}
+        onClick={onOpen}
+        variant="ghost"
+        position="fixed"
+        top="50px"           // use px/rem for exact placement
+        left="16px"          // left="4" maps to theme space; you can use "16px" if you want exact
+        zIndex="13"          // or higher if needed, can also use "9999"
+        icon={<Bars3Icon className="h-6 w-6" color={useColorModeValue('black', 'white')} />} // Adjusted color for light and dark modes
+        aria-label="Open menu"
+        color="black"
+        _hover={{ bgGradient: useColorModeValue('linear(to-r, blue.300, blue.200)', 'linear(to-r, purple.500, pink.300)') }}
+      />
+    </Portal>
+  )
   return (
     <>
       <MobileMenuButton />
-      <Box 
-        as="aside" 
-        transition="all 0.2s" 
-        w={isCollapsed ? collapsedWidth : sidebarWidth} 
-        display={{ base: 'none', md: 'block' }} 
+      <Box
+        as="aside"
+        transition="all 0.2s"
+        w={isCollapsed ? collapsedWidth : sidebarWidth}
+        display={{ base: 'none', md: 'block' }}
         m={margin}
         // Make the outer box exactly fit the viewport height so inner scaling works predictably
         h="calc(100vh - 2 * var(--chakra-space-4))"

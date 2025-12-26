@@ -31,7 +31,8 @@ const startCacheCronDegreeProgressAudit = require('./service/cacheDegreeProgress
 const startBatchAcademicYearsCron = require('./service/updateBatchAcademicYears.js');
 const { startCronJob: startUokAuditingCron } = require('./service/uokAuditingCron.js');
 const { startCronJob: startSportsAuditingCron } = require('./service/sportsAuditingCron.js');
-
+const startMandatoryCoursesCacheCron = require('./cron/updateMandatoryCoursesCache');
+const specializationAuditingRoutes = require('./routes/specializationAuditingRoutes');
 
 
 // Import and start background workers
@@ -132,8 +133,8 @@ app.use('/api/degreeprogressaudit', degreeProgressAuditRoutes);
 app.use('/api/uok-auditing', uokAuditingRoutes);
 app.use('/api/cgpa-auditing', cgpaAuditingRoutes);
 app.use('/api/sports-auditing', sportsAuditingRoutes);
-
 app.use('/api/section-coding', sectionCodingRoutes);
+app.use('/api/specialization-auditing', specializationAuditingRoutes);
 // Error handling middleware
 app.use((err, req, res, next) => {
   console.error(err.stack);
@@ -168,6 +169,7 @@ const startServer = async () => {
     startBatchAcademicYearsCron();
     startUokAuditingCron();
     startSportsAuditingCron();
+    startMandatoryCoursesCacheCron();
     console.log(`Server running on port ${PORT}`);
   });
   return _server;

@@ -1,0 +1,193 @@
+// server/controllers/importFoundationCorePlanningController.js
+const { google } = require('googleapis');
+const { OAuth2Client } = require('google-auth-library');
+const sequelize = require('../config/connection');
+const { Op, QueryTypes } = require('sequelize');
+const FoundationCorePlanning = require('../models/FoundationCorePlanning');
+const { Op: SequelizeOp } = require('sequelize');
+
+async function findUserRowWithRefreshToken() {
+  const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
+  const replacements = { email: "jofrey.joseph@flame.edu.in" };
+  try {
+    const rows = await sequelize.query(sql, { replacements, type: QueryTypes.SELECT });
+    if (rows.length === 0) {
+      console.error('No user found with refresh_token for email:', replacements.email);
+      return null;
+    }
+    return rows[0];
+  } catch (error) {
+    console.error('Error querying for refresh_token:', error);
+    return null;
+  }
+}
+
+async function importFoundationCorePlanningData() {
+  if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
+    return { success: false, message: "Missing GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET in env" };
+  }
+  const userRow = await findUserRowWithRefreshToken();
+  if (!userRow) {
+    return { success: false, message: "No user row with refresh_token found in DB" };
+  }
+  const refreshTok = userRow.refresh_token;
+  if (!refreshTok) {
+    return { success: false, message: "Found user row but refresh_token is NULL" };
+  }
+  const oAuth2Client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET);
+  oAuth2Client.setCredentials({ refresh_token: refreshTok });
+  try {
+    await oAuth2Client.getAccessToken();
+  } catch (e) {
+    return { success: false, message: `Failed to refresh credentials: ${e.message}` };
+  }
+  const sheets = google.sheets({ version: 'v4', auth: oAuth2Client });
+  let values;
+  try {
+    const result = await sheets.spreadsheets.values.get({
+      spreadsheetId: '1xEXmdzQXYjnxtqgs8hmmcw6o_RNZWdaKkh3w8FUSINI',
+      range: "FoundationCorePlanning!A:Q",
+    });
+    values = result.data.values;
+  } catch (e) {
+    return { success: false, message: `Failed to fetch sheet data: ${e.message}` };
+  }
+  if (!values || values.length === 0) {
+    return { success: false, message: "No data found in the sheet" };
+  }
+  const headers = values[0].map(h => h.trim());
+  const headerMap = {};
+  headers.forEach((h, i) => headerMap[h] = i);
+  const columnMapping = {
+    academic_year: "Academic Year",
+    batch: "Batch",
+    semester: "Semester",
+    course_code: "Course Code",
+    course_offering_id: "Course Offering ID",
+    course_title: "Course Title",
+    credits: "Credits",
+    section_id: "Section ID",
+    capacity: "Capacity",
+    major: "Major",
+    minor: "Minor",
+    faculty_name: "Faculty Name",
+    regular_visiting: "Regular/Visiting",
+    department: "Department",
+    school: "School",
+    area: "Area"
+  };
+  const missingColumns = Object.values(columnMapping).filter(c => headerMap[c] === undefined);
+  if (missingColumns.length > 0) {
+    return { success: false, message: `The following required columns are missing: ${missingColumns.join(', ')}.` };
+  }
+  const dataRows = values.slice(1);
+  if (dataRows.length === 0) {
+    return { success: false, message: "No records found in the sheet to import" };
+  }
+  let upsertDataList = [];
+  try {
+    // Prepare data outside transaction
+    dataRows.forEach((row, idx) => {
+      // Skip completely empty rows
+      if (!row || row.length === 0 || !row.some(cell => cell && typeof cell === 'string' && cell.trim())) return;
+      const rowDict = {};
+      Object.keys(columnMapping).forEach(key => {
+        const sheetColName = columnMapping[key];
+        const colIdx = headerMap[sheetColName];
+        const val = row[colIdx];
+        // Handle undefined/null as empty string
+        if (val === undefined || val === null) {
+          rowDict[key] = '';
+        } else {
+          const trimmed = val.toString().trim();
+          rowDict[key] = trimmed; // Set '' for empty/trimmed-empty; avoids nulls for NOT NULL fields
+        }
+      });
+      // Ultra-robust safeInt: Force to number, default 0, log raw if suspicious
+      const safeInt = (val, fieldName, rowIdx, idx) => {
+        let rawVal = val;
+        if (val === undefined || val === null) rawVal = '';
+        else rawVal = val.toString ? val.toString().trim() : String(val).trim();
+        if (rawVal === '' || !rawVal) {
+          if (idx < 5 || idx > dataRows.length - 6) console.log(`[ImportFoundationCorePlanning] Defaulting ${fieldName} to null for row ${rowIdx + 1} (raw: "${val}")`);
+          return null;
+        }
+        const parsed = parseInt(rawVal, 10);
+        if (isNaN(parsed)) {
+          console.warn(`[ImportFoundationCorePlanning] Non-numeric ${fieldName} "${rawVal}" defaulted to null for row ${rowIdx + 1}`);
+          return null;
+        }
+        return parsed;
+      };
+      const capacityRaw = rowDict.capacity;
+      const rowData = {
+        academic_year: rowDict.academic_year,
+        batch: rowDict.batch,
+        semester: rowDict.semester,
+        course_code: rowDict.course_code,
+        course_offering_id: rowDict.course_offering_id,
+        course_title: rowDict.course_title,
+        credits: rowDict.credits,
+        section_id: rowDict.section_id,
+        capacity: safeInt(capacityRaw, 'capacity', idx, idx),
+        major: rowDict.major,
+        minor: rowDict.minor,
+        faculty_name: rowDict.faculty_name,
+        regular_visiting: rowDict.regular_visiting,
+        department: rowDict.department,
+        school: rowDict.school,
+        area: rowDict.area,
+      };
+      // Force to number (belt-and-suspenders)
+      rowData.capacity = Number(rowData.capacity) || null;
+      // Pre-validate: Double-check
+      if (rowData.capacity !== null && (typeof rowData.capacity !== 'number' || isNaN(rowData.capacity))) {
+        console.error(`[ImportFoundationCorePlanning] Skipping row ${idx + 1}: Invalid capacity after safeInt (${rowData.capacity}, raw: "${capacityRaw}")`);
+        return;
+      }
+      if (idx < 5 || idx === dataRows.length - 1) console.log(`[ImportFoundationCorePlanning] Row ${idx + 1} prepared:`, JSON.stringify(rowData));
+      upsertDataList.push(rowData);
+    });
+    console.log(`[ImportFoundationCorePlanning] Prepared ${upsertDataList.length} rows for insert (skipped ${dataRows.length - upsertDataList.length} bad prep rows).`);
+
+    // Run transaction with individual inserts for isolation/debugging
+    const transactionResult = await sequelize.transaction(async (t) => {
+      
+      // Clear existing records
+      await FoundationCorePlanning.destroy({ where: {}, transaction: t });
+
+      let successCount = 0;
+      let errorCount = 0;
+      const errors = [];
+      const MAX_ERRORS = Math.floor(upsertDataList.length * 0.1); // Rollback if >10% fail
+
+      for (const rowData of upsertDataList) {
+        try {
+          await FoundationCorePlanning.create(rowData, { transaction: t });
+          successCount++;
+        } catch (rowError) {
+          errorCount++;
+          const errMsg = `Row ${successCount + errorCount}: ${rowError.message}`;
+          console.error(`[ImportFoundationCorePlanning] ${errMsg}. Row data:`, JSON.stringify({ ...rowData, course_title: rowData.course_title?.substring(0, 50) + '...' })); // Truncate long title for log
+          errors.push(errMsg);
+          if (errorCount > MAX_ERRORS) {
+            throw new Error(`Too many errors (${errorCount}/${upsertDataList.length}); rolling back. First error: ${rowError.message}`);
+          }
+        }
+      }
+
+      const total = successCount + errorCount;
+      if (errorCount > 0) {
+        console.warn(`[ImportFoundationCorePlanning] Import partial: ${successCount}/${total} succeeded; ${errorCount} skipped/errors logged.`);
+        return { success: false, message: `Partial import: ${successCount}/${total} records added. Errors: ${errors.slice(0, 5).join('; ')}${errors.length > 5 ? '; ...' : ''}` };
+      }
+      return { success: true, message: `Successfully imported ${successCount} records.` };
+    });
+    return transactionResult;
+  } catch (e) {
+    console.error('[ImportFoundationCorePlanning] Transaction failed:', e.message, e.stack);
+    return { success: false, message: `Failed to sync data into DB: ${e.message}` };
+  }
+}
+
+module.exports = { importFoundationCorePlanningData };

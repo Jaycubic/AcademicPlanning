@@ -33,6 +33,8 @@ const { startCronJob: startUokAuditingCron } = require('./service/uokAuditingCro
 const { startCronJob: startSportsAuditingCron } = require('./service/sportsAuditingCron.js');
 const startMandatoryCoursesCacheCron = require('./cron/updateMandatoryCoursesCache');
 const specializationAuditingRoutes = require('./routes/specializationAuditingRoutes');
+const foundationCorePlanningRoutes = require('./routes/foundationCorePlanningRoutes');
+const startCacheFoundationCorePlanning = require('./service/cacheFoundationCorePlanning');
 
 
 // Import and start background workers
@@ -135,6 +137,7 @@ app.use('/api/cgpa-auditing', cgpaAuditingRoutes);
 app.use('/api/sports-auditing', sportsAuditingRoutes);
 app.use('/api/section-coding', sectionCodingRoutes);
 app.use('/api/specialization-auditing', specializationAuditingRoutes);
+app.use('/api/foundationcoreplanning', foundationCorePlanningRoutes);
 // Error handling middleware
 app.use((err, req, res, next) => {
   console.error(err.stack);
@@ -170,6 +173,7 @@ const startServer = async () => {
     startUokAuditingCron();
     startSportsAuditingCron();
     startMandatoryCoursesCacheCron();
+    startCacheFoundationCorePlanning();
     console.log(`Server running on port ${PORT}`);
   });
   return _server;

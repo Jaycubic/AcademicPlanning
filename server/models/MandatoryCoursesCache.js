@@ -1,4 +1,6 @@
 // server/models/MandatoryCoursesCache.js
+// Updated model with custom index name to avoid length limit issues
+
 const { DataTypes } = require('sequelize');
 const sequelize = require('../config/connection');
 
@@ -40,11 +42,15 @@ const MandatoryCoursesCache = sequelize.define('mandatory_courses_cache', {
   timestamps: true,
   underscored: true,
   indexes: [
-    { fields: ['batch'] },
-    { fields: ['academic_year'] },
-    { fields: ['semester'] },
-    { fields: ['specialization'] },
-    { unique: true, fields: ['batch', 'academic_year', 'semester', 'specialization', 'category'] },
+    { fields: ['batch'], name: 'idx_mandatory_batch' },
+    { fields: ['academic_year'], name: 'idx_mandatory_academic_year' },
+    { fields: ['semester'], name: 'idx_mandatory_semester' },
+    { fields: ['specialization'], name: 'idx_mandatory_specialization' },
+    { 
+      unique: true, 
+      fields: ['batch', 'academic_year', 'semester', 'specialization', 'category'],
+      name: 'idx_mandatory_unique_key'  // Short custom name to avoid truncation
+    },
   ],
 });
 

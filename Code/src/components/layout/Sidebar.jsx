@@ -189,6 +189,7 @@ function Sidebar() {
     { name: 'Academic Cluster', href: '/academic-cluster', icon: BuildingOfficeIcon, roles: ['admin', 'AdminLite'] },
     { name: 'CourseAreaMaster', href: '/coursearea-master', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
     { name: 'Degree Progress Audit', href: '/degree-progress-audit', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
+    { name: 'Foundation Core Planning', href: '/foundation-core-planning', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
 
     {
       type: 'group',

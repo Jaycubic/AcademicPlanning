@@ -1,4 +1,6 @@
 // server/models/SpecializationMajorShortfall.js
+// Updated model with custom index name to avoid length limit issues
+
 const { DataTypes } = require('sequelize');
 const sequelize = require('../config/connection');
 
@@ -53,11 +55,15 @@ const SpecializationMajorShortfall = sequelize.define('specialization_major_shor
   tableName: 'specialization_major_shortfall',
   timestamps: false,
   indexes: [
-    { fields: ['student_id'] },
-    { fields: ['batch'] },
-    { fields: ['academic_year'] },
-    { fields: ['semester'] },
-    { unique: true, fields: ['student_id', 'batch', 'academic_year', 'semester'] },
+    { fields: ['student_id'], name: 'idx_spec_major_student_id' },
+    { fields: ['batch'], name: 'idx_spec_major_batch' },
+    { fields: ['academic_year'], name: 'idx_spec_major_academic_year' },
+    { fields: ['semester'], name: 'idx_spec_major_semester' },
+    { 
+      unique: true, 
+      fields: ['student_id', 'batch', 'academic_year', 'semester'],
+      name: 'idx_spec_major_unique'  // Short custom name to avoid truncation
+    },
   ],
 });
 

@@ -272,7 +272,11 @@ const sportsAuditingController = {
       }
 
       // Calculate total for stats
-      const totalCount = await SportsShortfall.count({ where });
+      const totalCount = await SportsShortfall.count({ 
+        where,
+        distinct: true,
+        col: 'student_id'
+      });
 
       // Pagination
       const offset = (parseInt(page) - 1) * parseInt(limit);

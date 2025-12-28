@@ -34,9 +34,13 @@ async function updateBatchAcademicYears() {
     for (const { class_year: batch } of uniqueBatches) {
       if (!batch || batch.length < 4) continue;
 
-      // Extract last 2 digits
-      const lastTwoDigits = batch.slice(-2);
-      const batchYear = parseInt(`20${lastTwoDigits}`, 10);
+      // Extract year using regex (looks for 20XX)
+      const match = batch.match(/(20\d{2})/);
+      if (!match) {
+        console.warn(`Skipping invalid batch format: ${batch}`);
+        continue;
+      }
+      const batchYear = parseInt(match[1], 10);
       const firstAcadYear = `${batchYear}-${batchYear + 1}`;
 
       // Generate valid years: from first up to current (inclusive if past Aug)

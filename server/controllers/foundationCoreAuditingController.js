@@ -287,7 +287,11 @@ const foundationCoreAuditingController = {
         where.student_name = { [Op.iLike]: `%${search}%` };
       }
 
-      const totalCount = await FoundationCoreShortfall.count({ where });
+      const totalCount = await FoundationCoreShortfall.count({ 
+        where,
+        distinct: true,
+        col: 'student_id'
+      });
       const offset = (parseInt(page) - 1) * parseInt(limit);
       
       const rows = await FoundationCoreShortfall.findAll({

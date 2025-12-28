@@ -389,8 +389,9 @@ const uokAuditingController = {
       allShortfalls.sort((a, b) => a.student_name.localeCompare(b.student_name));
 
       // Calculate Stats
+      const uniqueStudents = new Set(allShortfalls.map(s => s.student_id));
       const stats = {
-        totalShortfalls: allShortfalls.length,
+        totalShortfalls: uniqueStudents.size,
         byCategory: {}
       };
       

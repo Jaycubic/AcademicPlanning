@@ -322,7 +322,11 @@ const experientialLearningAuditingController = {
         where.student_name = { [Op.iLike]: `%${search}%` };
       }
 
-      const totalCount = await ExperientialLearningShortfall.count({ where });
+      const totalCount = await ExperientialLearningShortfall.count({ 
+        where,
+        distinct: true,
+        col: 'student_id'
+      });
       const offset = (parseInt(page) - 1) * parseInt(limit);
       
       const rows = await ExperientialLearningShortfall.findAll({

@@ -302,7 +302,8 @@ const specializationAuditingController = {
       // Sort
       combined.sort((a, b) => a.student_name.localeCompare(b.student_name));
 
-      const totalCount = combined.length;
+      const uniqueStudents = new Set(combined.map(s => s.student_id));
+      const totalCount = uniqueStudents.size;
       const paginatedData = combined.slice(offset, offset + limitVal);
 
       // Stats

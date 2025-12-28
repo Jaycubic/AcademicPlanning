@@ -9,6 +9,37 @@ const MandatoryCoursesCache = require('../models/MandatoryCoursesCache');
 const SpecializationMajorShortfall = require('../models/SpecializationMajorShortfall');
 const SpecializationMinorShortfall = require('../models/SpecializationMinorShortfall');
 
+// Helper Methods
+function getMyTermRange(yearIndex, period) {
+  let minTerm, maxTerm;
+  if (period.startsWith('Sem ')) {
+    const semNum = parseInt(period.split(' ')[1]);
+    minTerm = (semNum - 1) * 2 + 1;
+    maxTerm = minTerm + 1;
+  } else {
+    throw new Error('Invalid period format');
+  }
+  return { minTerm, maxTerm };
+}
+
+function normalizeSemester(semester) {
+  return semester.replace(/^(Sem\s*-?\s*)?(\d+)$/, 'Sem $2').trim();
+}
+
+async function getMandatoryCourses(batch, academicYear, semester, specialization, category) {
+  const normalizedSem = normalizeSemester(semester);
+  const cache = await MandatoryCoursesCache.findOne({
+    where: {
+      batch,
+      academic_year: academicYear,
+      semester: normalizedSem,
+      specialization,
+      category,
+    },
+  });
+  return cache ? cache.mandatory_courses : [];
+}
+
 const specializationAuditingController = {
   async getUniqueBatches(req, res) {
     try {
@@ -127,7 +158,7 @@ const specializationAuditingController = {
       }
       if (yearIndex === -1) return res.status(400).json({ message: 'Invalid academic year for batch' });
 
-      const { minTerm, maxTerm } = this.getMyTermRange(yearIndex, semester);
+      const { minTerm, maxTerm } = getMyTermRange(yearIndex, semester);
 
       // Get students and their majors/minors
       const students = await DegreeProgressAudit.findAll({
@@ -165,7 +196,7 @@ const specializationAuditingController = {
 
         // Major Audit
         if (major && major !== 'Undeclared Major') {
-          const mandatory = await this.getMandatoryCourses(batch, academicYear, semester, major, 'Major');
+          const mandatory = await getMandatoryCourses(batch, academicYear, semester, major, 'Major');
           if (mandatory.length > 0) {
             const missing = mandatory.filter(code => !enrolledCourses.has(code));
             const failed = mandatory
@@ -191,7 +222,7 @@ const specializationAuditingController = {
 
         // Minor Audit
         if (minor && minor !== 'Undeclared Minor') {
-          const mandatory = await this.getMandatoryCourses(batch, academicYear, semester, minor, 'Minor');
+          const mandatory = await getMandatoryCourses(batch, academicYear, semester, minor, 'Minor');
           if (mandatory.length > 0) {
             const missing = mandatory.filter(code => !enrolledCourses.has(code));
             const failed = mandatory

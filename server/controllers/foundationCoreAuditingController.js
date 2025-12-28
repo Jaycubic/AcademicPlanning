@@ -8,6 +8,51 @@ const BatchAcademicYears = require('../models/BatchAcademicYears');
 const FoundationCoursesCache = require('../models/FoundationCoursesCache');
 const FoundationCoreShortfall = require('../models/FoundationCoreShortfall');
 
+// Helper Methods
+async function isYearCompleted(academicYear) {
+  const currentDate = new Date();
+  const currentMonth = currentDate.getMonth() + 1;
+  const currentYear = currentDate.getFullYear();
+  let currentAcadStartYear = currentYear;
+  if (currentMonth < 8) {
+    currentAcadStartYear = currentYear - 1;
+  }
+  const currentAcadYearStr = `${currentAcadStartYear}-${currentAcadStartYear + 1}`;
+  return academicYear < currentAcadYearStr;
+}
+
+function getMyTermRange(yearIndex, period, isGlobal = false) {
+  if (isGlobal) {
+    return yearIndex === 0 ? { minTerm: 1, maxTerm: 4 } : { minTerm: 5, maxTerm: 8 };
+  }
+  let minTerm, maxTerm;
+  if (period.startsWith('Term-')) {
+    const termNum = parseInt(period.split('-')[1]);
+    minTerm = maxTerm = termNum;
+  } else if (period.startsWith('Sem ')) {
+    const semNum = parseInt(period.split(' ')[1]);
+    minTerm = (semNum - 1) * 2 + 1;
+    maxTerm = minTerm + 1;
+  } else {
+    throw new Error('Invalid period format');
+  }
+  return { minTerm, maxTerm };
+}
+
+async function getCurrentMaxTerm(batch) {
+  const maxTerm = await DegreeProgressAudit.max('my_term', {
+    where: { class_year: batch, my_term: { [Op.not]: null } },
+  });
+  return maxTerm || 0;
+}
+
+async function getMandatoryCourses(batch, academicYear, yearLevel) {
+  const cache = await FoundationCoursesCache.findOne({
+    where: { batch, academic_year: academicYear, year_level: yearLevel },
+  });
+  return cache ? cache.mandatory_courses : [];
+}
+
 const foundationCoreAuditingController = {
   async getUniqueBatches(req, res) {
     try {
@@ -133,8 +178,8 @@ const foundationCoreAuditingController = {
       const yearIndex = validYears.indexOf(academicYear);
       if (yearIndex === -1) return res.status(400).json({ message: 'Invalid academic year for batch' });
 
-      const isCompleted = await this.isYearCompleted(academicYear);
-      const currentMaxTerm = await this.getCurrentMaxTerm(batch);
+      const isCompleted = await isYearCompleted(academicYear);
+      const currentMaxTerm = await getCurrentMaxTerm(batch);
       let flaggedCount = 0;
       const results = [];
 
@@ -143,12 +188,12 @@ const foundationCoreAuditingController = {
         // Global for the year
         const globalPeriod = `Year-${yearIndex + 1}`;
         const termsToAudit = yearIndex === 0 ? [1,2,3,4] : [5,6,7,8];
-        await this.auditTerms(batch, academicYear, termsToAudit, globalPeriod, flaggedCount, results);
+        await auditTerms(batch, academicYear, termsToAudit, globalPeriod, flaggedCount, results);
       } else {
         // Ongoing: up to current max term, or user period if applicable
         let userTerms;
         if (period) {
-          const { minTerm, maxTerm } = this.getMyTermRange(yearIndex, period);
+          const { minTerm, maxTerm } = getMyTermRange(yearIndex, period);
           userTerms = Array.from({length: maxTerm - minTerm + 1}, (_, i) => minTerm + i);
         } else {
           userTerms = Array.from({length: currentMaxTerm}, (_, i) => i + 1);
@@ -159,7 +204,7 @@ const foundationCoreAuditingController = {
           return res.json({ message: 'No terms available for audit yet', flaggedCount: 0 });
         }
         const periodStr = period || `Up to Term-${currentMaxTerm}`;
-        await this.auditTerms(batch, academicYear, availableTerms, periodStr, flaggedCount, results);
+        await auditTerms(batch, academicYear, availableTerms, periodStr, flaggedCount, results);
       }
 
       // Socket update
@@ -176,10 +221,10 @@ const foundationCoreAuditingController = {
     }
   },
 
-  async auditTerms(batch, academicYear, terms, periodStr, flaggedCount, results) {
+const auditTerms = async (batch, academicYear, terms, periodStr, flaggedCount, results) => {
     if (!terms || terms.length === 0) return;
     const yearLevel = terms[0] <= 4 ? 1 : 2;
-    const mandatory = await this.getMandatoryCourses(batch, academicYear, yearLevel);
+    const mandatory = await getMandatoryCourses(batch, academicYear, yearLevel);
     if (mandatory.length === 0) return;
 
     // Get students

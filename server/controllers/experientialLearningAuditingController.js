@@ -15,6 +15,39 @@ const UG_PROGRAMS = {
   3: 'INTS285',  // Year 3
 };
 
+// Helper Methods
+async function isYearCompleted(academicYear) {
+  const currentDate = new Date();
+  const currentMonth = currentDate.getMonth() + 1;
+  const currentYear = currentDate.getFullYear();
+  let currentAcadStartYear = currentYear;
+  if (currentMonth < 8) {
+    currentAcadStartYear = currentYear - 1;
+  }
+  const currentAcadYearStr = `${currentAcadStartYear}-${currentAcadStartYear + 1}`;
+  return academicYear < currentAcadYearStr;
+}
+
+function getMaxYearLevel(batchInfo, academicYear) {
+  const validYears = batchInfo.valid_academic_years;
+  const yearIndex = validYears.indexOf(academicYear);
+  return Math.min(yearIndex + 1, validYears.length);  // Up to current year
+}
+
+async function getCurrentMaxTerm(batch) {
+  const maxTerm = await DegreeProgressAudit.max('my_term', {
+    where: { class_year: batch, my_term: { [Op.not]: null } },
+  });
+  return maxTerm || 0;
+}
+
+async function getMandatoryPgCourses(batch, academicYear, yearLevel) {
+  const cache = await PgExperientialCoursesCache.findOne({
+    where: { batch, academic_year: academicYear, year_level: yearLevel },
+  });
+  return cache ? cache.mandatory_courses : [];
+}
+
 const experientialLearningAuditingController = {
   async getUniqueBatches(req, res) {
     try {
@@ -133,9 +166,9 @@ const experientialLearningAuditingController = {
       const isPg = batch.startsWith('PG');
       if (!isUg && !isPg) return res.status(400).json({ message: 'Batch must start with UG or PG' });
 
-      const isCompleted = await this.isYearCompleted(academicYear);
-      const currentMaxTerm = await this.getCurrentMaxTerm(batch);
-      const maxYearLevel = this.getMaxYearLevel(batchInfo, academicYear);
+      const completed = await isYearCompleted(academicYear);
+      const currentMaxTerm = await getCurrentMaxTerm(batch);
+      const maxYearLevel = getMaxYearLevel(batchInfo, academicYear);
       let flaggedCount = 0;
       const results = [];
 
@@ -146,7 +179,7 @@ const experientialLearningAuditingController = {
         let periodStr = `Year-${yearLevel}`;
         let terms = yearLevel === 1 ? [1,2,3,4] : [5,6,7,8];
 
-        if (!isCompleted) {
+        if (!completed) {
           // For ongoing, limit to current term
           const availableTerms = terms.filter(t => t <= currentMaxTerm);
           if (availableTerms.length === 0) continue;
@@ -155,9 +188,9 @@ const experientialLearningAuditingController = {
         }
 
         if (isUg) {
-          await this.auditUgYear(batch, academicYear, yearLevel, periodStr, terms, flaggedCount, results);
+          await auditUgYear(batch, academicYear, yearLevel, periodStr, terms, flaggedCount, results);
         } else if (isPg) {
-          await this.auditPgYear(batch, academicYear, yearLevel, periodStr, terms, flaggedCount, results);
+          await auditPgYear(batch, academicYear, yearLevel, periodStr, terms, flaggedCount, results);
         }
       }
 
@@ -175,7 +208,7 @@ const experientialLearningAuditingController = {
     }
   },
 
-  async auditUgYear(batch, academicYear, yearLevel, periodStr, terms, flaggedCount, results) {
+const auditUgYear = async (batch, academicYear, yearLevel, periodStr, terms, flaggedCount, results) => {
     const programCode = UG_PROGRAMS[yearLevel];
     if (!programCode) return;
 
@@ -229,10 +262,10 @@ const experientialLearningAuditingController = {
       // No explicit destroy needed here since we wiped the table for this batch+year at start.
       // We only insert if shortfall found.
     }
-  },
+  };
 
-  async auditPgYear(batch, academicYear, yearLevel, periodStr, terms, flaggedCount, results) {
-    const mandatory = await this.getMandatoryPgCourses(batch, academicYear, yearLevel);
+  const auditPgYear = async (batch, academicYear, yearLevel, periodStr, terms, flaggedCount, results) => {
+    const mandatory = await getMandatoryPgCourses(batch, academicYear, yearLevel);
     if (mandatory.length === 0) return;
 
     // Get students

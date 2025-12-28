@@ -122,6 +122,16 @@ const experientialLearningAuditingController = {
       const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
       if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });
 
+      // SAFE TRUNCATE: Clear existing records for this scope
+      // Period/Terms might vary, but shortfalls are keyed by year_level.
+      // We should probably clear for the Year Levels we are about to audit?
+      // Or just clear for the whole Academic Year for this batch to be safe.
+      // The audit iterates through years (1..max).
+      // If we are doing a "Cumulative" audit, we should clear all potential years for this acadYear.
+      await ExperientialLearningShortfall.destroy({
+        where: { batch, academic_year: academicYear }
+      });
+
       const validYears = batchInfo.valid_academic_years;
       const yearIndex = validYears.indexOf(academicYear);
       if (yearIndex === -1) return res.status(400).json({ message: 'Invalid academic year for batch' });
@@ -218,10 +228,6 @@ const experientialLearningAuditingController = {
           program: programCode,
           status: hasProgram ? 'Failed' : 'Missing' 
         });
-      } else {
-        await ExperientialLearningShortfall.destroy({
-          where: { student_id, batch, academic_year: academicYear, year_level },
-        });
       }
     }
   },
@@ -284,33 +290,43 @@ const experientialLearningAuditingController = {
           missing_courses: missing, 
           failed_courses: failed 
         });
-      } else {
-        await ExperientialLearningShortfall.destroy({
-          where: { student_id, batch, academic_year: academicYear, year_level },
-        });
       }
     }
   },
 
-  async getFlaggedStudents(req, res) {
+  async getAuditData(req, res) {
     try {
-      const { batch, academicYear, yearLevel, batchType } = req.query;
+      const { batch, academicYear, page = 1, limit = 100, search = '' } = req.query;
+      
       const where = {};
       if (batch) where.batch = batch;
       if (academicYear) where.academic_year = academicYear;
-      if (yearLevel) where.year_level = yearLevel;
-      if (batchType) where.batch_type = batchType;
+      
+      if (search) {
+        where.student_name = { [Op.iLike]: `%${search}%` };
+      }
 
-      const students = await ExperientialLearningShortfall.findAll({
+      const totalCount = await ExperientialLearningShortfall.count({ where });
+      const offset = (parseInt(page) - 1) * parseInt(limit);
+      
+      const rows = await ExperientialLearningShortfall.findAll({
         where,
-        order: [['student_name', 'ASC']],
-        raw: true,
+        order: [['student_name', 'ASC'], ['year_level', 'ASC']],
+        limit: parseInt(limit),
+        offset,
+        raw: true
       });
 
-      res.json(students);
+      res.json({
+        data: rows,
+        stats: { totalShortfalls: totalCount },
+        total: totalCount,
+        page: parseInt(page),
+        pages: Math.ceil(totalCount / parseInt(limit))
+      });
     } catch (error) {
-      console.error('Error fetching flagged experiential students:', error);
-      res.status(500).json({ message: 'Error fetching flagged students', error: error.message });
+      console.error('Error fetching experiential learning audit data:', error);
+      res.status(500).json({ message: 'Error fetching audit data', error: error.message });
     }
   },
 };

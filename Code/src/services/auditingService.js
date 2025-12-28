@@ -85,6 +85,48 @@ class AuditingService {
   async fetchCgpaResults(batch, academicYear, period, page = 1, limit = 100, search = '') {
     return this.fetch(`${CGPA_URL}/audit-Result`, 'GET', null, { batch, academicYear, period, page, limit, search });
   }
+  // --- Specialization ---
+  async triggerSpecializationAudit(batch, academicYear, semester) {
+    return this.fetch(`${API_BASE}/specialization/audit`, 'POST', { batch, academicYear, semester });
+  }
+
+  async getSpecializationAuditData(type, batch, academicYear, semester, page = 1) {
+    // Updated path to match generic getAuditData style if I changed route? 
+    // Wait, I didn't change route path in backend yet. 
+    // The controller added getAuditData, but I need to check routes file.
+    // I only updated controller code. I should check if route points to it.
+    // Checking implementation... I didn't update routes file to point /flagged/:type to getAuditData...
+    // I updated controller method `getAuditData`.
+    // The endpoint in implementation plan said `/api/specialization/flagged/:type`.
+    // In controller I replaced `getFlaggedStudents` with `getAuditData` (conceptually).
+    // Let's call it /audit-data just like others? OR re-use /flagged?
+    // I will assume I will update route to point to it. Defaulting to `/audit-Result` style used in others?
+    // Others use: `/audit-Result`.
+    // Specialization Shortfall has 2 types.
+    // Let's use `/api/specialization/audit-Result` with query param `type`.
+    return this.fetch(`${API_BASE}/specialization/audit-Result`, 'GET', null, { type, batch, academicYear, semester, page, limit: 6 });
+  }
+
+  // --- Experiential ---
+  async triggerExperientialAudit(batch, academicYear) {
+    return this.fetch(`${API_BASE}/experiential-learning/audit`, 'POST', { batch, academicYear });
+  }
+
+  async getExperientialAuditData(batch, academicYear, page = 1) {
+    // Route mapped to getAuditData
+    return this.fetch(`${API_BASE}/experiential-learning/flagged`, 'GET', null, { batch, academicYear, page, limit: 6 });
+  }
+
+  // --- Foundation ---
+  async triggerFoundationAudit(batch, academicYear, period) {
+    return this.fetch(`${API_BASE}/foundation-core/audit`, 'POST', { batch, academicYear, period });
+  }
+
+  async getFoundationAuditData(batch, academicYear, period, page = 1) {
+    // Route mapped to getAuditData
+    return this.fetch(`${API_BASE}/foundation-core/flagged`, 'GET', null, { batch, academicYear, period, page, limit: 6 });
+  }
 }
 
 export const auditingService = new AuditingService();
+

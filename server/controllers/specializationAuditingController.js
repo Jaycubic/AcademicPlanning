@@ -115,6 +115,14 @@ const specializationAuditingController = {
       const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
       if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });
 
+      // SAFE TRUNCATE: Clear existing records for this scope before processing
+      await SpecializationMajorShortfall.destroy({
+        where: { batch, academic_year: academicYear, semester }
+      });
+      await SpecializationMinorShortfall.destroy({
+        where: { batch, academic_year: academicYear, semester }
+      });
+
       const validYears = batchInfo.valid_academic_years;
       const yearIndex = validYears.indexOf(academicYear);
       if (yearIndex === 0) {
@@ -181,10 +189,6 @@ const specializationAuditingController = {
               });
               majorFlagged++;
               majorResults.push({ student_id, student_name, major, missing_courses: missing, failed_courses: failed });
-            } else {
-              await SpecializationMajorShortfall.destroy({
-                where: { student_id, batch, academic_year: academicYear, semester },
-              });
             }
           }
         }
@@ -211,10 +215,6 @@ const specializationAuditingController = {
               });
               minorFlagged++;
               minorResults.push({ student_id, student_name, minor, missing_courses: missing, failed_courses: failed });
-            } else {
-              await SpecializationMinorShortfall.destroy({
-                where: { student_id, batch, academic_year: academicYear, semester },
-              });
             }
           }
         }
@@ -233,29 +233,61 @@ const specializationAuditingController = {
     }
   },
 
-  async getFlaggedStudents(req, res) {
+  async getAuditData(req, res) {
     try {
-      const { type, batch, academicYear, semester } = req.query;  // type: 'major' or 'minor'
-      if (!type) return res.status(400).json({ message: 'Type (major/minor) required' });
+      const { type, batch, academicYear, semester, page = 1, limit = 100, search = '' } = req.query;
+      
+      if (!type) {
+         // If no type specified, maybe return stats? Or default?
+         // For now, require type or handle both if needed. 
+         // But pagination works best on one table.
+         return res.status(400).json({ message: 'Type (major/minor) required for pagination' });
+      }
 
-      let model, where = {};
+      let model;
+      if (type === 'major') model = SpecializationMajorShortfall;
+      else if (type === 'minor') model = SpecializationMinorShortfall;
+      else return res.status(400).json({ message: 'Invalid type' });
+
+      const where = {};
       if (batch) where.batch = batch;
       if (academicYear) where.academic_year = academicYear;
       if (semester) where.semester = semester;
-
-      if (type === 'major') {
-        model = SpecializationMajorShortfall;
-      } else if (type === 'minor') {
-        model = SpecializationMinorShortfall;
-      } else {
-        return res.status(400).json({ message: 'Invalid type' });
+      
+      if (search) {
+        where.student_name = { [Op.iLike]: `%${search}%` };
       }
 
-      const students = await model.findAll({ where, order: [['student_name', 'ASC']] });
-      res.json(students);
+      const totalCount = await model.count({ where });
+      const offset = (parseInt(page) - 1) * parseInt(limit);
+      
+      const rows = await model.findAll({
+        where,
+        order: [['student_name', 'ASC']],
+        limit: parseInt(limit),
+        offset,
+        raw: true
+      });
+
+      // Also fetch total counts for both for the stats cards
+      // This is efficient enough
+      const majorCount = await SpecializationMajorShortfall.count({ where: { batch, academic_year: academicYear, semester } });
+      const minorCount = await SpecializationMinorShortfall.count({ where: { batch, academic_year: academicYear, semester } });
+
+      res.json({
+        data: rows,
+        stats: { 
+            totalShortfalls: totalCount,
+            majorCount,
+            minorCount
+        },
+        total: totalCount,
+        page: parseInt(page),
+        pages: Math.ceil(totalCount / parseInt(limit))
+      });
     } catch (error) {
-      console.error('Error fetching flagged specialization students:', error);
-      res.status(500).json({ message: 'Error fetching flagged students', error: error.message });
+      console.error('Error fetching specialization audit data:', error);
+      res.status(500).json({ message: 'Error fetching audit data', error: error.message });
     }
   },
 };

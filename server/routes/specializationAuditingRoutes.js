@@ -9,6 +9,6 @@ router.get('/batches/unique', validateToken, specializationAuditingController.ge
 router.get('/academic-years', validateToken, specializationAuditingController.getValidAcademicYears);
 router.get('/periods', validateToken, specializationAuditingController.getValidPeriods);
 router.post('/audit', validateToken, specializationAuditingController.triggerSpecializationAudit);
-router.get('/flagged/:type', validateToken, specializationAuditingController.getFlaggedStudents);  // /flagged/major or /flagged/minor
+router.get('/audit-Result', validateToken, specializationAuditingController.getAuditData);
 
 module.exports = router;

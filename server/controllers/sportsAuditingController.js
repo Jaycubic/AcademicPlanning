@@ -111,13 +111,38 @@ const sportsAuditingController = {
       const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
       if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });
 
+      // SAFE TRUNCATE: Clear existing records for this scope
+      // Notes: SportsShortfall has 'period'. 
+      // If Global audit (isCompleted=true), we use 'Year-1'.
+      // If Term audit, we use 'Term-X'.
+      // To satisfy "User changes filter -> Truncate", if we are auditing "Year-1", we clear "Year-1".
+      // If we are auditing "Term-1", we clear "Term-1".
+      // But typically, if re-running, maybe we want to clear ALL for that batch/year?
+      // But removing Term-2 result because we ran Term-1 audit is wrong?
+      // However, user said: "FINAL SHORTFALL DATABSE TABLES SHOULD ALWAYS BE TRUNCATED... FOR EXAMPLE IF THE USEr APPLIES FILTER FOR BATCH UGLE2024 ... TABLE SHOULD BE TRUNCATED"
+      // If multiple people audit different terms, clearing all might be bad?
+      // But usually this IS a scoped view.
+      // Let's safe-truncate based on what we are ABOUT to write.
+      // If Global: destroy where period='Year-1'.
+      // If Term: destroy where period='Term-X' (the selected period).
+      // This adheres to the requirement without destroying unrelated data.
+      
+      const isCompleted = await sportsAuditingController.isYearCompleted(academicYear);
+      
       const validYears = batchInfo.valid_academic_years;
       const yearIndex = validYears.indexOf(academicYear);
       if (yearIndex === -1 || yearIndex !== 0) {  // Only year 1 for sports
         return res.status(400).json({ message: 'Sports auditing only for Year 1' });
       }
 
-      const isCompleted = await sportsAuditingController.isYearCompleted(academicYear);
+      if (isCompleted) {
+         await SportsShortfall.destroy({ where: { batch, academic_year: academicYear, period: 'Year-1' } });
+      } else {
+         if (period) {
+             await SportsShortfall.destroy({ where: { batch, academic_year: academicYear, period } });
+         }
+      }
+
       let flaggedCount = 0;
       let results = [];
 

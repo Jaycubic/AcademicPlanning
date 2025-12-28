@@ -127,6 +127,21 @@ const uokAuditingController = {
       
       const isCompleted = await uokAuditingController.isYearCompleted(academicYear);
       
+      // SAFE TRUNCATE: Clear records for this batch/year (and potentially period)
+      // UoK shortfalls are keyed by batch/year in the models. 
+      // If we are doing 'Term-Level' audit, we might not want to clear GLOBAL records?
+      // But user requirement says: "IF THE USER CHANGES ANY VALUES... DATA SHOULD BE WRITTEN... TABLE SHOULD BE TRUNCATED"
+      // Since UoK tables don't have 'period' column in the unique key (check models... models have batch, academic_year),
+      // clearing them means we clear the year's status.
+      // If we run Term 1 audit, we clear Year status.
+      // If we run Global audit, we clear Year status.
+      // This matches the "Truncate" requirement.
+      for (const uok of UOKS) {
+         await uok.model.destroy({
+             where: { batch, academic_year: academicYear }
+         });
+      }
+
       let results = [];
 
       if (isCompleted) {

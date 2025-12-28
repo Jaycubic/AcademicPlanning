@@ -32,9 +32,9 @@ const startBatchAcademicYearsCron = require('./service/updateBatchAcademicYears.
 const { startCronJob: startUokAuditingCron } = require('./service/uokAuditingCron.js');
 const { startCronJob: startSportsAuditingCron } = require('./service/sportsAuditingCron.js');
 const startMandatoryCoursesCacheCron = require('./cron/updateMandatoryCoursesCache');
-const specializationAuditingRoutes = require('./routes/specializationAuditingRoutes');
-const foundationCorePlanningRoutes = require('./routes/foundationCorePlanningRoutes');
 const startCacheFoundationCorePlanning = require('./service/cacheFoundationCorePlanning');
+const startFoundationCoursesCacheCron = require('./cron/updateFoundationCoursesCache');
+const startPgExperientialCoursesCacheCron = require('./cron/updatePgExperientialCoursesCache');
 
 
 // Import and start background workers
@@ -69,8 +69,10 @@ const degreeProgressAuditRoutes = require('./routes/degreeProgressAuditRoutes.js
 const uokAuditingRoutes = require('./routes/uokAuditingRoutes');
 const cgpaAuditingRoutes = require('./routes/cgpaAuditingRoutes');
 const sportsAuditingRoutes = require('./routes/sportsAuditingRoutes');
-const startFoundationCoursesCacheCron = require('./cron/updateFoundationCoursesCache');
+const specializationAuditingRoutes = require('./routes/specializationAuditingRoutes');
+const foundationCorePlanningRoutes = require('./routes/foundationCorePlanningRoutes');
 const foundationCoreAuditingRoutes = require('./routes/foundationCoreAuditingRoutes');
+const experientialLearningAuditingRoutes = require('./routes/experientialLearningAuditingRoutes');
 const app = express();
 
 app.use(helmet());
@@ -141,6 +143,7 @@ app.use('/api/section-coding', sectionCodingRoutes);
 app.use('/api/specialization-auditing', specializationAuditingRoutes);
 app.use('/api/foundationcoreplanning', foundationCorePlanningRoutes);
 app.use('/api/foundation-core-auditing', foundationCoreAuditingRoutes);
+app.use('/api/experiential-learning-auditing', experientialLearningAuditingRoutes);
 // Error handling middleware
 app.use((err, req, res, next) => {
   console.error(err.stack);
@@ -178,6 +181,7 @@ const startServer = async () => {
     startMandatoryCoursesCacheCron();
     startCacheFoundationCorePlanning();
     startFoundationCoursesCacheCron();
+    startPgExperientialCoursesCacheCron();
     console.log(`Server running on port ${PORT}`);
   });
   return _server;

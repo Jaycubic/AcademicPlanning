@@ -182,7 +182,11 @@ const specializationAuditingController = {
           where: {
             student_id,
             pe_group_name: 'Specialization Courses',
-            my_term: { [Op.between]: [minTerm, maxTerm] },
+            [Op.and]: [
+              sequelize.where(sequelize.cast(sequelize.col('my_term'), 'integer'), {
+                [Op.between]: [minTerm, maxTerm]
+              })
+            ]
           },
           attributes: ['course_code', 'grade_result'],
           raw: true,

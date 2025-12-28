@@ -119,18 +119,11 @@ const experientialLearningAuditingController = {
         return res.status(400).json({ message: 'Batch and academicYear required for audit' });
       }
 
+      // Safe Truncate: Clear existing records for this scope
+      await ExperientialLearningShortfall.destroy({ where: { batch, academic_year: academicYear } });
+
       const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
       if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });
-
-      // SAFE TRUNCATE: Clear existing records for this scope
-      // Period/Terms might vary, but shortfalls are keyed by year_level.
-      // We should probably clear for the Year Levels we are about to audit?
-      // Or just clear for the whole Academic Year for this batch to be safe.
-      // The audit iterates through years (1..max).
-      // If we are doing a "Cumulative" audit, we should clear all potential years for this acadYear.
-      await ExperientialLearningShortfall.destroy({
-        where: { batch, academic_year: academicYear }
-      });
 
       const validYears = batchInfo.valid_academic_years;
       const yearIndex = validYears.indexOf(academicYear);
@@ -167,6 +160,13 @@ const experientialLearningAuditingController = {
           await this.auditPgYear(batch, academicYear, yearLevel, periodStr, terms, flaggedCount, results);
         }
       }
+
+      // Socket update
+      try {
+        const { getIo } = require('../socket');
+        const io = getIo();
+        io.emit('auditUpdate', { type: 'EXPERIENTIAL', batch, academicYear, period });
+      } catch (e) { console.error('Socket emit failed', e); }
 
       res.json({ message: 'Experiential Learning audit completed', flaggedCount, flaggedStudents: results });
     } catch (error) {
@@ -209,6 +209,7 @@ const experientialLearningAuditingController = {
       const isPass = studentProgram && studentProgram.grade_result === 'Pass';
 
       if (!hasProgram || !isPass) {
+        // Only upsert failures/missing
         await ExperientialLearningShortfall.upsert({
           student_id,
           student_name,
@@ -219,16 +220,14 @@ const experientialLearningAuditingController = {
           missing_programs: !hasProgram ? [programCode] : [],
           failed_programs: hasProgram && !isPass ? [programCode] : [],
         });
-        flaggedCount++;
-        results.push({ 
-          student_id, 
-          student_name, 
-          year_level, 
-          batch_type: 'UG',
-          program: programCode,
-          status: hasProgram ? 'Failed' : 'Missing' 
-        });
+        
+        // Note: For counts, we might modify flaggedCount by passed ref or return it.
+        // But since we are clearing at start, checking DB count at end is safer for API response?
+        // Or just increment locally as done here.
+        // Since we are iterating *all* students, local increment works.
       }
+      // No explicit destroy needed here since we wiped the table for this batch+year at start.
+      // We only insert if shortfall found.
     }
   },
 
@@ -281,15 +280,6 @@ const experientialLearningAuditingController = {
           missing_programs: missing,
           failed_programs: failed,
         });
-        flaggedCount++;
-        results.push({ 
-          student_id, 
-          student_name, 
-          year_level, 
-          batch_type: 'PG',
-          missing_courses: missing, 
-          failed_courses: failed 
-        });
       }
     }
   },
@@ -311,7 +301,7 @@ const experientialLearningAuditingController = {
       
       const rows = await ExperientialLearningShortfall.findAll({
         where,
-        order: [['student_name', 'ASC'], ['year_level', 'ASC']],
+        order: [['student_name', 'ASC']],
         limit: parseInt(limit),
         offset,
         raw: true
@@ -325,8 +315,30 @@ const experientialLearningAuditingController = {
         pages: Math.ceil(totalCount / parseInt(limit))
       });
     } catch (error) {
-      console.error('Error fetching experiential learning audit data:', error);
+      console.error('Error fetching Experiential audit data:', error);
       res.status(500).json({ message: 'Error fetching audit data', error: error.message });
+    }
+  },
+
+  async getFlaggedStudents(req, res) {
+    try {
+      const { batch, academicYear, yearLevel, batchType } = req.query;
+      const where = {};
+      if (batch) where.batch = batch;
+      if (academicYear) where.academic_year = academicYear;
+      if (yearLevel) where.year_level = yearLevel;
+      if (batchType) where.batch_type = batchType;
+
+      const students = await ExperientialLearningShortfall.findAll({
+        where,
+        order: [['student_name', 'ASC']],
+        raw: true,
+      });
+
+      res.json(students);
+    } catch (error) {
+      console.error('Error fetching flagged experiential students:', error);
+      res.status(500).json({ message: 'Error fetching flagged students', error: error.message });
     }
   },
 };

@@ -99,16 +99,14 @@ const cgpaAuditingController = {
       const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
       if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });
 
-      // SAFE TRUNCATE
-      await CgpaShortfall.destroy({
-         where: { batch, academic_year: academicYear, period }
-      });
-
       const validYears = batchInfo.valid_academic_years;
       const yearIndex = validYears.indexOf(academicYear);
       if (yearIndex === -1) return res.status(400).json({ message: 'Invalid academic year for batch' });
 
       const { minTerm, maxTerm } = cgpaAuditingController.getMyTermRange(yearIndex, period); // Fix 'this' context
+
+      // Safe Truncate
+      await CgpaShortfall.destroy({ where: { batch, academic_year: academicYear, period } });
 
       // Generate term array as strings for safe 'IN' query on text column
       const termArray = [];
@@ -168,7 +166,27 @@ const cgpaAuditingController = {
             
             flaggedCount++;
             results.push({ student_id: studentId, student_name: data.student_name, gpa });
+          } else {
+            // Remove if previously flagged
+            await CgpaShortfall.destroy({
+              where: {
+                student_id: studentId,
+                batch,
+                academic_year: academicYear,
+                period,
+              },
+            });
           }
+        } else {
+          // No non-null GPA: current or not reached, remove if flagged
+          await CgpaShortfall.destroy({
+            where: {
+              student_id: studentId,
+              batch,
+              academic_year: academicYear,
+              period,
+            },
+          });
         }
       }
 

@@ -123,6 +123,9 @@ const foundationCoreAuditingController = {
         return res.status(400).json({ message: 'Batch and academicYear required for audit' });
       }
 
+      // Safe Truncate
+      await FoundationCoreShortfall.destroy({ where: { batch, academic_year: academicYear } });
+
       const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
       if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });
 
@@ -136,11 +139,10 @@ const foundationCoreAuditingController = {
       const results = [];
 
       // Determine terms to audit
-      let termsToAudit = [];
       if (isCompleted) {
         // Global for the year
         const globalPeriod = `Year-${yearIndex + 1}`;
-        termsToAudit = yearIndex === 0 ? [1,2,3,4] : [5,6,7,8];
+        const termsToAudit = yearIndex === 0 ? [1,2,3,4] : [5,6,7,8];
         await this.auditTerms(batch, academicYear, termsToAudit, globalPeriod, flaggedCount, results);
       } else {
         // Ongoing: up to current max term, or user period if applicable
@@ -160,6 +162,13 @@ const foundationCoreAuditingController = {
         await this.auditTerms(batch, academicYear, availableTerms, periodStr, flaggedCount, results);
       }
 
+      // Socket update
+      try {
+        const { getIo } = require('../socket');
+        const io = getIo();
+        io.emit('auditUpdate', { type: 'FOUNDATION', batch, academicYear, period });
+      } catch (e) { console.error('Socket emit failed', e); }
+
       res.json({ message: 'Foundation Core audit completed', flaggedCount, flaggedStudents: results });
     } catch (error) {
       console.error('Error triggering foundation core audit:', error);
@@ -168,6 +177,7 @@ const foundationCoreAuditingController = {
   },
 
   async auditTerms(batch, academicYear, terms, periodStr, flaggedCount, results) {
+    if (!terms || terms.length === 0) return;
     const yearLevel = terms[0] <= 4 ? 1 : 2;
     const mandatory = await this.getMandatoryCourses(batch, academicYear, yearLevel);
     if (mandatory.length === 0) return;
@@ -216,24 +226,17 @@ const foundationCoreAuditingController = {
           missing_courses: missing,
           failed_courses: failed,
         });
-        flaggedCount++;
-        results.push({ student_id, student_name, period: periodStr, missing_courses: missing, failed_courses: failed });
-      } else {
-        await FoundationCoreShortfall.destroy({
-          where: { student_id, batch, academic_year: academicYear, period: periodStr },
-        });
       }
     }
   },
 
   async getAuditData(req, res) {
     try {
-      const { batch, academicYear, period, page = 1, limit = 100, search = '' } = req.query;
-      const where = {};
+      const { batch, academicYear, page = 1, limit = 100, search = '' } = req.query;
       
+      const where = {};
       if (batch) where.batch = batch;
       if (academicYear) where.academic_year = academicYear;
-      if (period) where.period = period;
       
       if (search) {
         where.student_name = { [Op.iLike]: `%${search}%` };
@@ -241,7 +244,7 @@ const foundationCoreAuditingController = {
 
       const totalCount = await FoundationCoreShortfall.count({ where });
       const offset = (parseInt(page) - 1) * parseInt(limit);
-
+      
       const rows = await FoundationCoreShortfall.findAll({
         where,
         order: [['student_name', 'ASC']],
@@ -258,8 +261,29 @@ const foundationCoreAuditingController = {
         pages: Math.ceil(totalCount / parseInt(limit))
       });
     } catch (error) {
-      console.error('Error fetching foundation core audit data:', error);
+      console.error('Error fetching Foundation audit data:', error);
       res.status(500).json({ message: 'Error fetching audit data', error: error.message });
+    }
+  },
+
+  async getFlaggedStudents(req, res) {
+    try {
+      const { batch, academicYear, period } = req.query;
+      const where = {};
+      if (batch) where.batch = batch;
+      if (academicYear) where.academic_year = academicYear;
+      if (period) where.period = period;
+
+      const students = await FoundationCoreShortfall.findAll({
+        where,
+        order: [['student_name', 'ASC']],
+        raw: true,
+      });
+
+      res.json(students);
+    } catch (error) {
+      console.error('Error fetching flagged foundation core students:', error);
+      res.status(500).json({ message: 'Error fetching flagged students', error: error.message });
     }
   },
 };

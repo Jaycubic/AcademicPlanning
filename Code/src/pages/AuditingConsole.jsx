@@ -71,7 +71,12 @@ import {
     PlayIcon,
     ChartBarIcon,
     ChevronDownIcon,
-    CheckCircleIcon
+    CheckCircleIcon,
+    BadgeCheckIcon,
+    LightningBoltIcon,
+    GlobeAltIcon,
+    LibraryIcon,
+    BookOpenIcon
 } from '@heroicons/react/24/outline';
 
 const MotionBox = motion(Box);
@@ -84,8 +89,6 @@ const AuditingConsole = () => {
     const [batches, setBatches] = useState([]);
     const [validYears, setValidYears] = useState([]);
     const [periods, setPeriods] = useState([]);
-
-
 
     const [filters, setFilters] = useState({
         batch: '',
@@ -121,6 +124,9 @@ const AuditingConsole = () => {
     const [uokSearch, setUokSearch] = useState('');
     const [sportsSearch, setSportsSearch] = useState('');
     const [cgpaSearch, setCgpaSearch] = useState('');
+    const [specSearch, setSpecSearch] = useState('');
+    const [expSearch, setExpSearch] = useState('');
+    const [foundSearch, setFoundSearch] = useState('');
 
     // Theme Colors
     const cardBg = useColorModeValue('white', 'gray.800');
@@ -234,41 +240,29 @@ const AuditingConsole = () => {
 
         try {
             const { batch, academicYear, period } = filters;
+            // For Specialization, we need 'semester' which is 'period' here.
 
-            // Trigger ALL audits concurrently
-            // Note: Specialization requires 'semester' which depends on period logic.
-            // If period is 'Year-X', we might need to handle it.
-            // But usually Audit is run for a specific context.
-            // For Piece 4 (Spec), it uses 'semester'. 
-            // Our 'period' filter (e.g. 'Sem 3') maps to semester.
-            // If period is 'Term-1' (Year 1), Specialization logic handles it (returns 0/no-op).
-
-            // Trigger
+            // Parallel execution: Trigger All
             await Promise.all([
                 auditingService.runUokAudit(batch, academicYear, period),
                 auditingService.runSportsAudit(batch, academicYear, period),
                 auditingService.runCgpaAudit(batch, academicYear, period),
-                auditingService.triggerSpecializationAudit(batch, academicYear, period), // Period acts as semester
-                auditingService.triggerExperientialAudit(batch, academicYear), // Year-based
-                auditingService.triggerFoundationAudit(batch, academicYear, period)
+                auditingService.runSpecializationAudit(batch, academicYear, period),
+                auditingService.runExperientialAudit(batch, academicYear, period),
+                auditingService.runFoundationAudit(batch, academicYear, period)
             ]);
 
-            // Fetch Results
-            const [uokRes, sportsRes, cgpaRes, specMajorRes, specMinorRes, expRes, fndRes] = await Promise.all([
+            // Fetch All Results
+            const [uokRes, sportsRes, cgpaRes, specRes, expRes, foundRes] = await Promise.all([
                 auditingService.fetchUokResults(batch, academicYear),
                 auditingService.fetchSportsResults(batch, academicYear, period),
                 auditingService.fetchCgpaResults(batch, academicYear, period),
-                // Specialization has generic getAuditData but expects type
-                // We'll fetch full lists (limit=1000 or logic to get stats?)
-                // Actually the 'stats' endpoint in getAuditData returns counts.
-                // We might just fetch first page + stats?
-                auditingService.getSpecializationAuditData('major', batch, academicYear, period),
-                auditingService.getSpecializationAuditData('minor', batch, academicYear, period),
-                auditingService.getExperientialAuditData(batch, academicYear),
-                auditingService.getFoundationAuditData(batch, academicYear, period)
+                auditingService.fetchSpecializationResults(batch, academicYear, period),
+                auditingService.fetchExperientialResults(batch, academicYear, period),
+                auditingService.fetchFoundationResults(batch, academicYear, period)
             ]);
 
-            // Process UoK
+            // Process UoK Details
             const uokDetails = {};
             uokRes.data.forEach(item => {
                 if (!uokDetails[item.uok_name]) uokDetails[item.uok_name] = [];
@@ -276,21 +270,25 @@ const AuditingConsole = () => {
             });
             const affectedCategories = Object.keys(uokRes.stats.byCategory || {}).filter(k => (uokRes.stats.byCategory[k] || 0) > 0).length;
 
-            // Lowest GPA
+            // Process CGPA Lowest
             const lowestGpa = cgpaRes.data.length > 0
                 ? Math.min(...cgpaRes.data.map(d => parseFloat(d.cumulative_gpa)).filter(g => !isNaN(g)))
                 : null;
+
+            // Process Specialization (Split Major/Minor)
+            const specMajor = specRes.data.filter(s => s.type === 'Major');
+            const specMinor = specRes.data.filter(s => s.type === 'Minor');
 
             setAuditData({
                 uok: { summary: uokRes.stats.byCategory || {}, details: uokDetails, affectedCategories },
                 sports: { summary: { totalShortfalls: sportsRes.stats.totalShortfalls || 0 }, details: sportsRes.data || [] },
                 cgpa: { summary: { totalShortfalls: cgpaRes.stats.totalShortfalls || 0 }, details: cgpaRes.data || [], lowestGpa },
                 specialization: {
-                    summary: { major: specMajorRes.stats.majorCount || 0, minor: specMinorRes.stats.minorCount || 0 },
-                    details: { major: specMajorRes.data || [], minor: specMinorRes.data || [] }
+                    summary: { major: specRes.stats.majorShortfalls || 0, minor: specRes.stats.minorShortfalls || 0 },
+                    details: { major: specMajor, minor: specMinor }
                 },
                 experiential: { summary: { totalShortfalls: expRes.stats.totalShortfalls || 0 }, details: expRes.data || [] },
-                foundation: { summary: { totalShortfalls: fndRes.stats.totalShortfalls || 0 }, details: fndRes.data || [] }
+                foundation: { summary: { totalShortfalls: foundRes.stats.totalShortfalls || 0 }, details: foundRes.data || [] }
             });
 
         } catch (error) {
@@ -307,7 +305,9 @@ const AuditingConsole = () => {
         if (type === 'uok' || subType === 'uok') setUokSearch('');
         if (type === 'sports') setSportsSearch('');
         if (type === 'cgpa') setCgpaSearch('');
-        // Reset others...
+        if (type === 'specialization') setSpecSearch('');
+        if (type === 'experiential') setExpSearch('');
+        if (type === 'foundation') setFoundSearch('');
     };
 
     const closeModal = () => setIsModalOpen(false);
@@ -345,7 +345,7 @@ const AuditingConsole = () => {
                             )}
                             <Text fontSize="4xl" fontWeight="extrabold" color={flagged > 0 ? `${color}.600` : "green.600"}>{flagged}</Text>
                         </HStack>
-                        <Text fontSize="sm" color="gray.600" fontWeight="medium" whiteSpace="pre-line">{subMetric}</Text>
+                        <Text fontSize="sm" color="gray.600" fontWeight="medium">{subMetric}</Text>
                     </VStack>
                     <Box p={4} bg={flagged > 0 ? `${color}.50` : "green.50"} borderRadius="full" color={flagged > 0 ? `${color}.500` : "green.500"}>
                         <Icon as={icon} boxSize={8} />
@@ -458,31 +458,57 @@ const AuditingConsole = () => {
                     cell: info => <Badge variant="outline" colorScheme="gray">{info.getValue()}</Badge>
                 }),
                 columnHelper.accessor('batch', { header: 'Batch' }),
-                columnHelper.accessor(row => row.period || row.academic_year, {
+                columnHelper.accessor(row => row.period || row.semester || row.academic_year, {
                     header: 'Period',
                     cell: info => <Badge colorScheme="purple">{info.getValue()}</Badge>
                 }),
 
                 columnHelper.display({
                     id: 'details',
-                    header: 'Details',
+                    header: 'Shortfall Details',
                     cell: info => {
-                        // Logic to get the detail value based on row content
                         const row = info.row.original;
-                        let detailValue = '';
-                        if (tableId === 'sports') detailValue = row.shortfall_details || `${row.count_passed || 0} Passes`;
-                        else if (tableId === 'cgpa') detailValue = `GPA: ${row.cumulative_gpa || 'N/A'}`;
-                        else if (tableId === 'specialization') detailValue = `Missing: ${(row.missing_courses || []).length}, Failed: ${(row.failed_courses || []).length}`;
-                        else if (tableId === 'experiential') detailValue = `Missing Pgms: ${(row.missing_programs || []).length}`;
-                        else if (tableId === 'foundation') detailValue = `Missing: ${(row.missing_courses || []).length}`;
-                        else detailValue = row.count_met ? `${row.count_met} Courses Passed` : 'Shortfall Detected';
+                        let content = null;
 
-                        const badgeColor = 'orange'; // Keep consistent Amber/Red badges inside table too
-                        return (
-                            <Badge variant="subtle" colorScheme={badgeColor} fontSize="xs" px={2} py={1} borderRadius="md">
-                                {detailValue}
-                            </Badge>
-                        );
+                        if (tableId === 'sports') {
+                            content = row.shortfall_details || `${row.count_passed || 0} Passes`;
+                        } else if (tableId === 'cgpa') {
+                            content = `GPA: ${row.cumulative_gpa || 'N/A'}`;
+                        } else if (tableId === 'uok') {
+                            content = row.count_met ? `${row.count_met} Courses Passed` : 'Shortfall Detected';
+                        } else if (tableId === 'specialization') {
+                            const missing = row.missing_courses || [];
+                            const failed = row.failed_courses || [];
+                            content = (
+                                <VStack align="start" spacing={1}>
+                                    {missing.length > 0 && <Text fontSize="xs">Missing: {missing.join(', ')}</Text>}
+                                    {failed.length > 0 && <Text fontSize="xs" color="red.500">Failed: {failed.join(', ')}</Text>}
+                                </VStack>
+                            );
+                        } else if (tableId === 'experiential') {
+                            const missing = row.missing_programs || row.missing_courses || [];
+                            const failed = row.failed_programs || row.failed_courses || [];
+                            content = (
+                                <VStack align="start" spacing={1}>
+                                    {missing.length > 0 && <Text fontSize="xs">Missing: {missing.join(', ')}</Text>}
+                                    {failed.length > 0 && <Text fontSize="xs" color="red.500">Failed: {failed.join(', ')}</Text>}
+                                </VStack>
+                            );
+                        } else if (tableId === 'foundation') {
+                            const missing = row.missing_courses || [];
+                            const failed = row.failed_courses || [];
+                            content = (
+                                <VStack align="start" spacing={1}>
+                                    {missing.length > 0 && <Text fontSize="xs">Missing: {missing.join(', ')}</Text>}
+                                    {failed.length > 0 && <Text fontSize="xs" color="red.500">Failed: {failed.join(', ')}</Text>}
+                                </VStack>
+                            );
+                        }
+
+                        if (typeof content === 'string') {
+                            return <Badge variant="subtle" colorScheme="orange" fontSize="xs" px={2} py={1} borderRadius="md">{content}</Badge>;
+                        }
+                        return content;
                     }
                 }),
                 columnHelper.display({
@@ -605,7 +631,6 @@ const AuditingConsole = () => {
         if (type === 'uok') {
             return (
                 <VStack spacing={6} align="stretch" py={2}>
-                    {/* ... Chart code can remain ... */}
                     {Object.entries(data).map(([uokName, students]) => (
                         <Box key={uokName} p={4} border="1px solid" borderColor="purple.100" borderRadius="lg" bg="purple.50">
                             <Heading size="md" mb={4} color="purple.700">
@@ -617,22 +642,31 @@ const AuditingConsole = () => {
                 </VStack>
             );
         }
-        if (type === 'sports') {
-            return <Box><AdvancedTable data={data} searchState={sportsSearch} setSearchState={setSportsSearch} tableId="sports" colorScheme="orange" /></Box>;
-        }
-        if (type === 'cgpa') {
-            return <Box><AdvancedTable data={data} searchState={cgpaSearch} setSearchState={setCgpaSearch} tableId="cgpa" colorScheme="red" /></Box>;
-        }
+        if (type === 'sports') return <Box><AdvancedTable data={data} searchState={sportsSearch} setSearchState={setSportsSearch} tableId="sports" colorScheme="orange" /></Box>;
+        if (type === 'cgpa') return <Box><AdvancedTable data={data} searchState={cgpaSearch} setSearchState={setCgpaSearch} tableId="cgpa" colorScheme="red" /></Box>;
+
         if (type === 'specialization') {
-            // We can show tabs or just a table. For logic simplicity, generic table with specific detail renderer
-            return <Box><AdvancedTable data={data} searchState="" setSearchState={() => { }} tableId="specialization" colorScheme="purple" /></Box>;
+            const { major, minor } = data;
+            return (
+                <VStack spacing={6} align="stretch">
+                    {major.length > 0 && (
+                        <Box p={4} border="1px solid" borderColor="purple.100" borderRadius="lg" bg="purple.50">
+                            <Heading size="md" mb={4} color="purple.700">Major Shortfalls <Badge colorScheme="purple">{major.length}</Badge></Heading>
+                            <AdvancedTable data={major} searchState={specSearch} setSearchState={setSpecSearch} tableId="specialization" colorScheme="purple" />
+                        </Box>
+                    )}
+                    {minor.length > 0 && (
+                        <Box p={4} border="1px solid" borderColor="pink.100" borderRadius="lg" bg="pink.50">
+                            <Heading size="md" mb={4} color="pink.700">Minor Shortfalls <Badge colorScheme="pink">{minor.length}</Badge></Heading>
+                            <AdvancedTable data={minor} searchState={specSearch} setSearchState={setSpecSearch} tableId="specialization" colorScheme="pink" />
+                        </Box>
+                    )}
+                </VStack>
+            );
         }
-        if (type === 'experiential') {
-            return <Box><AdvancedTable data={data} searchState="" setSearchState={() => { }} tableId="experiential" colorScheme="teal" /></Box>;
-        }
-        if (type === 'foundation') {
-            return <Box><AdvancedTable data={data} searchState="" setSearchState={() => { }} tableId="foundation" colorScheme="orange" /></Box>;
-        }
+        if (type === 'experiential') return <Box><AdvancedTable data={data} searchState={expSearch} setSearchState={setExpSearch} tableId="experiential" colorScheme="teal" /></Box>;
+        if (type === 'foundation') return <Box><AdvancedTable data={data} searchState={foundSearch} setSearchState={setFoundSearch} tableId="foundation" colorScheme="orange" /></Box>;
+
         return null;
     };
 
@@ -735,12 +769,13 @@ const AuditingConsole = () => {
             <AnimatePresence>
                 {hasAuditData && (
                     <MotionBox initial={{ opacity: 0 }} animate={{ opacity: 1 }} mb={8}>
+                        {/* 3x2 Grid for 6 Audit Types */}
                         <Grid templateColumns={['1fr', 'repeat(2, 1fr)', 'repeat(3, 1fr)']} gap={6}>
                             <GridItem>
                                 <SummaryCard
                                     title="UoK Audit"
                                     flagged={Object.values(auditData.uok.summary).reduce((a, b) => a + b, 0)}
-                                    subMetric={`${auditData.uok.affectedCategories} categories affected`}
+                                    subMetric={`${auditData.uok.affectedCategories} categories`}
                                     icon={AcademicCapIcon}
                                     color="purple"
                                     onScroll={() => sections.uok.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
@@ -750,7 +785,7 @@ const AuditingConsole = () => {
                                 <SummaryCard
                                     title="Sports Audit"
                                     flagged={auditData.sports.summary.totalShortfalls}
-                                    subMetric="Required: 4 Passes (Year 1)"
+                                    subMetric="Req: 4 Passes"
                                     icon={TrophyIcon}
                                     color="orange"
                                     onScroll={() => sections.sports.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
@@ -760,29 +795,30 @@ const AuditingConsole = () => {
                                 <SummaryCard
                                     title="CGPA Audit"
                                     flagged={auditData.cgpa.summary.totalShortfalls}
-                                    subMetric="Lowest: 5.0"
-                                    icon={AcademicCapIcon}
+                                    subMetric={`Lowest: ${auditData.cgpa.lowestGpa || 'N/A'}`}
+                                    icon={ChartBarIcon}
                                     color="red"
                                     onScroll={() => sections.cgpa.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                                 />
                             </GridItem>
-                            {/* New Cards */}
+
+                            {/* New Pieces */}
                             <GridItem>
                                 <SummaryCard
                                     title="Specialization"
                                     flagged={auditData.specialization.summary.major + auditData.specialization.summary.minor}
-                                    subMetric={`Major: ${auditData.specialization.summary.major}\nMinor: ${auditData.specialization.summary.minor}`}
-                                    icon={AcademicCapIcon} // BadgeCheckIcon not imported, reusing Academic
-                                    color="purple" // Reusing purple but maybe darker? Or generic 'purple' is fine
+                                    subMetric={`Maj: ${auditData.specialization.summary.major} | Min: ${auditData.specialization.summary.minor}`}
+                                    icon={BadgeCheckIcon}
+                                    color="purple"
                                     onScroll={() => sections.specialization.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                                 />
                             </GridItem>
                             <GridItem>
                                 <SummaryCard
-                                    title="Experiential"
+                                    title="Experiential Learning"
                                     flagged={auditData.experiential.summary.totalShortfalls}
                                     subMetric="Program Completion"
-                                    icon={ChartBarIcon} // LightningBolt not imported
+                                    icon={LightningBoltIcon}
                                     color="teal"
                                     onScroll={() => sections.experiential.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                                 />
@@ -792,8 +828,8 @@ const AuditingConsole = () => {
                                     title="Foundation Core"
                                     flagged={auditData.foundation.summary.totalShortfalls}
                                     subMetric="Core Courses"
-                                    icon={ClipboardDocumentCheckIcon} // LibraryIcon not imported
-                                    color="orange" // Amber/Deep Orange
+                                    icon={LibraryIcon}
+                                    color="orange"
                                     onScroll={() => sections.foundation.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                                 />
                             </GridItem>
@@ -815,7 +851,7 @@ const AuditingConsole = () => {
                 ) : hasAuditData ? (
                     <MotionBox key="data" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }}>
                         <Grid templateColumns={['1fr', '1fr 1fr', 'repeat(3, 1fr)']} gap={6} alignItems="start">
-                            {/* UoK Section (Map each detailed category as its own card) */}
+                            {/* UoK Section */}
                             {Object.entries(auditData.uok.details).map(([uokName, students]) => students.length > 0 && (
                                 <Box key={uokName} ref={sections.uok}>
                                     <CompactTable
@@ -850,6 +886,45 @@ const AuditingConsole = () => {
                                         title="CGPA At-Risk"
                                         colorScheme="red"
                                         onViewMore={() => openModal('cgpa', auditData.cgpa.details, 'CGPA Audit Details')}
+                                    />
+                                </Box>
+                            )}
+
+                            {/* Specialization Section */}
+                            {(auditData.specialization.details.major.length > 0 || auditData.specialization.details.minor.length > 0) && (
+                                <Box ref={sections.specialization}>
+                                    <CompactTable
+                                        data={[...auditData.specialization.details.major, ...auditData.specialization.details.minor]}
+                                        tableId="specialization"
+                                        title="Specialization Issues"
+                                        colorScheme="purple"
+                                        onViewMore={() => openModal('specialization', auditData.specialization.details, 'Specialization Shortfalls')}
+                                    />
+                                </Box>
+                            )}
+
+                            {/* Experiential Section */}
+                            {auditData.experiential.details.length > 0 && (
+                                <Box ref={sections.experiential}>
+                                    <CompactTable
+                                        data={auditData.experiential.details}
+                                        tableId="experiential"
+                                        title="Experiential Learning"
+                                        colorScheme="teal"
+                                        onViewMore={() => openModal('experiential', auditData.experiential.details, 'Experiential Learning Shortfalls')}
+                                    />
+                                </Box>
+                            )}
+
+                            {/* Foundation Section */}
+                            {auditData.foundation.details.length > 0 && (
+                                <Box ref={sections.foundation}>
+                                    <CompactTable
+                                        data={auditData.foundation.details}
+                                        tableId="foundation"
+                                        title="Foundation Core"
+                                        colorScheme="orange" // Deep Orange
+                                        onViewMore={() => openModal('foundation', auditData.foundation.details, 'Foundation Core Shortfalls')}
                                     />
                                 </Box>
                             )}

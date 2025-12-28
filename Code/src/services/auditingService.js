@@ -7,6 +7,10 @@ const UOK_URL = `${API_BASE}/uok-auditing`;
 const SPORTS_URL = `${API_BASE}/sports-auditing`;
 const CGPA_URL = `${API_BASE}/cgpa-auditing`;
 
+const SPECIALIZATION_URL = `${API_BASE}/specialization-auditing`;
+const EXPERIENTIAL_URL = `${API_BASE}/experiential-learning-auditing`;
+const FOUNDATION_URL = `${API_BASE}/foundation-core-auditing`;
+
 class AuditingService {
   async getDeviceId() {
     let deviceId = localStorage.getItem('deviceId');
@@ -54,7 +58,6 @@ class AuditingService {
 
   async getValidPeriods(batch, academicYear) {
     if (!batch || !academicYear) return [];
-    // Can use any controller, UoK is fine as source of truth for periods
     return this.fetch(`${UOK_URL}/periods`, 'GET', null, { batch, academicYear });
   }
 
@@ -72,6 +75,18 @@ class AuditingService {
     return this.fetch(`${CGPA_URL}/audit`, 'POST', { batch, academicYear, period });
   }
 
+  async runSpecializationAudit(batch, academicYear, semester) {
+    return this.fetch(`${SPECIALIZATION_URL}/audit`, 'POST', { batch, academicYear, semester });
+  }
+
+  async runExperientialAudit(batch, academicYear, period) {
+    return this.fetch(`${EXPERIENTIAL_URL}/audit`, 'POST', { batch, academicYear, period });
+  }
+
+  async runFoundationAudit(batch, academicYear, period) {
+    return this.fetch(`${FOUNDATION_URL}/audit`, 'POST', { batch, academicYear, period });
+  }
+
   // --- Static Read Methods ---
 
   async fetchUokResults(batch, academicYear, page = 1, limit = 100, search = '') {
@@ -85,48 +100,18 @@ class AuditingService {
   async fetchCgpaResults(batch, academicYear, period, page = 1, limit = 100, search = '') {
     return this.fetch(`${CGPA_URL}/audit-Result`, 'GET', null, { batch, academicYear, period, page, limit, search });
   }
-  // --- Specialization ---
-  async triggerSpecializationAudit(batch, academicYear, semester) {
-    return this.fetch(`${API_BASE}/specialization/audit`, 'POST', { batch, academicYear, semester });
+
+  async fetchSpecializationResults(batch, academicYear, semester, page = 1, limit = 100, search = '') {
+    return this.fetch(`${SPECIALIZATION_URL}/audit-Result`, 'GET', null, { batch, academicYear, semester, page, limit, search });
   }
 
-  async getSpecializationAuditData(type, batch, academicYear, semester, page = 1) {
-    // Updated path to match generic getAuditData style if I changed route? 
-    // Wait, I didn't change route path in backend yet. 
-    // The controller added getAuditData, but I need to check routes file.
-    // I only updated controller code. I should check if route points to it.
-    // Checking implementation... I didn't update routes file to point /flagged/:type to getAuditData...
-    // I updated controller method `getAuditData`.
-    // The endpoint in implementation plan said `/api/specialization/flagged/:type`.
-    // In controller I replaced `getFlaggedStudents` with `getAuditData` (conceptually).
-    // Let's call it /audit-data just like others? OR re-use /flagged?
-    // I will assume I will update route to point to it. Defaulting to `/audit-Result` style used in others?
-    // Others use: `/audit-Result`.
-    // Specialization Shortfall has 2 types.
-    // Let's use `/api/specialization/audit-Result` with query param `type`.
-    return this.fetch(`${API_BASE}/specialization/audit-Result`, 'GET', null, { type, batch, academicYear, semester, page, limit: 6 });
+  async fetchExperientialResults(batch, academicYear, period, page = 1, limit = 100, search = '') {
+    return this.fetch(`${EXPERIENTIAL_URL}/audit-Result`, 'GET', null, { batch, academicYear, period, page, limit, search });
   }
 
-  // --- Experiential ---
-  async triggerExperientialAudit(batch, academicYear) {
-    return this.fetch(`${API_BASE}/experiential-learning/audit`, 'POST', { batch, academicYear });
-  }
-
-  async getExperientialAuditData(batch, academicYear, page = 1) {
-    // Route mapped to getAuditData
-    return this.fetch(`${API_BASE}/experiential-learning/flagged`, 'GET', null, { batch, academicYear, page, limit: 6 });
-  }
-
-  // --- Foundation ---
-  async triggerFoundationAudit(batch, academicYear, period) {
-    return this.fetch(`${API_BASE}/foundation-core/audit`, 'POST', { batch, academicYear, period });
-  }
-
-  async getFoundationAuditData(batch, academicYear, period, page = 1) {
-    // Route mapped to getAuditData
-    return this.fetch(`${API_BASE}/foundation-core/flagged`, 'GET', null, { batch, academicYear, period, page, limit: 6 });
+  async fetchFoundationResults(batch, academicYear, period, page = 1, limit = 100, search = '') {
+    return this.fetch(`${FOUNDATION_URL}/audit-Result`, 'GET', null, { batch, academicYear, period, page, limit, search });
   }
 }
 
 export const auditingService = new AuditingService();
-

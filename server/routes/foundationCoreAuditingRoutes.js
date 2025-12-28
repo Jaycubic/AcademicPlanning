@@ -9,6 +9,6 @@ router.get('/batches/unique', validateToken, foundationCoreAuditingController.ge
 router.get('/academic-years', validateToken, foundationCoreAuditingController.getValidAcademicYears);
 router.get('/periods', validateToken, foundationCoreAuditingController.getValidPeriods);
 router.post('/audit', validateToken, foundationCoreAuditingController.triggerFoundationCoreAudit);
-router.get('/audit-Result', validateToken, foundationCoreAuditingController.getAuditData);
+router.get('/flagged', validateToken, foundationCoreAuditingController.getFlaggedStudents);
 
 module.exports = router;

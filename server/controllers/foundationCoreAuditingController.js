@@ -78,7 +78,7 @@ const auditTerms = async (batch, academicYear, terms, periodStr, flaggedCount, r
       where: {
         student_id,
         pe_group_name: 'Foundation Core',
-        my_term: { [Op.in]: terms },
+        my_term: { [Op.in]: terms.map(String) },
       },
       attributes: ['course_code', 'grade_result'],
       raw: true,

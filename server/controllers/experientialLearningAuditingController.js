@@ -72,7 +72,7 @@ const auditUgYear = async (batch, academicYear, yearLevel, periodStr, terms, fla
         student_id,
         pe_group_name: 'Experiential Learning Programs',
         course_code: programCode,
-        my_term: { [Op.in]: terms },
+        my_term: { [Op.in]: terms.map(String) },
       },
       attributes: ['grade_result'],
       raw: true,
@@ -120,7 +120,7 @@ const auditPgYear = async (batch, academicYear, yearLevel, periodStr, terms, fla
       where: {
         student_id,
         pe_group_name: 'Experiential Learning Programs',
-        my_term: { [Op.in]: terms },
+        my_term: { [Op.in]: terms.map(String) },
       },
       attributes: ['course_code', 'grade_result'],
       raw: true,

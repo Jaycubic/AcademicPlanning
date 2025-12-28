@@ -69,6 +69,8 @@ const degreeProgressAuditRoutes = require('./routes/degreeProgressAuditRoutes.js
 const uokAuditingRoutes = require('./routes/uokAuditingRoutes');
 const cgpaAuditingRoutes = require('./routes/cgpaAuditingRoutes');
 const sportsAuditingRoutes = require('./routes/sportsAuditingRoutes');
+const startFoundationCoursesCacheCron = require('./cron/updateFoundationCoursesCache');
+const foundationCoreAuditingRoutes = require('./routes/foundationCoreAuditingRoutes');
 const app = express();
 
 app.use(helmet());
@@ -138,6 +140,7 @@ app.use('/api/sports-auditing', sportsAuditingRoutes);
 app.use('/api/section-coding', sectionCodingRoutes);
 app.use('/api/specialization-auditing', specializationAuditingRoutes);
 app.use('/api/foundationcoreplanning', foundationCorePlanningRoutes);
+app.use('/api/foundation-core-auditing', foundationCoreAuditingRoutes);
 // Error handling middleware
 app.use((err, req, res, next) => {
   console.error(err.stack);
@@ -174,6 +177,7 @@ const startServer = async () => {
     startSportsAuditingCron();
     startMandatoryCoursesCacheCron();
     startCacheFoundationCorePlanning();
+    startFoundationCoursesCacheCron();
     console.log(`Server running on port ${PORT}`);
   });
   return _server;

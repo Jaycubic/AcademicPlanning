@@ -48,6 +48,108 @@ async function getMandatoryPgCourses(batch, academicYear, yearLevel) {
   return cache ? cache.mandatory_courses : [];
 }
 
+const auditUgYear = async (batch, academicYear, yearLevel, periodStr, terms, flaggedCount, results) => {
+  const programCode = UG_PROGRAMS[yearLevel];
+  if (!programCode) return;
+
+  // Get students
+  const students = await DegreeProgressAudit.findAll({
+    where: {
+      class_year: batch,
+      enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
+    },
+    attributes: ['student_id', 'student_name'],
+    group: ['student_id', 'student_name'],
+    raw: true,
+  });
+
+  for (const student of students) {
+    const { student_id, student_name } = student;
+
+    // Check for program in terms
+    const studentProgram = await DegreeProgressAudit.findOne({
+      where: {
+        student_id,
+        pe_group_name: 'Experiential Learning Programs',
+        course_code: programCode,
+        my_term: { [Op.in]: terms },
+      },
+      attributes: ['grade_result'],
+      raw: true,
+    });
+
+    const hasProgram = !!studentProgram;
+    const isPass = studentProgram && studentProgram.grade_result === 'Pass';
+
+    if (!hasProgram || !isPass) {
+      // Only upsert failures/missing
+      await ExperientialLearningShortfall.upsert({
+        student_id,
+        student_name,
+        batch,
+        academic_year: academicYear,
+        year_level,
+        batch_type: 'UG',
+        missing_programs: !hasProgram ? [programCode] : [],
+        failed_programs: hasProgram && !isPass ? [programCode] : [],
+      });
+    }
+  }
+};
+
+const auditPgYear = async (batch, academicYear, yearLevel, periodStr, terms, flaggedCount, results) => {
+  const mandatory = await getMandatoryPgCourses(batch, academicYear, yearLevel);
+  if (mandatory.length === 0) return;
+
+  // Get students
+  const students = await DegreeProgressAudit.findAll({
+    where: {
+      class_year: batch,
+      enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
+    },
+    attributes: ['student_id', 'student_name'],
+    group: ['student_id', 'student_name'],
+    raw: true,
+  });
+
+  for (const student of students) {
+    const { student_id, student_name } = student;
+
+    // Get experiential courses for student in terms
+    const studentCourses = await DegreeProgressAudit.findAll({
+      where: {
+        student_id,
+        pe_group_name: 'Experiential Learning Programs',
+        my_term: { [Op.in]: terms },
+      },
+      attributes: ['course_code', 'grade_result'],
+      raw: true,
+    });
+
+    const enrolledCourses = new Set(studentCourses.map(c => c.course_code));
+    const grades = {};
+    studentCourses.forEach(c => { grades[c.course_code] = c.grade_result; });
+
+    const missing = mandatory.filter(code => !enrolledCourses.has(code));
+    const failed = mandatory
+      .filter(code => enrolledCourses.has(code) && grades[code] && grades[code] !== 'Pass')
+      .map(code => code);
+
+    if (missing.length > 0 || failed.length > 0) {
+      await ExperientialLearningShortfall.upsert({
+        student_id,
+        student_name,
+        batch,
+        academic_year: academicYear,
+        year_level,
+        batch_type: 'PG',
+        missing_programs: missing,
+        failed_programs: failed,
+      });
+    }
+  }
+};
+
 const experientialLearningAuditingController = {
   async getUniqueBatches(req, res) {
     try {
@@ -205,115 +307,6 @@ const experientialLearningAuditingController = {
     } catch (error) {
       console.error('Error triggering experiential learning audit:', error);
       res.status(500).json({ message: 'Error triggering audit', error: error.message });
-    }
-  },
-
-const auditUgYear = async (batch, academicYear, yearLevel, periodStr, terms, flaggedCount, results) => {
-    const programCode = UG_PROGRAMS[yearLevel];
-    if (!programCode) return;
-
-    // Get students
-    const students = await DegreeProgressAudit.findAll({
-      where: {
-        class_year: batch,
-        enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
-      },
-      attributes: ['student_id', 'student_name'],
-      group: ['student_id', 'student_name'],
-      raw: true,
-    });
-
-    for (const student of students) {
-      const { student_id, student_name } = student;
-
-      // Check for program in terms
-      const studentProgram = await DegreeProgressAudit.findOne({
-        where: {
-          student_id,
-          pe_group_name: 'Experiential Learning Programs',
-          course_code: programCode,
-          my_term: { [Op.in]: terms },
-        },
-        attributes: ['grade_result'],
-        raw: true,
-      });
-
-      const hasProgram = !!studentProgram;
-      const isPass = studentProgram && studentProgram.grade_result === 'Pass';
-
-      if (!hasProgram || !isPass) {
-        // Only upsert failures/missing
-        await ExperientialLearningShortfall.upsert({
-          student_id,
-          student_name,
-          batch,
-          academic_year: academicYear,
-          year_level,
-          batch_type: 'UG',
-          missing_programs: !hasProgram ? [programCode] : [],
-          failed_programs: hasProgram && !isPass ? [programCode] : [],
-        });
-        
-        // Note: For counts, we might modify flaggedCount by passed ref or return it.
-        // But since we are clearing at start, checking DB count at end is safer for API response?
-        // Or just increment locally as done here.
-        // Since we are iterating *all* students, local increment works.
-      }
-      // No explicit destroy needed here since we wiped the table for this batch+year at start.
-      // We only insert if shortfall found.
-    }
-  };
-
-  const auditPgYear = async (batch, academicYear, yearLevel, periodStr, terms, flaggedCount, results) => {
-    const mandatory = await getMandatoryPgCourses(batch, academicYear, yearLevel);
-    if (mandatory.length === 0) return;
-
-    // Get students
-    const students = await DegreeProgressAudit.findAll({
-      where: {
-        class_year: batch,
-        enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
-      },
-      attributes: ['student_id', 'student_name'],
-      group: ['student_id', 'student_name'],
-      raw: true,
-    });
-
-    for (const student of students) {
-      const { student_id, student_name } = student;
-
-      // Get experiential courses for student in terms
-      const studentCourses = await DegreeProgressAudit.findAll({
-        where: {
-          student_id,
-          pe_group_name: 'Experiential Learning Programs',
-          my_term: { [Op.in]: terms },
-        },
-        attributes: ['course_code', 'grade_result'],
-        raw: true,
-      });
-
-      const enrolledCourses = new Set(studentCourses.map(c => c.course_code));
-      const grades = {};
-      studentCourses.forEach(c => { grades[c.course_code] = c.grade_result; });
-
-      const missing = mandatory.filter(code => !enrolledCourses.has(code));
-      const failed = mandatory
-        .filter(code => enrolledCourses.has(code) && grades[code] && grades[code] !== 'Pass')
-        .map(code => code);
-
-      if (missing.length > 0 || failed.length > 0) {
-        await ExperientialLearningShortfall.upsert({
-          student_id,
-          student_name,
-          batch,
-          academic_year: academicYear,
-          year_level,
-          batch_type: 'PG',
-          missing_programs: missing,
-          failed_programs: failed,
-        });
-      }
     }
   },
 

@@ -53,6 +53,60 @@ async function getMandatoryCourses(batch, academicYear, yearLevel) {
   return cache ? cache.mandatory_courses : [];
 }
 
+const auditTerms = async (batch, academicYear, terms, periodStr, flaggedCount, results) => {
+  if (!terms || terms.length === 0) return;
+  const yearLevel = terms[0] <= 4 ? 1 : 2;
+  const mandatory = await getMandatoryCourses(batch, academicYear, yearLevel);
+  if (mandatory.length === 0) return;
+
+  // Get students
+  const students = await DegreeProgressAudit.findAll({
+    where: {
+      class_year: batch,
+      enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
+    },
+    attributes: ['student_id', 'student_name'],
+    group: ['student_id', 'student_name'],
+    raw: true,
+  });
+
+  for (const student of students) {
+    const { student_id, student_name } = student;
+
+    // Get foundation core courses for student in terms
+    const studentCourses = await DegreeProgressAudit.findAll({
+      where: {
+        student_id,
+        pe_group_name: 'Foundation Core',
+        my_term: { [Op.in]: terms },
+      },
+      attributes: ['course_code', 'grade_result'],
+      raw: true,
+    });
+
+    const enrolledCourses = new Set(studentCourses.map(c => c.course_code));
+    const grades = {};
+    studentCourses.forEach(c => { grades[c.course_code] = c.grade_result; });
+
+    const missing = mandatory.filter(code => !enrolledCourses.has(code));
+    const failed = mandatory
+      .filter(code => enrolledCourses.has(code) && grades[code] && grades[code] !== 'Pass')
+      .map(code => code);
+
+    if (missing.length > 0 || failed.length > 0) {
+      await FoundationCoreShortfall.upsert({
+        student_id,
+        student_name,
+        batch,
+        academic_year: academicYear,
+        period: periodStr,
+        missing_courses: missing,
+        failed_courses: failed,
+      });
+    }
+  }
+};
+
 const foundationCoreAuditingController = {
   async getUniqueBatches(req, res) {
     try {
@@ -218,60 +272,6 @@ const foundationCoreAuditingController = {
     } catch (error) {
       console.error('Error triggering foundation core audit:', error);
       res.status(500).json({ message: 'Error triggering audit', error: error.message });
-    }
-  },
-
-const auditTerms = async (batch, academicYear, terms, periodStr, flaggedCount, results) => {
-    if (!terms || terms.length === 0) return;
-    const yearLevel = terms[0] <= 4 ? 1 : 2;
-    const mandatory = await getMandatoryCourses(batch, academicYear, yearLevel);
-    if (mandatory.length === 0) return;
-
-    // Get students
-    const students = await DegreeProgressAudit.findAll({
-      where: {
-        class_year: batch,
-        enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
-      },
-      attributes: ['student_id', 'student_name'],
-      group: ['student_id', 'student_name'],
-      raw: true,
-    });
-
-    for (const student of students) {
-      const { student_id, student_name } = student;
-
-      // Get foundation core courses for student in terms
-      const studentCourses = await DegreeProgressAudit.findAll({
-        where: {
-          student_id,
-          pe_group_name: 'Foundation Core',
-          my_term: { [Op.in]: terms },
-        },
-        attributes: ['course_code', 'grade_result'],
-        raw: true,
-      });
-
-      const enrolledCourses = new Set(studentCourses.map(c => c.course_code));
-      const grades = {};
-      studentCourses.forEach(c => { grades[c.course_code] = c.grade_result; });
-
-      const missing = mandatory.filter(code => !enrolledCourses.has(code));
-      const failed = mandatory
-        .filter(code => enrolledCourses.has(code) && grades[code] && grades[code] !== 'Pass')
-        .map(code => code);
-
-      if (missing.length > 0 || failed.length > 0) {
-        await FoundationCoreShortfall.upsert({
-          student_id,
-          student_name,
-          batch,
-          academic_year: academicYear,
-          period: periodStr,
-          missing_courses: missing,
-          failed_courses: failed,
-        });
-      }
     }
   },
 

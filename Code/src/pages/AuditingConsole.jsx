@@ -72,10 +72,10 @@ import {
     ChartBarIcon,
     ChevronDownIcon,
     CheckCircleIcon,
-    BadgeCheckIcon,
-    LightningBoltIcon,
+    CheckBadgeIcon,
+    BoltIcon,
     GlobeAltIcon,
-    LibraryIcon,
+    BuildingLibraryIcon,
     BookOpenIcon
 } from '@heroicons/react/24/outline';
 
@@ -808,7 +808,7 @@ const AuditingConsole = () => {
                                     title="Specialization"
                                     flagged={auditData.specialization.summary.major + auditData.specialization.summary.minor}
                                     subMetric={`Maj: ${auditData.specialization.summary.major} | Min: ${auditData.specialization.summary.minor}`}
-                                    icon={BadgeCheckIcon}
+                                    icon={CheckBadgeIcon}
                                     color="purple"
                                     onScroll={() => sections.specialization.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                                 />
@@ -818,7 +818,7 @@ const AuditingConsole = () => {
                                     title="Experiential Learning"
                                     flagged={auditData.experiential.summary.totalShortfalls}
                                     subMetric="Program Completion"
-                                    icon={LightningBoltIcon}
+                                    icon={BoltIcon}
                                     color="teal"
                                     onScroll={() => sections.experiential.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                                 />
@@ -828,7 +828,7 @@ const AuditingConsole = () => {
                                     title="Foundation Core"
                                     flagged={auditData.foundation.summary.totalShortfalls}
                                     subMetric="Core Courses"
-                                    icon={LibraryIcon}
+                                    icon={BuildingLibraryIcon}
                                     color="orange"
                                     onScroll={() => sections.foundation.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                                 />

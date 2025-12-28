@@ -85,10 +85,7 @@ const AuditingConsole = () => {
     const [validYears, setValidYears] = useState([]);
     const [periods, setPeriods] = useState([]);
 
-    const [uokSearch, setUokSearch] = useState('');
-    const [sportsSearch, setSportsSearch] = useState('');
-    const [cgpaSearch, setCgpaSearch] = useState('');
-    // New Search States (can add as needed or reuse generic if modals are separated)
+
 
     const [filters, setFilters] = useState({
         batch: '',
@@ -106,9 +103,130 @@ const AuditingConsole = () => {
         foundation: { summary: { totalShortfalls: 0 }, details: [] }
     });
 
-    // ... (Modal State, etc remain same)
+    // Modal State
+    const [isModalOpen, setIsModalOpen] = useState(false);
+    const [modalContent, setModalContent] = useState({ type: '', data: null, title: '', subType: null });
 
-    // ...
+    // Section Refs for Scroll
+    const sections = useRef({
+        uok: { current: null },
+        sports: { current: null },
+        cgpa: { current: null },
+        specialization: { current: null },
+        experiential: { current: null },
+        foundation: { current: null }
+    });
+
+    // Per-Table Search States
+    const [uokSearch, setUokSearch] = useState('');
+    const [sportsSearch, setSportsSearch] = useState('');
+    const [cgpaSearch, setCgpaSearch] = useState('');
+
+    // Theme Colors
+    const cardBg = useColorModeValue('white', 'gray.800');
+    const pageBg = useColorModeValue('gray.50', 'gray.900');
+    const gradientText = useColorModeValue('linear(to-r, blue.600, purple.600)', 'linear(to-r, blue.200, purple.200)');
+    const borderColor = useColorModeValue('gray.200', 'gray.700');
+
+    // Computed Audit Context
+    const yearIndex = useMemo(() => validYears.indexOf(filters.academicYear), [validYears, filters.academicYear]);
+    const yearScope = `Year ${yearIndex + 1}`;
+    const isYearCompleted = useMemo(() => {
+        if (!filters.academicYear) return false;
+        const currentDate = new Date();
+        const currentMonth = currentDate.getMonth() + 1;
+        const currentYear = currentDate.getFullYear();
+        let currentAcadStartYear = currentYear;
+        if (currentMonth < 8) {
+            currentAcadStartYear = currentYear - 1;
+        }
+        const currentAcadYearStr = `${currentAcadStartYear}-${currentAcadStartYear + 1}`;
+        return filters.academicYear < currentAcadYearStr;
+    }, [filters.academicYear]);
+    const auditScope = isYearCompleted
+        ? `${yearScope} (Completed)`
+        : `${yearScope} | ${filters.period}`;
+    const auditMode = isYearCompleted ? 'Global (Year-End)' : 'Progressive (Term)';
+
+    // Has Data Check
+    const hasAuditData =
+        Object.keys(auditData.uok.summary).length > 0 ||
+        auditData.sports.summary.totalShortfalls > 0 ||
+        auditData.cgpa.summary.totalShortfalls > 0 ||
+        (auditData.specialization.summary.major + auditData.specialization.summary.minor) > 0 ||
+        auditData.experiential.summary.totalShortfalls > 0 ||
+        auditData.foundation.summary.totalShortfalls > 0;
+
+    // Load Batches on Mount
+    useEffect(() => {
+        loadBatches();
+    }, []);
+
+    // Cascade Filters
+    useEffect(() => {
+        if (filters.batch) {
+            loadYears();
+        } else {
+            resetCascade();
+        }
+    }, [filters.batch]);
+
+    useEffect(() => {
+        if (filters.batch && filters.academicYear) {
+            loadPeriods();
+        } else {
+            setPeriods([]);
+            setFilters(prev => ({ ...prev, period: '' }));
+        }
+    }, [filters.academicYear]);
+
+    // Handlers
+    const loadBatches = async () => {
+        try {
+            const data = await auditingService.getUniqueBatches();
+            setBatches(data);
+        } catch (error) {
+            console.error('Failed to load batches', error);
+        }
+    };
+
+    const loadYears = async () => {
+        try {
+            const data = await auditingService.getValidAcademicYears(filters.batch);
+            setValidYears(data);
+            if (data.length > 0 && !filters.academicYear) {
+                setFilters(prev => ({ ...prev, academicYear: data[0], period: '' }));
+            }
+        } catch (error) {
+            console.error('Failed to load years', error);
+        }
+    };
+
+    const loadPeriods = async () => {
+        try {
+            const data = await auditingService.getValidPeriods(filters.batch, filters.academicYear);
+            setPeriods(data);
+            if (data.length > 0 && !filters.period) {
+                setFilters(prev => ({ ...prev, period: data[0] }));
+            }
+        } catch (error) {
+            console.error('Failed to load periods', error);
+        }
+    };
+
+    const resetCascade = () => {
+        setValidYears([]);
+        setPeriods([]);
+        setFilters(prev => ({ ...prev, academicYear: '', period: '' }));
+        setAuditData({
+            uok: { summary: {}, details: {}, affectedCategories: 0 },
+            sports: { summary: { totalShortfalls: 0 }, details: [] },
+            cgpa: { summary: { totalShortfalls: 0 }, details: [], lowestGpa: null },
+            specialization: { summary: { major: 0, minor: 0 }, details: { major: [], minor: [] } },
+            experiential: { summary: { totalShortfalls: 0 }, details: [] },
+            foundation: { summary: { totalShortfalls: 0 }, details: [] }
+        });
+    };
 
     const handleRunAudit = async () => {
         if (!filters.batch || !filters.academicYear) return;

@@ -110,12 +110,15 @@ const uokAuditingController = {
       const validYears = batchInfo.valid_academic_years;
       const yearIndex = validYears.indexOf(academicYear);
 
+      // Normalize academic year to ensure consistent hyphen usage
+      const normalizedYear = academicYear.replace(/[–—]/g, '-');
+
       // Safe Truncate: Clear existing records for this scope from ALL 5 UoK tables
       const destroyPromises = UOKS.map(uok => 
         uok.model.destroy({ 
           where: { 
             batch, 
-            academic_year: academicYear 
+            academic_year: normalizedYear 
           } 
         }).catch(err => {
           console.error(`Error truncating ${uok.name}:`, err);
@@ -123,7 +126,7 @@ const uokAuditingController = {
         })
       );
       await Promise.all(destroyPromises);
-      console.log(`Truncated records for batch: ${batch}, academic_year: ${academicYear}`);
+      console.log(`Truncated records for batch: ${batch}, academic_year: ${normalizedYear}`);
 
       let results = [];
 
@@ -141,7 +144,7 @@ const uokAuditingController = {
         // Ignores 'period' and selected year beyond Year 1; always checks Year 1 data.
         // Upserts to the selected academicYear for display.
         
-        console.log(`Global UoK Audit for Batch: ${batch}, Year 1 Completed, Writing to: ${academicYear}`);
+        console.log(`Global UoK Audit for Batch: ${batch}, Year 1 Completed, Writing to: ${normalizedYear}`);
 
         const audits = await DegreeProgressAudit.findAll({
           where: {
@@ -185,7 +188,7 @@ const uokAuditingController = {
                 student_id: studentId,
                 student_name: data.student_name,
                 batch,
-                academic_year: academicYear,
+                academic_year: normalizedYear,
                 count_met: count, // This is count of PASSED courses
                 audit_date: new Date()
               });
@@ -194,11 +197,12 @@ const uokAuditingController = {
               try {
                 const { getIo } = require('../socket');
                 const io = getIo();
-                io.emit('auditUpdate', { type: 'UOK', batch, academicYear, period: 'Year-1' });
+                io.emit('auditUpdate', { type: 'UOK', batch, academicYear: normalizedYear, period: 'Year-1' });
               } catch (e) { console.error('Socket emit failed', e); }
 
               results.push({ student: data.student_name, uok: uok.name, risk: 'Low Count', count });
             }
+            // No else needed: truncate already cleared non-flagged
           }
         }
 
@@ -210,7 +214,7 @@ const uokAuditingController = {
 
       // Re-fetch counts for UI response (total flagged records across all UoK)
       const uokCounts = await Promise.all(UOKS.map(async (uok) => {
-        const count = await uok.model.count({ where: { batch, academic_year: academicYear } });
+        const count = await uok.model.count({ where: { batch, academic_year: normalizedYear } });
         return { uok: uok.name, flaggedCount: count };
       }));
 
@@ -227,7 +231,7 @@ const uokAuditingController = {
       if (!batch || !academicYear) return res.status(400).json({ message: 'Batch and Academic Year required' });
 
       // Normalize academicYear to ensure hyphen (in case en-dash from frontend)
-      const normalizedYear = academicYear.replace(/–/g, '-');
+      const normalizedYear = academicYear.replace(/[–—]/g, '-');
 
       // Calculate offset
       const offset = (parseInt(page) - 1) * parseInt(limit);
@@ -258,17 +262,15 @@ const uokAuditingController = {
       // Sort by student name
       allShortfalls.sort((a, b) => a.student_name.localeCompare(b.student_name));
 
-      // Calculate Stats (totalShortfalls as SUM of all flagged records, not unique students)
+      // Calculate Stats - totalShortfalls as sum of flagged records per category (total shortfalls, allowing multiples per student)
       const stats = {
-        totalShortfalls: allShortfalls.length,  // Changed to sum of records (matches user expectation of adding totals from each table)
+        totalShortfalls: allShortfalls.length,
         byCategory: {}
       };
       
       UOKS.forEach(u => stats.byCategory[u.name] = 0);
       allShortfalls.forEach(s => {
-        if (stats.byCategory[s.uok_name] !== undefined) {
-          stats.byCategory[s.uok_name]++;
-        }
+        stats.byCategory[s.uok_name]++;
       });
 
       // Apply Pagination

@@ -385,7 +385,7 @@ const AuditingConsole = () => {
                     let detail;
                     if (colorScheme === 'orange') detail = row.shortfall_details || `${row.count_passed || 0} Passes`; // Sports
                     else if (colorScheme === 'red') detail = `GPA: ${row.cumulative_gpa || 'N/A'}`; // CGPA
-                    else detail = row.count_met ? `${row.count_met} Courses Passed` : 'Shortfall Detected'; // UoK
+                    else detail = 'Shortfall'; // UoK: Always Shortfall per user request
 
                     const badgeColor = 'orange'; // Force Amber/Red logic as requested by user
 
@@ -483,7 +483,8 @@ const AuditingConsole = () => {
                         } else if (tableId === 'cgpa') {
                             content = `GPA: ${row.cumulative_gpa || 'N/A'}`;
                         } else if (tableId === 'uok') {
-                            content = row.count_met ? `${row.count_met} Courses Passed` : 'Shortfall Detected';
+                            // User Request: Always show "Shortfall", never "1 Course Passed"
+                            content = 'Shortfall';
                         } else if (tableId === 'specialization') {
                             const missing = row.missing_courses || [];
                             const failed = row.failed_courses || [];

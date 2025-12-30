@@ -26,6 +26,23 @@ async function performUokAuditing(batch = null, academicYear = null) {
   try {
     console.log(`Performing UoK auditing for batch: ${batch || 'ALL'}, academicYear: ${academicYear || 'UP TO CURRENT'}`);
 
+    // Truncate if specific filter values provided (on-demand audit)
+    if (batch && academicYear) {
+      const destroyPromises = UOKS.map(uok => 
+        uok.model.destroy({ 
+          where: { 
+            batch, 
+            academic_year: academicYear 
+          } 
+        }).catch(err => {
+          console.error(`Error truncating ${uok.name}:`, err);
+          // Continue even if one fails
+        })
+      );
+      await Promise.all(destroyPromises);
+      console.log(`Truncated records for batch: ${batch}, academic_year: ${academicYear}`);
+    }
+
     // Get batches to audit (if specific, else all non-year1)
     let whereClause = { 
       enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
@@ -73,16 +90,22 @@ async function performUokAuditing(batch = null, academicYear = null) {
       }
     }
 
+    // Get batchInfo once if batch specified
+    let batchInfo = null;
+    if (batch) {
+      batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
+      if (!batchInfo) return; // No batch, skip
+    }
+
     // For each student group, determine if year >1 and audit
     for (const [key, studentData] of Object.entries(studentGroups)) {
       const { batch: studentBatch } = studentData;
       
-      // For on-demand call with specific batch, we might skip DB lookup if we trust input?
-      // But we need valid_academic_years to know maxYear
-      const batchInfo = await BatchAcademicYears.findOne({ where: { batch: studentBatch } });
-      if (!batchInfo) continue;
+      // If batch specified, use it; else get per student
+      const currentBatchInfo = batch ? batchInfo : await BatchAcademicYears.findOne({ where: { batch: studentBatch } });
+      if (!currentBatchInfo) continue;
 
-      const validYears = batchInfo.valid_academic_years;
+      const validYears = currentBatchInfo.valid_academic_years;
       const isYear1Only = validYears.length === 1;  // If only first year, skip auditing (Cron usually for completed years)
       
       // If we are passing specific academicYear, use it; else logic
@@ -105,6 +128,7 @@ async function performUokAuditing(batch = null, academicYear = null) {
             batch: studentBatch,
             academic_year: maxYear,
             count_met: count,
+            audit_date: new Date()
           });
           console.log(`Flagged ${studentData.student_id} for ${uok.name}: count ${count}`);
         } else {

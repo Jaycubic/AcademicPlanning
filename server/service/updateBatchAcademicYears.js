@@ -20,7 +20,7 @@ async function updateBatchAcademicYears() {
       raw: true,
     });
 
-    const currentDate = new Date();  // Current: Dec 22, 2025
+    const currentDate = new Date();  // Current: Dec 30, 2025
     const currentMonth = currentDate.getMonth() + 1;  // 1-12
     const currentYear = currentDate.getFullYear();
 
@@ -29,7 +29,7 @@ async function updateBatchAcademicYears() {
     if (currentMonth < 8) {
       currentAcadStartYear = currentYear - 1;
     }
-    const currentAcadYear = `${currentAcadStartYear}-${currentAcadStartYear + 1}`;
+    const currentAcadYearStr = `${currentAcadStartYear}-${currentAcadStartYear + 1}`;
 
     for (const { class_year: batch } of uniqueBatches) {
       if (!batch || batch.length < 4) continue;
@@ -43,13 +43,13 @@ async function updateBatchAcademicYears() {
       const batchYear = parseInt(match[1], 10);
       const firstAcadYear = `${batchYear}-${batchYear + 1}`;
 
-      // Generate valid years: from first up to current (inclusive if past Aug)
+      // Generate valid years: from first up to current (inclusive)
       let validYears = [firstAcadYear];
       let nextYear = batchYear + 1;
       while (true) {
         const nextAcadYear = `${nextYear}-${nextYear + 1}`;
-        // Stop if nextAcadYear > currentAcadYear +1 (future)
-        if (nextAcadYear > `${currentAcadStartYear + 1}-${currentAcadStartYear + 2}`) break;
+        // Fixed: Break if next would exceed current academic year (prevents including future years)
+        if (nextAcadYear > currentAcadYearStr) break;
         validYears.push(nextAcadYear);
         nextYear++;
       }

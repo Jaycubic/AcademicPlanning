@@ -106,7 +106,8 @@ const cgpaAuditingController = {
       const { minTerm, maxTerm } = cgpaAuditingController.getMyTermRange(yearIndex, period); // Fix 'this' context
 
       // Safe Truncate
-      await CgpaShortfall.destroy({ where: { batch, academic_year: academicYear, period } });
+      // Using TRUNCATE TABLE ... RESTART IDENTITY CASCADE for fresh IDs and efficiency
+      await sequelize.query('TRUNCATE TABLE "app"."cgpashortfall" RESTART IDENTITY CASCADE;');
 
       // Generate term array as strings for safe 'IN' query on text column
       const termArray = [];

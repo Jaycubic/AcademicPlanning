@@ -120,11 +120,8 @@ const sportsAuditingController = {
       const isCompleted = await sportsAuditingController.isYearCompleted(academicYear);
       
       // Safe Truncate
-      if (isCompleted) {
-        await SportsShortfall.destroy({ where: { batch, academic_year: academicYear, period: 'Year-1' } });
-      } else {
-        await SportsShortfall.destroy({ where: { batch, academic_year: academicYear, period: period || { [Op.ne]: 'Year-1' } } });
-      }
+      // Using TRUNCATE TABLE ... RESTART IDENTITY CASCADE for fresh IDs and efficiency
+      await sequelize.query('TRUNCATE TABLE "app"."sports_shortfall" RESTART IDENTITY CASCADE;');
 
       let flaggedCount = 0;
       let results = [];

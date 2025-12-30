@@ -254,8 +254,9 @@ const experientialLearningAuditingController = {
         return res.status(400).json({ message: 'Batch and academicYear required for audit' });
       }
 
-      // Safe Truncate: Clear existing records for this scope
-      await ExperientialLearningShortfall.destroy({ where: { batch, academic_year: academicYear } });
+      // Safe Truncate: Clear existing records
+      // Using TRUNCATE TABLE ... RESTART IDENTITY CASCADE for fresh IDs and efficiency
+      await sequelize.query('TRUNCATE TABLE "app"."experiential_learning_shortfall" RESTART IDENTITY CASCADE;');
 
       const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
       if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });

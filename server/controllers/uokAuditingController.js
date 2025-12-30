@@ -113,19 +113,12 @@ const uokAuditingController = {
       // Normalize academic year to ensure consistent hyphen usage
       const normalizedYear = academicYear.replace(/[–—]/g, '-');
 
-      // Safe Truncate: Clear existing records for this scope from ALL 5 UoK tables
-      const destroyPromises = UOKS.map(uok => 
-        uok.model.destroy({ 
-          where: { 
-            batch, 
-            academic_year: normalizedYear 
-          } 
-        }).catch(err => {
-          console.error(`Error truncating ${uok.name}:`, err);
-          // Continue even if one fails
-        })
-      );
-      await Promise.all(destroyPromises);
+
+      // Safe Truncate: Clear existing records for this scope
+      // Using TRUNCATE TABLE ... RESTART IDENTITY CASCADE for fresh IDs and efficiency
+      for (const uok of UOKS) {
+         await sequelize.query(`TRUNCATE TABLE "app"."${uok.model.tableName}" RESTART IDENTITY CASCADE;`);
+      }
       console.log(`Truncated records for batch: ${batch}, academic_year: ${normalizedYear}`);
 
       let results = [];

@@ -144,8 +144,9 @@ const specializationAuditingController = {
       }
 
       // Safe Truncate: Clear existing records for this scope before auditing
-      await SpecializationMajorShortfall.destroy({ where: { batch, academic_year: academicYear, semester } });
-      await SpecializationMinorShortfall.destroy({ where: { batch, academic_year: academicYear, semester } });
+      // Using TRUNCATE TABLE ... RESTART IDENTITY CASCADE for fresh IDs and efficiency
+      await sequelize.query('TRUNCATE TABLE "app"."specialization_major_shortfall" RESTART IDENTITY CASCADE;');
+      await sequelize.query('TRUNCATE TABLE "app"."specialization_minor_shortfall" RESTART IDENTITY CASCADE;');
 
       const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
       if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });

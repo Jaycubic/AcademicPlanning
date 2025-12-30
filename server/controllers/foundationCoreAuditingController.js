@@ -223,7 +223,8 @@ const foundationCoreAuditingController = {
       }
 
       // Safe Truncate
-      await FoundationCoreShortfall.destroy({ where: { batch, academic_year: academicYear } });
+      // Using TRUNCATE TABLE ... RESTART IDENTITY CASCADE for fresh IDs and efficiency
+      await sequelize.query('TRUNCATE TABLE "app"."foundation_core_shortfall" RESTART IDENTITY CASCADE;');
 
       const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
       if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });

@@ -99,9 +99,11 @@ const auditUgYear = async (batch, academicYearOfCourses, yearLevel, periodStr, t
         student_name,
         batch,
         academic_year: targetAcademicYear || academicYearOfCourses,
+        year_level: yearLevel,
+        batch_type: 'UG',
         period: periodStr,
-        missing_courses: missing,
-        failed_courses: failed,
+        missing_programs: missing, // Updated field name
+        failed_programs: failed,   // Updated field name
       });
       if (results) results.push({ student_id, student_name, missing, failed, period: periodStr });
     }
@@ -145,9 +147,11 @@ const auditPgYear = async (batch, academicYearOfCourses, yearLevel, periodStr, t
         student_name,
         batch,
         academic_year: targetAcademicYear || academicYearOfCourses,
+        year_level: yearLevel,
+        batch_type: 'PG',
         period: periodStr,
-        missing_courses: missing,
-        failed_courses: failed,
+        missing_programs: missing,
+        failed_programs: failed,
       });
       if (results) results.push({ student_id, student_name, missing, failed, period: periodStr });
     }

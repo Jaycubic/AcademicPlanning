@@ -53,11 +53,9 @@ const ExperientialLearningShortfall = sequelize.define('experiential_learning_sh
   tableName: 'experiential_learning_shortfall',
   timestamps: false,
   indexes: [
-    { fields: ['student_id'], name: 'idx_exp_student_id' },
     { fields: ['batch'], name: 'idx_exp_batch' },
     { fields: ['academic_year'], name: 'idx_exp_academic_year' },
-    { fields: ['year_level'], name: 'idx_exp_year_level' },
-    { unique: true, fields: ['student_id', 'batch', 'academic_year', 'year_level'], name: 'idx_exp_unique' },
+    { unique: true, fields: ['student_id'], name: 'idx_exp_student_id_unique' },
   ],
 });
 

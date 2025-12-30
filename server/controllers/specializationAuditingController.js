@@ -137,126 +137,181 @@ const specializationAuditingController = {
   },
 
   async triggerSpecializationAudit(req, res) {
+    console.log('[Specialization Audit] Triggered.', req.body);
     try {
       const { batch, academicYear, semester } = req.body;
       if (!batch || !academicYear || !semester) {
         return res.status(400).json({ message: 'Batch, academicYear, and semester required for audit' });
       }
 
-      // Safe Truncate: Clear existing records for this scope before auditing
-      // Using TRUNCATE TABLE ... RESTART IDENTITY CASCADE for fresh IDs and efficiency
+      // Safe Truncate
       await sequelize.query('TRUNCATE TABLE "app"."specialization_major_shortfall" RESTART IDENTITY CASCADE;');
       await sequelize.query('TRUNCATE TABLE "app"."specialization_minor_shortfall" RESTART IDENTITY CASCADE;');
+      console.log(`[Specialization Audit] Truncated tables.`);
 
       const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
       if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });
 
-      const validYears = batchInfo.valid_academic_years;
-      const yearIndex = validYears.indexOf(academicYear);
-      if (yearIndex === 0) {
-        // Year 1: No auditing
-        return res.json({ message: 'No specialization audit for Year 1', flaggedMajor: 0, flaggedMinor: 0 });
-      }
-      if (yearIndex === -1) return res.status(400).json({ message: 'Invalid academic year for batch' });
+      // Determine Start/End Years
+      const batchMatch = batch.match(/(20\d{2})/);
+      if (!batchMatch) return res.status(400).json({ message: 'Invalid batch format' });
+      const batchStartYear = parseInt(batchMatch[1], 10);
+      
+      const normalizedYear = academicYear.replace(/[–—]/g, '-');
+      const selectedYearStart = parseInt(normalizedYear.split('-')[0], 10);
 
-      const { minTerm, maxTerm } = getMyTermRange(yearIndex, semester);
-
-      // Get students and their majors/minors
-      const students = await DegreeProgressAudit.findAll({
-        where: {
-          class_year: batch,
-          enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
-        },
-        attributes: ['student_id', 'student_name', 'major', 'minor'],
-        group: ['student_id', 'student_name', 'major', 'minor'],
-        raw: true,
-      });
-
+      // Loop Logic:
+      // We iterate from batchStartYear to selectedYearStart.
+      // For each year, we check all applicable semesters.
+      // E.g. Year 1: No spec. Year 2: Sem 3, Sem 4.
+      
       let majorFlagged = 0, minorFlagged = 0;
       const majorResults = [], minorResults = [];
 
-      for (const student of students) {
-        const { student_id, student_name, major, minor } = student;
+      for (let y = batchStartYear; y <= selectedYearStart; y++) {
+         const loopYearStr = `${y}-${y + 1}`;
+         console.log(`[Specialization Audit] Checking range: ${loopYearStr}...`);
 
-        // Get student's specialization courses in period
-        const specCourses = await DegreeProgressAudit.findAll({
-          where: {
-            student_id,
-            pe_group_name: 'Specialization Courses',
-            [Op.and]: [
-              sequelize.where(sequelize.cast(sequelize.col('my_term'), 'integer'), {
-                [Op.between]: [minTerm, maxTerm]
-              })
-            ]
-          },
-          attributes: ['course_code', 'grade_result'],
-          raw: true,
-        });
+         // Determine which semesters belong to this year
+         // Year 1 (Index 0): No Spec.
+         // Year 2 (Index 1): Sem 3, 4
+         // Year 3 (Index 2): Sem 5, 6
+         
+         const yearIndex = y - batchStartYear;
+         if (yearIndex === 0) {
+            console.log(`[Specialization Audit] Skipping Year 1 (${loopYearStr}) - No Specialization.`);
+            continue;
+         }
 
-        const enrolledCourses = new Set(specCourses.map(c => c.course_code));
-        const grades = {};
-        specCourses.forEach(c => {
-          grades[c.course_code] = c.grade_result;
-        });
+         const semStart = (yearIndex * 2) + 1; // e.g. Year 2 -> Sem 3
+         const semEnd = semStart + 1;          // e.g. Year 2 -> Sem 4
+         
+         // Terms to check in this year:
+         const semestersToCheck = [];
+         
+         // If loopYear < selectedYear, check BOTH semantics (Completed Year)
+         // If loopYear == selectedYear, check UP TO selected Semester
+         
+         if (y < selectedYearStart) {
+           semestersToCheck.push(`Sem ${semStart}`, `Sem ${semEnd}`);
+         } else {
+           // Current Selected Year
+           // If selected semester is Sem X, we check all semesters in this year <= Sem X
+           // Parse selected semester number
+           const selectedSemNum = parseInt(semester.replace(/\D/g, ''));
+           
+           if (semStart <= selectedSemNum) semestersToCheck.push(`Sem ${semStart}`);
+           if (semEnd <= selectedSemNum) semestersToCheck.push(`Sem ${semEnd}`);
+         }
 
-        // Major Audit
-        if (major && major !== 'Undeclared Major') {
-          const mandatory = await getMandatoryCourses(batch, academicYear, semester, major, 'Major');
-          if (mandatory.length > 0) {
-            const missing = mandatory.filter(code => !enrolledCourses.has(code));
-            const failed = mandatory
-              .filter(code => enrolledCourses.has(code) && grades[code] && grades[code] !== 'Pass')
-              .map(code => code);
+         if (semestersToCheck.length === 0) continue;
+         
+         console.log(`[Specialization Audit] Auditing semesters in ${loopYearStr}: ${semestersToCheck.join(', ')}`);
 
-            if (missing.length > 0 || failed.length > 0) {
-              await SpecializationMajorShortfall.upsert({
-                student_id,
-                student_name,
-                batch,
-                academic_year: academicYear,
-                semester,
-                major,
-                missing_courses: missing,
-                failed_courses: failed,
+         // Run checks for each semester
+         for (const currentSem of semestersToCheck) {
+            const { minTerm, maxTerm } = getMyTermRange(yearIndex, currentSem);
+            
+             // Get students 
+            const students = await DegreeProgressAudit.findAll({
+              where: {
+                class_year: batch,
+                enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
+              },
+              attributes: ['student_id', 'student_name', 'major', 'minor'],
+              group: ['student_id', 'student_name', 'major', 'minor'],
+              raw: true,
+            });
+            
+            for (const student of students) {
+              const { student_id, student_name, major, minor } = student;
+
+              // Get student's specialization courses in period
+              const specCourses = await DegreeProgressAudit.findAll({
+                where: {
+                  student_id,
+                  pe_group_name: 'Specialization Courses',
+                  [Op.and]: [
+                    sequelize.where(sequelize.cast(sequelize.col('my_term'), 'integer'), {
+                      [Op.between]: [minTerm, maxTerm]
+                    })
+                  ]
+                },
+                attributes: ['course_code', 'grade_result'],
+                raw: true,
               });
-              majorFlagged++;
-              majorResults.push({ student_id, student_name, major, missing_courses: missing, failed_courses: failed });
-            }
-          }
-        }
 
-        // Minor Audit
-        if (minor && minor !== 'Undeclared Minor') {
-          const mandatory = await getMandatoryCourses(batch, academicYear, semester, minor, 'Minor');
-          if (mandatory.length > 0) {
-            const missing = mandatory.filter(code => !enrolledCourses.has(code));
-            const failed = mandatory
-              .filter(code => enrolledCourses.has(code) && grades[code] && grades[code] !== 'Pass')
-              .map(code => code);
-
-            if (missing.length > 0 || failed.length > 0) {
-              await SpecializationMinorShortfall.upsert({
-                student_id,
-                student_name,
-                batch,
-                academic_year: academicYear,
-                semester,
-                minor,
-                missing_courses: missing,
-                failed_courses: failed,
+              const enrolledCourses = new Set(specCourses.map(c => c.course_code));
+              const grades = {};
+              specCourses.forEach(c => {
+                grades[c.course_code] = c.grade_result;
               });
-              minorFlagged++;
-              minorResults.push({ student_id, student_name, minor, missing_courses: missing, failed_courses: failed });
-            }
-          }
-        }
-      }
+
+              // Major Audit
+              if (major && major !== 'Undeclared Major') {
+                const mandatory = await getMandatoryCourses(batch, loopYearStr, currentSem, major, 'Major');
+                if (mandatory.length > 0) {
+                  const missing = mandatory.filter(code => !enrolledCourses.has(code));
+                  const failed = mandatory
+                    .filter(code => enrolledCourses.has(code) && grades[code] && grades[code] !== 'Pass')
+                    .map(code => code);
+
+                  if (missing.length > 0 || failed.length > 0) {
+                    await SpecializationMajorShortfall.upsert({
+                      student_id,
+                      student_name,
+                      batch,
+                      academic_year: normalizedYear, // Persist as Current View Shortfall
+                      semester: currentSem, // Keep source semester
+                      major,
+                      missing_courses: missing,
+                      failed_courses: failed,
+                    });
+                    
+                    // Deduplicate results for response ?? Or allow multiple
+                    majorFlagged++;
+                    majorResults.push({ student_id, student_name, major, semester: currentSem, missing_courses: missing, failed_courses: failed });
+                  }
+                }
+              }
+
+              // Minor Audit
+              if (minor && minor !== 'Undeclared Minor') {
+                const mandatory = await getMandatoryCourses(batch, loopYearStr, currentSem, minor, 'Minor');
+                if (mandatory.length > 0) {
+                  const missing = mandatory.filter(code => !enrolledCourses.has(code));
+                  const failed = mandatory
+                    .filter(code => enrolledCourses.has(code) && grades[code] && grades[code] !== 'Pass')
+                    .map(code => code);
+
+                  if (missing.length > 0 || failed.length > 0) {
+                    await SpecializationMinorShortfall.upsert({
+                      student_id,
+                      student_name,
+                      batch,
+                      academic_year: normalizedYear,
+                      semester: currentSem,
+                      minor,
+                      missing_courses: missing,
+                      failed_courses: failed,
+                    });
+                    minorFlagged++;
+                    minorResults.push({ student_id, student_name, minor, semester: currentSem, missing_courses: missing, failed_courses: failed });
+                  }
+                }
+              }
+            } // end student loop
+         } // end semester loop
+      } // end year loop
+
+      console.log(`[Specialization Audit] Finished. Major Flagged: ${majorFlagged}, Minor Flagged: ${minorFlagged}`);
+      if (majorFlagged === 0 && minorFlagged === 0) console.log(`[Specialization Audit] Result: 0 shortfalls found.`);
 
       // Socket update
       try {
         const { getIo } = require('../socket');
         const io = getIo();
-        io.emit('auditUpdate', { type: 'SPECIALIZATION', batch, academicYear, semester });
+        io.emit('auditUpdate', { type: 'SPECIALIZATION', batch, academicYear: normalizedYear, semester });
       } catch (e) { console.error('Socket emit failed', e); }
 
       res.json({
@@ -267,7 +322,7 @@ const specializationAuditingController = {
         minorResults,
       });
     } catch (error) {
-      console.error('Error triggering specialization audit:', error);
+      console.error('[Specialization Audit] CRTICAL ERROR:', error);
       res.status(500).json({ message: 'Error triggering audit', error: error.message });
     }
   },

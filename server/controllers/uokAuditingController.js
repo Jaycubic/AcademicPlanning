@@ -100,112 +100,124 @@ const uokAuditingController = {
   },
 
   async triggerUokAudit(req, res) {
+    console.log('[UoK Audit] Triggered.', req.body);
     try {
       const { batch, academicYear, period } = req.body;
       if (!batch || !academicYear) return res.status(400).json({ message: 'Batch and Academic Year required' });
 
-      const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
-      if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });
-
-      const validYears = batchInfo.valid_academic_years;
-      const yearIndex = validYears.indexOf(academicYear);
-
-      // Normalize academic year to ensure consistent hyphen usage
+      // Normalize academic year
       const normalizedYear = academicYear.replace(/[–—]/g, '-');
 
-
-      // Safe Truncate: Clear existing records for this scope
-      // Using TRUNCATE TABLE ... RESTART IDENTITY CASCADE for fresh IDs and efficiency
+      // Safe Truncate First (Clean start)
       for (const uok of UOKS) {
          await sequelize.query(`TRUNCATE TABLE "app"."${uok.model.tableName}" RESTART IDENTITY CASCADE;`);
       }
-      console.log(`Truncated records for batch: ${batch}, academic_year: ${normalizedYear}`);
+      console.log(`[UoK Audit] Truncated tables for fresh run.`);
 
-      let results = [];
-
-      // Extract batch year for Year 1 completion check (UoK is only for end of Year 1)
+      // 1. Determine Batch Start Year
       const batchMatch = batch.match(/(20\d{2})/);
       if (!batchMatch) return res.status(400).json({ message: 'Invalid batch format' });
-      const batchYear = parseInt(batchMatch[1], 10);
-      const endOfYear1 = new Date(batchYear + 1, 7, 31); // August 31 of batchYear + 1
-      const currentDate = new Date();
-      const isYear1Completed = currentDate > endOfYear1;
+      const batchStartYear = parseInt(batchMatch[1], 10);
+      
+      // 2. Determine Selected Year Start
+      const selectedYearStart = parseInt(normalizedYear.split('-')[0], 10);
 
-      if (isYear1Completed) {
-        // --- GLOBAL AUDIT (Year 1 Completed) ---
-        // Check all Year 1 records (terms 1-4). Must have >= 2 PASSES per UoK.
-        // Ignores 'period' and selected year beyond Year 1; always checks Year 1 data.
-        // Upserts to the selected academicYear for display.
+      const results = [];
+      let totalFlagged = 0;
+
+      // 3. Inclusive Loop: Audit from Batch Start Year UP TO Selected Year
+      // UoK check is ONLY applicable at the end of Year 1.
+      // So we iterate years, and if we encounter "Year 1" (which is batchStartYear) AND it is completed, we run the check.
+      
+      for (let y = batchStartYear; y <= selectedYearStart; y++) {
+        const loopYearStr = `${y}-${y + 1}`;
+        console.log(`[UoK Audit] Checking range: ${loopYearStr}...`);
+
+        // Check if this year is Year 1
+        // Year 1 is defined as [batchStartYear] to [batchStartYear+1]
+        // UoK requires completion of Year 1 (Terms 1,2,3,4)
+        const isYear1Str = `${batchStartYear}-${batchStartYear + 1}`;
         
-        console.log(`Global UoK Audit for Batch: ${batch}, Year 1 Completed, Writing to: ${normalizedYear}`);
+        // Logic: specific UoK check applies to Year 1.
+        if (loopYearStr === isYear1Str) {
+           const endOfYear1 = new Date(y + 1, 7, 31); // Aug 31 of Y+1
+           const currentDate = new Date();
+           if (currentDate > endOfYear1) {
+             console.log(`[UoK Audit] Year 1 (${loopYearStr}) is COMPLETED. Running Global UoK Check...`);
+             
+             // Run Check
+             const audits = await DegreeProgressAudit.findAll({
+              where: {
+                class_year: batch,
+                my_term: { [Op.in]: ['1', '2', '3', '4'] }, 
+                enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } 
+              },
+              attributes: ['student_id', 'student_name', 'pe_group_name', 'grade_result'],
+              raw: true
+            });
 
-        const audits = await DegreeProgressAudit.findAll({
-          where: {
-            class_year: batch,
-            my_term: { [Op.in]: ['1', '2', '3', '4'] }, 
-            enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } 
-          },
-          attributes: ['student_id', 'student_name', 'pe_group_name', 'grade_result'],
-          raw: true
-        });
-
-        const studentMap = {};
-        
-        // Group and Count PASSES
-        for (const record of audits) {
-          if (!record.pe_group_name) continue;
-
-          if (!studentMap[record.student_id]) {
-            studentMap[record.student_id] = {
-              student_name: record.student_name,
-              uokCounts: {}
-            };
-            UOKS.forEach(u => studentMap[record.student_id].uokCounts[u.name] = 0);
-          }
-
-          const uokName = record.pe_group_name;
-          const isUok = UOKS.some(u => u.name === uokName);
-          
-          if (isUok && record.grade_result === 'Pass') {
-            studentMap[record.student_id].uokCounts[uokName] = (studentMap[record.student_id].uokCounts[uokName] || 0) + 1;
-          }
-        }
-
-        // Evaluate Requirements
-        for (const [studentId, data] of Object.entries(studentMap)) {
-          for (const uok of UOKS) {
-            const count = data.uokCounts[uok.name] || 0;
-            if (count < 2) {
-              // Flag Student
-              await uok.model.upsert({
-                student_id: studentId,
-                student_name: data.student_name,
-                batch,
-                academic_year: normalizedYear,
-                count_met: count, // This is count of PASSED courses
-                audit_date: new Date()
-              });
-              
-              // Emit socket event
-              try {
-                const { getIo } = require('../socket');
-                const io = getIo();
-                io.emit('auditUpdate', { type: 'UOK', batch, academicYear: normalizedYear, period: 'Year-1' });
-              } catch (e) { console.error('Socket emit failed', e); }
-
-              results.push({ student: data.student_name, uok: uok.name, risk: 'Low Count', count });
+            if (audits.length === 0) {
+              console.log(`[UoK Audit] No academic records found for ${loopYearStr}.`);
+              continue;
             }
-            // No else needed: truncate already cleared non-flagged
-          }
-        }
 
-      } else {
-        // Batch still in Year 1: No UoK auditing, just ensure tables are clear
-        console.log(`No UoK Audit for Batch: ${batch} (Year 1 In-Progress)`);
-        // Truncation already done above
+            const studentMap = {};
+            for (const record of audits) {
+              if (!record.pe_group_name) continue;
+              if (!studentMap[record.student_id]) {
+                studentMap[record.student_id] = {
+                  student_name: record.student_name,
+                  uokCounts: {}
+                };
+                UOKS.forEach(u => studentMap[record.student_id].uokCounts[u.name] = 0);
+              }
+              const uokName = record.pe_group_name;
+              const isUok = UOKS.some(u => u.name === uokName);
+              if (isUok && record.grade_result === 'Pass') {
+                studentMap[record.student_id].uokCounts[uokName] = (studentMap[record.student_id].uokCounts[uokName] || 0) + 1;
+              }
+            }
+
+            let insertedCount = 0;
+            for (const [studentId, data] of Object.entries(studentMap)) {
+              for (const uok of UOKS) {
+                const count = data.uokCounts[uok.name] || 0;
+                if (count < 2) {
+                  // Write shortfall to the normalizedYear (so it shows up in current view), OR keep it at loopYearStr?
+                  // User said "Inclusive... send their result to client... before the year... and up to".
+                  // Usually user filters by "2024-25". If shortfall happened in "2023-24", should it show?
+                  // Yes, "Inclusive" means "Show me all active shortfalls up to this point".
+                  // So we write it with academic_year = normalizedYear (the viewed year) effectively snapshots "Current Status".
+                  // OR we write as occurred year, and Frontend filters? 
+                  // User: "DISPLAY THOSE... SINCE ONLY UOK HAS VALUES".
+                  // Safe bet: Write it with the *Selected Academic Year* so the basic GET query finds it.
+                  
+                  await uok.model.upsert({
+                    student_id: studentId,
+                    student_name: data.student_name,
+                    batch,
+                    academic_year: normalizedYear, // Key strategy: Persist as "Current Active Shortfall" for the requested view
+                    count_met: count,
+                    audit_date: new Date()
+                  });
+                  insertedCount++;
+                  results.push({ student: data.student_name, uok: uok.name, risk: 'Low Count', count });
+                }
+              }
+            }
+            totalFlagged += insertedCount;
+            console.log(`[UoK Audit] Year 1 Check Done. Flagged: ${insertedCount} issues.`);
+
+           } else {
+             console.log(`[UoK Audit] Year 1 (${loopYearStr}) not fully completed yet. Skipping UoK check.`);
+           }
+        }
       }
 
-      // Re-fetch counts for UI response (total flagged records across all UoK)
+      console.log(`[UoK Audit] Finished. Total Flagged Records: ${totalFlagged}.`);
+      if (totalFlagged === 0) console.log(`[UoK Audit] Result: 0 shortfalls found.`);
+
+      // Re-fetch counts
       const uokCounts = await Promise.all(UOKS.map(async (uok) => {
         const count = await uok.model.count({ where: { batch, academic_year: normalizedYear } });
         return { uok: uok.name, flaggedCount: count };
@@ -213,7 +225,7 @@ const uokAuditingController = {
 
       res.json({ message: 'Audit completed', uokCounts, details: results });
     } catch (error) {
-      console.error('Error triggering UoK audit:', error);
+      console.error('[UoK Audit] CRTICIAL ERROR:', error);
       res.status(500).json({ message: 'Error triggering audit', error: error.message });
     }
   },

@@ -242,8 +242,8 @@ const AuditingConsole = () => {
             const { batch, academicYear, period } = filters;
             // For Specialization, we need 'semester' which is 'period' here.
 
-            // Parallel execution: Trigger All
-            await Promise.all([
+            // Parallel execution: Trigger All (Robustly)
+            await Promise.allSettled([
                 auditingService.runUokAudit(batch, academicYear, period),
                 auditingService.runSportsAudit(batch, academicYear, period),
                 auditingService.runCgpaAudit(batch, academicYear, period),
@@ -252,8 +252,8 @@ const AuditingConsole = () => {
                 auditingService.runFoundationAudit(batch, academicYear, period)
             ]);
 
-            // Fetch All Results
-            const [uokRes, sportsRes, cgpaRes, specRes, expRes, foundRes] = await Promise.all([
+            // Fetch All Results (Robustly)
+            const results = await Promise.allSettled([
                 auditingService.fetchUokResults(batch, academicYear),
                 auditingService.fetchSportsResults(batch, academicYear, period),
                 auditingService.fetchCgpaResults(batch, academicYear, period),
@@ -262,37 +262,45 @@ const AuditingConsole = () => {
                 auditingService.fetchFoundationResults(batch, academicYear, period)
             ]);
 
-            // Process UoK Details
-            const uokDetails = {};
-            uokRes.data.forEach(item => {
-                if (!uokDetails[item.uok_name]) uokDetails[item.uok_name] = [];
-                uokDetails[item.uok_name].push(item);
-            });
-            const affectedCategories = Object.keys(uokRes.stats.byCategory || {}).filter(k => (uokRes.stats.byCategory[k] || 0) > 0).length;
+            const [uokRes, sportsRes, cgpaRes, specRes, expRes, foundRes] = results.map(r =>
+                r.status === 'fulfilled' ? r.value : null
+            );
 
-            // Process CGPA Lowest
-            const lowestGpa = cgpaRes.data.length > 0
+            // Default Structures if Fetch Fails
+            // UoK
+            const uokStats = uokRes?.stats?.byCategory || {};
+            const uokDetails = {};
+            if (uokRes?.data) {
+                uokRes.data.forEach(item => {
+                    if (!uokDetails[item.uok_name]) uokDetails[item.uok_name] = [];
+                    uokDetails[item.uok_name].push(item);
+                });
+            }
+            const affectedCategories = Object.keys(uokStats).filter(k => (uokStats[k] || 0) > 0).length;
+
+            // CGPA
+            const lowestGpa = (cgpaRes?.data?.length > 0)
                 ? Math.min(...cgpaRes.data.map(d => parseFloat(d.cumulative_gpa)).filter(g => !isNaN(g)))
                 : null;
 
-            // Process Specialization (Split Major/Minor)
-            const specMajor = specRes.data.filter(s => s.type === 'Major');
-            const specMinor = specRes.data.filter(s => s.type === 'Minor');
+            // Specialization
+            const specMajor = specRes?.data?.filter(s => s.type === 'Major') || [];
+            const specMinor = specRes?.data?.filter(s => s.type === 'Minor') || [];
 
             setAuditData({
-                uok: { summary: uokRes.stats.byCategory || {}, details: uokDetails, affectedCategories },
-                sports: { summary: { totalShortfalls: sportsRes.stats.totalShortfalls || 0 }, details: sportsRes.data || [] },
-                cgpa: { summary: { totalShortfalls: cgpaRes.stats.totalShortfalls || 0 }, details: cgpaRes.data || [], lowestGpa },
+                uok: { summary: uokStats, details: uokDetails, affectedCategories },
+                sports: { summary: { totalShortfalls: sportsRes?.stats?.totalShortfalls || 0 }, details: sportsRes?.data || [] },
+                cgpa: { summary: { totalShortfalls: cgpaRes?.stats?.totalShortfalls || 0 }, details: cgpaRes?.data || [], lowestGpa },
                 specialization: {
-                    summary: { major: specRes.stats.majorShortfalls || 0, minor: specRes.stats.minorShortfalls || 0 },
+                    summary: { major: specRes?.stats?.majorShortfalls || 0, minor: specRes?.stats?.minorShortfalls || 0 },
                     details: { major: specMajor, minor: specMinor }
                 },
-                experiential: { summary: { totalShortfalls: expRes.stats.totalShortfalls || 0 }, details: expRes.data || [] },
-                foundation: { summary: { totalShortfalls: foundRes.stats.totalShortfalls || 0 }, details: foundRes.data || [] }
+                experiential: { summary: { totalShortfalls: expRes?.stats?.totalShortfalls || 0 }, details: expRes?.data || [] },
+                foundation: { summary: { totalShortfalls: foundRes?.stats?.totalShortfalls || 0 }, details: foundRes?.data || [] }
             });
 
         } catch (error) {
-            console.error('Audit failed', error);
+            console.error('Audit critical failure', error);
         } finally {
             setLoading(false);
         }

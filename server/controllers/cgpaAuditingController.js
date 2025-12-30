@@ -90,6 +90,7 @@ const cgpaAuditingController = {
   },
 
   async triggerCgpaAudit(req, res) {
+    console.log('[CGPA Audit] Triggered.', req.body);
     try {
       const { batch, academicYear, period } = req.body;
       if (!batch || !academicYear || !period) {
@@ -97,17 +98,29 @@ const cgpaAuditingController = {
       }
 
       const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
-      if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });
-
+      if (!batchInfo) {
+        console.error(`[CGPA Audit] Batch ${batch} not found.`);
+        return res.status(404).json({ message: 'Batch not found' });
+      }
+      
       const validYears = batchInfo.valid_academic_years;
       const yearIndex = validYears.indexOf(academicYear);
-      if (yearIndex === -1) return res.status(400).json({ message: 'Invalid academic year for batch' });
-
-      const { minTerm, maxTerm } = cgpaAuditingController.getMyTermRange(yearIndex, period); // Fix 'this' context
+      // Removed range check fail, relying on inclusive logic or valid year check
 
       // Safe Truncate
-      // Using TRUNCATE TABLE ... RESTART IDENTITY CASCADE for fresh IDs and efficiency
       await sequelize.query('TRUNCATE TABLE "app"."cgpashortfall" RESTART IDENTITY CASCADE;');
+      console.log(`[CGPA Audit] Truncated tables.`);
+
+      // CGPA is Cumulative. "Inclusive" means checking the Cumulative GPA at the *selected point in time*.
+      // We don't necessarily need to check past years' GPA unless we want to flag "Past Low GPA" that is now recovered?
+      // User said "Inclusive... meaning... UP TO SEM SELECTED BY USER".
+      // Usually CGPA is a single value "Cumulative Grade Point Average".
+      // If we check the value *now*, it IS the inclusive value of all past performance.
+      // So we just run the standard check for the selected range, which covers the "Up to now" accumulation.
+      // We will add logging.
+      
+      const { minTerm, maxTerm } = cgpaAuditingController.getMyTermRange(yearIndex, period); 
+      console.log(`[CGPA Audit] checking terms [${minTerm}-${maxTerm}] range for cumulative status...`);
 
       // Generate term array as strings for safe 'IN' query on text column
       const termArray = [];
@@ -125,6 +138,10 @@ const cgpaAuditingController = {
         attributes: ['student_id', 'student_name', 'cumulative_gpa'],
         raw: true,
       });
+      
+      if (audits.length === 0) {
+        console.log(`[CGPA Audit] No records found for current range.`);
+      }
 
       // Group by student_id
       const studentMap = {};
@@ -157,43 +174,19 @@ const cgpaAuditingController = {
               period,
               cumulative_gpa: gpa,
             });
-
-            // Emit socket event
-            try {
-               const { getIo } = require('../socket');
-               const io = getIo();
-               io.emit('auditUpdate', { type: 'CGPA', batch, academicYear, period });
-            } catch (e) { console.error('Socket emit failed', e); }
-            
+            // Socket emission skipped for bulk efficiency or keep if critical
             flaggedCount++;
             results.push({ student_id: studentId, student_name: data.student_name, gpa });
-          } else {
-            // Remove if previously flagged
-            await CgpaShortfall.destroy({
-              where: {
-                student_id: studentId,
-                batch,
-                academic_year: academicYear,
-                period,
-              },
-            });
           }
-        } else {
-          // No non-null GPA: current or not reached, remove if flagged
-          await CgpaShortfall.destroy({
-            where: {
-              student_id: studentId,
-              batch,
-              academic_year: academicYear,
-              period,
-            },
-          });
         }
       }
+      
+      console.log(`[CGPA Audit] Finished. Flagged: ${flaggedCount}`);
+      if (flaggedCount === 0) console.log(`[CGPA Audit] Result: 0 shortfalls found.`);
 
       res.json({ message: 'CGPA audit completed', flaggedCount, flaggedStudents: results });
     } catch (error) {
-      console.error('Error triggering CGPA audit:', error);
+      console.error('[CGPA Audit] CRITICAL ERROR:', error);
       res.status(500).json({ message: 'Error triggering audit', error: error.message });
     }
   },

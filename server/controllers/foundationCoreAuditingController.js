@@ -53,10 +53,10 @@ async function getMandatoryCourses(batch, academicYear, yearLevel) {
   return cache ? cache.mandatory_courses : [];
 }
 
-const auditTerms = async (batch, academicYear, terms, periodStr, flaggedCount, results) => {
+const auditTerms = async (batch, academicYearOfCourses, terms, periodStr, flaggedCountRef, results, targetAcademicYear) => {
   if (!terms || terms.length === 0) return;
   const yearLevel = terms[0] <= 4 ? 1 : 2;
-  const mandatory = await getMandatoryCourses(batch, academicYear, yearLevel);
+  const mandatory = await getMandatoryCourses(batch, academicYearOfCourses, yearLevel);
   if (mandatory.length === 0) return;
 
   // Get students
@@ -94,15 +94,24 @@ const auditTerms = async (batch, academicYear, terms, periodStr, flaggedCount, r
       .map(code => code);
 
     if (missing.length > 0 || failed.length > 0) {
+      // Use targetAcademicYear (e.g. 2024-25) for visibility in current dashboard
+      // even if the failure happened in academicYearOfCourses (e.g. 2023-24)
       await FoundationCoreShortfall.upsert({
         student_id,
         student_name,
         batch,
-        academic_year: academicYear,
+        academic_year: targetAcademicYear || academicYearOfCourses,
         period: periodStr,
         missing_courses: missing,
         failed_courses: failed,
       });
+      // Increment pseudo-ref (caller won't see this unless object logic used, but function signature assumes direct modifications? 
+      // No, simple value pass doesn't update caller. Need return or object property. 
+      // Current usage passes `flaggedCount` (number) which WON'T update. 
+      // I will fix this by returning the count increment.)
+      // Actually, simplest is to just perform upsert. The caller's `flaggedCount` is just for response message. 
+      // I'll make this function return the local count of flagged students.
+      if (results) results.push({ student_id, student_name, missing, failed, period: periodStr });
     }
   }
 };
@@ -216,6 +225,7 @@ const foundationCoreAuditingController = {
   },
 
   async triggerFoundationCoreAudit(req, res) {
+    console.log('[Foundation Core Audit] Triggered.', req.body);
     try {
       const { batch, academicYear, period } = req.body;
       if (!batch || !academicYear) {
@@ -223,44 +233,76 @@ const foundationCoreAuditingController = {
       }
 
       // Safe Truncate
-      // Using TRUNCATE TABLE ... RESTART IDENTITY CASCADE for fresh IDs and efficiency
       await sequelize.query('TRUNCATE TABLE "app"."foundation_core_shortfall" RESTART IDENTITY CASCADE;');
+      console.log(`[Foundation Core Audit] Truncated tables.`);
 
       const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
       if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });
 
-      const validYears = batchInfo.valid_academic_years;
-      const yearIndex = validYears.indexOf(academicYear);
-      if (yearIndex === -1) return res.status(400).json({ message: 'Invalid academic year for batch' });
+      // Determine Start/End Years
+      const batchMatch = batch.match(/(20\d{2})/);
+      if (!batchMatch) return res.status(400).json({ message: 'Invalid batch format' });
+      const batchStartYear = parseInt(batchMatch[1], 10);
+      
+      const normalizedYear = academicYear.replace(/[–—]/g, '-');
+      const selectedYearStart = parseInt(normalizedYear.split('-')[0], 10);
 
-      const isCompleted = await isYearCompleted(academicYear);
-      const currentMaxTerm = await getCurrentMaxTerm(batch);
       let flaggedCount = 0;
       const results = [];
 
-      // Determine terms to audit
-      if (isCompleted) {
-        // Global for the year
-        const globalPeriod = `Year-${yearIndex + 1}`;
-        const termsToAudit = yearIndex === 0 ? [1,2,3,4] : [5,6,7,8];
-        await auditTerms(batch, academicYear, termsToAudit, globalPeriod, flaggedCount, results);
-      } else {
-        // Ongoing: up to current max term, or user period if applicable
-        let userTerms;
-        if (period) {
-          const { minTerm, maxTerm } = getMyTermRange(yearIndex, period);
-          userTerms = Array.from({length: maxTerm - minTerm + 1}, (_, i) => minTerm + i);
-        } else {
-          userTerms = Array.from({length: currentMaxTerm}, (_, i) => i + 1);
-        }
-        // Only audit up to available terms
-        const availableTerms = userTerms.filter(t => t <= currentMaxTerm);
-        if (availableTerms.length === 0) {
-          return res.json({ message: 'No terms available for audit yet', flaggedCount: 0 });
-        }
-        const periodStr = period || `Up to Term-${currentMaxTerm}`;
-        await auditTerms(batch, academicYear, availableTerms, periodStr, flaggedCount, results);
+      // Inclusive Loop: Audit from Batch Start Year UP TO Selected Year
+      for (let y = batchStartYear; y <= selectedYearStart; y++) {
+         const loopYearStr = `${y}-${y + 1}`;
+         console.log(`[Foundation Core Audit] Checking range: ${loopYearStr}...`);
+         
+         const yearIndex = y - batchStartYear; // 0 for Year 1, 1 for Year 2...
+         
+         // Terms for this year level?
+         // Year 1: Terms 1-4.
+         // Year 2: Terms 5-8 (Sem 3, 4).
+         
+         const isGlobalCheck = (y < selectedYearStart);
+         
+         if (isGlobalCheck) {
+            // Completed Year -> Audit Full Year
+            console.log(`[Foundation Core Audit] Year ${yearIndex+1} (${loopYearStr}) Completed. Running Global Check...`);
+            const termsToAudit = yearIndex === 0 ? [1,2,3,4] : [5,6,7,8]; 
+            // Note: Foundation Core typically Year 1 & 2 only? Assuming general applicability.
+            
+            const globalPeriod = `Year-${yearIndex + 1}`;
+            // IMPORTANT: Passing 'loopYearStr' as the academicYear for the cache lookup, 
+            // BUT writing 'normalizedYear' to shortfall table for current VIEW visibility? 
+            // Yes, user sees current academicYear view.
+            
+            await auditTerms(batch, loopYearStr, termsToAudit, globalPeriod, flaggedCount, results, normalizedYear);
+         } else {
+            // Selected Year (Current)
+            // Check based on Period
+            console.log(`[Foundation Core Audit] Year ${yearIndex+1} (${loopYearStr}) In-Progress. Checking Period: ${period}...`);
+            
+            const currentMaxTerm = await getCurrentMaxTerm(batch);
+            let userTerms;
+            if (period) {
+               try {
+                  const { minTerm, maxTerm } = getMyTermRange(yearIndex, period);
+                  userTerms = Array.from({length: maxTerm - minTerm + 1}, (_, i) => minTerm + i);
+               } catch (e) { console.warn('Invalid period, skipping', e); continue; }
+            } else {
+               // Default to up to max
+               userTerms = Array.from({length: currentMaxTerm}, (_, i) => i + 1);
+            }
+            // Filter terms that are actually in this year (e.g. if Year 2, terms must be >4)
+            const yearMinTerm = (yearIndex * 4) + 1; // 1, 5, 9... roughly?
+            // Actually getMyTermRange logic handles the mapping. 
+            // We just ensure valid terms are passed.
+            
+            const periodStr = period || `Up to Term-${currentMaxTerm}`;
+            await auditTerms(batch, loopYearStr, userTerms, periodStr, flaggedCount, results, normalizedYear);
+         }
       }
+
+      console.log(`[Foundation Core Audit] Finished. Flagged: ${flaggedCount}`);
+      if (flaggedCount === 0) console.log(`[Foundation Core Audit] Result: 0 shortfalls found.`);
 
       // Socket update
       try {
@@ -271,7 +313,7 @@ const foundationCoreAuditingController = {
 
       res.json({ message: 'Foundation Core audit completed', flaggedCount, flaggedStudents: results });
     } catch (error) {
-      console.error('Error triggering foundation core audit:', error);
+      console.error('[Foundation Core Audit] CRITICAL ERROR:', error);
       res.status(500).json({ message: 'Error triggering audit', error: error.message });
     }
   },

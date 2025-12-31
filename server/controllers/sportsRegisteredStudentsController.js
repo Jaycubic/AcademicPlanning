@@ -4,6 +4,7 @@ const sequelize = require('../config/connection');
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const redis = require('redis');
 const { cacheSportsRegisteredStudents } = require('../service/cacheSportsRegisteredStudents'); // Import to trigger refresh on writes
+const { importSportsRegisteredStudentsData, importSportsCourseSetupData } = require('./importSportsRegisteredStudentsController');
 require('dotenv').config();
 
 const redisClient = redis.createClient({
@@ -305,6 +306,39 @@ const sportsRegisteredStudentsController = {
     } catch (error) {
       console.error('Error deleting sports registered student:', error);
       res.status(500).json({ message: 'Error deleting sports registered student', error: error.message });
+    }
+  },
+
+  async importFromSheet(req, res) {
+    try {
+      const response = await importSportsRegisteredStudentsData();
+      if (response.success) {
+        cacheSportsRegisteredStudents();
+        res.json({ message: response.message });
+      } else {
+        res.status(400).json({ message: response.message });
+      }
+    } catch (error) {
+      console.error('Error importing sports registered students from sheet:', error);
+      res.status(500).json({ message: 'Error importing sports registered students', error: error.message });
+    }
+  },
+
+  async importScheduleFromSheet(req, res) {
+    try {
+      const response = await importSportsCourseSetupData();
+      if (response.success) {
+        // No cache helper for course setup yet? Or does it use same? 
+        // Assuming no strict cache invalidation needed for schedule yet or handled elsewhere.
+        // If there was a cache service for course setup, I would call it.
+        // For now just respond.
+        res.json({ message: response.message });
+      } else {
+        res.status(400).json({ message: response.message });
+      }
+    } catch (error) {
+      console.error('Error importing sports course schedule from sheet:', error);
+      res.status(500).json({ message: 'Error importing sports course schedule', error: error.message });
     }
   },
 };

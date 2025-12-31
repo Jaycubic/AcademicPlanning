@@ -11,6 +11,8 @@ router.post('/add-drop', validateToken, sportsRegisteredStudentsController.creat
 router.post('/', validateToken, sportsRegisteredStudentsController.createSportsRegisteredStudent);
 router.get('/:id', validateToken, sportsRegisteredStudentsController.getSportsRegisteredStudentById);
 router.put('/:id', validateToken, sportsRegisteredStudentsController.updateSportsRegisteredStudent);
+router.post('/import', validateToken, sportsRegisteredStudentsController.importFromSheet);
+router.post('/import-schedule', validateToken, sportsRegisteredStudentsController.importScheduleFromSheet);
 router.delete('/:id', validateToken, sportsRegisteredStudentsController.deleteSportsRegisteredStudent);
 
 module.exports = router;

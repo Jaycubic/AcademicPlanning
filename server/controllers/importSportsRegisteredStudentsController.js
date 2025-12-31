@@ -240,18 +240,25 @@ async function importSportsCourseSetupData() {
       // Simple safe converters
       const formatDate = (d) => {
           if (!d) return null;
-          // Assume format dd-mm-yyyy or similar from sheet if text, or standard date.
-          // If sheet returns "24-11-2025" or ISO.
-          // Postgres DATEONLY expects 'YYYY-MM-DD'.
-          // Sheet might return 'dd/mm/yyyy'.
-          // Let's try to parse standardized if possible, or pass as is if ISO.
-          // Simplest is to assume standard sheet string or ISO.
-          // If we need custom parsing:
+          // User specified format: M/D/YYYY (e.g., 1/6/2026)
+          // We need to convert it to YYYY-MM-DD for Postgres.
+          
           const parts = d.split(/[-/]/);
           if (parts.length === 3) {
-             // Heuristic: if first part > 12 likely YYYY (iso), else DD-MM-YYYY
-             if (parts[0].length === 4) return d; // YYYY-MM-DD
-             return `${parts[2]}-${parts[1]}-${parts[0]}`; // DD-MM-YYYY -> YYYY-MM-DD
+             const p0 = parts[0].padStart(2, '0');
+             const p1 = parts[1].padStart(2, '0');
+             const p2 = parts[2];
+
+             // If Year is first (YYYY-MM-DD)
+             if (p0.length === 4) {
+                 return `${p0}-${p1}-${p2}`;
+             }
+             // If Year is last (M/D/YYYY or D/M/YYYY)
+             // User explicitly said M/D/YYYY
+             if (p2.length === 4) {
+                 // p0 = Month, p1 = Day, p2 = Year
+                 return `${p2}-${p0}-${p1}`; 
+             }
           }
           return d; 
       };

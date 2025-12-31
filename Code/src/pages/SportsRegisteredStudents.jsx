@@ -61,6 +61,7 @@ import {
   TrashIcon,
   MagnifyingGlassIcon,
   FunnelIcon,
+  PlusIcon,
   MinusIcon,
   CalendarIcon,
   CloudArrowDownIcon,

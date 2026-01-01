@@ -266,20 +266,29 @@ const sportsAuditingController = {
       if (normalizedYear) where.academic_year = normalizedYear;
 
       // Smart Period Logic:
-      // If this is the batch start year AND it is already completed, the user's period selection 
-      // (Term-X) is ignored for retrieval, and we return the 'Year-1' global shortfalls.
+      // Since Sports is a Year 1 requirement, we must be smart about which results we return.
       const batchMatch = batch ? batch.match(/(20\d{2})/) : null;
       if (batchMatch && normalizedYear) {
          const batchStartYear = parseInt(batchMatch[1], 10);
          const selectedYearStart = parseInt(normalizedYear.split('-')[0], 10);
+         
          const isYear1 = selectedYearStart === batchStartYear;
-         if (isYear1) {
-            const endOfYear1 = new Date(batchStartYear + 1, 7, 31);
+         const isLaterYear = selectedYearStart > batchStartYear;
+
+         if (isLaterYear) {
+            // For any year after Year 1, we only show the global Year-1 results 
+            // because there are no Sports courses in Year 2+.
+            where.period = 'Year-1';
+         } else if (isYear1) {
+            // For Year 1, determine if it is completed
+            const endOfYear1 = new Date(batchStartYear + 1, 7, 31); // Aug 31
             const isCompleted = new Date() > endOfYear1;
+            
             if (isCompleted) {
-               // We ignore the specific period filter and only look for Year-1
+               // If Year 1 is done, any selected term (1-4) should show the global Year-1 results
                where.period = 'Year-1';
             } else if (period) {
+               // If Year 1 is in progress, only show the specific Term-X results
                where.period = period;
             }
          } else if (period) {

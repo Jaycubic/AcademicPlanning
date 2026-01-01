@@ -131,139 +131,123 @@ const sportsAuditingController = {
       let totalFlagged = 0;
       const results = [];
 
-      // Inclusive Loop: Audit from Start Year to Selected Year
+      // 3. Inclusive Loop: Audit from Start Year to Selected Year
       for (let y = batchStartYear; y <= selectedYearStart; y++) {
-        const loopYearStr = `${y}-${y + 1}`;
-        console.log(`[Sports Audit] Checking range: ${loopYearStr}...`);
+         const loopYearStr = `${y}-${y + 1}`;
+         console.log(`[Sports Audit] Checking range: ${loopYearStr}...`);
 
-        // Check if this year is Year 1
-        const isYear1Str = `${batchStartYear}-${batchStartYear + 1}`;
-        
-        if (loopYearStr === isYear1Str) {
-           // Check if Year 1 is completed
-           const endOfYear1 = new Date(y + 1, 7, 31);
-           const currentDate = new Date();
-           const isCompleted = currentDate > endOfYear1;
-           
-           if (isCompleted) {
-             console.log(`[Sports Audit] Year 1 (${loopYearStr}) Completed. Running Global Sports Check...`);
-             // Global Check logic
-             const audits = await DegreeProgressAudit.findAll({
-              where: {
-                class_year: batch,
-                my_term: { [Op.in]: ['1', '2', '3', '4'] },
-                enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
-              },
-              attributes: ['student_id', 'student_name', 'pe_group_name', 'grade_result', 'my_term'],
-              raw: true,
-            });
-
-            const studentMap = {};
-            for (const audit of audits) {
-              if (!studentMap[audit.student_id]) {
-                studentMap[audit.student_id] = {
-                  student_name: audit.student_name,
-                  passedTerms: new Set(),
-                };
-              }
-              if (audit.pe_group_name && audit.pe_group_name.includes('Sports Courses') && audit.grade_result === 'Pass') {
-                studentMap[audit.student_id].passedTerms.add(audit.my_term);
-              }
-            }
-
-            let insertedCount = 0;
-            const globalPeriod = 'Year-1';
-            for (const [studentId, data] of Object.entries(studentMap)) {
-               const numPassed = data.passedTerms.size;
-               if (numPassed < 4) {
-                 const details = `Only ${numPassed} sports passes completed in Year-1`;
-                 await SportsShortfall.upsert({
-                    student_id: studentId,
-                    student_name: data.student_name,
-                    batch,
-                    academic_year: normalizedYear, // Persist for selected view
-                    period: globalPeriod,
-                    shortfall_details: details,
-                    count_passed: numPassed,
-                 });
-                 // Socket emit skipped inside loop for perf, or batched? Original had it per student. 
-                 // Keeping it minimal or moving outside.
-                 insertedCount++;
-                 results.push({ student_id: studentId, student_name: data.student_name, count_passed: numPassed, details });
-               }
-            }
-            totalFlagged += insertedCount;
-            console.log(`[Sports Audit] Year 1 Global Check Done. Flagged: ${insertedCount}`);
-
-           } else {
-             // Year 1 In-Progress (Per Term Check if selected)
-             // Only run if this is the SELECTED year and we have a PERIOD
-             if (y === selectedYearStart && period) {
-               console.log(`[Sports Audit] Year 1 (${loopYearStr}) In-Progress. Checking Period: ${period}...`);
+         const isYear1Str = `${batchStartYear}-${batchStartYear + 1}`;
+         
+         if (loopYearStr === isYear1Str) {
+            // Determine if Year 1 is COMPLETED
+            const endOfYear1 = new Date(y + 1, 7, 31); // Aug 31
+            const isCompleted = new Date() > endOfYear1;
+            
+            if (isCompleted) {
+               console.log(`[Sports Audit] Year 1 (${loopYearStr}) Completed. Running Global Check...`);
                
-               // Logic for specific period
-               // Determine valid terms for this period
-               const validYears = batchInfo.valid_academic_years;
-               const yearIndex = validYears.indexOf(normalizedYear);
-               let targetTerms = [];
-               try {
-                 targetTerms = (await sportsAuditingController.getMyTermForPeriod(yearIndex, period)).map(String);
-               } catch (e) { console.warn('Invalid period for term check', e); targetTerms = []; }
+               // Fetch all active students first so we catch those with 0 sports records
+               const allStudents = await DegreeProgressAudit.findAll({
+                  where: {
+                     class_year: batch,
+                     enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] }
+                  },
+                  attributes: ['student_id', 'student_name'],
+                  group: ['student_id', 'student_name'],
+                  raw: true
+               });
 
-               if (targetTerms.length > 0) {
-                 const audits = await DegreeProgressAudit.findAll({
-                    where: {
-                      class_year: batch,
-                      my_term: { [Op.in]: targetTerms },
-                      enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
-                    },
-                    attributes: ['student_id', 'student_name', 'pe_group_name', 'grade_result', 'my_term'],
-                    raw: true,
-                 });
+               const audits = await DegreeProgressAudit.findAll({
+                  where: {
+                     class_year: batch,
+                     my_term: { [Op.in]: ['1', '2', '3', '4'] },
+                     pe_group_name: { [Op.iLike]: '%Sports Courses%' },
+                     enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
+                  },
+                  attributes: ['student_id', 'student_name', 'grade_result', 'my_term'],
+                  raw: true,
+               });
 
-                 const studentMap = {};
-                 for (const audit of audits) {
-                    const key = `${audit.student_id}-${audit.my_term}`;
-                    if (!studentMap[key]) {
-                      studentMap[key] = {
-                        student_name: audit.student_name,
-                         hasSports: false,
-                         gradeResult: null,
-                      };
-                    }
-                    if (audit.pe_group_name && audit.pe_group_name.includes('Sports Courses')) {
-                      studentMap[key].hasSports = true;
-                      studentMap[key].gradeResult = audit.grade_result;
-                    }
-                 }
+               const studentMap = {};
+               allStudents.forEach(s => {
+                  studentMap[s.student_id] = {
+                     student_name: s.student_name,
+                     passedTerms: new Set(),
+                  };
+               });
 
-                 let termFlagged = 0;
-                 for (const [key, data] of Object.entries(studentMap)) {
-                    const [studentId, myTerm] = key.split('-');
-                    const termName = `Term-${myTerm}`;
-                    if (data.hasSports && data.gradeResult !== null && data.gradeResult !== 'Pass') {
-                       const details = `Failed Sports Course in ${termName}`;
-                       await SportsShortfall.upsert({
-                          student_id: studentId,
-                          student_name: data.student_name,
-                          batch,
-                          academic_year: normalizedYear,
-                          period: termName,
-                          shortfall_details: details,
-                          count_passed: 0,
-                       });
-                       termFlagged++;
-                       results.push({ student_id: studentId, student_name: data.student_name, term: termName, details });
-                    }
-                 }
-                 totalFlagged += termFlagged;
-                 console.log(`[Sports Audit] Year 1 Term Check Done. Flagged: ${termFlagged}`);
+               for (const audit of audits) {
+                  if (studentMap[audit.student_id] && audit.grade_result === 'Pass') {
+                     studentMap[audit.student_id].passedTerms.add(audit.my_term);
+                  }
                }
-             }
-           }
-        } else {
-             console.log(`[Sports Audit] Skipping ${loopYearStr} (Sports is Year 1 only).`);
-        }
+
+               let insertedCount = 0;
+               for (const [studentId, data] of Object.entries(studentMap)) {
+                  const numPassed = data.passedTerms.size;
+                  if (numPassed < 4) {
+                     const details = numPassed === 0 ? "No sports passes found in Year-1" : `Only ${numPassed} sports passes completed in Year-1 (Requires 4)`;
+                     await SportsShortfall.upsert({
+                        student_id: studentId,
+                        student_name: data.student_name,
+                        batch,
+                        academic_year: normalizedYear,
+                        period: 'Year-1',
+                        shortfall_details: details,
+                        count_passed: numPassed,
+                     });
+                     insertedCount++;
+                     results.push({ student_id: studentId, student_name: data.student_name, details });
+                  }
+               }
+               totalFlagged += insertedCount;
+            } else {
+               // Year 1 In-Progress: Honor selected period/term
+               if (y === selectedYearStart && period) {
+                  console.log(`[Sports Audit] Year 1 (${loopYearStr}) In-Progress. Checking: ${period}...`);
+                  
+                  const yearIndex = batchInfo.valid_academic_years.indexOf(normalizedYear);
+                  let targetTerms = [];
+                  try {
+                     targetTerms = (await sportsAuditingController.getMyTermForPeriod(yearIndex, period)).map(String);
+                  } catch (e) { targetTerms = []; }
+
+                  if (targetTerms.length > 0) {
+                     const audits = await DegreeProgressAudit.findAll({
+                        where: {
+                           class_year: batch,
+                           my_term: { [Op.in]: targetTerms },
+                           pe_group_name: { [Op.iLike]: '%Sports Courses%' },
+                           enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
+                        },
+                        attributes: ['student_id', 'student_name', 'grade_result', 'my_term'],
+                        raw: true,
+                     });
+
+                     let termFlagged = 0;
+                     for (const audit of audits) {
+                        const grade = audit.grade_result;
+                        // Case 2b: Sports Course exists but grade is not 'Pass' and not NULL
+                        if (grade !== null && grade !== 'Pass') {
+                           await SportsShortfall.upsert({
+                              student_id: audit.student_id,
+                              student_name: audit.student_name,
+                              batch,
+                              academic_year: normalizedYear,
+                              period: `Term-${audit.my_term}`,
+                              shortfall_details: `Failed Sports Course: ${grade}`,
+                              count_passed: 0,
+                           });
+                           termFlagged++;
+                           results.push({ student_id: audit.student_id, student_name: audit.student_name, details: `Failed in Term-${audit.my_term}` });
+                        }
+                        // Case 1 (Missing) and Case 3 (NULL) are skipped per policy
+                     }
+                     totalFlagged += termFlagged;
+                  }
+               }
+            }
+         }
       }
 
       console.log(`[Sports Audit] Finished. Total Flagged: ${totalFlagged}`);

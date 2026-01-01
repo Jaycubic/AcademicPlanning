@@ -168,10 +168,14 @@ const AuditingConsole = () => {
         loadBatches();
     }, []);
 
-    // Cascade Filters
+    // Cascade Filters: Reset children when parent changes
     useEffect(() => {
         if (filters.batch) {
-            loadYears();
+            // Reset children immediately for smooth UI
+            setValidYears([]);
+            setPeriods([]);
+            setFilters(prev => ({ ...prev, academicYear: '', period: '' }));
+            loadYears(filters.batch);
         } else {
             resetCascade();
         }
@@ -179,7 +183,10 @@ const AuditingConsole = () => {
 
     useEffect(() => {
         if (filters.batch && filters.academicYear) {
-            loadPeriods();
+            // Reset child immediately
+            setPeriods([]);
+            setFilters(prev => ({ ...prev, period: '' }));
+            loadPeriods(filters.batch, filters.academicYear);
         } else {
             setPeriods([]);
             setFilters(prev => ({ ...prev, period: '' }));
@@ -196,23 +203,25 @@ const AuditingConsole = () => {
         }
     };
 
-    const loadYears = async () => {
+    const loadYears = async (currentBatch) => {
         try {
-            const data = await auditingService.getValidAcademicYears(filters.batch);
+            const data = await auditingService.getValidAcademicYears(currentBatch);
             setValidYears(data);
-            if (data.length > 0 && !filters.academicYear) {
-                setFilters(prev => ({ ...prev, academicYear: data[0], period: '' }));
+            // Default to first year of the new batch
+            if (data.length > 0) {
+                setFilters(prev => ({ ...prev, academicYear: data[0] }));
             }
         } catch (error) {
             console.error('Failed to load years', error);
         }
     };
 
-    const loadPeriods = async () => {
+    const loadPeriods = async (currentBatch, currentYear) => {
         try {
-            const data = await auditingService.getValidPeriods(filters.batch, filters.academicYear);
+            const data = await auditingService.getValidPeriods(currentBatch, currentYear);
             setPeriods(data);
-            if (data.length > 0 && !filters.period) {
+            // Default to first period of the new year
+            if (data.length > 0) {
                 setFilters(prev => ({ ...prev, period: data[0] }));
             }
         } catch (error) {
@@ -383,9 +392,13 @@ const AuditingConsole = () => {
                 header: 'Detail',
                 render: (row) => {
                     let detail;
-                    if (colorScheme === 'orange') detail = row.shortfall_details || `${row.count_passed || 0} Passes`; // Sports
+                    if (colorScheme === 'orange') detail = row.shortfall_details || 'Failed Req.'; // Sports
                     else if (colorScheme === 'red') detail = `GPA: ${row.cumulative_gpa || 'N/A'}`; // CGPA
-                    else detail = 'Shortfall'; // UoK: Always Shortfall per user request
+                    else {
+                        // UoK Refinement: 1 met = 1 Failed, 0 met = Shortfall
+                        if (row.count_met === 1) detail = '1 course Failed';
+                        else detail = 'Shortfall';
+                    }
 
                     const badgeColor = 'orange'; // Force Amber/Red logic as requested by user
 
@@ -479,12 +492,13 @@ const AuditingConsole = () => {
                         let content = null;
 
                         if (tableId === 'sports') {
-                            content = row.shortfall_details || `${row.count_passed || 0} Passes`;
+                            content = row.shortfall_details || 'Requirement Not Met';
                         } else if (tableId === 'cgpa') {
                             content = `GPA: ${row.cumulative_gpa || 'N/A'}`;
                         } else if (tableId === 'uok') {
-                            // User Request: Always show "Shortfall", never "1 Course Passed"
-                            content = 'Shortfall';
+                            // User Request: Refined logic for UoK
+                            if (row.count_met === 1) content = '1 course Failed';
+                            else content = 'Shortfall';
                         } else if (tableId === 'specialization') {
                             const missing = row.missing_courses || [];
                             const failed = row.failed_courses || [];
@@ -688,8 +702,8 @@ const AuditingConsole = () => {
             <MotionBox initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} mb={8}>
                 <Flex justify="space-between" align="center" direction={['column', 'row']} gap={4}>
                     <VStack align="start" spacing={1}>
-                        <Text fontSize="3xl" fontWeight="900" bgGradient={gradientText} bgClip="text">
-                            Auditing Console
+                        <Text fontSize="3xl" fontWeight="900" bgGradient={gradientText} bgClip="text" title="Academic Progress Audit">
+                            Academic Progress Audit
                         </Text>
                         <Text color="gray.500" fontSize="sm">
                             Self-driven shortfall detection: Focus on flagged students only.

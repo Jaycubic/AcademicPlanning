@@ -101,7 +101,7 @@ const sportsAuditingController = {
     return targetTerms;
   },
 
-  async triggerSportsAudit(req, res) {
+   async triggerSportsAudit(req, res) {
     console.log('[Sports Audit] Triggered.', req.body);
     try {
       const { batch, academicYear, period } = req.body;
@@ -110,7 +110,6 @@ const sportsAuditingController = {
       }
 
       // Safe Truncate First
-      // Using TRUNCATE TABLE ... RESTART IDENTITY CASCADE for fresh IDs and efficiency
       await sequelize.query('TRUNCATE TABLE "app"."sports_shortfall" RESTART IDENTITY CASCADE;');
       console.log(`[Sports Audit] Truncated tables.`);
 
@@ -146,7 +145,6 @@ const sportsAuditingController = {
             if (isCompleted) {
                console.log(`[Sports Audit] Year 1 (${loopYearStr}) Completed. Running Global Check...`);
                
-               // Fetch all active students first so we catch those with 0 sports records
                const allStudents = await DegreeProgressAudit.findAll({
                   where: {
                      class_year: batch,
@@ -186,7 +184,8 @@ const sportsAuditingController = {
                for (const [studentId, data] of Object.entries(studentMap)) {
                   const numPassed = data.passedTerms.size;
                   if (numPassed < 4) {
-                     const details = numPassed === 0 ? "No sports passes found in Year-1" : `Only ${numPassed} sports passes completed in Year-1 (Requires 4)`;
+                     const numFailed = 4 - numPassed;
+                     const details = `Failed ${numFailed} Sports Courses in Year-1`;
                      await SportsShortfall.upsert({
                         student_id: studentId,
                         student_name: data.student_name,
@@ -227,7 +226,6 @@ const sportsAuditingController = {
                      let termFlagged = 0;
                      for (const audit of audits) {
                         const grade = audit.grade_result;
-                        // Case 2b: Sports Course exists but grade is not 'Pass' and not NULL
                         if (grade !== null && grade !== 'Pass') {
                            await SportsShortfall.upsert({
                               student_id: audit.student_id,
@@ -235,13 +233,12 @@ const sportsAuditingController = {
                               batch,
                               academic_year: normalizedYear,
                               period: `Term-${audit.my_term}`,
-                              shortfall_details: `Failed Sports Course: ${grade}`,
+                              shortfall_details: `Sports Course Failed in Term-${audit.my_term}`,
                               count_passed: 0,
                            });
                            termFlagged++;
                            results.push({ student_id: audit.student_id, student_name: audit.student_name, details: `Failed in Term-${audit.my_term}` });
                         }
-                        // Case 1 (Missing) and Case 3 (NULL) are skipped per policy
                      }
                      totalFlagged += termFlagged;
                   }
@@ -251,8 +248,6 @@ const sportsAuditingController = {
       }
 
       console.log(`[Sports Audit] Finished. Total Flagged: ${totalFlagged}`);
-      if (totalFlagged === 0) console.log(`[Sports Audit] Result: 0 shortfalls found.`);
-
       res.json({ message: 'Sports audit completed', flaggedCount: totalFlagged, flaggedStudents: results });
     } catch (error) {
       console.error('[Sports Audit] CRITICAL ERROR:', error);
@@ -264,25 +259,46 @@ const sportsAuditingController = {
     try {
       const { batch, academicYear, period, page = 1, limit = 100, search = '' } = req.query;
       
-      // Filter logic: Batch/Year required. Period optional (Global vs Term view)
-      // Actually console sends all filters.
+      const normalizedYear = academicYear ? academicYear.replace(/[–—]/g, '-') : null;
+
       const where = {};
       if (batch) where.batch = batch;
-      if (academicYear) where.academic_year = academicYear;
-      if (period) where.period = period;
+      if (normalizedYear) where.academic_year = normalizedYear;
+
+      // Smart Period Logic:
+      // If this is the batch start year AND it is already completed, the user's period selection 
+      // (Term-X) is ignored for retrieval, and we return the 'Year-1' global shortfalls.
+      const batchMatch = batch ? batch.match(/(20\d{2})/) : null;
+      if (batchMatch && normalizedYear) {
+         const batchStartYear = parseInt(batchMatch[1], 10);
+         const selectedYearStart = parseInt(normalizedYear.split('-')[0], 10);
+         const isYear1 = selectedYearStart === batchStartYear;
+         if (isYear1) {
+            const endOfYear1 = new Date(batchStartYear + 1, 7, 31);
+            const isCompleted = new Date() > endOfYear1;
+            if (isCompleted) {
+               // We ignore the specific period filter and only look for Year-1
+               where.period = 'Year-1';
+            } else if (period) {
+               where.period = period;
+            }
+         } else if (period) {
+            where.period = period;
+         }
+      } else if (period) {
+         where.period = period;
+      }
       
       if (search) {
         where.student_name = { [Op.iLike]: `%${search}%` };
       }
 
-      // Calculate total for stats
       const totalCount = await SportsShortfall.count({ 
         where,
         distinct: true,
         col: 'student_id'
       });
 
-      // Pagination
       const offset = (parseInt(page) - 1) * parseInt(limit);
       
       const rows = await SportsShortfall.findAll({

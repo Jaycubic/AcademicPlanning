@@ -1,9 +1,8 @@
 // server/service/uokAuditingCron.js
 // Background cron for full UoK auditing (runs periodically, e.g., daily)
-// For real-time, controller will trigger similar logic on demand for specific filters
 
 const cron = require('node-cron');
-const { Op } = require('sequelize');
+const { Op, fn, col } = require('sequelize');
 const sequelize = require('../config/connection');
 const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const BatchAcademicYears = require('../models/BatchAcademicYears');
@@ -26,120 +25,88 @@ async function performUokAuditing(batch = null, academicYear = null) {
   try {
     console.log(`Performing UoK auditing for batch: ${batch || 'ALL'}, academicYear: ${academicYear || 'UP TO CURRENT'}`);
 
-    // Truncate if specific filter values provided (on-demand audit)
-    if (batch && academicYear) {
-      const destroyPromises = UOKS.map(uok => 
-        uok.model.destroy({ 
-          where: { 
-            batch, 
-            academic_year: academicYear 
-          } 
-        }).catch(err => {
-          console.error(`Error truncating ${uok.name}:`, err);
-          // Continue even if one fails
-        })
-      );
-      await Promise.all(destroyPromises);
-      console.log(`Truncated records for batch: ${batch}, academic_year: ${academicYear}`);
-    }
+    // If a specific batch is provided, we only audit that batch
+    const batchesToAudit = batch ? [batch] : await DegreeProgressAudit.findAll({
+      attributes: [[fn('DISTINCT', col('class_year')), 'class_year']],
+      raw: true
+    }).then(rows => rows.map(r => r.class_year));
 
-    // Get batches to audit (if specific, else all non-year1)
-    let whereClause = { 
-      enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
-      // Important: For global audit we typically look at Year 1 specific terms (1-4) primarily?
-      // Or just look at all valid records?
-      // "Piece 1" says: "Requirement: Each student must complete ... by the end of Year 1."
-      // So filtering for Terms 1-4 is safer to exclude potentially extra courses later (optional)
-      my_term: { [Op.between]: [1, 4] } 
-    };
-    if (batch) whereClause.class_year = batch;
+    for (const currentBatch of batchesToAudit) {
+      if (!currentBatch) continue;
 
-    const audits = await DegreeProgressAudit.findAll({
-      where: whereClause,
-      attributes: [
-        'student_id',
-        'student_name',
-        'class_year',
-        'pe_group_name',
-        'grade_result'
-      ],
-      // No grouping in SQL, handle in JS to count PASSES
-      raw: true,
-    });
+      const batchInfo = await BatchAcademicYears.findOne({ where: { batch: currentBatch } });
+      if (!batchInfo) continue;
 
-    // Group by student and batch
-    const studentGroups = {};
-    for (const audit of audits) {
-      const key = `${audit.student_id}-${audit.class_year}`;
-      if (!studentGroups[key]) {
-        studentGroups[key] = {
-          student_id: audit.student_id,
-          student_name: audit.student_name,
-          batch: audit.class_year,
-          uokCounts: {},
+      const validYears = batchInfo.valid_academic_years;
+      if (validYears.length === 0) continue;
+
+      // Determine max academic year to write under
+      const targetYear = academicYear || validYears[validYears.length - 1];
+
+      // Broaden Audit: Fetch all active students in this batch
+      const allStudents = await DegreeProgressAudit.findAll({
+        where: {
+          class_year: currentBatch,
+          enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] }
+        },
+        attributes: ['student_id', 'student_name'],
+        group: ['student_id', 'student_name'],
+        raw: true
+      });
+
+      // Fetch all UoK records for this batch
+      const audits = await DegreeProgressAudit.findAll({
+        where: {
+          class_year: currentBatch,
+          enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } 
+        },
+        attributes: ['student_id', 'student_name', 'pe_group_name', 'course_code', 'grade_result'],
+        raw: true
+      });
+
+      const studentMap = {};
+      allStudents.forEach(s => {
+        studentMap[s.student_id] = {
+          student_name: s.student_name,
+          uokCounts: {}
         };
-        UOKS.forEach(u => studentGroups[key].uokCounts[u.name] = 0);
+        UOKS.forEach(u => studentMap[s.student_id].uokCounts[u.name] = new Set());
+      });
+
+      for (const record of audits) {
+        if (!record.pe_group_name || !studentMap[record.student_id]) continue;
+        const uokName = record.pe_group_name.trim();
+        const isUok = UOKS.some(u => u.name === uokName);
+        if (isUok) {
+          const grade = record.grade_result;
+          if (grade === 'Pass' || grade === null) {
+            studentMap[record.student_id].uokCounts[uokName].add(record.course_code);
+          }
+        }
       }
-      
-      const uokName = audit.pe_group_name;
-      const isUok = UOKS.some(u => u.name === uokName);
-      
-      // Enforce PASS grade
-      if (isUok && audit.grade_result === 'Pass') {
-        studentGroups[key].uokCounts[uokName] = (studentGroups[key].uokCounts[uokName] || 0) + 1;
-      }
-    }
 
-    // Get batchInfo once if batch specified
-    let batchInfo = null;
-    if (batch) {
-      batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
-      if (!batchInfo) return; // No batch, skip
-    }
-
-    // For each student group, determine if year >1 and audit
-    for (const [key, studentData] of Object.entries(studentGroups)) {
-      const { batch: studentBatch } = studentData;
-      
-      // If batch specified, use it; else get per student
-      const currentBatchInfo = batch ? batchInfo : await BatchAcademicYears.findOne({ where: { batch: studentBatch } });
-      if (!currentBatchInfo) continue;
-
-      const validYears = currentBatchInfo.valid_academic_years;
-      const isYear1Only = validYears.length === 1;  // If only first year, skip auditing (Cron usually for completed years)
-      
-      // If we are passing specific academicYear, use it; else logic
-      // Piece 1 logic: "Special Case: Batch Still in Year 1 ... No UoK auditing must occur"
-      // So Cron only runs if Year 1 is done?
-      if (isYear1Only && !academicYear) continue; 
-      
-      const maxYear = academicYear || validYears[validYears.length - 1];
-      
-      // If manually triggered for Year 1 (which shouldn't happen for Global Audit per logic, but as safeguard)
-      // We'll proceed.
-
-      for (const uok of UOKS) {
-        const count = studentData.uokCounts[uok.name] || 0;
-        if (count < 2) {
-          // Insert or update in UoK table
-          await uok.model.upsert({
-            student_id: studentData.student_id,
-            student_name: studentData.student_name,
-            batch: studentBatch,
-            academic_year: maxYear,
-            count_met: count,
-            audit_date: new Date()
-          });
-          console.log(`Flagged ${studentData.student_id} for ${uok.name}: count ${count}`);
-        } else {
-          // Remove if previously flagged (met requirement)
-          await uok.model.destroy({
-            where: {
-              student_id: studentData.student_id,
-              batch: studentBatch,
-              academic_year: maxYear,
-            },
-          });
+      for (const [studentId, data] of Object.entries(studentMap)) {
+        for (const uok of UOKS) {
+          const count = data.uokCounts[uok.name].size;
+          if (count < 2) {
+            await uok.model.upsert({
+              student_id: studentId,
+              student_name: data.student_name,
+              batch: currentBatch,
+              academic_year: targetYear,
+              count_met: count,
+              audit_date: new Date()
+            });
+          } else {
+            // Satisfaction met: Destroy any existing shortfall record
+            await uok.model.destroy({
+              where: {
+                student_id: studentId,
+                batch: currentBatch,
+                academic_year: targetYear
+              }
+            });
+          }
         }
       }
     }
@@ -152,8 +119,7 @@ async function performUokAuditing(batch = null, academicYear = null) {
 
 function startCronJob() {
   console.log('Cron job started: Full UoK auditing daily at 2 AM.');
-  cron.schedule('0 2 * * *', () => performUokAuditing());  // Full audit
-  // performUokAuditing();  // Run immediately - commented out to prevent double run on startup if desired/called by other means
+  cron.schedule('0 2 * * *', () => performUokAuditing());
 }
 
 module.exports = { startCronJob, performUokAuditing };

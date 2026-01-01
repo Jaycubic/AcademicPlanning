@@ -126,87 +126,86 @@ const uokAuditingController = {
       let totalFlagged = 0;
 
       // 3. Inclusive Loop: Audit from Batch Start Year UP TO Selected Year
-      // UoK check is ONLY applicable at the end of Year 1.
-      // So we iterate years, and if we encounter "Year 1" (which is batchStartYear) AND it is completed, we run the check.
-      
       for (let y = batchStartYear; y <= selectedYearStart; y++) {
         const loopYearStr = `${y}-${y + 1}`;
         console.log(`[UoK Audit] Checking range: ${loopYearStr}...`);
 
-        // Check if this year is Year 1
-        // Year 1 is defined as [batchStartYear] to [batchStartYear+1]
-        // UoK requires completion of Year 1 (Terms 1,2,3,4)
         const isYear1Str = `${batchStartYear}-${batchStartYear + 1}`;
         
-        // Logic: specific UoK check applies to Year 1.
+        // Logic: specific UoK check begins after Year 1 completion
         if (loopYearStr === isYear1Str) {
            const endOfYear1 = new Date(y + 1, 7, 31); // Aug 31 of Y+1
            const currentDate = new Date();
            if (currentDate > endOfYear1) {
              console.log(`[UoK Audit] Year 1 (${loopYearStr}) is COMPLETED. Running Global UoK Check...`);
              
-             // Run Check
+             // Broaden Audit: Fetch all active students in this batch first
+             const allStudents = await DegreeProgressAudit.findAll({
+               where: {
+                 class_year: batch,
+                 enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] }
+               },
+               attributes: ['student_id', 'student_name'],
+               group: ['student_id', 'student_name'],
+               raw: true
+             });
+
+             // Fetch all UoK records for this batch (including later terms/prerequisites)
              const audits = await DegreeProgressAudit.findAll({
-              where: {
-                class_year: batch,
-                my_term: { [Op.in]: ['1', '2', '3', '4'] }, 
-                enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } 
-              },
-              attributes: ['student_id', 'student_name', 'pe_group_name', 'grade_result'],
-              raw: true
-            });
+               where: {
+                 class_year: batch,
+                 enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } 
+               },
+               attributes: ['student_id', 'student_name', 'pe_group_name', 'course_code', 'grade_result'],
+               raw: true
+             });
 
-            if (audits.length === 0) {
-              console.log(`[UoK Audit] No academic records found for ${loopYearStr}.`);
-              continue;
-            }
+             const studentMap = {};
+             // Initialize all students with empty sets for counts
+             allStudents.forEach(s => {
+               studentMap[s.student_id] = {
+                 student_name: s.student_name,
+                 uokCounts: {}
+               };
+               UOKS.forEach(u => studentMap[s.student_id].uokCounts[u.name] = new Set());
+             });
 
-            const studentMap = {};
-            for (const record of audits) {
-              if (!record.pe_group_name) continue;
-              if (!studentMap[record.student_id]) {
-                studentMap[record.student_id] = {
-                  student_name: record.student_name,
-                  uokCounts: {}
-                };
-                UOKS.forEach(u => studentMap[record.student_id].uokCounts[u.name] = 0);
-              }
-              const uokName = record.pe_group_name;
-              const isUok = UOKS.some(u => u.name === uokName);
-              if (isUok && record.grade_result === 'Pass') {
-                studentMap[record.student_id].uokCounts[uokName] = (studentMap[record.student_id].uokCounts[uokName] || 0) + 1;
-              }
-            }
+             // Populate counts with unique course codes that are Passed or Enrolled (NULL)
+             for (const record of audits) {
+               if (!record.pe_group_name || !studentMap[record.student_id]) continue;
+               
+               const uokName = record.pe_group_name.trim();
+               const isUok = UOKS.some(u => u.name === uokName);
+               if (isUok) {
+                 const grade = record.grade_result;
+                 // Policy: Flag if not Pass. EXCEPT if it is NULL (Enrolled).
+                 // So "Satisfaction" includes Pass and NULL.
+                 if (grade === 'Pass' || grade === null) {
+                   studentMap[record.student_id].uokCounts[uokName].add(record.course_code);
+                 }
+               }
+             }
 
-            let insertedCount = 0;
-            for (const [studentId, data] of Object.entries(studentMap)) {
-              for (const uok of UOKS) {
-                const count = data.uokCounts[uok.name] || 0;
-                if (count < 2) {
-                  // Write shortfall to the normalizedYear (so it shows up in current view), OR keep it at loopYearStr?
-                  // User said "Inclusive... send their result to client... before the year... and up to".
-                  // Usually user filters by "2024-25". If shortfall happened in "2023-24", should it show?
-                  // Yes, "Inclusive" means "Show me all active shortfalls up to this point".
-                  // So we write it with academic_year = normalizedYear (the viewed year) effectively snapshots "Current Status".
-                  // OR we write as occurred year, and Frontend filters? 
-                  // User: "DISPLAY THOSE... SINCE ONLY UOK HAS VALUES".
-                  // Safe bet: Write it with the *Selected Academic Year* so the basic GET query finds it.
-                  
-                  await uok.model.upsert({
-                    student_id: studentId,
-                    student_name: data.student_name,
-                    batch,
-                    academic_year: normalizedYear, // Key strategy: Persist as "Current Active Shortfall" for the requested view
-                    count_met: count,
-                    audit_date: new Date()
-                  });
-                  insertedCount++;
-                  results.push({ student: data.student_name, uok: uok.name, risk: 'Low Count', count });
-                }
-              }
-            }
-            totalFlagged += insertedCount;
-            console.log(`[UoK Audit] Year 1 Check Done. Flagged: ${insertedCount} issues.`);
+             let insertedCount = 0;
+             for (const [studentId, data] of Object.entries(studentMap)) {
+               for (const uok of UOKS) {
+                 const count = data.uokCounts[uok.name].size;
+                 if (count < 2) {
+                   await uok.model.upsert({
+                     student_id: studentId,
+                     student_name: data.student_name,
+                     batch,
+                     academic_year: normalizedYear, 
+                     count_met: count,
+                     audit_date: new Date()
+                   });
+                   insertedCount++;
+                   results.push({ studentId, studentName: data.student_name, uok: uok.name, count });
+                 }
+               }
+             }
+             totalFlagged += insertedCount;
+             console.log(`[UoK Audit] Global Check Done. Flagged: ${insertedCount} issues.`);
 
            } else {
              console.log(`[UoK Audit] Year 1 (${loopYearStr}) not fully completed yet. Skipping UoK check.`);
@@ -218,12 +217,12 @@ const uokAuditingController = {
       if (totalFlagged === 0) console.log(`[UoK Audit] Result: 0 shortfalls found.`);
 
       // Re-fetch counts
-      const uokCounts = await Promise.all(UOKS.map(async (uok) => {
+      const uokCountsRes = await Promise.all(UOKS.map(async (uok) => {
         const count = await uok.model.count({ where: { batch, academic_year: normalizedYear } });
         return { uok: uok.name, flaggedCount: count };
       }));
 
-      res.json({ message: 'Audit completed', uokCounts, details: results });
+      res.json({ message: 'Audit completed', uokCounts: uokCountsRes, details: results });
     } catch (error) {
       console.error('[UoK Audit] CRTICIAL ERROR:', error);
       res.status(500).json({ message: 'Error triggering audit', error: error.message });
@@ -235,7 +234,7 @@ const uokAuditingController = {
       const { batch, academicYear, page = 1, limit = 100, search = '' } = req.query;
       if (!batch || !academicYear) return res.status(400).json({ message: 'Batch and Academic Year required' });
 
-      // Normalize academicYear to ensure hyphen (in case en-dash from frontend)
+      // Normalize academicYear to ensure hyphen
       const normalizedYear = academicYear.replace(/[–—]/g, '-');
 
       // Calculate offset
@@ -267,7 +266,7 @@ const uokAuditingController = {
       // Sort by student name
       allShortfalls.sort((a, b) => a.student_name.localeCompare(b.student_name));
 
-      // Calculate Stats - totalShortfalls as sum of flagged records per category (total shortfalls, allowing multiples per student)
+      // Calculate Stats
       const stats = {
         totalShortfalls: allShortfalls.length,
         byCategory: {}

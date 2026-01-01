@@ -57,8 +57,7 @@ async function getMandatoryCourses(batch, academicYear, yearLevel, batchType) {
 
 const auditUgYear = async (batch, academicYearOfCourses, yearLevel, periodStr, terms, studentMap) => {
   const mandatory = await getMandatoryCourses(batch, academicYearOfCourses, yearLevel, 'UG');
-  if (mandatory.length === 0) return;
-
+  
   const students = await DegreeProgressAudit.findAll({
     where: { class_year: batch, enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } },
     attributes: ['student_id', 'student_name'],
@@ -71,21 +70,34 @@ const auditUgYear = async (batch, academicYearOfCourses, yearLevel, periodStr, t
     const studentCourses = await DegreeProgressAudit.findAll({
       where: {
         student_id,
-        pe_group_name: 'Experiential Learning Courses',
-        my_term: { [Op.in]: terms.map(String) },
+        pe_group_name: 'Experiential Learning Programs',
+        // Note: For UG, we check all terms up to the current year level for the cumulative check
       },
       attributes: ['course_code', 'grade_result'],
       raw: true,
     });
     
-    const enrolledCourses = new Set(studentCourses.map(c => c.course_code));
-    const grades = {};
-    studentCourses.forEach(c => grades[c.course_code] = c.grade_result);
+    // Group grades by code to handle multiple attempts
+    const courseGrades = {};
+    studentCourses.forEach(c => {
+      if (!courseGrades[c.course_code]) courseGrades[c.course_code] = new Set();
+      courseGrades[c.course_code].add(c.grade_result);
+    });
 
-    const missing = mandatory.filter(code => !enrolledCourses.has(code));
-    const failed = mandatory.filter(code => enrolledCourses.has(code) && (grades[code] !== 'Pass' && grades[code] !== null));
+    const passedCodes = new Set();
+    const enrolledCodes = new Set();
+    const failedCodes = new Set();
 
-    if (missing.length > 0 || failed.length > 0) {
+    for (const [code, grades] of Object.entries(courseGrades)) {
+      if (grades.has('Pass')) passedCodes.add(code);
+      else if (grades.has(null)) enrolledCodes.add(code);
+      else failedCodes.add(code);
+    }
+
+    const allPotential = new Set([...passedCodes, ...enrolledCodes]);
+
+    // Count Requirement: At YearLevel N, we expect at least N unique passed/enrolled courses
+    if (allPotential.size < yearLevel) {
       if (!studentMap.has(student_id)) {
         studentMap.set(student_id, {
            student_name,
@@ -94,8 +106,16 @@ const auditUgYear = async (batch, academicYearOfCourses, yearLevel, periodStr, t
         });
       }
       const data = studentMap.get(student_id);
-      data.missing_programs.push(...missing);
-      data.failed_programs.push(...failed);
+      
+      // Identify specific missing programs from the standard list as a guide
+      for (let i = 1; i <= yearLevel; i++) {
+        const targetCode = UG_PROGRAMS[i];
+        if (!allPotential.has(targetCode)) {
+           data.missing_programs.push(targetCode);
+        }
+      }
+      // Add failed ones that are and aren't substituted
+      failedCodes.forEach(code => data.failed_programs.push(code));
     }
   }
 };
@@ -116,19 +136,29 @@ const auditPgYear = async (batch, academicYearOfCourses, yearLevel, periodStr, t
     const studentCourses = await DegreeProgressAudit.findAll({
       where: {
         student_id,
-        pe_group_name: 'Experiential Learning Courses',
+        pe_group_name: 'Experiential Learning Programs',
         my_term: { [Op.in]: terms.map(String) },
       },
       attributes: ['course_code', 'grade_result'],
       raw: true,
     });
     
-    const enrolledCourses = new Set(studentCourses.map(c => c.course_code));
-    const grades = {};
-    studentCourses.forEach(c => grades[c.course_code] = c.grade_result);
+    const courseGrades = {};
+    studentCourses.forEach(c => {
+        if (!courseGrades[c.course_code]) courseGrades[c.course_code] = new Set();
+        courseGrades[c.course_code].add(c.grade_result);
+    });
 
-    const missing = mandatory.filter(code => !enrolledCourses.has(code));
-    const failed = mandatory.filter(code => enrolledCourses.has(code) && (grades[code] !== 'Pass' && grades[code] !== null));
+    const missing = mandatory.filter(code => {
+        const grades = courseGrades[code];
+        return !grades; // Not even found
+    });
+
+    const failed = mandatory.filter(code => {
+        const grades = courseGrades[code];
+        if (!grades) return false;
+        return !grades.has('Pass') && !grades.has(null); // Found but no Pass and not enrolled
+    });
 
     if (missing.length > 0 || failed.length > 0) {
       if (!studentMap.has(student_id)) {

@@ -188,7 +188,7 @@ const sportsAuditingController = {
                   const numPassed = data.passedTerms.size;
                   if (numPassed < 4) {
                      const numFailed = 4 - numPassed;
-                     const details = `Failed ${numFailed} Sports Courses in Year-1`;
+                     const details = `Failed ${numFailed} Sports Courses`;
                      await SportsShortfall.upsert({
                         student_id: studentId,
                         student_name: data.student_name,

@@ -158,11 +158,10 @@ const sportsAuditingController = {
                const audits = await DegreeProgressAudit.findAll({
                   where: {
                      class_year: batch,
-                     my_term: { [Op.in]: ['1', '2', '3', '4'] },
                      pe_group_name: { [Op.iLike]: '%Sports Courses%' },
                      enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
                   },
-                  attributes: ['student_id', 'student_name', 'grade_result', 'my_term'],
+                  attributes: ['student_id', 'student_name', 'grade_result', 'my_term', 'course_code'],
                   raw: true,
                });
 
@@ -175,8 +174,12 @@ const sportsAuditingController = {
                });
 
                for (const audit of audits) {
-                  if (studentMap[audit.student_id] && audit.grade_result === 'Pass') {
-                     studentMap[audit.student_id].passedTerms.add(audit.my_term);
+                  if (studentMap[audit.student_id]) {
+                     const grade = audit.grade_result;
+                     // Count if Pass OR In-Progress (null)
+                     if (grade === 'Pass' || grade === null) {
+                        studentMap[audit.student_id].passedTerms.add(audit.course_code);
+                     }
                   }
                }
 

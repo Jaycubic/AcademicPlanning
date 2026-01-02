@@ -65,6 +65,7 @@ import {
   MinusIcon,
   CalendarIcon,
   CloudArrowDownIcon,
+  XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso } from 'react-virtuoso';
 import { sportsRegisteredStudentsService } from '../services/sportsRegisteredStudentsService';

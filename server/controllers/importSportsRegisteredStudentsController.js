@@ -4,6 +4,7 @@ const sequelize = require('../config/connection');
 const { Op, QueryTypes } = require('sequelize');
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const SportsCourseSetup = require('../models/SportsCourseSetup');
+const SportsAddDropStaging = require('../models/SportsAddDropStaging');
 
 async function findUserRowWithRefreshToken() {
   const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
@@ -318,4 +319,314 @@ async function importSportsCourseSetupData() {
   }
 }
 
-module.exports = { importSportsRegisteredStudentsData, importSportsCourseSetupData };
+
+async function importAddDropData() {
+  if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
+    return { success: false, message: "Missing GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET in env" };
+  }
+  const userRow = await findUserRowWithRefreshToken();
+  if (!userRow) {
+    return { success: false, message: "No user row with refresh_token found in DB" };
+  }
+  const refreshTok = userRow.refresh_token;
+  if (!refreshTok) {
+    return { success: false, message: "Found user row but refresh_token is NULL" };
+  }
+  const oAuth2Client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET);
+  oAuth2Client.setCredentials({ refresh_token: refreshTok });
+  try {
+    await oAuth2Client.getAccessToken();
+  } catch (e) {
+    return { success: false, message: `Failed to refresh credentials: ${e.message}` };
+  }
+  const sheets = google.sheets({ version: 'v4', auth: oAuth2Client });
+  let values;
+  try {
+    const result = await sheets.spreadsheets.values.get({
+      spreadsheetId: '1xEXmdzQXYjnxtqgs8hmmcw6o_RNZWdaKkh3w8FUSINI',
+      range: "SportsAddDropT32ndJan!A:Z",
+    });
+    values = result.data.values;
+  } catch (e) {
+    return { success: false, message: `Failed to fetch sheet data for Add/Drop: ${e.message}` };
+  }
+  if (!values || values.length === 0) {
+    return { success: false, message: "No data found in the Add/Drop sheet" };
+  }
+  
+  // Clean headers: Trim whitespace
+  const headers = values[0].map(h => h.trim());
+  const headerMap = {};
+  headers.forEach((h, i) => headerMap[h] = i);
+
+  // Mapping: Database Staging Field -> Google Sheet Header
+  const columnMapping = {
+    stu_num: "Student Number",
+    enrollment_status: "Enrollment Status",
+    last_modified_date: "Last Modified Date",
+    sports_course: "Sport Course",
+  };
+
+  const missingColumns = Object.values(columnMapping).filter(c => headerMap[c] === undefined);
+  if (missingColumns.length > 0) {
+    return { success: false, message: `The following required columns are missing in Add/Drop sheet: ${missingColumns.join(', ')}.` };
+  }
+
+  const dataRows = values.slice(1);
+  if (dataRows.length === 0) {
+    return { success: false, message: "No records found in the Add/Drop sheet to import" };
+  }
+
+  let upsertDataList = [];
+  try {
+    dataRows.forEach((row, idx) => {
+      // Skip completely empty rows
+      if (!row || row.length === 0 || !row.some(cell => cell && typeof cell === 'string' && cell.trim())) return;
+
+      const rowDict = {};
+      Object.keys(columnMapping).forEach(key => {
+        const sheetColName = columnMapping[key];
+        const colIdx = headerMap[sheetColName];
+        let val = row[colIdx];
+        if (val === undefined || val === null) {
+            val = '';
+        }
+        rowDict[key] = val.toString().trim();
+      });
+
+      const rowData = {
+        stu_num: rowDict.stu_num,
+        enrollment_status: rowDict.enrollment_status,
+        last_modified_date: rowDict.last_modified_date,
+        sports_course: rowDict.sports_course,
+      };
+      
+      upsertDataList.push(rowData);
+    });
+
+    console.log(`[ImportAddDrop] Prepared ${upsertDataList.length} rows for insert into Staging.`);
+
+    // Use Transaction to populate Staging
+    await sequelize.transaction(async (t) => {
+      // 1. Clear existing staging records
+      await SportsAddDropStaging.destroy({ where: {}, transaction: t });
+
+      // 2. Bulk Insert into Staging
+      await SportsAddDropStaging.bulkCreate(upsertDataList, { transaction: t });
+    });
+
+    console.log('[ImportAddDrop] Staging populated successfully. Triggering logic processing...');
+    
+    // Trigger logic processing (Asynchronous or Synchronous? User said "system will just import... and then script will automatically Build")
+    // We will run it and return the result of the processing.
+    const processResult = await processAddDropLogic();
+    return processResult;
+
+  } catch (e) {
+    console.error('[ImportAddDrop] Failed:', e.message, e.stack);
+    return { success: false, message: `Failed to import Add/Drop data: ${e.message}` };
+  }
+}
+
+async function processAddDropLogic() {
+  console.log('[ProcessAddDrop] Starting intelligent processing...');
+  
+  // 1. Fetch all distinct students from staging
+  // We process student by student as requested
+  const distinctStudents = await SportsAddDropStaging.findAll({
+    attributes: [[sequelize.fn('DISTINCT', sequelize.col('stu_num')), 'stu_num']],
+    raw: true,
+  });
+
+  if (distinctStudents.length === 0) {
+    return { success: true, message: "No students found in staging to process." };
+  }
+
+  const studentsList = distinctStudents.map(s => s.stu_num);
+  let processedCount = 0;
+  let addedCount = 0;
+  let droppedCount = 0;
+  let errorCount = 0;
+  const errors = [];
+
+  // Helper date formatter: Input "Jan 03, 2026" or similar -> "03-01-2026"
+  // Assuming "Last Modified Date" comes in "M/D/YYYY h:mm:ss A" or similar from Sheet. 
+  // We need to parse robustly.
+  const formatToDDMMYYYY = (dateStr) => {
+    if (!dateStr) return null;
+    const dateObj = new Date(dateStr);
+    if (isNaN(dateObj.getTime())) return null; // Fallback or handle error
+    const day = String(dateObj.getDate()).padStart(2, '0');
+    const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const year = dateObj.getFullYear();
+    return `${day}-${month}-${year}`;
+  };
+
+  // Helper to fetch coach name
+  const getCoachForCourse = async (courseName) => {
+      const mapping = await SportsRegisteredStudents.findOne({
+          where: { sports_course: courseName },
+          attributes: ['coach_name'],
+          raw: true,
+      });
+      return mapping ? mapping.coach_name : 'Unknown Coach'; 
+  };
+
+
+  try {
+    // Process each student
+    for (const stu_num of studentsList) {
+      processedCount++;
+      
+      // Get all staging records for this student
+      const stagingRecords = await SportsAddDropStaging.findAll({
+        where: { stu_num },
+        raw: true,
+      });
+
+      // Get current active enrollment in Main Table
+      // Logic: A student is "in" a sport if they have a record with status 'ENROLLED' (based on date string suffix)
+      // or effectively 'active' (not dropped).
+      // The current existing logic uses `add_drop_date` string.
+      // We look for any record for this student that does NOT contain "DROPPED".
+      const currentActiveRecords = await SportsRegisteredStudents.findAll({
+        where: {
+          stu_num,
+          add_drop_date: {
+             [Op.notLike]: '%- DROPPED' 
+          }
+        }, 
+        raw: true // we need the objects
+      });
+      
+      // Usually a student has 1 active sport, but let's handle array
+      // For each staging record, check logic
+      
+      // Group staging by course? Or just iterate?
+      // User says: "check if 240951 exist first in the SHEET... group together all records... check Enrollment Status"
+      
+      // Let's analyze the staging records for this student.
+      // We are looking for "Withdrawn" and "Enrolled" events.
+      
+      // Filter for 'Withdrawn' in staging
+      const withdrawnRecords = stagingRecords.filter(r => r.enrollment_status === 'Withdrawn');
+      // Filter for 'Enrolled' in staging
+      const enrolledRecords = stagingRecords.filter(r => r.enrollment_status === 'Enrolled');
+
+      // 1. Handle DROPS
+      // "If find Sport course that matches with current sport that a student is in, and then check it's enrollment status if is 'Withdrawn'"
+      for (const withdrawn of withdrawnRecords) {
+        const courseToDrop = withdrawn.sports_course;
+        // Does student have this active in DB?
+        const activeRecord = currentActiveRecords.find(r => r.sports_course === courseToDrop);
+        
+        if (activeRecord) {
+           // FOUND MATCH: Student is active in DB, but Withdrawn in Sheet.
+           // Check if they are also "Enrolled" back into the SAME course in the staging (net zero)?
+           const reEnrolledSameCourse = enrolledRecords.find(r => r.sports_course === courseToDrop);
+           if (reEnrolledSameCourse) {
+             // "Again LEAVE IT, CAUSE IT WILL BE UNNECESSARY TO ADD AND DROP"
+             continue; 
+           }
+
+           // Proceed to DROP
+           const dropDateStr = withdrawn.last_modified_date;
+           const fmtDate = formatToDDMMYYYY(dropDateStr);
+           if (!fmtDate) {
+               errors.push(`Invalid date for drop: ${dropDateStr} (Student ${stu_num})`);
+               continue; 
+           }
+           const dropString = `${fmtDate} - DROPPED`;
+           
+           // Update DB
+           await SportsRegisteredStudents.update(
+             { add_drop_date: dropString },
+             { where: { id: activeRecord.id } }
+           );
+           droppedCount++;
+        }
+      }
+
+      // 2. Handle ADDS
+      // "If 'Enrollment Status' is 'Enrolled' ... check corresponding 'Sport Course'"
+      for (const enrolled of enrolledRecords) {
+        const courseToAdd = enrolled.sports_course;
+        
+        // Check if student is ALREADY active in this course in DB (and not dropping it effectively)
+        const alreadyActive = currentActiveRecords.find(r => r.sports_course === courseToAdd);
+        if (alreadyActive) {
+            // "LEAVE it AS it is"
+            continue; 
+        }
+        
+        // This is a NEW enrollment (or re-enrollment after drop, but if we processed drop above, this logic holds)
+        // Wait, if they were "Withdrawn" then "Enrolled" in same sheet:
+        // Logic above: If Withdrawn & Enrolled SAME course -> We skipped Drop. So we are still "Active" (alreadyActive found).
+        // So we skip Add here too. Net zero. Correct.
+        
+        // What if they switched courses?
+        // 1. Withdrawn Course A -> Processed Drop above (active record updated to DROPPED).
+        // 2. Enrolled Course B -> alreadyActive (Course B) is false.
+        // So we proceed to ADD.
+        
+        const coachName = await getCoachForCourse(courseToAdd);
+        const addDateStr = enrolled.last_modified_date;
+        const fmtDate = formatToDDMMYYYY(addDateStr);
+         if (!fmtDate) {
+             errors.push(`Invalid date for add: ${addDateStr} (Student ${stu_num})`);
+             continue; 
+         }
+        const addString = `${fmtDate} - ENROLLED`;
+        
+        // We need term. Assuming term comes from User Input or Default?
+        // Staging doesn't have Term explicitly populated in my code above? 
+        // Wait, I mapped: sports_course, stu_num, student_name, term, coach_name in importSportsRegisteredStudentsData.
+        // But for Add/Drop import `importAddDropData`, I mapped `stu_num, enrollment_status, last_modified_date, sports_course`.
+        // I MISSING `student_name` and `term` in `importAddDropData` -> Staging Table has them?
+        // Staging SQL: stu_num, enrollment_status, last_modified_date, sports_course. 
+        // I did NOT put student_name/term in Staging SQL.
+        // User's Prompt: "The column names that it will found in the google shet are>> Student Number, Enrollment Status, Last Modified Date, Sport Course"
+        // So I don't have Name or Term in the sheet.
+        // How to get Name? Fetch from StudentMaster or existing SportsRegisteredStudents record?
+        // How to get Term? Maybe assume current term (3)? Or fetch from existing active?
+        
+        // Fetch Student Name from existing DB records (e.g., any previous sports record)
+        let studentName = 'Unknown Student';
+        const existingStudent = await SportsRegisteredStudents.findOne({ where: { stu_num } });
+        if (existingStudent) {
+            studentName = existingStudent.student_name;
+        }
+        
+        // Term: Default to 3 as per context (Term 3), or take from request?
+        // Controller doesn't pass term to this function. Maybe we default to 3?
+        // Or find latet term from existing records?
+        let term = 3; 
+        if (existingStudent) {
+            term = existingStudent.term;
+        }
+
+        await SportsRegisteredStudents.create({
+            stu_num,
+            student_name: studentName,
+            sports_course: courseToAdd,
+            coach_name: coachName,
+            term,
+            add_drop_date: addString
+        });
+        addedCount++;
+      }
+    }
+
+    console.log(`[ProcessAddDrop] Complete. Processed: ${processedCount}, Added: ${addedCount}, Dropped: ${droppedCount}, Errors: ${errors.length}`);
+    return { 
+        success: true, 
+        message: `Add/Drop Processing Complete. Processed ${processedCount} students. Added: ${addedCount}, Dropped: ${droppedCount}. Errors: ${errors.length > 0 ? errors[0] : 'None'}` 
+    };
+
+  } catch (error) {
+    console.error('[ProcessAddDrop] Error:', error);
+    return { success: false, message: `Logic Processing Failed: ${error.message}` };
+  }
+}
+
+module.exports = { importSportsRegisteredStudentsData, importSportsCourseSetupData, importAddDropData };

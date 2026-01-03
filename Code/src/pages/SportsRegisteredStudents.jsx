@@ -66,6 +66,7 @@ import {
   CalendarIcon,
   CloudArrowDownIcon,
   XMarkIcon,
+  ArrowPathRoundedSquareIcon,
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso } from 'react-virtuoso';
 import { sportsRegisteredStudentsService } from '../services/sportsRegisteredStudentsService';
@@ -155,6 +156,27 @@ function SportsRegisteredStudents() {
       toast({ title: 'Error', description: error.response?.data?.message || error.message, status: 'error', duration: 3000 });
     } finally {
       setIsImporting(false);
+    }
+  };
+
+  const handleImportAddDrop = async () => {
+    try {
+      toast({ title: 'Add/Drop Process Started', description: 'The intelligent Add/Drop process has started in the background.', status: 'info', duration: 3000 });
+
+      const response = await sportsRegisteredStudentsService.importAddDropData();
+
+      toast({ title: 'Add/Drop Completed', description: response.message || 'Add/Drop process finished.', status: 'success', duration: 4000 });
+
+      // Refresh data
+      const filters = { ...globalFilters };
+      for (const col in columnFilters) {
+        if (columnFilters[col].length > 0) filters[col] = columnFilters[col].join(',');
+      }
+      const data = await sportsRegisteredStudentsService.getSportsRegisteredStudents(currentPage, 100, filters, sortField, sortDir);
+      setStudentsData(data);
+    } catch (error) {
+      console.error('Error with Add/Drop process:', error);
+      toast({ title: 'Add/Drop Failed', description: error.message || 'Process failed', status: 'error', duration: 4000 });
     }
   };
 
@@ -486,6 +508,16 @@ function SportsRegisteredStudents() {
                   onClick={handleImport}
                   isDisabled={isImporting}
                   aria-label="Import from Sheet"
+                />
+              </Tooltip>
+              <Tooltip label="Import Add/Drop Data" hasArrow>
+                <IconButton
+                  icon={<ArrowPathRoundedSquareIcon className="h-5 w-5" />}
+                  onClick={handleImportAddDrop}
+                  isDisabled={isImporting}
+                  aria-label="Import Add/Drop"
+                  colorScheme="purple"
+                  variant="ghost"
                 />
               </Tooltip>
             </VStack>

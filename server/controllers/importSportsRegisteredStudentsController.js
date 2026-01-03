@@ -492,11 +492,13 @@ async function processAddDropLogic() {
       const currentActiveRecords = await SportsRegisteredStudents.findAll({
         where: {
           stu_num,
-          add_drop_date: {
-             [Op.notLike]: '%- DROPPED' 
-          }
+          [Op.or]: [
+            { add_drop_date: { [Op.is]: null } },
+            { add_drop_date: '' },
+            { add_drop_date: { [Op.notLike]: '%- DROPPED' } }
+          ]
         }, 
-        raw: true // we need the objects
+        raw: true
       });
       
       // Usually a student has 1 active sport, but let's handle array

@@ -541,10 +541,23 @@ async function processAddDropLogic() {
            const dropString = `${fmtDate} - DROPPED`;
            
            // Update DB
-           await SportsRegisteredStudents.update(
+           const [affectedRows] = await SportsRegisteredStudents.update(
              { add_drop_date: dropString },
              { where: { id: activeRecord.id } }
            );
+           
+           if (affectedRows === 0) {
+               errors.push(`Failed to update DROP for student ${stu_num} course ${courseToDrop}`);
+               continue; // Do not count as dropped
+           }
+
+           // VERIFY: Double check the record is actually dropped
+           const verifyRecord = await SportsRegisteredStudents.findByPk(activeRecord.id);
+           if (!verifyRecord || !verifyRecord.add_drop_date.includes('DROPPED')) {
+               errors.push(`CRITICAL: Drop verification failed for student ${stu_num}. Database did not reflect DROP.`);
+               continue;
+           }
+
            droppedCount++;
         }
       }

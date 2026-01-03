@@ -501,7 +501,17 @@ function SportsRegisteredStudents() {
               )}
             </Box>
 
-            <VStack align="flex-end" spacing={2}>
+            <HStack align="flex-end" spacing={2}>
+              <Button
+                leftIcon={<ArrowPathRoundedSquareIcon className="h-5 w-5" />}
+                onClick={handleImportAddDrop}
+                isDisabled={isImporting}
+                colorScheme="purple"
+                variant="solid"
+                size="sm"
+              >
+                Add/Drop
+              </Button>
               <Tooltip label="Import from Sheet" hasArrow>
                 <IconButton
                   icon={isImporting ? <Spinner size="sm" /> : <CloudArrowDownIcon className="h-5 w-5" />}
@@ -510,17 +520,7 @@ function SportsRegisteredStudents() {
                   aria-label="Import from Sheet"
                 />
               </Tooltip>
-              <Tooltip label="Import Add/Drop Data" hasArrow>
-                <IconButton
-                  icon={<ArrowPathRoundedSquareIcon className="h-5 w-5" />}
-                  onClick={handleImportAddDrop}
-                  isDisabled={isImporting}
-                  aria-label="Import Add/Drop"
-                  colorScheme="purple"
-                  variant="ghost"
-                />
-              </Tooltip>
-            </VStack>
+            </HStack>
           </Flex>
 
           {/* Controls */}

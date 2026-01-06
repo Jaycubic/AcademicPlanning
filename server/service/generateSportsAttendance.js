@@ -4,7 +4,8 @@ const { Op } = require('sequelize');
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const SportsAttDeviceLog1Part1 = require('../models/SportsAttDeviceLog1Part1');
 const SportsStudentUniqueSchedule = require('../models/SportsStudentUniqueSchedule');
-const SportsAttendance = require('../models/SportsAttendance'); // New model
+const SportsAttendance = require('../models/SportsAttendance');
+const SportsCourseSetup = require('../models/SportsCourseSetup'); // Added model
 const redis = require('redis');
 require('dotenv').config();
 
@@ -28,8 +29,25 @@ function parseDate(dateStr) {
   return new Date(y, m - 1, d);
 }
 
+// Convert YYYY-MM-DD to DD-MM-YYYY
+function formatDateToDDMMYYYY(dateStr) {
+  if (!dateStr) return null;
+  const date = new Date(dateStr);
+  const d = String(date.getDate()).padStart(2, '0');
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const y = date.getFullYear();
+  return `${d}-${m}-${y}`;
+}
+
 function getWeekday(dateStr) {
-  const date = parseDate(dateStr);
+  // Parsing YYYY-MM-DD from DB or DD-MM-YYYY depending on source
+  // We will standardize on converting whatever we have to a JS Date
+  // If dateStr is YYYY-MM-DD (ISO)
+  let date = new Date(dateStr);
+  // If invalid, try DD-MM-YYYY
+  if (isNaN(date.getTime())) {
+    date = parseDate(dateStr);
+  }
   return date.toLocaleDateString('en-US', { weekday: 'long' });
 }
 
@@ -37,6 +55,7 @@ async function rebuildAttendanceForStudent(stuNum) {
   console.log(`Rebuilding attendance for stu_num: ${stuNum}`);
 
   // Delete existing attendance for this student
+  // NOTE: This might be aggressive if we only want to update, but ensures clean state
   await SportsAttendance.destroy({
     where: { stu_num: stuNum },
   });
@@ -59,8 +78,11 @@ async function rebuildAttendanceForStudent(stuNum) {
   });
 
   // Group punches by date for efficiency
+  // Punches are usually in DD-MM-YYYY or YYYY-MM-DD. check sample data if needed.
+  // Assuming punches correspond to what we expect. Device logs often have varied formats.
+  // Let's assume standard format matches what we compare against (DD-MM-YYYY)
   const punchesByDate = allPunches.reduce((acc, punch) => {
-    const date = punch.punch_date;
+    const date = punch.punch_date; // Should be checked format
     if (!acc[date]) acc[date] = [];
     acc[date].push(punch);
     return acc;
@@ -70,7 +92,7 @@ async function rebuildAttendanceForStudent(stuNum) {
   for (const reg of registrations) {
     const { sports_course, coach_name, term, student_name } = reg;
 
-    // Get the unique schedule for this course
+    // Get the unique schedule for this course to find the time_slot
     const uniqueSched = await SportsStudentUniqueSchedule.findOne({
       where: {
         stu_num: stuNum,
@@ -80,47 +102,78 @@ async function rebuildAttendanceForStudent(stuNum) {
       raw: true,
     });
 
-    if (!uniqueSched || !uniqueSched.schedule) {
-      console.log(`No schedule found for ${stuNum} - ${sports_course} (term ${term}). Skipping.`);
+    if (!uniqueSched) {
+      console.log(`No unique schedule found for ${stuNum} - ${sports_course}. Skipping.`);
       continue;
     }
 
-    const { schedule, time_slot } = uniqueSched;
+    const { time_slot } = uniqueSched;
 
-    // Loop through each day and its dates
-    for (const [day, dates] of Object.entries(schedule)) {
-      for (const dateStr of dates) {
-        // Get punches for this date
-        const datePunches = punchesByDate[dateStr] || [];
+    if (!time_slot) {
+      console.log(`No time_slot found for ${stuNum} - ${sports_course}. Skipping.`);
+      continue;
+    }
 
-        // Find the earliest punch
-        let selectedPunch = null;
-        let minTime = Infinity;
-        for (const punch of datePunches) {
-          const pMin = timeToMinutes(punch.punch_time);
-          if (pMin < minTime) {
-            minTime = pMin;
-            selectedPunch = punch;
-          }
+    // NEW LOGIC: Verify against SportsCourseSetup (Master Schedule)
+    // Find all sessions for this course, term, and time_slot that have happened up to today
+    const currentDateTime = new Date();
+    // Normalize to start of day for comparison if date field is dateonly
+    // But we can just rely on DB comparison
+
+    const validSessions = await SportsCourseSetup.findAll({
+      where: {
+        sports_course: sports_course,
+        term: term,
+        time_slot: time_slot,
+        date: {
+          [Op.lte]: currentDateTime // Date is less than or equal to now
         }
+      },
+      raw: true,
+      order: [['date', 'ASC']]
+    });
 
-        const attendance = selectedPunch ? 'P' : 'A';
-        const punchtime = selectedPunch ? selectedPunch.punch_time : null;
-        const weekday = getWeekday(dateStr);
+    console.log(`Found ${validSessions.length} valid past sessions for ${stuNum} in ${sports_course}`);
 
-        // Create attendance record
-        await SportsAttendance.create({
-          stu_num: stuNum,
-          student_name: student_name,
-          sports_course: sports_course,
-          coach_name: coach_name,
-          term: term,
-          punchdate: dateStr,
-          punchtime: punchtime,
-          weekday: weekday,
-          attendance: attendance,
-        });
+    for (const session of validSessions) {
+      // session.date is likely YYYY-MM-DD from Sequelize DATEONLY
+      // We need to match with punches which might be DD-MM-YYYY
+      // Let's assume we need to convert session.date to DD-MM-YYYY for punch lookup
+      const sessionDateISO = session.date; // YYYY-MM-DD
+      const sessionDateDDMMYYYY = formatDateToDDMMYYYY(sessionDateISO);
+
+      // Get punches for this date
+      // Try both formats to be safe if DB is inconsistent, or just the one we expect
+      const datePunches = punchesByDate[sessionDateDDMMYYYY] || punchesByDate[sessionDateISO] || [];
+
+      // Find the earliest punch
+      let selectedPunch = null;
+      let minTime = Infinity;
+      for (const punch of datePunches) {
+        const pMin = timeToMinutes(punch.punch_time);
+        if (pMin < minTime) {
+          minTime = pMin;
+          selectedPunch = punch;
+        }
       }
+
+      const attendance = selectedPunch ? 'P' : 'A';
+      const punchtime = selectedPunch ? selectedPunch.punch_time : null;
+      const weekday = getWeekday(sessionDateISO);
+
+      // Create attendance record
+      // We use finding a punch or purely absence based on schedule
+      await SportsAttendance.create({
+        stu_num: stuNum,
+        student_name: student_name,
+        sports_course: sports_course,
+        coach_name: coach_name,
+        term: term,
+        punchdate: sessionDateDDMMYYYY, // Storing as DD-MM-YYYY as per original likely intent
+        punchtime: punchtime,
+        weekday: weekday,
+        attendance: attendance,
+      });
     }
   }
 

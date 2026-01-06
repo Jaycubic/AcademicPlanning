@@ -55,7 +55,7 @@ async function importSportsRegisteredStudentsData() {
   if (!values || values.length === 0) {
     return { success: false, message: "No data found in the sheet" };
   }
-  
+
   // Clean headers: Trim whitespace
   const headers = values[0].map(h => h.trim());
   const headerMap = {};
@@ -92,10 +92,10 @@ async function importSportsRegisteredStudentsData() {
         const sheetColName = columnMapping[key];
         const colIdx = headerMap[sheetColName];
         let val = row[colIdx];
-        
+
         // Handle undefined/null as empty string or specific defaults
         if (val === undefined || val === null) {
-            val = '';
+          val = '';
         }
         rowDict[key] = val.toString().trim();
       });
@@ -114,7 +114,7 @@ async function importSportsRegisteredStudentsData() {
         coach_name: rowDict.coach_name,
         add_drop_date: rowDict.add_drop_date || null, // Allow null
       };
-      
+
       upsertDataList.push(rowData);
     });
 
@@ -194,7 +194,7 @@ async function importSportsCourseSetupData() {
   if (!values || values.length === 0) {
     return { success: false, message: "No data found in the sheet" };
   }
-  
+
   // Clean headers: Trim whitespace
   const headers = values[0].map(h => h.trim());
   const headerMap = {};
@@ -233,35 +233,35 @@ async function importSportsCourseSetupData() {
         const colIdx = headerMap[sheetColName];
         let val = row[colIdx];
         if (val === undefined || val === null) {
-            val = '';
+          val = '';
         }
         rowDict[key] = val.toString().trim();
       });
 
       // Simple safe converters
       const formatDate = (d) => {
-          if (!d) return null;
-          // User specified format: M/D/YYYY (e.g., 1/6/2026)
-          // We need to convert it to YYYY-MM-DD for Postgres.
-          
-          const parts = d.split(/[-/]/);
-          if (parts.length === 3) {
-             const p0 = parts[0].padStart(2, '0');
-             const p1 = parts[1].padStart(2, '0');
-             const p2 = parts[2];
+        if (!d) return null;
+        // User specified format: M/D/YYYY (e.g., 1/6/2026)
+        // We need to convert it to YYYY-MM-DD for Postgres.
 
-             // If Year is first (YYYY-MM-DD)
-             if (p0.length === 4) {
-                 return `${p0}-${p1}-${p2}`;
-             }
-             // If Year is last (M/D/YYYY or D/M/YYYY)
-             // User explicitly said M/D/YYYY
-             if (p2.length === 4) {
-                 // p0 = Month, p1 = Day, p2 = Year
-                 return `${p2}-${p0}-${p1}`; 
-             }
+        const parts = d.split(/[-/]/);
+        if (parts.length === 3) {
+          const p0 = parts[0].padStart(2, '0');
+          const p1 = parts[1].padStart(2, '0');
+          const p2 = parts[2];
+
+          // If Year is first (YYYY-MM-DD)
+          if (p0.length === 4) {
+            return `${p0}-${p1}-${p2}`;
           }
-          return d; 
+          // If Year is last (M/D/YYYY or D/M/YYYY)
+          // User explicitly said M/D/YYYY
+          if (p2.length === 4) {
+            // p0 = Month, p1 = Day, p2 = Year
+            return `${p2}-${p0}-${p1}`;
+          }
+        }
+        return d;
       };
 
       const rowData = {
@@ -273,7 +273,7 @@ async function importSportsCourseSetupData() {
         end_time: rowDict.end_time,
         term: rowDict.term || 0,
       };
-      
+
       upsertDataList.push(rowData);
     });
 
@@ -287,7 +287,7 @@ async function importSportsCourseSetupData() {
       let successCount = 0;
       let errorCount = 0;
       const errors = [];
-      const MAX_ERRORS = Math.floor(upsertDataList.length * 0.1) + 5; 
+      const MAX_ERRORS = Math.floor(upsertDataList.length * 0.1) + 5;
 
       for (const rowData of upsertDataList) {
         try {
@@ -353,7 +353,7 @@ async function importAddDropData() {
   if (!values || values.length === 0) {
     return { success: false, message: "No data found in the Add/Drop sheet" };
   }
-  
+
   // Clean headers: Trim whitespace
   const headers = values[0].map(h => h.trim());
   const headerMap = {};
@@ -389,7 +389,7 @@ async function importAddDropData() {
         const colIdx = headerMap[sheetColName];
         let val = row[colIdx];
         if (val === undefined || val === null) {
-            val = '';
+          val = '';
         }
         rowDict[key] = val.toString().trim();
       });
@@ -400,7 +400,7 @@ async function importAddDropData() {
         last_modified_date: rowDict.last_modified_date,
         sports_course: rowDict.sports_course,
       };
-      
+
       upsertDataList.push(rowData);
     });
 
@@ -416,7 +416,7 @@ async function importAddDropData() {
     });
 
     console.log('[ImportAddDrop] Staging populated successfully. Triggering logic processing...');
-    
+
     // Trigger logic processing (Asynchronous or Synchronous? User said "system will just import... and then script will automatically Build")
     // We will run it and return the result of the processing.
     const processResult = await processAddDropLogic();
@@ -430,7 +430,7 @@ async function importAddDropData() {
 
 async function processAddDropLogic() {
   console.log('[ProcessAddDrop] Starting intelligent processing...');
-  
+
   // 1. Fetch all distinct students from staging
   // We process student by student as requested
   const distinctStudents = await SportsAddDropStaging.findAll({
@@ -464,12 +464,12 @@ async function processAddDropLogic() {
 
   // Helper to fetch coach name
   const getCoachForCourse = async (courseName) => {
-      const mapping = await SportsRegisteredStudents.findOne({
-          where: { sports_course: courseName },
-          attributes: ['coach_name'],
-          raw: true,
-      });
-      return mapping ? mapping.coach_name : 'Unknown Coach'; 
+    const mapping = await SportsRegisteredStudents.findOne({
+      where: { sports_course: courseName },
+      attributes: ['coach_name'],
+      raw: true,
+    });
+    return mapping ? mapping.coach_name : 'Unknown Coach';
   };
 
 
@@ -477,7 +477,7 @@ async function processAddDropLogic() {
     // Process each student
     for (const stu_num of studentsList) {
       processedCount++;
-      
+
       // Get all staging records for this student
       const stagingRecords = await SportsAddDropStaging.findAll({
         where: { stu_num },
@@ -497,19 +497,19 @@ async function processAddDropLogic() {
             { add_drop_date: '' },
             { add_drop_date: { [Op.notLike]: '%- DROPPED' } }
           ]
-        }, 
+        },
         raw: true
       });
-      
+
       // Usually a student has 1 active sport, but let's handle array
       // For each staging record, check logic
-      
+
       // Group staging by course? Or just iterate?
       // User says: "check if 240951 exist first in the SHEET... group together all records... check Enrollment Status"
-      
+
       // Let's analyze the staging records for this student.
       // We are looking for "Withdrawn" and "Enrolled" events.
-      
+
       // Filter for 'Withdrawn' in staging
       const withdrawnRecords = stagingRecords.filter(r => r.enrollment_status === 'Withdrawn');
       // Filter for 'Enrolled' in staging
@@ -520,45 +520,51 @@ async function processAddDropLogic() {
       for (const withdrawn of withdrawnRecords) {
         const courseToDrop = withdrawn.sports_course;
         // Does student have this active in DB?
+        // Note: activeRecord comes from currentActiveRecords which was fetched before this loop.
         const activeRecord = currentActiveRecords.find(r => r.sports_course === courseToDrop);
-        
+
         if (activeRecord) {
-           // FOUND MATCH: Student is active in DB, but Withdrawn in Sheet.
-           // Check if they are also "Enrolled" back into the SAME course in the staging (net zero)?
-           const reEnrolledSameCourse = enrolledRecords.find(r => r.sports_course === courseToDrop);
-           if (reEnrolledSameCourse) {
-             // "Again LEAVE IT, CAUSE IT WILL BE UNNECESSARY TO ADD AND DROP"
-             continue; 
-           }
+          // FOUND MATCH: Student is active in DB, but Withdrawn in Sheet.
+          // Check if they are also "Enrolled" back into the SAME course in the staging (net zero)?
+          const reEnrolledSameCourse = enrolledRecords.find(r => r.sports_course === courseToDrop);
+          if (reEnrolledSameCourse) {
+            console.log(`[ProcessAddDrop] Student ${stu_num} withdrawn and re-enrolled in same course ${courseToDrop}. Skipping drop.`);
+            continue;
+          }
 
-           // Proceed to DROP
-           const dropDateStr = withdrawn.last_modified_date;
-           const fmtDate = formatToDDMMYYYY(dropDateStr);
-           if (!fmtDate) {
-               errors.push(`Invalid date for drop: ${dropDateStr} (Student ${stu_num})`);
-               continue; 
-           }
-           const dropString = `${fmtDate} - DROPPED`;
-           
-           // Update DB
-           const [affectedRows] = await SportsRegisteredStudents.update(
-             { add_drop_date: dropString },
-             { where: { id: activeRecord.id } }
-           );
-           
-           if (affectedRows === 0) {
-               errors.push(`Failed to update DROP for student ${stu_num} course ${courseToDrop}`);
-               continue; // Do not count as dropped
-           }
+          // Proceed to DROP
+          const dropDateStr = withdrawn.last_modified_date;
+          const fmtDate = formatToDDMMYYYY(dropDateStr);
+          if (!fmtDate) {
+            const err = `Invalid date for drop: ${dropDateStr} (Student ${stu_num})`;
+            console.error(`[ProcessAddDrop] ${err}`);
+            errors.push(err);
+            continue;
+          }
+          const dropString = `${fmtDate} - DROPPED`;
 
-           // VERIFY: Double check the record is actually dropped
-           const verifyRecord = await SportsRegisteredStudents.findByPk(activeRecord.id);
-           if (!verifyRecord || !verifyRecord.add_drop_date.includes('DROPPED')) {
-               errors.push(`CRITICAL: Drop verification failed for student ${stu_num}. Database did not reflect DROP.`);
-               continue;
-           }
+          console.log(`[ProcessAddDrop] Processing DROP for student ${stu_num}, course ${courseToDrop}. New Value: "${dropString}"`);
 
-           droppedCount++;
+          // Update DB - Fetch Instance first to be safe and use instance.save() or explicit update by ID
+          try {
+            // Fetch fresh instance to ensure we are updating existing row
+            const recordToUpdate = await SportsRegisteredStudents.findByPk(activeRecord.id);
+
+            if (recordToUpdate) {
+              recordToUpdate.add_drop_date = dropString;
+              await recordToUpdate.save();
+              console.log(`[ProcessAddDrop] Successfully updated record ID ${activeRecord.id} with split ${dropString}`);
+              droppedCount++;
+            } else {
+              console.error(`[ProcessAddDrop] Record ID ${activeRecord.id} not found when trying to update DROP.`);
+              errors.push(`Record ID ${activeRecord.id} for student ${stu_num} not found.`);
+            }
+          } catch (updErr) {
+            console.error(`[ProcessAddDrop] Error updating DROP for student ${stu_num}: ${updErr.message}`);
+            errors.push(`Error updating DROP for student ${stu_num}: ${updErr.message}`);
+          }
+        } else {
+          console.log(`[ProcessAddDrop] Staging says Withdraw ${courseToDrop} for ${stu_num}, but student not found active in that course. Active: ${JSON.stringify(currentActiveRecords.map(r => r.sports_course))}`);
         }
       }
 
@@ -566,33 +572,39 @@ async function processAddDropLogic() {
       // "If 'Enrollment Status' is 'Enrolled' ... check corresponding 'Sport Course'"
       for (const enrolled of enrolledRecords) {
         const courseToAdd = enrolled.sports_course;
-        
+
         // Check if student is ALREADY active in this course in DB (and not dropping it effectively)
+        // We re-check currentActiveRecords, but note that if we JUST dropped them above, they are still in 'currentActiveRecords' array in memory.
+
+        // However, if we dropped them, we want to allow ADDing a different course.
+        // If we dropped Course A, and they are adding Course A (re-enroll), we handled that in "reEnrolledSameCourse" check above (we skipped drop).
+        // So here, if they are active in Course A, we skip add.
+
         const alreadyActive = currentActiveRecords.find(r => r.sports_course === courseToAdd);
         if (alreadyActive) {
-            // "LEAVE it AS it is"
-            continue; 
+          // "LEAVE it AS it is"
+          continue;
         }
-        
+
         // This is a NEW enrollment (or re-enrollment after drop, but if we processed drop above, this logic holds)
         // Wait, if they were "Withdrawn" then "Enrolled" in same sheet:
         // Logic above: If Withdrawn & Enrolled SAME course -> We skipped Drop. So we are still "Active" (alreadyActive found).
         // So we skip Add here too. Net zero. Correct.
-        
+
         // What if they switched courses?
         // 1. Withdrawn Course A -> Processed Drop above (active record updated to DROPPED).
         // 2. Enrolled Course B -> alreadyActive (Course B) is false.
         // So we proceed to ADD.
-        
+
         const coachName = await getCoachForCourse(courseToAdd);
         const addDateStr = enrolled.last_modified_date;
         const fmtDate = formatToDDMMYYYY(addDateStr);
-         if (!fmtDate) {
-             errors.push(`Invalid date for add: ${addDateStr} (Student ${stu_num})`);
-             continue; 
-         }
+        if (!fmtDate) {
+          errors.push(`Invalid date for add: ${addDateStr} (Student ${stu_num})`);
+          continue;
+        }
         const addString = `${fmtDate} - ENROLLED`;
-        
+
         // We need term. Assuming term comes from User Input or Default?
         // Staging doesn't have Term explicitly populated in my code above? 
         // Wait, I mapped: sports_course, stu_num, student_name, term, coach_name in importSportsRegisteredStudentsData.
@@ -604,38 +616,38 @@ async function processAddDropLogic() {
         // So I don't have Name or Term in the sheet.
         // How to get Name? Fetch from StudentMaster or existing SportsRegisteredStudents record?
         // How to get Term? Maybe assume current term (3)? Or fetch from existing active?
-        
+
         // Fetch Student Name from existing DB records (e.g., any previous sports record)
         let studentName = 'Unknown Student';
         const existingStudent = await SportsRegisteredStudents.findOne({ where: { stu_num } });
         if (existingStudent) {
-            studentName = existingStudent.student_name;
+          studentName = existingStudent.student_name;
         }
-        
+
         // Term: Default to 3 as per context (Term 3), or take from request?
         // Controller doesn't pass term to this function. Maybe we default to 3?
         // Or find latet term from existing records?
-        let term = 3; 
+        let term = 3;
         if (existingStudent) {
-            term = existingStudent.term;
+          term = existingStudent.term;
         }
 
         await SportsRegisteredStudents.create({
-            stu_num,
-            student_name: studentName,
-            sports_course: courseToAdd,
-            coach_name: coachName,
-            term,
-            add_drop_date: addString
+          stu_num,
+          student_name: studentName,
+          sports_course: courseToAdd,
+          coach_name: coachName,
+          term,
+          add_drop_date: addString
         });
         addedCount++;
       }
     }
 
     console.log(`[ProcessAddDrop] Complete. Processed: ${processedCount}, Added: ${addedCount}, Dropped: ${droppedCount}, Errors: ${errors.length}`);
-    return { 
-        success: true, 
-        message: `Add/Drop Processing Complete. Processed ${processedCount} students. Added: ${addedCount}, Dropped: ${droppedCount}. Errors: ${errors.length > 0 ? errors[0] : 'None'}` 
+    return {
+      success: true,
+      message: `Add/Drop Processing Complete. Processed ${processedCount} students. Added: ${addedCount}, Dropped: ${droppedCount}. Errors: ${errors.length > 0 ? errors[0] : 'None'}`
     };
 
   } catch (error) {

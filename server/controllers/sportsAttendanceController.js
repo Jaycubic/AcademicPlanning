@@ -49,11 +49,16 @@ function groupForCalendar(attendances, enrollmentDates, dropDates, hasMultipleSp
   const currentDate = new Date(currentDateStr);
   const grouped = {};
   attendances.forEach(att => {
+    // Unique Key: sports_course (Full String)
+    const sportKey = att.sports_course;
     const parsed = parseSportsCourse(att.sports_course);
-    const sportKey = parsed.sport_name;
+    // Title: Display Name (can include code/section if needed to distinguish, defaulting to name)
+    // Using full sports_course or parsed parts to ensure user sees difference
+    const title = parsed.sport_name ? `${parsed.sport_name} (${parsed.course_code || ''})` : sportKey;
+
     if (!grouped[sportKey]) {
       grouped[sportKey] = {
-        title: sportKey,
+        title: title,
         color: `hsl(${Math.random() * 360}, 70%, 50%)`, // Random color for border
         dates: {},
       };
@@ -97,9 +102,12 @@ function groupForCalendar(attendances, enrollmentDates, dropDates, hasMultipleSp
 
   // Add or override dates for enrollment events
   Object.keys(enrollmentDates).forEach(sportKey => {
+    const parsed = parseSportsCourse(sportKey);
+    const title = parsed.sport_name ? `${parsed.sport_name} (${parsed.course_code || ''})` : sportKey;
+
     if (!grouped[sportKey]) {
       grouped[sportKey] = {
-        title: sportKey,
+        title: title,
         color: `hsl(${Math.random() * 360}, 70%, 50%)`, // Random color for border
         dates: {},
       };
@@ -138,9 +146,12 @@ function groupForCalendar(attendances, enrollmentDates, dropDates, hasMultipleSp
 
   // Add or override dates for drop events
   Object.keys(dropDates).forEach(sportKey => {
+    const parsed = parseSportsCourse(sportKey);
+    const title = parsed.sport_name ? `${parsed.sport_name} (${parsed.course_code || ''})` : sportKey;
+
     if (!grouped[sportKey]) {
       grouped[sportKey] = {
-        title: sportKey,
+        title: title,
         color: `hsl(${Math.random() * 360}, 70%, 50%)`, // Random color for border
         dates: {},
       };
@@ -360,23 +371,21 @@ async function getStudentCalendar(stuNum) {
   });
 
   // Determine if multiple sports based on attendances AND registrations
-  const uniqueSportNames = new Set();
+  const uniqueCourses = new Set();
   attendances.forEach(att => {
-    const parsed = parseSportsCourse(att.sports_course);
-    if (parsed.sport_name) uniqueSportNames.add(parsed.sport_name);
+    uniqueCourses.add(att.sports_course);
   });
   registrations.forEach(reg => {
-    const parsed = parseSportsCourse(reg.sports_course);
-    if (parsed.sport_name) uniqueSportNames.add(parsed.sport_name);
+    uniqueCourses.add(reg.sports_course);
   });
-  const hasMultipleSports = uniqueSportNames.size > 1;
+  const hasMultipleSports = uniqueCourses.size > 1;
 
   // Map sports to enrollment and drop dates
   const enrollmentDates = {};
   const dropDates = {};
   registrations.forEach(reg => {
     const parsed = parseSportsCourse(reg.sports_course);
-    const sportKey = parsed.sport_name;
+    const sportKey = reg.sports_course; // Use full unique course string
     if (reg.add_drop_date && reg.add_drop_date.trim()) {
       const [datePart, status] = reg.add_drop_date.split(' - ');
       if (status === 'ENROLLED') {

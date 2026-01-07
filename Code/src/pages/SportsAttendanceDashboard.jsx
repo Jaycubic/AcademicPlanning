@@ -128,15 +128,6 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
   };
   const getDaysInMonth = (year, month) => new Date(year, month + 1, 0).getDate();
   const getFirstDayOfMonth = (year, month) => new Date(year, month, 1).getDay();
-  const getUniqueMonthsForSport = (dates) => {
-    const months = {};
-    Object.keys(dates).forEach(dateStr => {
-      const [d, m, y] = dateStr.split('-').map(Number);
-      const monthKey = `${y}-${m}`;
-      if (!months[monthKey]) months[monthKey] = { year: y, month: m - 1 };
-    });
-    return Object.values(months).sort((a, b) => a.year - b.year || a.month - b.month);
-  };
   const renderMonthCalendar = (sport, dates, year, month) => {
     const monthDates = Object.keys(dates).filter(dateStr => {
       const [d, m, y] = dateStr.split('-').map(Number);
@@ -170,8 +161,8 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
             const dateStr = `${String(day).padStart(2, '0')}-${String(month + 1).padStart(2, '0')}-${year}`;
             const dateData = dates[dateStr];
             const badgeProps = getBadgeStyle(dateData ? dateData.attendance : null);
-            const badgeContent = dateData && (dateData.attendance === 'ENROLLED' || dateData.attendance === 'DROPPED') 
-              ? dateData.attendance.substring(0, 3) 
+            const badgeContent = dateData && (dateData.attendance === 'ENROLLED' || dateData.attendance === 'DROPPED')
+              ? dateData.attendance.substring(0, 3)
               : day;
             const badge = (
               <Badge
@@ -218,6 +209,15 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
       </Box>
     );
   };
+  const allMonths = {};
+  studentDetails.calendar.forEach(sport => {
+    Object.keys(sport.dates).forEach(dateStr => {
+      const [d, m, y] = dateStr.split('-').map(Number);
+      const monthKey = `${y}-${m}`;
+      if (!allMonths[monthKey]) allMonths[monthKey] = { year: y, month: m - 1 };
+    });
+  });
+  const uniqueMonths = Object.values(allMonths).sort((a, b) => a.year - b.year || a.month - b.month);
   return (
     <Modal isOpen={isOpen} onClose={onClose} size="2xl">
       <ModalOverlay />
@@ -238,26 +238,19 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
             <Badge bg="#319795" color="white" px={3} py={1}>Enrolled</Badge>
             <Badge bg="#DD6B20" color="white" px={3} py={1}>Dropped</Badge>
           </HStack>
-          <VStack spacing={6} align="stretch">
-            {studentDetails.calendar
-              .sort((a, b) => a.title.localeCompare(b.title))
-              .map(sport => (
-                <Box key={sport.title}>
-                  <Heading size="md" mb={4} textAlign="center" color="blue.600">
-                    {sport.title}
-                  </Heading>
-                  <VStack spacing={4} align="stretch">
-                    {getUniqueMonthsForSport(sport.dates).map(({ year, month }) => (
-                      <Box key={`${year}-${month}`}>
-                        <Heading size="sm" mb={3} textAlign="center" color="gray.600">
-                          {monthNames[month]} {year}
-                        </Heading>
-                        {renderMonthCalendar(sport, sport.dates, year, month)}
-                      </Box>
-                    ))}
-                  </VStack>
-                </Box>
-              ))}
+          <VStack spacing={4} align="stretch">
+            {uniqueMonths.map(({ year, month }) => (
+              <Box key={`${year}-${month}`}>
+                <Heading size="sm" mb={3} textAlign="center" color="gray.600">
+                  {monthNames[month]} {year}
+                </Heading>
+                {studentDetails.calendar.map(sport => (
+                  <Box key={sport.title}>
+                    {renderMonthCalendar(sport, sport.dates, year, month)}
+                  </Box>
+                ))}
+              </Box>
+            ))}
           </VStack>
         </ModalBody>
         <ModalFooter>

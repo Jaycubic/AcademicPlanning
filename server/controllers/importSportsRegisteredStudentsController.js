@@ -515,6 +515,9 @@ async function processAddDropLogic() {
       // Filter for 'Enrolled' in staging
       const enrolledRecords = stagingRecords.filter(r => r.enrollment_status === 'Enrolled');
 
+      // Track which courses we've dropped in this run to avoid double-processing
+      const droppedCoursesThisRun = new Set();
+
       // 1. Handle DROPS
       // "If find Sport course that matches with current sport that a student is in, and then check it's enrollment status if is 'Withdrawn'"
       for (const withdrawn of withdrawnRecords) {
@@ -555,6 +558,7 @@ async function processAddDropLogic() {
               await recordToUpdate.save();
               console.log(`[ProcessAddDrop] Successfully updated record ID ${activeRecord.id} with split ${dropString}`);
               droppedCount++;
+              droppedCoursesThisRun.add(courseToDrop);
             } else {
               console.error(`[ProcessAddDrop] Record ID ${activeRecord.id} not found when trying to update DROP.`);
               errors.push(`Record ID ${activeRecord.id} for student ${stu_num} not found.`);
@@ -568,7 +572,7 @@ async function processAddDropLogic() {
         }
       }
 
-      // 2. Handle ADDS
+      // 2. Handle ADDS (and IMPLICIT DROPS)
       // "If 'Enrollment Status' is 'Enrolled' ... check corresponding 'Sport Course'"
       for (const enrolled of enrolledRecords) {
         const courseToAdd = enrolled.sports_course;
@@ -586,6 +590,50 @@ async function processAddDropLogic() {
           continue;
         }
 
+        // IMPLICIT DROP CHECK
+        // If the student is enrolling in a NEW course, check if they have OTHER active courses that weren't effectively dropped yet.
+        // "I want in this case the ssytem to be intelligent and flag DROPPED sport the current sport... and then write a new record"
+
+        // Find any active record that is NOT the course we are adding, and NOT in the 'droppedCoursesThisRun' set.
+        const otherActiveRecords = currentActiveRecords.filter(r =>
+          r.sports_course !== courseToAdd &&
+          !droppedCoursesThisRun.has(r.sports_course)
+        );
+
+        if (otherActiveRecords.length > 0) {
+          // We found an old sport that needs to be implicitly dropped.
+          // Usually there's only 1 active sport. We'll drop all found (just in case).
+          for (const oldRecord of otherActiveRecords) {
+            console.log(`[ProcessAddDrop] Implicit Drop triggered for Student ${stu_num}. Switching from ${oldRecord.sports_course} to ${courseToAdd}.`);
+
+            // Use the DATE of the NEW enrollment for the drop date, since they are switching NOW.
+            const addDateStr = enrolled.last_modified_date;
+            const fmtDate = formatToDDMMYYYY(addDateStr);
+            if (!fmtDate) {
+              // Fallback or skip implicit drop? If we can't parse date, we might fail the ADD too later.
+              // let's just log and continue, validation happens below for ADD too.
+              console.warn(`[ProcessAddDrop] Could not parse date from enrollment ${addDateStr} for implicit drop.`);
+              continue;
+            }
+            const dropString = `${fmtDate} - DROPPED`;
+
+            try {
+              const recordToUpdate = await SportsRegisteredStudents.findByPk(oldRecord.id);
+              if (recordToUpdate) {
+                recordToUpdate.add_drop_date = dropString;
+                await recordToUpdate.save();
+                console.log(`[ProcessAddDrop] Implicitly dropped ${oldRecord.sports_course} (ID: ${oldRecord.id})`);
+                droppedCount++;
+                droppedCoursesThisRun.add(oldRecord.sports_course);
+              }
+            } catch (impErr) {
+              console.error(`[ProcessAddDrop] Error implicit dropping ${oldRecord.sports_course}: ${impErr.message}`);
+              errors.push(`Implicit Drop Error: ${impErr.message}`);
+            }
+          }
+        }
+
+
         // This is a NEW enrollment (or re-enrollment after drop, but if we processed drop above, this logic holds)
         // Wait, if they were "Withdrawn" then "Enrolled" in same sheet:
         // Logic above: If Withdrawn & Enrolled SAME course -> We skipped Drop. So we are still "Active" (alreadyActive found).
@@ -595,6 +643,8 @@ async function processAddDropLogic() {
         // 1. Withdrawn Course A -> Processed Drop above (active record updated to DROPPED).
         // 2. Enrolled Course B -> alreadyActive (Course B) is false.
         // So we proceed to ADD.
+
+        // IMPLICIT Drop handled above (if Withdrawn was missing).
 
         const coachName = await getCoachForCourse(courseToAdd);
         const addDateStr = enrolled.last_modified_date;
@@ -656,4 +706,4 @@ async function processAddDropLogic() {
   }
 }
 
-module.exports = { importSportsRegisteredStudentsData, importSportsCourseSetupData, importAddDropData };
+module.exports = { importSportsRegisteredStudentsData, importSportsCourseSetupData, importAddDropData, processAddDropLogic };

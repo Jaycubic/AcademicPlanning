@@ -97,7 +97,13 @@ function groupForCalendar(attendances, enrollmentDates, dropDates, hasMultipleSp
 
   // Add or override dates for enrollment events
   Object.keys(enrollmentDates).forEach(sportKey => {
-    if (!grouped[sportKey]) return;
+    if (!grouped[sportKey]) {
+      grouped[sportKey] = {
+        title: sportKey,
+        color: `hsl(${Math.random() * 360}, 70%, 50%)`, // Random color for border
+        dates: {},
+      };
+    }
     const enrolledStr = enrollmentDates[sportKey];
     const [d, m, y] = enrolledStr.split('-').map(Number);
     const enDate = new Date(y, m - 1, d);
@@ -132,7 +138,13 @@ function groupForCalendar(attendances, enrollmentDates, dropDates, hasMultipleSp
 
   // Add or override dates for drop events
   Object.keys(dropDates).forEach(sportKey => {
-    if (!grouped[sportKey]) return;
+    if (!grouped[sportKey]) {
+      grouped[sportKey] = {
+        title: sportKey,
+        color: `hsl(${Math.random() * 360}, 70%, 50%)`, // Random color for border
+        dates: {},
+      };
+    }
     const droppedStr = dropDates[sportKey];
     const [d, m, y] = droppedStr.split('-').map(Number);
     const drDate = new Date(y, m - 1, d);

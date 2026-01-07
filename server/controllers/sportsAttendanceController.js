@@ -359,10 +359,14 @@ async function getStudentCalendar(stuNum) {
     raw: true,
   });
 
-  // Determine if multiple sports based on attendances
+  // Determine if multiple sports based on attendances AND registrations
   const uniqueSportNames = new Set();
   attendances.forEach(att => {
     const parsed = parseSportsCourse(att.sports_course);
+    if (parsed.sport_name) uniqueSportNames.add(parsed.sport_name);
+  });
+  registrations.forEach(reg => {
+    const parsed = parseSportsCourse(reg.sports_course);
     if (parsed.sport_name) uniqueSportNames.add(parsed.sport_name);
   });
   const hasMultipleSports = uniqueSportNames.size > 1;
@@ -500,10 +504,10 @@ const sportsAttendanceController = {
   async getStudentDetails(req, res) {
     try {
       const { stu_num } = req.params;
-      const cached = await redisClient.get(`sportsAttendanceStudent:${stu_num}`);
-      if (cached) {
-        return res.json(JSON.parse(cached));
-      }
+      // const cached = await redisClient.get(`sportsAttendanceStudent:${stu_num}`);
+      // if (cached) {
+      //   return res.json(JSON.parse(cached));
+      // }
 
       const details = await getStudentCalendar(stu_num);
       await redisClient.setEx(`sportsAttendanceStudent:${stu_num}`, 300, JSON.stringify(details)); // 5 min

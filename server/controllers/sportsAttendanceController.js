@@ -304,7 +304,7 @@ async function getFilteredStudents(filters = {}) {
 // Get unique values for a column
 async function getUniqueValues(column, filters = {}) {
   let actualColumn = column;
-  const { search = '', sport_name = '' } = filters;
+  const { search = '', sport_name = '', coach_name = '' } = filters;
 
   if (column === 'sports_courses') {
     actualColumn = 'sports_course';
@@ -346,6 +346,19 @@ async function getUniqueValues(column, filters = {}) {
     `;
     const results = await SportsAttendance.sequelize.query(query, { type: Sequelize.QueryTypes.SELECT });
     return results.map(r => r.coach_name).filter(Boolean);
+  }
+
+  if (coach_name && actualColumn === 'sports_course') {
+    // If filtering courses by coach
+    const query = `
+      SELECT DISTINCT sports_course
+      FROM app.sports_attendance
+      WHERE sports_course IS NOT NULL 
+      AND coach_name = '${coach_name}'
+      ORDER BY sports_course ASC
+    `;
+    const results = await SportsAttendance.sequelize.query(query, { type: Sequelize.QueryTypes.SELECT });
+    return results.map(r => r.sports_course).filter(Boolean);
   }
 
   const values = await SportsAttendance.findAll({

@@ -265,9 +265,8 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
 function SportsAttendanceDashboard() {
   const [data, setData] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
-  const [globalFilters, setGlobalFilters] = useState({ search: '', coach_name: '', sport_name: '' });
+  const [globalFilters, setGlobalFilters] = useState({ search: '', coach_name: '' });
   const [columnFilters, setColumnFilters] = useState({ sports_courses: [] });
-  const [sportOptions, setSportOptions] = useState([]);
   const [coachOptions, setCoachOptions] = useState([]);
   const [sortField, setSortField] = useState('');
   const [sortDir, setSortDir] = useState('');
@@ -293,31 +292,18 @@ function SportsAttendanceDashboard() {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  // Fetch Sport Options on Mount
-  useEffect(() => {
-    const fetchSports = async () => {
-      try {
-        const sports = await sportsAttendanceService.getUnique('sport_name');
-        setSportOptions(sports);
-      } catch (error) {
-        console.error('Error fetching sports:', error);
-      }
-    };
-    fetchSports();
-  }, []);
-
-  // Fetch Coach Options based on Sport Selection
+  // Fetch Coach Options on Mount
   useEffect(() => {
     const fetchCoaches = async () => {
       try {
-        const coaches = await sportsAttendanceService.getUnique('coach_name', '', globalFilters.sport_name);
+        const coaches = await sportsAttendanceService.getUnique('coach_name');
         setCoachOptions(coaches);
       } catch (error) {
         console.error('Error fetching coaches:', error);
       }
     };
     fetchCoaches();
-  }, [globalFilters.sport_name]);
+  }, []);
   useEffect(() => {
     setCurrentPage(1);
   }, [globalFilters, columnFilters, sortField, sortDir]);
@@ -445,7 +431,7 @@ function SportsAttendanceDashboard() {
       setBlanksMatch(filterText === '' || '(blank)'.toLowerCase().includes(lcFilter));
       const timer = setTimeout(async () => {
         try {
-          const vals = await sportsAttendanceService.getUnique(column, filterText);
+          const vals = await sportsAttendanceService.getUnique(column, filterText, '', globalFilters.coach_name);
           const sorted = vals.sort((a, b) => ('' + a).localeCompare('' + b));
           setFilteredValues(sorted);
         } catch (error) {
@@ -592,20 +578,6 @@ function SportsAttendanceDashboard() {
               {/* Advanced Filters */}
               {!isLoading && (
                 <>
-                  <Select
-                    placeholder="All Sports"
-                    maxW="200px"
-                    value={globalFilters.sport_name}
-                    onChange={e => {
-                      const sport = e.target.value;
-                      setGlobalFilters(prev => ({ ...prev, sport_name: sport, coach_name: '' }));
-                    }}
-                  >
-                    {sportOptions.map(sport => (
-                      <option key={sport} value={sport}>{sport}</option>
-                    ))}
-                  </Select>
-
                   <Select
                     placeholder="All Coaches"
                     maxW="200px"

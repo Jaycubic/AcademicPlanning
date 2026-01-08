@@ -4,20 +4,24 @@ const SportsAttendance = require('../models/SportsAttendance');
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const redis = require('redis');
 require('dotenv').config();
+
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
   password: process.env.REDIS_PASSWORD || undefined,
 });
 redisClient.connect();
+
 const getCurrentISTDate = () => {
   const formatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
   return formatter.format(new Date());
 };
+
 function parseDate(dateStr) {
   if (!dateStr) return null;
   const [d, m, y] = dateStr.split('-').map(Number);
   return new Date(y, m - 1, d);
 }
+
 // Helper: Parse sports_course
 function parseSportsCourse(courseStr) {
   if (!courseStr) return {};
@@ -29,6 +33,7 @@ function parseSportsCourse(courseStr) {
     sport_name: parts[3] || '',
   };
 }
+
 // Helper: Build attendance summary for a student-sport combo
 function buildSummary(attendances) {
   const total = attendances.length;
@@ -37,108 +42,119 @@ function buildSummary(attendances) {
   const percentage = total > 0 ? Math.round((present / total) * 100) : 0;
   return { total, present, absent, percentage };
 }
+
 // Helper: Group attendances for calendar (by sport, dates with status)
-function groupForCalendar(attendances, registrations, currentDateStr) {
-  const currentDate = parseDate(currentDateStr);
-  const sportKeys = new Set();
-  attendances.forEach(att => sportKeys.add(att.sports_course));
-  registrations.forEach(reg => sportKeys.add(reg.sports_course));
-  const events = {};
-  registrations.forEach(reg => {
-    const sportKey = reg.sports_course;
+// Helper: Group attendances for calendar (by registration record)
+function groupForCalendar(attendances, registrations) {
+  const currentDateStr = getCurrentISTDate();
+  const currentDate = new Date(currentDateStr);
+
+  // 1. Initialize groups based on registrations
+  const groups = registrations.map(reg => {
+    const parsed = parseSportsCourse(reg.sports_course);
+    let parsedDate = [];
     if (reg.add_drop_date && reg.add_drop_date.trim()) {
-      const [datePart, status] = reg.add_drop_date.split(' - ');
-      if (!events[sportKey]) events[sportKey] = [];
-      events[sportKey].push({ dateStr: datePart, date: parseDate(datePart), status });
+      parsedDate = reg.add_drop_date.split(' - ');
+    }
+    const dateStr = parsedDate[0];
+    const status = parsedDate[1];
+
+    let title = parsed.sport_name ? `${parsed.sport_name} (${parsed.course_code || ''})` : reg.sports_course;
+    let startDate = null;
+    let endDate = null;
+    let label = '';
+
+    if (status === 'DROPPED') {
+      label = ' (Dropped)';
+      endDate = parseDate(dateStr);
+    } else if (status === 'ENROLLED') {
+      label = ' (Enrolled)';
+      startDate = parseDate(dateStr);
+    }
+
+    title += label;
+
+    return {
+      id: reg.id || `${reg.sports_course}_${Math.random()}`,
+      sports_course: reg.sports_course,
+      title: title,
+      color: `hsl(${Math.random() * 360}, 70%, 50%)`,
+      dates: {},
+      startDate,
+      endDate,
+      status, // 'DROPPED', 'ENROLLED', or undefined
+      eventDateStr: dateStr
+    };
+  });
+
+  // 2. Distribute Attendances to Groups
+  attendances.forEach(att => {
+    const attDate = parseDate(att.punchdate);
+
+    // Find matching groups for this course
+    const candidates = groups.filter(g => g.sports_course === att.sports_course);
+
+    // Distribute attendance to valid groups
+    let assigned = false;
+    for (const group of candidates) {
+      // Check date window
+      let valid = true;
+      if (group.endDate && attDate > group.endDate) valid = false;
+      if (group.startDate && attDate < group.startDate) valid = false;
+
+      if (valid) {
+        let attendanceStatus = att.attendance;
+        let color;
+        if (attDate > currentDate) {
+          attendanceStatus = 'F';
+          color = '#95A5A6';
+        } else {
+          color = attendanceStatus === 'P' ? '#2ECC71' : '#95A5A6';
+        }
+
+        group.dates[att.punchdate] = {
+          date: att.punchdate,
+          weekday: att.weekday,
+          attendance: attendanceStatus,
+          punchtime: att.punchtime,
+          color: color,
+        };
+        assigned = true;
+        break; // Assign to first valid group
+      }
     }
   });
-  const grouped = [];
-  for (const sportKey of sportKeys) {
-    const parsed = parseSportsCourse(sportKey);
-    const baseTitle = parsed.sport_name ? `${parsed.sport_name} (${parsed.course_code || ''})` : sportKey;
-    let sportEvents = events[sportKey] || [];
-    sportEvents.sort((a, b) => a.date - b.date);
-    const periods = [];
-    let start = null;
-    for (const ev of sportEvents) {
-      if (ev.status === 'ENROLLED') {
-        if (start === null) {
-          start = ev.dateStr;
-        }
-      } else if (ev.status === 'DROPPED') {
-        if (start !== null) {
-          periods.push({ start, end: ev.dateStr });
-          start = null;
-        }
-      }
-    }
-    if (start !== null) {
-      periods.push({ start, end: null });
-    }
-    if (periods.length === 0) {
-      periods.push({ start: null, end: null });
-    }
-    for (const period of periods) {
-      const isDropped = period.end !== null;
-      const periodLabel = isDropped ? 'DROPPED' : 'ENROLLED';
-      const color = isDropped ? '#DD6B20' : '#319795';
-      const title = `${baseTitle} (${periodLabel})`;
-      const dates = {};
-      attendances
-        .filter(att => att.sports_course === sportKey)
-        .forEach(att => {
-          const dateKey = att.punchdate;
-          const attDate = parseDate(dateKey);
-          const afterStart = period.start === null || attDate >= parseDate(period.start);
-          const beforeEnd = period.end === null || attDate <= parseDate(period.end);
-          if (afterStart && beforeEnd) {
-            let attendanceStatus = att.attendance;
-            if (attDate > currentDate) {
-              attendanceStatus = 'F';
-            }
-            dates[dateKey] = {
-              date: dateKey,
-              weekday: att.weekday,
-              attendance: attendanceStatus,
-              punchtime: att.punchtime,
-            };
-          }
-        });
-      if (period.start !== null) {
-        const startDate = parseDate(period.start);
-        if (startDate <= currentDate) {
-          const dateKey = period.start;
-          const weekday = new Date(startDate).toLocaleDateString('en-US', { weekday: 'short' });
-          dates[dateKey] = {
+
+  // 3. Add Event Badges (Enrolled/Dropped)
+  groups.forEach(group => {
+    if (group.eventDateStr && group.status) {
+      const dateKey = group.eventDateStr;
+      const [d, m, y] = dateKey.split('-').map(Number);
+      const evtDate = new Date(y, m - 1, d);
+
+      if (evtDate <= currentDate) {
+        const weekday = evtDate.toLocaleDateString('en-US', { weekday: 'short' });
+        const eventColor = group.status === 'DROPPED' ? '#e53e3e' : '#38a169';
+
+        if (!group.dates[dateKey]) {
+          group.dates[dateKey] = {
             date: dateKey,
             weekday,
-            attendance: 'ENROLLED',
+            attendance: group.status,
             punchtime: null,
+            color: eventColor
           };
+        } else {
+          group.dates[dateKey].attendance = group.status;
+          group.dates[dateKey].color = eventColor;
         }
       }
-      if (period.end !== null) {
-        const endDate = parseDate(period.end);
-        if (endDate <= currentDate) {
-          const dateKey = period.end;
-          const weekday = new Date(endDate).toLocaleDateString('en-US', { weekday: 'short' });
-          dates[dateKey] = {
-            date: dateKey,
-            weekday,
-            attendance: 'DROPPED',
-            punchtime: null,
-          };
-        }
-      }
-      grouped.push({
-        title,
-        color,
-        dates,
-      });
     }
-  }
-  return grouped;
+  });
+
+  return groups;
 }
+
 // Main: Get paginated unique students with summaries, filtered
 async function getFilteredStudents(filters = {}) {
   const {
@@ -156,46 +172,59 @@ async function getFilteredStudents(filters = {}) {
     sortField = '',
     sortDir = '',
   } = filters;
+
   const offset = (page - 1) * limit;
+
   // Build where clause as string
   let whereClause = '';
   let conditions = [];
+
   if (search) {
     conditions.push(`(sa.stu_num ILIKE '%${search}%' OR sa.student_name ILIKE '%${search}%' OR REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') ILIKE '%${search}%' OR REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') ILIKE '%${search}%')`);
   }
+
   if (course_codes) {
     const codes = course_codes.split(',').map(c => `'${c.trim()}'`).join(',');
     conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') IN (${codes})`);
   }
+
   if (sections) {
     const secs = sections.split(',').map(s => `'${s.trim()}'`).join(',');
     conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\2', 'g') IN (${secs})`);
   }
+
   if (academic_years) {
     const years = academic_years.split(',').map(y => `'${y.trim()}'`).join(',');
     conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\3', 'g') IN (${years})`);
   }
+
   if (sport_names) {
     const sports = sport_names.split(',').map(sn => `'${sn.trim()}'`).join(',');
     conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') IN (${sports})`);
   }
+
   if (terms) {
     const ts = terms.split(',').map(t => `'${t.trim()}'`).join(',');
     conditions.push(`term IN (${ts})`);
   }
+
   if (sports_courses) {
     const courses = sports_courses.split(',').map(c => `'${c.trim()}'`).join(',');
     conditions.push(`sa.sports_course IN (${courses})`);
   }
+
   if (academic_year) {
     conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\3', 'g') = '${academic_year}'`);
   }
+
   if (section) {
     conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\2', 'g') = '${section}'`);
   }
+
   if (conditions.length > 0) {
     whereClause = `WHERE ${conditions.join(' AND ')}`;
   }
+
   const effectiveSortField = sortField || 'stu_num';
   const effectiveSortDir = sortDir || 'ASC';
   let orderByField = effectiveSortField;
@@ -203,9 +232,10 @@ async function getFilteredStudents(filters = {}) {
     orderByField = 'MIN(sports_course)';
   }
   const orderBy = `${orderByField} ${effectiveSortDir}`;
+
   // Raw query for unique students with aggregates
   const rawQuery = `
-    SELECT
+    SELECT 
       stu_num,
       student_name,
       JSON_AGG(
@@ -224,7 +254,9 @@ async function getFilteredStudents(filters = {}) {
     ORDER BY ${orderBy}
     LIMIT ${limit} OFFSET ${offset}
   `;
+
   const students = await SportsAttendance.sequelize.query(rawQuery, { type: Sequelize.QueryTypes.SELECT });
+
   // Count total
   const countQuery = `
     SELECT COUNT(DISTINCT stu_num) as total
@@ -232,6 +264,7 @@ async function getFilteredStudents(filters = {}) {
     ${whereClause}
   `;
   const [{ total }] = await SportsAttendance.sequelize.query(countQuery, { type: Sequelize.QueryTypes.SELECT });
+
   return {
     data: students.map(s => {
       let parsedSummaries = [];
@@ -257,6 +290,7 @@ async function getFilteredStudents(filters = {}) {
     pages: Math.ceil(parseInt(total || 0) / limit),
   };
 }
+
 // Get unique values for a column
 async function getUniqueValues(column, search = '') {
   let actualColumn = column;
@@ -267,96 +301,126 @@ async function getUniqueValues(column, search = '') {
   if (!allowedColumns.includes(actualColumn)) {
     throw new Error('Invalid column');
   }
+
   const where = { [actualColumn]: { [Op.not]: null } };
   if (search) {
     where[actualColumn][Op.iLike] = `%${search}%`;
   }
+
   const values = await SportsAttendance.findAll({
     attributes: [[fn('DISTINCT', col(actualColumn)), actualColumn]],
     where,
     order: [[actualColumn, 'ASC']],
     raw: true,
   });
+
   const unique = values.map(v => v[actualColumn]).filter(val => val !== '');
+
   return unique;
 }
+
 // Get detailed calendar data for a student
 async function getStudentCalendar(stuNum) {
   const attendances = await SportsAttendance.findAll({
     where: { stu_num: stuNum },
     raw: true,
   });
+
   if (attendances.length === 0) return { calendar: [], summary: {} };
+
   // Fetch all registrations for this student
   const registrations = await SportsRegisteredStudents.findAll({
     where: { stu_num: stuNum },
     raw: true,
   });
-  // Determine sport keys
-  const sportKeys = new Set();
-  attendances.forEach(att => sportKeys.add(att.sports_course));
-  registrations.forEach(reg => sportKeys.add(reg.sports_course));
-  // Build events per sport
-  const events = {};
-  registrations.forEach(reg => {
-    const sportKey = reg.sports_course;
-    if (reg.add_drop_date && reg.add_drop_date.trim()) {
-      const [datePart, status] = reg.add_drop_date.split(' - ');
-      if (!events[sportKey]) events[sportKey] = [];
-      events[sportKey].push({ dateStr: datePart, date: parseDate(datePart), status });
-    }
+
+  // Determine if multiple sports based on attendances AND registrations
+  const uniqueCourses = new Set();
+  attendances.forEach(att => {
+    uniqueCourses.add(att.sports_course);
   });
-  // Compute summary
+  registrations.forEach(reg => {
+    uniqueCourses.add(reg.sports_course);
+  });
+  const hasMultipleSports = uniqueCourses.size > 1;
+
+  // Map sports to enrollment and drop dates
+  const calendarGroups = groupForCalendar(attendances, registrations);
+
+  let summary;
   const currentDateStr = getCurrentISTDate();
-  const currentDate = parseDate(currentDateStr);
-  let totalPresent = 0;
-  let totalSessions = 0;
-  for (const sportKey of sportKeys) {
-    let sportEvents = events[sportKey] || [];
-    sportEvents.sort((a, b) => a.date - b.date);
-    const periods = [];
-    let start = null;
-    for (const ev of sportEvents) {
-      if (ev.status === 'ENROLLED') {
-        if (start === null) {
-          start = ev.dateStr;
-        }
-      } else if (ev.status === 'DROPPED') {
-        if (start !== null) {
-          periods.push({ start, end: ev.dateStr });
-          start = null;
-        }
-      }
-    }
-    if (start !== null) {
-      periods.push({ start, end: null });
-    }
-    if (periods.length === 0) {
-      periods.push({ start: null, end: null });
-    }
-    const courseAttendances = attendances.filter(att => att.sports_course === sportKey);
-    for (const period of periods) {
-      const validPastAttendances = courseAttendances.filter(att => {
-        const attDate = parseDate(att.punchdate);
-        if (attDate > currentDate) return false;
-        const afterStart = period.start === null || attDate >= parseDate(period.start);
-        const beforeEnd = period.end === null || attDate <= parseDate(period.end);
-        return afterStart && beforeEnd;
+  const currentDate = new Date(currentDateStr);
+  if (!hasMultipleSports) {
+    // Simple calculation for single sport
+    const pastAttendances = attendances.filter(att => {
+      const [day, month, year] = att.punchdate.split('-').map(Number);
+      const attDate = new Date(year, month - 1, day);
+      return attDate <= currentDate;
+    });
+    summary = buildSummary(pastAttendances);
+  } else {
+    // Multiple sports
+    if (registrations.length === 0) {
+      // Automatic assigned: simple calculation across all sports (no enrolled/dropped)
+      const pastAttendances = attendances.filter(att => {
+        const [day, month, year] = att.punchdate.split('-').map(Number);
+        const attDate = new Date(year, month - 1, day);
+        return attDate <= currentDate;
       });
-      const presents = validPastAttendances.filter(a => a.attendance === 'P').length;
-      const totalForPeriod = validPastAttendances.length;
-      totalPresent += presents;
-      totalSessions += totalForPeriod;
+      summary = buildSummary(pastAttendances);
+    } else {
+      // Enrolled/dropped: weighted calculation for multiple sports
+      // Group attendances by sports_course
+      const attendancesByCourse = {};
+      attendances.forEach(att => {
+        const course = att.sports_course;
+        if (!attendancesByCourse[course]) attendancesByCourse[course] = [];
+        attendancesByCourse[course].push(att);
+      });
+
+      let totalPresent = 0;
+      let totalSessions = 0;
+      registrations.forEach(reg => {
+        const course = reg.sports_course;
+        let startDate = null;
+        let endDate = currentDate;
+        if (reg.add_drop_date && reg.add_drop_date.trim()) {
+          const parts = reg.add_drop_date.split(' - ');
+          if (parts.length === 2) {
+            const eventDateStr = parts[0];
+            const status = parts[1];
+            const eventDate = parseDate(eventDateStr);
+            if (status === 'ENROLLED') {
+              startDate = eventDate;
+            } else if (status === 'DROPPED') {
+              endDate = eventDate;
+            }
+          }
+        }
+        const courseAttendances = attendancesByCourse[course] || [];
+        const validPastAttendances = courseAttendances.filter(att => {
+          const attDate = parseDate(att.punchdate);
+          const isPast = attDate <= currentDate;
+          const isAfterStart = !startDate || attDate >= startDate;
+          const isBeforeEnd = attDate <= endDate;
+          return isPast && isAfterStart && isBeforeEnd;
+        });
+        const presents = validPastAttendances.filter(a => a.attendance === 'P').length;
+        const totalForSport = validPastAttendances.length;
+        totalPresent += presents;
+        totalSessions += totalForSport;
+      });
+
+      const percentage = totalSessions > 0 ? Math.round((totalPresent / totalSessions) * 100) : 0;
+      summary = {
+        total: totalSessions,
+        present: totalPresent,
+        absent: totalSessions - totalPresent,
+        percentage,
+      };
     }
   }
-  const percentage = totalSessions > 0 ? Math.round((totalPresent / totalSessions) * 100) : 0;
-  const summary = {
-    total: totalSessions,
-    present: totalPresent,
-    absent: totalSessions - totalPresent,
-    percentage,
-  };
-  const calendarGroups = groupForCalendar(attendances, registrations, currentDateStr);
+
   return {
     stu_num: stuNum,
     student_name: attendances[0].student_name,
@@ -364,21 +428,25 @@ async function getStudentCalendar(stuNum) {
     summary: summary,
   };
 }
+
 const sportsAttendanceController = {
   async getAll(req, res) {
     try {
       const filters = req.query; // All query params as filters
       const data = await getFilteredStudents(filters);
+
       // Cache result if no specific filters (for default dashboard)
       if (Object.keys(filters).length === 0 || (filters.page && parseInt(filters.page) === 1)) {
         await redisClient.setEx('sportsAttendanceAll', 300, JSON.stringify(data)); // 5 min cache
       }
+
       res.json(data);
     } catch (error) {
       console.error('Error in getAll:', error);
       res.status(500).json({ message: 'Error fetching sports attendance data', error: error.message });
     }
   },
+
   async getUnique(req, res) {
     try {
       const { column } = req.query;
@@ -390,13 +458,15 @@ const sportsAttendanceController = {
       res.status(500).json({ message: 'Error fetching unique values', error: error.message });
     }
   },
+
   async getStudentDetails(req, res) {
     try {
       const { stu_num } = req.params;
       // const cached = await redisClient.get(`sportsAttendanceStudent:${stu_num}`);
       // if (cached) {
-      // return res.json(JSON.parse(cached));
+      //   return res.json(JSON.parse(cached));
       // }
+
       const details = await getStudentCalendar(stu_num);
       await redisClient.setEx(`sportsAttendanceStudent:${stu_num}`, 300, JSON.stringify(details)); // 5 min
       res.json(details);
@@ -406,4 +476,5 @@ const sportsAttendanceController = {
     }
   },
 };
+
 module.exports = sportsAttendanceController;

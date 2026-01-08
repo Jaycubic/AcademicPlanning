@@ -244,8 +244,8 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
                 <Heading size="sm" mb={3} textAlign="center" color="gray.600">
                   {monthNames[month]} {year}
                 </Heading>
-                {studentDetails.calendar.map(sport => (
-                  <Box key={sport.title}>
+                {studentDetails.calendar.map((sport, index) => (
+                  <Box key={sport.id || index}>
                     {renderMonthCalendar(sport, sport.dates, year, month)}
                   </Box>
                 ))}

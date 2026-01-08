@@ -479,28 +479,88 @@ const sportsAttendanceController = {
   async exportSportsAttendance(req, res) {
     try {
       const ExcelJS = require('exceljs');
-      const filters = req.query; // Reuse existing filters logic
+      const filters = req.query;
 
-      // Get all filtered students without pagination limits
-      // We need to modify getFilteredStudents to accept 'unlimited' or handle large limits
-      // For now, we'll pass a very large limit to get filtered results
-      const exportFilters = { ...filters, limit: 1000000, page: 1 };
-      const { data: students } = await getFilteredStudents(exportFilters);
+      // 1. Build Where Clause (Reusing logic from getFilteredStudents)
+      let whereClause = '';
+      let conditions = [];
+      const {
+        search, academic_year, section, course_codes, sections,
+        academic_years, sport_names, terms, sports_courses
+      } = filters;
 
+      if (search) {
+        conditions.push(`(sa.stu_num ILIKE '%${search}%' OR sa.student_name ILIKE '%${search}%' OR REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') ILIKE '%${search}%' OR REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') ILIKE '%${search}%')`);
+      }
+      if (course_codes) {
+        const codes = course_codes.split(',').map(c => `'${c.trim()}'`).join(',');
+        conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') IN (${codes})`);
+      }
+      if (sections) {
+        const secs = sections.split(',').map(s => `'${s.trim()}'`).join(',');
+        conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\2', 'g') IN (${secs})`);
+      }
+      if (academic_years) {
+        const years = academic_years.split(',').map(y => `'${y.trim()}'`).join(',');
+        conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\3', 'g') IN (${years})`);
+      }
+      if (sport_names) {
+        const sports = sport_names.split(',').map(sn => `'${sn.trim()}'`).join(',');
+        conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') IN (${sports})`);
+      }
+      if (terms) {
+        const ts = terms.split(',').map(t => `'${t.trim()}'`).join(',');
+        conditions.push(`term IN (${ts})`);
+      }
+      if (sports_courses) {
+        const courses = sports_courses.split(',').map(c => `'${c.trim()}'`).join(',');
+        conditions.push(`sa.sports_course IN (${courses})`);
+      }
+      if (academic_year) {
+        conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\3', 'g') = '${academic_year}'`);
+      }
+      if (section) {
+        conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\2', 'g') = '${section}'`);
+      }
+
+      if (conditions.length > 0) {
+        whereClause = `WHERE ${conditions.join(' AND ')}`;
+      }
+
+      // 2. Query Raw Data
+      // Requested Order: Sport Course, Coach Name, Student Name, Student Number, Term, Punch Date, Punch Time, Weekday, Attendance
+      const rawQuery = `
+        SELECT 
+          sports_course,
+          coach_name,
+          student_name,
+          stu_num,
+          term,
+          punchdate,
+          punchtime,
+          weekday,
+          attendance
+        FROM app.sports_attendance sa
+        ${whereClause}
+        ORDER BY sports_course ASC, student_name ASC, punchdate DESC
+      `;
+
+      const rows = await SportsAttendance.sequelize.query(rawQuery, { type: Sequelize.QueryTypes.SELECT });
+
+      // 3. Create Excel
       const workbook = new ExcelJS.Workbook();
-      const worksheet = workbook.addWorksheet('Sports Attendance');
+      const worksheet = workbook.addWorksheet('Attendance Records');
 
-      // Define Columns
       worksheet.columns = [
-        { header: 'Student Name', key: 'student_name', width: 30 },
-        { header: 'Student Number', key: 'stu_num', width: 15 },
         { header: 'Sports Course', key: 'sports_course', width: 40 },
         { header: 'Coach Name', key: 'coach_name', width: 25 },
+        { header: 'Student Name', key: 'student_name', width: 30 },
+        { header: 'Student Number', key: 'stu_num', width: 15 },
         { header: 'Term', key: 'term', width: 15 },
-        { header: 'Total Sessions', key: 'total', width: 15 },
-        { header: 'Present', key: 'present', width: 10 },
-        { header: 'Absent', key: 'absent', width: 10 },
-        { header: 'Percentage', key: 'percentage', width: 15 },
+        { header: 'Punch Date', key: 'punchdate', width: 15 },
+        { header: 'Punch Time', key: 'punchtime', width: 15 },
+        { header: 'Weekday', key: 'weekday', width: 15 },
+        { header: 'Attendance', key: 'attendance', width: 10 },
       ];
 
       // Style headers
@@ -512,98 +572,12 @@ const sportsAttendanceController = {
       };
 
       // Add Data
-      for (const student of students) {
-        // We get detailed calendar/summary for each student to ensure accuracy (or we could rely on existing data if sufficient)
-        // getFilteredStudents returns course_summaries but not the full calculation logic found in getStudentCalendar
-        // For the export to match the "database" and "dashboard" logic specifically for attendance stats:
-
-        // Option 1: Iterate and call getStudentCalendar for each. This is accurate but slow (N+1 queries).
-        // Option 2: Use the summary data if available, or calculate it in bulk.
-        // getFilteredStudents currently returns `course_summaries` which is just a list of courses, not attendance stats.
-        // We need the stats.
-
-        // Given performance, let's call getStudentCalendar for each student. 
-        // NOTE: For thousands of students, this might be slow. 
-        // Ideally, we'd write a bulk query, but for now we follow the "Master Excel export function" request.
-
-        const details = await getStudentCalendar(student.stu_num);
-
-        // If student has multiple sports, they might have a combined summary or we might want to list rows.
-        // The dashboard shows a combined summary percentage, but the export usually wants details.
-        // Let's assume one row per student per course if possible, or just one row per student if summary is aggregate.
-        // The current dashboard shows Filtered Students -> then you click to see details.
-
-        // However, `getFilteredStudents` DOES NOT return attendance counts. 
-        // `getStudentCalendar` returns a `summary` object { total, present, absent, percentage }.
-        // Let's use that global summary for the student line.
-
-        // If we want detailed breakdown per course, `getStudentCalendar` has `calendar` array which groups by sport.
-        // Let's create a row for each sport the student is taking, to be most useful.
-
-        if (details.calendar && details.calendar.length > 0) {
-          for (const group of details.calendar) {
-            // We need to calculate summary for THIS specific group/sport if not already available.
-            // `group.dates` has the data.
-            const dates = Object.values(group.dates);
-            const currentDateStr = getCurrentISTDate();
-            const currentDate = new Date(currentDateStr);
-
-            // Filter dates for past
-            // Note: This logic duplicates `getStudentCalendar` slightly but operates on the already fetched structure
-            // Actually `group` doesn't have a pre-calculated summary.
-            // Let's compute it quickly from the dates object.
-
-            let present = 0;
-            let total = 0;
-
-            // We need to respect enrollment dates logic which is already baked into `group.dates` assignment?
-            // Actually `groupForCalendar` assigns attendance to groups.
-
-            dates.forEach(d => {
-              const dDate = parseDate(d.date);
-              if (dDate <= currentDate) {
-                total++;
-                if (d.attendance === 'P') present++;
-              }
-            });
-
-            const absent = total - present;
-            const percentage = total > 0 ? Math.round((present / total) * 100) : 0;
-
-            // Extract coach/term from the course string or finding it in student.course_summaries
-            // student.course_summaries is an array of {sports_course, coach_name, term}
-            const courseInfo = student.course_summaries.find(c => c.sports_course === group.sports_course) || {};
-
-            worksheet.addRow({
-              student_name: student.student_name,
-              stu_num: student.stu_num,
-              sports_course: group.sports_course,
-              coach_name: courseInfo.coach_name || '',
-              term: courseInfo.term || '',
-              total: total,
-              present: present,
-              absent: absent,
-              percentage: `${percentage}%`
-            });
-          }
-        } else {
-          // No attendance data found? Just list student info
-          worksheet.addRow({
-            student_name: student.student_name,
-            stu_num: student.stu_num,
-            sports_course: 'No Records',
-            coach_name: '',
-            term: '',
-            total: 0,
-            present: 0,
-            absent: 0,
-            percentage: '0%'
-          });
-        }
-      }
+      rows.forEach(row => {
+        worksheet.addRow(row);
+      });
 
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-      res.setHeader('Content-Disposition', 'attachment; filename=Sports_Attendance.xlsx');
+      res.setHeader('Content-Disposition', 'attachment; filename=Sports_Attendance_Raw.xlsx');
 
       await workbook.xlsx.write(res);
       res.end();

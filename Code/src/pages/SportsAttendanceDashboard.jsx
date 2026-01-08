@@ -211,19 +211,29 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
       </Box>
     );
   };
+  const allMonths = {};
+  studentDetails.calendar.forEach(sport => {
+    Object.keys(sport.dates).forEach(dateStr => {
+      const [d, m, y] = dateStr.split('-').map(Number);
+      const monthKey = `${y}-${m}`;
+      if (!allMonths[monthKey]) allMonths[monthKey] = { year: y, month: m - 1 };
+    });
+  });
+  const uniqueMonths = Object.values(allMonths).sort((a, b) => a.year - b.year || a.month - b.month);
+
   return (
-    <Modal isOpen={isOpen} onClose={onClose} size="full">
+    <Modal isOpen={isOpen} onClose={onClose} size="2xl">
       <ModalOverlay />
       <ModalContent>
         <ModalHeader>{studentDetails.student_name} - Attendance Calendar</ModalHeader>
         <ModalCloseButton />
-        <ModalBody p={6} overflowY="auto" maxH="85vh">
+        <ModalBody p={6} overflowY="auto" maxH="70vh">
           <Box textAlign="center" mb={4}>
             <Heading size="md" color="blue.600">
               Attendance Percentage - {studentDetails.summary.percentage}%
             </Heading>
           </Box>
-          <HStack spacing={4} mb={6} justify="center" flexWrap="wrap">
+          <HStack spacing={4} mb={4} justify="center" flexWrap="wrap">
             <Text fontSize="sm" fontWeight="bold">Legend:</Text>
             <Badge bg="#2ECC71" color="white" px={3} py={1}>Present</Badge>
             <Badge bg="#95A5A6" color="black" px={3} py={1}>Absent</Badge>
@@ -231,45 +241,26 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
             <Badge bg="#319795" color="white" px={3} py={1}>Enrolled</Badge>
             <Badge bg="#DD6B20" color="white" px={3} py={1}>Dropped</Badge>
           </HStack>
-          <VStack spacing={8} align="stretch">
-            {studentDetails.calendar.map((sport, index) => {
-              const sportMonths = {};
-              Object.keys(sport.dates).forEach(dateStr => {
-                const [d, m, y] = dateStr.split('-').map(Number);
-                const monthKey = `${y}-${m}`;
-                if (!sportMonths[monthKey]) sportMonths[monthKey] = { year: y, month: m - 1 };
-              });
-              const sortedSportMonths = Object.values(sportMonths).sort((a, b) => a.year - b.year || a.month - b.month);
-
-              return (
-                <Box key={sport.id || index} p={4} border="1px solid" borderColor="gray.100" borderRadius="lg" bg="white" shadow="sm">
-                  <Flex align="center" mb={4} borderLeft="4px solid" borderColor={sport.color} pl={3}>
-                    <Heading size="sm" color="gray.700">
-                      {sport.title}
-                    </Heading>
-                    {sport.status && (
-                      <Badge ml={3} colorScheme={sport.status === 'DROPPED' ? 'red' : 'green'}>
-                        {sport.status}
-                      </Badge>
-                    )}
-                  </Flex>
-                  <SimpleGrid columns={{ base: 1, lg: 2 }} spacing={4}>
-                    {sortedSportMonths.map(({ year, month }) => (
-                      <Box key={`${year}-${month}`}>
-                        {renderMonthCalendar(sport, sport.dates, year, month)}
-                      </Box>
-                    ))}
-                  </SimpleGrid>
-                </Box>
-              );
-            })}
+          <VStack spacing={4} align="stretch">
+            {uniqueMonths.map(({ year, month }) => (
+              <Box key={`${year}-${month}`}>
+                <Heading size="sm" mb={3} textAlign="center" color="gray.600">
+                  {monthNames[month]} {year}
+                </Heading>
+                {studentDetails.calendar.map((sport, index) => (
+                  <Box key={sport.id || index}>
+                    {renderMonthCalendar(sport, sport.dates, year, month)}
+                  </Box>
+                ))}
+              </Box>
+            ))}
           </VStack>
-        </ModalBody >
+        </ModalBody>
         <ModalFooter>
           <Button variant="ghost" onClick={onClose}>Close</Button>
         </ModalFooter>
-      </ModalContent >
-    </Modal >
+      </ModalContent>
+    </Modal>
   );
 };
 function SportsAttendanceDashboard() {

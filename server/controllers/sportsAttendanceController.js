@@ -23,6 +23,13 @@ function parseDate(dateStr) {
   return new Date(y, m - 1, d);
 }
 
+// Helper: Parse MM-DD-YYYY for add_drop_date
+function parseAddDropDate(dateStr) {
+  if (!dateStr) return null;
+  const [m, d, y] = dateStr.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
 // Helper: Parse sports_course
 function parseSportsCourse(courseStr) {
   if (!courseStr) return {};
@@ -67,10 +74,10 @@ function groupForCalendar(attendances, registrations, schedules = []) {
 
     if (status === 'DROPPED') {
       label = ' (Dropped)';
-      endDate = parseDate(dateStr);
+      endDate = parseAddDropDate(dateStr);
     } else if (status === 'ENROLLED') {
       label = ' (Enrolled)';
-      startDate = parseDate(dateStr);
+      startDate = parseAddDropDate(dateStr);
     }
 
     title += label;
@@ -84,7 +91,7 @@ function groupForCalendar(attendances, registrations, schedules = []) {
       startDate,
       endDate,
       status, // 'DROPPED', 'ENROLLED', or undefined
-      eventDateStr: dateStr
+      eventDateStr: dateStr // This is in MM-DD-YYYY
     };
   });
 
@@ -102,10 +109,8 @@ function groupForCalendar(attendances, registrations, schedules = []) {
 
       if (valid) {
         const weekday = schedDate.toLocaleDateString('en-US', { weekday: 'short' });
-        let color = '#D5D8DC'; // Default: Not Yet Attended / Scheduled
+        let color = '#D5D8DC'; // Default: Scheduled
 
-        // If in the past, it might be an absence if not found in attendances
-        // But we will let the attendance distribution override this
         group.dates[dateKey] = {
           date: dateKey,
           weekday: weekday,
@@ -117,7 +122,7 @@ function groupForCalendar(attendances, registrations, schedules = []) {
     });
   });
 
-  // 3. Distribute Attendances to Groups (Overrides/updates scheduled dates)
+  // 3. Distribute Attendances to Groups (Strictly within windows)
   attendances.forEach(att => {
     const attDate = parseDate(att.punchdate);
     const candidates = groups.filter(g => g.sports_course === att.sports_course);
@@ -149,11 +154,11 @@ function groupForCalendar(attendances, registrations, schedules = []) {
     }
   });
 
-  // 4. Add Event Badges (Enrolled/Dropped)
+  // 4. Add Event Badges (Enrolled/Dropped) - Using MM-DD-YYYY to DD-MM-YYYY
   groups.forEach(group => {
     if (group.eventDateStr && group.status) {
-      const dateKey = group.eventDateStr;
-      const [d, m, y] = dateKey.split('-').map(Number);
+      const [m, d, y] = group.eventDateStr.split('-').map(Number);
+      const dateKey = `${String(d).padStart(2, '0')}-${String(m).padStart(2, '0')}-${y}`;
       const evtDate = new Date(y, m - 1, d);
 
       if (evtDate <= currentDate) {
@@ -397,26 +402,31 @@ async function getUniqueValues(column, filters = {}) {
   return unique;
 }
 
-// Get detailed calendar data for a student
 async function getStudentCalendar(stuNum) {
   const attendances = await SportsAttendance.findAll({
     where: { stu_num: stuNum },
     raw: true,
   });
 
-  if (attendances.length === 0) return { calendar: [], summary: {} };
-
   // Fetch all registrations for this student
   const registrations = await SportsRegisteredStudents.findAll({
     where: { stu_num: stuNum },
     raw: true,
   });
+
+  if (attendances.length === 0 && registrations.length === 0) {
+    return { calendar: [], summary: {} };
+  }
+
   // Determine unique courses to fetch schedules
   const uniqueCourses = new Set();
   attendances.forEach(att => uniqueCourses.add(att.sports_course));
   registrations.forEach(reg => uniqueCourses.add(reg.sports_course));
   const courseStrings = Array.from(uniqueCourses);
   const hasMultipleSports = uniqueCourses.size > 1;
+
+  // Fetch student name from either registration or attendance
+  const student_name = registrations.length > 0 ? registrations[0].student_name : (attendances.length > 0 ? attendances[0].student_name : 'Unknown');
 
   // Fetch all schedules for these sports
   const schedules = await SportsCourseSetup.findAll({
@@ -503,7 +513,7 @@ async function getStudentCalendar(stuNum) {
 
   return {
     stu_num: stuNum,
-    student_name: attendances[0].student_name,
+    student_name: student_name,
     calendar: calendarGroups,
     summary: summary,
   };

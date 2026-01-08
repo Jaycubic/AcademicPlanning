@@ -112,7 +112,7 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
     'July', 'August', 'September', 'October', 'November', 'December'
   ];
   const getBadgeStyle = (attendance) => {
-    if (!attendance) return { bg: 'transparent', color: 'gray.300' };
+    if (!attendance || attendance === 'NONE') return { bg: 'transparent', color: 'gray.800' };
     switch (attendance) {
       case 'P':
         return { bg: '#2ECC71', color: 'white' };
@@ -123,9 +123,9 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
       case 'ENROLLED':
         return { bg: '#319795', color: 'white' };
       case 'DROPPED':
-        return { bg: '#DD6B20', color: 'white' };
+        return { bg: '#e53e3e', color: 'white' };
       default:
-        return { bg: 'transparent', color: 'gray.300' };
+        return { bg: 'transparent', color: 'gray.800' };
     }
   };
   const getDaysInMonth = (year, month) => new Date(year, month + 1, 0).getDate();
@@ -162,10 +162,13 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
             }
             const dateStr = `${String(day).padStart(2, '0')}-${String(month + 1).padStart(2, '0')}-${year}`;
             const dateData = dates[dateStr];
-            const badgeProps = getBadgeStyle(dateData ? dateData.attendance : null);
-            const badgeContent = dateData && (dateData.attendance === 'ENROLLED' || dateData.attendance === 'DROPPED')
-              ? dateData.attendance.substring(0, 3)
-              : day;
+            const badgeProps = getBadgeStyle(dateData ? dateData.attendance : 'NONE');
+            let badgeContent = day;
+            if (dateData) {
+              if (dateData.attendance === 'ENROLLED') badgeContent = 'ENR';
+              if (dateData.attendance === 'DROPPED') badgeContent = 'DRO';
+            }
+
             const badge = (
               <Badge
                 variant="subtle"
@@ -173,21 +176,25 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
                 px={1}
                 borderRadius="md"
                 fontSize="xs"
+                w="24px"
+                textAlign="center"
                 {...badgeProps}
               >
                 {badgeContent}
               </Badge>
             );
-            if (!dateData) {
-              return badge;
+
+            if (!dateData || dateData.attendance === 'NONE') {
+              return <Box key={idx} h={6} display="flex" alignItems="center" justifyContent="center"><Text fontSize="xs">{day}</Text></Box>;
             }
+
             let tooltipText = `${dateStr}: ${dateData.weekday}`;
             if (dateData.attendance === 'P') {
               tooltipText += `, Present, ${dateData.punchtime || 'No Punch'}`;
             } else if (dateData.attendance === 'A') {
               tooltipText += `, Absent`;
             } else if (dateData.attendance === 'F') {
-              tooltipText += `, Not Yet Attended`;
+              tooltipText += `, Scheduled`;
             } else if (dateData.attendance === 'ENROLLED') {
               tooltipText += `, Enrolled`;
             } else if (dateData.attendance === 'DROPPED') {
@@ -203,7 +210,9 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
                 color="white"
                 fontSize="xs"
               >
-                {badge}
+                <Box h={6} display="flex" alignItems="center" justifyContent="center">
+                  {badge}
+                </Box>
               </Tooltip>
             );
           })}
@@ -241,17 +250,19 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
             <Badge bg="#319795" color="white" px={3} py={1}>Enrolled</Badge>
             <Badge bg="#DD6B20" color="white" px={3} py={1}>Dropped</Badge>
           </HStack>
-          <VStack spacing={4} align="stretch">
+          <VStack spacing={6} align="stretch" mt={4}>
             {uniqueMonths.map(({ year, month }) => (
-              <Box key={`${year}-${month}`}>
-                <Heading size="sm" mb={3} textAlign="center" color="gray.600">
+              <Box key={`${year}-${month}`} p={2} border="1px solid" borderColor="gray.100" borderRadius="md" bg="white">
+                <Heading size="sm" mb={3} textAlign="center" color="blue.700" bg="blue.50" py={1} borderRadius="md">
                   {monthNames[month]} {year}
                 </Heading>
-                {studentDetails.calendar.map((sport, index) => (
-                  <Box key={sport.id || index}>
-                    {renderMonthCalendar(sport, sport.dates, year, month)}
-                  </Box>
-                ))}
+                <VStack spacing={4} align="stretch">
+                  {studentDetails.calendar.map((sport, index) => (
+                    <Box key={sport.id || index}>
+                      {renderMonthCalendar(sport, sport.dates, year, month)}
+                    </Box>
+                  ))}
+                </VStack>
               </Box>
             ))}
           </VStack>

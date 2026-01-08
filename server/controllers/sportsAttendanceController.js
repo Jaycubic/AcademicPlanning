@@ -188,6 +188,24 @@ function groupForCalendar(attendances, enrollmentDates, dropDates, hasMultipleSp
     }
   });
 
+  // Final pass: Update titles with status labels
+  Object.keys(grouped).forEach(sportKey => {
+    let statusLabel = '';
+    // If we have a drop date, it's dropped (unless we have a newer enrollment, but keys are usually unique or last-write-wins logic implies drop)
+    // Actually, based on previous logic: active records usually don't have add_drop_date or have "ENROLLED".
+    // Dropped records have "DROPPED".
+
+    if (dropDates[sportKey]) {
+      statusLabel = ' (Dropped)';
+    } else if (enrollmentDates[sportKey]) {
+      statusLabel = ' (Enrolled)';
+    }
+
+    if (statusLabel) {
+      grouped[sportKey].title += statusLabel;
+    }
+  });
+
   return Object.values(grouped);
 }
 

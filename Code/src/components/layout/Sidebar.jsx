@@ -180,9 +180,9 @@ function Sidebar() {
   const activeIndicatorColor = useColorModeValue('white', 'white')
 
   const allNavigation = [
-    { name: 'Dashboard', href: '/', icon: HomeIcon, roles: ['admin', 'Faculty', 'user'] },
+    { name: 'Dashboard', href: '/', icon: HomeIcon, roles: ['admin', 'Faculty', 'user', 'SportsFaculty'] },
     { name: 'Student Major Minor', href: '/majorminor', icon: AcademicCapIcon, roles: ['admin', 'Faculty'] },
-    { name: 'Annexure', href: '/annexure', icon: DocumentIcon, roles: ['admin', 'Faculty', 'user'] },
+    { name: 'Annexure', href: '/annexure', icon: DocumentIcon, roles: ['admin', 'Faculty', 'user', 'SportsFaculty'] },
     { name: 'Course Allocation', href: '/annexureStudent', icon: CalendarIcon, roles: ['admin', 'Faculty'] },
     { name: 'Faculty Info', href: '/faculty', icon: IdentificationIcon, roles: ['admin', 'AdminLite'] },
     { name: 'Student Master', href: '/student-master', icon: UsersIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
@@ -205,9 +205,9 @@ function Sidebar() {
       name: 'Sports Management',
       icon: TrophyIcon,
       children: [
-        { name: 'Attendance', href: '/sports-dashboard', icon: HomeIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
-        { name: 'Registered-Students', href: '/sports-registered', icon: TrophyIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
-        { name: 'Sports-Schedule', href: '/sports-schedule', icon: CalendarIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
+        { name: 'Attendance', href: '/sports-dashboard', icon: HomeIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite', 'SportsFaculty'] },
+        { name: 'Registered-Students', href: '/sports-registered', icon: TrophyIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite', 'SportsFaculty'] },
+        { name: 'Sports-Schedule', href: '/sports-schedule', icon: CalendarIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite', 'SportsFaculty'] },
       ],
     },
     { name: 'Auditing Console', href: '/auditing-console', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user'] },
@@ -221,7 +221,7 @@ function Sidebar() {
         { name: 'Faculty Activation', href: '/faculty-activation', icon: KeyIcon, roles: ['admin', 'AdminLite'] },
       ],
     },
-    { name: 'Documentation & License', href: '/profile', icon: QueueListIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite', 'Council'] },
+    { name: 'Documentation & License', href: '/profile', icon: QueueListIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite', 'Council', 'SportsFaculty'] },
   ]
 
   let processedMainNav = []
@@ -244,7 +244,7 @@ function Sidebar() {
   const secondaryNavigation = user?.role
     ? [
       { name: 'Settings', href: '/settings', icon: Cog6ToothIcon, roles: ['admin'] },
-      { name: 'Logout', href: '#', icon: ArrowLeftOnRectangleIcon, onClick: () => { authService.logout(); navigate('/login') }, roles: ['admin', 'Student', 'user'] },
+      { name: 'Logout', href: '#', icon: ArrowLeftOnRectangleIcon, onClick: () => { authService.logout(); navigate('/login') }, roles: ['admin', 'Student', 'user', 'SportsFaculty'] },
     ].filter(item => item.roles.includes(user.role))
     : []
 

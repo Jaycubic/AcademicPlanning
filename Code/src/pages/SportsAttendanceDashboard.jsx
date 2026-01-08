@@ -53,6 +53,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   CalendarIcon,
+  ArrowDownTrayIcon,
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso } from 'react-virtuoso';
 import { sportsAttendanceService } from '../services/sportsAttendanceService';
@@ -315,8 +316,61 @@ function SportsAttendanceDashboard() {
         setLoadingFilters({});
       }
     };
+
     fetchData();
   }, [currentPage, globalFilters, columnFilters, sortField, sortDir, toast]);
+
+  const handleExport = async () => {
+    try {
+      const filters = { ...globalFilters };
+      for (const col in columnFilters) {
+        if (columnFilters[col].length > 0) {
+          filters[col] = columnFilters[col].join(',');
+        }
+      }
+      // Construct query string
+      const queryString = new URLSearchParams(filters).toString();
+
+      // Trigger download
+      // We use direct window location or a hidden link. 
+      // Since it's an authenticated route (validateToken), we might need to pass the token.
+      // However, if validateToken expects a header, simple window.open might fail if token is in header not cookie.
+      // Usually sportsAttendanceService has an axios instance.
+      // Let's assume we need to use axios to get the blob and download it to support headers (Bearer token).
+
+      // Let's check sportsAttendanceService.js usage implicitly. 
+      // Ideally we add a method to the service, but for now I'll add the logic here using the likely existing axios setup or just fetch.
+      // If the app uses cookies, window.open is fine. If headers, we need fetch/blob.
+      // Given `validateToken` middleware usually checks header or cookie. 
+      // To be safe and consistent with "Master Excel export function", let's use the service pattern if possible, 
+      // or just inline the fetch with auth header if I can access the token.
+
+      // I'll stick to adding a method in the service in a separate tool call if needed, 
+      // but for now I will implement it here assuming I can use the service or just fetch with local storage token.
+
+      // Actually, looking at `sportsAttendanceService`, it calls the API. I should add `exportData` to it.
+      // But I can't see that file right now. 
+      // I'll try to add it here using `sportsAttendanceService.export()` if I assume I'll add it, 
+      // or just direct fetch.
+
+      // Let's assume `sportsAttendanceService.export` will be created.
+      await sportsAttendanceService.exportData(filters);
+
+      toast({
+        title: 'Export started',
+        status: 'success',
+        duration: 2000,
+      });
+    } catch (error) {
+      toast({
+        title: 'Export failed',
+        description: error.message,
+        status: 'error',
+        duration: 3000,
+      });
+    }
+  };
+
   const handleCalendarClick = async (stuNum) => {
     try {
       const details = await sportsAttendanceService.getStudentDetails(stuNum);
@@ -515,6 +569,15 @@ function SportsAttendanceDashboard() {
                   />
                 </Tooltip>
               )}
+              <Tooltip label="Export to Excel" hasArrow>
+                <IconButton
+                  icon={<ArrowDownTrayIcon className="h-5 w-5" />}
+                  variant="outline"
+                  onClick={handleExport}
+                  aria-label="Export to Excel"
+                  ml={2}
+                />
+              </Tooltip>
             </HStack>
             {isLoading ? (
               <Skeleton height="40px" width="200px" borderRadius="md" />

@@ -7,6 +7,7 @@ const { validateToken } = require('../middleware/auth');
 // Sports attendance management routes
 router.get('/', validateToken, sportsAttendanceController.getAll);
 router.get('/unique', validateToken, sportsAttendanceController.getUnique);
+router.get('/export', validateToken, sportsAttendanceController.exportSportsAttendance);
 router.get('/student/:stu_num', validateToken, sportsAttendanceController.getStudentDetails);
 
 module.exports = router;

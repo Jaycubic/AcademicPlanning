@@ -2,6 +2,7 @@
 const { Op, fn, col, Sequelize } = require('sequelize');
 const SportsAttendance = require('../models/SportsAttendance');
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
+const SportsCourseSetup = require('../models/SportsCourseSetup');
 const redis = require('redis');
 require('dotenv').config();
 
@@ -45,7 +46,7 @@ function buildSummary(attendances) {
 
 // Helper: Group attendances for calendar (by sport, dates with status)
 // Helper: Group attendances for calendar (by registration record)
-function groupForCalendar(attendances, registrations) {
+function groupForCalendar(attendances, registrations, schedules = []) {
   const currentDateStr = getCurrentISTDate();
   const currentDate = new Date(currentDateStr);
 
@@ -87,17 +88,41 @@ function groupForCalendar(attendances, registrations) {
     };
   });
 
-  // 2. Distribute Attendances to Groups
+  // 2. Add Scheduled Sessions from SportsCourseSetup
+  groups.forEach(group => {
+    const courseSchedules = schedules.filter(s => s.sports_course === group.sports_course);
+    courseSchedules.forEach(sched => {
+      const schedDate = new Date(sched.date);
+      const dateKey = sched.date.split('-').reverse().join('-'); // Convert YYYY-MM-DD to DD-MM-YYYY
+
+      // Check if within this registration's window
+      let valid = true;
+      if (group.endDate && schedDate > group.endDate) valid = false;
+      if (group.startDate && schedDate < group.startDate) valid = false;
+
+      if (valid) {
+        const weekday = schedDate.toLocaleDateString('en-US', { weekday: 'short' });
+        let color = '#D5D8DC'; // Default: Not Yet Attended / Scheduled
+
+        // If in the past, it might be an absence if not found in attendances
+        // But we will let the attendance distribution override this
+        group.dates[dateKey] = {
+          date: dateKey,
+          weekday: weekday,
+          attendance: 'F', // Future/Scheduled
+          punchtime: null,
+          color: color,
+        };
+      }
+    });
+  });
+
+  // 3. Distribute Attendances to Groups (Overrides/updates scheduled dates)
   attendances.forEach(att => {
     const attDate = parseDate(att.punchdate);
-
-    // Find matching groups for this course
     const candidates = groups.filter(g => g.sports_course === att.sports_course);
 
-    // Distribute attendance to valid groups
-    let assigned = false;
     for (const group of candidates) {
-      // Check date window
       let valid = true;
       if (group.endDate && attDate > group.endDate) valid = false;
       if (group.startDate && attDate < group.startDate) valid = false;
@@ -107,7 +132,7 @@ function groupForCalendar(attendances, registrations) {
         let color;
         if (attDate > currentDate) {
           attendanceStatus = 'F';
-          color = '#95A5A6';
+          color = '#D5D8DC';
         } else {
           color = attendanceStatus === 'P' ? '#2ECC71' : '#95A5A6';
         }
@@ -119,13 +144,12 @@ function groupForCalendar(attendances, registrations) {
           punchtime: att.punchtime,
           color: color,
         };
-        assigned = true;
-        break; // Assign to first valid group
+        break;
       }
     }
   });
 
-  // 3. Add Event Badges (Enrolled/Dropped)
+  // 4. Add Event Badges (Enrolled/Dropped)
   groups.forEach(group => {
     if (group.eventDateStr && group.status) {
       const dateKey = group.eventDateStr;
@@ -387,19 +411,21 @@ async function getStudentCalendar(stuNum) {
     where: { stu_num: stuNum },
     raw: true,
   });
-
-  // Determine if multiple sports based on attendances AND registrations
+  // Determine unique courses to fetch schedules
   const uniqueCourses = new Set();
-  attendances.forEach(att => {
-    uniqueCourses.add(att.sports_course);
-  });
-  registrations.forEach(reg => {
-    uniqueCourses.add(reg.sports_course);
-  });
+  attendances.forEach(att => uniqueCourses.add(att.sports_course));
+  registrations.forEach(reg => uniqueCourses.add(reg.sports_course));
+  const courseStrings = Array.from(uniqueCourses);
   const hasMultipleSports = uniqueCourses.size > 1;
 
+  // Fetch all schedules for these sports
+  const schedules = await SportsCourseSetup.findAll({
+    where: { sports_course: { [Op.in]: courseStrings } },
+    raw: true,
+  });
+
   // Map sports to enrollment and drop dates
-  const calendarGroups = groupForCalendar(attendances, registrations);
+  const calendarGroups = groupForCalendar(attendances, registrations, schedules);
 
   let summary;
   const currentDateStr = getCurrentISTDate();

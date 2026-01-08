@@ -182,7 +182,7 @@ function Sidebar() {
   const allNavigation = [
     { name: 'Dashboard', href: '/', icon: HomeIcon, roles: ['admin', 'Faculty', 'user', 'SportsFaculty'] },
     { name: 'Student Major Minor', href: '/majorminor', icon: AcademicCapIcon, roles: ['admin', 'Faculty'] },
-    { name: 'Annexure', href: '/annexure', icon: DocumentIcon, roles: ['admin', 'Faculty', 'user', 'SportsFaculty'] },
+    { name: 'Annexure', href: '/annexure', icon: DocumentIcon, roles: ['admin', 'Faculty', 'user'] },
     { name: 'Course Allocation', href: '/annexureStudent', icon: CalendarIcon, roles: ['admin', 'Faculty'] },
     { name: 'Faculty Info', href: '/faculty', icon: IdentificationIcon, roles: ['admin', 'AdminLite'] },
     { name: 'Student Master', href: '/student-master', icon: UsersIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
@@ -221,7 +221,7 @@ function Sidebar() {
         { name: 'Faculty Activation', href: '/faculty-activation', icon: KeyIcon, roles: ['admin', 'AdminLite'] },
       ],
     },
-    { name: 'Documentation & License', href: '/profile', icon: QueueListIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite', 'Council', 'SportsFaculty'] },
+    { name: 'Documentation & License', href: '/profile', icon: QueueListIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite', 'Council'] },
   ]
 
   let processedMainNav = []

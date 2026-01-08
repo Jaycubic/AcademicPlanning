@@ -45,6 +45,7 @@ import {
   SimpleGrid,
   Badge,
   Heading,
+  Select,
 } from '@chakra-ui/react';
 import {
   MagnifyingGlassIcon,
@@ -264,8 +265,10 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
 function SportsAttendanceDashboard() {
   const [data, setData] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
-  const [globalFilters, setGlobalFilters] = useState({ search: '' });
+  const [globalFilters, setGlobalFilters] = useState({ search: '', coach_name: '', sport_name: '' });
   const [columnFilters, setColumnFilters] = useState({ sports_courses: [] });
+  const [sportOptions, setSportOptions] = useState([]);
+  const [coachOptions, setCoachOptions] = useState([]);
   const [sortField, setSortField] = useState('');
   const [sortDir, setSortDir] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -289,6 +292,32 @@ function SportsAttendanceDashboard() {
     }, 500);
     return () => clearTimeout(timer);
   }, [searchInput]);
+
+  // Fetch Sport Options on Mount
+  useEffect(() => {
+    const fetchSports = async () => {
+      try {
+        const sports = await sportsAttendanceService.getUnique('sport_name');
+        setSportOptions(sports);
+      } catch (error) {
+        console.error('Error fetching sports:', error);
+      }
+    };
+    fetchSports();
+  }, []);
+
+  // Fetch Coach Options based on Sport Selection
+  useEffect(() => {
+    const fetchCoaches = async () => {
+      try {
+        const coaches = await sportsAttendanceService.getUnique('coach_name', '', globalFilters.sport_name);
+        setCoachOptions(coaches);
+      } catch (error) {
+        console.error('Error fetching coaches:', error);
+      }
+    };
+    fetchCoaches();
+  }, [globalFilters.sport_name]);
   useEffect(() => {
     setCurrentPage(1);
   }, [globalFilters, columnFilters, sortField, sortDir]);
@@ -559,6 +588,37 @@ function SportsAttendanceDashboard() {
                 )}
                 {(!isLoading && searchInput !== globalFilters.search) && <InputRightElement><Spinner size="sm" /></InputRightElement>}
               </InputGroup>
+
+              {/* Advanced Filters */}
+              {!isLoading && (
+                <>
+                  <Select
+                    placeholder="All Sports"
+                    maxW="200px"
+                    value={globalFilters.sport_name}
+                    onChange={e => {
+                      const sport = e.target.value;
+                      setGlobalFilters(prev => ({ ...prev, sport_name: sport, coach_name: '' }));
+                    }}
+                  >
+                    {sportOptions.map(sport => (
+                      <option key={sport} value={sport}>{sport}</option>
+                    ))}
+                  </Select>
+
+                  <Select
+                    placeholder="All Coaches"
+                    maxW="200px"
+                    value={globalFilters.coach_name}
+                    onChange={e => setGlobalFilters(prev => ({ ...prev, coach_name: e.target.value }))}
+                  >
+                    {coachOptions.map(coach => (
+                      <option key={coach} value={coach}>{coach}</option>
+                    ))}
+                  </Select>
+                </>
+              )}
+
               {hasFilters && !isLoading && (
                 <Tooltip label="Clear all filters" hasArrow>
                   <IconButton

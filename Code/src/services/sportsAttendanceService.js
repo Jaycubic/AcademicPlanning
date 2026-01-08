@@ -32,12 +32,13 @@ class SportsAttendanceService {
     }
   }
 
-  async getUnique(column, search = '') {
+  async getUnique(column, search = '', sport_name = '') {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
     const searchParam = search ? `&search=${encodeURIComponent(search)}` : '';
+    const sportParam = sport_name ? `&sport_name=${encodeURIComponent(sport_name)}` : '';
     try {
-      const response = await axios.get(`${API_URL}/unique?column=${column}${searchParam}`, { headers, withCredentials: true });
+      const response = await axios.get(`${API_URL}/unique?column=${column}${searchParam}${sportParam}`, { headers, withCredentials: true });
       return response.data;
     } catch (error) {
       this.handleError(error);

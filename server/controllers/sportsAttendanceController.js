@@ -169,6 +169,8 @@ async function getFilteredStudents(filters = {}) {
     sport_names = '',
     terms = '',
     sports_courses = '',
+    coach_name = '',
+    sport_name = '',
     sortField = '',
     sortDir = '',
   } = filters;
@@ -181,6 +183,14 @@ async function getFilteredStudents(filters = {}) {
 
   if (search) {
     conditions.push(`(sa.stu_num ILIKE '%${search}%' OR sa.student_name ILIKE '%${search}%' OR REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') ILIKE '%${search}%' OR REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') ILIKE '%${search}%')`);
+  }
+
+  if (coach_name) {
+    conditions.push(`sa.coach_name = '${coach_name}'`);
+  }
+
+  if (sport_name) {
+    conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') = '${sport_name}'`);
   }
 
   if (course_codes) {
@@ -292,19 +302,50 @@ async function getFilteredStudents(filters = {}) {
 }
 
 // Get unique values for a column
-async function getUniqueValues(column, search = '') {
+async function getUniqueValues(column, filters = {}) {
   let actualColumn = column;
+  const { search = '', sport_name = '' } = filters;
+
   if (column === 'sports_courses') {
     actualColumn = 'sports_course';
   }
-  const allowedColumns = ['sports_course', 'term'];
+
+  if (column === 'sport_name') {
+    // Special handling for sport_name which is a part of sports_course
+    // REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\-(.*?)\\-(.*?)\\-(.*)$', '\\4', 'g')
+    const query = `
+      SELECT DISTINCT REGEXP_REPLACE(sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') as sport_name
+      FROM app.sports_attendance
+      WHERE sports_course IS NOT NULL
+      ORDER BY sport_name ASC
+    `;
+    const results = await SportsAttendance.sequelize.query(query, { type: Sequelize.QueryTypes.SELECT });
+    return results.map(r => r.sport_name).filter(Boolean);
+  }
+
+  const allowedColumns = ['sports_course', 'term', 'coach_name'];
   if (!allowedColumns.includes(actualColumn)) {
     throw new Error('Invalid column');
   }
 
   const where = { [actualColumn]: { [Op.not]: null } };
+
   if (search) {
     where[actualColumn][Op.iLike] = `%${search}%`;
+  }
+
+  // Dependent filters
+  if (sport_name && actualColumn === 'coach_name') {
+    // If filtering coaches by sport
+    const query = `
+      SELECT DISTINCT coach_name
+      FROM app.sports_attendance
+      WHERE coach_name IS NOT NULL 
+      AND REGEXP_REPLACE(sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') = '${sport_name}'
+      ORDER BY coach_name ASC
+    `;
+    const results = await SportsAttendance.sequelize.query(query, { type: Sequelize.QueryTypes.SELECT });
+    return results.map(r => r.coach_name).filter(Boolean);
   }
 
   const values = await SportsAttendance.findAll({
@@ -450,8 +491,7 @@ const sportsAttendanceController = {
   async getUnique(req, res) {
     try {
       const { column } = req.query;
-      const search = req.query.search || '';
-      const uniqueValues = await getUniqueValues(column, search);
+      const uniqueValues = await getUniqueValues(column, req.query);
       res.json(uniqueValues);
     } catch (error) {
       console.error('Error fetching unique values:', error);
@@ -486,12 +526,22 @@ const sportsAttendanceController = {
       let conditions = [];
       const {
         search, academic_year, section, course_codes, sections,
-        academic_years, sport_names, terms, sports_courses
+        academic_years, sport_names, terms, sports_courses,
+        coach_name, sport_name
       } = filters;
 
       if (search) {
         conditions.push(`(sa.stu_num ILIKE '%${search}%' OR sa.student_name ILIKE '%${search}%' OR REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') ILIKE '%${search}%' OR REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') ILIKE '%${search}%')`);
       }
+
+      if (coach_name) {
+        conditions.push(`sa.coach_name = '${coach_name}'`);
+      }
+
+      if (sport_name) {
+        conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') = '${sport_name}'`);
+      }
+
       if (course_codes) {
         const codes = course_codes.split(',').map(c => `'${c.trim()}'`).join(',');
         conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') IN (${codes})`);

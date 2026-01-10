@@ -647,13 +647,13 @@ function SportsAttendanceDashboard() {
                 variant="outline"
                 onClick={handleExport}
                 size="md"
-                px={6}
+                px={8}
                 ml={2}
                 fontSize="sm"
                 fontWeight="medium"
                 _hover={{ bg: 'gray.50' }}
               >
-                Raw Attendance
+                Attendance Report
               </Button>
               <Button
                 leftIcon={<ArrowDownTrayIcon className="h-5 w-5" />}
@@ -661,7 +661,7 @@ function SportsAttendanceDashboard() {
                 variant="solid"
                 onClick={handleConsolidatedExport}
                 size="md"
-                px={6}
+                px={8}
                 ml={2}
                 fontSize="sm"
                 fontWeight="bold"
@@ -669,7 +669,7 @@ function SportsAttendanceDashboard() {
                 _hover={{ transform: 'translateY(-1px)', boxShadow: 'md' }}
                 _active={{ transform: 'translateY(0)' }}
               >
-                Attendance Report
+                Consolidated Attendance Report
               </Button>
             </HStack>
             {isLoading ? (

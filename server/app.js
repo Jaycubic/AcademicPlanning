@@ -35,6 +35,7 @@ const startMandatoryCoursesCacheCron = require('./cron/updateMandatoryCoursesCac
 const startCacheFoundationCorePlanning = require('./service/cacheFoundationCorePlanning');
 const startFoundationCoursesCacheCron = require('./cron/updateFoundationCoursesCache');
 const startPgExperientialCoursesCacheCron = require('./cron/updatePgExperientialCoursesCache');
+const startCleanupGeneratedPdfsCron = require('./service/cleanupGeneratedPdfs.js');
 
 
 // Import and start background workers
@@ -188,6 +189,7 @@ const startServer = async () => {
     startCacheFoundationCorePlanning();
     startFoundationCoursesCacheCron();
     startPgExperientialCoursesCacheCron();
+    startCleanupGeneratedPdfsCron();
     console.log(`Server running on port ${PORT}`);
   });
   return _server;

@@ -62,7 +62,7 @@ const endTermSemFacultyFeedbackRoutes = require('./routes/endTermSemFacultyFeedb
 const midTermSemFacultyFeedbackRoutes = require('./routes/midTermRoutes.js');
 const sectionCodingRoutes = require('./routes/sectionCodingRoutes.js');
 const sportsRegisteredStudentsRoutes = require('./routes/sportsRegisteredStudentsRoutes.js');
-const sportsStudentUniqueScheduleRoutes = require('./routes/sportsStudentUniqueScheduleRoutes.js'); 
+const sportsStudentUniqueScheduleRoutes = require('./routes/sportsStudentUniqueScheduleRoutes.js');
 const sportsAttendanceRoutes = require('./routes/sportsAttendanceRoutes.js');
 const facultyActivationRoutes = require('./routes/facultyActivationRoutes.js');
 const degreeProgressAuditRoutes = require('./routes/degreeProgressAuditRoutes.js');
@@ -73,6 +73,7 @@ const specializationAuditingRoutes = require('./routes/specializationAuditingRou
 const foundationCorePlanningRoutes = require('./routes/foundationCorePlanningRoutes');
 const foundationCoreAuditingRoutes = require('./routes/foundationCoreAuditingRoutes');
 const experientialLearningAuditingRoutes = require('./routes/experientialLearningAuditingRoutes');
+const pdfRoute = require("./routes/pdfRoutes.js");
 const app = express();
 
 app.use(helmet());
@@ -112,12 +113,13 @@ app.use((req, res, next) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/roles', roleRoutes);
 app.use('/api/users', userRoutes);
-app.use("/api/footer",footerRoutes);
+app.use("/api/footer", footerRoutes);
 app.use('/api/school', schoolRoutes);
 app.use('/api/department', departmentRoutes);
 app.use('/api/area', areaRoutes);
 app.use('/api/hod', hodRoutes);
 app.use('/api/faculty', facultyRoutes);
+app.use("/api/pdf", pdfRoute);
 app.use(EmployeeRoute);
 app.use('/api/activity-tracker', require('./routes/activityTrackerRoutes.js'));
 app.use('/api/settings', require('./routes/settingsRoutes.js'));

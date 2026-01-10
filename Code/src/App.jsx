@@ -30,6 +30,7 @@ const FacultyActivation = lazy(() => import('./pages/FacultyActivation'))
 const DegreeProgressAudit = lazy(() => import('./pages/DegreeProgressAudit'))
 const AuditingConsole = lazy(() => import('./pages/AuditingConsole'))
 const FoundationCorePlanning = lazy(() => import('./pages/FoundationCorePlanning'))
+const IDcards = lazy(() => import('./pages/IDcards'))
 
 // Loading fallback component (restored to Chakra for theme consistency)
 const LoadingFallback = () => (
@@ -74,6 +75,7 @@ function App() {
             <Route path="/degree-progress-audit" element={<DegreeProgressAudit />} />
             <Route path="/auditing-console" element={<AuditingConsole />} />
             <Route path="/foundation-core-planning" element={<FoundationCorePlanning />} />
+            <Route path="/id-cards" element={<IDcards />} />
             <Route path="/" element={<Dashboard />} />
           </Route>
 

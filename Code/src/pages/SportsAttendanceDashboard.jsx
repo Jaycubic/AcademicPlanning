@@ -643,6 +643,20 @@ function SportsAttendanceDashboard() {
               )}
               <Button
                 leftIcon={<ArrowDownTrayIcon className="h-5 w-5" />}
+                colorScheme="gray"
+                variant="outline"
+                onClick={handleExport}
+                size="md"
+                px={6}
+                ml={2}
+                fontSize="sm"
+                fontWeight="medium"
+                _hover={{ bg: 'gray.50' }}
+              >
+                Raw Attendance
+              </Button>
+              <Button
+                leftIcon={<ArrowDownTrayIcon className="h-5 w-5" />}
                 colorScheme="blue"
                 variant="solid"
                 onClick={handleConsolidatedExport}
@@ -656,20 +670,6 @@ function SportsAttendanceDashboard() {
                 _active={{ transform: 'translateY(0)' }}
               >
                 Attendance Report
-              </Button>
-              <Button
-                leftIcon={<ArrowDownTrayIcon className="h-5 w-5" />}
-                colorScheme="gray"
-                variant="outline"
-                onClick={handleExport}
-                size="md"
-                px={6}
-                ml={2}
-                fontSize="sm"
-                fontWeight="medium"
-                _hover={{ bg: 'gray.50' }}
-              >
-                Raw Attendance
               </Button>
             </HStack>
             {isLoading ? (

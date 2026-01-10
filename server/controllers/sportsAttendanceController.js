@@ -638,7 +638,8 @@ const sportsAttendanceController = {
           punchdate,
           punchtime,
           weekday,
-          attendance
+          attendance,
+          ROUND(CAST(COUNT(*) FILTER (WHERE attendance = 'P') OVER (PARTITION BY stu_num, sports_course, term) AS NUMERIC) * 100 / NULLIF(COUNT(*) OVER (PARTITION BY stu_num, sports_course, term), 0)) as percentage
         FROM app.sports_attendance sa
         ${whereClause}
         ORDER BY sports_course ASC, student_name ASC, punchdate DESC
@@ -660,6 +661,7 @@ const sportsAttendanceController = {
         { header: 'Punch Time', key: 'punchtime', width: 15 },
         { header: 'Weekday', key: 'weekday', width: 15 },
         { header: 'Attendance', key: 'attendance', width: 10 },
+        { header: 'Attendance Percentage', key: 'percentage', width: 20 },
       ];
 
       // Style headers

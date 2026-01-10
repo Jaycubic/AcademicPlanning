@@ -638,8 +638,7 @@ const sportsAttendanceController = {
           punchdate,
           punchtime,
           weekday,
-          attendance,
-          ROUND(CAST(COUNT(*) FILTER (WHERE attendance = 'P') OVER (PARTITION BY stu_num, sports_course, term) AS NUMERIC) * 100 / NULLIF(COUNT(*) OVER (PARTITION BY stu_num, sports_course, term), 0)) as percentage
+          attendance
         FROM app.sports_attendance sa
         ${whereClause}
         ORDER BY sports_course ASC, student_name ASC, punchdate DESC
@@ -647,11 +646,44 @@ const sportsAttendanceController = {
 
       const rows = await SportsAttendance.sequelize.query(rawQuery, { type: Sequelize.QueryTypes.SELECT });
 
-      // 3. Create Excel
-      const workbook = new ExcelJS.Workbook();
-      const worksheet = workbook.addWorksheet('Attendance Records');
+      // 3. Aggregate Data for Consolidated Report
+      const consolidatedData = {};
+      rows.forEach(row => {
+        const key = `${row.stu_num}_${row.sports_course}`;
+        if (!consolidatedData[key]) {
+          consolidatedData[key] = {
+            sports_course: row.sports_course,
+            coach_name: row.coach_name,
+            student_name: row.student_name,
+            stu_num: row.stu_num,
+            total_sessions: 0,
+            total_present: 0,
+            total_absent: 0,
+            attendance_percentage: 0
+          };
+        }
+        consolidatedData[key].total_sessions += 1;
+        if (row.attendance === 'P') {
+          consolidatedData[key].total_present += 1;
+        } else {
+          consolidatedData[key].total_absent += 1;
+        }
+      });
 
-      worksheet.columns = [
+      // Calculate Percentages
+      Object.keys(consolidatedData).forEach(key => {
+        const item = consolidatedData[key];
+        item.attendance_percentage = item.total_sessions > 0
+          ? ((item.total_present / item.total_sessions) * 100).toFixed(2) + '%'
+          : '0%';
+      });
+
+      // 4. Create Excel
+      const workbook = new ExcelJS.Workbook();
+
+      // Sheet 1: Raw Records
+      const worksheet1 = workbook.addWorksheet('Attendance Records');
+      worksheet1.columns = [
         { header: 'Sports Course', key: 'sports_course', width: 40 },
         { header: 'Coach Name', key: 'coach_name', width: 25 },
         { header: 'Student Name', key: 'student_name', width: 30 },
@@ -661,24 +693,45 @@ const sportsAttendanceController = {
         { header: 'Punch Time', key: 'punchtime', width: 15 },
         { header: 'Weekday', key: 'weekday', width: 15 },
         { header: 'Attendance', key: 'attendance', width: 10 },
-        { header: 'Attendance Percentage', key: 'percentage', width: 20 },
       ];
 
-      // Style headers
-      worksheet.getRow(1).font = { bold: true };
-      worksheet.getRow(1).fill = {
+      worksheet1.getRow(1).font = { bold: true };
+      worksheet1.getRow(1).fill = {
         type: 'pattern',
         pattern: 'solid',
         fgColor: { argb: 'FFE0E0E0' }
       };
 
-      // Add Data
       rows.forEach(row => {
-        worksheet.addRow(row);
+        worksheet1.addRow(row);
+      });
+
+      // Sheet 2: Consolidated Report
+      const worksheet2 = workbook.addWorksheet('Consolidated Report');
+      worksheet2.columns = [
+        { header: 'Sports Course', key: 'sports_course', width: 40 },
+        { header: 'Coach Name', key: 'coach_name', width: 25 },
+        { header: 'Student Name', key: 'student_name', width: 30 },
+        { header: 'Student Number', key: 'stu_num', width: 15 },
+        { header: 'Total Sessions', key: 'total_sessions', width: 15 },
+        { header: 'Total Present', key: 'total_present', width: 15 },
+        { header: 'Total Absent', key: 'total_absent', width: 15 },
+        { header: 'Attendance Percentage', key: 'attendance_percentage', width: 20 },
+      ];
+
+      worksheet2.getRow(1).font = { bold: true };
+      worksheet2.getRow(1).fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FFD9EAD3' } // Light green for consolidated
+      };
+
+      Object.values(consolidatedData).forEach(item => {
+        worksheet2.addRow(item);
       });
 
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-      res.setHeader('Content-Disposition', 'attachment; filename=Sports_Attendance_Raw.xlsx');
+      res.setHeader('Content-Disposition', 'attachment; filename=Sports_Attendance_Report.xlsx');
 
       await workbook.xlsx.write(res);
       res.end();

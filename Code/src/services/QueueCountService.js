@@ -1,21 +1,32 @@
 import axios from 'axios';
+import { load } from '@fingerprintjs/fingerprintjs';
 import { locationService } from './locationService';
 
 const API_URL = 'https://flameprogramoffice.in:5050/api/queue-count';
 
 class QueueCountService {
-  getAuthHeaders() {
-    const token = localStorage.getItem('token');
-    if (!token) {
-      console.warn('No token found in localStorage. Authentication may fail.');
+  async getDeviceId() {
+    let deviceId = localStorage.getItem('deviceId');
+    if (!deviceId) {
+      const fp = await load();
+      const result = await fp.get();
+      deviceId = result.visitorId;
+      localStorage.setItem('deviceId', deviceId);
     }
-    return { Authorization: `Bearer ${token || ''}` };
+    return deviceId;
+  }
+
+  async getHeaders() {
+    const deviceId = await this.getDeviceId();
+    return { 'x-device-id': deviceId };
   }
 
   async getQueueCounts() {
+    const headers = await this.getHeaders();
     try {
       const response = await axios.get(`${API_URL}/counts`, {
-        headers: this.getAuthHeaders(),
+        headers,
+        withCredentials: true
       });
       return response.data;
     } catch (error) {
@@ -24,10 +35,12 @@ class QueueCountService {
   }
 
   async getQueueList(locationName, DeviceId, department, page = 1, limit = 100, date) {
+    const headers = await this.getHeaders();
     try {
       const response = await axios.get(`${API_URL}/list`, {
         params: { locationName, DeviceId, department, page, limit, date },
-        headers: this.getAuthHeaders(),
+        headers,
+        withCredentials: true
       });
       return response.data;
     } catch (error) {
@@ -44,10 +57,12 @@ class QueueCountService {
   }
 
   async getSummaryTableData(date) {
+    const headers = await this.getHeaders();
     try {
       const response = await axios.get(`${API_URL}/summary`, {
         params: { date },
-        headers: this.getAuthHeaders(),
+        headers,
+        withCredentials: true
       });
       return response.data;
     } catch (error) {
@@ -56,9 +71,11 @@ class QueueCountService {
   }
 
   async getReportedStudentsSummary() {
+    const headers = await this.getHeaders();
     try {
       const response = await axios.get(`${API_URL}/reported-summary`, {
-        headers: this.getAuthHeaders(),
+        headers,
+        withCredentials: true
       });
       return response.data;
     } catch (error) {
@@ -67,10 +84,12 @@ class QueueCountService {
   }
 
   async getReportedStudentsList(page = 1, limit = 100, batch) {
+    const headers = await this.getHeaders();
     try {
       const response = await axios.get(`${API_URL}/reported-list`, {
         params: { page, limit, batch },
-        headers: this.getAuthHeaders(),
+        headers,
+        withCredentials: true
       });
       return response.data;
     } catch (error) {

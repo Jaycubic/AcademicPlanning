@@ -1,50 +1,86 @@
 import axios from 'axios';
+import { load } from '@fingerprintjs/fingerprintjs';
 
 const API_URL = 'https://flameprogramoffice.in:5050/api/activity-tracker';
 
-// Helper function to get the Authorization header with the token
-const getAuthHeaders = () => {
-  const token = localStorage.getItem('token');
-  return token ? { Authorization: `Bearer ${token}` } : {};
-};
+class NotificationService {
+  async getDeviceId() {
+    let deviceId = localStorage.getItem('deviceId');
+    if (!deviceId) {
+      const fp = await load();
+      const result = await fp.get();
+      deviceId = result.visitorId;
+      localStorage.setItem('deviceId', deviceId);
+    }
+    return deviceId;
+  }
 
-const notificationService = {
-  getNotifications: async () => {
+  async getHeaders() {
+    const deviceId = await this.getDeviceId();
+    return { 'x-device-id': deviceId };
+  }
+
+  async getNotifications() {
+    const headers = await this.getHeaders();
     try {
-      const response = await axios.get(API_URL, { headers: getAuthHeaders() });
+      const response = await axios.get(API_URL, {
+        headers,
+        withCredentials: true
+      });
       return response.data;
     } catch (error) {
       throw new Error(error.response?.data?.message || 'Failed to fetch notifications');
     }
-  },
-  markNotificationAsRead: async (activityId) => {
+  }
+
+  async markNotificationAsRead(activityId) {
+    const headers = await this.getHeaders();
     try {
-      await axios.put(`${API_URL}/mark-read/${activityId}`, {}, { headers: getAuthHeaders() });
+      await axios.put(`${API_URL}/mark-read/${activityId}`, {}, {
+        headers,
+        withCredentials: true
+      });
     } catch (error) {
       throw new Error(error.response?.data?.message || 'Failed to mark notification as read');
     }
-  },
-  clearNotification: async (activityId) => {
+  }
+
+  async clearNotification(activityId) {
+    const headers = await this.getHeaders();
     try {
-      await axios.put(`${API_URL}/clear/${activityId}`, {}, { headers: getAuthHeaders() });
+      await axios.put(`${API_URL}/clear/${activityId}`, {}, {
+        headers,
+        withCredentials: true
+      });
     } catch (error) {
       throw new Error(error.response?.data?.message || 'Failed to clear notification');
     }
-  },
-  markAllAsRead: async (activityIds) => {
+  }
+
+  async markAllAsRead(activityIds) {
+    const headers = await this.getHeaders();
     try {
-      await axios.put(`${API_URL}/mark-read`, { activityIds }, { headers: getAuthHeaders() });
+      await axios.put(`${API_URL}/mark-read`, { activityIds }, {
+        headers,
+        withCredentials: true
+      });
     } catch (error) {
       throw new Error(error.response?.data?.message || 'Failed to mark all as read');
     }
-  },
-  clearAll: async (activityIds) => {
+  }
+
+  async clearAll(activityIds) {
+    const headers = await this.getHeaders();
     try {
-      await axios.put(`${API_URL}/clear`, { activityIds }, { headers: getAuthHeaders() });
+      await axios.put(`${API_URL}/clear`, { activityIds }, {
+        headers,
+        withCredentials: true
+      });
     } catch (error) {
       throw new Error(error.response?.data?.message || 'Failed to clear all notifications');
     }
-  },
-};
+  }
+}
 
+const notificationService = new NotificationService();
 export default notificationService;

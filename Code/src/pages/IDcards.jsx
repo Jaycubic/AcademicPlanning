@@ -45,7 +45,7 @@ import {
 import studentInfoService from '../services/studentInfoService';
 import idCardService from '../services/idCardService';
 import { format } from 'date-fns';
-import ChatbotModal from '../components/ChatbotModal';
+// import ChatbotModal from '../components/ChatbotModal';
 
 function StudentInfoTable() {
     const user = JSON.parse(localStorage.getItem('user'));
@@ -548,7 +548,7 @@ function StudentInfoTable() {
                     </ModalContent>
                 </Modal>
             </Box>
-            <ChatbotModal userId={user?.id} />
+            {/* <ChatbotModal userId={user?.id} /> */}
         </>
     );
 }

@@ -74,6 +74,7 @@ const foundationCorePlanningRoutes = require('./routes/foundationCorePlanningRou
 const foundationCoreAuditingRoutes = require('./routes/foundationCoreAuditingRoutes');
 const experientialLearningAuditingRoutes = require('./routes/experientialLearningAuditingRoutes');
 const pdfRoute = require("./routes/pdfRoutes.js");
+const studentRoutes = require("./routes/studentRoutes.js");
 const app = express();
 
 app.use(helmet());
@@ -146,6 +147,7 @@ app.use('/api/specialization-auditing', specializationAuditingRoutes);
 app.use('/api/foundationcoreplanning', foundationCorePlanningRoutes);
 app.use('/api/foundation-core-auditing', foundationCoreAuditingRoutes);
 app.use('/api/experiential-learning-auditing', experientialLearningAuditingRoutes);
+app.use('/students', studentRoutes);
 // Error handling middleware
 app.use((err, req, res, next) => {
   console.error(err.stack);

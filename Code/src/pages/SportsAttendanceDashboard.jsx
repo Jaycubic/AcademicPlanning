@@ -398,6 +398,34 @@ function SportsAttendanceDashboard() {
     }
   };
 
+  const handleConsolidatedExport = async () => {
+    try {
+      const filters = {
+        search: searchTerm,
+        ...globalFilters,
+        ...Object.keys(columnFilters).reduce((acc, col) => {
+          if (columnFilters[col].length > 0) {
+            acc[col + 's'] = columnFilters[col].join(',');
+          }
+          return acc;
+        }, {})
+      };
+      await sportsAttendanceService.exportConsolidatedData(filters);
+      toast({
+        title: 'Consolidated report started',
+        status: 'success',
+        duration: 2000,
+      });
+    } catch (error) {
+      toast({
+        title: 'Export failed',
+        description: error.message,
+        status: 'error',
+        duration: 3000,
+      });
+    }
+  };
+
   const handleCalendarClick = async (stuNum) => {
     try {
       const details = await sportsAttendanceService.getStudentDetails(stuNum);
@@ -613,12 +641,22 @@ function SportsAttendanceDashboard() {
                   />
                 </Tooltip>
               )}
-              <Tooltip label="Export to Excel" hasArrow>
+              <Button
+                leftIcon={<ArrowDownTrayIcon className="h-5 w-5" />}
+                colorScheme="blue"
+                variant="solid"
+                onClick={handleConsolidatedExport}
+                size="sm"
+                ml={2}
+              >
+                Attendance Report
+              </Button>
+              <Tooltip label="Export Raw Data" hasArrow>
                 <IconButton
                   icon={<ArrowDownTrayIcon className="h-5 w-5" />}
                   variant="outline"
                   onClick={handleExport}
-                  aria-label="Export to Excel"
+                  aria-label="Export Raw Data"
                   ml={2}
                 />
               </Tooltip>

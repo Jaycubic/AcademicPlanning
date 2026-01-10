@@ -570,7 +570,7 @@ const sportsAttendanceController = {
       const ExcelJS = require('exceljs');
       const filters = req.query;
 
-      // 1. Build Where Clause (Reusing logic from getFilteredStudents)
+      // 1. Build Where Clause
       let whereClause = '';
       let conditions = [];
       const {
@@ -582,15 +582,8 @@ const sportsAttendanceController = {
       if (search) {
         conditions.push(`(sa.stu_num ILIKE '%${search}%' OR sa.student_name ILIKE '%${search}%' OR REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') ILIKE '%${search}%' OR REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') ILIKE '%${search}%')`);
       }
-
-      if (coach_name) {
-        conditions.push(`sa.coach_name = '${coach_name}'`);
-      }
-
-      if (sport_name) {
-        conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') = '${sport_name}'`);
-      }
-
+      if (coach_name) conditions.push(`sa.coach_name = '${coach_name}'`);
+      if (sport_name) conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') = '${sport_name}'`);
       if (course_codes) {
         const codes = course_codes.split(',').map(c => `'${c.trim()}'`).join(',');
         conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') IN (${codes})`);
@@ -615,38 +608,103 @@ const sportsAttendanceController = {
         const courses = sports_courses.split(',').map(c => `'${c.trim()}'`).join(',');
         conditions.push(`sa.sports_course IN (${courses})`);
       }
-      if (academic_year) {
-        conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\3', 'g') = '${academic_year}'`);
-      }
-      if (section) {
-        conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\2', 'g') = '${section}'`);
-      }
+      if (academic_year) conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\3', 'g') = '${academic_year}'`);
+      if (section) conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\2', 'g') = '${section}'`);
 
-      if (conditions.length > 0) {
-        whereClause = `WHERE ${conditions.join(' AND ')}`;
-      }
+      if (conditions.length > 0) whereClause = `WHERE ${conditions.join(' AND ')}`;
 
       // 2. Query Raw Data
-      // Requested Order: Sport Course, Coach Name, Student Name, Student Number, Term, Punch Date, Punch Time, Weekday, Attendance
       const rawQuery = `
-        SELECT 
-          sports_course,
-          coach_name,
-          student_name,
-          stu_num,
-          term,
-          punchdate,
-          punchtime,
-          weekday,
-          attendance
+        SELECT sports_course, coach_name, student_name, stu_num, term, punchdate, punchtime, weekday, attendance
         FROM app.sports_attendance sa
         ${whereClause}
         ORDER BY sports_course ASC, student_name ASC, punchdate DESC
       `;
-
       const rows = await SportsAttendance.sequelize.query(rawQuery, { type: Sequelize.QueryTypes.SELECT });
 
-      // 3. Aggregate Data for Consolidated Report
+      // 3. Create Excel (Raw Only)
+      const workbook = new ExcelJS.Workbook();
+      const worksheet = workbook.addWorksheet('Attendance Records');
+      worksheet.columns = [
+        { header: 'Sports Course', key: 'sports_course', width: 40 },
+        { header: 'Coach Name', key: 'coach_name', width: 25 },
+        { header: 'Student Name', key: 'student_name', width: 30 },
+        { header: 'Student Number', key: 'stu_num', width: 15 },
+        { header: 'Term', key: 'term', width: 15 },
+        { header: 'Punch Date', key: 'punchdate', width: 15 },
+        { header: 'Punch Time', key: 'punchtime', width: 15 },
+        { header: 'Weekday', key: 'weekday', width: 15 },
+        { header: 'Attendance', key: 'attendance', width: 10 },
+      ];
+      worksheet.getRow(1).font = { bold: true };
+      worksheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0E0E0' } };
+      rows.forEach(row => worksheet.addRow(row));
+
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', 'attachment; filename=Sports_Attendance_Raw.xlsx');
+      await workbook.xlsx.write(res);
+      res.end();
+    } catch (error) {
+      console.error('Error exporting raw sports attendance:', error);
+      res.status(500).json({ message: 'Error exporting raw data', error: error.message });
+    }
+  },
+
+  async exportConsolidatedSportsAttendance(req, res) {
+    try {
+      const ExcelJS = require('exceljs');
+      const filters = req.query;
+
+      // 1. Build Where Clause (Same logic)
+      let whereClause = '';
+      let conditions = [];
+      const {
+        search, academic_year, section, course_codes, sections,
+        academic_years, sport_names, terms, sports_courses,
+        coach_name, sport_name
+      } = filters;
+
+      if (search) conditions.push(`(sa.stu_num ILIKE '%${search}%' OR sa.student_name ILIKE '%${search}%' OR REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') ILIKE '%${search}%' OR REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') ILIKE '%${search}%')`);
+      if (coach_name) conditions.push(`sa.coach_name = '${coach_name}'`);
+      if (sport_name) conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') = '${sport_name}'`);
+      if (course_codes) {
+        const codes = course_codes.split(',').map(c => `'${c.trim()}'`).join(',');
+        conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') IN (${codes})`);
+      }
+      if (sections) {
+        const secs = sections.split(',').map(s => `'${s.trim()}'`).join(',');
+        conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\2', 'g') IN (${secs})`);
+      }
+      if (academic_years) {
+        const years = academic_years.split(',').map(y => `'${y.trim()}'`).join(',');
+        conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\3', 'g') IN (${years})`);
+      }
+      if (sport_names) {
+        const sports = sport_names.split(',').map(sn => `'${sn.trim()}'`).join(',');
+        conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') IN (${sports})`);
+      }
+      if (terms) {
+        const ts = terms.split(',').map(t => `'${t.trim()}'`).join(',');
+        conditions.push(`term IN (${ts})`);
+      }
+      if (sports_courses) {
+        const courses = sports_courses.split(',').map(c => `'${c.trim()}'`).join(',');
+        conditions.push(`sa.sports_course IN (${courses})`);
+      }
+      if (academic_year) conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\3', 'g') = '${academic_year}'`);
+      if (section) conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\2', 'g') = '${section}'`);
+
+      if (conditions.length > 0) whereClause = `WHERE ${conditions.join(' AND ')}`;
+
+      // 2. Query Raw Data
+      const rawQuery = `
+        SELECT sports_course, coach_name, student_name, stu_num, attendance
+        FROM app.sports_attendance sa
+        ${whereClause}
+      `;
+      const rows = await SportsAttendance.sequelize.query(rawQuery, { type: Sequelize.QueryTypes.SELECT });
+
+      // 3. Aggregate Data
       const consolidatedData = {};
       rows.forEach(row => {
         const key = `${row.stu_num}_${row.sports_course}`;
@@ -663,11 +721,8 @@ const sportsAttendanceController = {
           };
         }
         consolidatedData[key].total_sessions += 1;
-        if (row.attendance === 'P') {
-          consolidatedData[key].total_present += 1;
-        } else {
-          consolidatedData[key].total_absent += 1;
-        }
+        if (row.attendance === 'P') consolidatedData[key].total_present += 1;
+        else consolidatedData[key].total_absent += 1;
       });
 
       // Calculate Percentages
@@ -680,35 +735,8 @@ const sportsAttendanceController = {
 
       // 4. Create Excel
       const workbook = new ExcelJS.Workbook();
-
-      // Sheet 1: Raw Records
-      const worksheet1 = workbook.addWorksheet('Attendance Records');
-      worksheet1.columns = [
-        { header: 'Sports Course', key: 'sports_course', width: 40 },
-        { header: 'Coach Name', key: 'coach_name', width: 25 },
-        { header: 'Student Name', key: 'student_name', width: 30 },
-        { header: 'Student Number', key: 'stu_num', width: 15 },
-        { header: 'Term', key: 'term', width: 15 },
-        { header: 'Punch Date', key: 'punchdate', width: 15 },
-        { header: 'Punch Time', key: 'punchtime', width: 15 },
-        { header: 'Weekday', key: 'weekday', width: 15 },
-        { header: 'Attendance', key: 'attendance', width: 10 },
-      ];
-
-      worksheet1.getRow(1).font = { bold: true };
-      worksheet1.getRow(1).fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: 'FFE0E0E0' }
-      };
-
-      rows.forEach(row => {
-        worksheet1.addRow(row);
-      });
-
-      // Sheet 2: Consolidated Report
-      const worksheet2 = workbook.addWorksheet('Consolidated Report');
-      worksheet2.columns = [
+      const worksheet = workbook.addWorksheet('Consolidated Report');
+      worksheet.columns = [
         { header: 'Sports Course', key: 'sports_course', width: 40 },
         { header: 'Coach Name', key: 'coach_name', width: 25 },
         { header: 'Student Name', key: 'student_name', width: 30 },
@@ -718,27 +746,17 @@ const sportsAttendanceController = {
         { header: 'Total Absent', key: 'total_absent', width: 15 },
         { header: 'Attendance Percentage', key: 'attendance_percentage', width: 20 },
       ];
-
-      worksheet2.getRow(1).font = { bold: true };
-      worksheet2.getRow(1).fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: 'FFD9EAD3' } // Light green for consolidated
-      };
-
-      Object.values(consolidatedData).forEach(item => {
-        worksheet2.addRow(item);
-      });
+      worksheet.getRow(1).font = { bold: true };
+      worksheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9EAD3' } };
+      Object.values(consolidatedData).forEach(item => worksheet.addRow(item));
 
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-      res.setHeader('Content-Disposition', 'attachment; filename=Sports_Attendance_Report.xlsx');
-
+      res.setHeader('Content-Disposition', 'attachment; filename=Sports_Consolidated_Attendance.xlsx');
       await workbook.xlsx.write(res);
       res.end();
-
     } catch (error) {
-      console.error('Error exporting sports attendance:', error);
-      res.status(500).json({ message: 'Error exporting data', error: error.message });
+      console.error('Error exporting consolidated attendance:', error);
+      res.status(500).json({ message: 'Error exporting consolidated data', error: error.message });
     }
   },
 };

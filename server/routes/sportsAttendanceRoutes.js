@@ -8,6 +8,7 @@ const { validateToken } = require('../middleware/auth');
 router.get('/', validateToken, sportsAttendanceController.getAll);
 router.get('/unique', validateToken, sportsAttendanceController.getUnique);
 router.get('/export', validateToken, sportsAttendanceController.exportSportsAttendance);
+router.get('/export-consolidated', validateToken, sportsAttendanceController.exportConsolidatedSportsAttendance);
 router.get('/student/:stu_num', validateToken, sportsAttendanceController.getStudentDetails);
 
 module.exports = router;

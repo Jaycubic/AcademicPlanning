@@ -148,6 +148,8 @@ app.use('/api/foundationcoreplanning', foundationCorePlanningRoutes);
 app.use('/api/foundation-core-auditing', foundationCoreAuditingRoutes);
 app.use('/api/experiential-learning-auditing', experientialLearningAuditingRoutes);
 app.use('/students', studentRoutes);
+app.use('/generated_pdfs', express.static('/opt/View/AcademicPlanning/server/generated_pdfs'));
+app.use('/Photos', express.static('/opt/View/StudentTrackingSystem/server/Photos'));
 // Error handling middleware
 app.use((err, req, res, next) => {
   console.error(err.stack);

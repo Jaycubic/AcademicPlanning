@@ -21,64 +21,23 @@ class NotificationService {
   }
 
   async getNotifications() {
-    const headers = await this.getHeaders();
-    try {
-      const response = await axios.get(API_URL, {
-        headers,
-        withCredentials: true
-      });
-      return response.data;
-    } catch (error) {
-      throw new Error(error.response?.data?.message || 'Failed to fetch notifications');
-    }
+    return [];
   }
 
   async markNotificationAsRead(activityId) {
-    const headers = await this.getHeaders();
-    try {
-      await axios.put(`${API_URL}/mark-read/${activityId}`, {}, {
-        headers,
-        withCredentials: true
-      });
-    } catch (error) {
-      throw new Error(error.response?.data?.message || 'Failed to mark notification as read');
-    }
+    return { message: 'Feature disabled' };
   }
 
   async clearNotification(activityId) {
-    const headers = await this.getHeaders();
-    try {
-      await axios.put(`${API_URL}/clear/${activityId}`, {}, {
-        headers,
-        withCredentials: true
-      });
-    } catch (error) {
-      throw new Error(error.response?.data?.message || 'Failed to clear notification');
-    }
+    return { message: 'Feature disabled' };
   }
 
   async markAllAsRead(activityIds) {
-    const headers = await this.getHeaders();
-    try {
-      await axios.put(`${API_URL}/mark-read`, { activityIds }, {
-        headers,
-        withCredentials: true
-      });
-    } catch (error) {
-      throw new Error(error.response?.data?.message || 'Failed to mark all as read');
-    }
+    return { message: 'Feature disabled' };
   }
 
   async clearAll(activityIds) {
-    const headers = await this.getHeaders();
-    try {
-      await axios.put(`${API_URL}/clear`, { activityIds }, {
-        headers,
-        withCredentials: true
-      });
-    } catch (error) {
-      throw new Error(error.response?.data?.message || 'Failed to clear all notifications');
-    }
+    return { message: 'Feature disabled' };
   }
 }
 

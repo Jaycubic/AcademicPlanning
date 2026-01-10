@@ -33,7 +33,7 @@ function Header() {
   const navigate = useNavigate()
   const user = authService.getCurrentUser()
   const { colorMode, toggleColorMode } = useColorMode()
-  
+
   const rightContainerBg = useColorModeValue(
     'linear-gradient(135deg, rgba(30, 58, 138, 0.2) 0%, rgba(59, 130, 246, 0.2) 100%)',
     'linear(to-b, rgba(126, 34, 206, 0.2) 0%, rgba(219, 39, 119, 0.2) 100%)'
@@ -44,7 +44,7 @@ function Header() {
     'linear(to-r, blue.300, blue.200)',
     'linear(to-r, purple.500, pink.300)'
   )
-  
+
   const notificationBg = useColorModeValue('whiteAlpha.900', 'gray.800')
   const unreadBg = useColorModeValue('blue.50', 'gray.700')
   const hoverBgColor = useColorModeValue('blue.100', 'gray.700')
@@ -80,11 +80,11 @@ function Header() {
   if (isLoading) {
     return (
       <Box bg="transparent" px={{ base: 3, md: 4, lg: 6 }} py={{ base: 2, md: 3 }}>
-        <Flex 
-          h={{ base: 14, md: 16 }} 
-          alignItems="center" 
-          justifyContent="space-between" 
-          maxW="container.xl" 
+        <Flex
+          h={{ base: 14, md: 16 }}
+          alignItems="center"
+          justifyContent="space-between"
+          maxW="container.xl"
           mx="auto"
         >
           <Box>
@@ -159,11 +159,11 @@ function Header() {
 
   return (
     <Box bg="transparent" px={{ base: 3, md: 4, lg: 6 }} py={{ base: 2, md: 3 }}>
-      <Flex 
-        h={{ base: 14, md: 16 }} 
-        alignItems="center" 
-        justifyContent="space-between" 
-        maxW="container.xl" 
+      <Flex
+        h={{ base: 14, md: 16 }}
+        alignItems="center"
+        justifyContent="space-between"
+        maxW="container.xl"
         mx="auto"
       >
         <Box>
@@ -196,7 +196,7 @@ function Header() {
           boxShadow="md"
         >
           <HStack spacing={{ base: 1, md: 3, lg: 4 }}>
-            <Tooltip label={`Switch to ${colorMode === 'light' ? 'dark' : 'light'} mode` }>
+            <Tooltip label={`Switch to ${colorMode === 'light' ? 'dark' : 'light'} mode`}>
               <IconButton
                 size={{ base: 'sm', md: 'md' }}
                 variant="ghost"
@@ -209,6 +209,7 @@ function Header() {
               />
             </Tooltip>
 
+            {/* Notification feature disabled temporarily 
             <Box position="relative">
               <Popover>
                 <PopoverTrigger>
@@ -230,8 +231,6 @@ function Header() {
                     )}
                   </Box>
                 </PopoverTrigger>
-
-                {/* Portal + high zIndex ensures the popover is rendered above everything */}
                 <Portal>
                   <PopoverContent
                     w={{ base: "300px", md: "350px" }}
@@ -281,16 +280,17 @@ function Header() {
                 </Portal>
               </Popover>
             </Box>
+            */}
 
             <Menu>
-              <MenuButton 
-                as={Flex} 
-                align="center" 
-                cursor="pointer" 
+              <MenuButton
+                as={Flex}
+                align="center"
+                cursor="pointer"
                 bg="transparent"
-                p={{ base: 1, md: 2 }} 
-                rounded="lg" 
-                _hover={{ bg: hoverBg }} 
+                p={{ base: 1, md: 2 }}
+                rounded="lg"
+                _hover={{ bg: hoverBg }}
                 transition="all 0.2s"
               >
                 <Flex align="center" minW={{ base: "auto", md: "180px", lg: "200px" }}>
@@ -307,9 +307,9 @@ function Header() {
               {/* Render menu in a portal too to avoid being clipped by layout containers */}
               <Portal>
                 <MenuList bg={menuBg} borderColor={menuBorderColor} shadow="lg" py={2} overflow="hidden" zIndex="9999">
-                  <MenuItem bg={menuItemBg} _hover={{ bg: useColorModeValue('red.50','red.900'), color:'red.500' }} color={menuTextColor} px={{ base:3,md:4}} py={{ base:2,md:3}} fontSize="sm" fontWeight="medium" onClick={handleLogout}>
-                    <HStack spacing={{ base:2,md:3}}>
-                      <Box p={{ base:1.5,md:2}} bg={useColorModeValue('red.50','whiteAlpha.100')} rounded="md" color={useColorModeValue('red.500','red.300')}><ArrowLeftOnRectangleIcon className="h-4 w-4" /></Box>
+                  <MenuItem bg={menuItemBg} _hover={{ bg: useColorModeValue('red.50', 'red.900'), color: 'red.500' }} color={menuTextColor} px={{ base: 3, md: 4 }} py={{ base: 2, md: 3 }} fontSize="sm" fontWeight="medium" onClick={handleLogout}>
+                    <HStack spacing={{ base: 2, md: 3 }}>
+                      <Box p={{ base: 1.5, md: 2 }} bg={useColorModeValue('red.50', 'whiteAlpha.100')} rounded="md" color={useColorModeValue('red.500', 'red.300')}><ArrowLeftOnRectangleIcon className="h-4 w-4" /></Box>
                       <Text>Sign out</Text>
                     </HStack>
                   </MenuItem>

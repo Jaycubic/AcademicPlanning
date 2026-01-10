@@ -40,35 +40,8 @@ const generateDescription = (type, details) => {
 
 const getNotifications = async (req, res) => {
   try {
-    console.log('req.user:', req.user); // Debug: Log req.user
-    const userId = req.user.userId || req.user.id; // Use userId or id, depending on payload
-    if (!userId) {
-      throw new Error('User ID not found in token');
-    }
-    const notifications = await ActivityTracker.findAll({
-      include: [{
-        model: UserNotificationStatus,
-        where: { userId },
-        required: false
-      }],
-      order: [['createdAt', 'DESC']],
-      limit: 50
-    });
-
-    const formattedNotifications = notifications.map(activity => {
-      const status = activity.UserNotificationStatus || { isRead: false, isCleared: false };
-      return {
-        id: activity.id,
-        title: generateTitle(activity.activityType, activity.details),
-        description: generateDescription(activity.activityType, activity.details),
-        time: activity.createdAt,
-        isRead: status.isRead,
-        isCleared: status.isCleared,
-        type: activity.activityType
-      };
-    }).filter(n => !n.isCleared);
-
-    res.json(formattedNotifications);
+    // Feature disabled to resolve SequelizeEagerLoadingError
+    res.json([]);
   } catch (error) {
     console.error('Error fetching notifications:', error);
     res.status(500).json({ message: 'Failed to fetch notifications' });
@@ -77,18 +50,7 @@ const getNotifications = async (req, res) => {
 
 const markNotificationAsRead = async (req, res) => {
   try {
-    const { activityId } = req.params;
-    const userId = req.user.userId || req.user.id; // Use userId or id
-    if (!userId) {
-      throw new Error('User ID not found in token');
-    }
-    let status = await UserNotificationStatus.findOne({ where: { userId, activityId } });
-    if (!status) {
-      status = await UserNotificationStatus.create({ userId, activityId, isRead: true });
-    } else {
-      status.isRead = true;
-      await status.save();
-    }
+    // Feature disabled
     res.json({ message: 'Notification marked as read' });
   } catch (error) {
     console.error('Error marking notification as read:', error);
@@ -98,18 +60,7 @@ const markNotificationAsRead = async (req, res) => {
 
 const clearNotification = async (req, res) => {
   try {
-    const { activityId } = req.params;
-    const userId = req.user.userId || req.user.id; // Use userId or id
-    if (!userId) {
-      throw new Error('User ID not found in token');
-    }
-    let status = await UserNotificationStatus.findOne({ where: { userId, activityId } });
-    if (!status) {
-      status = await UserNotificationStatus.create({ userId, activityId, isCleared: true });
-    } else {
-      status.isCleared = true;
-      await status.save();
-    }
+    // Feature disabled
     res.json({ message: 'Notification cleared' });
   } catch (error) {
     console.error('Error clearing notification:', error);
@@ -119,20 +70,7 @@ const clearNotification = async (req, res) => {
 
 const markNotificationsAsRead = async (req, res) => {
   try {
-    const { activityIds } = req.body;
-    const userId = req.user.userId || req.user.id; // Use userId or id
-    if (!userId) {
-      throw new Error('User ID not found in token');
-    }
-    for (const activityId of activityIds) {
-      let status = await UserNotificationStatus.findOne({ where: { userId, activityId } });
-      if (!status) {
-        await UserNotificationStatus.create({ userId, activityId, isRead: true });
-      } else {
-        status.isRead = true;
-        await status.save();
-      }
-    }
+    // Feature disabled
     res.json({ message: 'Notifications marked as read' });
   } catch (error) {
     console.error('Error marking notifications as read:', error);
@@ -142,20 +80,7 @@ const markNotificationsAsRead = async (req, res) => {
 
 const clearNotifications = async (req, res) => {
   try {
-    const { activityIds } = req.body;
-    const userId = req.user.userId || req.user.id; // Use userId or id
-    if (!userId) {
-      throw new Error('User ID not found in token');
-    }
-    for (const activityId of activityIds) {
-      let status = await UserNotificationStatus.findOne({ where: { userId, activityId } });
-      if (!status) {
-        await UserNotificationStatus.create({ userId, activityId, isCleared: true });
-      } else {
-        status.isCleared = true;
-        await status.save();
-      }
-    }
+    // Feature disabled
     res.json({ message: 'Notifications cleared' });
   } catch (error) {
     console.error('Error clearing notifications:', error);

@@ -401,7 +401,6 @@ function SportsAttendanceDashboard() {
   const handleConsolidatedExport = async () => {
     try {
       const filters = {
-        search: searchTerm,
         ...globalFilters,
         ...Object.keys(columnFilters).reduce((acc, col) => {
           if (columnFilters[col].length > 0) {
@@ -632,34 +631,46 @@ function SportsAttendanceDashboard() {
               )}
 
               {hasFilters && !isLoading && (
-                <Tooltip label="Clear all filters" hasArrow>
-                  <IconButton
-                    icon={<XMarkIcon className="h-5 w-5" />}
-                    variant="ghost"
-                    onClick={() => setColumnFilters({ sports_courses: [] })}
-                    aria-label="Clear all filters"
-                  />
-                </Tooltip>
+                <Button
+                  leftIcon={<XMarkIcon className="h-4 w-4" />}
+                  variant="ghost"
+                  colorScheme="red"
+                  onClick={() => setColumnFilters({ sports_courses: [] })}
+                  size="sm"
+                >
+                  Clear
+                </Button>
               )}
               <Button
                 leftIcon={<ArrowDownTrayIcon className="h-5 w-5" />}
                 colorScheme="blue"
                 variant="solid"
                 onClick={handleConsolidatedExport}
-                size="sm"
+                size="md"
+                px={6}
                 ml={2}
+                fontSize="sm"
+                fontWeight="bold"
+                boxShadow="sm"
+                _hover={{ transform: 'translateY(-1px)', boxShadow: 'md' }}
+                _active={{ transform: 'translateY(0)' }}
               >
                 Attendance Report
               </Button>
-              <Tooltip label="Export Raw Data" hasArrow>
-                <IconButton
-                  icon={<ArrowDownTrayIcon className="h-5 w-5" />}
-                  variant="outline"
-                  onClick={handleExport}
-                  aria-label="Export Raw Data"
-                  ml={2}
-                />
-              </Tooltip>
+              <Button
+                leftIcon={<ArrowDownTrayIcon className="h-5 w-5" />}
+                colorScheme="gray"
+                variant="outline"
+                onClick={handleExport}
+                size="md"
+                px={6}
+                ml={2}
+                fontSize="sm"
+                fontWeight="medium"
+                _hover={{ bg: 'gray.50' }}
+              >
+                Raw Attendance
+              </Button>
             </HStack>
             {isLoading ? (
               <Skeleton height="40px" width="200px" borderRadius="md" />

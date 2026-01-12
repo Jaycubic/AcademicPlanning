@@ -438,6 +438,8 @@ async function getStudentCalendar(stuNum) {
   const calendarGroups = groupForCalendar(attendances, registrations, schedules);
 
   // Calculate summary from the processed calendar groups (Single Source of Truth)
+  const currentDateStr = getCurrentISTDate();
+  const currentDate = new Date(currentDateStr);
   let totalPresent = 0;
   let totalSessions = 0;
 

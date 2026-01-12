@@ -181,6 +181,19 @@ function groupForCalendar(attendances, registrations, schedules = []) {
     }
   });
 
+  // Sort groups: Dropped sports first, then Enrolled sports (Chronological/Lifecycle)
+  groups.sort((a, b) => {
+    // Primary: Status (DROPPED comes before ENROLLED)
+    if (a.status === 'DROPPED' && b.status !== 'DROPPED') return -1;
+    if (a.status !== 'DROPPED' && b.status === 'DROPPED') return 1;
+
+    // Secondary: Date (Earlier dates first)
+    // We can use eventDateStr which is MM-DD-YYYY or the objects
+    const dateA = a.startDate || a.endDate || new Date(0);
+    const dateB = b.startDate || b.endDate || new Date(0);
+    return dateA - dateB;
+  });
+
   return groups;
 }
 

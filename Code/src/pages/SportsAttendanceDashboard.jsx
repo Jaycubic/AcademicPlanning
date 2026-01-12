@@ -661,15 +661,18 @@ function SportsAttendanceDashboard() {
                 variant="solid"
                 onClick={handleConsolidatedExport}
                 size="md"
-                px={8}
+                px={4}
                 ml={2}
                 fontSize="sm"
                 fontWeight="bold"
                 boxShadow="sm"
                 _hover={{ transform: 'translateY(-1px)', boxShadow: 'md' }}
                 _active={{ transform: 'translateY(0)' }}
+                flexShrink={1}
+                minW={0}
+                overflow="hidden"
               >
-                Consolidated Attendance Report
+                <Text isTruncated>Consolidated Attendance Report</Text>
               </Button>
             </HStack>
             {isLoading ? (

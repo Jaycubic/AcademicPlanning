@@ -180,7 +180,7 @@ function Sidebar() {
   const activeIndicatorColor = useColorModeValue('white', 'white')
 
   const allNavigation = [
-    { name: 'Dashboard', href: '/', icon: HomeIcon, roles: ['admin', 'Faculty', 'user', 'SportsFaculty'] },
+    { name: 'Dashboard', href: '/', icon: HomeIcon, roles: ['admin', 'Faculty', 'user', 'SportsFaculty', 'SportsVisitingFaculty'] },
     { name: 'Student Major Minor', href: '/majorminor', icon: AcademicCapIcon, roles: ['admin', 'Faculty'] },
     { name: 'Annexure', href: '/annexure', icon: DocumentIcon, roles: ['admin', 'Faculty', 'user'] },
     { name: 'Course Allocation', href: '/annexureStudent', icon: CalendarIcon, roles: ['admin', 'Faculty'] },
@@ -206,9 +206,9 @@ function Sidebar() {
       name: 'Sports Management',
       icon: TrophyIcon,
       children: [
-        { name: 'Attendance', href: '/sports-dashboard', icon: HomeIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite', 'SportsFaculty'] },
-        { name: 'Registered-Students', href: '/sports-registered', icon: TrophyIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite', 'SportsFaculty'] },
-        { name: 'Sports-Schedule', href: '/sports-schedule', icon: CalendarIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite', 'SportsFaculty'] },
+        { name: 'Attendance', href: '/sports-dashboard', icon: HomeIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite', 'SportsFaculty', 'SportsVisitingFaculty'] },
+        { name: 'Registered-Students', href: '/sports-registered', icon: TrophyIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite', 'SportsFaculty', 'SportsVisitingFaculty'] },
+        { name: 'Sports-Schedule', href: '/sports-schedule', icon: CalendarIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite', 'SportsFaculty', 'SportsVisitingFaculty'] },
       ],
     },
     { name: 'Auditing Console', href: '/auditing-console', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user'] },

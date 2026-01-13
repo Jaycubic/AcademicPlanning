@@ -221,11 +221,11 @@ const authController = {
         return res.status(401).json({ message: 'Invalid credentials' });
       }
       console.log('User role:', role.name);
-      if (role.name !== 'admin' && role.name !== 'SportsVisitingFaculty') {
+      if (role.name !== 'admin' && role.name !== 'SportsVisitingFaculty' && role.name !== 'SportsFaculty') {
         console.log('Google sign-in required for role:', role.name);
         return res.status(403).json({ message: 'Please use Google Sign-In for your role' });
       }
-      if (role.name === 'admin' || role.name === 'SportsVisitingFaculty') {
+      if (role.name === 'admin' || role.name === 'SportsVisitingFaculty' || role.name === 'SportsFaculty') {
         if (!password) {
           console.log('Password required for role:', role.name);
           return res.status(400).json({ message: 'Password is required for this role' });
@@ -319,7 +319,7 @@ const authController = {
         token_expires: null,
         updated_at: new Date()
       });
-      if (role.name === 'admin' || role.name === 'SportsVisitingFaculty') {
+      if (role.name === 'admin' || role.name === 'SportsVisitingFaculty' || role.name === 'SportsFaculty') {
         const is2FAEnabled = await get2FASettingForRole(user.role_id);
         if (is2FAEnabled) {
           if (!user.two_fa_setup) {
@@ -492,7 +492,7 @@ const authController = {
       if (!role) {
         return res.status(404).json({ message: 'Role not found' });
       }
-      if (role.name !== 'admin' && role.name !== 'SportsVisitingFaculty') {
+      if (role.name !== 'admin' && role.name !== 'SportsVisitingFaculty' && role.name !== 'SportsFaculty') {
         if (!user.access_token || new Date() > user.expiry_date) {
           if (!user.refresh_token) {
             return res.status(401).json({ message: 'No Google authorization. Please log in again.' });
@@ -583,7 +583,7 @@ const authController = {
         const errorMessage = 'Role not found for user';
         return res.redirect(`${process.env.FRONTEND_URL}/login?error=${encodeURIComponent(errorMessage)}`);
       }
-      if (role.name === 'admin' || role.name === 'SportsVisitingFaculty') {
+      if (role.name === 'admin' || role.name === 'SportsVisitingFaculty' || role.name === 'SportsFaculty') {
         const errorMessage = 'This role cannot use Google Sign-In. Please use email and password to log in.';
         return res.redirect(`${process.env.FRONTEND_URL}/login?error=${encodeURIComponent(errorMessage)}`);
       }

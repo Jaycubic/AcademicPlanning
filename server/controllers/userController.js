@@ -51,10 +51,10 @@ const userController = {
       if (!role) {
         return res.status(400).json({ message: 'Invalid role ID' });
       }
-      if ((role.name.toLowerCase() === 'admin' || role.name === 'SportsVisitingFaculty') && !password) {
+      if ((role.name.toLowerCase() === 'admin' || role.name === 'SportsVisitingFaculty' || role.name === 'SportsFaculty') && !password) {
         return res.status(400).json({ message: 'Password is required for this role. Please provide a password.' });
       }
-      if ((role.name.toLowerCase() !== 'admin' && role.name !== 'SportsVisitingFaculty') && password) {
+      if ((role.name.toLowerCase() !== 'admin' && role.name !== 'SportsVisitingFaculty' && role.name !== 'SportsFaculty') && password) {
         return res.status(400).json({ message: 'Password not allowed for non-admin/faculty roles.' });
       }
       const userData = {
@@ -219,10 +219,10 @@ const userController = {
       if (!role) {
         return res.status(400).json({ message: 'Invalid role ID' });
       }
-      if ((role.name.toLowerCase() === 'admin' || role.name === 'SportsVisitingFaculty') && password && password.length < 8) {
+      if ((role.name.toLowerCase() === 'admin' || role.name === 'SportsVisitingFaculty' || role.name === 'SportsFaculty') && password && password.length < 8) {
         return res.status(400).json({ message: 'Password must be at least 8 characters.' });
       }
-      if ((role.name.toLowerCase() !== 'admin' && role.name !== 'SportsVisitingFaculty') && password) {
+      if ((role.name.toLowerCase() !== 'admin' && role.name !== 'SportsVisitingFaculty' && role.name !== 'SportsFaculty') && password) {
         return res.status(400).json({ message: 'Cannot set password for this role.' });
       }
       const updateData = {

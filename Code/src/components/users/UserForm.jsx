@@ -16,7 +16,7 @@ import {
 } from '@chakra-ui/react';
 import { roleService } from '../../services/roleService';
 import { userService } from '../../services/userService';
-import { ViewIcon, ViewOffIcon } from '@chakra-ui/icons';
+import { ViewIcon, ViewOffIcon, RepeatIcon } from '@chakra-ui/icons';
 
 function UserForm({ user, onSubmit, onCancel }) {
   const [formData, setFormData] = useState({
@@ -168,18 +168,39 @@ function UserForm({ user, onSubmit, onCancel }) {
     if (errors[name]) setErrors(prev => ({ ...prev, [name]: undefined }));
   };
 
+  const handleGenerateCode = () => {
+    // Generate random 6 digit number starting with 50 (500000 to 509999 based on "start 50000... six digits")
+    // Interpreting "start 50000" and "six digits" as prefix 50 + 4 random digits.
+    const min = 500000;
+    const max = 509999;
+    const randomCode = Math.floor(Math.random() * (max - min + 1)) + min;
+    setFormData(prev => ({ ...prev, employeeCode: randomCode.toString() }));
+    if (errors.employeeCode) setErrors(prev => ({ ...prev, employeeCode: undefined }));
+  };
+
   return (
     <form onSubmit={handleSubmit}>
       <VStack spacing={4} maxH="70vh" overflowY="auto">
         <FormControl isInvalid={!!errors.employeeCode} isRequired>
           <FormLabel>Employee Code</FormLabel>
-          <Input
-            name="employeeCode"
-            value={formData.employeeCode}
-            onChange={handleChange}
-            placeholder="Enter employee code"
-            onBlur={() => validateForm()}
-          />
+          <InputGroup>
+            <Input
+              name="employeeCode"
+              value={formData.employeeCode}
+              onChange={handleChange}
+              placeholder="Enter employee code"
+              onBlur={() => validateForm()}
+            />
+            <InputRightElement>
+              <IconButton
+                icon={<RepeatIcon />}
+                onClick={handleGenerateCode}
+                aria-label="Generate Random Code"
+                variant="ghost"
+                title="Generate Random Code (Starts with 50...)"
+              />
+            </InputRightElement>
+          </InputGroup>
           <FormErrorMessage>{errors.employeeCode}</FormErrorMessage>
         </FormControl>
         <FormControl isInvalid={!!errors.employeeName} isRequired>

@@ -72,10 +72,11 @@ function UserForm({ user, onSubmit, onCancel }) {
           })
           .catch((err) => {
             console.error('Error fetching employee data:', err);
+            // If not found, it implies the code is available for use as a generated ID
             toast({
-              title: 'Error fetching employee',
-              description: 'Could not fetch employee details',
-              status: 'error',
+              title: 'Employee Code Available',
+              description: 'The provided Employee Code is not associated with any existing employee system record. You may proceed to use it as a custom or generated Employee ID.',
+              status: 'info',
               duration: 3000,
             });
           });

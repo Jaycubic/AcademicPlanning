@@ -92,95 +92,181 @@ const cgpaAuditingController = {
   async triggerCgpaAudit(req, res) {
     console.log('[CGPA Audit] Triggered.', req.body);
     try {
-      const { batch, academicYear, period } = req.body;
-      if (!batch || !academicYear || !period) {
-        return res.status(400).json({ message: 'Batch, academicYear, and period required for audit' });
+      // Logic Update: Ignore 'period' from user input because system auto-detects based on my_term.
+      // We still need batch and academicYear for context/logging and saving.
+      const { batch, academicYear } = req.body;
+      if (!batch) {
+        return res.status(400).json({ message: 'Batch is required for audit' });
       }
 
       const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
       if (!batchInfo) {
-        console.error(`[CGPA Audit] Batch ${batch} not found.`);
         return res.status(404).json({ message: 'Batch not found' });
       }
-      
-      const validYears = batchInfo.valid_academic_years;
-      const yearIndex = validYears.indexOf(academicYear);
-      // Removed range check fail, relying on inclusive logic or valid year check
 
       // Safe Truncate
       await sequelize.query('TRUNCATE TABLE "app"."cgpashortfall" RESTART IDENTITY CASCADE;');
-      console.log(`[CGPA Audit] Truncated tables.`);
+      console.log(`[CGPA Audit] Truncated tables for fresh run.`);
 
-      // CGPA is Cumulative. "Inclusive" means checking the Cumulative GPA at the *selected point in time*.
-      // We don't necessarily need to check past years' GPA unless we want to flag "Past Low GPA" that is now recovered?
-      // User said "Inclusive... meaning... UP TO SEM SELECTED BY USER".
-      // Usually CGPA is a single value "Cumulative Grade Point Average".
-      // If we check the value *now*, it IS the inclusive value of all past performance.
-      // So we just run the standard check for the selected range, which covers the "Up to now" accumulation.
-      // We will add logging.
-      
-      const { minTerm, maxTerm } = cgpaAuditingController.getMyTermRange(yearIndex, period); 
-      console.log(`[CGPA Audit] checking terms [${minTerm}-${maxTerm}] range for cumulative status...`);
-
-      // Generate term array as strings for safe 'IN' query on text column
-      const termArray = [];
-      for (let i = minTerm; i <= maxTerm; i++) {
-        termArray.push(String(i));
-      }
-
-      // Query relevant records
+      // Step 1: Fetch ALL relevant records for the batch
+      // We need multiple fields to determine the "latest" status
       const audits = await DegreeProgressAudit.findAll({
         where: {
           class_year: batch,
-          my_term: { [Op.in]: termArray }, // Safe text match
           enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
         },
-        attributes: ['student_id', 'student_name', 'cumulative_gpa'],
+        attributes: [
+          'student_id',
+          'student_name',
+          'cumulative_gpa',
+          'my_term',
+          'course_offering_id',
+          'term_name'
+        ],
         raw: true,
       });
-      
+
       if (audits.length === 0) {
-        console.log(`[CGPA Audit] No records found for current range.`);
+        console.log(`[CGPA Audit] No records found for batch ${batch}.`);
+        return res.json({ message: 'CGPA audit completed', flaggedCount: 0, flaggedStudents: [] });
       }
 
-      // Group by student_id
+      // Step 2: Group by student
       const studentMap = {};
-      for (const audit of audits) {
-        if (!studentMap[audit.student_id]) {
-          studentMap[audit.student_id] = {
-            student_name: audit.student_name,
-            gpas: [],
+      for (const record of audits) {
+        if (!studentMap[record.student_id]) {
+          studentMap[record.student_id] = {
+            student_name: record.student_name,
+            records: [],
+            maxMyTerm: 0
           };
         }
-        if (audit.cumulative_gpa != null) {
-          studentMap[audit.student_id].gpas.push(audit.cumulative_gpa);
+
+        // Parse my_term to integer for max logic
+        const termVal = parseInt(record.my_term);
+        if (!isNaN(termVal)) {
+          if (termVal > studentMap[record.student_id].maxMyTerm) {
+            studentMap[record.student_id].maxMyTerm = termVal;
+          }
         }
+
+        studentMap[record.student_id].records.push(record);
       }
 
       let flaggedCount = 0;
       const results = [];
+
+      // Regex to parse period from course_offering_id (e.g., UGTERM2, PGSEM3)
+      const periodRegex = /(?:UG|PG|PGC|PGB|MSC)(TERM|SEM)(\d+)/i;
+
+      // Helper to parse a record's period
+      const getRecordPeriod = (r) => {
+        if (r.course_offering_id) {
+          if (r.course_offering_id.startsWith('PUTERM') || r.course_offering_id.startsWith('PUSEM')) {
+            return null;
+          }
+          const match = r.course_offering_id.match(periodRegex);
+          if (match) {
+            const pType = match[2].toUpperCase() === 'SEM' ? 'Sem' : 'Term';
+            const pNum = parseInt(match[3]);
+            return `${pType}-${pNum}`; // e.g., "Term-2", "Sem-4"
+          }
+        }
+        return null;
+      };
+
+      // Step 3: Process each student
       for (const [studentId, data] of Object.entries(studentMap)) {
-        const nonNullGpas = data.gpas.filter(gpa => gpa != null);
-        if (nonNullGpas.length > 0) {
-          // Assume all same, take first (or average if varies, but should be consistent)
-          const gpa = nonNullGpas[0];
-          if (gpa < 5.00) {
-            // Upsert into table
+        const { maxMyTerm, records, student_name } = data;
+
+        if (maxMyTerm === 0) continue;
+
+        // Define Priority Chain based on Max my_term
+        let chain = [];
+
+        switch (maxMyTerm) {
+          case 1:
+            chain = ['Term-2', 'Term-1'];
+            break;
+          case 2:
+            chain = ['Term-4', 'Term-3'];
+            break;
+          case 3: // Internship 1
+            chain = ['Internship-1', 'Term-4'];
+            break;
+          case 4: // Sem 3
+            chain = ['Sem-3', 'Internship-1', 'Term-4'];
+            break;
+          case 5: // Sem 4
+            chain = ['Sem-4', 'Sem-3'];
+            break;
+          case 6: // Internship 2
+            chain = ['Internship-2', 'Sem-4'];
+            break;
+          case 7: // Sem 5
+            chain = ['Sem-5', 'Internship-2'];
+            break;
+          case 8: // Sem 6
+            chain = ['Sem-6', 'Sem-5'];
+            break;
+          case 9: // Sem 7
+            chain = ['Sem-7', 'Sem-6'];
+            break;
+          case 10: // Sem 8
+            chain = ['Sem-8', 'Sem-7'];
+            break;
+          default:
+            // Fallback for higher terms or unknown patterns
+            if (maxMyTerm > 10) {
+              // Try to construct a chain? Or just ignore? 
+              // Safe default: try to find Sem-(maxMyTerm-2) if logic holds, but best to leave empty if unsure.
+            }
+            break;
+        }
+
+        let foundGpa = null;
+        let foundPeriod = null;
+
+        // Iterate chain to find latest existing CGPA
+        for (const targetPeriod of chain) {
+          let relevantRecord = null;
+
+          if (targetPeriod.startsWith('Internship')) {
+            // Internship-1 is my_term=3, Internship-2 is my_term=6
+            const targetMyTerm = targetPeriod === 'Internship-1' ? '3' : '6';
+            relevantRecord = records.find(r => r.my_term === targetMyTerm && r.cumulative_gpa != null);
+          } else {
+            // Standard Term/Sem parsing
+            relevantRecord = records.find(r => {
+              const parsed = getRecordPeriod(r);
+              return parsed === targetPeriod && r.cumulative_gpa != null;
+            });
+          }
+
+          if (relevantRecord) {
+            foundGpa = parseFloat(relevantRecord.cumulative_gpa);
+            foundPeriod = targetPeriod;
+            break; // Found the latest! Stop.
+          }
+        }
+
+        // If we found a valid CGPA, check threshold
+        if (foundGpa !== null && !isNaN(foundGpa)) {
+          if (foundGpa < 5.00) {
             await CgpaShortfall.upsert({
               student_id: studentId,
-              student_name: data.student_name,
+              student_name: student_name,
               batch,
-              academic_year: academicYear,
-              period,
-              cumulative_gpa: gpa,
+              academic_year: academicYear || 'N/A',
+              period: foundPeriod || 'Unknown',
+              cumulative_gpa: foundGpa,
             });
-            // Socket emission skipped for bulk efficiency or keep if critical
             flaggedCount++;
-            results.push({ student_id: studentId, student_name: data.student_name, gpa });
+            results.push({ student_id: studentId, student_name, gpa: foundGpa, period: foundPeriod });
           }
         }
       }
-      
+
       console.log(`[CGPA Audit] Finished. Flagged: ${flaggedCount}`);
       if (flaggedCount === 0) console.log(`[CGPA Audit] Result: 0 shortfalls found.`);
 
@@ -194,23 +280,23 @@ const cgpaAuditingController = {
   async getAuditData(req, res) {
     try {
       const { batch, academicYear, period, page = 1, limit = 100, search = '' } = req.query;
-      
+
       const where = {};
       if (batch) where.batch = batch;
       if (academicYear) where.academic_year = academicYear;
       if (period) where.period = period;
-      
+
       if (search) {
         where.student_name = { [Op.iLike]: `%${search}%` };
       }
 
-      const totalCount = await CgpaShortfall.count({ 
+      const totalCount = await CgpaShortfall.count({
         where,
         distinct: true,
         col: 'student_id'
       });
       const offset = (parseInt(page) - 1) * parseInt(limit);
-      
+
       const rows = await CgpaShortfall.findAll({
         where,
         order: [['student_name', 'ASC']],

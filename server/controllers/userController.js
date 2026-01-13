@@ -51,11 +51,11 @@ const userController = {
       if (!role) {
         return res.status(400).json({ message: 'Invalid role ID' });
       }
-      if (role.name.toLowerCase() === 'admin' && !password) {
-        return res.status(400).json({ message: 'Password is required for admin role. Please provide a password.' });
+      if ((role.name.toLowerCase() === 'admin' || role.name === 'SportsVisitingFaculty') && !password) {
+        return res.status(400).json({ message: 'Password is required for this role. Please provide a password.' });
       }
-      if (role.name.toLowerCase() !== 'admin' && password) {
-        return res.status(400).json({ message: 'Password not allowed for non-admin roles.' });
+      if ((role.name.toLowerCase() !== 'admin' && role.name !== 'SportsVisitingFaculty') && password) {
+        return res.status(400).json({ message: 'Password not allowed for non-admin/faculty roles.' });
       }
       const userData = {
         user_id: parseInt(employeeCode),
@@ -219,11 +219,11 @@ const userController = {
       if (!role) {
         return res.status(400).json({ message: 'Invalid role ID' });
       }
-      if (role.name.toLowerCase() === 'admin' && password && password.length < 8) {
-        return res.status(400).json({ message: 'Password must be at least 8 characters for admin.' });
+      if ((role.name.toLowerCase() === 'admin' || role.name === 'SportsVisitingFaculty') && password && password.length < 8) {
+        return res.status(400).json({ message: 'Password must be at least 8 characters.' });
       }
-      if (role.name.toLowerCase() !== 'admin' && password) {
-        return res.status(400).json({ message: 'Cannot set password for non-admin roles.' });
+      if ((role.name.toLowerCase() !== 'admin' && role.name !== 'SportsVisitingFaculty') && password) {
+        return res.status(400).json({ message: 'Cannot set password for this role.' });
       }
       const updateData = {
         user_id: UserID || user.user_id,

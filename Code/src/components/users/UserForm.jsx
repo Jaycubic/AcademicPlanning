@@ -102,7 +102,7 @@ function UserForm({ user, onSubmit, onCancel }) {
     if (!formData.roleId) newErrors.roleId = 'Please select a role';
 
     const selectedRoleName = roles.find(role => role.id === parseInt(formData.roleId, 10))?.name.toLowerCase();
-    if (selectedRoleName === 'admin' && !user) {
+    if ((selectedRoleName === 'admin' || selectedRoleName === 'sportsvisitingfaculty') && !user) {
       if (!formData.password || formData.password.length <= 6) {
         newErrors.password = 'Password must be longer than 6 characters';
       }
@@ -129,7 +129,7 @@ function UserForm({ user, onSubmit, onCancel }) {
           roleId: parseInt(formData.roleId, 10),
         };
         const selectedRoleName = roles.find(role => role.id === parseInt(formData.roleId, 10))?.name.toLowerCase();
-        if (selectedRoleName === 'admin') {
+        if (selectedRoleName === 'admin' || selectedRoleName === 'sportsvisitingfaculty') {
           submitData.password = formData.password;
         }
         console.log('Submitting data:', submitData);
@@ -243,52 +243,53 @@ function UserForm({ user, onSubmit, onCancel }) {
           </Select>
           <FormErrorMessage>{errors.roleId}</FormErrorMessage>
         </FormControl>
-        {roles.find(role => role.id === parseInt(formData.roleId, 10))?.name.toLowerCase() === 'admin' && (
-          <>
-            <FormControl isInvalid={!!errors.password} isRequired={!user}>
-              <FormLabel>Password</FormLabel>
-              <InputGroup>
-                <Input
-                  name="password"
-                  type={showPassword ? 'text' : 'password'}
-                  value={formData.password}
-                  onChange={handleChange}
-                  placeholder="Enter password"
-                  onBlur={() => validateForm()}
-                />
-                <InputRightElement>
-                  <IconButton
-                    variant="ghost"
-                    icon={showPassword ? <ViewOffIcon /> : <ViewIcon />}
-                    onClick={() => setShowPassword(!showPassword)}
+        {(roles.find(role => role.id === parseInt(formData.roleId, 10))?.name.toLowerCase() === 'admin' ||
+          roles.find(role => role.id === parseInt(formData.roleId, 10))?.name.toLowerCase() === 'sportsvisitingfaculty') && (
+            <>
+              <FormControl isInvalid={!!errors.password} isRequired={!user}>
+                <FormLabel>Password</FormLabel>
+                <InputGroup>
+                  <Input
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    value={formData.password}
+                    onChange={handleChange}
+                    placeholder="Enter password"
+                    onBlur={() => validateForm()}
                   />
-                </InputRightElement>
-              </InputGroup>
-              <FormErrorMessage>{errors.password}</FormErrorMessage>
-            </FormControl>
-            <FormControl isInvalid={!!errors.confirmPassword} isRequired={!user}>
-              <FormLabel>Confirm Password</FormLabel>
-              <InputGroup>
-                <Input
-                  name="confirmPassword"
-                  type={showConfirmPassword ? 'text' : 'password'}
-                  value={formData.confirmPassword}
-                  onChange={handleChange}
-                  placeholder="Confirm password"
-                  onBlur={() => validateForm()}
-                />
-                <InputRightElement>
-                  <IconButton
-                    variant="ghost"
-                    icon={showConfirmPassword ? <ViewOffIcon /> : <ViewIcon />}
-                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                  <InputRightElement>
+                    <IconButton
+                      variant="ghost"
+                      icon={showPassword ? <ViewOffIcon /> : <ViewIcon />}
+                      onClick={() => setShowPassword(!showPassword)}
+                    />
+                  </InputRightElement>
+                </InputGroup>
+                <FormErrorMessage>{errors.password}</FormErrorMessage>
+              </FormControl>
+              <FormControl isInvalid={!!errors.confirmPassword} isRequired={!user}>
+                <FormLabel>Confirm Password</FormLabel>
+                <InputGroup>
+                  <Input
+                    name="confirmPassword"
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    value={formData.confirmPassword}
+                    onChange={handleChange}
+                    placeholder="Confirm password"
+                    onBlur={() => validateForm()}
                   />
-                </InputRightElement>
-              </InputGroup>
-              <FormErrorMessage>{errors.confirmPassword}</FormErrorMessage>
-            </FormControl>
-          </>
-        )}
+                  <InputRightElement>
+                    <IconButton
+                      variant="ghost"
+                      icon={showConfirmPassword ? <ViewOffIcon /> : <ViewIcon />}
+                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                    />
+                  </InputRightElement>
+                </InputGroup>
+                <FormErrorMessage>{errors.confirmPassword}</FormErrorMessage>
+              </FormControl>
+            </>
+          )}
         <HStack spacing={3} width="full" justify="flex-end" pt={4}>
           <Button variant="outline" onClick={onCancel}>
             Cancel

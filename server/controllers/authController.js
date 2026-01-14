@@ -230,6 +230,10 @@ const authController = {
           console.log('Password required for role:', role.name);
           return res.status(400).json({ message: 'Password is required for this role' });
         }
+        if (!user.password) {
+          console.log('User has no password set:', user.id);
+          return res.status(400).json({ message: 'Password has not been set for this account. Please contact an administrator.' });
+        }
         const isValidPassword = await bcrypt.compare(password, user.password);
         console.log('Hashed password comparison result:', isValidPassword);
         if (!isValidPassword) {

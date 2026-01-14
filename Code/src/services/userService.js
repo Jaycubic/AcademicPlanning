@@ -68,6 +68,20 @@ class UserService {
     }
   }
 
+  async updateMyPassword(currentPassword, newPassword) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      // NOTE: Ensure the route in backend is '/update-password' relative to API_URL or user route base
+      // API_URL is '.../api/users', so this becomes '.../api/users/update-password'
+      const response = await axios.put(`${API_URL}/update-password`, { currentPassword, newPassword }, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      console.error('Error updating password:', error.response?.data || error.message);
+      throw error;
+    }
+  }
+
   async deleteUser(id) {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };

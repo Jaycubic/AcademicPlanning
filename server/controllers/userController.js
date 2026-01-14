@@ -288,6 +288,62 @@ const userController = {
       console.error('Error deleting user:', error);
       res.status(500).json({ message: 'Error deleting user', error: error.message });
     }
+  },
+
+  async updateMyPassword(req, res) {
+    try {
+      const { currentPassword, newPassword } = req.body;
+      const userId = req.user.userId; // user id from validated token
+
+      if (!currentPassword || !newPassword) {
+        return res.status(400).json({ message: 'Both current and new passwords are required' });
+      }
+
+      const user = await User.findByPk(userId);
+      if (!user) {
+        return res.status(404).json({ message: 'User not found' });
+      }
+
+      const role = await Role.findByPk(user.role_id);
+      if (!role) {
+        return res.status(404).json({ message: 'Role not found' });
+      }
+
+      // Check if role is allowed to change password
+      const allowedRoles = ['admin', 'SportsVisitingFaculty', 'SportsFaculty'];
+      if (!allowedRoles.includes(role.name)) {
+        return res.status(403).json({ message: 'This role is not authorized to update passwords directly.' });
+      }
+
+      // Verify current password
+      if (!user.password) {
+        // Should not happen for these roles effectively, but safe check
+        return res.status(400).json({ message: 'No password set for this account.' });
+      }
+
+      const isValid = await bcrypt.compare(currentPassword, user.password);
+      if (!isValid) {
+        return res.status(400).json({ message: 'Incorrect current password' });
+      }
+
+      // Validate new password rules
+      if (newPassword.length < 8) {
+        return res.status(400).json({ message: 'New password must be at least 8 characters long.' });
+      }
+
+      // Update password
+      const hashedNewPassword = await bcrypt.hash(newPassword, 10);
+      await user.update({
+        password: hashedNewPassword,
+        updated_at: new Date()
+      });
+
+      res.json({ message: 'Password updated successfully' });
+
+    } catch (error) {
+      console.error('Error updating my password:', error);
+      res.status(500).json({ message: 'Error updating password', error: error.message });
+    }
   }
 };
 

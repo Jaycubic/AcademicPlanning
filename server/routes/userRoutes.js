@@ -8,6 +8,7 @@ router.get('/', validateToken, requireAdmin, userController.getAllUsers);
 router.post('/', userController.createUser);
 
 // More specific PUT comes before the generic `/:id`
+router.put('/update-password', validateToken, userController.updateMyPassword);
 router.put('/:id/role', validateToken, userController.updateUserRole);
 
 // Now the generic `/:id` routes

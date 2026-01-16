@@ -707,7 +707,7 @@ const AuditingConsole = () => {
             <MotionBox initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} mb={8}>
                 <Flex justify="space-between" align="center" direction={['column', 'row']} gap={4}>
                     <VStack align="start" spacing={1}>
-                        <Text fontSize="3xl" fontWeight="900" bgGradient={gradientText} bgClip="text" title="Academic Progress Audit">
+                        <Text fontSize="3xl" fontWeight="900" bgGradient={gradientText} bgClip="text" title="UG & ">
                             Academic Progress Audit
                         </Text>
                         <Text color="gray.500" fontSize="sm">

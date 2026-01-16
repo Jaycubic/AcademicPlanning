@@ -592,6 +592,18 @@ const sportsAttendanceController = {
       `;
       const rows = await SportsAttendance.sequelize.query(rawQuery, { type: Sequelize.QueryTypes.SELECT });
 
+      // Filter out dropped students
+      const droppedRecords = await SportsRegisteredStudents.findAll({
+        where: {
+          add_drop_date: { [Op.like]: '%DROPPED%' }
+        },
+        attributes: ['stu_num', 'sports_course'],
+        raw: true
+      });
+      const droppedSet = new Set(droppedRecords.map(r => `${r.stu_num}_${r.sports_course}`));
+
+      const filteredRows = rows.filter(row => !droppedSet.has(`${row.stu_num}_${row.sports_course}`));
+
       // 3. Create Excel (Raw Only)
       const workbook = new ExcelJS.Workbook();
       const worksheet = workbook.addWorksheet('Attendance Records');
@@ -608,7 +620,7 @@ const sportsAttendanceController = {
       ];
       worksheet.getRow(1).font = { bold: true };
       worksheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0E0E0' } };
-      rows.forEach(row => worksheet.addRow(row));
+      filteredRows.forEach(row => worksheet.addRow(row));
 
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', 'attachment; filename=Sports_Attendance_Raw.xlsx');
@@ -674,9 +686,21 @@ const sportsAttendanceController = {
       `;
       const rows = await SportsAttendance.sequelize.query(rawQuery, { type: Sequelize.QueryTypes.SELECT });
 
+      // Filter out dropped students
+      const droppedRecords = await SportsRegisteredStudents.findAll({
+        where: {
+          add_drop_date: { [Op.like]: '%DROPPED%' }
+        },
+        attributes: ['stu_num', 'sports_course'],
+        raw: true
+      });
+      const droppedSet = new Set(droppedRecords.map(r => `${r.stu_num}_${r.sports_course}`));
+
+      const filteredRows = rows.filter(row => !droppedSet.has(`${row.stu_num}_${row.sports_course}`));
+
       // 3. Aggregate Data
       const consolidatedData = {};
-      rows.forEach(row => {
+      filteredRows.forEach(row => {
         const key = `${row.stu_num}_${row.sports_course}`;
         if (!consolidatedData[key]) {
           consolidatedData[key] = {

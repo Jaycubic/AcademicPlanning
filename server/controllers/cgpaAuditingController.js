@@ -142,8 +142,8 @@ const cgpaAuditingController = {
           };
         }
 
-        // Parse my_term to integer for max logic
-        const termVal = parseInt(record.my_term);
+        // Parse my_term to integer for max logic (Handle 'Term 1' or '1')
+        const termVal = parseInt(record.my_term ? record.my_term.toString().replace(/\D/g, '') : '0');
         if (!isNaN(termVal)) {
           if (termVal > studentMap[record.student_id].maxMyTerm) {
             studentMap[record.student_id].maxMyTerm = termVal;
@@ -156,19 +156,24 @@ const cgpaAuditingController = {
       let flaggedCount = 0;
       const results = [];
 
-      // Regex to parse period from course_offering_id (e.g., UGTERM2, PGSEM3)
-      const periodRegex = /(?:UG|PG|PGC|PGB|MSC)(TERM|SEM)(\d+)/i;
+      // Parsing Logic Update:
+      // 1. Regex: Relaxed to match 'TERM' or 'SEM' anywhere (ignoring prefix constraints like UG/PG which might vary).
+      const periodRegex = /(?:TERM|SEM)(\d+)/i;
 
       // Helper to parse a record's period
       const getRecordPeriod = (r) => {
         if (r.course_offering_id) {
+          // Explicitly exclude Sports/PU courses
           if (r.course_offering_id.startsWith('PUTERM') || r.course_offering_id.startsWith('PUSEM')) {
             return null;
           }
           const match = r.course_offering_id.match(periodRegex);
           if (match) {
-            const pType = match[2].toUpperCase() === 'SEM' ? 'Sem' : 'Term';
-            const pNum = parseInt(match[3]);
+            // match[0] is typically 'TERM2' or 'Sem-4', match[1] is 'TERM'/'SEM' (from capture group if I used parens correctly)
+            // Wait, my regex is /(TERM|SEM)(\d+)/i
+            // match[1] = TYPE, match[2] = NUM
+            const pType = match[1].toUpperCase().startsWith('SEM') ? 'Sem' : 'Term';
+            const pNum = parseInt(match[2]);
             return `${pType}-${pNum}`; // e.g., "Term-2", "Sem-4"
           }
         }

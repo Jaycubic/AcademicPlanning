@@ -188,10 +188,10 @@ function Sidebar() {
       name: 'Academic Planning',
       icon: AcademicCapIcon,
       children: [
-        { name: 'Student Major Minor', href: '/majorminor', icon: AcademicCapIcon, roles: ['admin', 'Faculty'] },
+        { name: 'Major & Minor', href: '/majorminor', icon: AcademicCapIcon, roles: ['admin', 'Faculty'] },
         { name: 'Annexure', href: '/annexure', icon: DocumentIcon, roles: ['admin', 'Faculty', 'user'] },
         { name: 'Course Allocation', href: '/annexureStudent', icon: CalendarIcon, roles: ['admin', 'Faculty'] },
-        { name: 'Foundation Core Planning', href: '/foundation-core-planning', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
+        { name: 'Foundation Core', href: '/foundation-core-planning', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
       ]
     },
 
@@ -209,7 +209,7 @@ function Sidebar() {
     // Group: Academic Master Data
     {
       type: 'group',
-      name: 'Academic Master Data',
+      name: 'Academic Master',
       icon: BuildingOfficeIcon,
       children: [
         { name: 'Student Master', href: '/student-master', icon: UsersIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
@@ -221,7 +221,7 @@ function Sidebar() {
     // Group: Faculty Management
     {
       type: 'group',
-      name: 'Faculty Management',
+      name: 'Faculty Admin',
       icon: IdentificationIcon,
       children: [
         { name: 'Faculty Info', href: '/faculty', icon: IdentificationIcon, roles: ['admin', 'AdminLite'] },
@@ -243,7 +243,7 @@ function Sidebar() {
     },
     {
       type: 'group',
-      name: 'Sports Management',
+      name: 'Sports Admin',
       icon: TrophyIcon,
       children: [
         { name: 'Attendance', href: '/sports-dashboard', icon: HomeIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite', 'SportsFaculty', 'SportsVisitingFaculty'] },

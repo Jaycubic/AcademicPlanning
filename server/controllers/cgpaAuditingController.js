@@ -90,11 +90,12 @@ const cgpaAuditingController = {
   },
 
   async triggerCgpaAudit(req, res) {
-    console.log('[CGPA Audit] Triggered.', req.body);
+    console.log('[CGPA Audit] Triggered (Auto-Detect Mode).', req.body);
     try {
-      // Logic Update: Ignore 'period' from user input because system auto-detects based on my_term.
-      // We still need batch and academicYear for context/logging and saving.
-      const { batch, academicYear } = req.body;
+      // Logic Update: Ignore 'period' AND 'academicYear' filters for logic.
+      // The system auto-detects the student's current standing.
+
+      const { batch } = req.body;
       if (!batch) {
         return res.status(400).json({ message: 'Batch is required for audit' });
       }
@@ -109,7 +110,6 @@ const cgpaAuditingController = {
       console.log(`[CGPA Audit] Truncated tables for fresh run.`);
 
       // Step 1: Fetch ALL relevant records for the batch
-      // We need multiple fields to determine the "latest" status
       const audits = await DegreeProgressAudit.findAll({
         where: {
           class_year: batch,
@@ -121,7 +121,7 @@ const cgpaAuditingController = {
           'cumulative_gpa',
           'my_term',
           'course_offering_id',
-          'term_name'
+          'term_name' // Critical for extracting Academic Year
         ],
         raw: true,
       });
@@ -131,101 +131,86 @@ const cgpaAuditingController = {
         return res.json({ message: 'CGPA audit completed', flaggedCount: 0, flaggedStudents: [] });
       }
 
-      // Step 2: Group by student
+      // Regex to parse period from course_offering_id
+      const periodRegex = /(TERM|SEM)(\d+)/i;
+
+      // Helper to parse a record's period
+      const getRecordPeriod = (r) => {
+        if (!r.course_offering_id) return null;
+        if (r.course_offering_id.startsWith('PUTERM') || r.course_offering_id.startsWith('PUSEM')) return null;
+
+        const match = r.course_offering_id.match(periodRegex);
+        if (match) {
+          const pType = match[1].toUpperCase().startsWith('SEM') ? 'Sem' : 'Term';
+          const pNum = parseInt(match[2]);
+          return `${pType}-${pNum}`;
+        }
+        return null;
+      };
+
+      // Step 2: Group by student & Find Current Status
       const studentMap = {};
       for (const record of audits) {
         if (!studentMap[record.student_id]) {
           studentMap[record.student_id] = {
             student_name: record.student_name,
             records: [],
-            maxMyTerm: 0
+            maxMyTerm: 0,
+            latestRecord: null // To hold the record corresponding to maxMyTerm
           };
         }
 
-        // Parse my_term to integer for max logic (Handle 'Term 1' or '1')
         const termVal = parseInt(record.my_term ? record.my_term.toString().replace(/\D/g, '') : '0');
+
+        studentMap[record.student_id].records.push(record);
+
         if (!isNaN(termVal)) {
           if (termVal > studentMap[record.student_id].maxMyTerm) {
             studentMap[record.student_id].maxMyTerm = termVal;
+            studentMap[record.student_id].latestRecord = record; // Tentative latest
           }
+          // Tie-breaker or Data consistency? Assuming same my_term records same academic year info.
         }
-
-        studentMap[record.student_id].records.push(record);
       }
 
       let flaggedCount = 0;
       const results = [];
 
-      // Parsing Logic Update:
-      // 1. Regex: Capturing group for TYPE (TERM/SEM) and NUM (\d+).
-      const periodRegex = /(TERM|SEM)(\d+)/i;
-
-      // Helper to parse a record's period
-      const getRecordPeriod = (r) => {
-        if (r.course_offering_id) {
-          // Explicitly exclude Sports/PU courses
-          if (r.course_offering_id.startsWith('PUTERM') || r.course_offering_id.startsWith('PUSEM')) {
-            return null;
-          }
-          const match = r.course_offering_id.match(periodRegex);
-          if (match) {
-            // match[0] is typically 'TERM2' or 'Sem-4', match[1] is 'TERM'/'SEM' (from capture group if I used parens correctly)
-            // Wait, my regex is /(TERM|SEM)(\d+)/i
-            // match[1] = TYPE, match[2] = NUM
-            const pType = match[1].toUpperCase().startsWith('SEM') ? 'Sem' : 'Term';
-            const pNum = parseInt(match[2]);
-            return `${pType}-${pNum}`; // e.g., "Term-2", "Sem-4"
-          }
-        }
-        return null;
-      };
-
       // Step 3: Process each student
       for (const [studentId, data] of Object.entries(studentMap)) {
-        const { maxMyTerm, records, student_name } = data;
+        const { maxMyTerm, records, student_name, latestRecord } = data;
 
         if (maxMyTerm === 0) continue;
+
+        // Auto-Detect Academic Year from latest record's term_name (e.g., '2024/25S1')
+        let detectedYear = 'N/A';
+        if (latestRecord && latestRecord.term_name) {
+          // Extract "YYYY/YY" before any 'S' or other chars
+          const yearMatch = latestRecord.term_name.match(/^(\d{4}\/\d{2})/);
+          if (yearMatch) {
+            detectedYear = yearMatch[1].replace('/', '-'); // Standardize to 2024-25
+          } else {
+            detectedYear = latestRecord.term_name; // Fallback
+          }
+        }
 
         // Define Priority Chain based on Max my_term
         let chain = [];
 
         switch (maxMyTerm) {
-          case 1:
-            chain = ['Term-2', 'Term-1'];
-            break;
-          case 2:
-            chain = ['Term-4', 'Term-3'];
-            break;
-          case 3: // Internship 1
-            chain = ['Internship-1', 'Term-4'];
-            break;
-          case 4: // Sem 3
-            chain = ['Sem-3', 'Internship-1', 'Term-4'];
-            break;
-          case 5: // Sem 4
-            chain = ['Sem-4', 'Sem-3'];
-            break;
-          case 6: // Internship 2
-            chain = ['Internship-2', 'Sem-4'];
-            break;
-          case 7: // Sem 5
-            chain = ['Sem-5', 'Internship-2'];
-            break;
-          case 8: // Sem 6
-            chain = ['Sem-6', 'Sem-5'];
-            break;
-          case 9: // Sem 7
-            chain = ['Sem-7', 'Sem-6'];
-            break;
-          case 10: // Sem 8
-            chain = ['Sem-8', 'Sem-7'];
-            break;
+          case 1: chain = ['Term-2', 'Term-1']; break;
+          case 2: chain = ['Term-4', 'Term-3']; break;
+          case 3: chain = ['Internship-1', 'Term-4']; break;
+          case 4: chain = ['Sem-3', 'Internship-1', 'Term-4']; break;
+          case 5: chain = ['Sem-4', 'Sem-3']; break;
+          case 6: chain = ['Internship-2', 'Sem-4']; break;
+          case 7: chain = ['Sem-5', 'Internship-2']; break;
+          case 8: chain = ['Sem-6', 'Sem-5']; break;
+          case 9: chain = ['Sem-7', 'Sem-6']; break;
+          case 10: chain = ['Sem-8', 'Sem-7']; break;
           default:
-            // Fallback for higher terms or unknown patterns
-            if (maxMyTerm > 10) {
-              // Try to construct a chain? Or just ignore? 
-              // Safe default: try to find Sem-(maxMyTerm-2) if logic holds, but best to leave empty if unsure.
-            }
+            // Robust fallback for higher terms
+            chain = [`Sem-${maxMyTerm}`, `Sem-${maxMyTerm - 1}`];
             break;
         }
 
@@ -255,14 +240,27 @@ const cgpaAuditingController = {
           }
         }
 
-        // If we found a valid CGPA, check threshold
+        // Secondary Fallback: If Chain failed (e.g. data mismatch), try purely my_term fallback
+        if (foundGpa === null) {
+          // Basic sort by my_term descending to find *any* GPA
+          const sortedByTerm = records
+            .filter(r => r.cumulative_gpa != null)
+            .sort((a, b) => parseInt(b.my_term) - parseInt(a.my_term));
+
+          if (sortedByTerm.length > 0) {
+            foundGpa = parseFloat(sortedByTerm[0].cumulative_gpa);
+            foundPeriod = getRecordPeriod(sortedByTerm[0]) || `Term-${sortedByTerm[0].my_term}`;
+          }
+        }
+
+        // Check Threshold
         if (foundGpa !== null && !isNaN(foundGpa)) {
           if (foundGpa < 5.00) {
             await CgpaShortfall.upsert({
               student_id: studentId,
               student_name: student_name,
               batch,
-              academic_year: academicYear || 'N/A',
+              academic_year: detectedYear, // Use Auto-detected Year
               period: foundPeriod || 'Unknown',
               cumulative_gpa: foundGpa,
             });
@@ -273,8 +271,6 @@ const cgpaAuditingController = {
       }
 
       console.log(`[CGPA Audit] Finished. Flagged: ${flaggedCount}`);
-      if (flaggedCount === 0) console.log(`[CGPA Audit] Result: 0 shortfalls found.`);
-
       res.json({ message: 'CGPA audit completed', flaggedCount, flaggedStudents: results });
     } catch (error) {
       console.error('[CGPA Audit] CRITICAL ERROR:', error);

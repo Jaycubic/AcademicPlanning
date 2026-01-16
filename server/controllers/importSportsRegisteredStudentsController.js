@@ -452,10 +452,33 @@ async function processAddDropLogic() {
   // Helper date formatter: Input "Jan 03, 2026" or similar -> "03-01-2026"
   // Assuming "Last Modified Date" comes in "M/D/YYYY h:mm:ss A" or similar from Sheet. 
   // We need to parse robustly.
+  // Helper date formatter: Input "Jan 03, 2026", "14/1/2026" (DD/MM/YYYY) etc. -> "DD-MM-YYYY"
   const formatToDDMMYYYY = (dateStr) => {
     if (!dateStr) return null;
+
+    // Explicitly handle DD/MM/YYYY or D/M/YYYY
+    if (dateStr.includes('/')) {
+      const parts = dateStr.split('/');
+      if (parts.length === 3) {
+        const p0 = parseInt(parts[0], 10);
+        const p1 = parseInt(parts[1], 10);
+        const p2 = parseInt(parts[2], 10);
+
+        // Basic check for validity
+        if (!isNaN(p0) && !isNaN(p1) && !isNaN(p2)) {
+          // User stated "IN THE EXCEL... IT IS FORMAT OF DD/MM/YYYY"
+          // So parts[0] is Day, parts[1] is Month, parts[2] is Year
+          const day = String(p0).padStart(2, '0');
+          const month = String(p1).padStart(2, '0');
+          const year = p2;
+          return `${day}-${month}-${year}`;
+        }
+      }
+    }
+
+    // Fallback to standard parsing (ISO, locale strings with Month names, etc.)
     const dateObj = new Date(dateStr);
-    if (isNaN(dateObj.getTime())) return null; // Fallback or handle error
+    if (isNaN(dateObj.getTime())) return null;
     const day = String(dateObj.getDate()).padStart(2, '0');
     const month = String(dateObj.getMonth() + 1).padStart(2, '0');
     const year = dateObj.getFullYear();

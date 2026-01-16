@@ -278,7 +278,6 @@ const AuditingConsole = () => {
             // Default Structures if Fetch Fails
             // UoK
             const uokStats = uokRes?.stats?.byCategory || {};
-            const uokTotal = uokRes?.stats?.totalShortfalls || 0;
             const uokDetails = {};
             if (uokRes?.data) {
                 uokRes.data.forEach(item => {
@@ -286,6 +285,11 @@ const AuditingConsole = () => {
                     uokDetails[item.uok_name].push(item);
                 });
             }
+
+            // Logic Update: Calculate Total from Frontend Details (User Request)
+            // This ensures the Stats Card matches the Table Data exactly.
+            const uokTotal = Object.values(uokDetails).reduce((acc, curr) => acc + curr.length, 0);
+
             const affectedCategories = Object.keys(uokStats).filter(k => (uokStats[k] || 0) > 0).length;
 
             // CGPA

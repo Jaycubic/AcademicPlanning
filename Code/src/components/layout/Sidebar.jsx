@@ -229,9 +229,6 @@ function Sidebar() {
       ]
     },
 
-    // Standalone from User Management dissolution
-    { name: 'All users', href: '/users', icon: UserGroupIcon, roles: ['admin'] },
-
     {
       type: 'group',
       name: 'Course Feedback',
@@ -262,6 +259,8 @@ function Sidebar() {
         { name: 'ID cards', href: '/id-cards', icon: IdentificationIcon, roles: ['admin', 'AdminLite'] },
       ]
     },
+    // Standalone from User Management dissolution
+    { name: 'Users Admin', href: '/users', icon: UserGroupIcon, roles: ['admin'] },
 
     { name: 'Documentation & License', href: '/profile', icon: FolderOpenIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite', 'Council'] },
   ]

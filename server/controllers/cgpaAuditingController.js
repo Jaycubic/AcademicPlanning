@@ -284,8 +284,11 @@ const cgpaAuditingController = {
 
       const where = {};
       if (batch) where.batch = batch;
-      if (academicYear) where.academic_year = academicYear;
-      if (period) where.period = period;
+      // Logic Update: Do NOT filter by academicYear or period for fetching.
+      // Since the audit auto-detects these values, they may not match the dropdowns.
+      // We want to show ALL shortfalls found for this batch.
+      // if (academicYear) where.academic_year = academicYear; 
+      // if (period) where.period = period;
 
       if (search) {
         where.student_name = { [Op.iLike]: `%${search}%` };

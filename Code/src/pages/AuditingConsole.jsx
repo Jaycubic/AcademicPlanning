@@ -906,7 +906,7 @@ const AuditingConsole = () => {
                                     <CompactTable
                                         data={auditData.cgpa.details}
                                         tableId="cgpa"
-                                        title="CGPA At-Risk"
+                                        title="CGPA Shortfall"
                                         colorScheme="red"
                                         onViewMore={() => openModal('cgpa', auditData.cgpa.details, 'CGPA Audit Details')}
                                     />

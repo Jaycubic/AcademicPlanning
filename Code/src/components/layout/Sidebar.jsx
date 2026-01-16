@@ -206,10 +206,31 @@ function Sidebar() {
       ]
     },
 
-    { name: 'Faculty Info', href: '/faculty', icon: IdentificationIcon, roles: ['admin', 'AdminLite'] },
-    { name: 'Student Master', href: '/student-master', icon: UsersIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
-    { name: 'Academic Cluster', href: '/academic-cluster', icon: BuildingOfficeIcon, roles: ['admin', 'AdminLite'] },
-    { name: 'CourseAreaMaster', href: '/coursearea-master', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
+    // Group: Academic Master Data
+    {
+      type: 'group',
+      name: 'Academic Master Data',
+      icon: BuildingOfficeIcon,
+      children: [
+        { name: 'Student Master', href: '/student-master', icon: UsersIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
+        { name: 'Academic Cluster', href: '/academic-cluster', icon: BuildingOfficeIcon, roles: ['admin', 'AdminLite'] },
+        { name: 'CourseAreaMaster', href: '/coursearea-master', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
+      ]
+    },
+
+    // Group: Faculty Management
+    {
+      type: 'group',
+      name: 'Faculty Management',
+      icon: IdentificationIcon,
+      children: [
+        { name: 'Faculty Info', href: '/faculty', icon: IdentificationIcon, roles: ['admin', 'AdminLite'] },
+        { name: 'Faculty Activation', href: '/faculty-activation', icon: KeyIcon, roles: ['admin', 'AdminLite'] },
+      ]
+    },
+
+    // Standalone from User Management dissolution
+    { name: 'All users', href: '/users', icon: UserGroupIcon, roles: ['admin'] },
 
     {
       type: 'group',
@@ -242,16 +263,7 @@ function Sidebar() {
       ]
     },
 
-    {
-      type: 'group',
-      name: 'User Management',
-      icon: UserGroupIcon,
-      children: [
-        { name: 'All users', href: '/users', icon: UserGroupIcon, roles: ['admin'] },
-        { name: 'Faculty Activation', href: '/faculty-activation', icon: KeyIcon, roles: ['admin', 'AdminLite'] },
-      ],
-    },
-    { name: 'Documentation & License', href: '/profile', icon: QueueListIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite', 'Council'] },
+    { name: 'Documentation & License', href: '/profile', icon: FolderOpenIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite', 'Council'] },
   ]
 
   let processedMainNav = []

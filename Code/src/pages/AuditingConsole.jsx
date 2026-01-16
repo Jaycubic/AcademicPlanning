@@ -98,7 +98,7 @@ const AuditingConsole = () => {
 
     const [loading, setLoading] = useState(false);
     const [auditData, setAuditData] = useState({
-        uok: { summary: {}, details: {}, affectedCategories: 0 },
+        uok: { summary: { totalShortfalls: 0, byCategory: {} }, details: {}, affectedCategories: 0 },
         sports: { summary: { totalShortfalls: 0 }, details: [] },
         cgpa: { summary: { totalShortfalls: 0 }, details: [], lowestGpa: null },
         specialization: { summary: { major: 0, minor: 0 }, details: { major: [], minor: [] } },
@@ -156,7 +156,7 @@ const AuditingConsole = () => {
 
     // Has Data Check
     const hasAuditData =
-        Object.keys(auditData.uok.summary).length > 0 ||
+        auditData.uok.summary.totalShortfalls > 0 ||
         auditData.sports.summary.totalShortfalls > 0 ||
         auditData.cgpa.summary.totalShortfalls > 0 ||
         (auditData.specialization.summary.major + auditData.specialization.summary.minor) > 0 ||
@@ -234,7 +234,7 @@ const AuditingConsole = () => {
         setPeriods([]);
         setFilters(prev => ({ ...prev, academicYear: '', period: '' }));
         setAuditData({
-            uok: { summary: {}, details: {}, affectedCategories: 0 },
+            uok: { summary: { totalShortfalls: 0, byCategory: {} }, details: {}, affectedCategories: 0 },
             sports: { summary: { totalShortfalls: 0 }, details: [] },
             cgpa: { summary: { totalShortfalls: 0 }, details: [], lowestGpa: null },
             specialization: { summary: { major: 0, minor: 0 }, details: { major: [], minor: [] } },
@@ -278,6 +278,7 @@ const AuditingConsole = () => {
             // Default Structures if Fetch Fails
             // UoK
             const uokStats = uokRes?.stats?.byCategory || {};
+            const uokTotal = uokRes?.stats?.totalShortfalls || 0;
             const uokDetails = {};
             if (uokRes?.data) {
                 uokRes.data.forEach(item => {
@@ -297,7 +298,7 @@ const AuditingConsole = () => {
             const specMinor = specRes?.data?.filter(s => s.type === 'Minor') || [];
 
             setAuditData({
-                uok: { summary: uokStats, details: uokDetails, affectedCategories },
+                uok: { summary: { totalShortfalls: uokTotal, byCategory: uokStats }, details: uokDetails, affectedCategories },
                 sports: { summary: { totalShortfalls: sportsRes?.stats?.totalShortfalls || 0 }, details: sportsRes?.data || [] },
                 cgpa: { summary: { totalShortfalls: cgpaRes?.stats?.totalShortfalls || 0 }, details: cgpaRes?.data || [], lowestGpa },
                 specialization: {
@@ -331,8 +332,8 @@ const AuditingConsole = () => {
 
     // UoK Pie Chart Data
     const uokChartData = useMemo(() => {
-        return Object.entries(auditData.uok.summary).map(([name, count]) => ({ name, value: count }));
-    }, [auditData.uok.summary]);
+        return Object.entries(auditData.uok.summary.byCategory || {}).map(([name, count]) => ({ name, value: count }));
+    }, [auditData.uok.summary.byCategory]);
 
     // Summary Signal Cards
     const SummaryCard = ({ title, flagged, subMetric, icon, color, onClick, onScroll }) => (
@@ -797,7 +798,7 @@ const AuditingConsole = () => {
                             <GridItem>
                                 <SummaryCard
                                     title="UoK Audit"
-                                    flagged={Object.values(auditData.uok.summary).reduce((a, b) => a + b, 0)}
+                                    flagged={auditData.uok.summary.totalShortfalls}
                                     subMetric={`${auditData.uok.affectedCategories} categories`}
                                     icon={AcademicCapIcon}
                                     color="purple"

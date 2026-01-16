@@ -181,16 +181,35 @@ function Sidebar() {
 
   const allNavigation = [
     { name: 'Dashboard', href: '/', icon: HomeIcon, roles: ['admin', 'Faculty', 'user', 'SportsFaculty', 'SportsVisitingFaculty'] },
-    { name: 'Student Major Minor', href: '/majorminor', icon: AcademicCapIcon, roles: ['admin', 'Faculty'] },
-    { name: 'Annexure', href: '/annexure', icon: DocumentIcon, roles: ['admin', 'Faculty', 'user'] },
-    { name: 'Course Allocation', href: '/annexureStudent', icon: CalendarIcon, roles: ['admin', 'Faculty'] },
+
+    // Group: Academic Planning
+    {
+      type: 'group',
+      name: 'Academic Planning',
+      icon: AcademicCapIcon,
+      children: [
+        { name: 'Student Major Minor', href: '/majorminor', icon: AcademicCapIcon, roles: ['admin', 'Faculty'] },
+        { name: 'Annexure', href: '/annexure', icon: DocumentIcon, roles: ['admin', 'Faculty', 'user'] },
+        { name: 'Course Allocation', href: '/annexureStudent', icon: CalendarIcon, roles: ['admin', 'Faculty'] },
+        { name: 'Foundation Core Planning', href: '/foundation-core-planning', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
+      ]
+    },
+
+    // Group: Academic Audit
+    {
+      type: 'group',
+      name: 'Academic Audit',
+      icon: ClipboardDocumentListIcon,
+      children: [
+        { name: 'Degree Progress Audit', href: '/degree-progress-audit', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
+        { name: 'Auditing Console', href: '/auditing-console', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user'] },
+      ]
+    },
+
     { name: 'Faculty Info', href: '/faculty', icon: IdentificationIcon, roles: ['admin', 'AdminLite'] },
     { name: 'Student Master', href: '/student-master', icon: UsersIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
     { name: 'Academic Cluster', href: '/academic-cluster', icon: BuildingOfficeIcon, roles: ['admin', 'AdminLite'] },
     { name: 'CourseAreaMaster', href: '/coursearea-master', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
-    { name: 'Degree Progress Audit', href: '/degree-progress-audit', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
-    { name: 'Foundation Core Planning', href: '/foundation-core-planning', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
-    { name: 'ID cards', href: '/id-cards', icon: IdentificationIcon, roles: ['admin', 'AdminLite'] },
 
     {
       type: 'group',
@@ -211,8 +230,18 @@ function Sidebar() {
         { name: 'Sports-Schedule', href: '/sports-schedule', icon: CalendarIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite', 'SportsFaculty', 'SportsVisitingFaculty'] },
       ],
     },
-    { name: 'Auditing Console', href: '/auditing-console', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user'] },
-    { name: 'TaskManger', href: '/task-manager', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'] },
+
+    // Group: Miscellaneous
+    {
+      type: 'group',
+      name: 'Miscellaneous',
+      icon: QueueListIcon,
+      children: [
+        { name: 'Task Manager', href: '/task-manager', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'] },
+        { name: 'ID cards', href: '/id-cards', icon: IdentificationIcon, roles: ['admin', 'AdminLite'] },
+      ]
+    },
+
     {
       type: 'group',
       name: 'User Management',

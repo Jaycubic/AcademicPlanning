@@ -107,24 +107,20 @@ async function rebuildAttendanceForStudent(stuNum) {
       continue;
     }
 
-    const { time_slot } = uniqueSched;
-
-    if (!time_slot) {
-      console.log(`No time_slot found for ${stuNum} - ${sports_course}. Skipping.`);
-      continue;
-    }
+    // We no longer strictly require time_slot to be present or match
+    // if (!time_slot) {
+    //   console.log(`No time_slot found for ${stuNum} - ${sports_course}. Proceeding with date-only match.`);
+    // }
 
     // NEW LOGIC: Verify against SportsCourseSetup (Master Schedule)
-    // Find all sessions for this course, term, and time_slot that have happened up to today
+    // Find all sessions for this course and term that have happened up to today
+    // checking DATE ONLY, ignoring time_slot as per requirement
     const currentDateTime = new Date();
-    // Normalize to start of day for comparison if date field is dateonly
-    // But we can just rely on DB comparison
 
     const validSessions = await SportsCourseSetup.findAll({
       where: {
         sports_course: sports_course,
         term: term,
-        time_slot: time_slot,
         date: {
           [Op.lte]: currentDateTime // Date is less than or equal to now
         }
@@ -245,8 +241,8 @@ async function startCronJob() {
   await redisClient.del(lastSyncKey);
   await generateSportsAttendance(); // Run full sync immediately on start
 
-  // Schedule every 30 minutes between 6 AM and 10 PM (hours 6-22, minutes 0 and 30)
-  cron.schedule('0,30 6-22 * * *', generateSportsAttendance, {
+  // Schedule every 2 minutes
+  cron.schedule('*/2 * * * *', generateSportsAttendance, {
     timezone: 'Asia/Kolkata',
   });
 }

@@ -157,8 +157,8 @@ const cgpaAuditingController = {
       const results = [];
 
       // Parsing Logic Update:
-      // 1. Regex: Relaxed to match 'TERM' or 'SEM' anywhere (ignoring prefix constraints like UG/PG which might vary).
-      const periodRegex = /(?:TERM|SEM)(\d+)/i;
+      // 1. Regex: Capturing group for TYPE (TERM/SEM) and NUM (\d+).
+      const periodRegex = /(TERM|SEM)(\d+)/i;
 
       // Helper to parse a record's period
       const getRecordPeriod = (r) => {

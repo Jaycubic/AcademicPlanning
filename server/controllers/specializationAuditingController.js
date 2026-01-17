@@ -238,7 +238,7 @@ const specializationAuditingController = {
 
       // 2. Inclusive Loop: From Batch Start to Selected Year
       for (let y = batchStartYear; y <= selectedYearStart; y++) {
-        const loopYearStr = `${y}-${y + 1}`;
+        const loopYearStr = `${y}-${(y + 1).toString().slice(-2)}`;
         const yearIndex = y - batchStartYear;
 
         // Skip Year 1 (Index 0) per logic

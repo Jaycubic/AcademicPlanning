@@ -53,6 +53,28 @@ async function getMandatoryCourses(batch, academicYear, semester, specialization
   return cache ? cache.mandatory_courses : [];
 }
 
+
+// Helper: robust parsing of mandatory courses from DB (Array or String)
+function parseMandatoryCourses(raw) {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw === 'string') {
+    // Remove braces { } if postgres array string, and split
+    const cleaned = raw.replace(/^\{|\}$/g, '');
+    if (!cleaned) return [];
+    return cleaned.split(',').map(s => s.trim().replace(/^"|"$/g, '')); // Handle quotes if present
+  }
+  return [];
+}
+
+// Helper: Mapping BDES -> UGDES, etc.
+function getLookupBatch(batch) {
+  if (!batch) return '';
+  // User Requirement: "Batch that has 'BDES' is stored as 'UGDES'"
+  // We assume it preserves the year, e.g. BDES2024 -> UGDES2024.
+  return batch.replace('BDES', 'UGDES');
+}
+
 const specializationAuditingController = {
   async getUniqueBatches(req, res) {
     try {
@@ -141,26 +163,7 @@ const specializationAuditingController = {
     return cache ? cache.mandatory_courses : [];
   },
 
-  // Helper: robust parsing of mandatory courses from DB (Array or String)
-  parseMandatoryCourses(raw) {
-    if (!raw) return [];
-    if (Array.isArray(raw)) return raw;
-    if (typeof raw === 'string') {
-      // Remove braces { } if postgres array string, and split
-      const cleaned = raw.replace(/^\{|\}$/g, '');
-      if (!cleaned) return [];
-      return cleaned.split(',').map(s => s.trim().replace(/^"|"$/g, '')); // Handle quotes if present
-    }
-    return [];
-  },
 
-  // Helper: Mapping BDES -> UGDES, etc.
-  getLookupBatch(batch) {
-    if (!batch) return '';
-    // User Requirement: "Batch that has 'BDES' is stored as 'UGDES'"
-    // We assume it preserves the year, e.g. BDES2024 -> UGDES2024.
-    return batch.replace('BDES', 'UGDES');
-  },
 
   async triggerSpecializationAudit(req, res) {
     console.log('[Specialization Audit] Triggered.', req.body);
@@ -175,7 +178,7 @@ const specializationAuditingController = {
       await sequelize.query('TRUNCATE TABLE "app"."specialization_minor_shortfall" RESTART IDENTITY CASCADE;');
       console.log(`[Specialization Audit] Truncated tables.`);
 
-      const lookupBatch = this.getLookupBatch(batch);
+      const lookupBatch = getLookupBatch(batch);
       console.log(`[Specialization Audit] Batch: ${batch}, Lookup Batch: ${lookupBatch}`);
 
       const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
@@ -288,7 +291,7 @@ const specializationAuditingController = {
           const mandateMap = {};
           mandatesCache.forEach(m => {
             const key = `${m.specialization}|${m.category}`;
-            mandateMap[key] = this.parseMandatoryCourses(m.mandatory_courses);
+            mandateMap[key] = parseMandatoryCourses(m.mandatory_courses); // Updated call
           });
 
           // Loop Students

@@ -1,16 +1,15 @@
-const {
-    CgpaShortfall,
-    SportsShortfall,
-    SpecializationMajorShortfall,
-    SpecializationMinorShortfall,
-    ExperientialLearningShortfall,
-    FoundationCoreShortfall,
-    UokFinePerformingArts,
-    UokGlobalStudies,
-    UokHumanities,
-    UokPhysicalNaturalSciences,
-    UokSocialSciences
-} = require('../models');
+const CgpaShortfall = require('../models/CgpaShortfall');
+const SportsShortfall = require('../models/SportsShortfall');
+const SpecializationMajorShortfall = require('../models/SpecializationMajorShortfall');
+const SpecializationMinorShortfall = require('../models/SpecializationMinorShortfall');
+const ExperientialLearningShortfall = require('../models/ExperientialLearningShortfall');
+const FoundationCoreShortfall = require('../models/FoundationCoreShortfall');
+const UokFinePerformingArts = require('../models/UokFinePerformingArts');
+const UokGlobalStudies = require('../models/UokGlobalStudies');
+const UokHumanities = require('../models/UokHumanities');
+const UokPhysicalNaturalSciences = require('../models/UokPhysicalNaturalSciences');
+const UokSocialSciences = require('../models/UokSocialSciences');
+
 const ExcelJS = require('exceljs');
 const { Op } = require('sequelize');
 

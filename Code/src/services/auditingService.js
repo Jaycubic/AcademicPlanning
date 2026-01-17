@@ -137,7 +137,17 @@ class AuditingService {
       link.remove();
     } catch (error) {
       console.error('Export Error:', error);
-      throw new Error('Failed to download Excel report');
+      let errorMsg = 'Failed to download Excel report';
+      if (error.response?.data instanceof Blob) {
+        const text = await error.response.data.text();
+        try {
+          const json = JSON.parse(text);
+          errorMsg = json.message || errorMsg;
+        } catch (e) { }
+      } else if (error.response?.data?.message) {
+        errorMsg = error.response.data.message;
+      }
+      throw new Error(errorMsg);
     }
   }
 }

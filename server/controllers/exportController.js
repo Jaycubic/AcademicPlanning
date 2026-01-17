@@ -60,6 +60,9 @@ const exportController = {
                 UokSocialSciences.findAll({ where, raw: true })
             ]);
 
+            console.log(`[Export Audit] Data Counts - CGPA: ${cgpa.length}, Sports: ${sports.length}, SpecMajor: ${specMajor.length}, SpecMinor: ${specMinor.length}, Exp: ${exp.length}, Found: ${found.length}`);
+            console.log(`[Export Audit] UoK Counts - Fine: ${uokFine.length}, Global: ${uokGlobal.length}, Human: ${uokHuman.length}, Phys: ${uokPhys.length}, Social: ${uokSocial.length}`);
+
             const workbook = new ExcelJS.Workbook();
             workbook.creator = 'Academic Planning System';
             workbook.created = new Date();

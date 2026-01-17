@@ -1,4 +1,4 @@
-// src/components/AuditingConsole.jsx
+// src/pages/AuditingConsole.jsx - v1.0.1 - Fixed Toast
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
     Box,
@@ -42,7 +42,8 @@ import {
     ModalHeader,
     ModalBody,
     ModalCloseButton,
-    IconButton
+    IconButton,
+    useToast
 } from '@chakra-ui/react';
 import {
     PieChart,
@@ -88,7 +89,8 @@ const MotionCard = motion(Card);
 const COLORS = ['#8884d8', '#82ca9d', '#ffc658', '#ff7300', '#a4de6c']; // For pie chart segments
 
 const AuditingConsole = () => {
-    // Core State
+    const auditToast = useToast();
+    console.log('[AuditingConsole] Initialized with auditToast:', !!auditToast);
     const [batches, setBatches] = useState([]);
     const [validYears, setValidYears] = useState([]);
     const [periods, setPeriods] = useState([]);
@@ -323,7 +325,7 @@ const AuditingConsole = () => {
                 foundation: { summary: { totalShortfalls: foundRes?.stats?.totalShortfalls || 0 }, details: foundRes?.data || [] }
             });
 
-            toast({
+            auditToast({
                 title: 'Audit Complete',
                 description: `Found ${uokTotal + (sportsRes?.stats?.totalShortfalls || 0) + (specRes?.stats?.totalShortfalls || 0)} total shortfalls.`,
                 status: 'success',
@@ -332,7 +334,7 @@ const AuditingConsole = () => {
             });
         } catch (error) {
             console.error('Audit critical failure', error);
-            toast({
+            auditToast({
                 title: 'Audit Failed',
                 description: 'Verify your network connection and retry.',
                 status: 'error',
@@ -347,7 +349,7 @@ const AuditingConsole = () => {
     const handleExportExcel = async () => {
         if (!filters.batch || !filters.academicYear) return;
         try {
-            toast({
+            auditToast({
                 title: 'Exporting...',
                 description: 'Generating audit report.',
                 status: 'info',
@@ -355,7 +357,7 @@ const AuditingConsole = () => {
             });
             await auditingService.exportAuditData(filters);
         } catch (error) {
-            toast({
+            auditToast({
                 title: 'Export Failed',
                 description: error.message,
                 status: 'error',

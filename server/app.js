@@ -1,4 +1,4 @@
-// server.js (Express backend)
+// app.js (Express backend)
 const express = require('express');
 const cors = require('cors');
 const bodyParser = require("body-parser");
@@ -76,6 +76,7 @@ const foundationCoreAuditingRoutes = require('./routes/foundationCoreAuditingRou
 const experientialLearningAuditingRoutes = require('./routes/experientialLearningAuditingRoutes');
 const pdfRoute = require("./routes/pdfRoutes.js");
 const studentRoutes = require("./routes/studentRoutes.js");
+const exportRoutes = require('./routes/exportRoutes.js');
 const app = express();
 
 app.use(helmet());
@@ -148,6 +149,7 @@ app.use('/api/specialization-auditing', specializationAuditingRoutes);
 app.use('/api/foundationcoreplanning', foundationCorePlanningRoutes);
 app.use('/api/foundation-core-auditing', foundationCoreAuditingRoutes);
 app.use('/api/experiential-learning-auditing', experientialLearningAuditingRoutes);
+app.use('/api/export', exportRoutes);
 app.use('/students', studentRoutes);
 app.use('/generated_pdfs', express.static('/opt/View/AcademicPlanning/server/generated_pdfs'));
 app.use('/Photos', express.static('/opt/View/StudentTrackingSystem/server/Photos'));

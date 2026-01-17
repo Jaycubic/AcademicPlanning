@@ -26,7 +26,7 @@ class AuditingService {
   async fetch(url, method = 'GET', data = null, params = {}) {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
-    
+
     try {
       const config = {
         method,
@@ -36,7 +36,7 @@ class AuditingService {
         params,
         data,
       };
-      
+
       const response = await axios(config);
       return response.data;
     } catch (error) {
@@ -46,7 +46,7 @@ class AuditingService {
   }
 
   // --- Common Filters ---
-  
+
   async getUniqueBatches(search = '') {
     return this.fetch(`${UOK_URL}/batches/unique`, 'GET', null, { search });
   }
@@ -111,6 +111,34 @@ class AuditingService {
 
   async fetchFoundationResults(batch, academicYear, period, page = 1, limit = 100, search = '') {
     return this.fetch(`${FOUNDATION_URL}/audit-Result`, 'GET', null, { batch, academicYear, period, page, limit, search });
+  }
+
+  async exportAuditData(filters) {
+    const { batch, academicYear, period } = filters;
+    const deviceId = await this.getDeviceId();
+    const url = `${API_BASE}/export/audit-excel?batch=${batch}&academicYear=${academicYear}&period=${period}`;
+
+    try {
+      const response = await axios({
+        url,
+        method: 'GET',
+        headers: { 'x-device-id': deviceId },
+        withCredentials: true,
+        responseType: 'blob', // Important for handling binary data
+      });
+
+      // Create a link and trigger download
+      const downloadUrl = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.setAttribute('download', `${batch}-${academicYear}-Audit.xlsx`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch (error) {
+      console.error('Export Error:', error);
+      throw new Error('Failed to download Excel report');
+    }
   }
 }
 

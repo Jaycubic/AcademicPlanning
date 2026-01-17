@@ -41,7 +41,8 @@ import {
     ModalContent,
     ModalHeader,
     ModalBody,
-    ModalCloseButton
+    ModalCloseButton,
+    IconButton
 } from '@chakra-ui/react';
 import {
     PieChart,
@@ -76,7 +77,9 @@ import {
     BoltIcon,
     GlobeAltIcon,
     BuildingLibraryIcon,
-    BookOpenIcon
+    BookOpenIcon,
+    ArrowPathIcon,
+    ArrowDownTrayIcon
 } from '@heroicons/react/24/outline';
 
 const MotionBox = motion(Box);
@@ -101,7 +104,8 @@ const AuditingConsole = () => {
         uok: { summary: { totalShortfalls: 0, byCategory: {} }, details: {}, affectedCategories: 0 },
         sports: { summary: { totalShortfalls: 0 }, details: [] },
         cgpa: { summary: { totalShortfalls: 0 }, details: [], lowestGpa: null },
-        specialization: { summary: { major: 0, minor: 0 }, details: { major: [], minor: [] } },
+        specializationMajor: { summary: { totalShortfalls: 0 }, details: [] },
+        specializationMinor: { summary: { totalShortfalls: 0 }, details: [] },
         experiential: { summary: { totalShortfalls: 0 }, details: [] },
         foundation: { summary: { totalShortfalls: 0 }, details: [] }
     });
@@ -159,7 +163,8 @@ const AuditingConsole = () => {
         auditData.uok.summary.totalShortfalls > 0 ||
         auditData.sports.summary.totalShortfalls > 0 ||
         auditData.cgpa.summary.totalShortfalls > 0 ||
-        (auditData.specialization.summary.major + auditData.specialization.summary.minor) > 0 ||
+        auditData.specializationMajor.summary.totalShortfalls > 0 ||
+        auditData.specializationMinor.summary.totalShortfalls > 0 ||
         auditData.experiential.summary.totalShortfalls > 0 ||
         auditData.foundation.summary.totalShortfalls > 0;
 
@@ -237,7 +242,8 @@ const AuditingConsole = () => {
             uok: { summary: { totalShortfalls: 0, byCategory: {} }, details: {}, affectedCategories: 0 },
             sports: { summary: { totalShortfalls: 0 }, details: [] },
             cgpa: { summary: { totalShortfalls: 0 }, details: [], lowestGpa: null },
-            specialization: { summary: { major: 0, minor: 0 }, details: { major: [], minor: [] } },
+            specializationMajor: { summary: { totalShortfalls: 0 }, details: [] },
+            specializationMinor: { summary: { totalShortfalls: 0 }, details: [] },
             experiential: { summary: { totalShortfalls: 0 }, details: [] },
             foundation: { summary: { totalShortfalls: 0 }, details: [] }
         });
@@ -305,18 +311,55 @@ const AuditingConsole = () => {
                 uok: { summary: { totalShortfalls: uokTotal, byCategory: uokStats }, details: uokDetails, affectedCategories },
                 sports: { summary: { totalShortfalls: sportsRes?.stats?.totalShortfalls || 0 }, details: sportsRes?.data || [] },
                 cgpa: { summary: { totalShortfalls: cgpaRes?.stats?.totalShortfalls || 0 }, details: cgpaRes?.data || [], lowestGpa },
-                specialization: {
-                    summary: { major: specRes?.stats?.majorShortfalls || 0, minor: specRes?.stats?.minorShortfalls || 0 },
-                    details: { major: specMajor, minor: specMinor }
+                specializationMajor: {
+                    summary: { totalShortfalls: specMajor.length },
+                    details: specMajor
+                },
+                specializationMinor: {
+                    summary: { totalShortfalls: specMinor.length },
+                    details: specMinor
                 },
                 experiential: { summary: { totalShortfalls: expRes?.stats?.totalShortfalls || 0 }, details: expRes?.data || [] },
                 foundation: { summary: { totalShortfalls: foundRes?.stats?.totalShortfalls || 0 }, details: foundRes?.data || [] }
             });
 
+            toast({
+                title: 'Audit Complete',
+                description: `Found ${uokTotal + (sportsRes?.stats?.totalShortfalls || 0) + (specRes?.stats?.totalShortfalls || 0)} total shortfalls.`,
+                status: 'success',
+                duration: 5000,
+                isClosable: true,
+            });
         } catch (error) {
             console.error('Audit critical failure', error);
+            toast({
+                title: 'Audit Failed',
+                description: 'Verify your network connection and retry.',
+                status: 'error',
+                duration: 5000,
+                isClosable: true,
+            });
         } finally {
             setLoading(false);
+        }
+    };
+
+    const handleExportExcel = async () => {
+        if (!filters.batch || !filters.academicYear) return;
+        try {
+            toast({
+                title: 'Exporting...',
+                description: 'Generating audit report.',
+                status: 'info',
+                duration: 2000,
+            });
+            await auditingService.exportAuditData(filters);
+        } catch (error) {
+            toast({
+                title: 'Export Failed',
+                description: error.message,
+                status: 'error',
+            });
         }
     };
 
@@ -743,16 +786,30 @@ const AuditingConsole = () => {
                                 >
                                     {periods.map(p => <option key={p} value={p}>{p}</option>)}
                                 </Select>
-                                <Button
-                                    leftIcon={<PlayIcon style={{ width: '20px' }} />}
-                                    colorScheme="blue"
-                                    onClick={handleRunAudit}
-                                    isLoading={loading}
-                                    isDisabled={!filters.batch || !filters.academicYear}
-                                    w="full"
-                                >
-                                    Run Audit
-                                </Button>
+                                <Grid templateColumns={['1fr', '1fr 60px']} gap={2} alignItems="end">
+                                    <Button
+                                        onClick={handleRunAudit}
+                                        colorScheme="blue"
+                                        bgGradient="linear(to-r, blue.500, purple.500)"
+                                        _hover={{ bgGradient: 'linear(to-r, blue.600, purple.600)', transform: 'translateY(-1px)' }}
+                                        leftIcon={<ArrowPathIcon className="h-5 w-5" />}
+                                        isLoading={loading}
+                                        isDisabled={!filters.batch || !filters.academicYear}
+                                        w="full"
+                                    >
+                                        Run Audit
+                                    </Button>
+                                    <IconButton
+                                        onClick={handleExportExcel}
+                                        colorScheme="green"
+                                        aria-label="Export to Excel"
+                                        icon={<ArrowDownTrayIcon className="h-5 w-5" />}
+                                        isDisabled={!hasAuditData || loading}
+                                        variant="solid"
+                                        bgGradient="linear(to-r, green.400, teal.400)"
+                                        _hover={{ bgGradient: 'linear(to-r, green.500, teal.500)', transform: 'translateY(-1px)' }}
+                                    />
+                                </Grid>
                             </Grid>
                         </CardBody>
                     </Card>
@@ -834,8 +891,8 @@ const AuditingConsole = () => {
                             <GridItem>
                                 <SummaryCard
                                     title="Specialization"
-                                    flagged={auditData.specialization.summary.major + auditData.specialization.summary.minor}
-                                    subMetric={`Maj: ${auditData.specialization.summary.major} | Min: ${auditData.specialization.summary.minor}`}
+                                    flagged={auditData.specializationMajor.summary.totalShortfalls + auditData.specializationMinor.summary.totalShortfalls}
+                                    subMetric={`Maj: ${auditData.specializationMajor.summary.totalShortfalls} | Min: ${auditData.specializationMinor.summary.totalShortfalls}`}
                                     icon={CheckBadgeIcon}
                                     color="purple"
                                     onScroll={() => sections.specialization.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
@@ -918,15 +975,28 @@ const AuditingConsole = () => {
                                 </Box>
                             )}
 
-                            {/* Specialization Section */}
-                            {(auditData.specialization.details.major.length > 0 || auditData.specialization.details.minor.length > 0) && (
+                            {/* Major Specialization Section */}
+                            {auditData.specializationMajor.details.length > 0 && (
                                 <Box ref={sections.specialization}>
                                     <CompactTable
-                                        data={[...auditData.specialization.details.major, ...auditData.specialization.details.minor]}
+                                        data={auditData.specializationMajor.details}
                                         tableId="specialization"
-                                        title="Specialization Issues"
+                                        title="Major Specialization"
                                         colorScheme="purple"
-                                        onViewMore={() => openModal('specialization', auditData.specialization.details, 'Specialization Shortfalls')}
+                                        onViewMore={() => openModal('specialization', auditData.specializationMajor.details, 'Major Specialization Shortfalls')}
+                                    />
+                                </Box>
+                            )}
+
+                            {/* Minor Specialization Section */}
+                            {auditData.specializationMinor.details.length > 0 && (
+                                <Box>
+                                    <CompactTable
+                                        data={auditData.specializationMinor.details}
+                                        tableId="specialization"
+                                        title="Minor Specialization"
+                                        colorScheme="pink"
+                                        onViewMore={() => openModal('specialization', auditData.specializationMinor.details, 'Minor Specialization Shortfalls')}
                                     />
                                 </Box>
                             )}

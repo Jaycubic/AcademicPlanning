@@ -53,7 +53,6 @@ async function getMandatoryCourses(batch, academicYear, semester, specialization
   return cache ? cache.mandatory_courses : [];
 }
 
-
 // Helper: robust parsing of mandatory courses from DB (Array or String)
 function parseMandatoryCourses(raw) {
   if (!raw) return [];
@@ -146,11 +145,11 @@ const specializationAuditingController = {
 
   normalizeSemester(semester) {
     // Normalize 'Sem 3', 'Sem-3', 'Sem3' to 'Sem 3'
-    return semester.replace(/^(Sem\s*-?\s*)?(\d+)$/, 'Sem $2').trim();
+    return normalizeSemester(semester);
   },
 
   async getMandatoryCourses(batch, academicYear, semester, specialization, category) {
-    const normalizedSem = this.normalizeSemester(semester);
+    const normalizedSem = normalizeSemester(semester);
     const cache = await MandatoryCoursesCache.findOne({
       where: {
         batch,
@@ -162,8 +161,6 @@ const specializationAuditingController = {
     });
     return cache ? cache.mandatory_courses : [];
   },
-
-
 
   async triggerSpecializationAudit(req, res) {
     console.log('[Specialization Audit] Triggered.', req.body);
@@ -282,7 +279,7 @@ const specializationAuditingController = {
               // However, user data might have implicit year logic.
               // Let's try matching academic_year strictly.
               academic_year: loopYearStr,
-              semester: this.normalizeSemester(currentSem)
+              semester: normalizeSemester(currentSem)
             },
             raw: true
           });
@@ -291,7 +288,7 @@ const specializationAuditingController = {
           const mandateMap = {};
           mandatesCache.forEach(m => {
             const key = `${m.specialization}|${m.category}`;
-            mandateMap[key] = parseMandatoryCourses(m.mandatory_courses); // Updated call
+            mandateMap[key] = parseMandatoryCourses(m.mandatory_courses);
           });
 
           // Loop Students

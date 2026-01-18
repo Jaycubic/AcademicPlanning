@@ -225,7 +225,7 @@ const sportsAuditingController = {
          }
 
          console.log(`[Sports Audit] Finished. Total Flagged: ${flaggedCount}`);
-         res.json({ message: 'Sports audit completed', flaggedCount: totalFlagged, flaggedStudents: results });
+         res.json({ message: 'Sports audit completed', flaggedCount: flaggedCount, flaggedStudents: results });
       } catch (error) {
          console.error('[Sports Audit] CRITICAL ERROR:', error);
          res.status(500).json({ message: 'Error triggering audit', error: error.message });

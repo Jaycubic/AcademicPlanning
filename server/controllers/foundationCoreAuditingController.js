@@ -84,112 +84,29 @@ const checkRequirements = (mandatory, records) => {
   return { missing, failed };
 };
 
-// Helper Methods
-async function isYearCompleted(academicYear) {
-  const currentDate = new Date();
-  const currentMonth = currentDate.getMonth() + 1;
-  const currentYear = currentDate.getFullYear();
-  let currentAcadStartYear = currentYear;
-  if (currentMonth < 8) {
-    currentAcadStartYear = currentYear - 1;
+/**
+ * Intelligent mandatory course lookup
+ * Handles batch normalization (B -> UG) and comma-separated batch lists in cache
+ */
+const findMandatoryCourses = async (studentBatch, academicYear, yearLevel) => {
+  // Normalize batch: BDES2024 -> UGDES2024
+  let normalized = studentBatch;
+  if (studentBatch.startsWith('B')) {
+    normalized = 'UG' + studentBatch.substring(1);
   }
-  const currentAcadYearStr = `${currentAcadStartYear}-${currentAcadStartYear + 1}`;
-  return academicYear < currentAcadYearStr;
-}
 
-function getMyTermRange(yearIndex, period, isGlobal = false) {
-  if (isGlobal) {
-    return yearIndex === 0 ? { minTerm: 1, maxTerm: 4 } : { minTerm: 5, maxTerm: 8 };
-  }
-  let minTerm, maxTerm;
-  if (period.startsWith('Term-')) {
-    const termNum = parseInt(period.split('-')[1]);
-    minTerm = maxTerm = termNum;
-  } else if (period.startsWith('Sem ')) {
-    const semNum = parseInt(period.split(' ')[1]);
-    minTerm = (semNum - 1) * 2 + 1;
-    maxTerm = minTerm + 1;
-  } else {
-    throw new Error('Invalid period format');
-  }
-  return { minTerm, maxTerm };
-}
-
-async function getCurrentMaxTerm(batch) {
-  const maxTerm = await DegreeProgressAudit.max('my_term', {
-    where: { class_year: batch, my_term: { [Op.not]: null } },
-  });
-  return maxTerm || 0;
-}
-
-async function getMandatoryCourses(batch, academicYear, yearLevel) {
-  const cache = await FoundationCoursesCache.findOne({
-    where: { batch, academic_year: academicYear, year_level: yearLevel },
-  });
-  return cache ? cache.mandatory_courses : [];
-}
-
-const auditTerms = async (batch, academicYearOfCourses, terms, periodStr, flaggedCountRef, results, targetAcademicYear) => {
-  if (!terms || terms.length === 0) return;
-  const yearLevel = terms[0] <= 4 ? 1 : 2;
-  const mandatory = await getMandatoryCourses(batch, academicYearOfCourses, yearLevel);
-  if (mandatory.length === 0) return;
-
-  // Get students
-  const students = await DegreeProgressAudit.findAll({
-    where: {
-      class_year: batch,
-      enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
-    },
-    attributes: ['student_id', 'student_name'],
-    group: ['student_id', 'student_name'],
-    raw: true,
+  // Fetch relevant entries
+  const cacheEntries = await FoundationCoursesCache.findAll({
+    where: { academic_year: academicYear, year_level: yearLevel }
   });
 
-  for (const student of students) {
-    const { student_id, student_name } = student;
+  // Match against comma-separated list
+  const match = cacheEntries.find(entry => {
+    const batchList = entry.batch.split(',').map(b => b.trim());
+    return batchList.includes(normalized) || batchList.includes(studentBatch);
+  });
 
-    // Get foundation core courses for student in terms
-    const studentCourses = await DegreeProgressAudit.findAll({
-      where: {
-        student_id,
-        pe_group_name: 'Foundation Core',
-        my_term: { [Op.in]: terms.map(String) },
-      },
-      attributes: ['course_code', 'grade_result'],
-      raw: true,
-    });
-
-    const enrolledCourses = new Set(studentCourses.map(c => c.course_code));
-    const grades = {};
-    studentCourses.forEach(c => { grades[c.course_code] = c.grade_result; });
-
-    const missing = mandatory.filter(code => !enrolledCourses.has(code));
-    const failed = mandatory
-      .filter(code => enrolledCourses.has(code) && grades[code] && grades[code] !== 'Pass')
-      .map(code => code);
-
-    if (missing.length > 0 || failed.length > 0) {
-      // Use targetAcademicYear (e.g. 2024-25) for visibility in current dashboard
-      // even if the failure happened in academicYearOfCourses (e.g. 2023-24)
-      await FoundationCoreShortfall.upsert({
-        student_id,
-        student_name,
-        batch,
-        academic_year: targetAcademicYear || academicYearOfCourses,
-        period: periodStr,
-        missing_courses: missing,
-        failed_courses: failed,
-      });
-      // Increment pseudo-ref (caller won't see this unless object logic used, but function signature assumes direct modifications? 
-      // No, simple value pass doesn't update caller. Need return or object property. 
-      // Current usage passes `flaggedCount` (number) which WON'T update. 
-      // I will fix this by returning the count increment.)
-      // Actually, simplest is to just perform upsert. The caller's `flaggedCount` is just for response message. 
-      // I'll make this function return the local count of flagged students.
-      if (results) results.push({ student_id, student_name, missing, failed, period: periodStr });
-    }
-  }
+  return match ? match.mandatory_courses : [];
 };
 
 const foundationCoreAuditingController = {
@@ -247,8 +164,7 @@ const foundationCoreAuditingController = {
       } else if (yearIndex === 1) {
         periods = ['Internship-1', 'Sem-3', 'Sem-4'];
       } else {
-        const baseSem = (yearIndex * 2) + 1; // Year 3 -> Sem 5,6. Year 4 -> Sem 7,8
-        // Note: Year level definition might vary slightly, but following standard grid:
+        const baseSem = (yearIndex * 2) + 1;
         if (yearIndex === 2) periods = ['Internship-2', 'Sem-5', 'Sem-6'];
         else periods = [`Sem-${baseSem}`, `Sem-${baseSem + 1}`];
       }
@@ -258,50 +174,6 @@ const foundationCoreAuditingController = {
       console.error('Error fetching valid periods:', error);
       res.status(500).json({ message: 'Error fetching valid periods', error: error.message });
     }
-  },
-
-  async isYearCompleted(academicYear) {
-    const currentDate = new Date('2025-12-28');
-    const currentMonth = currentDate.getMonth() + 1;
-    const currentYear = currentDate.getFullYear();
-    let currentAcadStartYear = currentYear;
-    if (currentMonth < 8) {
-      currentAcadStartYear = currentYear - 1;
-    }
-    const currentAcadYearStr = `${currentAcadStartYear}-${currentAcadStartYear + 1}`;
-    return academicYear < currentAcadYearStr;
-  },
-
-  getMyTermRange(yearIndex, period, isGlobal = false) {
-    if (isGlobal) {
-      return yearIndex === 0 ? { minTerm: 1, maxTerm: 4 } : { minTerm: 5, maxTerm: 8 };
-    }
-    let minTerm, maxTerm;
-    if (yearIndex === 0 && period.startsWith('Term-')) {
-      const termNum = parseInt(period.split('-')[1]);
-      minTerm = maxTerm = termNum;
-    } else if (period.startsWith('Sem ')) {
-      const semNum = parseInt(period.split(' ')[1]);
-      minTerm = (semNum - 1) * 2 + 1;
-      maxTerm = minTerm + 1;
-    } else {
-      throw new Error('Invalid period format');
-    }
-    return { minTerm, maxTerm };
-  },
-
-  async getCurrentMaxTerm(batch) {
-    const maxTerm = await DegreeProgressAudit.max('my_term', {
-      where: { class_year: batch, my_term: { [Op.not]: null } },
-    });
-    return maxTerm || 0;
-  },
-
-  async getMandatoryCourses(batch, academicYear, yearLevel) {
-    const cache = await FoundationCoursesCache.findOne({
-      where: { batch, academic_year: academicYear, year_level: yearLevel },
-    });
-    return cache ? cache.mandatory_courses : [];
   },
 
   async triggerFoundationCoreAudit(req, res) {
@@ -326,7 +198,7 @@ const foundationCoreAuditingController = {
       });
 
       if (audits.length === 0) {
-        return res.json({ message: 'Foundation Core audit completed', flaggedCount: 0, flaggedStudents: [] });
+        return res.json({ message: 'Foundation Core audit completed', flaggedCount: 0 });
       }
 
       // 2. Group by student & find current status
@@ -352,21 +224,15 @@ const foundationCoreAuditingController = {
       const year1Acad = `${batchStartYear}-${batchStartYear + 1}`;
       const year2Acad = `${batchStartYear + 1}-${batchStartYear + 2}`;
 
-      const mandatoryYear1 = await FoundationCoursesCache.findOne({
-        where: { batch, academic_year: year1Acad, year_level: 1 },
-      });
-      const mandatoryYear2 = await FoundationCoursesCache.findOne({
-        where: { batch, academic_year: year2Acad, year_level: 2 },
-      });
+      const m1Courses = await findMandatoryCourses(batch, year1Acad, 1);
+      const m2Courses = await findMandatoryCourses(batch, year2Acad, 2);
 
-      const m1Courses = mandatoryYear1 ? mandatoryYear1.mandatory_courses : [];
-      const m2Courses = mandatoryYear2 ? mandatoryYear2.mandatory_courses : [];
+      console.log(`[Foundation Core Audit] Loaded mandatory - Y1: ${m1Courses.length}, Y2: ${m2Courses.length} for batch ${batch}`);
 
       // 4. Target my_term from user selection (Inclusive Audit)
-      const targetMyTerm = periodToMyTerm(period);
+      const targetMyTerm = period ? periodToMyTerm(period) : 999;
 
       let flaggedCount = 0;
-      const flaggedStudents = [];
 
       // 5. Audit Process
       for (const [studentId, data] of Object.entries(studentMap)) {
@@ -391,7 +257,7 @@ const foundationCoreAuditingController = {
         }
 
         // Determine current standing period label
-        let foundPeriod = period || null; // Use selection if provided
+        let foundPeriod = period || null;
         if (!foundPeriod) {
           for (const targetPeriod of chain) {
             const found = records.some(r => getRecordPeriod(r.course_offering_id) === targetPeriod);
@@ -400,10 +266,8 @@ const foundationCoreAuditingController = {
         }
         if (!foundPeriod) foundPeriod = `Term-${maxMyTerm}`;
 
-        // INCLUSIVE AUDITING:
         // Audit up to MIN of (Selected Target, Student's Current standing)
-        // This ensures a Sem-1 student is not audited for Year-2 requirements
-        const checkUptoMyTerm = Math.min(maxMyTerm, targetMyTerm || 999);
+        const checkUptoMyTerm = Math.min(maxMyTerm, targetMyTerm);
 
         const shortfalls = { missing: [], failed: [] };
 
@@ -426,13 +290,12 @@ const foundationCoreAuditingController = {
             student_id: studentId,
             student_name,
             batch,
-            academic_year: academicYear, // User's viewed academic year
+            academic_year: academicYear,
             period: foundPeriod,
             missing_courses: [...new Set(shortfalls.missing)],
             failed_courses: [...new Set(shortfalls.failed)]
           });
           flaggedCount++;
-          flaggedStudents.push({ student_id: studentId, student_name, shortfalls });
         }
       }
 

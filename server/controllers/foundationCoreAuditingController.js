@@ -75,7 +75,9 @@ const checkRequirements = (mandatory, records) => {
     if (attempts.length === 0) {
       missing.push(courseCode);
     } else {
-      const hasPassed = attempts.some(a => a.grade_result === 'Pass');
+      const hasPassed = attempts.some(a =>
+        a.grade_result && a.grade_result.trim().toLowerCase() === 'pass'
+      );
       if (!hasPassed) {
         failed.push(courseCode);
       }
@@ -271,29 +273,56 @@ const foundationCoreAuditingController = {
 
         const shortfalls = { missing: [], failed: [] };
 
-        // Year 1 Audit
+        // --- STEP 1: MANDATORY CURRICULUM CHECK (Existence) ---
+        // Check for courses that MUST exist based on batch curriculum
         if (checkUptoMyTerm >= 1 && m1Courses.length > 0) {
           const resMap = checkRequirements(m1Courses, records);
           shortfalls.missing.push(...resMap.missing);
           shortfalls.failed.push(...resMap.failed);
         }
 
-        // Year 2 Audit
         if (checkUptoMyTerm >= 4 && m2Courses.length > 0) {
           const resMap = checkRequirements(m2Courses, records);
           shortfalls.missing.push(...resMap.missing);
           shortfalls.failed.push(...resMap.failed);
         }
 
-        if (shortfalls.missing.length > 0 || shortfalls.failed.length > 0) {
+        // --- STEP 2: GLOBAL 'FOUNDATION CORE' FAIL CHECK (Precision) ---
+        // Scans ALL records tagged as 'Foundation Core' for this student.
+        // Flags ANY course code that was attempted but never passed.
+        const foundationRecords = records.filter(r =>
+          r.pe_group_name &&
+          r.pe_group_name.trim().toLowerCase() === 'foundation core'
+        );
+
+        const courseByCode = {};
+        for (const r of foundationRecords) {
+          const code = r.course_code;
+          const isPass = r.grade_result && r.grade_result.trim().toLowerCase() === 'pass';
+
+          if (!courseByCode[code]) courseByCode[code] = false;
+          if (isPass) courseByCode[code] = true;
+        }
+
+        for (const [code, eventuallyPassed] of Object.entries(courseByCode)) {
+          if (!eventuallyPassed) {
+            shortfalls.failed.push(code);
+          }
+        }
+
+        // Deduplicate and cleanup
+        const uniqueMissing = [...new Set(shortfalls.missing)];
+        const uniqueFailed = [...new Set(shortfalls.failed)];
+
+        if (uniqueMissing.length > 0 || uniqueFailed.length > 0) {
           await FoundationCoreShortfall.upsert({
             student_id: studentId,
             student_name,
             batch,
             academic_year: academicYear,
             period: foundPeriod,
-            missing_courses: [...new Set(shortfalls.missing)],
-            failed_courses: [...new Set(shortfalls.failed)]
+            missing_courses: uniqueMissing,
+            failed_courses: uniqueFailed
           });
           flaggedCount++;
         }

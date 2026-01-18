@@ -1,5 +1,5 @@
 // server/controllers/foundationCoreAuditingController.js
-// Controller for Foundation Core auditing: uniques, filter intelligence, trigger audit
+// Controller for Foundation Core auditing: corrected term mapping, filter intelligence, trigger audit
 
 const { Op, fn, col } = require('sequelize');
 const sequelize = require('../config/connection');
@@ -7,6 +7,82 @@ const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const BatchAcademicYears = require('../models/BatchAcademicYears');
 const FoundationCoursesCache = require('../models/FoundationCoursesCache');
 const FoundationCoreShortfall = require('../models/FoundationCoreShortfall');
+
+// Regex to parse period from course_offering_id (e.g., UGSEM4C -> SEM 4, UGTERM2AA -> TERM 2)
+const periodRegex = /(TERM|SEM)(\d+)/i;
+
+/**
+ * Intelligent parser for course_offering_id
+ * Translates strings like UGTERM2AA to "Term-2" and UGSEM4C to "Sem-4"
+ */
+const getRecordPeriod = (courseOfferingId) => {
+  if (!courseOfferingId) return null;
+  // Ignore sports courses
+  if (courseOfferingId.startsWith('PUTERM') || courseOfferingId.startsWith('PUSEM')) return null;
+
+  const match = courseOfferingId.match(periodRegex);
+  if (match) {
+    const pType = match[1].toUpperCase().startsWith('SEM') ? 'Sem' : 'Term';
+    const pNum = parseInt(match[2]);
+    return `${pType}-${pNum}`;
+  }
+  return null;
+};
+
+/**
+ * Maps logical period to numeric my_term
+ * Corrected Mapping based on User Request:
+ * 1: Sem 1 (Terms 1 & 2), 2: Sem 2 (Terms 3 & 4), 3: Internship 1, 4: Sem 3, 5: Sem 4, etc.
+ */
+const periodToMyTerm = (period) => {
+  if (!period) return 0;
+  const standardPeriod = period.replace(' ', '-');
+
+  if (standardPeriod.startsWith('Term-')) {
+    const num = parseInt(standardPeriod.split('-')[1]);
+    if (num <= 2) return 1; // Sem 1
+    if (num <= 4) return 2; // Sem 2
+    return 1;
+  }
+  if (standardPeriod.startsWith('Sem-')) {
+    const num = parseInt(standardPeriod.split('-')[1]);
+    if (num === 1) return 1;
+    if (num === 2) return 2;
+    if (num === 3) return 4; // 3 is Internship 1
+    if (num === 4) return 5;
+    if (num === 5) return 7; // 6 is Internship 2
+    if (num === 6) return 8;
+    if (num === 7) return 9;
+    if (num === 8) return 10;
+  }
+  if (standardPeriod.startsWith('Internship-')) {
+    const num = parseInt(standardPeriod.split('-')[1]);
+    if (num === 1) return 3;
+    if (num === 2) return 6;
+  }
+  return 0;
+};
+
+/**
+ * Global Check: Searches student history for a 'Pass' grade in a mandatory course.
+ */
+const checkRequirements = (mandatory, records) => {
+  const missing = [];
+  const failed = [];
+
+  for (const courseCode of mandatory) {
+    const attempts = records.filter(r => r.course_code === courseCode);
+    if (attempts.length === 0) {
+      missing.push(courseCode);
+    } else {
+      const hasPassed = attempts.some(a => a.grade_result === 'Pass');
+      if (!hasPassed) {
+        failed.push(courseCode);
+      }
+    }
+  }
+  return { missing, failed };
+};
 
 // Helper Methods
 async function isYearCompleted(academicYear) {
@@ -168,9 +244,13 @@ const foundationCoreAuditingController = {
       let periods = [];
       if (yearIndex === 0) {
         periods = ['Term-1', 'Term-2', 'Term-3', 'Term-4'];
+      } else if (yearIndex === 1) {
+        periods = ['Internship-1', 'Sem-3', 'Sem-4'];
       } else {
-        const semNum = (yearIndex * 2) + 1;
-        periods = [`Sem ${semNum}`, `Sem ${semNum + 1}`];
+        const baseSem = (yearIndex * 2) + 1; // Year 3 -> Sem 5,6. Year 4 -> Sem 7,8
+        // Note: Year level definition might vary slightly, but following standard grid:
+        if (yearIndex === 2) periods = ['Internship-2', 'Sem-5', 'Sem-6'];
+        else periods = [`Sem-${baseSem}`, `Sem-${baseSem + 1}`];
       }
 
       res.json(periods);
@@ -225,84 +305,136 @@ const foundationCoreAuditingController = {
   },
 
   async triggerFoundationCoreAudit(req, res) {
-    console.log('[Foundation Core Audit] Triggered.', req.body);
+    console.log('[Foundation Core Audit] Triggered (Inclusive Mode).', req.body);
     try {
       const { batch, academicYear, period } = req.body;
       if (!batch || !academicYear) {
-        return res.status(400).json({ message: 'Batch and academicYear required for audit' });
+        return res.status(400).json({ message: 'Batch and academicYear required' });
       }
 
-      // Safe Truncate
+      // Truncate shortfall table
       await sequelize.query('TRUNCATE TABLE "app"."foundation_core_shortfall" RESTART IDENTITY CASCADE;');
-      console.log(`[Foundation Core Audit] Truncated tables.`);
 
-      const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
-      if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });
+      // 1. Fetch ALL records for the batch
+      const audits = await DegreeProgressAudit.findAll({
+        where: {
+          class_year: batch,
+          enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
+        },
+        attributes: ['student_id', 'student_name', 'course_code', 'course_offering_id', 'grade_result', 'my_term', 'pe_group_name'],
+        raw: true
+      });
 
-      // Determine Start/End Years
+      if (audits.length === 0) {
+        return res.json({ message: 'Foundation Core audit completed', flaggedCount: 0, flaggedStudents: [] });
+      }
+
+      // 2. Group by student & find current status
+      const studentMap = {};
+      for (const record of audits) {
+        if (!studentMap[record.student_id]) {
+          studentMap[record.student_id] = {
+            student_name: record.student_name,
+            records: [],
+            maxMyTerm: 0,
+          };
+        }
+        studentMap[record.student_id].records.push(record);
+        const termVal = parseInt(record.my_term ? record.my_term.toString().replace(/\D/g, '') : '0');
+        if (!isNaN(termVal) && termVal > studentMap[record.student_id].maxMyTerm) {
+          studentMap[record.student_id].maxMyTerm = termVal;
+        }
+      }
+
+      // 3. Preparation: Mandatory course cache lookups
       const batchMatch = batch.match(/(20\d{2})/);
-      if (!batchMatch) return res.status(400).json({ message: 'Invalid batch format' });
       const batchStartYear = parseInt(batchMatch[1], 10);
-      
-      const normalizedYear = academicYear.replace(/[–—]/g, '-');
-      const selectedYearStart = parseInt(normalizedYear.split('-')[0], 10);
+      const year1Acad = `${batchStartYear}-${batchStartYear + 1}`;
+      const year2Acad = `${batchStartYear + 1}-${batchStartYear + 2}`;
+
+      const mandatoryYear1 = await FoundationCoursesCache.findOne({
+        where: { batch, academic_year: year1Acad, year_level: 1 },
+      });
+      const mandatoryYear2 = await FoundationCoursesCache.findOne({
+        where: { batch, academic_year: year2Acad, year_level: 2 },
+      });
+
+      const m1Courses = mandatoryYear1 ? mandatoryYear1.mandatory_courses : [];
+      const m2Courses = mandatoryYear2 ? mandatoryYear2.mandatory_courses : [];
+
+      // 4. Target my_term from user selection (Inclusive Audit)
+      const targetMyTerm = periodToMyTerm(period);
 
       let flaggedCount = 0;
-      const results = [];
+      const flaggedStudents = [];
 
-      // Inclusive Loop: Audit from Batch Start Year UP TO Selected Year
-      for (let y = batchStartYear; y <= selectedYearStart; y++) {
-         const loopYearStr = `${y}-${y + 1}`;
-         console.log(`[Foundation Core Audit] Checking range: ${loopYearStr}...`);
-         
-         const yearIndex = y - batchStartYear; // 0 for Year 1, 1 for Year 2...
-         
-         // Terms for this year level?
-         // Year 1: Terms 1-4.
-         // Year 2: Terms 5-8 (Sem 3, 4).
-         
-         const isGlobalCheck = (y < selectedYearStart);
-         
-         if (isGlobalCheck) {
-            // Completed Year -> Audit Full Year
-            console.log(`[Foundation Core Audit] Year ${yearIndex+1} (${loopYearStr}) Completed. Running Global Check...`);
-            const termsToAudit = yearIndex === 0 ? [1,2,3,4] : [5,6,7,8]; 
-            // Note: Foundation Core typically Year 1 & 2 only? Assuming general applicability.
-            
-            const globalPeriod = `Year-${yearIndex + 1}`;
-            // IMPORTANT: Passing 'loopYearStr' as the academicYear for the cache lookup, 
-            // BUT writing 'normalizedYear' to shortfall table for current VIEW visibility? 
-            // Yes, user sees current academicYear view.
-            
-            await auditTerms(batch, loopYearStr, termsToAudit, globalPeriod, flaggedCount, results, normalizedYear);
-         } else {
-            // Selected Year (Current)
-            // Check based on Period
-            console.log(`[Foundation Core Audit] Year ${yearIndex+1} (${loopYearStr}) In-Progress. Checking Period: ${period}...`);
-            
-            const currentMaxTerm = await getCurrentMaxTerm(batch);
-            let userTerms;
-            if (period) {
-               try {
-                  const { minTerm, maxTerm } = getMyTermRange(yearIndex, period);
-                  userTerms = Array.from({length: maxTerm - minTerm + 1}, (_, i) => minTerm + i);
-               } catch (e) { console.warn('Invalid period, skipping', e); continue; }
-            } else {
-               // Default to up to max
-               userTerms = Array.from({length: currentMaxTerm}, (_, i) => i + 1);
-            }
-            // Filter terms that are actually in this year (e.g. if Year 2, terms must be >4)
-            const yearMinTerm = (yearIndex * 4) + 1; // 1, 5, 9... roughly?
-            // Actually getMyTermRange logic handles the mapping. 
-            // We just ensure valid terms are passed.
-            
-            const periodStr = period || `Up to Term-${currentMaxTerm}`;
-            await auditTerms(batch, loopYearStr, userTerms, periodStr, flaggedCount, results, normalizedYear);
-         }
+      // 5. Audit Process
+      for (const [studentId, data] of Object.entries(studentMap)) {
+        const { student_name, records, maxMyTerm } = data;
+
+        // Current status chain for labeling
+        let chain = [];
+        switch (maxMyTerm) {
+          case 1: chain = ['Term-2', 'Term-1']; break;
+          case 2: chain = ['Term-4', 'Term-3']; break;
+          case 3: chain = ['Internship-1', 'Term-4']; break;
+          case 4: chain = ['Sem-3', 'Internship-1', 'Term-4']; break;
+          case 5: chain = ['Sem-4', 'Sem-3']; break;
+          case 6: chain = ['Internship-2', 'Sem-4']; break;
+          case 7: chain = ['Sem-5', 'Internship-2']; break;
+          case 8: chain = ['Sem-6', 'Sem-5']; break;
+          case 9: chain = ['Sem-7', 'Sem-6']; break;
+          case 10: chain = ['Sem-8', 'Sem-7']; break;
+          default:
+            chain = [`Sem-${maxMyTerm}`, `Sem-${maxMyTerm - 1}`];
+            break;
+        }
+
+        // Determine current standing period label
+        let foundPeriod = period || null; // Use selection if provided
+        if (!foundPeriod) {
+          for (const targetPeriod of chain) {
+            const found = records.some(r => getRecordPeriod(r.course_offering_id) === targetPeriod);
+            if (found) { foundPeriod = targetPeriod; break; }
+          }
+        }
+        if (!foundPeriod) foundPeriod = `Term-${maxMyTerm}`;
+
+        // INCLUSIVE AUDITING:
+        // Audit up to MIN of (Selected Target, Student's Current standing)
+        // This ensures a Sem-1 student is not audited for Year-2 requirements
+        const checkUptoMyTerm = Math.min(maxMyTerm, targetMyTerm || 999);
+
+        const shortfalls = { missing: [], failed: [] };
+
+        // Year 1 Audit
+        if (checkUptoMyTerm >= 1 && m1Courses.length > 0) {
+          const resMap = checkRequirements(m1Courses, records);
+          shortfalls.missing.push(...resMap.missing);
+          shortfalls.failed.push(...resMap.failed);
+        }
+
+        // Year 2 Audit
+        if (checkUptoMyTerm >= 4 && m2Courses.length > 0) {
+          const resMap = checkRequirements(m2Courses, records);
+          shortfalls.missing.push(...resMap.missing);
+          shortfalls.failed.push(...resMap.failed);
+        }
+
+        if (shortfalls.missing.length > 0 || shortfalls.failed.length > 0) {
+          await FoundationCoreShortfall.upsert({
+            student_id: studentId,
+            student_name,
+            batch,
+            academic_year: academicYear, // User's viewed academic year
+            period: foundPeriod,
+            missing_courses: [...new Set(shortfalls.missing)],
+            failed_courses: [...new Set(shortfalls.failed)]
+          });
+          flaggedCount++;
+          flaggedStudents.push({ student_id: studentId, student_name, shortfalls });
+        }
       }
-
-      console.log(`[Foundation Core Audit] Finished. Flagged: ${flaggedCount}`);
-      if (flaggedCount === 0) console.log(`[Foundation Core Audit] Result: 0 shortfalls found.`);
 
       // Socket update
       try {
@@ -311,7 +443,7 @@ const foundationCoreAuditingController = {
         io.emit('auditUpdate', { type: 'FOUNDATION', batch, academicYear, period });
       } catch (e) { console.error('Socket emit failed', e); }
 
-      res.json({ message: 'Foundation Core audit completed', flaggedCount, flaggedStudents: results });
+      res.json({ message: 'Foundation Core audit completed', flaggedCount });
     } catch (error) {
       console.error('[Foundation Core Audit] CRITICAL ERROR:', error);
       res.status(500).json({ message: 'Error triggering audit', error: error.message });
@@ -321,22 +453,22 @@ const foundationCoreAuditingController = {
   async getAuditData(req, res) {
     try {
       const { batch, academicYear, page = 1, limit = 100, search = '' } = req.query;
-      
+
       const where = {};
       if (batch) where.batch = batch;
       if (academicYear) where.academic_year = academicYear;
-      
+
       if (search) {
         where.student_name = { [Op.iLike]: `%${search}%` };
       }
 
-      const totalCount = await FoundationCoreShortfall.count({ 
+      const totalCount = await FoundationCoreShortfall.count({
         where,
         distinct: true,
         col: 'student_id'
       });
       const offset = (parseInt(page) - 1) * parseInt(limit);
-      
+
       const rows = await FoundationCoreShortfall.findAll({
         where,
         order: [['student_name', 'ASC']],

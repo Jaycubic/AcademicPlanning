@@ -141,7 +141,7 @@ const sportsAuditingController = {
                pe_group_name: { [Op.iLike]: '%Sports Courses%' },
                enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
             },
-            attributes: ['student_id', 'student_name', 'grade_result', 'course_code', 'my_term'],
+            attributes: ['student_id', 'student_name', 'grade_result', 'course_code', 'my_term', 'pe_group_name'],
             raw: true,
          });
 
@@ -161,8 +161,8 @@ const sportsAuditingController = {
          allStudents.forEach(s => {
             studentMap[s.student_id] = {
                student_name: s.student_name,
-               passedCourses: new Set(),
-               failedCourses: []
+               passedCount: 0,
+               passedCourses: [] // For logging
             };
          });
 
@@ -183,7 +183,8 @@ const sportsAuditingController = {
                const isInProgress = (grade === null || grade === undefined) && !isYear1Completed;
 
                if (isPass || isInProgress) {
-                  studentMap[record.student_id].passedCourses.add(courseCode);
+                  studentMap[record.student_id].passedCount++;
+                  studentMap[record.student_id].passedCourses.push(courseCode);
                }
             }
          }
@@ -191,8 +192,8 @@ const sportsAuditingController = {
          // Log final count for specific student
          if (studentMap['240208']) {
             console.log('[Sports Audit DEBUG] Final for 240208:', {
-               passedCount: studentMap['240208'].passedCourses.size,
-               passedCourses: Array.from(studentMap['240208'].passedCourses)
+               passedCount: studentMap['240208'].passedCount,
+               passedCourses: studentMap['240208'].passedCourses
             });
          }
 
@@ -203,7 +204,7 @@ const sportsAuditingController = {
          for (const [studentId, data] of Object.entries(studentMap)) {
             let isShortfall = false;
             let details = '';
-            let countPassed = data.passedCourses.size;
+            const countPassed = data.passedCount;
 
             if (countPassed < 4) {
                isShortfall = true;

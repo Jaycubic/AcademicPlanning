@@ -16,163 +16,14 @@ const UG_PROGRAMS = {
 };
 
 // Helper Methods
-async function isYearCompleted(academicYear) {
-  const currentDate = new Date(); // Use real current date
-  const currentMonth = currentDate.getMonth() + 1;
-  const currentYear = currentDate.getFullYear();
-  let currentAcadStartYear = currentYear;
-  if (currentMonth < 8) {
-    currentAcadStartYear = currentYear - 1;
-  }
-  const currentAcadYearStr = `${currentAcadStartYear}-${currentAcadStartYear + 1}`;
-  return academicYear < currentAcadYearStr;
-}
 
-function getMaxYearLevel(batchInfo, academicYear) {
-  const validYears = batchInfo.valid_academic_years;
-  const yearIndex = validYears.indexOf(academicYear);
-  return Math.min(yearIndex + 1, validYears.length);  // Up to current year
-}
-
-async function getCurrentMaxTerm(batch) {
-  const maxTerm = await DegreeProgressAudit.max('my_term', {
-    where: { class_year: batch, my_term: { [Op.not]: null } },
-  });
-  return maxTerm || 0;
-}
-
-// New helper function to get mandatory courses for both UG and PG
-async function getMandatoryCourses(batch, academicYear, yearLevel, batchType) {
-  if (batchType === 'UG') {
-    const programCode = UG_PROGRAMS[yearLevel];
-    return programCode ? [programCode] : [];
-  } else if (batchType === 'PG') {
-    const cache = await PgExperientialCoursesCache.findOne({
-      where: { batch, academic_year: academicYear, year_level: yearLevel },
-    });
-    return cache ? cache.mandatory_courses : [];
-  }
-  return [];
-}
-
-const auditUgYear = async (batch, academicYearOfCourses, yearLevel, periodStr, terms, studentMap) => {
-  const mandatory = await getMandatoryCourses(batch, academicYearOfCourses, yearLevel, 'UG');
-  
-  const students = await DegreeProgressAudit.findAll({
-    where: { class_year: batch, enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } },
-    attributes: ['student_id', 'student_name'],
-    group: ['student_id', 'student_name'],
-    raw: true,
-  });
-
-  for (const student of students) {
-    const { student_id, student_name } = student;
-    const studentCourses = await DegreeProgressAudit.findAll({
-      where: {
-        student_id,
-        pe_group_name: 'Experiential Learning Programs',
-        // Note: For UG, we check all terms up to the current year level for the cumulative check
-      },
-      attributes: ['course_code', 'grade_result'],
-      raw: true,
-    });
-    
-    // Group grades by code to handle multiple attempts
-    const courseGrades = {};
-    studentCourses.forEach(c => {
-      if (!courseGrades[c.course_code]) courseGrades[c.course_code] = new Set();
-      courseGrades[c.course_code].add(c.grade_result);
-    });
-
-    const passedCodes = new Set();
-    const enrolledCodes = new Set();
-    const failedCodes = new Set();
-
-    for (const [code, grades] of Object.entries(courseGrades)) {
-      if (grades.has('Pass')) passedCodes.add(code);
-      else if (grades.has(null)) enrolledCodes.add(code);
-      else failedCodes.add(code);
-    }
-
-    const allPotential = new Set([...passedCodes, ...enrolledCodes]);
-
-    // Count Requirement: At YearLevel N, we expect at least N unique passed/enrolled courses
-    if (allPotential.size < yearLevel) {
-      if (!studentMap.has(student_id)) {
-        studentMap.set(student_id, {
-           student_name,
-           missing_programs: [],
-           failed_programs: [],
-        });
-      }
-      const data = studentMap.get(student_id);
-      
-      // Identify specific missing programs from the standard list as a guide
-      for (let i = 1; i <= yearLevel; i++) {
-        const targetCode = UG_PROGRAMS[i];
-        if (!allPotential.has(targetCode)) {
-           data.missing_programs.push(targetCode);
-        }
-      }
-      // Add failed ones that are and aren't substituted
-      failedCodes.forEach(code => data.failed_programs.push(code));
-    }
-  }
-};
-
-const auditPgYear = async (batch, academicYearOfCourses, yearLevel, periodStr, terms, studentMap) => {
-  const mandatory = await getMandatoryCourses(batch, academicYearOfCourses, yearLevel, 'PG');
-  if (mandatory.length === 0) return;
-
-  const students = await DegreeProgressAudit.findAll({
-    where: { class_year: batch, enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } },
-    attributes: ['student_id', 'student_name'],
-    group: ['student_id', 'student_name'],
-    raw: true,
-  });
-
-  for (const student of students) {
-    const { student_id, student_name } = student;
-    const studentCourses = await DegreeProgressAudit.findAll({
-      where: {
-        student_id,
-        pe_group_name: 'Experiential Learning Programs',
-        my_term: { [Op.in]: terms.map(String) },
-      },
-      attributes: ['course_code', 'grade_result'],
-      raw: true,
-    });
-    
-    const courseGrades = {};
-    studentCourses.forEach(c => {
-        if (!courseGrades[c.course_code]) courseGrades[c.course_code] = new Set();
-        courseGrades[c.course_code].add(c.grade_result);
-    });
-
-    const missing = mandatory.filter(code => {
-        const grades = courseGrades[code];
-        return !grades; // Not even found
-    });
-
-    const failed = mandatory.filter(code => {
-        const grades = courseGrades[code];
-        if (!grades) return false;
-        return !grades.has('Pass') && !grades.has(null); // Found but no Pass and not enrolled
-    });
-
-    if (missing.length > 0 || failed.length > 0) {
-      if (!studentMap.has(student_id)) {
-        studentMap.set(student_id, {
-           student_name,
-           missing_programs: [],
-           failed_programs: [],
-        });
-      }
-      const data = studentMap.get(student_id);
-      data.missing_programs.push(...missing);
-      data.failed_programs.push(...failed);
-    }
-  }
+const isYearCompletedLocal = (academicYearStr) => {
+  const parts = academicYearStr.split('-');
+  if (parts.length < 2) return false;
+  const endYear = parseInt(parts[1], 10);
+  // Cutoff: August 31st of the end year
+  const cutoffDate = new Date(endYear, 7, 31);
+  return new Date() > cutoffDate;
 };
 
 const experientialLearningAuditingController = {
@@ -240,122 +91,178 @@ const experientialLearningAuditingController = {
   },
 
   async triggerExperientialLearningAudit(req, res) {
-    console.log('[Experiential Audit] Triggered.', req.body);
+    console.log('[Experiential Audit] Triggered (Inclusive Mode).', req.body);
     try {
       const { batch, academicYear, period } = req.body;
       if (!batch || !academicYear) {
         return res.status(400).json({ message: 'Batch and academicYear required for audit' });
       }
 
-      // Safe Truncate
+      // 1. Truncate shortfall table
       await sequelize.query('TRUNCATE TABLE "app"."experiential_learning_shortfall" RESTART IDENTITY CASCADE;');
-      console.log(`[Experiential Audit] Truncated tables.`);
 
-      const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
-      if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });
+      // 2. Identify Batch Type
+      const isUg = batch.startsWith('UG') || batch.startsWith('BDES');
+      const isPg = batch.startsWith('PG');
+      if (!isUg && !isPg) {
+        return res.status(400).json({ message: 'Audit currently only supports UG, BDES, and PG batches.' });
+      }
 
-      // Determine Start/End Years
+      // 3. Batch Metadata & Year Range
       const batchMatch = batch.match(/(20\d{2})/);
-      if (!batchMatch) return res.status(400).json({ message: 'Invalid batch format' });
+      if (!batchMatch) return res.status(400).json({ message: 'Invalid batch format (year not found)' });
       const batchStartYear = parseInt(batchMatch[1], 10);
-      
+
       const normalizedYear = academicYear.replace(/[–—]/g, '-');
       const selectedYearStart = parseInt(normalizedYear.split('-')[0], 10);
 
-      const isUg = batch.startsWith('UG') || batch.startsWith('BDES');
-      const isPg = batch.startsWith('PG');
-      if (!isUg && !isPg) return res.status(400).json({ message: 'Batch must start with UG, PG, or BDES' });
-
-      // Aggregation Map: student_id -> { student_name, missing_programs[], failed_programs[] }
-      const studentMap = new Map();
-
-      // Inclusive Loop: Audit from Batch Start Year UP TO Selected Year
+      // 4. Determine Mandatory Courses (Cumulative)
+      const allMandatory = [];
       for (let y = batchStartYear; y <= selectedYearStart; y++) {
-         const loopYearStr = `${y}-${y + 1}`;
-         console.log(`[Experiential Audit] Checking range: ${loopYearStr}...`);
+        const loopYearStr = `${y}-${y + 1}`;
+        const yearLevel = y - batchStartYear + 1;
 
-         const yearCompleted = await isYearCompleted(loopYearStr);
-         const yearLevel = y - batchStartYear + 1;
-         
-         if (yearCompleted) {
-            console.log(`[Experiential Audit] Year ${yearLevel} (${loopYearStr}) Completed. Auditing...`);
-            const periodStr = `Year-${yearLevel}`;
-            
-            if (isUg) {
-               const terms = (yearLevel === 1 ? [1,2,3,4] : [5,6,7,8]);
-               await auditUgYear(batch, loopYearStr, yearLevel, periodStr, terms, studentMap);
-            } else {
-               // PG Terms: Year 1: (1,2,3,4), Year 2: (5,6,7)
-               const terms = (yearLevel === 1 ? [1,2,3,4] : [5,6,7]);
-               await auditPgYear(batch, loopYearStr, yearLevel, periodStr, terms, studentMap);
-            }
-         } else {
-            // Both UG and PG now wait for year completion as per user's "also use isYearCompleted" request
-            console.log(`[Experiential Audit] Year ${yearLevel} (${loopYearStr}) In-Progress. Skipping Audit.`);
-         }
-      }
-
-      // Persist Aggregated Data
-      let flaggedCount = 0;
-      const results = [];
-
-      for (const [student_id, data] of studentMap.entries()) {
-        const uniqueMissing = [...new Set(data.missing_programs)];
-        const uniqueFailed = [...new Set(data.failed_programs)];
-
-        if (uniqueMissing.length > 0 || uniqueFailed.length > 0) {
-          await ExperientialLearningShortfall.upsert({
-            student_id,
-            student_name: data.student_name,
-            batch,
-            academic_year: normalizedYear,
-            year_level: 0, // General status
-            batch_type: isUg ? 'UG' : 'PG',
-            missing_programs: uniqueMissing,
-            failed_programs: uniqueFailed,
-            audit_date: new Date()
-          });
-          flaggedCount++;
-          results.push({ student_id, student_name: data.student_name, missing: uniqueMissing, failed: uniqueFailed });
+        if (isYearCompletedLocal(loopYearStr)) {
+          console.log(`[Experiential Audit] Year Level ${yearLevel} (${loopYearStr}) is completed.`);
+          if (isUg) {
+            const courseCode = UG_PROGRAMS[yearLevel];
+            if (courseCode) allMandatory.push({ code: courseCode, level: yearLevel });
+          } else {
+            const pgCache = await PgExperientialCoursesCache.findAll({
+              where: { batch, academic_year: loopYearStr, year_level: yearLevel }
+            });
+            pgCache.forEach(entry => {
+              entry.mandatory_courses.forEach(code => allMandatory.push({ code, level: yearLevel }));
+            });
+          }
+        } else {
+          console.log(`[Experiential Audit] Year Level ${yearLevel} (${loopYearStr}) is in-progress/future based on Aug 31 cutoff.`);
         }
       }
 
-      console.log(`[Experiential Audit] Finished. Aggregated Flagged: ${flaggedCount}`);
-      if (flaggedCount === 0) console.log(`[Experiential Audit] Result: 0 shortfalls found.`);
+      // If nothing is completed yet, we can stop
+      if (allMandatory.length === 0) {
+        return res.json({ message: 'Experiential audit completed (No completed years to audit yet)', flaggedCount: 0 });
+      }
 
-      // Socket update
+      // 5. Fetch Student Data (Bulk)
+      const auditRecords = await DegreeProgressAudit.findAll({
+        where: {
+          class_year: batch,
+          pe_group_name: { [Op.iLike]: '%Experiential Learning Programs%' },
+          enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] }
+        },
+        attributes: ['student_id', 'student_name', 'course_code', 'grade_result'],
+        raw: true
+      });
+
+      const students = await DegreeProgressAudit.findAll({
+        where: {
+          class_year: batch,
+          enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] }
+        },
+        attributes: ['student_id', 'student_name'],
+        group: ['student_id', 'student_name'],
+        raw: true
+      });
+
+      // 6. Map students to their history
+      const studentHistories = {};
+      students.forEach(s => {
+        studentHistories[s.student_id] = {
+          name: s.student_name,
+          passes: new Set(),
+          enrolled: new Set()
+        };
+      });
+
+      auditRecords.forEach(r => {
+        if (studentHistories[r.student_id]) {
+          const isPass = r.grade_result && r.grade_result.trim().toLowerCase() === 'pass';
+          const isInProgress = (r.grade_result === null || r.grade_result === undefined);
+
+          if (isPass) studentHistories[r.student_id].passes.add(r.course_code);
+          else if (isInProgress) studentHistories[r.student_id].enrolled.add(r.course_code);
+        }
+      });
+
+      // 7. Perform Analysis
+      let flaggedCount = 0;
+      const flaggedResults = [];
+
+      for (const [studentId, history] of Object.entries(studentHistories)) {
+        const missing = [];
+        const failed = [];
+
+        for (const req of allMandatory) {
+          if (!history.passes.has(req.code)) {
+            // If they are enrolled, they aren't "missing" or "failed" yet if year level N is still reaching completion,
+            // but for COMPLETED year levels (which is what allMandatory contains), enrollment is not enough.
+            // Requirement for COMPLETED years MUST be passed.
+            if (history.enrolled.has(req.code)) {
+              // Specifically for completed years, an enrolled status might mean they haven't finished a mandatory one.
+              // However, user stated "In-progress (only permitted during Year 1 while incomplete)" for sports.
+              // For EL, if the year is COMPLETED (Date > Aug 31), you must have passed.
+              failed.push(req.code);
+            } else {
+              missing.push(req.code);
+            }
+          }
+        }
+
+        if (missing.length > 0 || failed.length > 0) {
+          await ExperientialLearningShortfall.upsert({
+            student_id: studentId,
+            student_name: history.name,
+            batch,
+            academic_year: normalizedYear,
+            year_level: 0,
+            batch_type: isUg ? 'UG' : 'PG',
+            missing_programs: [...new Set(missing)],
+            failed_programs: [...new Set(failed)],
+            audit_date: new Date()
+          });
+          flaggedCount++;
+          flaggedResults.push({ student_id: studentId, name: history.name });
+        }
+      }
+
+      // 8. Output
+      console.log(`[Experiential Audit] Finished. Total Flagged: ${flaggedCount}`);
+
       try {
         const { getIo } = require('../socket');
         const io = getIo();
         io.emit('auditUpdate', { type: 'EXPERIENTIAL', batch, academicYear, period });
       } catch (e) { console.error('Socket emit failed', e); }
 
-      res.json({ message: 'Experiential Learning audit completed', flaggedCount, flaggedStudents: results });
+      res.json({ message: 'Experiential Learning audit completed', flaggedCount, flaggedStudents: flaggedResults });
+
     } catch (error) {
-      console.error('Error triggering experiential learning audit:', error);
-      res.status(500).json({ message: 'Error triggering audit', error: error.message });
+      console.error('[Experiential Audit] CRITICAL ERROR:', error);
+      res.status(500).json({ message: 'Error triggering experiential learning audit', error: error.message });
     }
   },
 
   async getAuditData(req, res) {
     try {
       const { batch, academicYear, page = 1, limit = 100, search = '' } = req.query;
-      
+
       const where = {};
       if (batch) where.batch = batch;
       if (academicYear) where.academic_year = academicYear;
-      
+
       if (search) {
         where.student_name = { [Op.iLike]: `%${search}%` };
       }
 
-      const totalCount = await ExperientialLearningShortfall.count({ 
+      const totalCount = await ExperientialLearningShortfall.count({
         where,
         distinct: true,
         col: 'student_id'
       });
       const offset = (parseInt(page) - 1) * parseInt(limit);
-      
+
       const rows = await ExperientialLearningShortfall.findAll({
         where,
         order: [['student_name', 'ASC']],

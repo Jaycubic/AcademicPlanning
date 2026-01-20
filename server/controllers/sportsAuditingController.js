@@ -161,19 +161,11 @@ const sportsAuditingController = {
          allStudents.forEach(s => {
             studentMap[s.student_id] = {
                student_name: s.student_name,
-               passedCount: 0,
-               passedCourses: [] // For logging
+               passedCount: 0
             };
          });
 
          for (const record of audits) {
-            if (record.student_id === '240208') {
-               console.log('[Sports Audit DEBUG] Record for 240208:', {
-                  code: record.course_code,
-                  grade: record.grade_result,
-                  pe_group: record.pe_group_name
-               });
-            }
             if (studentMap[record.student_id]) {
                const grade = record.grade_result;
                const courseCode = record.course_code;
@@ -184,17 +176,8 @@ const sportsAuditingController = {
 
                if (isPass || isInProgress) {
                   studentMap[record.student_id].passedCount++;
-                  studentMap[record.student_id].passedCourses.push(courseCode);
                }
             }
-         }
-
-         // Log final count for specific student
-         if (studentMap['240208']) {
-            console.log('[Sports Audit DEBUG] Final for 240208:', {
-               passedCount: studentMap['240208'].passedCount,
-               passedCourses: studentMap['240208'].passedCourses
-            });
          }
 
          let flaggedCount = 0;

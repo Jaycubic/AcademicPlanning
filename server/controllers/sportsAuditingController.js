@@ -104,86 +104,96 @@ const sportsAuditingController = {
    async triggerSportsAudit(req, res) {
       console.log('[Sports Audit] Triggered.', req.body);
       try {
-         const { batch, academicYear } = req.body;
+         // Logic Update: Ignore 'period' filter for logic. 
+         // We rely on "Year 1 Completion" status based on Date.
+
+         const { batch, academicYear } = req.body; // Period is ignored for logic
          if (!batch || !academicYear) {
             return res.status(400).json({ message: 'Batch and academicYear required for audit' });
          }
 
          // Safe Truncate First
          await sequelize.query('TRUNCATE TABLE "app"."sports_shortfall" RESTART IDENTITY CASCADE;');
+         console.log(`[Sports Audit] Truncated tables.`);
+
+         const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
+         if (!batchInfo) {
+            return res.status(404).json({ message: 'Batch not found' });
+         }
 
          // Determine Year 1 Status
          const batchMatch = batch.match(/(20\d{2})/);
          if (!batchMatch) return res.status(400).json({ message: 'Invalid batch format' });
          const batchStartYear = parseInt(batchMatch[1], 10);
+
          const normalizedYear = academicYear.replace(/[–—]/g, '-');
 
          // Calculate Year 1 End Date (Aug 31 of StartYear + 1)
-         const endOfYear1 = new Date(batchStartYear + 1, 7, 31);
+         const endOfYear1 = new Date(batchStartYear + 1, 7, 31); // Month is 0-indexed (7=Aug)
          const isYear1Completed = new Date() > endOfYear1;
 
-         console.log(`[Sports Audit] Batch: ${batch}, Year 1 End: ${endOfYear1.toDateString()}, isYear1Completed: ${isYear1Completed}`);
+         console.log(`[Sports Audit] Batch Start: ${batchStartYear}, Year 1 End: ${endOfYear1.toDateString()}, Completed? ${isYear1Completed}`);
 
-         // Fetch ALL records for the batch (Broad Fetch)
-         const allRecords = await DegreeProgressAudit.findAll({
+         // Fetch ALL Sports Records for the batch (No period filter)
+         const audits = await DegreeProgressAudit.findAll({
             where: {
                class_year: batch,
+               pe_group_name: { [Op.iLike]: '%Sports Courses%' },
                enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
             },
-            attributes: ['student_id', 'student_name', 'pe_group_name', 'grade_result', 'course_code', 'course_title'],
+            attributes: ['student_id', 'student_name', 'grade_result', 'course_code', 'my_term'],
+            raw: true,
+         });
+
+         // Get list of all students to ensure we catch those with 0 records (if Global check)
+         const allStudents = await DegreeProgressAudit.findAll({
+            where: {
+               class_year: batch,
+               enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] }
+            },
+            attributes: ['student_id', 'student_name'],
+            group: ['student_id', 'student_name'],
             raw: true
          });
 
-         if (allRecords.length === 0) {
-            return res.json({ message: 'No records found for batch', flaggedCount: 0 });
-         }
-
-         // Group By Student
+         // Group Data
          const studentMap = {};
-         for (const record of allRecords) {
-            if (!studentMap[record.student_id]) {
-               studentMap[record.student_id] = {
-                  student_name: record.student_name,
-                  sportsPasses: new Set(),
-                  sportsInProgress: new Set(), // Enrolled but no grade
-               };
-            }
+         allStudents.forEach(s => {
+            studentMap[s.student_id] = {
+               student_name: s.student_name,
+               passedCourses: new Set(),
+               failedCourses: []
+            };
+         });
 
-            // Identify Sports Courses (Robust Check)
-            if (record.pe_group_name && record.pe_group_name.toLowerCase().includes('sports courses')) {
-               const grade = record.grade_result ? record.grade_result.trim().toLowerCase() : null;
+         for (const record of audits) {
+            if (studentMap[record.student_id]) {
+               const grade = record.grade_result;
+               const courseCode = record.course_code;
 
-               if (grade === 'pass') {
-                  studentMap[record.student_id].sportsPasses.add(record.course_code);
-               } else if (!grade) {
-                  // No grade = In Progress
-                  studentMap[record.student_id].sportsInProgress.add(record.course_code);
+               const isPass = grade && grade.trim().toLowerCase() === 'pass';
+               // "In-Progress" (null/undefined) only counts if Year 1 is NOT yet completed
+               const isInProgress = (grade === null || grade === undefined) && !isYear1Completed;
+
+               if (isPass || isInProgress) {
+                  studentMap[record.student_id].passedCourses.add(courseCode);
                }
+               // Failures are irrelevant for the count; we strictly measure Success + Allowed Progress
             }
          }
 
          let flaggedCount = 0;
          const results = [];
 
+         // Evaluation
          for (const [studentId, data] of Object.entries(studentMap)) {
             let isShortfall = false;
             let details = '';
+            let countPassed = data.passedCourses.size;
 
-            const passCount = data.sportsPasses.size;
-
-            if (isYear1Completed) {
-               // Strict: Must have 4 Passes confirmed
-               if (passCount < 4) {
-                  isShortfall = true;
-                  details = `Shortfall: ${passCount}/4 Sports Passed`;
-               }
-            } else {
-               // Lenient: Pass + InProgress >= 4
-               const combinedSet = new Set([...data.sportsPasses, ...data.sportsInProgress]);
-               if (combinedSet.size < 4) {
-                  isShortfall = true;
-                  details = `Shortfall: ${combinedSet.size}/4 Sports Enrolled/Passed`;
-               }
+            if (countPassed < 4) {
+               isShortfall = true;
+               details = `Shortfall: ${countPassed}/4 Sports Completed`;
             }
 
             if (isShortfall) {
@@ -192,9 +202,9 @@ const sportsAuditingController = {
                   student_name: data.student_name,
                   batch,
                   academic_year: normalizedYear,
-                  period: isYear1Completed ? 'Year-1' : 'In-Progress',
+                  period: isYear1Completed ? 'Year-1' : 'In-Progress', // Use generic label
                   shortfall_details: details,
-                  count_passed: passCount,
+                  count_passed: countPassed,
                });
                flaggedCount++;
                results.push({ student_id: studentId, student_name: data.student_name, details });
@@ -203,7 +213,6 @@ const sportsAuditingController = {
 
          console.log(`[Sports Audit] Finished. Total Flagged: ${flaggedCount}`);
          res.json({ message: 'Sports audit completed', flaggedCount: flaggedCount, flaggedStudents: results });
-
       } catch (error) {
          console.error('[Sports Audit] CRITICAL ERROR:', error);
          res.status(500).json({ message: 'Error triggering audit', error: error.message });

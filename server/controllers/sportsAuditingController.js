@@ -198,14 +198,13 @@ const sportsAuditingController = {
                   details = `Shortfall: ${countPassed}/4 Sports Completed`;
                }
             } else {
-               // In-Progress Check: Any Confirmed Failures?
-               // We ignore "Count < 4" because they might be in Term 1 or 2.
-               // We only flag if they ACTIVELY failed a course.
-               if (data.failedCourses.length > 0) {
+               // In-Progress Check: Only flag if failures exist AND requirement not met.
+               // If they have 4 passes (or potential), they are safe regardless of extra failures.
+               if (data.failedCourses.length > 0 && countPassed < 4) {
                   isShortfall = true;
                   const failedList = data.failedCourses.map(f => `${f.course}(T${f.term})`).join(', ');
                   details = `Failed Sports: ${failedList}`;
-                  countPassed = 0; // Just for semantics in table
+                  // We do NOT reset countPassed to 0 here, so we can potentially see they have some progress
                }
             }
 

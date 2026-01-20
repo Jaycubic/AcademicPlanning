@@ -718,17 +718,21 @@ const AuditingConsole = () => {
         if (type === 'sports') return <Box><AdvancedTable data={data} searchState={sportsSearch} setSearchState={setSportsSearch} tableId="sports" colorScheme="orange" /></Box>;
         if (type === 'cgpa') return <Box><AdvancedTable data={data} searchState={cgpaSearch} setSearchState={setCgpaSearch} tableId="cgpa" colorScheme="red" /></Box>;
 
+        if (type === 'specialization-single') {
+            return <Box><AdvancedTable data={data} searchState={specSearch} setSearchState={setSpecSearch} tableId="specialization" colorScheme={subType || 'purple'} /></Box>;
+        }
+
         if (type === 'specialization') {
             const { major, minor } = data;
             return (
                 <VStack spacing={6} align="stretch">
-                    {major.length > 0 && (
+                    {major && major.length > 0 && (
                         <Box p={4} border="1px solid" borderColor="purple.100" borderRadius="lg" bg="purple.50">
                             <Heading size="md" mb={4} color="purple.700">Major Shortfalls <Badge colorScheme="purple">{major.length}</Badge></Heading>
                             <AdvancedTable data={major} searchState={specSearch} setSearchState={setSpecSearch} tableId="specialization" colorScheme="purple" />
                         </Box>
                     )}
-                    {minor.length > 0 && (
+                    {minor && minor.length > 0 && (
                         <Box p={4} border="1px solid" borderColor="pink.100" borderRadius="lg" bg="pink.50">
                             <Heading size="md" mb={4} color="pink.700">Minor Shortfalls <Badge colorScheme="pink">{minor.length}</Badge></Heading>
                             <AdvancedTable data={minor} searchState={specSearch} setSearchState={setSpecSearch} tableId="specialization" colorScheme="pink" />
@@ -985,7 +989,7 @@ const AuditingConsole = () => {
                                         tableId="specialization"
                                         title="Major Specialization"
                                         colorScheme="purple"
-                                        onViewMore={() => openModal('specialization', auditData.specializationMajor.details, 'Major Specialization Shortfalls')}
+                                        onViewMore={() => openModal('specialization-single', auditData.specializationMajor.details, 'Major Specialization Shortfalls', 'purple')}
                                     />
                                 </Box>
                             )}
@@ -998,7 +1002,7 @@ const AuditingConsole = () => {
                                         tableId="specialization"
                                         title="Minor Specialization"
                                         colorScheme="pink"
-                                        onViewMore={() => openModal('specialization', auditData.specializationMinor.details, 'Minor Specialization Shortfalls')}
+                                        onViewMore={() => openModal('specialization-single', auditData.specializationMinor.details, 'Minor Specialization Shortfalls', 'pink')}
                                     />
                                 </Box>
                             )}

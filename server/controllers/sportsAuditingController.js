@@ -191,21 +191,9 @@ const sportsAuditingController = {
             let details = '';
             let countPassed = data.passedCourses.size;
 
-            if (isYear1Completed) {
-               // Global Check: Must have 4 Passes (or potential passes)
-               if (countPassed < 4) {
-                  isShortfall = true;
-                  details = `Shortfall: ${countPassed}/4 Sports Completed`;
-               }
-            } else {
-               // In-Progress Check: Only flag if failures exist AND requirement not met.
-               // If they have 4 passes (or potential), they are safe regardless of extra failures.
-               if (data.failedCourses.length > 0 && countPassed < 4) {
-                  isShortfall = true;
-                  const failedList = data.failedCourses.map(f => `${f.course}(T${f.term})`).join(', ');
-                  details = `Failed Sports: ${failedList}`;
-                  // We do NOT reset countPassed to 0 here, so we can potentially see they have some progress
-               }
+            if (countPassed < 4) {
+               isShortfall = true;
+               details = `Shortfall: ${countPassed}/4 Sports Completed`;
             }
 
             if (isShortfall) {

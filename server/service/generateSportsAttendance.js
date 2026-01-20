@@ -112,18 +112,50 @@ async function rebuildAttendanceForStudent(stuNum) {
     //   console.log(`No time_slot found for ${stuNum} - ${sports_course}. Proceeding with date-only match.`);
     // }
 
-    // NEW LOGIC: Verify against SportsCourseSetup (Master Schedule)
-    // Find all sessions for this course and term that have happened up to today
-    // checking DATE ONLY, ignoring time_slot as per requirement
+    // Constraint Logic: Parse add_drop_date
+    let strictStartDate = null;
+    let strictEndDate = null;
+
+    if (reg.add_drop_date) {
+      // Format: "DD-MM-YYYY - STATUS"
+      const parts = reg.add_drop_date.split(' - ');
+      if (parts.length >= 2) {
+        const datePart = parts[0];
+        const statusPart = parts[1];
+
+        // Parse DD-MM-YYYY to Date object
+        const [d, m, y] = datePart.split('-').map(Number);
+        const eventDate = new Date(y, m - 1, d); // Local time construction
+
+        if (statusPart === 'ENROLLED') {
+          strictStartDate = eventDate;
+        } else if (statusPart === 'DROPPED') {
+          strictEndDate = eventDate;
+        }
+      }
+    }
+
+    // NEW LOGIC: Verify against SportsCourseSetup with Strict Windowing
     const currentDateTime = new Date();
+
+    const dateFilter = {
+      [Op.lte]: currentDateTime // Default: up to now
+    };
+
+    if (strictStartDate) {
+      dateFilter[Op.gte] = strictStartDate;
+    }
+    if (strictEndDate) {
+      // If we have an end date (DROP), we ensure we don't go past it
+      // AND we also don't go past current time (though drop is likely in past)
+      dateFilter[Op.lte] = strictEndDate < currentDateTime ? strictEndDate : currentDateTime;
+    }
 
     const validSessions = await SportsCourseSetup.findAll({
       where: {
         sports_course: sports_course,
         term: term,
-        date: {
-          [Op.lte]: currentDateTime // Date is less than or equal to now
-        }
+        date: dateFilter
       },
       raw: true,
       order: [['date', 'ASC']]

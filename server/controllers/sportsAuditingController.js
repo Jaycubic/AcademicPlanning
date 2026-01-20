@@ -162,22 +162,19 @@ const sportsAuditingController = {
             studentMap[s.student_id] = {
                student_name: s.student_name,
                passedCourses: new Set(),
-               failedCourses: []
+               inProgressCourses: new Set()
             };
          });
 
          for (const record of audits) {
             if (studentMap[record.student_id]) {
                const grade = record.grade_result;
-               // "Pass" or "Enrolled" (null) counts as satisfying for now (Potential)
-               if (grade === 'Pass' || grade === null) {
+               // Case-insensitive check for 'Pass'
+               if (grade && grade.trim().toLowerCase() === 'pass') {
                   studentMap[record.student_id].passedCourses.add(record.course_code);
-               } else {
-                  // Failed (e.g. 'Fail', 'F', etc.)
-                  studentMap[record.student_id].failedCourses.push({
-                     course: record.course_code,
-                     term: record.my_term
-                  });
+               } else if (!grade || grade.trim() === '') {
+                  // Assume null/empty grade is In-Progress
+                  studentMap[record.student_id].inProgressCourses.add(record.course_code);
                }
             }
          }
@@ -189,11 +186,25 @@ const sportsAuditingController = {
          for (const [studentId, data] of Object.entries(studentMap)) {
             let isShortfall = false;
             let details = '';
-            let countPassed = data.passedCourses.size;
 
-            if (countPassed < 4) {
-               isShortfall = true;
-               details = `Shortfall: ${countPassed}/4 Sports Completed`;
+            // Calculate relevant counts based on Cohort Timing
+            const passCount = data.passedCourses.size;
+
+            if (isYear1Completed) {
+               // Strict Rule for Year 2+: Must have 4 ACTUAL PASSES
+               // In-progress no longer counts towards satisfaction
+               if (passCount < 4) {
+                  isShortfall = true;
+                  details = `Shortfall: ${passCount}/4 Sports Passed`;
+               }
+            } else {
+               // Lenient Rule for Year 1: Pass + In-Progress >= 4
+               // We count unique courses across both sets
+               const combinedValid = new Set([...data.passedCourses, ...data.inProgressCourses]);
+               if (combinedValid.size < 4) {
+                  isShortfall = true;
+                  details = `Shortfall: ${combinedValid.size}/4 Sports Enrolled/Passed`;
+               }
             }
 
             if (isShortfall) {

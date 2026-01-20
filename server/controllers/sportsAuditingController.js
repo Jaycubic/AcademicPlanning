@@ -195,7 +195,7 @@ const sportsAuditingController = {
                // Global Check: Must have 4 Passes (or potential passes)
                if (countPassed < 4) {
                   isShortfall = true;
-                  details = `Criteria Not Met: ${countPassed}/4 Sports Completed`;
+                  details = `Shortfall: ${countPassed}/4 Sports Completed`;
                }
             } else {
                // In-Progress Check: Any Confirmed Failures?

@@ -446,8 +446,8 @@ const AuditingConsole = () => {
                     else if (colorScheme === 'red') detail = `GPA: ${row.cumulative_gpa || 'N/A'}`; // CGPA
                     else {
                         // UoK Refinement: 1 met = 1 Failed, 0 met = Shortfall
-                        if (row.count_met === 1) detail = '1 course Failed';
-                        else detail = 'Shortfall';
+                        if (row.count_met === 1) detail = '1 Shortfall';
+                        else detail = '2 Shortfall';
                     }
 
                     const badgeColor = 'orange'; // Force Amber/Red logic as requested by user

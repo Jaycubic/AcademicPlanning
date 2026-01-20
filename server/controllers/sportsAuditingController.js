@@ -167,6 +167,13 @@ const sportsAuditingController = {
          });
 
          for (const record of audits) {
+            if (record.student_id === '240208') {
+               console.log('[Sports Audit DEBUG] Record for 240208:', {
+                  code: record.course_code,
+                  grade: record.grade_result,
+                  pe_group: record.pe_group_name
+               });
+            }
             if (studentMap[record.student_id]) {
                const grade = record.grade_result;
                const courseCode = record.course_code;
@@ -178,8 +185,15 @@ const sportsAuditingController = {
                if (isPass || isInProgress) {
                   studentMap[record.student_id].passedCourses.add(courseCode);
                }
-               // Failures are irrelevant for the count; we strictly measure Success + Allowed Progress
             }
+         }
+
+         // Log final count for specific student
+         if (studentMap['240208']) {
+            console.log('[Sports Audit DEBUG] Final for 240208:', {
+               passedCount: studentMap['240208'].passedCourses.size,
+               passedCourses: Array.from(studentMap['240208'].passedCourses)
+            });
          }
 
          let flaggedCount = 0;

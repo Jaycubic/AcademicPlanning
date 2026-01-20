@@ -207,10 +207,23 @@ async function generateSportsAttendance() {
       raw: true,
     });
 
+    // Get changed registrations (Add/Drop)
+    const changedRegistrations = await SportsRegisteredStudents.findAll({
+      where: {
+        [Op.or]: [
+          { created_at: { [Op.gt]: lastSync } },
+          { updated_at: { [Op.gt]: lastSync } },
+        ],
+      },
+      attributes: ['stu_num'],
+      raw: true,
+    });
+
     // Collect unique affected stu_nums
     const affectedStuNums = [...new Set([
       ...changedPunches.map(p => p.stu_num?.trim()).filter(Boolean),
       ...changedSchedules.map(s => s.stu_num?.trim()).filter(Boolean),
+      ...changedRegistrations.map(r => r.stu_num?.trim()).filter(Boolean),
     ])];
 
     if (affectedStuNums.length === 0) {

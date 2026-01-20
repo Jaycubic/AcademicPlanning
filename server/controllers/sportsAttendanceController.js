@@ -23,10 +23,10 @@ function parseDate(dateStr) {
   return new Date(y, m - 1, d);
 }
 
-// Helper: Parse MM-DD-YYYY for add_drop_date
+// Helper: Parse DD-MM-YYYY for add_drop_date
 function parseAddDropDate(dateStr) {
   if (!dateStr) return null;
-  const [m, d, y] = dateStr.split('-').map(Number);
+  const [d, m, y] = dateStr.split('-').map(Number);
   return new Date(y, m - 1, d);
 }
 
@@ -157,7 +157,8 @@ function groupForCalendar(attendances, registrations, schedules = []) {
   // 4. Add Event Badges (Enrolled/Dropped) - Using MM-DD-YYYY to DD-MM-YYYY
   groups.forEach(group => {
     if (group.eventDateStr && group.status) {
-      const [m, d, y] = group.eventDateStr.split('-').map(Number);
+      // Logic update: add_drop_date is now consistently DD-MM-YYYY from importer
+      const [d, m, y] = group.eventDateStr.split('-').map(Number);
       const dateKey = `${String(d).padStart(2, '0')}-${String(m).padStart(2, '0')}-${y}`;
       const evtDate = new Date(y, m - 1, d);
 

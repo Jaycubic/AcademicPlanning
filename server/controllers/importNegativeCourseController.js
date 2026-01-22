@@ -63,7 +63,7 @@ async function importNegativeCourseData() {
         major: "Major",
         minor: "Minor",
         course_code: "Course_code",
-        negative_prerequisites: "NegativePrequestits"
+        negative_prerequisites: "NegativePrerequisites"
     };
 
     const missingColumns = Object.values(columnMapping).filter(c => headerMap[c] === undefined);

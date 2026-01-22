@@ -48,7 +48,6 @@ const userRoutes = require('./routes/userRoutes.js');
 const legalRoutes = require(`./routes/LegalDocumentRoutes.js`);
 const footerRoutes = require(`./routes/footerRoutes.js`); // Assuming this is the route file name;
 const studentsMajorMinorRoutes = require('./routes/studentsMajorMinorRoutes.js');
-const annexureRoutes = require('./routes/annexureRoutes.js');
 const schoolRoutes = require('./routes/schoolRoutes.js');
 const departmentRoutes = require('./routes/departmentRoutes.js');
 const areaRoutes = require('./routes/areaRoutes.js');

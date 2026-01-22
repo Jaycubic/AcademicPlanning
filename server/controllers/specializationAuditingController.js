@@ -8,6 +8,7 @@ const BatchAcademicYears = require('../models/BatchAcademicYears');
 const MandatoryCoursesCache = require('../models/MandatoryCoursesCache');
 const SpecializationMajorShortfall = require('../models/SpecializationMajorShortfall');
 const SpecializationMinorShortfall = require('../models/SpecializationMinorShortfall');
+const NegativePrerequisite = require('../models/NegativePrerequisite');
 
 // Helper Methods
 function getMyTermRange(yearIndex, period) {
@@ -233,6 +234,31 @@ const specializationAuditingController = {
 
       console.log(`[Specialization Audit] Loaded history for ${Object.keys(studentMap).length} students.`);
 
+      // Fetch ALL Negative Prerequisite rules for this Batch
+      const negRuleData = await NegativePrerequisite.findAll({
+        where: { batch },
+        raw: true
+      });
+
+      // Transform into separate lookup maps for Major and Minor
+      // Map structure: specializationName -> { mandatoryCode -> [replacementCodes] }
+      const majorNegMap = {};
+      const minorNegMap = {};
+
+      negRuleData.forEach(rule => {
+        const replacements = rule.negative_prerequisites ? rule.negative_prerequisites.split(',').map(s => s.trim()) : [];
+        if (!replacements.length || !rule.course_code) return;
+
+        if (rule.major) {
+          if (!majorNegMap[rule.major]) majorNegMap[rule.major] = {};
+          majorNegMap[rule.major][rule.course_code] = replacements;
+        }
+        if (rule.minor) {
+          if (!minorNegMap[rule.minor]) minorNegMap[rule.minor] = {};
+          minorNegMap[rule.minor][rule.course_code] = replacements;
+        }
+      });
+
       let majorFlagged = 0, minorFlagged = 0;
       const majorResults = [], minorResults = [];
 
@@ -303,12 +329,26 @@ const specializationAuditingController = {
                 requirements.forEach(reqCode => {
                   const grade = data.courses[reqCode]; // Pass, null(Enrolled), Fail(Grade), or undefined(Missing)
 
+                  if (grade === 'Pass' || grade === null) {
+                    // Already satisfied or in-progress
+                    return;
+                  }
+
+                  // Not passed/enrolled. Check Negative Prerequisites (Replacements)
+                  const replacements = (majorNegMap[data.major] || {})[reqCode] || [];
+                  const hasPassedReplacement = replacements.some(repCode => data.courses[repCode] === 'Pass');
+
+                  if (hasPassedReplacement) {
+                    console.log(`[Specialization Audit] Student ${studentId} skipped Major shortfall for ${reqCode} due to replacement.`);
+                    return; // Don't flag
+                  }
+
+                  // If we reach here, it's a genuine shortfall
                   if (grade === undefined) {
                     missing.push(reqCode);
-                  } else if (grade !== 'Pass' && grade !== null) {
-                    failed.push(reqCode); // It exists but isn't Pass or Enrolled -> Failed
+                  } else {
+                    failed.push(reqCode);
                   }
-                  // If grade is 'Pass' or null, it's satisfied/in-progress.
                 });
 
                 if (missing.length > 0 || failed.length > 0) {
@@ -337,9 +377,23 @@ const specializationAuditingController = {
 
                 requirements.forEach(reqCode => {
                   const grade = data.courses[reqCode];
+
+                  if (grade === 'Pass' || grade === null) {
+                    return;
+                  }
+
+                  // Check Negative Prerequisites (Replacements)
+                  const replacements = (minorNegMap[data.minor] || {})[reqCode] || [];
+                  const hasPassedReplacement = replacements.some(repCode => data.courses[repCode] === 'Pass');
+
+                  if (hasPassedReplacement) {
+                    console.log(`[Specialization Audit] Student ${studentId} skipped Minor shortfall for ${reqCode} due to replacement.`);
+                    return;
+                  }
+
                   if (grade === undefined) {
                     missing.push(reqCode);
-                  } else if (grade !== 'Pass' && grade !== null) {
+                  } else {
                     failed.push(reqCode);
                   }
                 });

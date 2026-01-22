@@ -105,7 +105,7 @@ function NegativeCourses() {
     const bgColor = useColorModeValue('white', 'gray.800');
     const textColor = useColorModeValue('gray.600', 'gray.300');
     const borderColor = useColorModeValue('gray.200', 'gray.600');
-    const gradientBg = 'linear-gradient(135deg, #7c3aed 0%, #a855f7 100%)'; // Purple theme for Negative Courses
+    const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
     const titleColor = useColorModeValue('gray.700', 'white');
     const hoverBg = useColorModeValue('gray.50', 'gray.700');
 
@@ -317,9 +317,6 @@ function NegativeCourses() {
                                     aria-label="Import from Sheet"
                                 />
                             </Tooltip>
-                            <Button colorScheme="purple" onClick={() => { setSelectedItem(null); setEditForm({ batch: '', major: '', minor: '', course_code: '', negative_prerequisites: '' }); onOpen(); }}>
-                                Add New
-                            </Button>
                         </HStack>
                     </Flex>
 

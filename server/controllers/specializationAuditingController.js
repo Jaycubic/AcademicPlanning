@@ -247,17 +247,38 @@ const specializationAuditingController = {
 
       negRuleData.forEach(rule => {
         const replacements = rule.negative_prerequisites ? rule.negative_prerequisites.split(',').map(s => s.trim()) : [];
-        if (!replacements.length || !rule.course_code) return;
+        const mainCourse = rule.course_code;
 
+        if (!replacements.length || !mainCourse) return;
+
+        // Process Major Rules (Forward & Reverse)
         if (rule.major) {
           if (!majorNegMap[rule.major]) majorNegMap[rule.major] = {};
-          if (!majorNegMap[rule.major][rule.course_code]) majorNegMap[rule.major][rule.course_code] = [];
-          majorNegMap[rule.major][rule.course_code].push({ minor: rule.minor, replacements });
+
+          // Forward: Main -> [Replacements]
+          if (!majorNegMap[rule.major][mainCourse]) majorNegMap[rule.major][mainCourse] = [];
+          majorNegMap[rule.major][mainCourse].push({ minor: rule.minor, replacements });
+
+          // Reverse: Replacement -> [Main] (Bidirectional Substitution)
+          replacements.forEach(rep => {
+            if (!majorNegMap[rule.major][rep]) majorNegMap[rule.major][rep] = [];
+            majorNegMap[rule.major][rep].push({ minor: rule.minor, replacements: [mainCourse] });
+          });
         }
+
+        // Process Minor Rules (Forward & Reverse)
         if (rule.minor) {
           if (!minorNegMap[rule.minor]) minorNegMap[rule.minor] = {};
-          if (!minorNegMap[rule.minor][rule.course_code]) minorNegMap[rule.minor][rule.course_code] = [];
-          minorNegMap[rule.minor][rule.course_code].push({ major: rule.major, replacements });
+
+          // Forward: Main -> [Replacements]
+          if (!minorNegMap[rule.minor][mainCourse]) minorNegMap[rule.minor][mainCourse] = [];
+          minorNegMap[rule.minor][mainCourse].push({ major: rule.major, replacements });
+
+          // Reverse: Replacement -> [Main]
+          replacements.forEach(rep => {
+            if (!minorNegMap[rule.minor][rep]) minorNegMap[rule.minor][rep] = [];
+            minorNegMap[rule.minor][rep].push({ major: rule.major, replacements: [mainCourse] });
+          });
         }
       });
 

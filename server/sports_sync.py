@@ -7,6 +7,10 @@ import os
 from datetime import datetime, timedelta
 from sqlalchemy import text
 import signal
+import smtplib
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
+import pytz
 from dotenv import load_dotenv
 
 # Load environment variables
@@ -111,6 +115,72 @@ def acquire_lock(lock_file):
 def release_lock(lock_file):
     if os.path.exists(lock_file):
         os.remove(lock_file)
+
+def send_alert_email(subject, body):
+    """Sends an alert email using credentials from .env"""
+    sender_email = os.getenv('EMAIL_USER')
+    sender_password = os.getenv('EMAIL_PASS')
+    receiver_email = "student.awards@flame.edu.in"
+
+    if not sender_email or not sender_password:
+        print(f"[{datetime.now().isoformat()}] SMTP credentials missing in .env. Skipping email.")
+        return
+
+    msg = MIMEMultipart()
+    msg['From'] = f"FLAME POAMS <{sender_email}>"
+    msg['To'] = receiver_email
+    msg['Subject'] = subject
+    msg.attach(MIMEText(body, 'plain'))
+
+    try:
+        with smtplib.SMTP('smtp.gmail.com', 587) as server:
+            server.starttls()
+            server.login(sender_email, sender_password)
+            server.send_message(msg)
+        print(f"[{datetime.now().isoformat()}] Alert email sent to {receiver_email}: {subject}")
+    except Exception as e:
+        print(f"[{datetime.now().isoformat()}] Failed to send email: {e}")
+
+def check_no_punches():
+    """Checks if any new punches were received today. Skips on Sundays."""
+    kolkata = pytz.timezone('Asia/Kolkata')
+    now = datetime.now(kolkata)
+   
+    # Skip if today is Sunday (0=Monday, 6=Sunday)
+    if now.weekday() == 6:
+        print(f"[{now.isoformat()}] Today is Sunday. Skipping punch check.")
+        return
+
+    today_str = now.strftime('%Y-%m-%d')
+    print(f"[{now.isoformat()}] Checking if any punches received for {today_str}...")
+
+    # Query for punches recorded today
+    query = text("""
+        SELECT COUNT(*)
+        FROM app.sportsatt_devicelog1part1
+        WHERE punch_date = :today
+    """)
+   
+    try:
+        with pg_engine.connect() as conn:
+            count = conn.execute(query, {'today': today_str}).scalar()
+            print(f"[{now.isoformat()}] Found {count} punches for today.")
+           
+            if count == 0:
+                subject = f"ALERT: No Sports Punches Received Today ({today_str})"
+                body = (
+                    f"Hi,\n\n"
+                    f"This is an automated alert from the Sports Sync script.\n\n"
+                    f"As of {now.strftime('%H:%M:%S')}, no NEW punches have been "
+                    f"received for today ({today_str}).\n\n"
+                    f"Please check if the ESSL database is updating correctly or if "
+                    f"there is an issue with the sync process.\n\n"
+                    f"Regards,\n"
+                    f"Sports Sync Server"
+                )
+                send_alert_email(subject, body)
+    except Exception as e:
+        print(f"[{now.isoformat()}] Error during daily punch check: {e}")
 
 def sync_devicelog():
     """Append-only sync for SportsAtt_DeviceLog1Part1: Fetch recent punches and append"""
@@ -305,6 +375,11 @@ def initial_full_sync():
 
 # Schedule every 10 seconds; run initial sync first
 schedule.every(10).seconds.do(sync_job)
+
+# Schedule missed punch check Monday-Saturday at 10:30 AM and 3:30 PM
+# This ensures we get notified early if the morning sync is failing
+schedule.every().day.at("10:30").do(check_no_punches)
+schedule.every().day.at("15:30").do(check_no_punches)
 
 print("Starting sports data sync server...")
 initial_full_sync()

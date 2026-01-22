@@ -330,10 +330,10 @@ const specializationAuditingController = {
 
                 requirements.forEach(reqCode => {
                   const grade = data.courses[reqCode]; // Pass, null(Enrolled), Fail(Grade), or undefined(Missing)
-                  const isTargetStudent = studentId === '240304';
+                  const isTargetStudent = studentId === '240442';
 
                   if (isTargetStudent) {
-                    console.log(`[DEBUG 240304] Major: ${data.major}, Checking: ${reqCode}, Grade: ${grade}`);
+                    console.log(`[DEBUG 240442] Major: ${data.major}, Checking: ${reqCode}, Grade: ${grade}`);
                   }
 
                   if (grade === 'Pass' || grade === null) {
@@ -347,9 +347,9 @@ const specializationAuditingController = {
                   const applicableRules = rules.filter(r => !r.minor || r.minor === data.minor);
 
                   if (isTargetStudent) {
-                    console.log(`[DEBUG 240304] Major Audit for ${reqCode}: Found ${rules.length} total rules for major ${data.major}, ${applicableRules.length} applicable for minor ${data.minor}`);
+                    console.log(`[DEBUG 240442] Major Audit for ${reqCode}: Found ${rules.length} total rules for major ${data.major}, ${applicableRules.length} applicable for minor ${data.minor}`);
                     applicableRules.forEach(r => {
-                      console.log(`[DEBUG 240304] Rule: ${reqCode} can be replaced by [${r.replacements.join(', ')}] (Constraint: Minor=${r.minor || 'ANY'})`);
+                      console.log(`[DEBUG 240442] Rule: ${reqCode} can be replaced by [${r.replacements.join(', ')}] (Constraint: Minor=${r.minor || 'ANY'})`);
                     });
                   }
 
@@ -359,19 +359,19 @@ const specializationAuditingController = {
                   const hasPassedReplacement = uniqueReplacements.some(repCode => {
                     const repGrade = data.courses[repCode];
                     if (isTargetStudent) {
-                      console.log(`[DEBUG 240304] Checking Replacement Course ${repCode}: Grade=${repGrade}`);
+                      console.log(`[DEBUG 240442] Checking Replacement Course ${repCode}: Grade=${repGrade}`);
                     }
                     // Treat 'Pass' OR null (Enrolled/In-Progress) as valid to avoid flagging
                     return repGrade === 'Pass' || repGrade === null;
                   });
 
                   if (hasPassedReplacement) {
-                    if (isTargetStudent) console.log(`[DEBUG 240304] SKIP Flagging for ${reqCode} - Replacement Passed or In-Progress.`);
+                    if (isTargetStudent) console.log(`[DEBUG 240442] SKIP Flagging for ${reqCode} - Replacement Passed or In-Progress.`);
                     console.log(`[Specialization Audit] Student ${studentId} skipped Major shortfall for ${reqCode} due to replacement.`);
                     return; // Don't flag
                   }
 
-                  if (isTargetStudent) console.log(`[DEBUG 240304] FLAG Major shortfall for ${reqCode}. No valid replacement passed.`);
+                  if (isTargetStudent) console.log(`[DEBUG 240442] FLAG Major shortfall for ${reqCode}. No valid replacement passed.`);
 
                   // If we reach here, it's a genuine shortfall
                   if (grade === undefined) {
@@ -407,10 +407,10 @@ const specializationAuditingController = {
 
                 requirements.forEach(reqCode => {
                   const grade = data.courses[reqCode];
-                  const isTargetStudent = studentId === '240304';
+                  const isTargetStudent = studentId === '240442';
 
                   if (isTargetStudent) {
-                    console.log(`[DEBUG 240304] Minor: ${data.minor}, Checking: ${reqCode}, Grade: ${grade}`);
+                    console.log(`[DEBUG 240442] Minor: ${data.minor}, Checking: ${reqCode}, Grade: ${grade}`);
                   }
 
                   if (grade === 'Pass' || grade === null) {
@@ -423,9 +423,9 @@ const specializationAuditingController = {
                   const applicableRules = rules.filter(r => !r.major || r.major === data.major);
 
                   if (isTargetStudent) {
-                    console.log(`[DEBUG 240304] Minor Audit for ${reqCode}: Found ${rules.length} total rules for minor ${data.minor}, ${applicableRules.length} applicable for major ${data.major}`);
+                    console.log(`[DEBUG 240442] Minor Audit for ${reqCode}: Found ${rules.length} total rules for minor ${data.minor}, ${applicableRules.length} applicable for major ${data.major}`);
                     applicableRules.forEach(r => {
-                      console.log(`[DEBUG 240304] Rule: ${reqCode} can be replaced by [${r.replacements.join(', ')}] (Constraint: Major=${r.major || 'ANY'})`);
+                      console.log(`[DEBUG 240442] Rule: ${reqCode} can be replaced by [${r.replacements.join(', ')}] (Constraint: Major=${r.major || 'ANY'})`);
                     });
                   }
 
@@ -435,19 +435,19 @@ const specializationAuditingController = {
                   const hasPassedReplacement = uniqueReplacements.some(repCode => {
                     const repGrade = data.courses[repCode];
                     if (isTargetStudent) {
-                      console.log(`[DEBUG 240304] Checking Replacement Course ${repCode}: Grade=${repGrade}`);
+                      console.log(`[DEBUG 240442] Checking Replacement Course ${repCode}: Grade=${repGrade}`);
                     }
                     // Treat 'Pass' OR null (Enrolled/In-Progress) as valid to avoid flagging
                     return repGrade === 'Pass' || repGrade === null;
                   });
 
                   if (hasPassedReplacement) {
-                    if (isTargetStudent) console.log(`[DEBUG 240304] SKIP Flagging for ${reqCode} - Replacement Passed or In-Progress.`);
+                    if (isTargetStudent) console.log(`[DEBUG 240442] SKIP Flagging for ${reqCode} - Replacement Passed or In-Progress.`);
                     console.log(`[Specialization Audit] Student ${studentId} skipped Minor shortfall for ${reqCode} due to replacement.`);
                     return;
                   }
 
-                  if (isTargetStudent) console.log(`[DEBUG 240304] FLAG Minor shortfall for ${reqCode}. No valid replacement passed.`);
+                  if (isTargetStudent) console.log(`[DEBUG 240442] FLAG Minor shortfall for ${reqCode}. No valid replacement passed.`);
 
                   if (grade === undefined) {
                     missing.push(reqCode);

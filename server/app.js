@@ -54,6 +54,7 @@ const departmentRoutes = require('./routes/departmentRoutes.js');
 const areaRoutes = require('./routes/areaRoutes.js');
 const hodRoutes = require('./routes/hodRoutes.js');
 const facultyRoutes = require('./routes/facultyRoutes.js');
+const annexureRoutes = require('./routes/annexureRoutes.js');
 const annexureStudentCoursesRoutes = require('./routes/annexureStudentCoursesRoutes.js');
 const taskRoutes = require('./routes/taskRoutes.js');
 const courseAreaMasterRoutes = require('./routes/courseAreaMasterRoutes.js');
@@ -77,6 +78,7 @@ const experientialLearningAuditingRoutes = require('./routes/experientialLearnin
 const pdfRoute = require("./routes/pdfRoutes.js");
 const studentRoutes = require("./routes/studentRoutes.js");
 const exportRoutes = require('./routes/exportRoutes.js');
+const negativeCourseRoutes = require('./routes/negativeCourseRoutes.js');
 const app = express();
 
 app.use(helmet());
@@ -150,6 +152,7 @@ app.use('/api/foundationcoreplanning', foundationCorePlanningRoutes);
 app.use('/api/foundation-core-auditing', foundationCoreAuditingRoutes);
 app.use('/api/experiential-learning-auditing', experientialLearningAuditingRoutes);
 app.use('/api/export', exportRoutes);
+app.use('/api/negative-courses', negativeCourseRoutes);
 app.use('/students', studentRoutes);
 app.use('/generated_pdfs', express.static('/opt/View/AcademicPlanning/server/generated_pdfs'));
 app.use('/Photos', express.static('/opt/View/StudentTrackingSystem/server/Photos'));

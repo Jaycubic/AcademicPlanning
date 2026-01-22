@@ -192,6 +192,7 @@ function Sidebar() {
         { name: 'Annexure', href: '/annexure', icon: DocumentIcon, roles: ['admin', 'Faculty', 'user'] },
         { name: 'Course Allocation', href: '/annexureStudent', icon: CalendarIcon, roles: ['admin', 'Faculty'] },
         { name: 'Foundation Core', href: '/foundation-core-planning', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
+        { name: 'Negative Prerequisites', href: '/negative-courses', icon: XMarkIcon, roles: ['admin', 'Faculty', 'user'] },
       ]
     },
 

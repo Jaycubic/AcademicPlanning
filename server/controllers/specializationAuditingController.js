@@ -328,6 +328,11 @@ const specializationAuditingController = {
 
                 requirements.forEach(reqCode => {
                   const grade = data.courses[reqCode]; // Pass, null(Enrolled), Fail(Grade), or undefined(Missing)
+                  const isTargetStudent = studentId === '240304';
+
+                  if (isTargetStudent) {
+                    console.log(`[DEBUG 240304] Major: ${data.major}, Checking: ${reqCode}, Grade: ${grade}`);
+                  }
 
                   if (grade === 'Pass' || grade === null) {
                     // Already satisfied or in-progress
@@ -336,12 +341,21 @@ const specializationAuditingController = {
 
                   // Not passed/enrolled. Check Negative Prerequisites (Replacements)
                   const replacements = (majorNegMap[data.major] || {})[reqCode] || [];
-                  const hasPassedReplacement = replacements.some(repCode => data.courses[repCode] === 'Pass');
+                  const hasPassedReplacement = replacements.some(repCode => {
+                    const repGrade = data.courses[repCode];
+                    if (isTargetStudent) {
+                      console.log(`[DEBUG 240304] Found Major Replacement rule for ${reqCode}: [${replacements.join(', ')}]. Checking ${repCode}: ${repGrade}`);
+                    }
+                    return repGrade === 'Pass';
+                  });
 
                   if (hasPassedReplacement) {
+                    if (isTargetStudent) console.log(`[DEBUG 240304] SKIP Flagging for ${reqCode} - Replacement Passed.`);
                     console.log(`[Specialization Audit] Student ${studentId} skipped Major shortfall for ${reqCode} due to replacement.`);
                     return; // Don't flag
                   }
+
+                  if (isTargetStudent) console.log(`[DEBUG 240304] FLAG Major shortfall for ${reqCode}. No valid replacement passed.`);
 
                   // If we reach here, it's a genuine shortfall
                   if (grade === undefined) {
@@ -377,6 +391,11 @@ const specializationAuditingController = {
 
                 requirements.forEach(reqCode => {
                   const grade = data.courses[reqCode];
+                  const isTargetStudent = studentId === '240304';
+
+                  if (isTargetStudent) {
+                    console.log(`[DEBUG 240304] Minor: ${data.minor}, Checking: ${reqCode}, Grade: ${grade}`);
+                  }
 
                   if (grade === 'Pass' || grade === null) {
                     return;
@@ -384,12 +403,21 @@ const specializationAuditingController = {
 
                   // Check Negative Prerequisites (Replacements)
                   const replacements = (minorNegMap[data.minor] || {})[reqCode] || [];
-                  const hasPassedReplacement = replacements.some(repCode => data.courses[repCode] === 'Pass');
+                  const hasPassedReplacement = replacements.some(repCode => {
+                    const repGrade = data.courses[repCode];
+                    if (isTargetStudent) {
+                      console.log(`[DEBUG 240304] Found Minor Replacement rule for ${reqCode}: [${replacements.join(', ')}]. Checking ${repCode}: ${repGrade}`);
+                    }
+                    return repGrade === 'Pass';
+                  });
 
                   if (hasPassedReplacement) {
+                    if (isTargetStudent) console.log(`[DEBUG 240304] SKIP Flagging for ${reqCode} - Replacement Passed.`);
                     console.log(`[Specialization Audit] Student ${studentId} skipped Minor shortfall for ${reqCode} due to replacement.`);
                     return;
                   }
+
+                  if (isTargetStudent) console.log(`[DEBUG 240304] FLAG Minor shortfall for ${reqCode}. No valid replacement passed.`);
 
                   if (grade === undefined) {
                     missing.push(reqCode);

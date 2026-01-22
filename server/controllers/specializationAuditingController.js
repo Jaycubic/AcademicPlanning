@@ -361,11 +361,12 @@ const specializationAuditingController = {
                     if (isTargetStudent) {
                       console.log(`[DEBUG 240304] Checking Replacement Course ${repCode}: Grade=${repGrade}`);
                     }
-                    return repGrade === 'Pass';
+                    // Treat 'Pass' OR null (Enrolled/In-Progress) as valid to avoid flagging
+                    return repGrade === 'Pass' || repGrade === null;
                   });
 
                   if (hasPassedReplacement) {
-                    if (isTargetStudent) console.log(`[DEBUG 240304] SKIP Flagging for ${reqCode} - Replacement Passed.`);
+                    if (isTargetStudent) console.log(`[DEBUG 240304] SKIP Flagging for ${reqCode} - Replacement Passed or In-Progress.`);
                     console.log(`[Specialization Audit] Student ${studentId} skipped Major shortfall for ${reqCode} due to replacement.`);
                     return; // Don't flag
                   }
@@ -436,11 +437,12 @@ const specializationAuditingController = {
                     if (isTargetStudent) {
                       console.log(`[DEBUG 240304] Checking Replacement Course ${repCode}: Grade=${repGrade}`);
                     }
-                    return repGrade === 'Pass';
+                    // Treat 'Pass' OR null (Enrolled/In-Progress) as valid to avoid flagging
+                    return repGrade === 'Pass' || repGrade === null;
                   });
 
                   if (hasPassedReplacement) {
-                    if (isTargetStudent) console.log(`[DEBUG 240304] SKIP Flagging for ${reqCode} - Replacement Passed.`);
+                    if (isTargetStudent) console.log(`[DEBUG 240304] SKIP Flagging for ${reqCode} - Replacement Passed or In-Progress.`);
                     console.log(`[Specialization Audit] Student ${studentId} skipped Minor shortfall for ${reqCode} due to replacement.`);
                     return;
                   }

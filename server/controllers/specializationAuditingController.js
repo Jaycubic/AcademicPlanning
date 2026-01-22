@@ -371,12 +371,12 @@ const specializationAuditingController = {
                     return; // Don't flag
                   }
 
-                  if (isTargetStudent) console.log(`[DEBUG 240442] FLAG Major shortfall for ${reqCode}. No valid replacement passed/enrolled.`);
-
                   // If we reach here, it's a genuine shortfall
                   if (grade === undefined) {
-                    missing.push(reqCode);
+                    // missing.push(reqCode); // Disabled per user request
+                    if (isTargetStudent) console.log(`[DEBUG 240442] SKIP Major Flagging for ${reqCode} - Grade Undefined (Missing) as per strict user rule.`);
                   } else {
+                    if (isTargetStudent) console.log(`[DEBUG 240442] FLAG Major shortfall for ${reqCode}. No valid replacement passed/enrolled.`);
                     failed.push(reqCode);
                   }
                 });
@@ -447,11 +447,11 @@ const specializationAuditingController = {
                     return;
                   }
 
-                  if (isTargetStudent) console.log(`[DEBUG 240442] FLAG Minor shortfall for ${reqCode}. No valid replacement passed/enrolled.`);
-
                   if (grade === undefined) {
-                    missing.push(reqCode);
+                    // missing.push(reqCode); // Disabled per user request
+                    if (isTargetStudent) console.log(`[DEBUG 240442] SKIP Minor Flagging for ${reqCode} - Grade Undefined (Missing) as per strict user rule.`);
                   } else {
+                    if (isTargetStudent) console.log(`[DEBUG 240442] FLAG Minor shortfall for ${reqCode}. No valid replacement passed/enrolled.`);
                     failed.push(reqCode);
                   }
                 });

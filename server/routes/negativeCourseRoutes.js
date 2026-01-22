@@ -2,15 +2,16 @@
 const express = require('express');
 const router = express.Router();
 const negativeCourseController = require('../controllers/negativeCourseController');
+const { validateToken } = require('../middleware/auth');
 
 // Standard CRUD
-router.get('/', negativeCourseController.getAllNegativeCourses);
-router.get('/unique', negativeCourseController.getUnique);
-router.post('/', negativeCourseController.create);
-router.put('/:id', negativeCourseController.update);
-router.delete('/:id', negativeCourseController.delete);
+router.get('/', validateToken, negativeCourseController.getAllNegativeCourses);
+router.get('/unique', validateToken, negativeCourseController.getUnique);
+router.post('/', validateToken, negativeCourseController.create);
+router.put('/:id', validateToken, negativeCourseController.update);
+router.delete('/:id', validateToken, negativeCourseController.delete);
 
 // Import Trigger
-router.post('/import', negativeCourseController.importFromSheet);
+router.post('/import', validateToken, negativeCourseController.importFromSheet);
 
 module.exports = router;

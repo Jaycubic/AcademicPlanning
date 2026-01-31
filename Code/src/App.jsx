@@ -1,3 +1,4 @@
+// App.jsx
 import { Suspense, lazy } from 'react'
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
 import { Center, Spinner } from '@chakra-ui/react'

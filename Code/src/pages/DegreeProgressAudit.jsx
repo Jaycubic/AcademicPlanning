@@ -1,4 +1,4 @@
-// src/components/DegreeProgressAudit.jsx
+// src/pages/DegreeProgressAudit.jsx
 import React, { useState, useEffect } from 'react';
 import {
   Box,

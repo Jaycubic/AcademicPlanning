@@ -1,4 +1,4 @@
-/* eslint-disable react/prop-types */
+// src/components/layout/Sidebar.jsx
 import { NavLink, useNavigate } from 'react-router-dom'
 
 import {

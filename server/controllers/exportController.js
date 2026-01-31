@@ -45,7 +45,8 @@ const exportController = {
                 uokGlobal,
                 uokHuman,
                 uokPhys,
-                uokSocial
+                uokSocial,
+                degreeAuditData
             ] = await Promise.all([
                 CgpaShortfall.findAll({ where, raw: true }),
                 SportsShortfall.findAll({ where, raw: true }),

@@ -57,14 +57,13 @@ const exportController = {
                 UokGlobalStudies.findAll({ where, raw: true }),
                 UokHumanities.findAll({ where, raw: true }),
                 UokPhysicalNaturalSciences.findAll({ where, raw: true }),
-                UokPhysicalNaturalSciences.findAll({ where, raw: true }),
                 UokSocialSciences.findAll({ where, raw: true }),
                 DegreeProgressAudit.findAll({
                     where: { class_year: batch },
                     attributes: [
                         'student_id', 'student_name', 'pe_group_name', 'course_credits_earned',
                         'grade', 'major', 'minor', 'my_term', 'cumulative_gpa',
-                        'program_credits_earned', 'discipline_req_shortname', 'batch' // 'batch' might be 'class_year' in DB but we filter by class_year
+                        'program_credits_earned', 'discipline_req_shortname', 'class_year'
                     ],
                     raw: true
                 })
@@ -79,7 +78,7 @@ const exportController = {
             degreeAuditData.forEach(record => {
                 if (!studentMap[record.student_id]) {
                     studentMap[record.student_id] = {
-                        batch: batch,
+                        batch: record.class_year,
                         student_id: record.student_id,
                         student_name: record.student_name,
                         foundation_core: 0,

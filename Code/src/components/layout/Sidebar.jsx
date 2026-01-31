@@ -258,6 +258,7 @@ function Sidebar() {
       icon: QueueListIcon,
       children: [
         { name: 'Task Manager', href: '/task-manager', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'] },
+        { name: 'Calendar', href: '/calendar', icon: CalendarIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite', 'Student', 'Council'] },
         { name: 'ID cards', href: '/id-cards', icon: IdentificationIcon, roles: ['admin', 'AdminLite'] },
       ]
     },

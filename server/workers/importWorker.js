@@ -44,10 +44,10 @@ const worker = new Worker('importQueue', async (job) => {
   
   // 1. Fetch data from Google Sheets (Streaming rows isn't directly supported by Google Sheets API v4 easily without pagination)
   // We'll fetch the full range but the key optimization requested is streaming the CSV to disk.
-  console.log(`[ImportWorker] Fetching data from range ${sheetName}!A:AZ...`);
+  console.log(`[ImportWorker] Fetching data from range ${sheetName}!A:ZZ...`);
   const result = await sheets.spreadsheets.values.get({
     spreadsheetId,
-    range: `${sheetName}!A:AZ`,
+    range: `${sheetName}!A:ZZ`,
   });
 
   const values = result.data.values || [];
@@ -84,16 +84,18 @@ const worker = new Worker('importQueue', async (job) => {
       const expectedNorm = headerKey.toLowerCase().replace(/[:\(\)\-\.\/\\]/g, ' ').replace(/\s+/g, ' ').trim();
       const idx = headerMap[expectedNorm];
       
-      if (idx !== undefined && row[idx]) {
+      if (idx !== undefined && row[idx] !== undefined && row[idx] !== null) {
         let val = row[idx].toString().trim();
         // Conversions
         if (['admission_date', 'start_date', 'end_date'].includes(dbField)) {
           const date = new Date(val);
           fullRowData[dbField] = isNaN(date.getTime()) ? '' : date.toISOString().split('T')[0];
         } else if (['gpa', 'cumulative_gpa', 'term_gpa', 'grade_points_course', 'program_grade_points', 'program_quality_points', 'cumulative_quality_points', 'quality_points', 'quality_points_transcript', 'term_grade_points', 'previous_quality_points'].includes(dbField)) {
-          fullRowData[dbField] = parseFloat(val) || '';
+          const parsed = parseFloat(val);
+          fullRowData[dbField] = isNaN(parsed) ? '' : parsed;
         } else if (['total_required_credits', 'remaining_credits_required', 'program_credits_attempted', 'program_credits_earned', 'term_credits_attempted', 'term_credits_earned', 'term_credits_enrolled', 'cumulative_credits_attempted', 'previous_credits_attempted', 'course_credits_attempted', 'course_credits_earned', 'credits_offered'].includes(dbField)) {
-          fullRowData[dbField] = parseInt(val, 10) || '';
+          const parsed = parseInt(val, 10);
+          fullRowData[dbField] = isNaN(parsed) ? '' : parsed;
         } else if (['ignore_credits_earned', 'ignore_gpa_calc', 'retake', 'manual_override'].includes(dbField)) {
           fullRowData[dbField] = val.toLowerCase() === 'true' ? 't' : 'f';
         } else {

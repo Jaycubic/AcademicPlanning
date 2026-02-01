@@ -221,13 +221,13 @@ const degreeProgressAuditController = {
         return res.status(400).json({ message: `Failed to refresh credentials: ${e.message}` });
       }
 
-      console.log(`Fetching sample data from sheet: ${spreadsheetId}, range: DegreeAudit!A1:AZ51`);
+      console.log(`Fetching sample data from sheet: ${spreadsheetId}, range: DegreeAudit!A1:ZZ51`);
       const sheets = google.sheets({ version: 'v4', auth: oAuth2Client });
       let sampleData;
       try {
         const result = await sheets.spreadsheets.values.get({
           spreadsheetId,
-          range: 'DegreeAudit!A1:AZ51',
+          range: 'DegreeAudit!A1:ZZ51',
         });
         sampleData = result.data.values || [];
         console.log(`Successfully fetched ${sampleData.length} sample rows`);

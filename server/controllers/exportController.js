@@ -74,7 +74,8 @@ const exportController = {
                     attributes: [
                         'student_id', 'student_name', 'pe_group_name', 'course_credits_earned',
                         'grade', 'major', 'minor', 'my_term', 'cumulative_gpa',
-                        'program_credits_earned', 'discipline_req_shortname', 'class_year'
+                        'program_credits_earned', 'discipline_req_shortname', 'class_year',
+                        'plan_requirement_name', 'parent_pe_discipline_req_name'
                     ],
                     raw: true
                 })

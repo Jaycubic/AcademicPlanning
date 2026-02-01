@@ -162,9 +162,29 @@ const exportController = {
                     if (record.cumulative_gpa) s.cgpa_map[termVal] = record.cumulative_gpa;
                 }
 
+                if (record.student_id === '240951') {
+                    console.log(`[DEBUG 240951] Processing Record:`, {
+                        pe_group_name: record.pe_group_name,
+                        norm_gn: normalize(record.pe_group_name),
+                        is_spec: isSpecialization(record.pe_group_name),
+                        type: normalize(record.discipline_req_shortname),
+                        credits: record.course_credits_earned,
+                        hasCredits: record.course_credits_earned !== null && record.course_credits_earned !== undefined && record.course_credits_earned !== ''
+                    });
+                }
+
                 // Total Earned
                 const pCredits = parseInt(record.program_credits_earned) || 0;
                 if (pCredits > s.program_credits_max) s.program_credits_max = pCredits;
+
+                if (record.student_id === '240951') {
+                    console.log(`[DEBUG 240951] State after record:`, {
+                        major_earned_credits: s.major_earned_credits,
+                        major_core_count: s.major_core_count,
+                        minor_earned_credits: s.minor_earned_credits,
+                        minor_core_count: s.minor_core_count
+                    });
+                }
             });
 
             // Shortfall Lookup Maps

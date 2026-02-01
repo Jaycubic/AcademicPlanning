@@ -11,8 +11,18 @@ const UokPhysicalNaturalSciences = require('../models/UokPhysicalNaturalSciences
 const UokSocialSciences = require('../models/UokSocialSciences');
 const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 
-const ExcelJS = require('exceljs');
 const { Op } = require('sequelize');
+const ExcelJS = require('exceljs');
+
+// Helpers for robust string matching
+const normalize = (str) => str ? str.toString().trim().toLowerCase() : '';
+const isSpecialization = (gn) => [
+    'specialization courses',
+    'specialization',
+    'major courses',
+    'minor courses'
+].includes(normalize(gn));
+const isUok = (gn, target) => normalize(gn) === normalize(target);
 
 const exportController = {
     async exportAuditToExcel(req, res) {
@@ -118,30 +128,31 @@ const exportController = {
                 const hasCredits = record.course_credits_earned !== null && record.course_credits_earned !== undefined && record.course_credits_earned !== '';
 
                 if (hasCredits) {
-                    if (record.pe_group_name === 'Foundation Core') s.foundation_core += credits;
-                    if (record.pe_group_name === 'Experiential Learning Programs') s.experiential_learning += credits;
-                    if (record.pe_group_name === 'UoK - Fine & Performing Arts') s.uok_fine += credits;
-                    if (record.pe_group_name === 'UoK - Global Studies') s.uok_global += credits;
-                    if (record.pe_group_name === 'UoK - Humanities') s.uok_human += credits;
-                    if (record.pe_group_name === 'UoK - Physical & Natural Sciences') s.uok_phys += credits;
-                    if (record.pe_group_name === 'UoK - Social Sciences') s.uok_social += credits;
-                    if (record.pe_group_name === 'Value Added Courses') s.value_added += credits;
+                    const gn = normalize(record.pe_group_name);
+                    if (gn === 'foundation core') s.foundation_core += credits;
+                    if (gn === 'experiential learning programs') s.experiential_learning += credits;
+                    if (isUok(gn, 'UoK - Fine & Performing Arts')) s.uok_fine += credits;
+                    if (isUok(gn, 'UoK - Global Studies')) s.uok_global += credits;
+                    if (isUok(gn, 'UoK - Humanities')) s.uok_human += credits;
+                    if (isUok(gn, 'UoK - Physical & Natural Sciences')) s.uok_phys += credits;
+                    if (isUok(gn, 'UoK - Social Sciences')) s.uok_social += credits;
+                    if (gn === 'value added courses') s.value_added += credits;
                 }
 
                 // Sports 'S' grade count
-                if (record.pe_group_name === 'Sports Courses' && record.grade === 'S') {
+                if (normalize(record.pe_group_name) === 'sports courses' && record.grade === 'S') {
                     s.sports += 1;
                 }
 
                 // Specialization Logic
-                if (record.pe_group_name === 'Specialization Courses') {
-                    const type = record.discipline_req_shortname;
+                if (isSpecialization(record.pe_group_name)) {
+                    const type = normalize(record.discipline_req_shortname);
                     if (hasCredits) {
-                        if (type === 'MjCo' || type === 'MjEl') s.major_earned_credits += credits;
-                        if (type === 'MnCo' || type === 'MnEl') s.minor_earned_credits += credits;
+                        if (type === 'mjco' || type === 'mjel') s.major_earned_credits += credits;
+                        if (type === 'mnco' || type === 'mnel') s.minor_earned_credits += credits;
                     }
-                    if (type === 'MjCo') s.major_core_count += 1;
-                    if (type === 'MnCo') s.minor_core_count += 1;
+                    if (type === 'mjco') s.major_core_count += 1;
+                    if (type === 'mnco') s.minor_core_count += 1;
                 }
 
                 // CGPA Logic Helpers

@@ -12,20 +12,30 @@ const calendarController = {
       const events = await AcademicCalendar.findAll();
       const holidays = await HolidayList.findAll();
 
-      const formattedEvents = events.map(event => ({
-        id: `event-${event.id}`, // Unique ID for frontend
-        originalId: event.id,
-        title: event.event_name,
-        start: event.start_date,
-        end: event.end_date ? new Date(new Date(event.end_date).getTime() + 86400000).toISOString().split('T')[0] : event.start_date, // FullCalendar end date is exclusive, so add 1 day if end_date exists
-        backgroundColor: EVENT_COLOR,
-        borderColor: EVENT_COLOR,
-        extendedProps: {
-          type: 'event',
-          start_day: event.start_day,
-          end_day: event.end_day
+      const formattedEvents = events.map(event => {
+        const eventObj = {
+          id: `event-${event.id}`, // Unique ID for frontend
+          originalId: event.id,
+          title: event.event_name,
+          start: event.start_date,
+          allDay: true, // Explicitly set for DATEONLY
+          backgroundColor: EVENT_COLOR,
+          borderColor: EVENT_COLOR,
+          extendedProps: {
+            type: 'event',
+            start_day: event.start_day,
+            end_day: event.end_day
+          }
+        };
+
+        // Only add end date if it differs from start date and exists
+        if (event.end_date && event.end_date !== event.start_date) {
+           // FullCalendar end date is exclusive, so add 1 day
+           eventObj.end = new Date(new Date(event.end_date).getTime() + 86400000).toISOString().split('T')[0];
         }
-      }));
+
+        return eventObj;
+      });
 
       const formattedHolidays = holidays.map(holiday => ({
         id: `holiday-${holiday.id}`,
@@ -54,10 +64,13 @@ const calendarController = {
       const { type, ...data } = req.body;
       
       if (type === 'event') {
+        // Sanitize end_date: convert empty string to null
+        const end_date = data.end_date === '' ? null : data.end_date;
+
         const newEvent = await AcademicCalendar.create({
           event_name: data.event_name,
           start_date: data.start_date,
-          end_date: data.end_date,
+          end_date: end_date,
           start_day: data.start_day,
           end_day: data.end_day
         });
@@ -81,10 +94,7 @@ const calendarController = {
   // Update record
   update: async (req, res) => {
     try {
-      const { id } = req.params; // Expects ID like "event-1" or just "1" if we separate logic. 
-      // User request implies strict separation might be tricky in URL if we just say "update event". 
-      // Let's rely on body "type" or split ID or use query param. 
-      // For simplicity and robustness, specific IDs (integers) and body 'type' is best.
+      const { id } = req.params; 
       
       const { type, ...data } = req.body;
 
@@ -95,7 +105,14 @@ const calendarController = {
       if (type === 'event') {
         const event = await AcademicCalendar.findByPk(id);
         if (!event) return res.status(404).json({ message: 'Event not found' });
-        await event.update(data);
+        
+        // Sanitize end_date
+        const end_date = data.end_date === '' ? null : data.end_date;
+        
+        await event.update({
+            ...data,
+            end_date: end_date
+        });
         res.json({ message: 'Event updated successfully', data: event });
       } else if (type === 'holiday') {
         const holiday = await HolidayList.findByPk(id);

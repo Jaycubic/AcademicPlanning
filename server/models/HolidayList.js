@@ -20,6 +20,7 @@ const HolidayList = sequelize.define('HolidayList', {
     allowNull: false,
   },
 }, {
+  schema: 'app',
   tableName: 'holiday_list',
   timestamps: true,
   underscored: true,

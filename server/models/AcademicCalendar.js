@@ -28,6 +28,7 @@ const AcademicCalendar = sequelize.define('AcademicCalendar', {
     allowNull: true,
   },
 }, {
+  schema: 'app',
   tableName: 'academic_calendar',
   timestamps: true,
   underscored: true,

@@ -126,7 +126,7 @@ const exportController = {
                 if (s.major === 'Undeclared Major' || !s.major) s.major = record.major || '';
                 if (s.minor === 'Undeclared Minor' || !s.minor) s.minor = record.minor || '';
 
-                const credits = (parseFloat(record.course_credits_earned) || 0) / 10;
+                const credits = parseFloat(record.course_credits_earned) || 0;
                 const hasCredits = record.course_credits_earned !== null && record.course_credits_earned !== undefined && record.course_credits_earned !== '';
                 
                 // Robust Deduplication: Use Term, Code, Title, and Connection ID as identity

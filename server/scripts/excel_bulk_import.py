@@ -133,6 +133,11 @@ def main():
         if missing_headers:
             print(f"Warning: Missing high-priority columns: {', '.join(missing_headers)}")
 
+        # DEBUG: Peek at raw credits
+        if 'course_credits_earned' in db_df.columns:
+            print("[DEBUG] First 5 raw course_credits_earned values:")
+            print(db_df['course_credits_earned'].head(5))
+
         # Post-processing: Handle Data Types
         print("Cleansing data types...")
         # Dates - specify dayfirst=True to avoid warnings
@@ -153,6 +158,11 @@ def main():
             if col in db_df.columns:
                 # Convert to numeric first, then round, then Nullable Integer
                 db_df[col] = pd.to_numeric(db_df[col], errors='coerce').round().astype('Int64')
+        
+        # DEBUG: Peek at processed credits
+        if 'course_credits_earned' in db_df.columns:
+            print("[DEBUG] First 5 processed course_credits_earned values:")
+            print(db_df['course_credits_earned'].head(5))
 
         # Floats - convert to numeric
         float_cols = [

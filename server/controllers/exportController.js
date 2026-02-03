@@ -126,7 +126,7 @@ const exportController = {
                 if (s.major === 'Undeclared Major' || !s.major) s.major = record.major || '';
                 if (s.minor === 'Undeclared Minor' || !s.minor) s.minor = record.minor || '';
 
-                const credits = parseFloat(record.course_credits_earned) || 0;
+                const credits = (parseFloat(record.course_credits_earned) || 0) / 10;
                 const hasCredits = record.course_credits_earned !== null && record.course_credits_earned !== undefined && record.course_credits_earned !== '';
                 
                 // Robust Deduplication: Use Term, Code, Title, and Connection ID as identity
@@ -138,22 +138,14 @@ const exportController = {
                 ].join('|');
 
                 const isDuplicate = s.processed_courses.has(identity);
-                const isDebug = record.student_id === '240951';
-
-                if (isDebug) {
-                    console.log(`[DEBUG 240951] Processing row: ${record.pe_group_name} | ${record.course_code} | ${record.course_title} | Credits: ${credits}`);
-                    console.log(`[DEBUG 240951] Identity: ${identity} | Duplicate: ${isDuplicate} | HasCredits: ${hasCredits}`);
-                }
 
                 if (hasCredits && !isDuplicate) {
                     const gn = normalize(record.pe_group_name);
                     if (gn === 'foundation core') {
                         s.foundation_core += credits;
-                        if (isDebug) console.log(`[DEBUG 240951] -> Added ${credits} to Foundation Core. New Total: ${s.foundation_core}`);
                     }
                     if (gn === 'experiential learning programs') {
                         s.experiential_learning += credits;
-                        if (isDebug) console.log(`[DEBUG 240951] -> Added ${credits} to Exp Learning. New Total: ${s.experiential_learning}`);
                     }
                     if (isUok(gn, 'UoK - Fine & Performing Arts')) s.uok_fine += credits;
                     if (isUok(gn, 'UoK - Global Studies')) s.uok_global += credits;
@@ -166,10 +158,8 @@ const exportController = {
                 // Always track this row to prevent repeats, even if it has no IDs
                 s.processed_courses.add(identity);
 
-                // Sports 'S' grade count
                 if (!isDuplicate && normalize(record.pe_group_name) === 'sports courses' && record.grade === 'S') {
                     s.sports += 1;
-                    if (isDebug) console.log(`[DEBUG 240951] -> Incremented Sports. New Total: ${s.sports}`);
                 }
 
                 // Specialization Logic
@@ -178,11 +168,9 @@ const exportController = {
                     if (hasCredits && !isDuplicate) {
                         if (type === 'mjco' || type === 'mjel') {
                             s.major_earned_credits += credits;
-                            if (isDebug) console.log(`[DEBUG 240951] -> Added ${credits} to Major Credits. New Total: ${s.major_earned_credits}`);
                         }
                         if (type === 'mnco' || type === 'mnel') {
                             s.minor_earned_credits += credits;
-                            if (isDebug) console.log(`[DEBUG 240951] -> Added ${credits} to Minor Credits. New Total: ${s.minor_earned_credits}`);
                         }
                     }
                     if (!isDuplicate) {
@@ -232,7 +220,7 @@ const exportController = {
                 }
 
                 s.cgpa = finalCgpa;
-                s.total_earned_credits = s.program_credits_max;
+                s.total_earned_credits = s.program_credits_max / 10;
 
                 // Adjust Major/Minor text if empty
                 if (!s.major) s.major = 'Undeclared Major';

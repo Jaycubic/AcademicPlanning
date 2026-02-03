@@ -10,6 +10,7 @@ const CGPA_URL = `${API_BASE}/cgpa-auditing`;
 const SPECIALIZATION_URL = `${API_BASE}/specialization-auditing`;
 const EXPERIENTIAL_URL = `${API_BASE}/experiential-learning-auditing`;
 const FOUNDATION_URL = `${API_BASE}/foundation-core-auditing`;
+const SAVE_AUDIT_URL = `${API_BASE}/save-audit`;
 
 class AuditingService {
   async getDeviceId() {
@@ -149,6 +150,36 @@ class AuditingService {
       }
       throw new Error(errorMsg);
     }
+  }
+
+  async saveSnapshot(data) {
+    return this.fetch(`${SAVE_AUDIT_URL}/save`, 'POST', data);
+  }
+
+  async importExcel(file, onProgress) {
+    const deviceId = await this.getDeviceId();
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const config = {
+      method: 'POST',
+      url: `${API_BASE}/import/audit-excel`,
+      data: formData,
+      headers: {
+        'x-device-id': deviceId,
+        'Content-Type': 'multipart/form-data'
+      },
+      withCredentials: true,
+      onUploadProgress: (progressEvent) => {
+        if (onProgress) {
+          const percentCompleted = Math.round((progressEvent.loaded * 100) / progressEvent.total);
+          onProgress(percentCompleted);
+        }
+      }
+    };
+
+    const response = await axios(config);
+    return response.data;
   }
 }
 

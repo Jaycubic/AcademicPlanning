@@ -1,0 +1,90 @@
+const { spawn } = require('child_process');
+const path = require('path');
+const fs = require('fs');
+const multer = require('multer');
+
+// Configure multer for file uploads
+const storage = multer.diskStorage({
+    destination: (req, file, cb) => {
+        const tempDir = path.join(__dirname, '../temp/uploads');
+        if (!fs.existsSync(tempDir)) {
+            fs.mkdirSync(tempDir, { recursive: true });
+        }
+        cb(null, tempDir);
+    },
+    filename: (req, file, cb) => {
+        cb(null, `excel_import_${Date.now()}_${file.originalname}`);
+    }
+});
+
+const upload = multer({ 
+    storage,
+    limits: { fileSize: 100 * 1024 * 1024 } // 100MB limit
+}).single('file');
+
+const excelImportController = {
+    async importExcel(req, res) {
+        upload(req, res, async (err) => {
+            if (err) {
+                console.error('Upload Error:', err);
+                return res.status(500).json({ message: 'File upload failed', error: err.message });
+            }
+
+            if (!req.file) {
+                return res.status(400).json({ message: 'No file uploaded' });
+            }
+
+            const filePath = req.file.path;
+            const pythonScript = path.join(__dirname, '../scripts/excel_bulk_import.py');
+            const pythonCmd = process.platform === 'win32' ? 'python' : 'python3';
+
+            console.log(`[ExcelImport] Starting process for file: ${filePath}`);
+
+            // Spawn python process
+            const pythonProcess = spawn(pythonCmd, [pythonScript, filePath], {
+                env: {
+                    ...process.env,
+                    PYTHONIOENCODING: 'utf-8'
+                }
+            });
+
+            let output = '';
+            let errorOutput = '';
+
+            pythonProcess.stdout.on('data', (data) => {
+                output += data.toString();
+                console.log(`[ExcelImport Python]: ${data.toString().trim()}`);
+            });
+
+            pythonProcess.stderr.on('data', (data) => {
+                errorOutput += data.toString();
+                console.error(`[ExcelImport Python Error]: ${data.toString().trim()}`);
+            });
+
+            pythonProcess.on('close', (code) => {
+                // Cleanup file
+                try {
+                    fs.unlinkSync(filePath);
+                } catch (e) {
+                    console.warn(`[ExcelImport] Failed to cleanup file: ${filePath}`);
+                }
+
+                if (code === 0) {
+                    res.json({ 
+                        success: true, 
+                        message: 'Bulk import completed successfully.', 
+                        output: output.trim().split('\n')
+                    });
+                } else {
+                    res.status(500).json({ 
+                        success: false, 
+                        message: 'Bulk import failed.', 
+                        error: errorOutput || 'Unknown error occurred in Python script.'
+                    });
+                }
+            });
+        });
+    }
+};
+
+module.exports = excelImportController;

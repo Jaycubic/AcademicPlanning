@@ -80,7 +80,8 @@ import {
     BuildingLibraryIcon,
     BookOpenIcon,
     ArrowPathIcon,
-    ArrowDownTrayIcon
+    ArrowDownTrayIcon,
+    DocumentArrowUpIcon
 } from '@heroicons/react/24/outline';
 
 const MotionBox = motion(Box);
@@ -115,6 +116,8 @@ const AuditingConsole = () => {
     // Modal State
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [modalContent, setModalContent] = useState({ type: '', data: null, title: '', subType: null });
+    const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
+    const [saveForm, setSaveForm] = useState({ name: '', description: '' });
 
     // Section Refs for Scroll
     const sections = useRef({
@@ -362,6 +365,44 @@ const AuditingConsole = () => {
                 description: error.message,
                 status: 'error',
             });
+        }
+    };
+
+    const handleSaveAudit = async () => {
+        if (!saveForm.name) {
+            auditToast({
+                title: 'Validation Error',
+                description: 'Snapshot name is required.',
+                status: 'warning',
+            });
+            return;
+        }
+
+        setLoading(true);
+        try {
+            await auditingService.saveSnapshot({
+                ...saveForm,
+                batch: filters.batch,
+                academicYear: filters.academicYear,
+                period: filters.period,
+                createdBy: 'System User' // Fallback or get from context if available
+            });
+
+            auditToast({
+                title: 'Snapshot Saved',
+                description: 'Audit data has been permanently archived.',
+                status: 'success',
+            });
+            setIsSaveModalOpen(false);
+            setSaveForm({ name: '', description: '' });
+        } catch (error) {
+            auditToast({
+                title: 'Save Failed',
+                description: error.response?.data?.message || 'Failed to save snapshot.',
+                status: 'error',
+            });
+        } finally {
+            setLoading(false);
         }
     };
 
@@ -805,23 +846,36 @@ const AuditingConsole = () => {
                                         colorScheme="blue"
                                         bgGradient="linear(to-r, blue.500, purple.500)"
                                         _hover={{ bgGradient: 'linear(to-r, blue.600, purple.600)', transform: 'translateY(-1px)' }}
-                                        leftIcon={<ArrowPathIcon className="h-5 w-5" />}
                                         isLoading={loading}
+                                        leftIcon={<PlayIcon style={{ width: '18px' }} />}
+                                        px={8}
                                         isDisabled={!filters.batch || !filters.academicYear}
                                         w="full"
                                     >
-                                        Run Audit
+                                        Audit
                                     </Button>
-                                    <IconButton
-                                        onClick={handleExportExcel}
-                                        colorScheme="green"
-                                        aria-label="Export to Excel"
-                                        icon={<ArrowDownTrayIcon className="h-5 w-5" />}
-                                        isDisabled={!hasAuditData || loading}
-                                        variant="solid"
-                                        bgGradient="linear(to-r, green.400, teal.400)"
-                                        _hover={{ bgGradient: 'linear(to-r, green.500, teal.500)', transform: 'translateY(-1px)' }}
-                                    />
+                                    <HStack spacing={2}>
+                                        <Tooltip label="Save Audit Snapshot">
+                                            <IconButton
+                                                icon={<DocumentArrowUpIcon style={{ width: '20px' }} />}
+                                                colorScheme="green"
+                                                variant="outline"
+                                                onClick={() => setIsSaveModalOpen(true)}
+                                                isDisabled={!hasAuditData || loading}
+                                                aria-label="Save Snapshot"
+                                            />
+                                        </Tooltip>
+                                        <Tooltip label="Export to Excel">
+                                            <IconButton
+                                                icon={<ArrowDownTrayIcon style={{ width: '20px' }} />}
+                                                colorScheme="blue"
+                                                variant="outline"
+                                                onClick={handleExportExcel}
+                                                isDisabled={!hasAuditData || loading}
+                                                aria-label="Export Excel"
+                                            />
+                                        </Tooltip>
+                                    </HStack>
                                 </Grid>
                             </Grid>
                         </CardBody>
@@ -1059,6 +1113,58 @@ const AuditingConsole = () => {
                     <ModalHeader>{modalContent.title}</ModalHeader>
                     <ModalCloseButton />
                     <ModalBody p={6} pb={8}>{renderModalContent()}</ModalBody>
+                </ModalContent>
+            </Modal>
+
+            {/* Save Snapshot Modal */}
+            <Modal isOpen={isSaveModalOpen} onClose={() => setIsSaveModalOpen(false)} size="md">
+                <ModalOverlay backdropFilter="blur(4px)" />
+                <ModalContent borderRadius="2xl" shadow="2xl">
+                    <ModalHeader borderBottom="1px solid" borderColor="gray.100" py={6}>
+                        <VStack align="start" spacing={1}>
+                            <Text fontSize="xl" fontWeight="900" bgGradient="linear(to-r, green.600, blue.600)" bgClip="text">
+                                Save Audit Snapshot
+                            </Text>
+                            <Text fontSize="sm" color="gray.500" fontWeight="normal">
+                                Archiving: {filters.batch} | {filters.academicYear} | {filters.period}
+                            </Text>
+                        </VStack>
+                    </ModalHeader>
+                    <ModalCloseButton mt={4} />
+                    <ModalBody py={8}>
+                        <VStack spacing={6}>
+                            <Box w="full">
+                                <Text mb={2} fontSize="sm" fontWeight="bold" color="gray.600">Snapshot Name *</Text>
+                                <Input
+                                    placeholder="e.g., Final Audit - Jan 2026"
+                                    value={saveForm.name}
+                                    onChange={(e) => setSaveForm({ ...saveForm, name: e.target.value })}
+                                />
+                            </Box>
+                            <Box w="full">
+                                <Text mb={2} fontSize="sm" fontWeight="bold" color="gray.600">Description (Optional)</Text>
+                                <Input
+                                    as="textarea"
+                                    placeholder="Add context about this audit..."
+                                    value={saveForm.description}
+                                    onChange={(e) => setSaveForm({ ...saveForm, description: e.target.value })}
+                                    h="100px"
+                                    py={2}
+                                />
+                            </Box>
+                            <Button
+                                w="full"
+                                colorScheme="green"
+                                size="lg"
+                                onClick={handleSaveAudit}
+                                isLoading={loading}
+                                loadingText="Saving..."
+                                leftIcon={<DocumentArrowUpIcon style={{ width: '20px' }} />}
+                            >
+                                Confirm Save
+                            </Button>
+                        </VStack>
+                    </ModalBody>
                 </ModalContent>
             </Modal>
         </Box>

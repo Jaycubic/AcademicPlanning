@@ -36,6 +36,8 @@ import {
   Checkbox,
   Skeleton,
   SkeletonText,
+  Icon,
+  Progress,
 } from '@chakra-ui/react';
 import {
   ChevronLeftIcon,
@@ -44,9 +46,11 @@ import {
   FunnelIcon,
   CloudArrowDownIcon,
   XMarkIcon,
+  ArrowPathIcon,
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso } from 'react-virtuoso';
 import { degreeProgressAuditService } from '../services/degreeProgressAuditService';
+import { auditingService } from '../services/auditingService';
 
 // Shimmer Animation
 const Shimmer = () => (
@@ -101,6 +105,9 @@ function DegreeProgressAudit() {
   const [importProgress, setImportProgress] = useState(null); // { percent, processed, total, stage }
   const [loadingFilters, setLoadingFilters] = useState({});
   const [searchInput, setSearchInput] = useState('');
+  const [isUploadingBulk, setIsUploadingBulk] = useState(false);
+  const [bulkUploadProgress, setBulkUploadProgress] = useState(0);
+  const fileInputRef = useRef(null);
 
   const toast = useToast();
   const displayMode = useBreakpointValue({ base: 'mobile', md: 'desktop' });
@@ -219,6 +226,40 @@ function DegreeProgressAudit() {
       toast({ title: 'Error', description: error.response?.data?.message || error.message, status: 'error', duration: 3000 });
       setIsImporting(false);
       setImportProgress(null);
+    }
+  };
+
+  const handleExcelImport = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    setIsUploadingBulk(true);
+    setBulkUploadProgress(0);
+
+    try {
+      await auditingService.importExcel(file, (progress) => {
+        setBulkUploadProgress(progress);
+      });
+
+      toast({
+        title: 'Import Successful',
+        description: 'Bulk Excel import has been processed.',
+        status: 'success',
+        duration: 5000,
+      });
+      fetchData();
+    } catch (error) {
+      console.error('Import Failed:', error);
+      toast({
+        title: 'Import Failed',
+        description: error.response?.data?.message || 'Bulk import failed.',
+        status: 'error',
+        duration: 5000,
+      });
+    } finally {
+      setIsUploadingBulk(false);
+      setBulkUploadProgress(0);
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
@@ -359,6 +400,16 @@ function DegreeProgressAudit() {
                   </Box>
                 </Box>
               )}
+              {isUploadingBulk && (
+                <Box width="100%" maxW="400px">
+                  <Flex justify="space-between" mb={1}>
+                    <Text fontSize="xs" fontWeight="bold" color="orange.600">
+                      Uploading Excel: {bulkUploadProgress}%
+                    </Text>
+                  </Flex>
+                  <Progress value={bulkUploadProgress} size="xs" colorScheme="orange" borderRadius="full" />
+                </Box>
+              )}
               <Tooltip label="Import from Sheet" hasArrow>
                 <IconButton
                   icon={isImporting ? <Spinner size="sm" /> : <CloudArrowDownIcon className="h-5 w-5" />}
@@ -367,6 +418,23 @@ function DegreeProgressAudit() {
                   aria-label="Import from Sheet"
                 />
               </Tooltip>
+              <Tooltip label="Bulk Excel Import" hasArrow>
+                <IconButton
+                  icon={isUploadingBulk ? <Spinner size="sm" /> : <Icon as={ArrowPathIcon} className="h-5 w-5" />}
+                  onClick={() => fileInputRef.current?.click()}
+                  isDisabled={isUploadingBulk}
+                  aria-label="Bulk Excel Import"
+                  colorScheme="orange"
+                  variant="outline"
+                />
+              </Tooltip>
+              <input
+                type="file"
+                ref={fileInputRef}
+                style={{ display: 'none' }}
+                accept=".xlsx,.xls,.xlsb"
+                onChange={handleExcelImport}
+              />
             </VStack>
           </Flex>
 

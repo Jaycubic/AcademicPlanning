@@ -76,10 +76,16 @@ const excelImportController = {
                         output: output.trim().split('\n')
                     });
                 } else {
+                    const fullErrorMessage = [
+                      'Bulk import failed.',
+                      errorOutput ? `Python Error: ${errorOutput.trim()}` : '',
+                      output ? `Process Output:\n${output.trim()}` : ''
+                    ].filter(Boolean).join('\n\n');
+
                     res.status(500).json({ 
                         success: false, 
                         message: 'Bulk import failed.', 
-                        error: errorOutput || 'Unknown error occurred in Python script.'
+                        error: fullErrorMessage || 'Unknown error occurred in Python script.'
                     });
                 }
             });

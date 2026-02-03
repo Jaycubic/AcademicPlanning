@@ -8,7 +8,12 @@ import json
 
 def normalize_header(h):
     if not h: return ""
-    return str(h).strip().lower().replace(":", " ").replace("(", " ").replace(")", " ").replace("-", " ").replace(".", " ").replace("/", " ").replace("\\", " ").replace("  ", " ").strip()
+    import re
+    # Remove special chars and normalize spaces
+    s = str(h).strip().lower()
+    s = re.sub(r'[:\(\)\-\.\/\\]', ' ', s)
+    s = re.sub(r'\s+', ' ', s).strip()
+    return s
 
 def main():
     if len(sys.argv) < 2:
@@ -17,21 +22,19 @@ def main():
 
     excel_path = sys.argv[1]
     
-    # DB Connection params
-    db_host = os.environ.get('DBP_HOST', 'localhost')
+    # DB Connection params (Matching server/config/connection.js)
+    db_host = os.environ.get('DBP_HOST', '127.0.0.1')
     db_name = os.environ.get('DBP_NAME', 'academicplanning')
-    db_user = os.environ.get('DBP_USER', 'jofrey')
-    db_pass = os.environ.get('DBP_PASSWORD', '2025')
+    db_user = os.environ.get('DBP_USER', 'postgres')
+    db_pass = os.environ.get('DBP_PASSWORD', '')
     db_port = os.environ.get('DBP_PORT', '5432')
 
     conn_string = f"postgresql://{db_user}:{db_pass}@{db_host}:{db_port}/{db_name}"
     
     try:
         print(f"Reading Excel file: {excel_path}...")
-        # engine='calamine' or 'openpyxl' depends on file type. pandas usually detects.
-        # For very big files, we might need chunks or specific engines.
         df = pd.read_excel(excel_path)
-        print(f"Loaded {len(df)} rows.")
+        print(f"Loaded {len(df)} rows and {len(df.columns)} columns.")
 
         # Header Mapping (Mirroring degreeProgressAuditController.js fieldToHeader)
         field_to_header = {
@@ -94,22 +97,28 @@ def main():
         }
 
         # Create a reverse map for the dataframe columns
-        df_headers_norm = {normalize_header(c): c for c in df.columns}
+        # If multiple columns have the same name, we use the first one (pandas assigns .1, .2 to others)
+        df_headers_norm = {}
+        for c in df.columns:
+            norm = normalize_header(c)
+            if norm and norm not in df_headers_norm:
+                df_headers_norm[norm] = c
         
         # Build new dataframe with DB field names
         db_df = pd.DataFrame()
+        missing_headers = []
         for db_field, excel_header in field_to_header.items():
             norm_target = normalize_header(excel_header)
             if norm_target in df_headers_norm:
                 actual_col = df_headers_norm[norm_target]
                 db_df[db_field] = df[actual_col]
-                # Special handling for duplicate column names in Excel (like "Credits Attempted")
-                # Pandas handles them as .1, .2 etc if they occupy the same space
-                # But our map only has one key. 
-                # Optimization: if multiple columns match, we might need a more complex logic.
-                # For now, we follow the order in field_to_header which mirrors the Google Sheet logic.
             else:
                 db_df[db_field] = None
+                if db_field in ['student_id', 'class_year', 'course_code']:
+                    missing_headers.append(f"{db_field} ({excel_header})")
+
+        if missing_headers:
+            print(f"Warning: Missing high-priority columns: {', '.join(missing_headers)}")
 
         # Post-processing: Handle Data Types
         date_cols = ['admission_date', 'start_date', 'end_date']
@@ -124,11 +133,17 @@ def main():
                 db_df[col] = db_df[col].fillna(False)
 
         # Smart Replacement Logic: Identify unique class_year values
-        if 'class_year' in db_df.columns:
+        if 'class_year' in db_df.columns and not db_df['class_year'].isnull().all():
             unique_batches = db_df['class_year'].dropna().unique().tolist()
             print(f"Identified batches in file: {unique_batches}")
             
-            conn = psycopg2.connect(host=db_host, database=db_name, user=db_user, password=db_pass, port=db_port)
+            try:
+                conn = psycopg2.connect(host=db_host, database=db_name, user=db_user, password=db_pass, port=db_port)
+            except Exception as conn_err:
+                print(f"Database connection failed: {str(conn_err)}")
+                print(f"Attempted connection: Host={db_host}, DB={db_name}, User={db_user}")
+                sys.exit(1)
+
             cur = conn.cursor()
             
             if unique_batches:
@@ -139,14 +154,12 @@ def main():
                 print(f"Deleted {cur.rowcount} records.")
             
             # Bulk Insert using COPY
-            # Prepare buffer
             output = io.StringIO()
-            # We must use proper CSV escaping for copy
             db_df.to_csv(output, index=False, header=False, sep=',', na_rep='', quoting=1)
             output.seek(0)
             
             # COPY command
-            columns = ", ".join(db_df.columns)
+            columns = ", ".join([f'"{c}"' for c in db_df.columns])
             copy_sql = f"COPY app.degreeprogressaudit ({columns}) FROM STDIN WITH (FORMAT CSV, HEADER false, NULL '', DELIMITER ',', QUOTE '\"')"
             
             cur.copy_expert(copy_sql, output)
@@ -156,7 +169,7 @@ def main():
             cur.close()
             conn.close()
         else:
-            print("Error: 'class_year' column not found in data. Aborting.")
+            print("Error: 'class_year' (Program Enrollment: Class Year) column not found or empty. Aborting.")
             sys.exit(1)
 
         print("Bulk import process finished.")

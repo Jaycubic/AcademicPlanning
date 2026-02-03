@@ -164,6 +164,16 @@ def main():
             if col in db_df.columns:
                 db_df[col] = pd.to_numeric(db_df[col], errors='coerce')
 
+        # String Cleanup & Fallbacks
+        string_cols = [c for c in db_df.columns if c not in date_cols + int_cols + float_cols + ['ignore_credits_earned', 'ignore_gpa_calc', 'retake', 'manual_override']]
+        for col in string_cols:
+            db_df[col] = db_df[col].astype(str).replace(['nan', 'NaN', 'None', '<NA>'], None).str.strip()
+        
+        # Fallback for Scholastic Name / Student Name
+        if 'student_name' in db_df.columns and 'scholastic_name' in db_df.columns:
+            db_df['scholastic_name'] = db_df['scholastic_name'].fillna(db_df['student_name'])
+            db_df['student_name'] = db_df['student_name'].fillna(db_df['scholastic_name'])
+
         bool_cols = ['ignore_credits_earned', 'ignore_gpa_calc', 'retake', 'manual_override']
         for col in bool_cols:
             if col in db_df.columns:

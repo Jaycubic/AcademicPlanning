@@ -19,11 +19,11 @@ const DegreeProgressAudit = sequelize.define('degreeprogressaudit', {
   },
   scholastic_name: {
     type: DataTypes.TEXT,
-    allowNull: false,
+    allowNull: true,
   },
   email: {
     type: DataTypes.TEXT,
-    allowNull: false,
+    allowNull: true,
   },
   admission_date: {
     type: DataTypes.DATEONLY,

@@ -77,7 +77,7 @@ const exportController = {
                         'grade', 'major', 'minor', 'my_term', 'cumulative_gpa',
                         'program_credits_earned', 'discipline_req_shortname', 'class_year',
                         'plan_requirement_name', 'parent_pe_discipline_req_name',
-                        'course_code', 'course_connection_id'
+                        'course_code', 'course_connection_id', 'course_title'
                     ],
                     raw: true
                 })
@@ -111,12 +111,12 @@ const exportController = {
                         minor_earned_credits: 0,
                         minor_core_count: 0,
                         cgpa: 0,
-                        total_earned_credits: 0, // Will take from max
+                        total_earned_credits: 0,
                         // Helpers for max term logic
                         max_term: 0,
                         cgpa_map: {}, // term -> gpa
                         program_credits_max: 0,
-                        processed_courses: new Set() // tracking for deduplication: "course_code-course_connection_id"
+                        processed_courses: new Set() // tracking for deduplication: "term|code|title|connection_id"
                     };
                 }
 
@@ -129,9 +129,15 @@ const exportController = {
                 const credits = parseFloat(record.course_credits_earned) || 0;
                 const hasCredits = record.course_credits_earned !== null && record.course_credits_earned !== undefined && record.course_credits_earned !== '';
                 
-                // Deduplication logic: Check if this course attempt was already processed for this category
-                const courseId = `${record.course_code || 'N/A'}-${record.course_connection_id || 'N/A'}`;
-                const isDuplicate = s.processed_courses.has(courseId);
+                // Robust Deduplication: Use Term, Code, Title, and Connection ID as identity
+                const identity = [
+                    record.my_term || '0',
+                    normalize(record.course_code) || 'no_code',
+                    normalize(record.course_title) || 'no_title',
+                    record.course_connection_id || 'no_conn'
+                ].join('|');
+
+                const isDuplicate = s.processed_courses.has(identity);
 
                 if (hasCredits && !isDuplicate) {
                     const gn = normalize(record.pe_group_name);
@@ -145,10 +151,8 @@ const exportController = {
                     if (gn === 'value added courses') s.value_added += credits;
                 }
 
-                // Update processed courses set ONLY if it has real identity
-                if (record.course_code || record.course_connection_id) {
-                    s.processed_courses.add(courseId);
-                }
+                // Always track this row to prevent repeats, even if it has no IDs
+                s.processed_courses.add(identity);
 
                 // Sports 'S' grade count
                 if (!isDuplicate && normalize(record.pe_group_name) === 'sports courses' && record.grade === 'S') {

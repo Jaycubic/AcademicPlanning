@@ -138,11 +138,23 @@ const exportController = {
                 ].join('|');
 
                 const isDuplicate = s.processed_courses.has(identity);
+                const isDebug = record.student_id === '240951';
+
+                if (isDebug) {
+                    console.log(`[DEBUG 240951] Processing row: ${record.pe_group_name} | ${record.course_code} | ${record.course_title} | Credits: ${credits}`);
+                    console.log(`[DEBUG 240951] Identity: ${identity} | Duplicate: ${isDuplicate} | HasCredits: ${hasCredits}`);
+                }
 
                 if (hasCredits && !isDuplicate) {
                     const gn = normalize(record.pe_group_name);
-                    if (gn === 'foundation core') s.foundation_core += credits;
-                    if (gn === 'experiential learning programs') s.experiential_learning += credits;
+                    if (gn === 'foundation core') {
+                        s.foundation_core += credits;
+                        if (isDebug) console.log(`[DEBUG 240951] -> Added ${credits} to Foundation Core. New Total: ${s.foundation_core}`);
+                    }
+                    if (gn === 'experiential learning programs') {
+                        s.experiential_learning += credits;
+                        if (isDebug) console.log(`[DEBUG 240951] -> Added ${credits} to Exp Learning. New Total: ${s.experiential_learning}`);
+                    }
                     if (isUok(gn, 'UoK - Fine & Performing Arts')) s.uok_fine += credits;
                     if (isUok(gn, 'UoK - Global Studies')) s.uok_global += credits;
                     if (isUok(gn, 'UoK - Humanities')) s.uok_human += credits;
@@ -157,14 +169,21 @@ const exportController = {
                 // Sports 'S' grade count
                 if (!isDuplicate && normalize(record.pe_group_name) === 'sports courses' && record.grade === 'S') {
                     s.sports += 1;
+                    if (isDebug) console.log(`[DEBUG 240951] -> Incremented Sports. New Total: ${s.sports}`);
                 }
 
                 // Specialization Logic
                 if (isSpecialization(record.pe_group_name)) {
                     const type = normalize(record.discipline_req_shortname);
                     if (hasCredits && !isDuplicate) {
-                        if (type === 'mjco' || type === 'mjel') s.major_earned_credits += credits;
-                        if (type === 'mnco' || type === 'mnel') s.minor_earned_credits += credits;
+                        if (type === 'mjco' || type === 'mjel') {
+                            s.major_earned_credits += credits;
+                            if (isDebug) console.log(`[DEBUG 240951] -> Added ${credits} to Major Credits. New Total: ${s.major_earned_credits}`);
+                        }
+                        if (type === 'mnco' || type === 'mnel') {
+                            s.minor_earned_credits += credits;
+                            if (isDebug) console.log(`[DEBUG 240951] -> Added ${credits} to Minor Credits. New Total: ${s.minor_earned_credits}`);
+                        }
                     }
                     if (!isDuplicate) {
                         if (type === 'mjco') s.major_core_count += 1;

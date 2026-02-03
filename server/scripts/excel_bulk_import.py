@@ -22,8 +22,12 @@ except ImportError as e:
 def normalize_header(h):
     if not h: return ""
     import re
+    s = str(h).strip()
+    # Strip pandas duplicate suffix like .1, .2, .3
+    # This ensures "Credits Earned.1" normalizes to "credits earned"
+    s = re.sub(r'\.\d+$', '', s)
+    s = s.lower()
     # Remove special chars and normalize spaces
-    s = str(h).strip().lower()
     s = re.sub(r'[:\(\)\-\.\/\\]', ' ', s)
     s = re.sub(r'\s+', ' ', s).strip()
     return s
@@ -110,12 +114,17 @@ def main():
         }
 
         # Create a reverse map for the dataframe columns
-        # If multiple columns have the same name, we use the first one (pandas assigns .1, .2 to others)
+        # Matches Google Sheets logic: LAST occurrence wins
         df_headers_norm = {}
         for c in df.columns:
             norm = normalize_header(c)
-            if norm and norm not in df_headers_norm:
+            if norm:
                 df_headers_norm[norm] = c
+        
+        # Log resolution for duplicate-prone columns
+        for target in ['credits earned', 'credits attempted', 'gpa']:
+            if target in df_headers_norm:
+                print(f"[DEBUG] Header Resolution: '{target}' mapped to Excel column: '{df_headers_norm[target]}'")
         
         # Build new dataframe with DB field names
         db_df = pd.DataFrame()

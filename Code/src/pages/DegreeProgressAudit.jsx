@@ -410,24 +410,26 @@ function DegreeProgressAudit() {
                   <Progress value={bulkUploadProgress} size="xs" colorScheme="orange" borderRadius="full" />
                 </Box>
               )}
-              <Tooltip label="Import from Sheet" hasArrow>
-                <IconButton
-                  icon={isImporting ? <Spinner size="sm" /> : <CloudArrowDownIcon className="h-5 w-5" />}
-                  onClick={handleImport}
-                  isDisabled={isImporting}
-                  aria-label="Import from Sheet"
-                />
-              </Tooltip>
-              <Tooltip label="Bulk Excel Import" hasArrow>
-                <IconButton
-                  icon={isUploadingBulk ? <Spinner size="sm" /> : <Icon as={ArrowPathIcon} className="h-5 w-5" />}
-                  onClick={() => fileInputRef.current?.click()}
-                  isDisabled={isUploadingBulk}
-                  aria-label="Bulk Excel Import"
-                  colorScheme="orange"
-                  variant="outline"
-                />
-              </Tooltip>
+              <HStack spacing={2}>
+                <Tooltip label="Bulk Excel Import" hasArrow>
+                  <IconButton
+                    icon={isUploadingBulk ? <Spinner size="sm" /> : <Icon as={ArrowPathIcon} className="h-5 w-5" />}
+                    onClick={() => fileInputRef.current?.click()}
+                    isDisabled={isUploadingBulk}
+                    aria-label="Bulk Excel Import"
+                    colorScheme="orange"
+                    variant="outline"
+                  />
+                </Tooltip>
+                <Tooltip label="Import from Sheet" hasArrow>
+                  <IconButton
+                    icon={isImporting ? <Spinner size="sm" /> : <CloudArrowDownIcon className="h-5 w-5" />}
+                    onClick={handleImport}
+                    isDisabled={isImporting}
+                    aria-label="Import from Sheet"
+                  />
+                </Tooltip>
+              </HStack>
               <input
                 type="file"
                 ref={fileInputRef}

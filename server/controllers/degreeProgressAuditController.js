@@ -268,7 +268,7 @@ const degreeProgressAuditController = {
         class_year: 'Program Enrollment: Class Year',
         my_term: 'My Term',
         pe_pathway_id: 'PE Pathway ID',
-        enrollment_status: 'Enrollment Status',
+        enrollment_status: 'Course Enrollment Status',
         term_name: 'Term: Term Name',
         term_credits_attempted: 'Credits Attempted',
         term_credits_earned: 'Credits Earned',
@@ -302,10 +302,10 @@ const degreeProgressAuditController = {
         plan_requirement_name: 'Plan Requirement (Course): Plan Requirement Name',
         discipline_req_shortname: 'Discipline Req. Shortname',
         parent_pe_discipline_req_name: 'Parent: PE Discipline Requirement Name',
-        degree_awarded: 'Discipline Requirement: Program Discipline Degree Awarded',
+        degree_awarded: 'Discipline Requirement: Program Discipline: Degree Awarded',
         degree: 'Program Enrollment: Degree',
         manual_override: 'Manual Override',
-        parent_text: 'Parent text',
+        parent_text: 'Parent Text',
       };
 
       const requiredFields = ['student_id', 'student_name', 'email', 'course_code', 'course_title', 'enrollment_status', 'term_name', 'course_connection_id'];

@@ -73,7 +73,7 @@ def main():
             'class_year': 'Program Enrollment: Class Year',
             'my_term': 'My Term',
             'pe_pathway_id': 'PE Pathway ID',
-            'enrollment_status': 'Enrollment Status',
+            'enrollment_status': 'Course Enrollment Status',
             'term_name': 'Term: Term Name',
             'term_credits_attempted': 'Credits Attempted',
             'term_credits_earned': 'Credits Earned',
@@ -107,10 +107,10 @@ def main():
             'plan_requirement_name': 'Plan Requirement (Course): Plan Requirement Name',
             'discipline_req_shortname': 'Discipline Req. Shortname',
             'parent_pe_discipline_req_name': 'Parent: PE Discipline Requirement Name',
-            'degree_awarded': 'Discipline Requirement: Program Discipline Degree Awarded',
+            'degree_awarded': 'Discipline Requirement: Program Discipline: Degree Awarded',
             'degree': 'Program Enrollment: Degree',
             'manual_override': 'Manual Override',
-            'parent_text': 'Parent text',
+            'parent_text': 'Parent Text',
         }
 
         # Create a reverse map for the dataframe columns
@@ -120,11 +120,6 @@ def main():
             norm = normalize_header(c)
             if norm:
                 df_headers_norm[norm] = c
-        
-        # Log resolution for duplicate-prone columns
-        for target in ['credits earned', 'credits attempted', 'gpa']:
-            if target in df_headers_norm:
-                print(f"[DEBUG] Header Resolution: '{target}' mapped to Excel column: '{df_headers_norm[target]}'")
         
         # Build new dataframe with DB field names
         db_df = pd.DataFrame()
@@ -141,11 +136,6 @@ def main():
 
         if missing_headers:
             print(f"Warning: Missing high-priority columns: {', '.join(missing_headers)}")
-
-        # DEBUG: Peek at raw credits
-        if 'course_credits_earned' in db_df.columns:
-            print("[DEBUG] First 5 raw course_credits_earned values:")
-            print(db_df['course_credits_earned'].head(5))
 
         # Post-processing: Handle Data Types
         print("Cleansing data types...")
@@ -167,12 +157,7 @@ def main():
             if col in db_df.columns:
                 # Convert to numeric first, then round, then Nullable Integer
                 db_df[col] = pd.to_numeric(db_df[col], errors='coerce').round().astype('Int64')
-        
-        # DEBUG: Peek at processed credits
-        if 'course_credits_earned' in db_df.columns:
-            print("[DEBUG] First 5 processed course_credits_earned values:")
-            print(db_df['course_credits_earned'].head(5))
-
+ 
         # Floats - convert to numeric
         float_cols = [
             'gpa', 'cumulative_gpa', 'term_gpa', 'grade_points_course', 

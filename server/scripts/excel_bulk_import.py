@@ -7,6 +7,7 @@ try:
     import openpyxl
     import io
     import json
+    import csv
     # Silence certain pandas warnings
     pd.set_option('future.no_silent_downcasting', True)
 except ImportError as e:
@@ -193,7 +194,8 @@ def main():
             # Bulk Insert using COPY
             output = io.StringIO()
             # na_rep='' ensures Nullable types become empty strings in CSV
-            db_df.to_csv(output, index=False, header=False, sep=',', na_rep='', quoting=1)
+            # QUOTE_MINIMAL ensures empty values are NOT quoted, allowing Postgres to see them as NULL
+            db_df.to_csv(output, index=False, header=False, sep=',', na_rep='', quoting=csv.QUOTE_MINIMAL)
             output.seek(0)
             
             # COPY command

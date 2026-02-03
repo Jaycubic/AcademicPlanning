@@ -57,8 +57,17 @@ const excelImportController = {
             });
 
             pythonProcess.stderr.on('data', (data) => {
-                errorOutput += data.toString();
-                console.error(`[ExcelImport Python Error]: ${data.toString().trim()}`);
+                const str = data.toString();
+                errorOutput += str;
+                console.error(`[ExcelImport Python Error]: ${str.trim()}`);
+            });
+
+            pythonProcess.on('error', (err) => {
+                console.error(`[ExcelImport] Failed to start Python process:`, err);
+                errorOutput += `\nFailed to start Python process: ${err.message}`;
+                if (err.code === 'ENOENT') {
+                    errorOutput += `\nCheck if "python" or "python3" is installed and in the system PATH.`;
+                }
             });
 
             pythonProcess.on('close', (code) => {
@@ -76,16 +85,19 @@ const excelImportController = {
                         output: output.trim().split('\n')
                     });
                 } else {
-                    const fullErrorMessage = [
-                      'Bulk import failed.',
-                      errorOutput ? `Python Error: ${errorOutput.trim()}` : '',
-                      output ? `Process Output:\n${output.trim()}` : ''
-                    ].filter(Boolean).join('\n\n');
+                    // Try to extract the last line of the error for the main message
+                    const errorLines = errorOutput.trim().split('\n');
+                    const lastError = errorLines[errorLines.length - 1];
+                    const cleanOutput = output.trim();
 
                     res.status(500).json({ 
                         success: false, 
-                        message: 'Bulk import failed.', 
-                        error: fullErrorMessage || 'Unknown error occurred in Python script.'
+                        message: `Bulk import failed (Exit Code ${code})`, 
+                        error: errorOutput.trim() || 'Unknown error occurred in Python script.',
+                        details: cleanOutput || null,
+                        suggestion: errorOutput.includes('ModuleNotFoundError') 
+                           ? 'One or more Python libraries are missing. Try running: pip install pandas psycopg2-binary sqlalchemy openpyxl'
+                           : null
                     });
                 }
             });

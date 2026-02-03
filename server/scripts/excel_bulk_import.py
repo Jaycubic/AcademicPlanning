@@ -1,10 +1,20 @@
 import sys
 import os
-import pandas as pd
-import psycopg2
-from sqlalchemy import create_engine
-import io
-import json
+try:
+    import pandas as pd
+    import psycopg2
+    from sqlalchemy import create_engine
+    import openpyxl
+    import io
+    import json
+except ImportError as e:
+    # Handle missing libraries gracefully
+    import sys
+    print(f"ModuleNotFoundError: {str(e)}", file=sys.stderr)
+    print("\n[TROUBLESHOOTING] Some required Python libraries are missing.", file=sys.stderr)
+    print("Please run the following command to install them:", file=sys.stderr)
+    print("pip install pandas psycopg2-binary sqlalchemy openpyxl", file=sys.stderr)
+    sys.exit(1)
 
 def normalize_header(h):
     if not h: return ""

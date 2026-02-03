@@ -250,12 +250,23 @@ function DegreeProgressAudit() {
       fetchData();
     } catch (error) {
       console.error('Import Failed:', error);
-      const errorMessage = error.response?.data?.error || error.response?.data?.message || 'Bulk import failed.';
+      const data = error.response?.data;
+      const errorMessage = data?.message || 'Bulk import failed.';
+      const detailedError = data?.error;
+      const suggestion = data?.suggestion;
+
       toast({
-        title: 'Import Failed',
-        description: errorMessage,
+        title: errorMessage,
+        description: (
+          <VStack align="start" spacing={1} maxH="200px" overflowY="auto">
+            {suggestion && <Text fontWeight="bold" color="yellow.200">{suggestion}</Text>}
+            <Text fontSize="xs" whiteSpace="pre-wrap">
+              {detailedError || error.message}
+            </Text>
+          </VStack>
+        ),
         status: 'error',
-        duration: 8000,
+        duration: 12000,
         isClosable: true,
       });
     } finally {

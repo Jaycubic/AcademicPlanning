@@ -7,6 +7,8 @@ try:
     import openpyxl
     import io
     import json
+    # Silence certain pandas warnings
+    pd.set_option('future.no_silent_downcasting', True)
 except ImportError as e:
     # Handle missing libraries gracefully
     import sys
@@ -131,10 +133,35 @@ def main():
             print(f"Warning: Missing high-priority columns: {', '.join(missing_headers)}")
 
         # Post-processing: Handle Data Types
+        print("Cleansing data types...")
+        # Dates - specify dayfirst=True to avoid warnings
         date_cols = ['admission_date', 'start_date', 'end_date']
         for col in date_cols:
             if col in db_df.columns:
-                db_df[col] = pd.to_datetime(db_df[col], errors='coerce').dt.strftime('%Y-%m-%d')
+                db_df[col] = pd.to_datetime(db_df[col], dayfirst=True, errors='coerce').dt.strftime('%Y-%m-%d')
+
+        # Integers - pandas often reads them as floats (12.0). Convert to nullable Int64
+        int_cols = [
+            'total_required_credits', 'remaining_credits_required', 
+            'program_credits_attempted', 'program_credits_earned', 
+            'term_credits_attempted', 'term_credits_earned', 'term_credits_enrolled', 
+            'cumulative_credits_attempted', 'previous_credits_attempted', 
+            'course_credits_attempted', 'course_credits_earned', 'credits_offered'
+        ]
+        for col in int_cols:
+            if col in db_df.columns:
+                # Convert to numeric first, then round, then Nullable Integer
+                db_df[col] = pd.to_numeric(db_df[col], errors='coerce').round().astype('Int64')
+
+        # Floats - convert to numeric
+        float_cols = [
+            'gpa', 'cumulative_gpa', 'term_gpa', 'grade_points_course', 
+            'program_grade_points', 'program_quality_points', 'cumulative_quality_points', 
+            'quality_points', 'quality_points_transcript', 'term_grade_points', 'previous_quality_points'
+        ]
+        for col in float_cols:
+            if col in db_df.columns:
+                db_df[col] = pd.to_numeric(db_df[col], errors='coerce')
 
         bool_cols = ['ignore_credits_earned', 'ignore_gpa_calc', 'retake', 'manual_override']
         for col in bool_cols:
@@ -150,8 +177,8 @@ def main():
             try:
                 conn = psycopg2.connect(host=db_host, database=db_name, user=db_user, password=db_pass, port=db_port)
             except Exception as conn_err:
-                print(f"Database connection failed: {str(conn_err)}")
-                print(f"Attempted connection: Host={db_host}, DB={db_name}, User={db_user}")
+                print(f"Database connection failed: {str(conn_err)}", file=sys.stderr)
+                print(f"Attempted connection: Host={db_host}, DB={db_name}, User={db_user}", file=sys.stderr)
                 sys.exit(1)
 
             cur = conn.cursor()
@@ -165,6 +192,7 @@ def main():
             
             # Bulk Insert using COPY
             output = io.StringIO()
+            # na_rep='' ensures Nullable types become empty strings in CSV
             db_df.to_csv(output, index=False, header=False, sep=',', na_rep='', quoting=1)
             output.seek(0)
             
@@ -172,6 +200,7 @@ def main():
             columns = ", ".join([f'"{c}"' for c in db_df.columns])
             copy_sql = f"COPY app.degreeprogressaudit ({columns}) FROM STDIN WITH (FORMAT CSV, HEADER false, NULL '', DELIMITER ',', QUOTE '\"')"
             
+            print(f"Transferring {len(db_df)} records to database...")
             cur.copy_expert(copy_sql, output)
             print(f"Successfully imported {len(db_df)} records.")
             
@@ -179,16 +208,17 @@ def main():
             cur.close()
             conn.close()
         else:
-            print("Error: 'class_year' (Program Enrollment: Class Year) column not found or empty. Aborting.")
+            print("Error: 'class_year' (Program Enrollment: Class Year) column not found or empty. Aborting.", file=sys.stderr)
             sys.exit(1)
 
+        print("SUMMARY: Imported total of {} rows.".format(len(db_df)))
         print("Bulk import process finished.")
         sys.exit(0)
 
     except Exception as e:
-        print(f"Error during bulk import: {str(e)}")
+        print(f"Error during bulk import: {str(e)}", file=sys.stderr)
         import traceback
-        traceback.print_exc()
+        traceback.print_exc(file=sys.stderr)
         sys.exit(1)
 
 if __name__ == "__main__":

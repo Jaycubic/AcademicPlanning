@@ -107,6 +107,7 @@ function DegreeProgressAudit() {
   const [searchInput, setSearchInput] = useState('');
   const [isUploadingBulk, setIsUploadingBulk] = useState(false);
   const [bulkUploadProgress, setBulkUploadProgress] = useState(0);
+  const [bulkUploadStatus, setBulkUploadStatus] = useState('');
   const fileInputRef = useRef(null);
 
   const toast = useToast();
@@ -230,48 +231,77 @@ function DegreeProgressAudit() {
   };
 
   const handleExcelImport = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
+    const files = Array.from(e.target.files);
+    if (files.length === 0) return;
 
     setIsUploadingBulk(true);
-    setBulkUploadProgress(0);
+    let successCount = 0;
+    let totalRows = 0;
 
     try {
-      await auditingService.importExcel(file, (progress) => {
-        setBulkUploadProgress(progress);
-      });
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        setBulkUploadStatus(`Processing ${i + 1} of ${files.length}: ${file.name}`);
+        setBulkUploadProgress(0);
 
-      toast({
-        title: 'Import Successful',
-        description: 'Bulk Excel import has been processed.',
-        status: 'success',
-        duration: 5000,
-      });
-      fetchData();
+        try {
+          const result = await auditingService.importExcel(file, (progress) => {
+            setBulkUploadProgress(progress);
+          });
+
+          if (result.success) {
+            successCount++;
+            // Try to extract row count from output if available
+            const summaryLine = result.output?.find(line => line.includes('SUMMARY:'));
+            if (summaryLine) {
+              const match = summaryLine.match(/total of (\d+) rows/);
+              if (match) totalRows += parseInt(match[1]);
+            }
+          }
+        } catch (fileError) {
+          console.error(`Error importing ${file.name}:`, fileError);
+          const data = fileError.response?.data;
+          const errorMessage = data?.message || 'File import failed.';
+          const detailedError = data?.error;
+          const suggestion = data?.suggestion;
+
+          toast({
+            title: `Failed: ${file.name}`,
+            description: (
+              <VStack align="start" spacing={1} maxH="150px" overflowY="auto">
+                {suggestion && <Text fontWeight="bold" color="yellow.200">{suggestion}</Text>}
+                <Text fontSize="xs" whiteSpace="pre-wrap">{detailedError || fileError.message}</Text>
+              </VStack>
+            ),
+            status: 'error',
+            duration: 10000,
+            isClosable: true,
+          });
+          // Continue with next file or stop? Usually stop if one fails is safer but user said "if user selects four", sequential indicates they want them all processed.
+        }
+      }
+
+      if (successCount > 0) {
+        toast({
+          title: 'Import Complete',
+          description: `Successfully processed ${successCount} of ${files.length} files. Total rows imported: ${totalRows}`,
+          status: 'success',
+          duration: 7000,
+        });
+        fetchData();
+      }
     } catch (error) {
       console.error('Import Failed:', error);
-      const data = error.response?.data;
-      const errorMessage = data?.message || 'Bulk import failed.';
-      const detailedError = data?.error;
-      const suggestion = data?.suggestion;
-
       toast({
-        title: errorMessage,
-        description: (
-          <VStack align="start" spacing={1} maxH="200px" overflowY="auto">
-            {suggestion && <Text fontWeight="bold" color="yellow.200">{suggestion}</Text>}
-            <Text fontSize="xs" whiteSpace="pre-wrap">
-              {detailedError || error.message}
-            </Text>
-          </VStack>
-        ),
+        title: 'Import Process Error',
+        description: error.message,
         status: 'error',
-        duration: 12000,
-        isClosable: true,
+        duration: 5000,
       });
     } finally {
       setIsUploadingBulk(false);
       setBulkUploadProgress(0);
+      setBulkUploadStatus('');
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
@@ -416,8 +446,8 @@ function DegreeProgressAudit() {
               {isUploadingBulk && (
                 <Box width="100%" maxW="400px">
                   <Flex justify="space-between" mb={1}>
-                    <Text fontSize="xs" fontWeight="bold" color="orange.600">
-                      Uploading Excel: {bulkUploadProgress}%
+                    <Text fontSize="xs" fontWeight="bold" color="orange.600" noOfLines={1}>
+                      {bulkUploadStatus}: {bulkUploadProgress}%
                     </Text>
                   </Flex>
                   <Progress value={bulkUploadProgress} size="xs" colorScheme="orange" borderRadius="full" />
@@ -448,6 +478,7 @@ function DegreeProgressAudit() {
                 ref={fileInputRef}
                 style={{ display: 'none' }}
                 accept=".xlsx,.xls,.xlsb"
+                multiple
                 onChange={handleExcelImport}
               />
             </VStack>

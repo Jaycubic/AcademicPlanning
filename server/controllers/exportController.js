@@ -163,29 +163,9 @@ const exportController = {
                     if (record.cumulative_gpa) s.cgpa_map[termVal] = record.cumulative_gpa;
                 }
 
-                if (record.student_id === '240951') {
-                    console.log(`[DEBUG 240951] Processing Record:`, {
-                        pe_group_name: record.pe_group_name,
-                        norm_gn: normalize(record.pe_group_name),
-                        is_spec: isSpecialization(record.pe_group_name),
-                        type: normalize(record.discipline_req_shortname),
-                        credits: record.course_credits_earned,
-                        hasCredits: record.course_credits_earned !== null && record.course_credits_earned !== undefined && record.course_credits_earned !== ''
-                    });
-                }
-
                 // Total Earned
                 const pCredits = parseInt(record.program_credits_earned) || 0;
                 if (pCredits > s.program_credits_max) s.program_credits_max = pCredits;
-
-                if (record.student_id === '240951') {
-                    console.log(`[DEBUG 240951] State after record:`, {
-                        major_earned_credits: s.major_earned_credits,
-                        major_core_count: s.major_core_count,
-                        minor_earned_credits: s.minor_earned_credits,
-                        minor_core_count: s.minor_core_count
-                    });
-                }
             });
 
             // Shortfall Lookup Maps
@@ -259,26 +239,15 @@ const exportController = {
                 ];
                 uoks.forEach(u => {
                     if (u.data) {
-                        // User said: "1 - FAILED COURSE, 0 - NOT COMPLETED"
-                        // Logic check: The model Uok... usually stores 'count_met' or similar?
-                        // Actually Uok models store boolean shortfall? Or count?
-                        // Inspecting previous Uok models... they store `count_met`. Shortfall table stores those who failed? 
-                        // Wait, fetching `Uok...Shortfall.findAll`.
-                        // UokFinePerformingArts.js is the model name used in findAll. Is that the shortfall table or the master table?
-                        // In `exportController.js` lines 7-11 import `UokFinePerformingArts` etc. 
-                        // These seem to be the tables tracking status. If they are in the 'Shortfall' list, they imply shortfall.
-                        // Actually, looking at code, they are just 'UokFinePerformingArts'.
-                        // If they appear here, do they mean shortfall?
-                        // Usually logic filters matches. 
-                        // Let's assume presence implies shortfall or we check a 'status'.
-                        // User prompt: "since for uok it is 1 or 0... JSON should just SAY for 1 - FAILED COURSE, and 0 - NOT COMPLETED"
-                        // I will look at `count_met`. If 0 -> NOT COMPLETED, If 1 -> FAILED COURSE (assuming user logic).
-                        // Wait, if required is 2, and they have 1, is it fail? 
-                        // I will stick to user instruction literally.
-                        const val = u.data.count_met;
-                        let msg = '';
-                        if (val == 0) msg = 'NOT COMPLETED';
-                        else if (val == 1) msg = 'FAILED COURSE'; // User specific mapping
+                        // Use the detailed shortfall message from the database if it exists
+                        // Otherwise fallback to user-instructed defaults based on count_met
+                        let msg = u.data.shortfall_detail || '';
+                        
+                        if (!msg) {
+                            const val = u.data.count_met;
+                            if (val == 0) msg = 'NOT COMPLETED';
+                            else if (val == 1) msg = 'FAILED COURSE';
+                        }
 
                         if (msg) parts[u.name] = msg;
                     }

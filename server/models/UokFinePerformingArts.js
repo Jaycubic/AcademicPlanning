@@ -37,6 +37,10 @@ const UokFinePerformingArts = sequelize.define('uok_fine_performing_arts', {
     allowNull: false,
     defaultValue: 0,
   },
+  shortfall_detail: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
   audit_date: {
     type: DataTypes.DATE,
     allowNull: false,

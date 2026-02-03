@@ -161,49 +161,63 @@ const uokAuditingController = {
              });
 
              const studentMap = {};
-             // Initialize all students with empty sets for counts
-             allStudents.forEach(s => {
-               studentMap[s.student_id] = {
-                 student_name: s.student_name,
-                 uokCounts: {}
-               };
-               UOKS.forEach(u => studentMap[s.student_id].uokCounts[u.name] = new Set());
-             });
+              // Initialize all students with empty sets for counts
+              allStudents.forEach(s => {
+                studentMap[s.student_id] = {
+                  student_name: s.student_name,
+                  uokPassed: {}, // Unique codes that are 'Pass' or null (Enrolled)
+                  uokAttempted: {} // All attempted codes for tracking failures
+                };
+                UOKS.forEach(u => {
+                  studentMap[s.student_id].uokPassed[u.name] = new Set();
+                  studentMap[s.student_id].uokAttempted[u.name] = new Set();
+                });
+              });
 
-             // Populate counts with unique course codes that are Passed or Enrolled (NULL)
-             for (const record of audits) {
-               if (!record.pe_group_name || !studentMap[record.student_id]) continue;
-               
-               const uokName = record.pe_group_name.trim();
-               const isUok = UOKS.some(u => u.name === uokName);
-               if (isUok) {
-                 const grade = record.grade_result;
-                 // Policy: Flag if not Pass. EXCEPT if it is NULL (Enrolled).
-                 // So "Satisfaction" includes Pass and NULL.
-                 if (grade === 'Pass' || grade === null) {
-                   studentMap[record.student_id].uokCounts[uokName].add(record.course_code);
-                 }
-               }
-             }
+              // Populate counts with unique course codes that are Passed or Enrolled (NULL)
+              for (const record of audits) {
+                if (!record.pe_group_name || !studentMap[record.student_id]) continue;
+                
+                const uokName = record.pe_group_name.trim();
+                const student = studentMap[record.student_id];
+                if (student.uokPassed[uokName]) {
+                  student.uokAttempted[uokName].add(record.course_code);
+                  const grade = record.grade_result;
+                  if (grade === 'Pass' || grade === null) {
+                    student.uokPassed[uokName].add(record.course_code);
+                  }
+                }
+              }
 
-             let insertedCount = 0;
-             for (const [studentId, data] of Object.entries(studentMap)) {
-               for (const uok of UOKS) {
-                 const count = data.uokCounts[uok.name].size;
-                 if (count < 2) {
-                   await uok.model.upsert({
-                     student_id: studentId,
-                     student_name: data.student_name,
-                     batch,
-                     academic_year: normalizedYear, 
-                     count_met: count,
-                     audit_date: new Date()
-                   });
-                   insertedCount++;
-                   results.push({ studentId, studentName: data.student_name, uok: uok.name, count });
-                 }
-               }
-             }
+              let insertedCount = 0;
+              for (const [studentId, data] of Object.entries(studentMap)) {
+                for (const uok of UOKS) {
+                  const passedSet = data.uokPassed[uok.name];
+                  const count = passedSet.size;
+                  if (count < 2) {
+                    // Identify failed courses: attempted but not in Passed set
+                    const attemptedSet = data.uokAttempted[uok.name];
+                    const failed = [...attemptedSet].filter(code => !passedSet.has(code));
+                    
+                    let shortfallDetail = 'NOT COMPLETED';
+                    if (failed.length > 0) {
+                      shortfallDetail = `Failed: ${failed.join(', ')}`;
+                    }
+
+                    await uok.model.upsert({
+                      student_id: studentId,
+                      student_name: data.student_name,
+                      batch,
+                      academic_year: normalizedYear, 
+                      count_met: count,
+                      shortfall_detail: shortfallDetail,
+                      audit_date: new Date()
+                    });
+                    insertedCount++;
+                    results.push({ studentId, studentName: data.student_name, uok: uok.name, count, shortfallDetail });
+                  }
+                }
+              }
              totalFlagged += insertedCount;
              console.log(`[UoK Audit] Global Check Done. Flagged: ${insertedCount} issues.`);
 
@@ -254,7 +268,7 @@ const uokAuditingController = {
       const results = await Promise.all(UOKS.map(async (uok) => {
         const rows = await uok.model.findAll({
           where,
-          attributes: ['student_id', 'student_name', 'batch', 'academic_year', 'count_met'],
+          attributes: ['student_id', 'student_name', 'batch', 'academic_year', 'count_met', 'shortfall_detail'],
           raw: true
         });
         return rows.map(r => ({ ...r, uok_name: uok.name }));

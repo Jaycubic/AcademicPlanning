@@ -445,9 +445,13 @@ const AuditingConsole = () => {
                     if (colorScheme === 'orange') detail = row.shortfall_details || 'Failed Req.'; // Sports
                     else if (colorScheme === 'red') detail = `GPA: ${row.cumulative_gpa || 'N/A'}`; // CGPA
                     else {
-                        // UoK Refinement: 1 met = 1 Failed, 0 met = Shortfall
-                        if (row.count_met === 1) detail = '1 Shortfall';
-                        else detail = '2 Shortfall';
+                        // UoK Refinement: Use server-provided shortfall_detail if available
+                        if (row.shortfall_detail) {
+                            detail = row.shortfall_detail;
+                        } else {
+                            if (row.count_met === 1) detail = '1 Shortfall';
+                            else detail = '2 Shortfall';
+                        }
                     }
 
                     const badgeColor = 'orange'; // Force Amber/Red logic as requested by user
@@ -546,9 +550,12 @@ const AuditingConsole = () => {
                         } else if (tableId === 'cgpa') {
                             content = `GPA: ${row.cumulative_gpa || 'N/A'}`;
                         } else if (tableId === 'uok') {
-                            // User Request: Refined logic for UoK
-                            if (row.count_met === 1) content = '1 course Failed';
-                            else content = 'Shortfall';
+                            // User Request: Use the detailed shortfall message from the server
+                            content = row.shortfall_detail;
+                            if (!content) {
+                                if (row.count_met === 1) content = '1 course Failed';
+                                else content = 'Shortfall';
+                            }
                         } else if (tableId === 'specialization') {
                             const missing = row.missing_courses || [];
                             const failed = row.failed_courses || [];

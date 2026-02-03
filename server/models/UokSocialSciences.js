@@ -34,6 +34,10 @@ const UokSocialSciences = sequelize.define('uok_social_sciences', {
     allowNull: false,
     defaultValue: 0,
   },
+  shortfall_detail: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
   audit_date: {
     type: DataTypes.DATE,
     allowNull: false,

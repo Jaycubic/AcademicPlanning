@@ -37,6 +37,10 @@ const UokPhysicalNaturalSciences = sequelize.define('uok_physical_natural_scienc
     allowNull: false,
     defaultValue: 0,
   },
+  shortfall_detail: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
   audit_date: {
     type: DataTypes.DATE,
     allowNull: false,

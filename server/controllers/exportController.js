@@ -76,7 +76,8 @@ const exportController = {
                         'student_id', 'student_name', 'pe_group_name', 'course_credits_earned',
                         'grade', 'major', 'minor', 'my_term', 'cumulative_gpa',
                         'program_credits_earned', 'discipline_req_shortname', 'class_year',
-                        'plan_requirement_name', 'parent_pe_discipline_req_name'
+                        'plan_requirement_name', 'parent_pe_discipline_req_name',
+                        'course_code', 'course_connection_id'
                     ],
                     raw: true
                 })
@@ -114,7 +115,8 @@ const exportController = {
                         // Helpers for max term logic
                         max_term: 0,
                         cgpa_map: {}, // term -> gpa
-                        program_credits_max: 0
+                        program_credits_max: 0,
+                        processed_courses: new Set() // tracking for deduplication: "course_code-course_connection_id"
                     };
                 }
 
@@ -125,11 +127,13 @@ const exportController = {
                 if (s.minor === 'Undeclared Minor' || !s.minor) s.minor = record.minor || '';
 
                 const credits = parseFloat(record.course_credits_earned) || 0;
-                // Only sum if credits > 0 (excludes blank/null) as per instruction "NEVER ADD IT TO YOUR TOTALS" if blank
-                // record.course_credits_earned check:
                 const hasCredits = record.course_credits_earned !== null && record.course_credits_earned !== undefined && record.course_credits_earned !== '';
+                
+                // Deduplication logic: Check if this course attempt was already processed for this category
+                const courseId = `${record.course_code || 'N/A'}-${record.course_connection_id || 'N/A'}`;
+                const isDuplicate = s.processed_courses.has(courseId);
 
-                if (hasCredits) {
+                if (hasCredits && !isDuplicate) {
                     const gn = normalize(record.pe_group_name);
                     if (gn === 'foundation core') s.foundation_core += credits;
                     if (gn === 'experiential learning programs') s.experiential_learning += credits;
@@ -141,20 +145,27 @@ const exportController = {
                     if (gn === 'value added courses') s.value_added += credits;
                 }
 
+                // Update processed courses set ONLY if it has real identity
+                if (record.course_code || record.course_connection_id) {
+                    s.processed_courses.add(courseId);
+                }
+
                 // Sports 'S' grade count
-                if (normalize(record.pe_group_name) === 'sports courses' && record.grade === 'S') {
+                if (!isDuplicate && normalize(record.pe_group_name) === 'sports courses' && record.grade === 'S') {
                     s.sports += 1;
                 }
 
                 // Specialization Logic
                 if (isSpecialization(record.pe_group_name)) {
                     const type = normalize(record.discipline_req_shortname);
-                    if (hasCredits) {
+                    if (hasCredits && !isDuplicate) {
                         if (type === 'mjco' || type === 'mjel') s.major_earned_credits += credits;
                         if (type === 'mnco' || type === 'mnel') s.minor_earned_credits += credits;
                     }
-                    if (type === 'mjco') s.major_core_count += 1;
-                    if (type === 'mnco') s.minor_core_count += 1;
+                    if (!isDuplicate) {
+                        if (type === 'mjco') s.major_core_count += 1;
+                        if (type === 'mnco') s.minor_core_count += 1;
+                    }
                 }
 
                 // CGPA Logic Helpers

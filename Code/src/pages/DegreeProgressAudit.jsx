@@ -1,5 +1,5 @@
 // src/pages/DegreeProgressAudit.jsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Box,
   Table,

@@ -220,7 +220,7 @@ const exportController = {
                 }
 
                 s.cgpa = finalCgpa;
-                s.total_earned_credits = s.program_credits_max / 10;
+                s.total_earned_credits = s.program_credits_max;
 
                 // Adjust Major/Minor text if empty
                 if (!s.major) s.major = 'Undeclared Major';

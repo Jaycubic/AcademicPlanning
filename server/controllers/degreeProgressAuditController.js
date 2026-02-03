@@ -327,7 +327,7 @@ const degreeProgressAuditController = {
       const job = await importQueue.add('importDegreeAudit', {
         refreshToken,
         spreadsheetId,
-        sheetName: 'UGDegreeAudit',
+        sheetName: 'DegreeAudit',
         fieldToHeader,
         dbFields: Object.keys(fieldToHeader)
       });

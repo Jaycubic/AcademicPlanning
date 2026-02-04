@@ -145,7 +145,20 @@ const experientialLearningAuditingController = {
         return res.json({ message: 'Experiential audit completed (No completed years to audit yet)', flaggedCount: 0 });
       }
 
-      // 5. Fetch Student Data (Bulk)
+      // 5. Fetch Student Data (Bulk) - Including Max Term for Priority Chain
+      const studentProgress = await DegreeProgressAudit.findAll({
+        where: { class_year: batch },
+        attributes: [
+          'student_id',
+          [sequelize.fn('MAX', sequelize.cast(sequelize.col('my_term'), 'INTEGER')), 'max_term']
+        ],
+        group: ['student_id'],
+        raw: true
+      });
+
+      const progressMap = {};
+      studentProgress.forEach(p => progressMap[p.student_id] = parseInt(p.max_term) || 0);
+
       const auditRecords = await DegreeProgressAudit.findAll({
         where: {
           class_year: batch,
@@ -179,7 +192,7 @@ const experientialLearningAuditingController = {
       auditRecords.forEach(r => {
         if (studentHistories[r.student_id]) {
           const isPass = r.grade_result && r.grade_result.trim().toLowerCase() === 'pass';
-          const isInProgress = (r.grade_result === null || r.grade_result === undefined);
+          const isInProgress = (r.grade_result === null || r.grade_result === undefined || r.grade_result === '');
 
           if (isPass) studentHistories[r.student_id].passes.add(r.course_code);
           else if (isInProgress) studentHistories[r.student_id].enrolled.add(r.course_code);
@@ -194,15 +207,48 @@ const experientialLearningAuditingController = {
         const missing = [];
         const failed = [];
 
-        for (const req of allMandatory) {
+        // Determine Mandatory courses for THIS student based on their progress (maxMyTerm)
+        const maxMyTerm = progressMap[studentId] || 0;
+        let chain = [];
+
+        // Define Priority Chain based on Max my_term as per user requirements
+        switch (maxMyTerm) {
+          case 1: chain = ['Term-2', 'Term-1']; break;
+          case 2: chain = ['Term-4', 'Term-3']; break;
+          case 3: chain = ['Internship-1', 'Term-4']; break;
+          case 4: chain = ['Sem-3', 'Internship-1', 'Term-4']; break;
+          case 5: chain = ['Sem-4', 'Sem-3']; break;
+          case 6: chain = ['Internship-2', 'Sem-4']; break;
+          case 7: chain = ['Sem-5', 'Internship-2']; break;
+          case 8: chain = ['Sem-6', 'Sem-5']; break;
+          case 9: chain = ['Sem-7', 'Sem-6']; break;
+          case 10: chain = ['Sem-8', 'Sem-7']; break;
+          default:
+            if (maxMyTerm > 0) chain = [`Sem-${maxMyTerm}`, `Sem-${maxMyTerm - 1}`];
+            break;
+        }
+
+        // Mapping maxMyTerm to mandatory UG program year levels
+        // Logic: 
+        // maxMyTerm >= 3 (Internship-1) implies Year 1 EL (DAPG101) is mandatory.
+        // maxMyTerm >= 6 (Internship-2) implies Year 1 & 2 EL (DAPG101, DIPG203) are mandatory.
+        // maxMyTerm >= 9 (Sem-7) implies all three years (DAPG101, DIPG203, INTS285) are mandatory.
+        
+        let studentMandatory = [];
+        if (isUg) {
+          if (maxMyTerm >= 3) studentMandatory.push({ code: UG_PROGRAMS[1], level: 1 });
+          if (maxMyTerm >= 6) studentMandatory.push({ code: UG_PROGRAMS[2], level: 2 });
+          if (maxMyTerm >= 9) studentMandatory.push({ code: UG_PROGRAMS[3], level: 3 });
+        } else {
+          // For PG, we still use the cumulative global list based on dates (allMandatory)
+          studentMandatory = allMandatory;
+        }
+
+        for (const req of studentMandatory) {
+          if (!req.code) continue;
           if (!history.passes.has(req.code)) {
-            // If they are enrolled, they aren't "missing" or "failed" yet if year level N is still reaching completion,
-            // but for COMPLETED year levels (which is what allMandatory contains), enrollment is not enough.
-            // Requirement for COMPLETED years MUST be passed.
+            // Requirement for COMPLETED year levels (or progress levels) MUST be passed.
             if (history.enrolled.has(req.code)) {
-              // Specifically for completed years, an enrolled status might mean they haven't finished a mandatory one.
-              // However, user stated "In-progress (only permitted during Year 1 while incomplete)" for sports.
-              // For EL, if the year is COMPLETED (Date > Aug 31), you must have passed.
               failed.push(req.code);
             } else {
               missing.push(req.code);
@@ -216,7 +262,7 @@ const experientialLearningAuditingController = {
             student_name: history.name,
             batch,
             academic_year: normalizedYear,
-            year_level: 0,
+            year_level: maxMyTerm, // Store the max term that triggered the audit
             batch_type: isUg ? 'UG' : 'PG',
             missing_programs: [...new Set(missing)],
             failed_programs: [...new Set(failed)],

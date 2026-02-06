@@ -3,21 +3,26 @@ const { fn, col } = require('sequelize');
 const StudentMaster = require('../models/StudentMaster');
 const redis = require('redis');
 require('dotenv').config();
+const logger = require('../utils/logger');
+
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
   password: process.env.REDIS_PASSWORD || undefined,
 });
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
+redisClient.on('error', (err) => logger.error(err, 'Redis Client Error'));
 redisClient.connect();
+
 async function cacheStudentMaster() {
   try {
-    console.log('Caching student master data...');
+    logger.info('Caching student master data...');
+
     // Pagination settings
     const PAGE_SIZE = 100;
     // Total Count
     const totalCount = await StudentMaster.count();
     await redisClient.setEx('totalStudentMasterCount', 600, JSON.stringify({ total: totalCount }));
-    console.log('Cached totalStudentMasterCount:', { total: totalCount });
+    logger.info({ total: totalCount }, 'Cached totalStudentMasterCount');
+
     // Example aggregate: Batch Counts
     const batchCounts = await StudentMaster.findAll({
       attributes: ['student_batch', [fn('COUNT', col('student_batch')), 'count']],
@@ -30,7 +35,8 @@ async function cacheStudentMaster() {
       count: parseInt(item.count),
     }));
     await redisClient.setEx('batchCounts', 600, JSON.stringify(formattedBatchCounts));
-    console.log('Cached batchCounts:', { count: formattedBatchCounts.length });
+    logger.info({ count: formattedBatchCounts.length }, 'Cached batchCounts');
+
     // Paginated Caching for All Records
     const totalPages = Math.ceil(totalCount / PAGE_SIZE);
     for (let page = 1; page <= totalPages; page++) {
@@ -42,12 +48,13 @@ async function cacheStudentMaster() {
         raw: true,
       });
       await redisClient.setEx(`studentMaster:page:${page}`, 600, JSON.stringify(records));
-      console.log(`Cached student master page ${page}:`, { count: records.length });
+      logger.info({ page, count: records.length }, 'Cached student master page');
     }
     await redisClient.setEx('totalPagesStudentMaster', 600, totalPages.toString());
-    console.log('Cached totalPagesStudentMaster:', totalPages);
+    logger.info({ totalPages }, 'Cached totalPagesStudentMaster');
   } catch (error) {
-    console.error('Error in cacheStudentMaster:', error);
+    logger.error(error, 'Error in cacheStudentMaster');
   }
 }
+
 module.exports = cacheStudentMaster;

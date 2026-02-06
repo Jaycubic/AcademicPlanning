@@ -5,15 +5,19 @@ const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const sequelize = require('../config/connection');
 const redis = require('redis');
 require('dotenv').config();
+const logger = require('../utils/logger');
+
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
   password: process.env.REDIS_PASSWORD || undefined,
 });
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
+redisClient.on('error', (err) => logger.error(err, 'Redis Client Error'));
 redisClient.connect();
+
 async function cacheDegreeProgressAudit() {
   try {
-    // console.log('Caching degree progress audit data...');
+    logger.info('Caching degree progress audit data...');
+
     // Pagination settings
     const PAGE_SIZE = 100;
     // Total Count
@@ -34,7 +38,8 @@ async function cacheDegreeProgressAudit() {
     // Paginated Caching
     const totalPages = Math.ceil(totalCount / PAGE_SIZE);
     await redisClient.setEx('totalPagesDegreeProgressAudit', 3600, totalPages.toString());
-    console.log(`[CacheDegreeProgressAudit] Started caching. Pages to cache: ${Math.min(totalPages, 10)}`);
+    logger.info({ totalPages: Math.min(totalPages, 10) }, '[CacheDegreeProgressAudit] Started caching');
+
     // Only cache first 10 pages automatically to save memory/time
     for (let page = 1; page <= Math.min(totalPages, 10); page++) {
       const offset = (page - 1) * PAGE_SIZE;
@@ -46,16 +51,19 @@ async function cacheDegreeProgressAudit() {
         page,
         pages: totalPages
       }));
-      if (page % 5 === 0) console.log(`[CacheDegreeProgressAudit] Cached page ${page}`);
+      if (page % 5 === 0) logger.info({ page }, '[CacheDegreeProgressAudit] Cached page');
+
     }
-    console.log('[CacheDegreeProgressAudit] Finished caching process');
-    console.log(`Degree Progress Audit Cache Updated. Total Count: ${totalCount}`);
+    logger.info('[CacheDegreeProgressAudit] Finished caching process');
+    logger.info({ totalCount }, 'Degree Progress Audit Cache Updated');
   } catch (error) {
-    console.error('Error in cacheDegreeProgressAudit:', error);
+    logger.error(error, 'Error in cacheDegreeProgressAudit');
   }
 }
+
 function startCronJob() {
-  console.log('Cron job started: Caching degree progress audit data every 1 hour.');
+  logger.info('Cron job started: Caching degree progress audit data every 1 hour.');
+
   cron.schedule('0 * * * *', cacheDegreeProgressAudit);
   cacheDegreeProgressAudit(); // Run immediately
 }

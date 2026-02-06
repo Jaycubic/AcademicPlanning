@@ -4,23 +4,28 @@ const { Op, fn, col } = require('sequelize');
 const AnnexureStudentCourses = require('../models/AnnexureStudentCourses');
 const redis = require('redis');
 require('dotenv').config();
+const logger = require('../utils/logger');
+
 
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
   password: process.env.REDIS_PASSWORD || undefined,
 });
 
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
+redisClient.on('error', (err) => logger.error(err, 'Redis Client Error'));
 redisClient.connect();
+
 
 async function cacheAnnexureStudentCourses() {
   try {
-    console.log('Caching annexure student courses data...');
+    logger.info('Caching annexure student courses data...');
+
 
     // Total Count
     const totalCount = await AnnexureStudentCourses.count();
     await redisClient.setEx('totalAnnexureStudentCoursesCount', 600, JSON.stringify({ total: totalCount }));
-    console.log('Cached totalAnnexureStudentCoursesCount:', { total: totalCount });
+    logger.info({ total: totalCount }, 'Cached totalAnnexureStudentCoursesCount');
+
 
     // Aggregate: Academic Year Counts
     const academicYearCounts = await AnnexureStudentCourses.findAll({
@@ -34,7 +39,8 @@ async function cacheAnnexureStudentCourses() {
       count: parseInt(item.count),
     }));
     await redisClient.setEx('academicYearCountsStudentCourses', 600, JSON.stringify(formattedAcademicYearCounts));
-    console.log('Cached academicYearCountsStudentCourses:', { count: formattedAcademicYearCounts.length });
+    logger.info({ count: formattedAcademicYearCounts.length }, 'Cached academicYearCountsStudentCourses');
+
 
     // Cache unique values for filterable columns
     const filterableColumns = ['batch', 'academic_year', 'semester', 'course_code', 'year', 'attribute', 'department', 'area'];
@@ -47,18 +53,19 @@ async function cacheAnnexureStudentCourses() {
       });
       const unique = values.map(v => v[column]).filter(val => val !== '' && val !== null).sort();
       await redisClient.setEx(`uniqueAnnexureStudentCourses:${column}`, 600, JSON.stringify(unique));
-      console.log(`Cached unique values for ${column}:`, { count: unique.length });
+      logger.info({ column, count: unique.length }, 'Cached unique values');
     }
 
-    console.log('Caching completed (aggregates and uniques for efficiency).');
-
+    logger.info('Caching completed (aggregates and uniques for efficiency).');
   } catch (error) {
-    console.error('Error in cacheAnnexureStudentCourses:', error);
+    logger.error(error, 'Error in cacheAnnexureStudentCourses');
   }
 }
 
+
 function startCronJob() {
-  console.log('Cron job started: Caching annexure student courses data every 5 minutes.');
+  logger.info('Cron job started: Caching annexure student courses data every 5 minutes.');
+
   cron.schedule('*/5 * * * *', cacheAnnexureStudentCourses);
   cacheAnnexureStudentCourses(); // Run immediately on start
 }

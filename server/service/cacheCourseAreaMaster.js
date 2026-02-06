@@ -3,18 +3,22 @@ const { fn, col } = require('sequelize');
 const CourseAreaMaster = require('../models/CourseAreaMaster');
 const redis = require('redis');
 require('dotenv').config();
+const logger = require('../utils/logger');
+
 
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
   password: process.env.REDIS_PASSWORD || undefined,
 });
 
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
+redisClient.on('error', (err) => logger.error(err, 'Redis Client Error'));
 redisClient.connect();
+
 
 async function cacheCourseAreaMaster() {
   try {
-    console.log('Caching course area master data...');
+    logger.info('Caching course area master data...');
+
 
     // Pagination settings
     const PAGE_SIZE = 100;
@@ -22,7 +26,8 @@ async function cacheCourseAreaMaster() {
     // Total Count
     const totalCount = await CourseAreaMaster.count();
     await redisClient.setEx('totalCourseAreaMasterCount', 600, JSON.stringify({ total: totalCount }));
-    console.log('Cached totalCourseAreaMasterCount:', { total: totalCount });
+    logger.info({ total: totalCount }, 'Cached totalCourseAreaMasterCount');
+
 
     // Example aggregate: Area Counts
     const areaCounts = await CourseAreaMaster.findAll({
@@ -36,7 +41,8 @@ async function cacheCourseAreaMaster() {
       count: parseInt(item.count),
     }));
     await redisClient.setEx('areaCounts', 600, JSON.stringify(formattedAreaCounts));
-    console.log('Cached areaCounts:', { count: formattedAreaCounts.length });
+    logger.info({ count: formattedAreaCounts.length }, 'Cached areaCounts');
+
 
     // Paginated Caching for All Records
     const totalPages = Math.ceil(totalCount / PAGE_SIZE);
@@ -49,7 +55,8 @@ async function cacheCourseAreaMaster() {
         raw: true,
       });
       await redisClient.setEx(`courseAreaMaster:page:${page}`, 600, JSON.stringify(records));
-      console.log(`Cached course area master page ${page}:`, { count: records.length });
+      logger.info({ page, count: records.length }, 'Cached course area master page');
+
     }
 
     await redisClient.setEx('totalPagesCourseAreaMaster', 600, totalPages.toString());

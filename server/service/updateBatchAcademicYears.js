@@ -8,10 +8,13 @@ const sequelize = require('../config/connection');
 const BatchAcademicYears = require('../models/BatchAcademicYears');
 const DegreeProgressAudit = require('../models/DegreeProgressAudit');  // To get unique batches
 require('dotenv').config();
+const logger = require('../utils/logger');
+
 
 async function updateBatchAcademicYears() {
   try {
-    console.log('Updating batch academic years...');
+    logger.info('Updating batch academic years...');
+
 
     // Get unique batches from degreeprogressaudit
     const uniqueBatches = await DegreeProgressAudit.findAll({
@@ -37,9 +40,10 @@ async function updateBatchAcademicYears() {
       // Extract year using regex (looks for 20XX)
       const match = batch.match(/(20\d{2})/);
       if (!match) {
-        console.warn(`Skipping invalid batch format: ${batch}`);
+        logger.warn({ batch }, 'Skipping invalid batch format');
         continue;
       }
+
       const batchYear = parseInt(match[1], 10);
       const firstAcadYear = `${batchYear}-${batchYear + 1}`;
 
@@ -60,17 +64,19 @@ async function updateBatchAcademicYears() {
         valid_academic_years: validYears,
       });
 
-      console.log(`Updated batch ${batch}:`, validYears);
+      logger.info({ batch, validYears }, 'Updated batch academic years');
     }
 
-    console.log('Batch academic years update complete.');
+    logger.info('Batch academic years update complete.');
   } catch (error) {
-    console.error('Error updating batch academic years:', error);
+    logger.error(error, 'Error updating batch academic years');
   }
 }
 
+
 function startCronJob() {
-  console.log('Cron job started: Updating batch academic years daily at midnight.');
+  logger.info('Cron job started: Updating batch academic years daily at midnight.');
+
   cron.schedule('0 0 * * *', updateBatchAcademicYears);
   updateBatchAcademicYears();  // Run immediately
 }

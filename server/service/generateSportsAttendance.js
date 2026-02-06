@@ -8,14 +8,17 @@ const SportsAttendance = require('../models/SportsAttendance');
 const SportsCourseSetup = require('../models/SportsCourseSetup'); // Added model
 const redis = require('redis');
 require('dotenv').config();
+const logger = require('../utils/logger');
+
 
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
   password: process.env.REDIS_PASSWORD || undefined,
 });
 
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
+redisClient.on('error', (err) => logger.error(err, 'Redis Client Error'));
 redisClient.connect();
+
 
 // Helper functions
 function timeToMinutes(timeStr) {
@@ -52,7 +55,8 @@ function getWeekday(dateStr) {
 }
 
 async function rebuildAttendanceForStudent(stuNum) {
-  console.log(`Rebuilding attendance for stu_num: ${stuNum}`);
+  logger.info({ stuNum }, 'Rebuilding attendance for student');
+
 
   // Delete existing attendance for this student
   // NOTE: This might be aggressive if we only want to update, but ensures clean state
@@ -67,9 +71,10 @@ async function rebuildAttendanceForStudent(stuNum) {
   });
 
   if (registrations.length === 0) {
-    console.log(`No registrations found for ${stuNum}. Skipping.`);
+    logger.info({ stuNum }, 'No registrations found for student. Skipping.');
     return;
   }
+
 
   // Get all punches for this student
   const allPunches = await SportsAttDeviceLog1Part1.findAll({
@@ -103,9 +108,10 @@ async function rebuildAttendanceForStudent(stuNum) {
     });
 
     if (!uniqueSched) {
-      console.log(`No unique schedule found for ${stuNum} - ${sports_course}. Skipping.`);
+      logger.info({ stuNum, sports_course }, 'No unique schedule found for student. Skipping.');
       continue;
     }
+
 
     // We no longer strictly require time_slot to be present or match
     // if (!time_slot) {
@@ -161,7 +167,8 @@ async function rebuildAttendanceForStudent(stuNum) {
       order: [['date', 'ASC']]
     });
 
-    console.log(`Found ${validSessions.length} valid past sessions for ${stuNum} in ${sports_course}`);
+    logger.info({ stuNum, sports_course, sessionCount: validSessions.length }, 'Found valid past sessions for student');
+
 
     for (const session of validSessions) {
       // session.date is likely YYYY-MM-DD from Sequelize DATEONLY
@@ -205,12 +212,14 @@ async function rebuildAttendanceForStudent(stuNum) {
     }
   }
 
-  console.log(`Completed rebuilding attendance for ${stuNum}`);
+  logger.info({ stuNum }, 'Completed rebuilding attendance for student');
 }
+
 
 async function generateSportsAttendance() {
   try {
-    console.log('Running generation for sports attendance...');
+    logger.info('Running generation for sports attendance...');
+
 
     const lastSyncKey = 'lastSyncSportsAttendance';
     let lastSync = await redisClient.get(lastSyncKey);
@@ -259,11 +268,13 @@ async function generateSportsAttendance() {
     ])];
 
     if (affectedStuNums.length === 0) {
-      console.log('No changes detected. Skipping generation.');
+      logger.info('No changes detected. Skipping generation.');
       return;
     }
 
-    console.log(`Rebuilding attendance for ${affectedStuNums.length} unique students...`);
+
+    logger.info({ count: affectedStuNums.length }, 'Rebuilding attendance for unique students...');
+
 
     for (const stuNum of affectedStuNums) {
       await rebuildAttendanceForStudent(stuNum);
@@ -272,14 +283,16 @@ async function generateSportsAttendance() {
     // Update last sync timestamp
     const now = new Date().toISOString();
     await redisClient.set(lastSyncKey, now);
-    console.log(`Generation complete. Last sync: ${now}`);
+    logger.info({ now }, 'Generation complete');
   } catch (error) {
-    console.error('Error in generateSportsAttendance:', error);
+    logger.error(error, 'Error in generateSportsAttendance');
   }
 }
 
+
 async function startCronJob() {
-  console.log('Cron job started: Generating sports attendance every 30 minutes from 6 AM to 10 PM.');
+  logger.info('Cron job started: Generating sports attendance every 2 minutes.');
+
 
   // On start/restart, force full sync by deleting lastSync key and running once
   const lastSyncKey = 'lastSyncSportsAttendance';

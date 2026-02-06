@@ -2,11 +2,14 @@
 const cron = require('node-cron');
 const fs = require('fs');
 const path = require('path');
+const logger = require('../utils/logger');
+
 
 const PDF_DIR = '/opt/View/AcademicPlanning/server/generated_pdfs';
 
 async function cleanupPdfs() {
-    console.log('Running midnight cleanup for generated PDFs...');
+    logger.info('Running midnight cleanup for generated PDFs...');
+
     try {
         if (fs.existsSync(PDF_DIR)) {
             const files = fs.readdirSync(PDF_DIR);
@@ -18,19 +21,21 @@ async function cleanupPdfs() {
                     count++;
                 }
             }
-            console.log(`Cleanup completed. Deleted ${count} PDF files.`);
+            logger.info({ count }, 'Cleanup completed. Deleted PDF files.');
         } else {
-            console.warn(`PDF directory not found: ${PDF_DIR}`);
+            logger.warn({ PDF_DIR }, 'PDF directory not found');
         }
     } catch (error) {
-        console.error('Error during PDF cleanup:', error);
+        logger.error(error, 'Error during PDF cleanup');
     }
 }
+
 
 function startCleanupCron() {
     // Runs at 00:00 every day (Midnight)
     cron.schedule('0 0 * * *', cleanupPdfs);
-    console.log('Midnight PDF cleanup cron job scheduled.');
+    logger.info('Midnight PDF cleanup cron job scheduled.');
 }
+
 
 module.exports = startCleanupCron;

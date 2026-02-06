@@ -4,25 +4,28 @@ const { Op, fn, col, Sequelize } = require('sequelize');
 const SportsAttendance = require('../models/SportsAttendance');
 const redis = require('redis');
 require('dotenv').config();
+const logger = require('../utils/logger');
+
 
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
   password: process.env.REDIS_PASSWORD || undefined,
 });
 
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
+redisClient.on('error', (err) => logger.error(err, 'Redis Client Error'));
 redisClient.connect();
+
 
 async function cacheSportsAttendance() {
   try {
-    console.log('Caching sports attendance data...');
-
-    // Total unique students
+    logger.info('Caching sports attendance data...');
     const totalStudents = await SportsAttendance.count({
       distinct: true,
       col: 'stu_num',
     });
     await redisClient.setEx('totalSportsStudents', 300, totalStudents.toString());
+    logger.info({ totalStudents }, 'Cached totalSportsStudents');
+
 
     // Overall summaries
     const overallSummary = await SportsAttendance.findAll({
@@ -34,6 +37,8 @@ async function cacheSportsAttendance() {
       raw: true,
     });
     await redisClient.setEx('overallSportsSummary', 300, JSON.stringify(overallSummary[0]));
+    logger.info('Cached overallSportsSummary');
+
 
     // Unique sports names (parsed)
     const uniqueSportsQuery = `
@@ -45,17 +50,18 @@ async function cacheSportsAttendance() {
     const uniqueSports = await SportsAttendance.sequelize.query(uniqueSportsQuery, { type: Sequelize.QueryTypes.SELECT });
     const sportsList = uniqueSports.map(s => s.sport_name).filter(Boolean).sort();
     await redisClient.setEx('uniqueSportsNames', 600, JSON.stringify(sportsList));
-
-    console.log('Sports attendance cache updated.');
+    logger.info({ count: sportsList.length }, 'Sports attendance cache updated');
   } catch (error) {
-    console.error('Error in cacheSportsAttendance:', error);
+    logger.error(error, 'Error in cacheSportsAttendance');
   }
 }
 
+
 function startCronJob() {
-  console.log('Cron job started: Caching sports attendance every 5 minutes.');
+  logger.info('Cron job started: Caching sports attendance every 5 minutes.');
   cron.schedule('*/5 * * * *', cacheSportsAttendance); // Every 5 min
   cacheSportsAttendance(); // Run immediately
 }
+
 
 module.exports = startCronJob;

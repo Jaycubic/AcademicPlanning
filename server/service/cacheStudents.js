@@ -4,18 +4,22 @@ const { fn, col } = require('sequelize');
 const StudentsMajorMinor = require('../models/StudentsMajorMinor');
 const redis = require('redis');
 require('dotenv').config();
+const logger = require('../utils/logger');
+
 
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
   password: process.env.REDIS_PASSWORD || undefined,
 });
 
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
+redisClient.on('error', (err) => logger.error(err, 'Redis Client Error'));
 redisClient.connect();
+
 
 async function cacheStudents() {
   try {
-    console.log('Caching students data...');
+    logger.info('Caching students data...');
+
 
     // Pagination settings
     const PAGE_SIZE = 100;
@@ -23,7 +27,8 @@ async function cacheStudents() {
     // Total Student Count
     const totalCount = await StudentsMajorMinor.count();
     await redisClient.setEx('totalStudentsCount', 600, JSON.stringify({ total: totalCount }));
-    console.log('Cached totalStudentsCount:', { total: totalCount });
+    logger.info({ total: totalCount }, 'Cached totalStudentsCount');
+
 
     // Batch Counts (aggregate example)
     const batchCounts = await StudentsMajorMinor.findAll({
@@ -37,7 +42,8 @@ async function cacheStudents() {
       count: parseInt(item.count),
     }));
     await redisClient.setEx('batchCounts', 600, JSON.stringify(formattedBatchCounts));
-    console.log('Cached batchCounts:', { count: formattedBatchCounts.length });
+    logger.info({ count: formattedBatchCounts.length }, 'Cached batchCounts');
+
 
     // Major Counts (aggregate example)
     const majorCounts = await StudentsMajorMinor.findAll({
@@ -51,7 +57,8 @@ async function cacheStudents() {
       count: parseInt(item.count),
     }));
     await redisClient.setEx('majorCounts', 600, JSON.stringify(formattedMajorCounts));
-    console.log('Cached majorCounts:', { count: formattedMajorCounts.length });
+    logger.info({ count: formattedMajorCounts.length }, 'Cached majorCounts');
+
 
     // Secondary Major Counts (aggregate example)
     const secondaryMajorCounts = await StudentsMajorMinor.findAll({
@@ -65,7 +72,8 @@ async function cacheStudents() {
       count: parseInt(item.count),
     }));
     await redisClient.setEx('secondaryMajorCounts', 600, JSON.stringify(formattedSecondaryMajorCounts));
-    console.log('Cached secondaryMajorCounts:', { count: formattedSecondaryMajorCounts.length });
+    logger.info({ count: formattedSecondaryMajorCounts.length }, 'Cached secondaryMajorCounts');
+
 
     // Discipline Counts (aggregate example)
     const disciplineCounts = await StudentsMajorMinor.findAll({
@@ -79,7 +87,8 @@ async function cacheStudents() {
       count: parseInt(item.count),
     }));
     await redisClient.setEx('disciplineCounts', 600, JSON.stringify(formattedDisciplineCounts));
-    console.log('Cached disciplineCounts:', { count: formattedDisciplineCounts.length });
+    logger.info({ count: formattedDisciplineCounts.length }, 'Cached disciplineCounts');
+
 
     // Discipline Description Counts (aggregate example)
     const disciplineDescriptionCounts = await StudentsMajorMinor.findAll({
@@ -93,7 +102,8 @@ async function cacheStudents() {
       count: parseInt(item.count),
     }));
     await redisClient.setEx('disciplineDescriptionCounts', 600, JSON.stringify(formattedDisciplineDescriptionCounts));
-    console.log('Cached disciplineDescriptionCounts:', { count: formattedDisciplineDescriptionCounts.length });
+    logger.info({ count: formattedDisciplineDescriptionCounts.length }, 'Cached disciplineDescriptionCounts');
+
 
     // Similar aggregates for minor and degree if needed can be added here
 
@@ -108,7 +118,8 @@ async function cacheStudents() {
         raw: true,
       });
       await redisClient.setEx(`students:page:${page}`, 600, JSON.stringify(students));
-      console.log(`Cached students page ${page}:`, { count: students.length });
+      logger.info({ page, count: students.length }, 'Cached students page');
+
     }
 
     await redisClient.setEx('totalPages', 600, totalPages.toString());
@@ -120,7 +131,8 @@ async function cacheStudents() {
 }
 
 function startCronJob() {
-  console.log('Cron job started: Caching students data every 5 seconds.');
+  logger.info('Cron job started: Caching students data every 5 seconds.');
+
   // Run every 5 seconds using node-cron expression
   cron.schedule('*/5 * * * * *', cacheStudents);
   cacheStudents(); // Run immediately on start

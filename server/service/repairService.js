@@ -1,11 +1,14 @@
 // server/service/repairService.js
 const { Op } = require('sequelize');
+const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const Annexure = require('../models/Annexure');
 const sequelize = require('../config/connection');
 const fs = require('fs');
 const path = require('path');
 const ExcelJS = require('exceljs');
 const { Queue } = require('bullmq');
+const logger = require('../utils/logger');
+
 
 const REPORT_DIR = path.join(__dirname, '../temp/reports');
 const CACHE_DURATION_MS = 24 * 60 * 60 * 1000; // 24 hours
@@ -16,7 +19,8 @@ const repairService = {
    * but missing the 'discipline_req_shortname', and repairs them using Annexure data.
    */
   async repairSpecializationMapping() {
-    console.log('[RepairService] Starting specialization mapping repair...');
+    logger.info('[RepairService] Starting specialization mapping repair...');
+
     
     try {
       // 1. Find all rows missing the shortname in Specialization group
@@ -31,8 +35,9 @@ const repairService = {
         attributes: ['id', 'student_id', 'class_year', 'course_code', 'major', 'minor'],
         raw: true
       });
+ 
+      logger.info({ count: brokenRows.length }, '[RepairService] Found rows missing discipline_req_shortname');
 
-      console.log(`[RepairService] Found ${brokenRows.length} rows missing discipline_req_shortname.`);
 
       if (brokenRows.length === 0) return { repairedCount: 0 };
 
@@ -132,7 +137,8 @@ const repairService = {
    * Generates the Excel report and saves it to the temp directory with a timestamp.
    */
   async generateAndSaveReport() {
-    console.log('[RepairService] Generating background repair report...');
+    logger.info('[RepairService] Generating background repair report...');
+
     
     // Ensure directory exists
     if (!fs.existsSync(REPORT_DIR)) {
@@ -165,10 +171,11 @@ const repairService = {
     const filePath = path.join(REPORT_DIR, fileName);
 
     await workbook.xlsx.writeFile(filePath);
-    console.log(`[RepairService] Background report saved: ${filePath}`);
+    logger.info({ filePath }, '[RepairService] Background report saved');
     
     return { fileName, filePath, timestamp };
   },
+
 
   /**
    * Finds the latest generated report that is less than 24 hours old.
@@ -202,10 +209,11 @@ const repairService = {
       const stats = fs.statSync(filePath);
       if ((Date.now() - stats.birthtimeMs) > CACHE_DURATION_MS) {
         fs.unlinkSync(filePath);
-        console.log(`[RepairService] Cleaned up old report: ${file}`);
+        logger.info({ file }, '[RepairService] Cleaned up old report');
       }
     }
   }
 };
+
 
 module.exports = repairService;

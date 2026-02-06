@@ -12,6 +12,8 @@ const UokPhysicalNaturalSciences = require('../models/UokPhysicalNaturalSciences
 const UokGlobalStudies = require('../models/UokGlobalStudies');
 const UokSocialSciences = require('../models/UokSocialSciences');
 require('dotenv').config();
+const logger = require('../utils/logger');
+
 
 const UOKS = [
   { name: 'UoK - Fine & Performing Arts', model: UokFinePerformingArts },
@@ -23,7 +25,8 @@ const UOKS = [
 
 async function performUokAuditing(batch = null, academicYear = null) {
   try {
-    console.log(`Performing UoK auditing for batch: ${batch || 'ALL'}, academicYear: ${academicYear || 'UP TO CURRENT'}`);
+    logger.info({ batch: batch || 'ALL', academicYear: academicYear || 'UP TO CURRENT' }, 'Performing UoK auditing');
+
 
     // If a specific batch is provided, we only audit that batch
     const batchesToAudit = batch ? [batch] : await DegreeProgressAudit.findAll({
@@ -110,15 +113,17 @@ async function performUokAuditing(batch = null, academicYear = null) {
         }
       }
     }
-
-    console.log('UoK auditing complete.');
+ 
+    logger.info('UoK auditing complete.');
   } catch (error) {
-    console.error('Error in UoK auditing:', error);
+    logger.error(error, 'Error in UoK auditing');
   }
 }
 
+
 function startCronJob() {
-  console.log('Cron job started: Full UoK auditing daily at 2 AM.');
+  logger.info('Cron job started: Full UoK auditing daily at 2 AM.');
+
   cron.schedule('0 2 * * *', () => performUokAuditing());
 }
 

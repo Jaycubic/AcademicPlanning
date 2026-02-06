@@ -7,10 +7,13 @@ const sequelize = require('../config/connection');
 const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const BatchAcademicYears = require('../models/BatchAcademicYears');
 const SportsShortfall = require('../models/SportsShortfall');
+const logger = require('../utils/logger');
+
 
 async function performGlobalSportsAudit() {
   try {
-    console.log('Performing global sports auditing for completed years...');
+    logger.info('Performing global sports auditing for completed years...');
+
 
     const currentDate = new Date('2025-12-22');  // Fixed for context
     const currentMonth = currentDate.getMonth() + 1;
@@ -86,15 +89,17 @@ async function performGlobalSportsAudit() {
         }
       }
     }
-
-    console.log('Global sports auditing complete.');
+ 
+    logger.info('Global sports auditing complete.');
   } catch (error) {
-    console.error('Error in global sports auditing:', error);
+    logger.error(error, 'Error in global sports auditing');
   }
 }
 
+
 function startCronJob() {
-  console.log('Cron job started: Global sports auditing daily at 3 AM.');
+  logger.info('Cron job started: Global sports auditing daily at 3 AM.');
+
   cron.schedule('0 3 * * *', performGlobalSportsAudit);
   performGlobalSportsAudit();  // Run immediately
 }

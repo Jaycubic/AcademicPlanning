@@ -4,18 +4,22 @@ const { Op, fn, col } = require('sequelize');
 const Faculty = require('../models/Faculty');
 const redis = require('redis');
 require('dotenv').config();
+const logger = require('../utils/logger');
+
 
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
   password: process.env.REDIS_PASSWORD || undefined,
 });
 
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
+redisClient.on('error', (err) => logger.error(err, 'Redis Client Error'));
 redisClient.connect();
+
 
 async function cacheFaculty() {
   try {
-    console.log('Caching faculty data...');
+    logger.info('Caching faculty data...');
+
 
     // Pagination settings
     const PAGE_SIZE = 100;
@@ -23,12 +27,14 @@ async function cacheFaculty() {
     // Total Count
     const totalCount = await Faculty.count();
     await redisClient.setEx('totalFacultyCount', 600, JSON.stringify({ total: totalCount }));
-    console.log('Cached totalFacultyCount:', { total: totalCount });
+    logger.info({ total: totalCount }, 'Cached totalFacultyCount');
+
 
     // Example aggregate: Active Faculty Count (fixed to match model: 'true')
     const activeCount = await Faculty.count({ where: { active: 'true' } });
     await redisClient.setEx('activeFacultyCount', 600, activeCount.toString());
-    console.log('Cached activeFacultyCount:', activeCount);
+    logger.info({ activeCount }, 'Cached activeFacultyCount');
+
 
     // Unique Designations
     const uniqueDesignations = await Faculty.findAll({
@@ -38,7 +44,8 @@ async function cacheFaculty() {
     });
     const formattedDesignations = uniqueDesignations.map(item => item.designation);
     await redisClient.setEx('uniqueDesignations', 600, JSON.stringify(formattedDesignations));
-    console.log('Cached uniqueDesignations:', { count: formattedDesignations.length });
+    logger.info({ count: formattedDesignations.length }, 'Cached uniqueDesignations');
+
 
     // New: Unique Regular Visiting (for filters)
     const uniqueRegularVisiting = await Faculty.findAll({
@@ -48,7 +55,8 @@ async function cacheFaculty() {
     });
     const formattedRegularVisiting = uniqueRegularVisiting.map(item => item.regular_visiting);
     await redisClient.setEx('uniqueRegularVisiting', 600, JSON.stringify(formattedRegularVisiting));
-    console.log('Cached uniqueRegularVisiting:', { count: formattedRegularVisiting.length });
+    logger.info({ count: formattedRegularVisiting.length }, 'Cached uniqueRegularVisiting');
+
 
     // New: Workload Stats (e.g., average workload)
     const avgWorkload = await Faculty.findAll({
@@ -57,7 +65,8 @@ async function cacheFaculty() {
       raw: true,
     });
     await redisClient.setEx('avgWorkload', 600, JSON.stringify({ avg: avgWorkload[0]?.avg_workload || 0 }));
-    console.log('Cached avgWorkload:', { avg: avgWorkload[0]?.avg_workload || 0 });
+    logger.info({ avg: avgWorkload[0]?.avg_workload || 0 }, 'Cached avgWorkload');
+
 
     // Note: Address is text/long; caching unique would be memory-heavy, so skipped. Use DB queries for filters.
 
@@ -72,7 +81,8 @@ async function cacheFaculty() {
         raw: true,
       });
       await redisClient.setEx(`faculty:page:${page}`, 600, JSON.stringify(records));
-      console.log(`Cached faculty page ${page}:`, { count: records.length });
+      logger.info({ page, count: records.length }, 'Cached faculty page');
+
     }
 
     await redisClient.setEx('totalPagesFaculty', 600, totalPages.toString());
@@ -84,7 +94,8 @@ async function cacheFaculty() {
 }
 
 function startCronJob() {
-  console.log('Cron job started: Caching faculty data every 5 seconds.');
+  logger.info('Cron job started: Caching faculty data every 5 seconds.');
+
   // node-cron supports an optional seconds field as the first field.
   // Use '*/5 * * * * *' to run every 5 seconds.
   cron.schedule('*/5 * * * * *', cacheFaculty);

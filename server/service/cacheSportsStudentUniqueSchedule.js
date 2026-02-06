@@ -4,26 +4,31 @@ const SportsStudentUniqueSchedule = require('../models/SportsStudentUniqueSchedu
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const redis = require('redis');
 require('dotenv').config();
+const logger = require('../utils/logger');
+
 
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
   password: process.env.REDIS_PASSWORD || undefined,
 });
 
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
+redisClient.on('error', (err) => logger.error(err, 'Redis Client Error'));
 redisClient.connect();
+
 
 async function cacheSportsStudentUniqueSchedules() {
   try {
-    console.log('Caching sports student unique schedule data...');
+    logger.info('Caching sports student unique schedule data...');
+
 
     // Fetch all raw unique schedules
     const allUniqueSchedules = await SportsStudentUniqueSchedule.findAll({ raw: true });
 
     if (allUniqueSchedules.length === 0) {
-      console.log('No data to cache.');
+      logger.info('No data to cache.');
       return;
     }
+
 
     // Group by stu_num
     const groups = allUniqueSchedules.reduce((acc, rec) => {
@@ -57,9 +62,10 @@ async function cacheSportsStudentUniqueSchedules() {
       if (enrolledRegs.length === 0) {
         // Fallback to first record
         processed.push(records[0]);
-        console.log(`No enrolled found for ${stuNum}, using fallback.`);
+        logger.info({ stuNum }, 'No enrolled found for student, using fallback.');
         continue;
       }
+
 
       // Parse dates and find latest
       const withParsedDates = enrolledRegs.map(r => {
@@ -101,7 +107,8 @@ async function cacheSportsStudentUniqueSchedules() {
 
     // Cache total count
     await redisClient.setEx(totalKey, CACHE_TTL, JSON.stringify({ total: processed.length }));
-    console.log('Cached totalSportsStudentUniqueCount:', { total: processed.length });
+    logger.info({ total: processed.length }, 'Cached totalSportsStudentUniqueCount');
+
 
     // Cache paginated data
     const totalPages = Math.ceil(processed.length / PAGE_SIZE);
@@ -109,25 +116,26 @@ async function cacheSportsStudentUniqueSchedules() {
       const pageOffset = (page - 1) * PAGE_SIZE;
       const pageData = processed.slice(pageOffset, pageOffset + PAGE_SIZE);
       await redisClient.setEx(`sportsStudentUnique:page:${page}`, CACHE_TTL, JSON.stringify(pageData));
-      console.log(`Cached sportsStudentUnique page ${page}:`, { count: pageData.length });
+      logger.info({ page, count: pageData.length }, 'Cached sportsStudentUnique page');
     }
 
     await redisClient.setEx('totalPagesSportsStudentUnique', CACHE_TTL, totalPages.toString());
-    console.log('Cached totalPagesSportsStudentUnique:', totalPages);
+    logger.info({ totalPages }, 'Cached totalPagesSportsStudentUnique');
 
     // Cache full processed list for filtering/search
     await redisClient.setEx('sportsStudentUnique:full', CACHE_TTL, JSON.stringify(processed));
-    console.log('Cached full processed data:', { count: processed.length });
-
+    logger.info({ count: processed.length }, 'Cached full processed data');
   } catch (error) {
-    console.error('Error in cacheSportsStudentUniqueSchedules:', error);
+    logger.error(error, 'Error in cacheSportsStudentUniqueSchedules');
   }
 }
+
 
 const totalKey = 'totalSportsStudentUniqueCount';
 
 function startCronJob() {
-  console.log('Cron job started: Caching sports student unique schedules every 5 minutes.');
+  logger.info('Cron job started: Caching sports student unique schedules every 5 minutes.');
+
   cron.schedule('*/5 * * * *', cacheSportsStudentUniqueSchedules);
   cacheSportsStudentUniqueSchedules(); // Run immediately on start
 }

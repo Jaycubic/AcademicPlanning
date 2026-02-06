@@ -6,18 +6,22 @@ const SportsCourseSetup = require('../models/SportsCourseSetup');
 const SportsStudentUniqueSchedule = require('../models/SportsStudentUniqueSchedule');
 const redis = require('redis');
 require('dotenv').config();
+const logger = require('../utils/logger');
+
 
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
   password: process.env.REDIS_PASSWORD || undefined,
 });
 
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
+redisClient.on('error', (err) => logger.error(err, 'Redis Client Error'));
 redisClient.connect();
+
 
 async function migrateSportsStudentUniqueSchedule() {
   try {
-    console.log('Running migration for unique sports student schedules...');
+    logger.info('Running migration for unique sports student schedules...');
+
 
     const lastSyncKey = 'lastSyncSportsUniqueSchedule';
     let lastSync = await redisClient.get(lastSyncKey);
@@ -34,14 +38,16 @@ async function migrateSportsStudentUniqueSchedule() {
     });
 
     if (changedRecords.length === 0) {
-      console.log('No changes detected. Skipping migration.');
+      logger.info('No changes detected. Skipping migration.');
       return;
     }
+
 
     // Get unique stu_nums affected
     const changedStuNums = [...new Set(changedRecords.map(rec => rec.stu_num.trim()))]; // Trim spaces if any
 
-    console.log(`Rebuilding schedules for ${changedStuNums.length} unique students...`);
+    logger.info({ count: changedStuNums.length }, 'Rebuilding schedules for unique students...');
+
 
     for (const stuNum of changedStuNums) {
       // Fetch FULL registrations for this stu_num to rebuild accurately
@@ -55,9 +61,10 @@ async function migrateSportsStudentUniqueSchedule() {
         await SportsStudentUniqueSchedule.destroy({
           where: { stu_num: stuNum }
         });
-        console.log(`Deleted all schedules for stu_num: ${stuNum}`);
+        logger.info({ stuNum }, 'Deleted all schedules for student (no registrations)');
         continue;
       }
+
 
       // First, delete existing schedules for this stu_num to handle removals
       await SportsStudentUniqueSchedule.destroy({
@@ -78,9 +85,10 @@ async function migrateSportsStudentUniqueSchedule() {
         });
 
         if (setups.length === 0) {
-          console.log(`No setups found for ${stuNum} - ${sports_course} (term ${term}). Skipping.`);
+          logger.info({ stuNum, sports_course, term }, 'No setups found for student. Skipping.');
           continue;
         }
+
 
         // Extract time_slot (assume consistent across setups)
         const time_slot = setups[0].time_slot;
@@ -117,21 +125,23 @@ async function migrateSportsStudentUniqueSchedule() {
 
         // Create the record (unique constraint ensures no duplicates)
         await SportsStudentUniqueSchedule.create(uniqueRec);
-        console.log(`Created schedule for ${stuNum} - ${sports_course} (term ${term})`);
+        logger.info({ stuNum, sports_course, term }, 'Created schedule for student');
       }
     }
 
     // Update last sync timestamp
     const now = new Date().toISOString();
     await redisClient.set(lastSyncKey, now);
-    console.log(`Migration complete. Last sync: ${now}`);
+    logger.info({ now }, 'Migration complete');
   } catch (error) {
-    console.error('Error in migrateSportsStudentUniqueSchedule:', error);
+    logger.error(error, 'Error in migrateSportsStudentUniqueSchedule');
   }
 }
 
+
 async function startCronJob() {
-  console.log('Cron job started: Migrating unique sports student schedules every 1 minute.');
+  logger.info('Cron job started: Migrating unique sports student schedules every 1 minute.');
+
 
   // On start/restart, force full sync by deleting lastSync key
   const lastSyncKey = 'lastSyncSportsUniqueSchedule';

@@ -2,18 +2,22 @@ const { fn, col } = require('sequelize');
 const MidTermSemFacultyFeedback = require('../models/MidTermSemFacultyFeedback');
 const redis = require('redis');
 require('dotenv').config();
+const logger = require('../utils/logger');
+
 
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
   password: process.env.REDIS_PASSWORD || undefined,
 });
 
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
+redisClient.on('error', (err) => logger.error(err, 'Redis Client Error'));
 redisClient.connect();
+
 
 async function cacheMidTermSemFacultyFeedback() {
   try {
-    console.log('Caching mid term sem faculty feedback data...');
+    logger.info('Caching mid term sem faculty feedback data...');
+
 
     // Pagination settings
     const PAGE_SIZE = 100;
@@ -21,7 +25,8 @@ async function cacheMidTermSemFacultyFeedback() {
     // Total Count
     const totalCount = await MidTermSemFacultyFeedback.count();
     await redisClient.setEx('totalMidTermSemFacultyFeedbackCount', 600, JSON.stringify({ total: totalCount }));
-    console.log('Cached totalMidTermSemFacultyFeedbackCount:', { total: totalCount });
+    logger.info({ total: totalCount }, 'Cached totalMidTermSemFacultyFeedbackCount');
+
 
     // Example aggregate: Department Counts
     const departmentCounts = await MidTermSemFacultyFeedback.findAll({
@@ -35,7 +40,8 @@ async function cacheMidTermSemFacultyFeedback() {
       count: parseInt(item.count),
     }));
     await redisClient.setEx('departmentCounts', 600, JSON.stringify(formattedDepartmentCounts));
-    console.log('Cached departmentCounts:', { count: formattedDepartmentCounts.length });
+    logger.info({ count: formattedDepartmentCounts.length }, 'Cached departmentCounts');
+
 
     // Paginated Caching for All Records
     const totalPages = Math.ceil(totalCount / PAGE_SIZE);

@@ -2,18 +2,22 @@ const { fn, col } = require('sequelize');
 const EndTermSemFacultyFeedback = require('../models/EndTermSemFacultyFeedback');
 const redis = require('redis');
 require('dotenv').config();
+const logger = require('../utils/logger');
+
 
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
   password: process.env.REDIS_PASSWORD || undefined,
 });
 
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
+redisClient.on('error', (err) => logger.error(err, 'Redis Client Error'));
 redisClient.connect();
+
 
 async function cacheEndTermSemFacultyFeedback() {
   try {
-    console.log('Caching end term sem faculty feedback data...');
+    logger.info('Caching end term sem faculty feedback data...');
+
 
     // Pagination settings
     const PAGE_SIZE = 100;
@@ -21,7 +25,8 @@ async function cacheEndTermSemFacultyFeedback() {
     // Total Count
     const totalCount = await EndTermSemFacultyFeedback.count();
     await redisClient.setEx('totalEndTermSemFacultyFeedbackCount', 600, JSON.stringify({ total: totalCount }));
-    console.log('Cached totalEndTermSemFacultyFeedbackCount:', { total: totalCount });
+    logger.info({ total: totalCount }, 'Cached totalEndTermSemFacultyFeedbackCount');
+
 
     // Example aggregate: Term Counts
     const termCounts = await EndTermSemFacultyFeedback.findAll({
@@ -35,7 +40,8 @@ async function cacheEndTermSemFacultyFeedback() {
       count: parseInt(item.count),
     }));
     await redisClient.setEx('termCounts', 600, JSON.stringify(formattedTermCounts));
-    console.log('Cached termCounts:', { count: formattedTermCounts.length });
+    logger.info({ count: formattedTermCounts.length }, 'Cached termCounts');
+
 
     // Paginated Caching for All Records
     const totalPages = Math.ceil(totalCount / PAGE_SIZE);
@@ -48,7 +54,8 @@ async function cacheEndTermSemFacultyFeedback() {
         raw: true,
       });
       await redisClient.setEx(`endTermSemFacultyFeedback:page:${page}`, 600, JSON.stringify(records));
-      console.log(`Cached end term sem faculty feedback page ${page}:`, { count: records.length });
+      logger.info({ page, count: records.length }, 'Cached end term sem faculty feedback page');
+
     }
 
     await redisClient.setEx('totalPagesEndTermSemFacultyFeedback', 600, totalPages.toString());

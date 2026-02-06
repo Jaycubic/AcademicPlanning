@@ -4,18 +4,22 @@ const { fn, col } = require('sequelize');
 const FoundationCorePlanning = require('../models/FoundationCorePlanning');
 const redis = require('redis');
 require('dotenv').config();
+const logger = require('../utils/logger');
+
 
 const redisClient = redis.createClient({
   url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
   password: process.env.REDIS_PASSWORD || undefined,
 });
 
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
+redisClient.on('error', (err) => logger.error(err, 'Redis Client Error'));
 redisClient.connect();
+
 
 async function cacheFoundationCorePlanning() {
   try {
-    console.log('Caching foundation core planning data...');
+    logger.info('Caching foundation core planning data...');
+
 
     // Pagination settings
     const PAGE_SIZE = 100;
@@ -23,7 +27,8 @@ async function cacheFoundationCorePlanning() {
     // Total Count
     const totalCount = await FoundationCorePlanning.count();
     await redisClient.setEx('totalFoundationCorePlanningCount', 600, JSON.stringify({ total: totalCount }));
-    console.log('Cached totalFoundationCorePlanningCount:', { total: totalCount });
+    logger.info({ total: totalCount }, 'Cached totalFoundationCorePlanningCount');
+
 
     // Example aggregate: Academic Year Counts
     const academicYearCounts = await FoundationCorePlanning.findAll({
@@ -37,7 +42,8 @@ async function cacheFoundationCorePlanning() {
       count: parseInt(item.count),
     }));
     await redisClient.setEx('foundationCorePlanningAcademicYearCounts', 600, JSON.stringify(formattedAcademicYearCounts));
-    console.log('Cached foundationCorePlanningAcademicYearCounts:', { count: formattedAcademicYearCounts.length });
+    logger.info({ count: formattedAcademicYearCounts.length }, 'Cached foundationCorePlanningAcademicYearCounts');
+
 
     // Similar aggregates can be added for other columns if needed
 
@@ -52,7 +58,8 @@ async function cacheFoundationCorePlanning() {
         raw: true,
       });
       await redisClient.setEx(`foundationcoreplanning:page:${page}`, 600, JSON.stringify(records));
-      console.log(`Cached foundation core planning page ${page}:`, { count: records.length });
+      logger.info({ page, count: records.length }, 'Cached foundation core planning page');
+
     }
 
     await redisClient.setEx('totalPagesFoundationCorePlanning', 600, totalPages.toString());
@@ -64,7 +71,8 @@ async function cacheFoundationCorePlanning() {
 }
 
 function startCronJob() {
-  console.log('Cron job started: Caching foundation core planning data every 5 seconds.');
+  logger.info('Cron job started: Caching foundation core planning data every 5 seconds.');
+
   // node-cron supports an optional seconds field as the first field.
   // Use '*/5 * * * * *' to run every 5 seconds.
   cron.schedule('*/5 * * * * *', cacheFoundationCorePlanning);

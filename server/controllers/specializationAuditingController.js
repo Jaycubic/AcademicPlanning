@@ -204,6 +204,7 @@ const specializationAuditingController = {
           console.log(`[Specialization Audit] Batch ${batch} has no declared majors in Year 1. Skipping audit.`);
           return res.json({ message: 'Audit skipped: No major declarations found for Year 1 student list.' });
         }
+        console.log(`[Specialization Audit] Batch ${batch} has ${declarationsCount} major declarations in Year 1. Proceeding.`);
       }
 
       // Determine Start/End Years
@@ -213,6 +214,7 @@ const specializationAuditingController = {
 
       const normalizedYear = academicYear.replace(/[–—]/g, '-');
       const selectedYearStart = parseInt(normalizedYear.split('-')[0], 10);
+      console.log(`[Specialization Audit] Normalized Year: ${normalizedYear}, Start: ${selectedYearStart}`);
 
       // 1. Fetch ALL Students & Their FULL Course History 
       // We do this ONCE to avoid repeated DB queries inside loops.
@@ -226,6 +228,7 @@ const specializationAuditingController = {
         attributes: ['student_id', 'student_name', 'major', 'minor', 'course_code', 'grade_result'],
         raw: true,
       });
+      console.log(`[Specialization Audit] Fetched ${allStudentRecords.length} records from DegreeProgressAudit for batch ${batch}.`);
 
       // Transform into a Map: StudentID -> { info, courses: { Code: Grade } }
       const studentMap = {};
@@ -268,6 +271,7 @@ const specializationAuditingController = {
       prereqCacheData.forEach(p => {
         prereqCacheMap[`${p.specialization}|${p.category}`] = p.prerequisite_courses || [];
       });
+      console.log(`[Specialization Audit] Loaded ${prereqCacheData.length} prereq cache entries for lookup batch ${lookupBatch}. Keys:`, Object.keys(prereqCacheMap));
 
       // Fetch ALL Negative Prerequisite rules for this Batch
       const negRuleData = await NegativePrerequisite.findAll({
@@ -327,7 +331,12 @@ const specializationAuditingController = {
 
         // Year 1 Index 0: Only audit if it's the selected year and the period is Term-3/4
         if (yearIndex === 0) {
-          if (loopYearStr !== academicYear || !semester.startsWith('Term-')) continue;
+          // Compare only the start year to avoid "2025-26" vs "2025-2026" mismatch
+          const currentYearStart = y; 
+          if (currentYearStart !== selectedYearStart || !semester.startsWith('Term-')) {
+            console.log(`[Specialization Audit] Skipping Year 1 loop: loopStart=${currentYearStart}, selectedStart=${selectedYearStart}, semester=${semester}`);
+            continue;
+          }
         }
 
         const semStart = (yearIndex * 2) + 1; // Year 2 -> Sem 3
@@ -378,216 +387,223 @@ const specializationAuditingController = {
           });
 
           // Loop Students
+          let logCount = 0;
           for (const [studentId, data] of Object.entries(studentMap)) {
+            if (yearIndex === 0 && logCount < 5) {
+               console.log(`[DEBUG YEAR1] Student: ${studentId}, Name: ${data.student_name}, Major: '${data.major}', Minor: '${data.minor}'`);
+               logCount++;
+            }
             // Major Check
             if (data.major && data.major !== 'Undeclared Major') {
+              const missing = [];
+              const failed = [];
               const requirements = mandateMap[`${data.major}|Major`] || [];
-              if (requirements.length > 0) {
-                const missing = [];
-                const failed = [];
 
-                requirements.forEach(reqCode => {
-                  const grade = data.courses[reqCode]; // Pass, null(Enrolled), Fail(Grade), or undefined(Missing)
-                  const isTargetStudent = studentId === '240442';
+              requirements.forEach(reqCode => {
+                const grade = data.courses[reqCode]; // Pass, null(Enrolled), Fail(Grade), or undefined(Missing)
+                const isTargetStudent = studentId === '240442';
+
+                if (isTargetStudent) {
+                  console.log(`[DEBUG 240442] [Major Audit] Checking Mandatory Course: ${reqCode} | Current Grade: ${grade} | Major: ${data.major} | Minor: ${data.minor || 'None'}`);
+                }
+
+                if (grade === 'Pass' || grade === null) {
+                  // Already satisfied or in-progress
+                  return;
+                }
+
+                // Not passed/enrolled. Check Negative Prerequisites (Replacements)
+                // 1. Get all rules defined for this Major and Course
+                const rules = (majorNegMap[data.major] || {})[reqCode] || [];
+
+                // 2. Filter rules that match the student's Minor (or have no Minor constraint)
+                const applicableRules = rules.filter(r => {
+                  const ruleMinor = r.minor ? r.minor.trim() : null; // Normalize
+                  const studentMinor = data.minor;
+
+                  // Match if Rule has NO Minor constraint OR Rule Match matches Student Minor
+                  const matches = (!ruleMinor) || (ruleMinor === studentMinor);
 
                   if (isTargetStudent) {
-                    console.log(`[DEBUG 240442] [Major Audit] Checking Mandatory Course: ${reqCode} | Current Grade: ${grade} | Major: ${data.major} | Minor: ${data.minor || 'None'}`);
+                    console.log(`[DEBUG 240442]   -> Evaluating Rule: [Minor Constraint: '${ruleMinor || 'ANY'}'] vs [Student Minor: '${studentMinor}'] ==> ${matches ? 'MATCH' : 'SKIP'}`);
+                    if (matches) console.log(`[DEBUG 240442]      -> Replacements: [${r.replacements.join(', ')}]`);
                   }
-
-                  if (grade === 'Pass' || grade === null) {
-                    // Already satisfied or in-progress
-                    return;
-                  }
-
-                  // Not passed/enrolled. Check Negative Prerequisites (Replacements)
-                  // 1. Get all rules defined for this Major and Course
-                  const rules = (majorNegMap[data.major] || {})[reqCode] || [];
-
-                  // 2. Filter rules that match the student's Minor (or have no Minor constraint)
-                  const applicableRules = rules.filter(r => {
-                    const ruleMinor = r.minor ? r.minor.trim() : null; // Normalize
-                    const studentMinor = data.minor;
-
-                    // Match if Rule has NO Minor constraint OR Rule Match matches Student Minor
-                    const matches = (!ruleMinor) || (ruleMinor === studentMinor);
-
-                    if (isTargetStudent) {
-                      console.log(`[DEBUG 240442]   -> Evaluating Rule: [Minor Constraint: '${ruleMinor || 'ANY'}'] vs [Student Minor: '${studentMinor}'] ==> ${matches ? 'MATCH' : 'SKIP'}`);
-                      if (matches) console.log(`[DEBUG 240442]      -> Replacements: [${r.replacements.join(', ')}]`);
-                    }
-                    return matches;
-                  });
-
-                  // 3. Collect valid unique replacement codes
-                  const allReplacements = applicableRules.flatMap(r => r.replacements);
-                  const uniqueReplacements = [...new Set(allReplacements)];
-
-                  // 4. Check if ANY replacement is Passed or Enrolled
-                  const hasPassedReplacement = uniqueReplacements.some(repCode => {
-                    const repGrade = data.courses[repCode];
-                    const isValid = repGrade === 'Pass' || repGrade === null;
-
-                    if (isTargetStudent) {
-                      let status = 'Not Taken (undefined)';
-                      if (repGrade === 'Pass') status = 'Passed';
-                      if (repGrade === null) status = 'Enrolled (In Progress)';
-                      if (typeof repGrade === 'string' && repGrade !== 'Pass') status = `Failed (${repGrade})`;
-
-                      console.log(`[DEBUG 240442]      -> Checking Replacement '${repCode}': Status = ${status} ==> ${isValid ? 'VALID' : 'INVALID'}`);
-                    }
-                    return isValid;
-                  });
-
-                  if (hasPassedReplacement) {
-                    if (isTargetStudent) console.log(`[DEBUG 240442]   => RESULT: SKIP Flagging '${reqCode}'. Valid replacement found.`);
-                    console.log(`[Specialization Audit] Student ${studentId} skipped Major shortfall for ${reqCode} due to replacement.`);
-                    return; // Don't flag
-                  }
-
-                  if (isTargetStudent) console.log(`[DEBUG 240442]   => RESULT: FLAG '${reqCode}'. No valid replacement passed/enrolled.`);
-
-                  // If we reach here, it's a genuine shortfall
-                  if (grade === undefined) {
-                    missing.push(reqCode);
-                  } else {
-                    failed.push(reqCode);
-                  }
+                  return matches;
                 });
 
-                // --- NEW: Prerequisite Check for Major ---
-                const prereqs = prereqCacheMap[`${data.major}|Major`] || [];
-                if (prereqs.length > 0) {
-                  const prereqStatuses = prereqs.map(p => data.courses[p]);
-                  const hasPass = prereqStatuses.some(s => typeof s === 'string' && s.trim().toLowerCase() === 'pass');
-                  const hasEnrolled = prereqStatuses.includes(null) || prereqStatuses.includes('');
-                  
-                  if (!hasPass && !hasEnrolled) {
-                    const hasFail = prereqStatuses.some(s => typeof s === 'string' && s.trim().toLowerCase() === 'fail');
-                    const prereqLabel = `Missing Prerequisite (Sem 1/2): [${prereqs.join(', ')}]`;
-                    if (hasFail) {
-                      failed.push(prereqLabel);
-                    } else {
-                      missing.push(prereqLabel);
-                    }
+                // 3. Collect valid unique replacement codes
+                const allReplacements = applicableRules.flatMap(r => r.replacements);
+                const uniqueReplacements = [...new Set(allReplacements)];
+
+                // 4. Check if ANY replacement is Passed or Enrolled
+                const hasPassedReplacement = uniqueReplacements.some(repCode => {
+                  const repGrade = data.courses[repCode];
+                  const isValid = repGrade === 'Pass' || repGrade === null;
+
+                  if (isTargetStudent) {
+                    let status = 'Not Taken (undefined)';
+                    if (repGrade === 'Pass') status = 'Passed';
+                    if (repGrade === null) status = 'Enrolled (In Progress)';
+                    if (typeof repGrade === 'string' && repGrade !== 'Pass') status = `Failed (${repGrade})`;
+
+                    console.log(`[DEBUG 240442]      -> Checking Replacement '${repCode}': Status = ${status} ==> ${isValid ? 'VALID' : 'INVALID'}`);
                   }
+                  return isValid;
+                });
+
+                if (hasPassedReplacement) {
+                  if (isTargetStudent) console.log(`[DEBUG 240442]   => RESULT: SKIP Flagging '${reqCode}'. Valid replacement found.`);
+                  console.log(`[Specialization Audit] Student ${studentId} skipped Major shortfall for ${reqCode} due to replacement.`);
+                  return; // Don't flag
                 }
 
-                if (missing.length > 0 || failed.length > 0) {
-                  await SpecializationMajorShortfall.upsert({
-                    student_id: studentId,
-                    student_name: data.student_name,
-                    batch: batch,
-                    academic_year: normalizedYear,
-                    semester: currentSem, // Source
-                    major: data.major,
-                    missing_courses: missing,
-                    failed_courses: failed
-                  });
-                  majorFlagged++;
-                  majorResults.push({ studentId, missing, failed });
+                if (isTargetStudent) console.log(`[DEBUG 240442]   => RESULT: FLAG '${reqCode}'. No valid replacement passed/enrolled.`);
+
+                // If we reach here, it's a genuine shortfall
+                if (grade === undefined) {
+                  missing.push(reqCode);
+                } else {
+                  failed.push(reqCode);
                 }
+              });
+
+              // --- NEW: Prerequisite Check for Major ---
+              const majorKey = `${(data.major || '').trim()}|Major`;
+              const prereqs = prereqCacheMap[majorKey] || [];
+              if (prereqs.length > 0) {
+                const prereqStatuses = prereqs.map(p => data.courses[p]);
+                const hasPass = prereqStatuses.some(s => typeof s === 'string' && s.trim().toLowerCase() === 'pass');
+                const hasEnrolled = prereqStatuses.includes(null) || prereqStatuses.includes('');
+                
+                if (batch === 'UGLE2025' || studentId === '250951') {
+                  console.log(`[DEBUG PREREQ] Student: ${studentId} | Key: ${majorKey} | Prereqs: [${prereqs.join(', ')}] | Statuses: [${prereqStatuses.join(', ')}] | hasPass: ${hasPass}, hasEnrolled: ${hasEnrolled}`);
+                }
+
+                if (!hasPass && !hasEnrolled) {
+                  const hasFail = prereqStatuses.some(s => typeof s === 'string' && s.trim().toLowerCase() === 'fail');
+                  const prereqLabel = `Missing Prerequisite (Sem 1/2): [${prereqs.join(', ')}]`;
+                  if (hasFail) {
+                    failed.push(prereqLabel);
+                  } else {
+                    missing.push(prereqLabel);
+                  }
+                }
+              }
+
+              if (missing.length > 0 || failed.length > 0) {
+                await SpecializationMajorShortfall.upsert({
+                  student_id: studentId,
+                  student_name: data.student_name,
+                  batch: batch,
+                  academic_year: normalizedYear,
+                  semester: currentSem, // Source
+                  major: data.major,
+                  missing_courses: missing,
+                  failed_courses: failed
+                });
+                majorFlagged++;
+                majorResults.push({ studentId, missing, failed });
               }
             }
 
             // Minor Check
             if (data.minor && data.minor !== 'Undeclared Minor') {
+              const missing = [];
+              const failed = [];
               const requirements = mandateMap[`${data.minor}|Minor`] || [];
-              if (requirements.length > 0) {
-                const missing = [];
-                const failed = [];
 
-                requirements.forEach(reqCode => {
-                  const grade = data.courses[reqCode];
-                  const isTargetStudent = studentId === '240442';
+              requirements.forEach(reqCode => {
+                const grade = data.courses[reqCode];
+                const isTargetStudent = studentId === '240442';
+
+                if (isTargetStudent) {
+                  console.log(`[DEBUG 240442] [Minor Audit] Checking Mandatory Course: ${reqCode} | Current Grade: ${grade} | Major: ${data.major || 'None'} | Minor: ${data.minor}`);
+                }
+
+                if (grade === 'Pass' || grade === null) {
+                  return;
+                }
+
+                // Check Negative Prerequisites (Replacements)
+                const rules = (minorNegMap[data.minor] || {})[reqCode] || [];
+                const applicableRules = rules.filter(r => {
+                  const ruleMajor = r.major ? r.major.trim() : null;
+                  const studentMajor = data.major;
+
+                  const matches = (!ruleMajor) || (ruleMajor === studentMajor);
 
                   if (isTargetStudent) {
-                    console.log(`[DEBUG 240442] [Minor Audit] Checking Mandatory Course: ${reqCode} | Current Grade: ${grade} | Major: ${data.major || 'None'} | Minor: ${data.minor}`);
+                    console.log(`[DEBUG 240442]   -> Evaluating Rule: [Major Constraint: '${ruleMajor || 'ANY'}'] vs [Student Major: '${studentMajor}'] ==> ${matches ? 'MATCH' : 'SKIP'}`);
+                    if (matches) console.log(`[DEBUG 240442]      -> Replacements: [${r.replacements.join(', ')}]`);
                   }
-
-                  if (grade === 'Pass' || grade === null) {
-                    return;
-                  }
-
-                  // Check Negative Prerequisites (Replacements)
-                  const rules = (minorNegMap[data.minor] || {})[reqCode] || [];
-                  const applicableRules = rules.filter(r => {
-                    const ruleMajor = r.major ? r.major.trim() : null;
-                    const studentMajor = data.major;
-
-                    const matches = (!ruleMajor) || (ruleMajor === studentMajor);
-
-                    if (isTargetStudent) {
-                      console.log(`[DEBUG 240442]   -> Evaluating Rule: [Major Constraint: '${ruleMajor || 'ANY'}'] vs [Student Major: '${studentMajor}'] ==> ${matches ? 'MATCH' : 'SKIP'}`);
-                      if (matches) console.log(`[DEBUG 240442]      -> Replacements: [${r.replacements.join(', ')}]`);
-                    }
-                    return matches;
-                  });
-
-                  const allReplacements = applicableRules.flatMap(r => r.replacements);
-                  const uniqueReplacements = [...new Set(allReplacements)];
-
-                  const hasPassedReplacement = uniqueReplacements.some(repCode => {
-                    const repGrade = data.courses[repCode];
-                    const isValid = repGrade === 'Pass' || repGrade === null;
-
-                    if (isTargetStudent) {
-                      let status = 'Not Taken (undefined)';
-                      if (repGrade === 'Pass') status = 'Passed';
-                      if (repGrade === null) status = 'Enrolled (In Progress)';
-                      if (typeof repGrade === 'string' && repGrade !== 'Pass') status = `Failed (${repGrade})`;
-
-                      console.log(`[DEBUG 240442]      -> Checking Replacement '${repCode}': Status = ${status} ==> ${isValid ? 'VALID' : 'INVALID'}`);
-                    }
-                    return isValid;
-                  });
-
-                  if (hasPassedReplacement) {
-                    if (isTargetStudent) console.log(`[DEBUG 240442]   => RESULT: SKIP Flagging '${reqCode}'. Valid replacement found.`);
-                    console.log(`[Specialization Audit] Student ${studentId} skipped Minor shortfall for ${reqCode} due to replacement.`);
-                    return;
-                  }
-
-                  if (isTargetStudent) console.log(`[DEBUG 240442]   => RESULT: FLAG '${reqCode}'. No valid replacement passed/enrolled.`);
-
-                  if (grade === undefined) {
-                    missing.push(reqCode);
-                  } else {
-                    failed.push(reqCode);
-                  }
+                  return matches;
                 });
 
-                // --- NEW: Prerequisite Check for Minor ---
-                const prereqs = prereqCacheMap[`${data.minor}|Minor`] || [];
-                if (prereqs.length > 0) {
-                  const prereqStatuses = prereqs.map(p => data.courses[p]);
-                  const hasPass = prereqStatuses.some(s => typeof s === 'string' && s.trim().toLowerCase() === 'pass');
-                  const hasEnrolled = prereqStatuses.includes(null) || prereqStatuses.includes('');
-                  
-                  if (!hasPass && !hasEnrolled) {
-                    const hasFail = prereqStatuses.some(s => typeof s === 'string' && s.trim().toLowerCase() === 'fail');
-                    const prereqLabel = `Missing Prerequisite (Sem 1/2): [${prereqs.join(', ')}]`;
-                    if (hasFail) {
-                      failed.push(prereqLabel);
-                    } else {
-                      missing.push(prereqLabel);
-                    }
+                const allReplacements = applicableRules.flatMap(r => r.replacements);
+                const uniqueReplacements = [...new Set(allReplacements)];
+
+                const hasPassedReplacement = uniqueReplacements.some(repCode => {
+                  const repGrade = data.courses[repCode];
+                  const isValid = repGrade === 'Pass' || repGrade === null;
+
+                  if (isTargetStudent) {
+                    let status = 'Not Taken (undefined)';
+                    if (repGrade === 'Pass') status = 'Passed';
+                    if (repGrade === null) status = 'Enrolled (In Progress)';
+                    if (typeof repGrade === 'string' && repGrade !== 'Pass') status = `Failed (${repGrade})`;
+
+                    console.log(`[DEBUG 240442]      -> Checking Replacement '${repCode}': Status = ${status} ==> ${isValid ? 'VALID' : 'INVALID'}`);
                   }
+                  return isValid;
+                });
+
+                if (hasPassedReplacement) {
+                  if (isTargetStudent) console.log(`[DEBUG 240442]   => RESULT: SKIP Flagging '${reqCode}'. Valid replacement found.`);
+                  console.log(`[Specialization Audit] Student ${studentId} skipped Minor shortfall for ${reqCode} due to replacement.`);
+                  return;
                 }
 
-                if (missing.length > 0 || failed.length > 0) {
-                  await SpecializationMinorShortfall.upsert({
-                    student_id: studentId,
-                    student_name: data.student_name,
-                    batch: batch,
-                    academic_year: normalizedYear,
-                    semester: currentSem,
-                    minor: data.minor,
-                    missing_courses: missing,
-                    failed_courses: failed
-                  });
-                  minorFlagged++;
-                  minorResults.push({ studentId, missing, failed });
+                if (isTargetStudent) console.log(`[DEBUG 240442]   => RESULT: FLAG '${reqCode}'. No valid replacement passed/enrolled.`);
+
+                if (grade === undefined) {
+                  missing.push(reqCode);
+                } else {
+                  failed.push(reqCode);
                 }
+              });
+
+              // --- NEW: Prerequisite Check for Minor ---
+              const minorKey = `${(data.minor || '').trim()}|Minor`;
+              const prereqs = prereqCacheMap[minorKey] || [];
+              if (prereqs.length > 0) {
+                const prereqStatuses = prereqs.map(p => data.courses[p]);
+                const hasPass = prereqStatuses.some(s => typeof s === 'string' && s.trim().toLowerCase() === 'pass');
+                const hasEnrolled = prereqStatuses.includes(null) || prereqStatuses.includes('');
+                
+                if (!hasPass && !hasEnrolled) {
+                  const hasFail = prereqStatuses.some(s => typeof s === 'string' && s.trim().toLowerCase() === 'fail');
+                  const prereqLabel = `Missing Prerequisite (Sem 1/2): [${prereqs.join(', ')}]`;
+                  if (hasFail) {
+                    failed.push(prereqLabel);
+                  } else {
+                    missing.push(prereqLabel);
+                  }
+                }
+              }
+
+              if (missing.length > 0 || failed.length > 0) {
+                await SpecializationMinorShortfall.upsert({
+                  student_id: studentId,
+                  student_name: data.student_name,
+                  batch: batch,
+                  academic_year: normalizedYear,
+                  semester: currentSem,
+                  minor: data.minor,
+                  missing_courses: missing,
+                  failed_courses: failed
+                });
+                minorFlagged++;
+                minorResults.push({ studentId, missing, failed });
               }
             }
           }

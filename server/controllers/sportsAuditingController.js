@@ -128,84 +128,143 @@ const sportsAuditingController = {
 
          const normalizedYear = academicYear.replace(/[–—]/g, '-');
 
+         // Determine Selected Year Start
+         const selectedYearStart = parseInt(normalizedYear.split('-')[0], 10);
+         
          // Calculate Year 1 End Date (Aug 31 of StartYear + 1)
          const endOfYear1 = new Date(batchStartYear + 1, 7, 31); // Month is 0-indexed (7=Aug)
          const isYear1Completed = new Date() > endOfYear1;
 
-         console.log(`[Sports Audit] Batch Start: ${batchStartYear}, Year 1 End: ${endOfYear1.toDateString()}, Completed? ${isYear1Completed}`);
-
-         // Fetch ALL Sports Records for the batch (No period filter)
-         const audits = await DegreeProgressAudit.findAll({
-            where: {
-               class_year: batch,
-               pe_group_name: { [Op.iLike]: '%Sports Courses%' },
-               enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
-            },
-            attributes: ['student_id', 'student_name', 'grade_result', 'course_code', 'my_term', 'pe_group_name'],
-            raw: true,
-         });
-
-         // Get list of all students to ensure we catch those with 0 records (if Global check)
-         const allStudents = await DegreeProgressAudit.findAll({
-            where: {
-               class_year: batch,
-               enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] }
-            },
-            attributes: ['student_id', 'student_name'],
-            group: ['student_id', 'student_name'],
-            raw: true
-         });
-
-         // Group Data
-         const studentMap = {};
-         allStudents.forEach(s => {
-            studentMap[s.student_id] = {
-               student_name: s.student_name,
-               passedCount: 0
-            };
-         });
-
-         for (const record of audits) {
-            if (studentMap[record.student_id]) {
-               const grade = record.grade_result;
-               const courseCode = record.course_code;
-
-               const isPass = grade && grade.trim().toLowerCase() === 'pass';
-               // "In-Progress" (null/undefined) only counts if Year 1 is NOT yet completed
-               const isInProgress = (grade === null || grade === undefined) && !isYear1Completed;
-
-               if (isPass || isInProgress) {
-                  studentMap[record.student_id].passedCount++;
-               }
-            }
-         }
+         console.log(`[Sports Audit] Batch: ${batch}, Year 1 Context: ${batchStartYear === selectedYearStart}, Completed: ${isYear1Completed}`);
 
          let flaggedCount = 0;
          const results = [];
 
-         // Evaluation
-         for (const [studentId, data] of Object.entries(studentMap)) {
-            let isShortfall = false;
-            let details = '';
-            const countPassed = data.passedCount;
+         if (batchStartYear === selectedYearStart) {
+            // --- YEAR 1 CONTEXT: FAIL-ONLY SCAN ---
+            console.log(`[Sports Audit] Running Year 1 Fail-Only Scan...`);
 
-            if (countPassed < 4) {
-               isShortfall = true;
-               details = `Shortfall: ${countPassed}/4 Sports Completed`;
+            // Fetch ALL Sports Records
+            const audits = await DegreeProgressAudit.findAll({
+               where: {
+                  class_year: batch,
+                  pe_group_name: { [Op.iLike]: '%Sports Courses%' },
+                  enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
+               },
+               attributes: ['student_id', 'student_name', 'grade_result', 'course_code'],
+               raw: true,
+            });
+
+            // Group by Student -> Course -> Grades
+            const studentMap = {};
+            for (const record of audits) {
+               if (!studentMap[record.student_id]) {
+                  studentMap[record.student_id] = { name: record.student_name, courses: {} };
+               }
+               const code = record.course_code;
+               if (!studentMap[record.student_id].courses[code]) {
+                  studentMap[record.student_id].courses[code] = new Set();
+               }
+               studentMap[record.student_id].courses[code].add(record.grade_result);
             }
 
-            if (isShortfall) {
-               await SportsShortfall.upsert({
-                  student_id: studentId,
-                  student_name: data.student_name,
-                  batch,
-                  academic_year: normalizedYear,
-                  period: isYear1Completed ? 'Year-1' : 'In-Progress', // Use generic label
-                  shortfall_details: details,
-                  count_passed: countPassed,
-               });
-               flaggedCount++;
-               results.push({ student_id: studentId, student_name: data.student_name, details });
+            // Evaluate
+            for (const [studentId, data] of Object.entries(studentMap)) {
+               const failedCourses = [];
+               for (const [code, grades] of Object.entries(data.courses)) {
+                  const hasPass = grades.has('Pass');
+                  const hasEnrolled = grades.has(null); // Null = Enrolled
+                  
+                  if (!hasPass && !hasEnrolled && grades.has('Fail')) {
+                     failedCourses.push(code);
+                  }
+               }
+
+               if (failedCourses.length > 0) {
+                  const details = `Failed: ${failedCourses.join(', ')}`;
+                  await SportsShortfall.upsert({
+                     student_id: studentId,
+                     student_name: data.name,
+                     batch,
+                     academic_year: normalizedYear,
+                     period: 'In-Progress',
+                     shortfall_details: details,
+                     count_passed: 0, // Not relevant for fail-only
+                  });
+                  flaggedCount++;
+                  results.push({ student_id: studentId, student_name: data.name, details });
+               }
+            }
+
+         } else {
+            // --- STANDARD CONTEXT: 4-PASS REQUIREMENT ---
+            // Only runs if Year 1 is supposedly done? Or just for non-Year 1 selected years?
+            // User requirement: "KEEP everything else as it is there"
+            // The previous logic checked usage of 'isYear1Completed' to count 'null' grades.
+            
+            console.log(`[Sports Audit] Running Standard Completion Check (Target: 4 Passes)...`);
+
+            // Fetch ALL Sports Records
+            const audits = await DegreeProgressAudit.findAll({
+               where: {
+                  class_year: batch,
+                  pe_group_name: { [Op.iLike]: '%Sports Courses%' },
+                  enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
+               },
+               attributes: ['student_id', 'student_name', 'grade_result', 'course_code'],
+               raw: true,
+            });
+
+            // Need all students to catch 0-record cases
+            const allStudents = await DegreeProgressAudit.findAll({
+               where: {
+                  class_year: batch,
+                  enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] }
+               },
+               attributes: ['student_id', 'student_name'],
+               group: ['student_id', 'student_name'],
+               raw: true
+            });
+
+            // Group Data
+            const studentMap = {};
+            allStudents.forEach(s => {
+               studentMap[s.student_id] = {
+                  student_name: s.student_name,
+                  passedCount: 0
+               };
+            });
+
+            for (const record of audits) {
+               if (studentMap[record.student_id]) {
+                  const grade = record.grade_result;
+                  const isPass = grade && grade.trim().toLowerCase() === 'pass';
+                  // "In-Progress" counts if Year 1 is NOT yet completed
+                  const isInProgress = (grade === null || grade === undefined) && !isYear1Completed;
+
+                  if (isPass || isInProgress) {
+                     studentMap[record.student_id].passedCount++;
+                  }
+               }
+            }
+
+            // Evaluate
+            for (const [studentId, data] of Object.entries(studentMap)) {
+               const countPassed = data.passedCount;
+               if (countPassed < 4) {
+                  const details = `Shortfall: ${countPassed}/4 Sports Completed`;
+                  await SportsShortfall.upsert({
+                     student_id: studentId,
+                     student_name: data.student_name,
+                     batch,
+                     academic_year: normalizedYear,
+                     period: isYear1Completed ? 'Year-1' : 'In-Progress',
+                     shortfall_details: details,
+                     count_passed: countPassed,
+                  });
+                  flaggedCount++;
+                  results.push({ student_id: studentId, student_name: data.student_name, details });
+               }
             }
          }
 

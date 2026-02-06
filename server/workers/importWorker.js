@@ -184,9 +184,11 @@ const worker = new Worker('importQueue', async (job) => {
       console.warn('Failed to trigger cache refresh:', e.message);
     }
 
+    /*
     // Trigger Specialization Repair in background
     await repairQueue.add('repairSpecializationMapping', {});
     console.log('[ImportWorker] Triggered Specialization Repair job.');
+    */
 
   console.log(`Import job ${job.id} completed successfully`);
   return { importedCount: rows.length };

@@ -5,46 +5,77 @@ const repairQueue = require('../queues/repairQueue');
 
 const repairController = {
   /**
-   * Exports an Excel report of all rows missing specialization shortnames.
+   * Serves the latest cached report or triggers a new one if none exists/is old.
    */
   async exportBrokenMappings(req, res) {
     try {
-      console.log('[RepairController] Generating broken mappings report...');
-      const rows = await repairService.getBrokenSpecializationRows();
+      const latestReport = await repairService.getLatestValidReport();
       
-      const workbook = new ExcelJS.Workbook();
-      const worksheet = workbook.addWorksheet('Broken Specialization Mappings');
+      if (!latestReport) {
+        // Trigger report generation in background
+        await repairQueue.add('generateRepairReport', {});
+        return res.status(202).json({ 
+          message: 'No recent report found. Report generation started in background. Please wait a moment.',
+          status: 'processing'
+        });
+      }
 
-      worksheet.columns = [
-        { header: 'Student ID', key: 'student_id', width: 15 },
-        { header: 'Student Name', key: 'student_name', width: 25 },
-        { header: 'Batch', key: 'class_year', width: 15 },
-        { header: 'Major', key: 'major', width: 25 },
-        { header: 'Minor', key: 'minor', width: 25 },
-        { header: 'Course Code', key: 'course_code', width: 15 },
-        { header: 'Course Title', key: 'course_title', width: 35 }
-      ];
-
-      worksheet.addRows(rows);
-
-      // Formatting
-      worksheet.getRow(1).font = { bold: true };
-      
+      // Serve the latest valid report
       res.setHeader(
         'Content-Type',
         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
       );
       res.setHeader(
         'Content-Disposition',
-        'attachment; filename=' + `broken_specialization_mappings_${Date.now()}.xlsx`
+        'attachment; filename=' + latestReport.name
       );
 
-      await workbook.xlsx.write(res);
-      res.status(200).end();
+      return res.sendFile(latestReport.path);
       
     } catch (error) {
       console.error('[RepairController] Error exporting report:', error);
-      res.status(500).json({ message: 'Error generating report', error: error.message });
+      res.status(500).json({ message: 'Error accessing report', error: error.message });
+    }
+  },
+
+  /**
+   * Checks if a report is ready and returns its timestamp.
+   */
+  async getReportStatus(req, res) {
+    try {
+      const latestReport = await repairService.getLatestValidReport();
+      
+      // Check for active job in queue
+      const activeJobs = await repairQueue.getJobs(['active', 'waiting', 'delayed']);
+      const isGenerating = activeJobs.some(job => job.name === 'generateRepairReport');
+
+      if (latestReport) {
+        return res.json({
+          status: 'ready',
+          timestamp: latestReport.birthtime,
+          fileName: latestReport.name,
+          isGenerating
+        });
+      }
+
+      return res.json({
+        status: isGenerating ? 'processing' : 'not_found',
+        isGenerating
+      });
+    } catch (error) {
+      res.status(500).json({ message: 'Error checking status', error: error.message });
+    }
+  },
+
+  /**
+   * Explicitly triggers report generation.
+   */
+  async triggerReportGeneration(req, res) {
+    try {
+      const job = await repairQueue.add('generateRepairReport', {});
+      res.json({ message: 'Report generation started', jobId: job.id });
+    } catch (error) {
+      res.status(500).json({ message: 'Error triggering report', error: error.message });
     }
   },
 

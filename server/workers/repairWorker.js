@@ -17,6 +17,12 @@ const repairWorker = new Worker('repairQueue', async (job) => {
     console.log(`[RepairWorker] Job ${job.id} finished. Repaired ${result.repairedCount} rows.`);
     return result;
   }
+
+  if (job.name === 'generateRepairReport') {
+    const result = await repairService.generateAndSaveReport();
+    console.log(`[RepairWorker] Job ${job.id} finished. Report generated: ${result.fileName}`);
+    return result;
+  }
   
 }, { connection });
 

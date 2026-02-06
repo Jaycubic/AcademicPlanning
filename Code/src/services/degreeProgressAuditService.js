@@ -68,6 +68,33 @@ class DegreeProgressAuditService {
         withCredentials: true,
         responseType: 'blob'
       });
+      return response; // Return full response to check status code
+    } catch (error) {
+      if (error.response?.status === 202) return error.response;
+      this.handleError(error);
+    }
+  }
+  async getReportStatus() {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.get('https://flameprogramoffice.in:5050/api/specialization-repair/report-status', {
+        headers,
+        withCredentials: true
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+  async triggerRepair() {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.post('https://flameprogramoffice.in:5050/api/specialization-repair/trigger', {}, {
+        headers,
+        withCredentials: true
+      });
       return response.data;
     } catch (error) {
       this.handleError(error);

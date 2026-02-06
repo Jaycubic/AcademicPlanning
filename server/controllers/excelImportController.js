@@ -87,10 +87,12 @@ const excelImportController = {
                         output: output.trim().split('\n')
                     });
 
+                    /* 
                     // Trigger Specialization Repair in background
                     repairQueue.add('repairSpecializationMapping', {}).catch(err => {
                         console.error('[ExcelImport] Failed to trigger repair job:', err);
                     });
+                    */
                 } else {
                     // Try to extract the last line of the error for the main message
                     const errorLines = errorOutput.trim().split('\n');

@@ -48,6 +48,7 @@ import {
   XMarkIcon,
   ArrowPathIcon,
   BugAntIcon,
+  WrenchScrewdriverIcon,
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso } from 'react-virtuoso';
 import { degreeProgressAuditService } from '../services/degreeProgressAuditService';
@@ -110,6 +111,7 @@ function DegreeProgressAudit() {
   const [bulkUploadProgress, setBulkUploadProgress] = useState(0);
   const [bulkUploadStatus, setBulkUploadStatus] = useState('');
   const [isDownloadingReport, setIsDownloadingReport] = useState(false);
+  const [isRepairing, setIsRepairing] = useState(false);
   const fileInputRef = useRef(null);
 
   const toast = useToast();
@@ -311,7 +313,19 @@ function DegreeProgressAudit() {
   const handleDownloadRepairReport = async () => {
     setIsDownloadingReport(true);
     try {
-      const data = await degreeProgressAuditService.exportRepairReport();
+      const response = await degreeProgressAuditService.exportRepairReport();
+
+      if (response && response.status === 202) {
+        toast({
+          title: 'Report Processing',
+          description: 'A new report is being generated in the background. Please wait a moment and try again.',
+          status: 'info',
+          duration: 5000,
+        });
+        return;
+      }
+
+      const data = response?.data;
       // axios blob response might have data.size
       if (!data || data.size < 100) { // Tiny file usually means no rows found or error
         toast({
@@ -332,13 +346,35 @@ function DegreeProgressAudit() {
       }
     } catch (error) {
       toast({
-        title: 'Report Processing',
-        description: 'The report is currently being generated or the data is being repaired. Please wait a moment and try again.',
-        status: 'info',
+        title: 'Error',
+        description: 'Failed to access the report. Please try again.',
+        status: 'error',
         duration: 5000,
       });
     } finally {
       setIsDownloadingReport(false);
+    }
+  };
+
+  const handleTriggerRepair = async () => {
+    setIsRepairing(true);
+    try {
+      const result = await degreeProgressAuditService.triggerRepair();
+      toast({
+        title: 'Repair Started',
+        description: 'A background job has been enqueued to repair specialization mappings. This may take a few minutes.',
+        status: 'success',
+        duration: 5000,
+      });
+    } catch (error) {
+      toast({
+        title: 'Error',
+        description: 'Failed to trigger mapping repair. Please try again.',
+        status: 'error',
+        duration: 5000,
+      });
+    } finally {
+      setIsRepairing(false);
     }
   };
 
@@ -512,10 +548,20 @@ function DegreeProgressAudit() {
                   <IconButton
                     icon={isDownloadingReport ? <Spinner size="sm" /> : <Icon as={BugAntIcon} className="h-5 w-5" />}
                     onClick={handleDownloadRepairReport}
-                    isDisabled={isDownloadingReport || isImporting || isUploadingBulk}
+                    isDisabled={isDownloadingReport || isImporting || isUploadingBulk || isRepairing}
                     aria-label="Repair Report"
                     colorScheme="teal"
                     variant="outline"
+                  />
+                </Tooltip>
+                <Tooltip label="Fix Mappings" hasArrow>
+                  <IconButton
+                    icon={isRepairing ? <Spinner size="sm" /> : <Icon as={WrenchScrewdriverIcon} className="h-5 w-5" />}
+                    onClick={handleTriggerRepair}
+                    isDisabled={isRepairing || isImporting || isUploadingBulk || isDownloadingReport}
+                    aria-label="Fix Mappings"
+                    colorScheme="purple"
+                    variant="solid"
                   />
                 </Tooltip>
               </HStack>

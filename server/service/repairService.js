@@ -1,8 +1,14 @@
 // server/service/repairService.js
 const { Op } = require('sequelize');
-const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const Annexure = require('../models/Annexure');
 const sequelize = require('../config/connection');
+const fs = require('fs');
+const path = require('path');
+const ExcelJS = require('exceljs');
+const { Queue } = require('bullmq');
+
+const REPORT_DIR = path.join(__dirname, '../temp/reports');
+const CACHE_DURATION_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 const repairService = {
   /**
@@ -120,6 +126,85 @@ const repairService = {
       order: [['student_id', 'ASC']],
       raw: true
     });
+  },
+
+  /**
+   * Generates the Excel report and saves it to the temp directory with a timestamp.
+   */
+  async generateAndSaveReport() {
+    console.log('[RepairService] Generating background repair report...');
+    
+    // Ensure directory exists
+    if (!fs.existsSync(REPORT_DIR)) {
+      fs.mkdirSync(REPORT_DIR, { recursive: true });
+    }
+
+    // Cleanup old reports first
+    await this.cleanupOldReports();
+
+    const rows = await this.getBrokenSpecializationRows();
+    
+    const workbook = new ExcelJS.Workbook();
+    const worksheet = workbook.addWorksheet('Broken Specialization Mappings');
+
+    worksheet.columns = [
+      { header: 'Student ID', key: 'student_id', width: 15 },
+      { header: 'Student Name', key: 'student_name', width: 25 },
+      { header: 'Batch', key: 'class_year', width: 15 },
+      { header: 'Major', key: 'major', width: 25 },
+      { header: 'Minor', key: 'minor', width: 25 },
+      { header: 'Course Code', key: 'course_code', width: 15 },
+      { header: 'Course Title', key: 'course_title', width: 35 }
+    ];
+
+    worksheet.addRows(rows);
+    worksheet.getRow(1).font = { bold: true };
+
+    const timestamp = Date.now();
+    const fileName = `specialization_repair_report_${timestamp}.xlsx`;
+    const filePath = path.join(REPORT_DIR, fileName);
+
+    await workbook.xlsx.writeFile(filePath);
+    console.log(`[RepairService] Background report saved: ${filePath}`);
+    
+    return { fileName, filePath, timestamp };
+  },
+
+  /**
+   * Finds the latest generated report that is less than 24 hours old.
+   */
+  async getLatestValidReport() {
+    if (!fs.existsSync(REPORT_DIR)) return null;
+
+    const files = fs.readdirSync(REPORT_DIR)
+      .filter(f => f.startsWith('specialization_repair_report_') && f.endsWith('.xlsx'))
+      .map(f => {
+        const stats = fs.statSync(path.join(REPORT_DIR, f));
+        return { name: f, path: path.join(REPORT_DIR, f), birthtime: stats.birthtimeMs };
+      })
+      .filter(f => (Date.now() - f.birthtime) < CACHE_DURATION_MS)
+      .sort((a, b) => b.birthtime - a.birthtime);
+
+    return files.length > 0 ? files[0] : null;
+  },
+
+  /**
+   * Deletes report files older than 24 hours.
+   */
+  async cleanupOldReports() {
+    if (!fs.existsSync(REPORT_DIR)) return;
+
+    const files = fs.readdirSync(REPORT_DIR)
+      .filter(f => f.startsWith('specialization_repair_report_') && f.endsWith('.xlsx'));
+
+    for (const file of files) {
+      const filePath = path.join(REPORT_DIR, file);
+      const stats = fs.statSync(filePath);
+      if ((Date.now() - stats.birthtimeMs) > CACHE_DURATION_MS) {
+        fs.unlinkSync(filePath);
+        console.log(`[RepairService] Cleaned up old report: ${file}`);
+      }
+    }
   }
 };
 

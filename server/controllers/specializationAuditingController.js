@@ -9,6 +9,8 @@ const MandatoryCoursesCache = require('../models/MandatoryCoursesCache');
 const SpecializationMajorShortfall = require('../models/SpecializationMajorShortfall');
 const SpecializationMinorShortfall = require('../models/SpecializationMinorShortfall');
 const NegativePrerequisite = require('../models/NegativePrerequisite');
+const StudentsMajorMinor = require('../models/StudentsMajorMinor');
+const PrerequisitesCoursesCache = require('../models/PrerequisitesCoursesCache');
 
 // Helper Methods
 function getMyTermRange(yearIndex, period) {
@@ -25,10 +27,15 @@ function getMyTermRange(yearIndex, period) {
       case 7: targetTerm = 9; break;
       case 8: targetTerm = 10; break;
       default:
-        // Fallback or Year 1 Logic if ever hit (though filtered out)
         targetTerm = (semNum - 1) * 2 + 1; // Original logic for 1 & 2
         break;
     }
+  } else if (period.startsWith('Term-')) {
+    const termNum = parseInt(period.split('-')[1]);
+    // Per user: term 3 and term 4 corresponds to Sem 2 -> value 2
+    if (termNum === 3 || termNum === 4) targetTerm = 2;
+    // fallback for terms 1 & 2 (though not audited)
+    else targetTerm = 1;
   } else {
     throw new Error('Invalid period format: ' + period);
   }
@@ -126,8 +133,8 @@ const specializationAuditingController = {
 
       let periods = [];
       if (yearIndex === 0) {
-        // Year 1: No specialization, but return empty or message
-        return res.json([]);
+        // Year 1 Case: Specialization Audit specifically for Term 3 and Term 4 (Semester 2)
+        periods = ['Term-3', 'Term-4'];
       } else {
         const semNum = (yearIndex * 2) + 1;
         periods = [`Sem ${semNum}`, `Sem ${semNum + 1}`];
@@ -182,6 +189,23 @@ const specializationAuditingController = {
       const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
       if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });
 
+      // Special Case Year 1: Check if declarations are done
+      const validAcademicYears = batchInfo.valid_academic_years;
+      const currentYearIndex = validAcademicYears.indexOf(academicYear);
+      if (currentYearIndex === 0) {
+        // Year 1: only audit if declarations have been made (check StudentsMajorMinor)
+        const declarationsCount = await StudentsMajorMinor.count({
+          where: {
+            batch: batch,
+            major: { [Op.and]: [{ [Op.not]: null }, { [Op.not]: '' }] }
+          }
+        });
+        if (declarationsCount === 0) {
+          console.log(`[Specialization Audit] Batch ${batch} has no declared majors in Year 1. Skipping audit.`);
+          return res.json({ message: 'Audit skipped: No major declarations found for Year 1 student list.' });
+        }
+      }
+
       // Determine Start/End Years
       const batchMatch = batch.match(/(20\d{2})/);
       if (!batchMatch) return res.status(400).json({ message: 'Invalid batch format' });
@@ -233,6 +257,17 @@ const specializationAuditingController = {
       });
 
       console.log(`[Specialization Audit] Loaded history for ${Object.keys(studentMap).length} students.`);
+
+      // Fetch ALL Prerequisite courses cache for this Batch
+      const prereqCacheData = await PrerequisitesCoursesCache.findAll({
+        where: { batch: lookupBatch },
+        raw: true
+      });
+      // Map structure: specializationName|category -> [prerequisiteCourses]
+      const prereqCacheMap = {};
+      prereqCacheData.forEach(p => {
+        prereqCacheMap[`${p.specialization}|${p.category}`] = p.prerequisite_courses || [];
+      });
 
       // Fetch ALL Negative Prerequisite rules for this Batch
       const negRuleData = await NegativePrerequisite.findAll({
@@ -290,8 +325,10 @@ const specializationAuditingController = {
         const loopYearStr = `${y}-${(y + 1).toString().slice(-2)}`;
         const yearIndex = y - batchStartYear;
 
-        // Skip Year 1 (Index 0) per logic
-        if (yearIndex === 0) continue;
+        // Year 1 Index 0: Only audit if it's the selected year and the period is Term-3/4
+        if (yearIndex === 0) {
+          if (loopYearStr !== academicYear || !semester.startsWith('Term-')) continue;
+        }
 
         const semStart = (yearIndex * 2) + 1; // Year 2 -> Sem 3
         const semEnd = semStart + 1;          // Year 2 -> Sem 4
@@ -417,6 +454,24 @@ const specializationAuditingController = {
                   }
                 });
 
+                // --- NEW: Prerequisite Check for Major ---
+                const prereqs = prereqCacheMap[`${data.major}|Major`] || [];
+                if (prereqs.length > 0) {
+                  const prereqStatuses = prereqs.map(p => data.courses[p]);
+                  const hasPass = prereqStatuses.some(s => typeof s === 'string' && s.trim().toLowerCase() === 'pass');
+                  const hasEnrolled = prereqStatuses.includes(null) || prereqStatuses.includes('');
+                  
+                  if (!hasPass && !hasEnrolled) {
+                    const hasFail = prereqStatuses.some(s => typeof s === 'string' && s.trim().toLowerCase() === 'fail');
+                    const prereqLabel = `Missing Prerequisite (Sem 1/2): [${prereqs.join(', ')}]`;
+                    if (hasFail) {
+                      failed.push(prereqLabel);
+                    } else {
+                      missing.push(prereqLabel);
+                    }
+                  }
+                }
+
                 if (missing.length > 0 || failed.length > 0) {
                   await SpecializationMajorShortfall.upsert({
                     student_id: studentId,
@@ -500,6 +555,24 @@ const specializationAuditingController = {
                     failed.push(reqCode);
                   }
                 });
+
+                // --- NEW: Prerequisite Check for Minor ---
+                const prereqs = prereqCacheMap[`${data.minor}|Minor`] || [];
+                if (prereqs.length > 0) {
+                  const prereqStatuses = prereqs.map(p => data.courses[p]);
+                  const hasPass = prereqStatuses.some(s => typeof s === 'string' && s.trim().toLowerCase() === 'pass');
+                  const hasEnrolled = prereqStatuses.includes(null) || prereqStatuses.includes('');
+                  
+                  if (!hasPass && !hasEnrolled) {
+                    const hasFail = prereqStatuses.some(s => typeof s === 'string' && s.trim().toLowerCase() === 'fail');
+                    const prereqLabel = `Missing Prerequisite (Sem 1/2): [${prereqs.join(', ')}]`;
+                    if (hasFail) {
+                      failed.push(prereqLabel);
+                    } else {
+                      missing.push(prereqLabel);
+                    }
+                  }
+                }
 
                 if (missing.length > 0 || failed.length > 0) {
                   await SpecializationMinorShortfall.upsert({

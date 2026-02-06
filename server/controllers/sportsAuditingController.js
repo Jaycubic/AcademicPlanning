@@ -141,21 +141,31 @@ const sportsAuditingController = {
          const results = [];
 
          if (batchStartYear === selectedYearStart) {
-            // --- YEAR 1 CONTEXT: FAIL-ONLY SCAN ---
-            console.log(`[Sports Audit] Running Year 1 Fail-Only Scan...`);
+            // --- YEAR 1 CONTEXT: FAIL-ONLY SCAN WITH MY_TERM FILTER ---
+            console.log(`[Sports Audit] Running Year 1 Fail-Only Scan for Period: ${req.body.period || 'Implicit'}`);
 
-            // Fetch ALL Sports Records
+            // Determine maxMyTerm based on period
+            let maxMyTerm = 1; // Default to Term 1 range
+            const periodStr = req.body.period || '';
+            if (periodStr.includes('Term-3') || periodStr.includes('Term-4') || periodStr.includes('Sem 2')) {
+               maxMyTerm = 2;
+            } else if (periodStr.includes('Sem 1')) {
+               maxMyTerm = 1;
+            }
+
+            // Fetch Sports Records for this batch UP TO maxMyTerm
             const audits = await DegreeProgressAudit.findAll({
                where: {
                   class_year: batch,
                   pe_group_name: { [Op.iLike]: '%Sports Courses%' },
                   enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
+                  my_term: { [Op.lte]: maxMyTerm }
                },
-               attributes: ['student_id', 'student_name', 'grade_result', 'course_code'],
+               attributes: ['student_id', 'student_name', 'grade_result', 'course_code', 'my_term'],
                raw: true,
             });
 
-            // Group by Student -> Course -> Grades
+            // Group by Student -> Course -> Grades (To handle repeaters/multiple attempts)
             const studentMap = {};
             for (const record of audits) {
                if (!studentMap[record.student_id]) {
@@ -168,14 +178,12 @@ const sportsAuditingController = {
                studentMap[record.student_id].courses[code].add(record.grade_result);
             }
 
-            // Evaluate
+            // Evaluate Failures
             for (const [studentId, data] of Object.entries(studentMap)) {
                const failedCourses = [];
                for (const [code, grades] of Object.entries(data.courses)) {
-                  const hasPass = grades.has('Pass');
-                  const hasEnrolled = grades.has(null); // Null = Enrolled
-                  
-                  if (!hasPass && !hasEnrolled && grades.has('Fail')) {
+                  const isCleared = grades.has('Pass') || grades.has(null); // Pass or Enrolled (null)
+                  if (!isCleared && grades.has('Fail')) {
                      failedCourses.push(code);
                   }
                }
@@ -187,24 +195,21 @@ const sportsAuditingController = {
                      student_name: data.name,
                      batch,
                      academic_year: normalizedYear,
-                     period: 'In-Progress',
+                     period: req.body.period || 'In-Progress',
                      shortfall_details: details,
-                     count_passed: 0, // Not relevant for fail-only
+                     count_passed: 0,
                   });
                   flaggedCount++;
                   results.push({ student_id: studentId, student_name: data.name, details });
                }
             }
+            console.log(`[Sports Audit] Year 1 Scan Done (maxMyTerm: ${maxMyTerm}). Flagged: ${flaggedCount}`);
 
          } else {
-            // --- STANDARD CONTEXT: 4-PASS REQUIREMENT ---
-            // Only runs if Year 1 is supposedly done? Or just for non-Year 1 selected years?
-            // User requirement: "KEEP everything else as it is there"
-            // The previous logic checked usage of 'isYear1Completed' to count 'null' grades.
-            
+            // --- STANDARD CONTEXT: 4-PASS REQUIREMENT (GLOBAL) ---
             console.log(`[Sports Audit] Running Standard Completion Check (Target: 4 Passes)...`);
 
-            // Fetch ALL Sports Records
+            // Fetch ALL Sports Records for the batch (Cumulative)
             const audits = await DegreeProgressAudit.findAll({
                where: {
                   class_year: batch,
@@ -226,20 +231,15 @@ const sportsAuditingController = {
                raw: true
             });
 
-            // Group Data
             const studentMap = {};
             allStudents.forEach(s => {
-               studentMap[s.student_id] = {
-                  student_name: s.student_name,
-                  passedCount: 0
-               };
+               studentMap[s.student_id] = { student_name: s.student_name, passedCount: 0 };
             });
 
             for (const record of audits) {
                if (studentMap[record.student_id]) {
                   const grade = record.grade_result;
                   const isPass = grade && grade.trim().toLowerCase() === 'pass';
-                  // "In-Progress" counts if Year 1 is NOT yet completed
                   const isInProgress = (grade === null || grade === undefined) && !isYear1Completed;
 
                   if (isPass || isInProgress) {
@@ -248,7 +248,6 @@ const sportsAuditingController = {
                }
             }
 
-            // Evaluate
             for (const [studentId, data] of Object.entries(studentMap)) {
                const countPassed = data.passedCount;
                if (countPassed < 4) {
@@ -258,7 +257,7 @@ const sportsAuditingController = {
                      student_name: data.student_name,
                      batch,
                      academic_year: normalizedYear,
-                     period: isYear1Completed ? 'Year-1' : 'In-Progress',
+                     period: isYear1Completed ? 'Year-1' : (req.body.period || 'In-Progress'),
                      shortfall_details: details,
                      count_passed: countPassed,
                   });

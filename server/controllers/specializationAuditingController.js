@@ -343,8 +343,13 @@ const specializationAuditingController = {
         const semEnd = semStart + 1;          // Year 2 -> Sem 4
 
         // Identify Semesters to Check
-        const semestersToCheck = [];
-        if (y < selectedYearStart) {
+        let semestersToCheck = [];
+        if (yearIndex === 0) {
+          // Special Case Year 1: Only check the actual period requested (Term-3 or Term-4)
+          // because students only declare specialization in Semester 2 (Term 3/4).
+          // We save with the literal 'semester' name so frontend can fetch it.
+          semestersToCheck = [semester];
+        } else if (y < selectedYearStart) {
           // Past Year: Check Both
           semestersToCheck.push(`Sem ${semStart}`, `Sem ${semEnd}`);
         } else {

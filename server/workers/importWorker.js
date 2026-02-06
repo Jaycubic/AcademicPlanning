@@ -9,6 +9,7 @@ const format = require('fast-csv');
 const sequelize = require('../config/connection');
 const { QueryTypes } = require('sequelize');
 const redis = require('redis');
+const repairQueue = require('../queues/repairQueue');
 require('dotenv').config();
 
 const connection = {
@@ -179,9 +180,13 @@ const worker = new Worker('importQueue', async (job) => {
       // The service file exports startCronJob by default, but we can call the cache function if exposed.
       // For now, the implementation plan says to refactor it.
     }
-  } catch (e) {
-    console.warn('Failed to trigger cache refresh:', e.message);
-  }
+    } catch (e) {
+      console.warn('Failed to trigger cache refresh:', e.message);
+    }
+
+    // Trigger Specialization Repair in background
+    await repairQueue.add('repairSpecializationMapping', {});
+    console.log('[ImportWorker] Triggered Specialization Repair job.');
 
   console.log(`Import job ${job.id} completed successfully`);
   return { importedCount: rows.length };

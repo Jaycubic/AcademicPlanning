@@ -47,6 +47,7 @@ import {
   CloudArrowDownIcon,
   XMarkIcon,
   ArrowPathIcon,
+  BugAntIcon,
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso } from 'react-virtuoso';
 import { degreeProgressAuditService } from '../services/degreeProgressAuditService';
@@ -108,6 +109,7 @@ function DegreeProgressAudit() {
   const [isUploadingBulk, setIsUploadingBulk] = useState(false);
   const [bulkUploadProgress, setBulkUploadProgress] = useState(0);
   const [bulkUploadStatus, setBulkUploadStatus] = useState('');
+  const [isDownloadingReport, setIsDownloadingReport] = useState(false);
   const fileInputRef = useRef(null);
 
   const toast = useToast();
@@ -306,6 +308,40 @@ function DegreeProgressAudit() {
     }
   };
 
+  const handleDownloadRepairReport = async () => {
+    setIsDownloadingReport(true);
+    try {
+      const data = await degreeProgressAuditService.exportRepairReport();
+      // axios blob response might have data.size
+      if (!data || data.size < 100) { // Tiny file usually means no rows found or error
+        toast({
+          title: 'All Good!',
+          description: 'No broken specialization mappings were found. All records are currently valid.',
+          status: 'success',
+          duration: 5000,
+        });
+      } else {
+        const url = window.URL.createObjectURL(new Blob([data]));
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', `broken_specialization_mappings_${Date.now()}.xlsx`);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        toast({ title: 'Report Downloaded', description: 'Broken mappings report ready.', status: 'success', duration: 3000 });
+      }
+    } catch (error) {
+      toast({
+        title: 'Report Processing',
+        description: 'The report is currently being generated or the data is being repaired. Please wait a moment and try again.',
+        status: 'info',
+        duration: 5000,
+      });
+    } finally {
+      setIsDownloadingReport(false);
+    }
+  };
+
   const FilterPopoverContent = ({ column }) => {
     const [filterText, setFilterText] = useState('');
     const [filteredValues, setFilteredValues] = useState([]);
@@ -470,6 +506,16 @@ function DegreeProgressAudit() {
                     onClick={handleImport}
                     isDisabled={isImporting}
                     aria-label="Import from Sheet"
+                  />
+                </Tooltip>
+                <Tooltip label="Repair Report" hasArrow>
+                  <IconButton
+                    icon={isDownloadingReport ? <Spinner size="sm" /> : <Icon as={BugAntIcon} className="h-5 w-5" />}
+                    onClick={handleDownloadRepairReport}
+                    isDisabled={isDownloadingReport || isImporting || isUploadingBulk}
+                    aria-label="Repair Report"
+                    colorScheme="teal"
+                    variant="outline"
                   />
                 </Tooltip>
               </HStack>

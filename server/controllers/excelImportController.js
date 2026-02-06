@@ -3,6 +3,7 @@ const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const multer = require('multer');
+const repairQueue = require('../queues/repairQueue');
 
 // Configure multer for file uploads
 const storage = multer.diskStorage({
@@ -84,6 +85,11 @@ const excelImportController = {
                         success: true, 
                         message: 'Bulk import completed successfully.', 
                         output: output.trim().split('\n')
+                    });
+
+                    // Trigger Specialization Repair in background
+                    repairQueue.add('repairSpecializationMapping', {}).catch(err => {
+                        console.error('[ExcelImport] Failed to trigger repair job:', err);
                     });
                 } else {
                     // Try to extract the last line of the error for the main message

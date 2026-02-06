@@ -59,6 +59,20 @@ class DegreeProgressAuditService {
       this.handleError(error);
     }
   }
+  async exportRepairReport() {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.get('https://flameprogramoffice.in:5050/api/specialization-repair/report', {
+        headers,
+        withCredentials: true,
+        responseType: 'blob'
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
   handleError(error) {
     const errorDetails = {
       message: error.message,

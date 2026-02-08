@@ -476,7 +476,7 @@ function Dashboard() {
     <Box p={8}>
       <PageHeader
         title={`Welcome back, ${user?.username || 'Admin'}`}
-        description="Here's an overview of the student tracking system"
+        description="Here's an overview of the Academic Management System"
       />
 
       {/* Row 1: Stat Cards */}

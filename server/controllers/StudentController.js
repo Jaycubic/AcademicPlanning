@@ -1018,8 +1018,7 @@ const uploadStudentPhoto = async (req, res) => {
 module.exports = {
   getTotalStudentCount,
   getGenderBatchCount,
-  getCityCount,
-  getCityWithHighestCount,
+
   getInOutCount,
   getInOutBatchCount,
   updateMultipleRC,

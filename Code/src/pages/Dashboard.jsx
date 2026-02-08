@@ -209,11 +209,12 @@ function Dashboard() {
   const MotionTr = motion(Tr);
 
   const formatLabel = (label) => {
-    if (!label) return 'Undeclared';
+    const typeLabel = dataMode === 'minor' ? 'Minor' : 'Major';
+    if (!label) return `Undeclared ${typeLabel}`;
     const strLabel = String(label).trim();
-    if (strLabel === 'N/A' || strLabel === '#N/A' || strLabel === 'null' || strLabel === 'NULL' || strLabel === '') return 'Undeclared';
-    // If backend already formatted it as "Undeclared Major/Minor", return it
-    if (strLabel === 'Undeclared Major' || strLabel === 'Undeclared Minor') return strLabel;
+    if (strLabel === 'N/A' || strLabel === '#N/A' || strLabel === 'null' || strLabel === 'NULL' || strLabel === '') return `Undeclared ${typeLabel}`;
+    // If backend already formatted it, return as is
+    if (strLabel.includes('Undeclared')) return strLabel;
     return strLabel;
   };
 
@@ -420,7 +421,7 @@ function Dashboard() {
     },
     layout: {
       padding: {
-        right: 80 // More room for breathing between graph and legend
+        right: 150 // Significant room for breathing between graph and legend
       }
     }
   };
@@ -553,10 +554,10 @@ function Dashboard() {
 
       {/* Row 3: Interactive Line Graph */}
       <MotionCard mt={6} bg={COLORS.white} border="1px solid" borderColor={COLORS.border} whileHover={{ y: -5 }} transition={{ duration: 0.2 }}>
-        <CardHeader display="flex" justifyContent="space-between" alignItems="center">
+        <CardHeader display="flex" justifyContent="space-between" alignItems="center" pb={2}>
           <HStack spacing={4}>
             <Text fontSize="lg" fontWeight="bold" color={COLORS.textPrimary}>Trend Analytics</Text>
-            <ButtonGroup isAttached size="sm" variant="outline">
+            <ButtonGroup isAttached size="xs" variant="outline">
               <Button
                 onClick={() => setBatchPrefix('UG')}
                 bg={batchPrefix === 'UG' ? 'gray.100' : 'transparent'}
@@ -571,20 +572,21 @@ function Dashboard() {
               </Button>
             </ButtonGroup>
             <Select
-              size="sm"
-              width="150px"
+              size="xs"
+              width="130px"
               value={dataMode}
               onChange={(e) => setDataMode(e.target.value)}
+              borderRadius="md"
             >
               <option value="major">Major</option>
               <option value="minor">Minor</option>
             </Select>
           </HStack>
-          <IconButton aria-label="Expand graph" icon={<Icon as={ArrowsPointingOutIcon} />} onClick={trendsModal.onOpen} />
+          <IconButton size="sm" aria-label="Expand graph" icon={<Icon as={ArrowsPointingOutIcon} />} onClick={trendsModal.onOpen} />
         </CardHeader>
-        <CardBody>
-          {trendsLoading ? <SkeletonChart height="700px" /> : (
-            <Box height="700px">
+        <CardBody pt={0}>
+          {trendsLoading ? <SkeletonChart height="650px" /> : (
+            <Box height="650px">
               <Line data={getChartData()} options={lineChartOptions} />
             </Box>
           )}
@@ -714,8 +716,8 @@ function Dashboard() {
             </Flex>
           </ModalHeader>
           <ModalCloseButton />
-          <ModalBody pb={10} pt={6}>
-            <Box height="calc(95vh - 180px)" minHeight="750px">
+          <ModalBody pb={6} pt={2}>
+            <Box height="calc(95vh - 150px)" minHeight="650px">
               <Line
                 data={getChartData()}
                 options={{
@@ -723,7 +725,7 @@ function Dashboard() {
                   maintainAspectRatio: false,
                   layout: {
                     padding: {
-                      right: 120 // Even more space in expansion modal
+                      right: 180 // Maximum breathing room in modal
                     }
                   }
                 }}

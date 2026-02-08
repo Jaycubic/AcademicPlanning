@@ -17,27 +17,27 @@ const DashboardService = {
     return response.data;
   },
   getInOutBatchCount: async () => {
-    const response = await axios.get(`${API_URL}/in-out-batch-count`);
+    const response = await axios.get(`${API_URL}/dashboard/in-out-batch-count`);
     return response.data;
   },
   getMajorCount: async () => {
-    const response = await axios.get(`${API_URL}/major-count`);
+    const response = await axios.get(`${API_URL}/dashboard/major-count`);
     return response.data.total;
   },
   getMinorCount: async () => {
-    const response = await axios.get(`${API_URL}/minor-count`);
+    const response = await axios.get(`${API_URL}/dashboard/minor-count`);
     return response.data.total;
   },
   getMajorDistribution: async () => {
-    const response = await axios.get(`${API_URL}/major-distribution`);
+    const response = await axios.get(`${API_URL}/dashboard/major-distribution`);
     return response.data;
   },
   getMinorDistribution: async () => {
-    const response = await axios.get(`${API_URL}/minor-distribution`);
+    const response = await axios.get(`${API_URL}/dashboard/minor-distribution`);
     return response.data;
   },
   getTrendsData: async (type, batchPrefix) => {
-    const response = await axios.get(`${API_URL}/trends`, {
+    const response = await axios.get(`${API_URL}/dashboard/trends`, {
       params: { type, batchPrefix }
     });
     return response.data;

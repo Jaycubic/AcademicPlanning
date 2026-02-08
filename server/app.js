@@ -86,6 +86,7 @@ const calendarRoutes = require('./routes/calendarRoutes.js');
 const saveAuditRoutes = require('./routes/saveAuditRoutes.js');
 const excelImportRoutes = require('./routes/excelImportRoutes.js');
 const specializationRepairRoutes = require('./routes/specializationRepairRoutes.js');
+const majorMinorDashboardRoutes = require('./routes/majorMinorDashboardRoutes.js');
 const app = express();
 
 app.use(helmet());
@@ -175,6 +176,7 @@ app.use('/api/calendar', calendarRoutes);
 app.use('/api/save-audit', saveAuditRoutes);
 app.use('/api/import', excelImportRoutes);
 app.use('/api/specialization-repair', specializationRepairRoutes);
+app.use('/api/dashboard', majorMinorDashboardRoutes);
 app.use('/students', studentRoutes);
 app.use('/generated_pdfs', express.static('/opt/View/AcademicPlanning/server/generated_pdfs'));
 app.use('/Photos', express.static('/opt/View/StudentTrackingSystem/server/Photos'));

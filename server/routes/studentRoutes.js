@@ -20,11 +20,6 @@ const {
   getRCNames,
   getStudentPhoto,
   uploadStudentPhoto,
-  getMajorCount,
-  getMinorCount,
-  getMajorWiseDistribution,
-  getMinorWiseDistribution,
-  getTrendsData,
 } = require("../controllers/StudentController");
 
 const multer = require('multer');
@@ -46,11 +41,6 @@ router.get("/gender-batch-count", getGenderBatchCount);
 
 router.get("/inout-count", getInOutCount);
 router.get("/inout-batch-count", getInOutBatchCount);
-router.get("/major-count", getMajorCount);
-router.get("/minor-count", getMinorCount);
-router.get("/major-distribution", getMajorWiseDistribution);
-router.get("/minor-distribution", getMinorWiseDistribution);
-router.get("/trends", getTrendsData);
 
 // Specific view routes
 router.get("/batches", getBatches);

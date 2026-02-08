@@ -203,7 +203,7 @@ function Sidebar() {
       name: 'Academic Audit',
       icon: ClipboardDocumentListIcon,
       children: [
-        { name: 'UG & BDES Audit', href: '/auditing-console', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user'] },
+        { name: 'Undergraduate Audit', href: '/auditing-console', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user'] },
         { name: 'Audit Data Upload', href: '/degree-progress-audit', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
       ]
     },

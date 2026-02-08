@@ -208,6 +208,15 @@ function Dashboard() {
 
   const MotionTr = motion(Tr);
 
+  const formatLabel = (label) => {
+    if (!label) return 'Undeclared';
+    const strLabel = String(label).trim();
+    if (strLabel === 'N/A' || strLabel === '#N/A' || strLabel === 'null' || strLabel === '') return 'Undeclared';
+    if (strLabel === 'Digital Marketing and Communications') return 'DMAC';
+    if (strLabel === 'Digital Marketing and Communication') return 'DMAC';
+    return strLabel;
+  };
+
   // Initial Data Fetch
   useEffect(() => {
     const socket = io("https://flameprogramoffice.in:5050");
@@ -301,9 +310,15 @@ function Dashboard() {
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.2 }}
             >
-              {Object.values(row).map((cell, cellIndex) => (
-                <Td key={cellIndex} textAlign="center" whiteSpace="nowrap">{cell}</Td>
-              ))}
+              {Object.entries(row).map(([key, cell], cellIndex) => {
+                const isLabel = key.toLowerCase().includes('major') || key.toLowerCase().includes('minor');
+                const formattedCell = isLabel ? formatLabel(cell) : cell;
+                return (
+                  <Td key={cellIndex} textAlign="center" whiteSpace="nowrap" fontSize="xs">
+                    {formattedCell}
+                  </Td>
+                );
+              })}
             </MotionTr>
           ))}
         </Tbody>
@@ -331,9 +346,15 @@ function Dashboard() {
       <Tbody>
         {data.map((row, rowIndex) => (
           <Tr key={rowIndex}>
-            {Object.values(row).map((cell, cellIndex) => (
-              <Td key={cellIndex} textAlign="center" whiteSpace="nowrap">{cell}</Td>
-            ))}
+            {Object.entries(row).map(([key, cell], cellIndex) => {
+              const isLabel = key.toLowerCase().includes('major') || key.toLowerCase().includes('minor');
+              const formattedCell = isLabel ? formatLabel(cell) : cell;
+              return (
+                <Td key={cellIndex} textAlign="center" whiteSpace="nowrap" fontSize="sm">
+                  {formattedCell}
+                </Td>
+              );
+            })}
           </Tr>
         ))}
         {grandTotal && (
@@ -353,20 +374,44 @@ function Dashboard() {
     responsive: true,
     maintainAspectRatio: false,
     plugins: {
-      legend: { position: 'right', labels: { usePointStyle: true } },
+      legend: {
+        position: 'right',
+        labels: {
+          usePointStyle: true,
+          boxWidth: 5,
+          font: { size: 9 },
+          padding: 6,
+          color: COLORS.textSecondary
+        }
+      },
       title: {
         display: true,
         text: `${dataMode === 'major' ? 'Major' : 'Minor'} Distribution over Batches (${batchPrefix})`,
-        font: { size: 16 }
+        font: { size: 14, weight: 'bold' },
+        padding: { bottom: 20 }
       },
+      tooltip: {
+        backgroundColor: 'rgba(255, 255, 255, 0.9)',
+        titleColor: COLORS.textPrimary,
+        bodyColor: COLORS.textSecondary,
+        borderColor: COLORS.border,
+        borderWidth: 1,
+        padding: 10,
+        boxPadding: 5,
+        usePointStyle: true,
+      }
     },
     scales: {
       y: {
         beginAtZero: true,
-        title: { display: true, text: 'Student Count' }
+        grid: { color: 'rgba(0, 0, 0, 0.05)' },
+        title: { display: true, text: 'Student Count', font: { size: 10, weight: '600' } },
+        ticks: { font: { size: 9 }, color: COLORS.textSecondary }
       },
       x: {
-        title: { display: true, text: 'Batch' }
+        grid: { display: false },
+        title: { display: true, text: 'Batch', font: { size: 10, weight: '600' } },
+        ticks: { font: { size: 9 }, color: COLORS.textSecondary }
       }
     },
     interaction: {
@@ -388,7 +433,7 @@ function Dashboard() {
     return {
       labels: trendsData.labels,
       datasets: trendsData.datasets.map((ds, i) => ({
-        label: ds.label,
+        label: formatLabel(ds.label),
         data: ds.data,
         borderColor: getLineColor(i),
         backgroundColor: getLineColor(i),

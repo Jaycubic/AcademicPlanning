@@ -1,3 +1,4 @@
+// server/routes/studentRoutes.js
 const express = require("express");
 const router = express.Router();
 const {
@@ -47,6 +48,11 @@ router.get("/rc-count", getRCCount);
 router.get("/rc-filled-count", getRCFilledCount);
 router.get("/inout-count", getInOutCount);
 router.get("/inout-batch-count", getInOutBatchCount);
+router.get("/major-count", getMajorCount);
+router.get("/minor-count", getMinorCount);
+router.get("/major-distribution", getMajorWiseDistribution);
+router.get("/minor-distribution", getMinorWiseDistribution);
+router.get("/trends", getTrendsData);
 
 // Specific view routes
 router.get("/batches", getBatches);

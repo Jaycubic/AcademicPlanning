@@ -1,3 +1,4 @@
+// Code\src\services\DashboardService.js
 import axios from 'axios';
 
 const API_URL = 'https://flameprogramoffice.in:5050/api'; // Adjust as needed
@@ -33,6 +34,28 @@ const DashboardService = {
   },
   getInOutBatchCount: async () => {
     const response = await axios.get(`${API_URL}/in-out-batch-count`);
+    return response.data;
+  },
+  getMajorCount: async () => {
+    const response = await axios.get(`${API_URL}/major-count`);
+    return response.data.total;
+  },
+  getMinorCount: async () => {
+    const response = await axios.get(`${API_URL}/minor-count`);
+    return response.data.total;
+  },
+  getMajorDistribution: async () => {
+    const response = await axios.get(`${API_URL}/major-distribution`);
+    return response.data;
+  },
+  getMinorDistribution: async () => {
+    const response = await axios.get(`${API_URL}/minor-distribution`);
+    return response.data;
+  },
+  getTrendsData: async (type, batchPrefix) => {
+    const response = await axios.get(`${API_URL}/trends`, {
+      params: { type, batchPrefix }
+    });
     return response.data;
   },
 };

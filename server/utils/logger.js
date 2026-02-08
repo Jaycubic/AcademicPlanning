@@ -1,3 +1,4 @@
+// server/utils/logger.js
 const pino = require('pino');
 const pinoElastic = require('pino-elasticsearch');
 

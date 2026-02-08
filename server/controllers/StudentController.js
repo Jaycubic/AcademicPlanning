@@ -1,5 +1,7 @@
+// server/controllers/StudentController.js
 const { getIo } = require('../socket');
 const StudentData = require("../models/StudentData");
+const StudentsMajorMinor = require("../models/StudentsMajorMinor");
 const { Sequelize, QueryTypes } = require("sequelize");
 const sequelize = require("../config/database");
 const redis = require('redis');
@@ -685,6 +687,165 @@ const deleteStudent = async (req, res) => {
   }
 };
 
+// Get total unique Major count
+const getMajorCount = async (req, res) => {
+  try {
+    const cachedData = await redisClient.get('majorCount');
+    if (cachedData) {
+      return res.json(JSON.parse(cachedData));
+    }
+
+    const count = await StudentsMajorMinor.count({
+      distinct: true,
+      col: 'major',
+      where: {
+        major: { [Sequelize.Op.not]: null, [Sequelize.Op.ne]: '' }
+      }
+    });
+
+    const result = { total: count };
+    await redisClient.setEx('majorCount', 600, JSON.stringify(result));
+    res.json(result);
+  } catch (error) {
+    console.error("Error in getMajorCount:", error);
+    res.status(500).json({ message: "Failed to fetch Major count", error: error.message });
+  }
+};
+
+// Get total unique Minor count
+const getMinorCount = async (req, res) => {
+  try {
+    const cachedData = await redisClient.get('minorCount');
+    if (cachedData) {
+      return res.json(JSON.parse(cachedData));
+    }
+
+    const count = await StudentsMajorMinor.count({
+      distinct: true,
+      col: 'minor',
+      where: {
+        minor: { [Sequelize.Op.not]: null, [Sequelize.Op.ne]: '' }
+      }
+    });
+
+    const result = { total: count };
+    await redisClient.setEx('minorCount', 600, JSON.stringify(result));
+    res.json(result);
+  } catch (error) {
+    console.error("Error in getMinorCount:", error);
+    res.status(500).json({ message: "Failed to fetch Minor count", error: error.message });
+  }
+};
+
+// Get Major-wise student distribution
+const getMajorWiseDistribution = async (req, res) => {
+  try {
+    const cachedData = await redisClient.get('majorDistribution');
+    if (cachedData) {
+      return res.json(JSON.parse(cachedData));
+    }
+
+    const distribution = await StudentsMajorMinor.findAll({
+      attributes: [
+        'major',
+        [Sequelize.fn('COUNT', Sequelize.col('student_id')), 'count']
+      ],
+      where: {
+        major: { [Sequelize.Op.not]: null, [Sequelize.Op.ne]: '' }
+      },
+      group: ['major'],
+      order: [[Sequelize.literal('count'), 'DESC']]
+    });
+
+    await redisClient.setEx('majorDistribution', 600, JSON.stringify(distribution));
+    res.json(distribution);
+  } catch (error) {
+    console.error("Error in getMajorWiseDistribution:", error);
+    res.status(500).json({ message: "Failed to fetch Major distribution", error: error.message });
+  }
+};
+
+// Get Minor-wise student distribution
+const getMinorWiseDistribution = async (req, res) => {
+  try {
+    const cachedData = await redisClient.get('minorDistribution');
+    if (cachedData) {
+      return res.json(JSON.parse(cachedData));
+    }
+
+    const distribution = await StudentsMajorMinor.findAll({
+      attributes: [
+        'minor',
+        [Sequelize.fn('COUNT', Sequelize.col('student_id')), 'count']
+      ],
+      where: {
+        minor: { [Sequelize.Op.not]: null, [Sequelize.Op.ne]: '' }
+      },
+      group: ['minor'],
+      order: [[Sequelize.literal('count'), 'DESC']]
+    });
+
+    await redisClient.setEx('minorDistribution', 600, JSON.stringify(distribution));
+    res.json(distribution);
+  } catch (error) {
+    console.error("Error in getMinorWiseDistribution:", error);
+    res.status(500).json({ message: "Failed to fetch Minor distribution", error: error.message });
+  }
+};
+
+// Get Trends Data (Major/Minor over Batches)
+const getTrendsData = async (req, res) => {
+  try {
+    const { type, batchPrefix } = req.query; // type: 'major' or 'minor', batchPrefix: 'UG', 'PG'
+    const column = type === 'minor' ? 'minor' : 'major';
+    const prefix = batchPrefix || 'UG';
+
+    const cachedKey = `trends:${type}:${prefix}`;
+    const cachedData = await redisClient.get(cachedKey);
+    if (cachedData) {
+      return res.json(JSON.parse(cachedData));
+    }
+
+    const rawData = await StudentsMajorMinor.findAll({
+      attributes: [
+        'batch',
+        column,
+        [Sequelize.fn('COUNT', Sequelize.col('student_id')), 'count']
+      ],
+      where: {
+        batch: { [Sequelize.Op.like]: `${prefix}%` },
+        [column]: { [Sequelize.Op.not]: null, [Sequelize.Op.ne]: '' }
+      },
+      group: ['batch', column],
+      order: [['batch', 'ASC']]
+    });
+    
+    // Process data for Chart.js
+    // Need: labels (unique batches sorted), datasets (one per major/minor)
+    const batches = [...new Set(rawData.map(item => item.batch))].sort();
+    const categories = [...new Set(rawData.map(item => item[column]))].sort();
+
+    const datasets = categories.map(category => {
+      const data = batches.map(batch => {
+        const found = rawData.find(r => r.batch === batch && r[column] === category);
+        return found ? parseInt(found.dataValues.count) : 0;
+      });
+      return {
+        label: category,
+        data: data
+      };
+    });
+
+    const result = { labels: batches, datasets };
+    await redisClient.setEx(cachedKey, 600, JSON.stringify(result));
+    res.json(result);
+
+  } catch (error) {
+    console.error("Error in getTrendsData:", error);
+    res.status(500).json({ message: "Failed to fetch trends data", error: error.message });
+  }
+};
+
 // Get all student data in terms of Parents Info with search
 const getParentsInfo = async (req, res) => {
   try {
@@ -1044,4 +1205,9 @@ module.exports = {
   getRCNames,
   getStudentPhoto,
   uploadStudentPhoto,
+  getMajorCount,
+  getMinorCount,
+  getMajorWiseDistribution,
+  getMinorWiseDistribution,
+  getTrendsData,
 };

@@ -31,19 +31,40 @@ import {
   Skeleton,
   SkeletonText,
   SkeletonCircle,
+  ButtonGroup,
+  Flex,
+  Select,
 } from '@chakra-ui/react';
 import {
   UserGroupIcon,
-  BuildingOfficeIcon,
-  MapPinIcon,
+  BookOpenIcon, // For Major
+  AcademicCapIcon, // For Minor
   CheckCircleIcon,
   ArrowsPointingOutIcon,
 } from '@heroicons/react/24/outline';
-import { Bar } from 'react-chartjs-2';
-import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend } from 'chart.js';
+import { Line } from 'react-chartjs-2';
+import {
+  Chart as ChartJS,
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  Title,
+  Tooltip,
+  Legend,
+} from 'chart.js';
 import PageHeader from '../components/layout/PageHeader';
+import DashboardService from '../services/DashboardService';
 
-ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
+ChartJS.register(
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  Title,
+  Tooltip,
+  Legend
+);
 
 const MotionCard = motion(Card);
 
@@ -126,7 +147,7 @@ function SkeletonTable({ rows = 4, cols = 4 }) {
 
 function SkeletonChart() {
   return (
-    <Box height="300px" position="relative">
+    <Box height="400px" position="relative">
       <Box
         position="absolute"
         top={0}
@@ -137,26 +158,8 @@ function SkeletonChart() {
         borderRadius="md"
         overflow="hidden"
       >
-        {[...Array(6)].map((_, i) => (
-          <Box
-            key={i}
-            position="absolute"
-            bottom="10%"
-            left={`${15 + i * 12}%`}
-            width="10%"
-            height={`${30 + Math.random() * 50}%`}
-            bg="gray.200"
-            borderRadius="md"
-            animation="pulse 2s infinite"
-          />
-        ))}
+        <Skeleton height="100%" width="100%" />
       </Box>
-      <style jsx>{`
-        @keyframes pulse {
-          0%, 100% { opacity: 0.6; }
-          50% { opacity: 1; }
-        }
-      `}</style>
     </Box>
   );
 }
@@ -164,51 +167,38 @@ function SkeletonChart() {
 function Dashboard() {
   const user = JSON.parse(localStorage.getItem('user'));
   const [isLoading, setIsLoading] = useState(true);
+
+  // Existing Data
   const [totalStudents, setTotalStudents] = useState(0);
   const [genderBatchCount, setGenderBatchCount] = useState({ data: [], grandTotal: {} });
-  const [rcFilledCount, setRCFilledCount] = useState(0);
-  const [rcCount, setRCCount] = useState([]);
-  const [cityWithHighest, setCityWithHighest] = useState({ homeTown: 'None', count: 0 });
-  const [cityCount, setCityCount] = useState([]);
   const [inOutCount, setInOutCount] = useState([]);
   const [inOutBatchCount, setInOutBatchCount] = useState({ data: [], grandTotal: {} });
 
-  const genderModal = useDisclosure();
-  const rcModal = useDisclosure();
-  const cityModal = useDisclosure();
-  const inOutModal = useDisclosure();
-  const genderGraphModal = useDisclosure();
-  const cityGraphModal = useDisclosure();
+  // New Data
+  const [majorCount, setMajorCount] = useState(0);
+  const [minorCount, setMinorCount] = useState(0);
+  const [majorDistribution, setMajorDistribution] = useState([]);
+  const [minorDistribution, setMinorDistribution] = useState([]);
 
-  useEffect(() => {
-    const socket = io("https://flameprogramoffice.in:5050");
-    socket.on("connect", () => {
-      console.log("Connected to Socket.IO server:", socket.id);
-      socket.emit("requestData");
-    });
-    socket.on("updateData", (data) => {
-      console.log("Received real-time data:", data);
-      setTotalStudents(data.totalStudentCount.total);
-      setGenderBatchCount(data.genderBatchCount);
-      setRCFilledCount(data.rcFilledCount.total);
-      setRCCount(data.rcCount);
-      setCityWithHighest(data.cityWithHighestCount);
-      setCityCount(data.cityCount);
-      setInOutCount(data.inOutCount);
-      setInOutBatchCount(data.inOutBatchCount);
-      setIsLoading(false); // Data loaded → hide skeleton
-    });
-    socket.on("disconnect", () => {
-      console.log("Disconnected from Socket.IO server");
-    });
-    return () => socket.disconnect();
-  }, []);
+  // Graph Data
+  const [trendsData, setTrendsData] = useState(null);
+  const [trendsLoading, setTrendsLoading] = useState(false);
+  const [batchPrefix, setBatchPrefix] = useState('UG');
+  const [dataMode, setDataMode] = useState('major'); // 'major' | 'minor'
+
+  // Modals
+  const genderModal = useDisclosure();
+  const inOutModal = useDisclosure();
+  const majorModal = useDisclosure();
+  const minorModal = useDisclosure();
+  const trendsModal = useDisclosure();
 
   const COLORS = {
-    primary: '#2563eb',
-    secondary: '#10b981',
-    accent: '#6366f1',
-    warning: '#f97316',
+    primary: '#2563eb', // Blue
+    secondary: '#10b981', // Green
+    accent: '#8b5cf6', // Violet (New for Major)
+    minor: '#f59e0b', // Amber (New for Minor)
+    warning: '#f97316', // Orange
     lightBg: '#f9fafb',
     textPrimary: '#111827',
     textSecondary: '#6b7280',
@@ -218,7 +208,64 @@ function Dashboard() {
 
   const MotionTr = motion(Tr);
 
-  const renderSmallTable = (data, columns, maxRows = 4, headerColor) => (
+  // Initial Data Fetch
+  useEffect(() => {
+    const socket = io("https://flameprogramoffice.in:5050");
+
+    // Fetch socket data
+    socket.on("connect", () => {
+      console.log("Connected to Socket.IO server");
+      socket.emit("requestData");
+    });
+
+    socket.on("updateData", (data) => {
+      setTotalStudents(data.totalStudentCount.total);
+      setGenderBatchCount(data.genderBatchCount);
+      setInOutCount(data.inOutCount);
+      setInOutBatchCount(data.inOutBatchCount);
+      setIsLoading(false);
+    });
+
+    // Fetch new HTTP data
+    const fetchNewData = async () => {
+      try {
+        const [mCount, miCount, mDist, miDist] = await Promise.all([
+          DashboardService.getMajorCount(),
+          DashboardService.getMinorCount(),
+          DashboardService.getMajorDistribution(),
+          DashboardService.getMinorDistribution()
+        ]);
+        setMajorCount(mCount);
+        setMinorCount(miCount);
+        setMajorDistribution(mDist);
+        setMinorDistribution(miDist);
+      } catch (err) {
+        console.error("Error fetching new analytics:", err);
+      }
+    };
+
+    fetchNewData();
+
+    return () => socket.disconnect();
+  }, []);
+
+  // Fetch Trends Data when controls change
+  useEffect(() => {
+    const fetchTrends = async () => {
+      setTrendsLoading(true);
+      try {
+        const data = await DashboardService.getTrendsData(dataMode, batchPrefix);
+        setTrendsData(data);
+      } catch (err) {
+        console.error("Error fetching trends:", err);
+      } finally {
+        setTrendsLoading(false);
+      }
+    };
+    fetchTrends();
+  }, [batchPrefix, dataMode]);
+
+  const renderSmallTable = (data, columns, maxRows = 5, headerColor) => (
     <Box overflowX="auto">
       <ChakraTable size="sm" width="100%">
         <Thead>
@@ -226,9 +273,8 @@ function Dashboard() {
             {columns.map((col, index) => (
               <Th
                 key={index}
-                width={`${100 / columns.length}%`}
-                color={COLORS.white}
                 bg={headerColor}
+                color={COLORS.white}
                 textAlign="center"
                 whiteSpace="nowrap"
                 px={2}
@@ -242,9 +288,9 @@ function Dashboard() {
           {data.slice(0, maxRows).map((row, rowIndex) => (
             <MotionTr
               key={rowIndex}
-              initial={{ opacity: 0, x: -50 }}
+              initial={{ opacity: 0, x: -10 }}
               animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.3 }}
+              transition={{ duration: 0.2 }}
             >
               {Object.values(row).map((cell, cellIndex) => (
                 <Td key={cellIndex} textAlign="center" whiteSpace="nowrap">{cell}</Td>
@@ -263,12 +309,10 @@ function Dashboard() {
           {columns.map((col, index) => (
             <Th
               key={index}
-              width={`${100 / columns.length}%`}
-              color={COLORS.white}
               bg={headerColor}
+              color={COLORS.white}
               textAlign="center"
               whiteSpace="nowrap"
-              px={2}
             >
               {col}
             </Th>
@@ -277,16 +321,11 @@ function Dashboard() {
       </Thead>
       <Tbody>
         {data.map((row, rowIndex) => (
-          <MotionTr
-            key={rowIndex}
-            initial={{ opacity: 0, x: -50 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.3 }}
-          >
+          <Tr key={rowIndex}>
             {Object.values(row).map((cell, cellIndex) => (
               <Td key={cellIndex} textAlign="center" whiteSpace="nowrap">{cell}</Td>
             ))}
-          </MotionTr>
+          </Tr>
         ))}
         {grandTotal && (
           <Tr bg={COLORS.lightBg}>
@@ -300,145 +339,55 @@ function Dashboard() {
     </ChakraTable>
   );
 
-  const genderChartData = {
-    labels: genderBatchCount.data.map((item) => item.batch),
-    datasets: [
-      {
-        label: 'Female',
-        data: genderBatchCount.data.map((item) => item.female),
-        backgroundColor: 'rgba(236, 72, 153, 0.6)',
-      },
-      {
-        label: 'Male',
-        data: genderBatchCount.data.map((item) => item.male),
-        backgroundColor: 'rgba(59, 130, 246, 0.6)',
-      },
-    ],
-  };
-
-  const cityChartData = {
-    labels: cityCount.map((item) => item.homeTown),
-    datasets: [
-      {
-        label: 'Student Count',
-        data: cityCount.map((item) => item.count),
-        backgroundColor: 'rgba(16, 185, 129, 0.6)',
-      },
-    ],
-  };
-
-  const inOutChartData = {
-    labels: inOutBatchCount.data.map((item) => item.batch),
-    datasets: [
-      {
-        label: 'OUT',
-        data: inOutBatchCount.data.map((item) => item.out),
-        backgroundColor: 'rgba(239, 68, 68, 0.6)',
-      },
-      {
-        label: 'IN',
-        data: inOutBatchCount.data.map((item) => item.in),
-        backgroundColor: 'rgba(34, 197, 94, 0.6)',
-      },
-    ],
-  };
-
-  const top5GenderBatches = [...genderBatchCount.data].sort((a, b) => b.total - a.total).slice(0, 5);
-  const top5GenderChartData = {
-    labels: top5GenderBatches.map((item) => item.batch),
-    datasets: [
-      {
-        label: 'Female',
-        data: top5GenderBatches.map((item) => item.female),
-        backgroundColor: 'rgba(236, 72, 153, 0.6)',
-      },
-      {
-        label: 'Male',
-        data: top5GenderBatches.map((item) => item.male),
-        backgroundColor: 'rgba(59, 130, 246, 0.6)',
-      },
-    ],
-  };
-
-  const top5Cities = [...cityCount].sort((a, b) => b.count - a.count).slice(0, 5);
-  const top5CityChartData = {
-    labels: top5Cities.map((item) => item.homeTown),
-    datasets: [
-      {
-        label: 'Student Count',
-        data: top5Cities.map((item) => item.count),
-        backgroundColor: 'rgba(16, 185, 129, 0.6)',
-      },
-    ],
-  };
-
-  const chartOptions = {
-    maintainAspectRatio: false,
+  // Line Chart Configuration
+  const lineChartOptions = {
     responsive: true,
+    maintainAspectRatio: false,
     plugins: {
-      legend: { position: 'top', labels: { color: COLORS.textPrimary } },
-      title: { display: false },
+      legend: { position: 'right', labels: { usePointStyle: true } },
+      title: {
+        display: true,
+        text: `${dataMode === 'major' ? 'Major' : 'Minor'} Distribution over Batches (${batchPrefix})`,
+        font: { size: 16 }
+      },
     },
     scales: {
-      x: {
-        ticks: {
-          color: COLORS.textPrimary,
-          maxRotation: 45,
-          minRotation: 45,
-          font: { size: 12 },
-          autoSkip: false
-        },
-        title: {
-          display: true,
-          text: 'Batch',
-          color: COLORS.textPrimary,
-        },
-      },
       y: {
         beginAtZero: true,
-        ticks: { color: COLORS.textPrimary, stepSize: 1 },
-        title: {
-          display: true,
-          text: 'Student Count',
-          color: COLORS.textPrimary,
-        },
+        title: { display: true, text: 'Student Count' }
       },
+      x: {
+        title: { display: true, text: 'Batch' }
+      }
+    },
+    interaction: {
+      mode: 'index',
+      intersect: false,
     },
   };
 
-  const cityChartOptions = {
-    ...chartOptions,
-    scales: {
-      ...chartOptions.scales,
-      x: {
-        ...chartOptions.scales.x,
-        title: {
-          display: true,
-          text: 'HomeTown',
-          color: COLORS.textPrimary,
-        },
-      },
-    },
+  // Generate distinct colors for lines
+  const getLineColor = (index) => {
+    const hues = [0, 60, 120, 180, 240, 300, 30, 90, 150, 210, 270, 330];
+    const hue = hues[index % hues.length];
+    return `hsl(${hue}, 70%, 50%)`;
   };
 
-  const stackedChartOptions = {
-    ...chartOptions,
-    scales: {
-      ...chartOptions.scales,
-      x: {
-        ...chartOptions.scales.x,
-        stacked: true,
-        title: {
-          display: true,
-          text: 'Batch',
-          color: COLORS.textPrimary,
-        },
-      },
-      y: {
-        ...chartOptions.scales.y,
-        stacked: true
-      },
-    },
+  const getChartData = () => {
+    if (!trendsData) return { labels: [], datasets: [] };
+
+    return {
+      labels: trendsData.labels,
+      datasets: trendsData.datasets.map((ds, i) => ({
+        label: ds.label,
+        data: ds.data,
+        borderColor: getLineColor(i),
+        backgroundColor: getLineColor(i),
+        tension: 0.4, // Smooth curve
+        pointRadius: 4,
+        pointHoverRadius: 6,
+      }))
+    };
   };
 
   return (
@@ -448,15 +397,15 @@ function Dashboard() {
         description="Here's an overview of the student tracking system"
       />
 
-      {/* Skeleton or Real Stats */}
+      {/* Row 1: Stat Cards */}
       <SimpleGrid columns={{ base: 1, md: 2, lg: 4 }} spacing={6} mb={6}>
         <StatCard title="Total Students" stat={totalStudents} icon={UserGroupIcon} color={COLORS.primary} isLoading={isLoading} />
-        <StatCard title="Students with RC" stat={rcFilledCount} icon={BuildingOfficeIcon} color={COLORS.accent} isLoading={isLoading} />
-        <StatCard title={`Leading City (${cityWithHighest.homeTown})`} stat={cityWithHighest.count} icon={MapPinIcon} color={COLORS.secondary} isLoading={isLoading} />
+        <StatCard title="Major Count" stat={majorCount} icon={BookOpenIcon} color={COLORS.accent} isLoading={isLoading} />
+        <StatCard title="Minor Count" stat={minorCount} icon={AcademicCapIcon} color={COLORS.minor} isLoading={isLoading} />
         <StatCard title="Students Present" stat={inOutCount.find((item) => item.inOut === 'IN')?.count || 0} icon={CheckCircleIcon} color={COLORS.warning} isLoading={isLoading} />
       </SimpleGrid>
 
-      {/* Data Cards */}
+      {/* Row 2: Data Cards (Tables) */}
       <SimpleGrid columns={{ base: 1, md: 2, lg: 4 }} spacing={6}>
         {/* Gender Card */}
         <MotionCard bg={COLORS.white} border="1px solid" borderColor={COLORS.border} whileHover={{ y: -5 }} transition={{ duration: 0.2 }}>
@@ -465,9 +414,6 @@ function Dashboard() {
               <Icon as={UserGroupIcon} boxSize={8} color={COLORS.primary} />
               <VStack align="start">
                 <Text fontSize="lg" fontWeight="bold" color={COLORS.textPrimary}>Gender-wise Count</Text>
-                <Text fontSize="2xl" fontWeight="bold" color={COLORS.primary}>
-                  {isLoading ? <Skeleton width="60px" height="32px" /> : totalStudents}
-                </Text>
               </VStack>
             </HStack>
             <IconButton aria-label="View more" icon={<Icon as={ArrowsPointingOutIcon} />} position="absolute" top={2} right={2} onClick={genderModal.onOpen} />
@@ -476,56 +422,50 @@ function Dashboard() {
             {isLoading ? <SkeletonTable rows={4} cols={4} /> : renderSmallTable(
               genderBatchCount.data.map(({ batch, female, male, total }) => ({ batch, female, male, total })),
               ['Batch', 'Female', 'Male', 'Total'],
-              4,
+              5,
               COLORS.primary
             )}
           </CardBody>
         </MotionCard>
 
-        {/* RC Card */}
+        {/* Major Card */}
         <MotionCard bg={COLORS.white} border="1px solid" borderColor={COLORS.border} whileHover={{ y: -5 }} transition={{ duration: 0.2 }}>
           <CardHeader position="relative" pb={0}>
             <HStack>
-              <Icon as={BuildingOfficeIcon} boxSize={8} color={COLORS.accent} />
+              <Icon as={BookOpenIcon} boxSize={8} color={COLORS.accent} />
               <VStack align="start">
-                <Text fontSize="lg" fontWeight="bold" color={COLORS.textPrimary}>RC-wise Count</Text>
-                <Text fontSize="2xl" fontWeight="bold" color={COLORS.accent}>
-                  {isLoading ? <Skeleton width="60px" height="32px" /> : rcFilledCount}
-                </Text>
+                <Text fontSize="lg" fontWeight="bold" color={COLORS.textPrimary}>Major-wise Count</Text>
               </VStack>
             </HStack>
-            <IconButton aria-label="View more" icon={<Icon as={ArrowsPointingOutIcon} />} position="absolute" top={2} right={2} onClick={rcModal.onOpen} />
+            <IconButton aria-label="View more" icon={<Icon as={ArrowsPointingOutIcon} />} position="absolute" top={2} right={2} onClick={majorModal.onOpen} />
           </CardHeader>
           <CardBody>
             {isLoading ? <SkeletonTable rows={4} cols={2} /> : renderSmallTable(
-              rcCount.map(({ rcName, count }) => ({ rcName, count })),
-              ['RC Name', 'Student Count'],
-              4,
+              majorDistribution,
+              ['Major', 'Count'],
+              5,
               COLORS.accent
             )}
           </CardBody>
         </MotionCard>
 
-        {/* City Card */}
+        {/* Minor Card */}
         <MotionCard bg={COLORS.white} border="1px solid" borderColor={COLORS.border} whileHover={{ y: -5 }} transition={{ duration: 0.2 }}>
           <CardHeader position="relative" pb={0}>
             <HStack>
-              <Icon as={MapPinIcon} boxSize={8} color={COLORS.secondary} />
+              <Icon as={AcademicCapIcon} boxSize={8} color={COLORS.minor} />
               <VStack align="start">
-                <Text fontSize="lg" fontWeight="bold" color={COLORS.textPrimary}>HomeTown-wise Count</Text>
-                <Text fontSize="2xl" fontWeight="bold" color={COLORS.secondary}>
-                  {isLoading ? <Skeleton width="60px" height="32px" /> : cityWithHighest.count}
-                </Text>
+                <Text fontSize="lg" fontWeight="bold" color={COLORS.textPrimary}>Minor-wise Count</Text>
               </VStack>
             </HStack>
-            <IconButton aria-label="View more" icon={<Icon as={ArrowsPointingOutIcon} />} position="absolute" top={2} right={2} onClick={cityModal.onOpen} />
+            <IconButton aria-label="View more" icon={<Icon as={ArrowsPointingOutIcon} />} position="absolute" top={2} right={2} onClick={minorModal.onOpen} />
           </CardHeader>
           <CardBody>
             {isLoading ? <SkeletonTable rows={4} cols={2} /> : renderSmallTable(
-              cityCount.map(({ homeTown, count }) => ({ homeTown, count })),
-              ['HomeTown', 'Student Count'],
-              4,
-              COLORS.secondary
+              minorDistribution,
+              ['Minor', 'Count'],
+              5,
+              COLORS.minor
             )}
           </CardBody>
         </MotionCard>
@@ -537,9 +477,6 @@ function Dashboard() {
               <Icon as={CheckCircleIcon} boxSize={8} color={COLORS.warning} />
               <VStack align="start">
                 <Text fontSize="lg" fontWeight="bold" color={COLORS.textPrimary}>IN/OUT Count</Text>
-                <Text fontSize="2xl" fontWeight="bold" color={COLORS.warning}>
-                  {isLoading ? <Skeleton width="60px" height="32px" /> : inOutCount.find((item) => item.inOut === 'IN')?.count || 0}
-                </Text>
               </VStack>
             </HStack>
             <IconButton aria-label="View more" icon={<Icon as={ArrowsPointingOutIcon} />} position="absolute" top={2} right={2} onClick={inOutModal.onOpen} />
@@ -548,67 +485,63 @@ function Dashboard() {
             {isLoading ? <SkeletonTable rows={4} cols={4} /> : renderSmallTable(
               inOutBatchCount.data.map(({ batch, in: inCount, out, total }) => ({ batch, in: inCount, out, total })),
               ['Batch', 'IN', 'OUT', 'Total'],
-              4,
+              5,
               COLORS.warning
             )}
           </CardBody>
         </MotionCard>
       </SimpleGrid>
 
-      {/* Charts Section */}
-      <SimpleGrid columns={{ base: 1, md: 2 }} spacing={6} mt={6}>
-        <MotionCard bg={COLORS.white} border="1px solid" borderColor={COLORS.border} whileHover={{ y: -5 }} transition={{ duration: 0.2 }}>
-          <CardHeader position="relative">
-            <Text fontSize="lg" fontWeight="bold" color={COLORS.textPrimary}>Gender Distribution by Batch (Top 5)</Text>
-            <IconButton aria-label="View full graph" icon={<Icon as={ArrowsPointingOutIcon} />} position="absolute" top={2} right={2} onClick={genderGraphModal.onOpen} />
-          </CardHeader>
-          <CardBody>
-            {isLoading ? <SkeletonChart /> : (
-              <Box height="300px">
-                <Bar data={top5GenderChartData} options={chartOptions} />
-              </Box>
-            )}
-          </CardBody>
-        </MotionCard>
+      {/* Row 3: Interactive Line Graph */}
+      <MotionCard mt={6} bg={COLORS.white} border="1px solid" borderColor={COLORS.border} whileHover={{ y: -5 }} transition={{ duration: 0.2 }}>
+        <CardHeader display="flex" justifyContent="space-between" alignItems="center">
+          <HStack spacing={4}>
+            <Text fontSize="lg" fontWeight="bold" color={COLORS.textPrimary}>Trend Analytics</Text>
+            <ButtonGroup isAttached size="sm" variant="outline">
+              <Button
+                onClick={() => setBatchPrefix('UG')}
+                bg={batchPrefix === 'UG' ? 'gray.100' : 'transparent'}
+              >
+                UG
+              </Button>
+              <Button
+                onClick={() => setBatchPrefix('PG')}
+                bg={batchPrefix === 'PG' ? 'gray.100' : 'transparent'}
+              >
+                PG
+              </Button>
+            </ButtonGroup>
+            <Select
+              size="sm"
+              width="150px"
+              value={dataMode}
+              onChange={(e) => setDataMode(e.target.value)}
+            >
+              <option value="major">Major</option>
+              <option value="minor">Minor</option>
+            </Select>
+          </HStack>
+          <IconButton aria-label="Expand graph" icon={<Icon as={ArrowsPointingOutIcon} />} onClick={trendsModal.onOpen} />
+        </CardHeader>
+        <CardBody>
+          {trendsLoading ? <SkeletonChart /> : (
+            <Box height="400px">
+              <Line data={getChartData()} options={lineChartOptions} />
+            </Box>
+          )}
+        </CardBody>
+      </MotionCard>
 
-        <MotionCard bg={COLORS.white} border="1px solid" borderColor={COLORS.border} whileHover={{ y: -5 }} transition={{ duration: 0.2 }}>
-          <CardHeader position="relative">
-            <Text fontSize="lg" fontWeight="bold" color={COLORS.textPrimary}>Students by HomeTown (Top 5)</Text>
-            <IconButton aria-label="View full graph" icon={<Icon as={ArrowsPointingOutIcon} />} position="absolute" top={2} right={2} onClick={cityGraphModal.onOpen} />
-          </CardHeader>
-          <CardBody>
-            {isLoading ? <SkeletonChart /> : (
-              <Box height="300px">
-                <Bar data={top5CityChartData} options={cityChartOptions} />
-              </Box>
-            )}
-          </CardBody>
-        </MotionCard>
-      </SimpleGrid>
+      {/* Modals */}
 
-      <SimpleGrid columns={1} spacing={6} mt={6}>
-        <MotionCard bg={COLORS.white} border="1px solid" borderColor={COLORS.border} whileHover={{ y: -5 }} transition={{ duration: 0.2 }}>
-          <CardHeader>
-            <Text fontSize="lg" fontWeight="bold" color={COLORS.textPrimary}>IN/OUT Distribution by Batch (Stacked)</Text>
-          </CardHeader>
-          <CardBody>
-            {isLoading ? <SkeletonChart /> : (
-              <Box height="300px">
-                <Bar data={inOutChartData} options={stackedChartOptions} />
-              </Box>
-            )}
-          </CardBody>
-        </MotionCard>
-      </SimpleGrid>
-
-      {/* Modals (unchanged — only data changes on load) */}
+      {/* Gender Modal */}
       <Modal isOpen={genderModal.isOpen} onClose={genderModal.onClose} size="xl">
         <ModalOverlay />
         <ModalContent maxHeight="80vh" overflowY="auto">
           <ModalHeader color={COLORS.primary}>Gender-wise Student Count</ModalHeader>
           <ModalCloseButton />
           <ModalBody>
-            {isLoading ? <SkeletonTable rows={10} cols={4} /> : renderFullTable(
+            {renderFullTable(
               genderBatchCount.data.map(({ batch, female, male, total }) => ({ batch, female, male, total })),
               ['Batch', 'Female', 'Male', 'Total'],
               genderBatchCount.grandTotal,
@@ -616,56 +549,59 @@ function Dashboard() {
             )}
           </ModalBody>
           <ModalFooter>
-            <Button bg={COLORS.primary} color={COLORS.white} onClick={genderModal.onClose}>Close</Button>
+            <Button onClick={genderModal.onClose}>Close</Button>
           </ModalFooter>
         </ModalContent>
       </Modal>
 
-      <Modal isOpen={rcModal.isOpen} onClose={rcModal.onClose} size="xl">
+      {/* Major Modal */}
+      <Modal isOpen={majorModal.isOpen} onClose={majorModal.onClose} size="xl">
         <ModalOverlay />
         <ModalContent maxHeight="80vh" overflowY="auto">
-          <ModalHeader color={COLORS.accent}>RC-wise Student Count</ModalHeader>
+          <ModalHeader color={COLORS.accent}>Major-wise Student Count</ModalHeader>
           <ModalCloseButton />
           <ModalBody>
-            {isLoading ? <SkeletonTable rows={10} cols={2} /> : renderFullTable(
-              rcCount.map(({ rcName, count }) => ({ rcName, count })),
-              ['RC Name', 'Student Count'],
+            {renderFullTable(
+              majorDistribution,
+              ['Major', 'Count'],
               null,
               COLORS.accent
             )}
           </ModalBody>
           <ModalFooter>
-            <Button bg={COLORS.accent} color={COLORS.white} onClick={rcModal.onClose}>Close</Button>
+            <Button onClick={majorModal.onClose}>Close</Button>
           </ModalFooter>
         </ModalContent>
       </Modal>
 
-      <Modal isOpen={cityModal.isOpen} onClose={cityModal.onClose} size="xl">
+      {/* Minor Modal */}
+      <Modal isOpen={minorModal.isOpen} onClose={minorModal.onClose} size="xl">
         <ModalOverlay />
         <ModalContent maxHeight="80vh" overflowY="auto">
-          <ModalHeader color={COLORS.secondary}>HomeTown-wise Student Count</ModalHeader>
+          <ModalHeader color={COLORS.minor}>Minor-wise Student Count</ModalHeader>
           <ModalCloseButton />
           <ModalBody>
-            {isLoading ? <SkeletonTable rows={10} cols={2} /> : renderFullTable(
-              cityCount.map(({ homeTown, count }) => ({ homeTown, count })),
-              ['HomeTown', 'Student Count'],
+            {renderFullTable(
+              minorDistribution,
+              ['Minor', 'Count'],
               null,
-              COLORS.secondary
+              COLORS.minor
             )}
           </ModalBody>
           <ModalFooter>
-            <Button bg={COLORS.secondary} color={COLORS.white} onClick={cityModal.onClose}>Close</Button>
+            <Button onClick={minorModal.onClose}>Close</Button>
           </ModalFooter>
         </ModalContent>
       </Modal>
 
+      {/* IN/OUT Modal */}
       <Modal isOpen={inOutModal.isOpen} onClose={inOutModal.onClose} size="xl">
         <ModalOverlay />
         <ModalContent maxHeight="80vh" overflowY="auto">
           <ModalHeader color={COLORS.warning}>Batch-wise IN/OUT Count</ModalHeader>
           <ModalCloseButton />
           <ModalBody>
-            {isLoading ? <SkeletonTable rows={10} cols={5} /> : renderFullTable(
+            {renderFullTable(
               inOutBatchCount.data.map((item) => ({
                 batch: item.batch,
                 in: item.in || 0,
@@ -679,63 +615,38 @@ function Dashboard() {
             )}
           </ModalBody>
           <ModalFooter>
-            <Button bg={COLORS.warning} color={COLORS.white} onClick={inOutModal.onClose}>Close</Button>
+            <Button onClick={inOutModal.onClose}>Close</Button>
           </ModalFooter>
         </ModalContent>
       </Modal>
 
-      <Modal isOpen={genderGraphModal.isOpen} onClose={genderGraphModal.onClose} size="xl">
+      {/* Trends Graph Modal */}
+      <Modal isOpen={trendsModal.isOpen} onClose={trendsModal.onClose} size="6xl">
         <ModalOverlay />
-        <ModalContent maxHeight="80vh" overflowY="auto">
-          <ModalHeader color={COLORS.primary}>Full Gender Distribution by Batch</ModalHeader>
+        <ModalContent maxHeight="90vh">
+          <ModalHeader>
+            <HStack>
+              <Text>{dataMode === 'major' ? 'Major' : 'Minor'} Trends</Text>
+            </HStack>
+          </ModalHeader>
           <ModalCloseButton />
           <ModalBody>
-            {isLoading ? <SkeletonChart /> : (
-              <Box height="500px">
-                <Bar data={genderChartData} options={chartOptions} />
-              </Box>
-            )}
+            <Box height="600px">
+              <Line
+                data={getChartData()}
+                options={{
+                  ...lineChartOptions,
+                  maintainAspectRatio: false,
+                }}
+              />
+            </Box>
           </ModalBody>
           <ModalFooter>
-            <Button bg={COLORS.primary} color={COLORS.white} onClick={genderGraphModal.onClose}>Close</Button>
+            <Button onClick={trendsModal.onClose}>Close</Button>
           </ModalFooter>
         </ModalContent>
       </Modal>
 
-      <Modal isOpen={cityGraphModal.isOpen} onClose={cityGraphModal.onClose} size="xl">
-        <ModalOverlay />
-        <ModalContent maxHeight="80vh" overflowY="auto">
-          <ModalHeader color={COLORS.secondary}>Full Students by HomeTown</ModalHeader>
-          <ModalCloseButton />
-          <ModalBody>
-            {isLoading ? <SkeletonChart /> : (
-              <>
-                <Box height="500px">
-                  <Bar
-                    data={{
-                      labels: cityCount.filter((item) => item.count > 20).map((item) => item.homeTown),
-                      datasets: [
-                        {
-                          label: 'Student Count',
-                          data: cityCount.filter((item) => item.count > 20).map((item) => item.count),
-                          backgroundColor: 'rgba(16, 185, 129, 0.6)',
-                        },
-                      ],
-                    }}
-                    options={cityChartOptions}
-                  />
-                </Box>
-                <Text fontSize="sm" color={COLORS.textSecondary} mt={2}>
-                  Note: Cities with student count values less than 20 are not shown on this graph.
-                </Text>
-              </>
-            )}
-          </ModalBody>
-          <ModalFooter>
-            <Button bg={COLORS.secondary} color={COLORS.white} onClick={cityGraphModal.onClose}>Close</Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
     </Box>
   );
 }

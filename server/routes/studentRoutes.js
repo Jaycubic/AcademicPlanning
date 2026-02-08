@@ -4,7 +4,6 @@ const router = express.Router();
 const {
   getTotalStudentCount,
   getGenderBatchCount,
-  getGenderBatchCount,
   getInOutCount,
   getInOutBatchCount,
   updateMultipleRC,
@@ -44,10 +43,7 @@ const upload = multer({
 // Count routes
 router.get("/total-count", getTotalStudentCount);
 router.get("/gender-batch-count", getGenderBatchCount);
-router.get("/city-count", getCityCount);
-router.get("/city-highest-count", getCityWithHighestCount);
-router.get("/rc-count", getRCCount);
-router.get("/rc-filled-count", getRCFilledCount);
+
 router.get("/inout-count", getInOutCount);
 router.get("/inout-batch-count", getInOutBatchCount);
 router.get("/major-count", getMajorCount);

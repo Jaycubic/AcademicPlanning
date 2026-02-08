@@ -24,6 +24,11 @@ const {
   getRCNames,
   getStudentPhoto,
   uploadStudentPhoto,
+  getMajorCount,
+  getMinorCount,
+  getMajorWiseDistribution,
+  getMinorWiseDistribution,
+  getTrendsData,
 } = require("../controllers/StudentController");
 
 const multer = require('multer');

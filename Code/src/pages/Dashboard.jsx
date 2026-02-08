@@ -607,8 +607,8 @@ function Dashboard() {
           <IconButton size="sm" aria-label="Expand graph" icon={<Icon as={ArrowsPointingOutIcon} />} onClick={trendsModal.onOpen} />
         </CardHeader>
         <CardBody pt={0}>
-          {trendsLoading ? <SkeletonChart height="650px" /> : (
-            <Flex height="650px" align="start">
+          {trendsLoading ? <SkeletonChart height="600px" /> : (
+            <Flex height="600px" align="start">
               <Box flex={1} height="100%">
                 <Line data={getChartData()} options={lineChartOptions} />
               </Box>
@@ -743,7 +743,7 @@ function Dashboard() {
           <ModalCloseButton />
           <ModalBody pb={6} pt={2}>
             {trendsLoading ? <SkeletonChart height="calc(95vh - 150px)" /> : (
-              <Flex height="calc(95vh - 150px)" minHeight="650px" align="start">
+              <Flex height="calc(95vh - 150px)" minHeight="600px" align="start">
                 <Box flex={1} height="100%">
                   <Line
                     data={getChartData()}
@@ -757,9 +757,6 @@ function Dashboard() {
               </Flex>
             )}
           </ModalBody>
-          <ModalFooter>
-            <Button onClick={trendsModal.onClose}>Close</Button>
-          </ModalFooter>
         </ModalContent>
       </Modal>
 

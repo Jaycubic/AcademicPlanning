@@ -4,10 +4,7 @@ const router = express.Router();
 const {
   getTotalStudentCount,
   getGenderBatchCount,
-  getCityCount,
-  getCityWithHighestCount,
-  getRCCount,
-  getRCFilledCount,
+  getGenderBatchCount,
   getInOutCount,
   getInOutBatchCount,
   updateMultipleRC,

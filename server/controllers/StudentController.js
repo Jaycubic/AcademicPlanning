@@ -140,173 +140,7 @@ const getGenderBatchCount = async (req, res) => {
   }
 };
 
-// Count students by city (HomeTown) with pagination
-const getCityCount = async (req, res) => {
-  try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 100;
-    const offset = (page - 1) * limit;
 
-    const cachedData = await redisClient.get('cityCount');
-    if (cachedData) {
-      console.log('Serving cityCount from Redis cache');
-      const allCities = JSON.parse(cachedData);
-      const paginatedCities = allCities.slice(offset, offset + limit);
-      return res.json(paginatedCities);
-    }
-
-    const counts = await sequelize.query(
-      `SELECT HomeTown, COUNT(HomeTown) AS count 
-       FROM studentdata 
-       WHERE HomeTown IS NOT NULL 
-       GROUP BY HomeTown 
-       ORDER BY count DESC 
-       LIMIT :limit OFFSET :offset`,
-      {
-        replacements: { limit, offset },
-        type: QueryTypes.SELECT,
-      }
-    );
-
-    const formatted = counts.map((item) => ({
-      homeTown: item.HomeTown || "Unknown",
-      count: parseInt(item.count),
-    }));
-
-    const fullCounts = await sequelize.query(
-      `SELECT HomeTown, COUNT(HomeTown) AS count 
-       FROM studentdata 
-       WHERE HomeTown IS NOT NULL 
-       GROUP BY HomeTown 
-       ORDER BY count DESC`,
-      { type: QueryTypes.SELECT }
-    );
-    const fullFormatted = fullCounts.map((item) => ({
-      homeTown: item.HomeTown || 'Unknown',
-      count: parseInt(item.count),
-    }));
-    await redisClient.setEx('cityCount', 600, JSON.stringify(fullFormatted));
-    const io = getIo();
-    io.emit('cityCountUpdated', fullFormatted);
-    res.json(formatted);
-  } catch (error) {
-    console.error("Error in getCityCount:", error);
-    res.status(500).json({ message: "Failed to fetch city count", error: error.message });
-  }
-};
-
-// Get city with highest student count
-const getCityWithHighestCount = async (req, res) => {
-  try {
-    const cachedData = await redisClient.get('cityWithHighestCount');
-    if (cachedData) {
-      console.log('Serving cityWithHighestCount from Redis cache');
-      return res.json(JSON.parse(cachedData));
-    }
-
-    const [city] = await sequelize.query(
-      `SELECT HomeTown, COUNT(HomeTown) AS count 
-       FROM studentdata 
-       WHERE HomeTown IS NOT NULL 
-       GROUP BY HomeTown 
-       ORDER BY count DESC 
-       LIMIT 1`,
-      { type: QueryTypes.SELECT }
-    );
-
-    const highestCity = city
-      ? { homeTown: city.HomeTown || "Unknown", count: parseInt(city.count) }
-      : { homeTown: "None", count: 0 };
-    await redisClient.setEx('cityWithHighestCount', 600, JSON.stringify(highestCity));
-    const io = getIo();
-    io.emit('cityWithHighestCountUpdated', highestCity);
-    res.json(highestCity);
-  } catch (error) {
-    console.error("Error in getCityWithHighestCount:", error);
-    res.status(500).json({ message: "Failed to fetch city with highest count", error: error.message });
-  }
-};
-
-// Count students by RC Name with pagination
-const getRCCount = async (req, res) => {
-  try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 100;
-    const offset = (page - 1) * limit;
-
-    const cachedData = await redisClient.get('rcCount');
-    if (cachedData) {
-      console.log('Serving rcCount from Redis cache');
-      const allRCs = JSON.parse(cachedData);
-      const paginatedRCs = allRCs.slice(offset, offset + limit);
-      return res.json(paginatedRCs);
-    }
-
-    const counts = await sequelize.query(
-      `SELECT \`RC Name\` AS RCName, COUNT(\`RC Name\`) AS count 
-       FROM studentdata 
-       WHERE \`RC Name\` IS NOT NULL 
-       GROUP BY \`RC Name\` 
-       ORDER BY count DESC 
-       LIMIT :limit OFFSET :offset`,
-      {
-        replacements: { limit, offset },
-        type: QueryTypes.SELECT,
-      }
-    );
-
-    const formatted = counts.map((item) => ({
-      rcName: item.RCName || 'Unknown',
-      count: parseInt(item.count),
-    }));
-
-    const fullCounts = await sequelize.query(
-      `SELECT \`RC Name\` AS RCName, COUNT(\`RC Name\`) AS count 
-       FROM studentdata 
-       WHERE \`RC Name\` IS NOT NULL 
-       GROUP BY \`RC Name\` 
-       ORDER BY count DESC`,
-      { type: QueryTypes.SELECT }
-    );
-    const fullFormatted = fullCounts.map((item) => ({
-      rcName: item.RCName || 'Unknown',
-      count: parseInt(item.count),
-    }));
-    await redisClient.setEx('rcCount', 600, JSON.stringify(fullFormatted));
-    const io = getIo();
-    io.emit('rcCountUpdated', fullFormatted);
-    res.json(formatted);
-  } catch (error) {
-    console.error("Error in getRCCount:", error);
-    res.status(500).json({ message: "Failed to fetch RC count", error: error.message });
-  }
-};
-
-// Count students with non-null RCName
-const getRCFilledCount = async (req, res) => {
-  try {
-    const cachedData = await redisClient.get('rcFilledCount');
-    if (cachedData) {
-      console.log('Serving rcFilledCount from Redis cache');
-      return res.json(JSON.parse(cachedData));
-    }
-
-    const [result] = await sequelize.query(
-      `SELECT COUNT(*) AS count 
-       FROM studentdata 
-       WHERE \`RC Name\` IS NOT NULL`,
-      { type: QueryTypes.SELECT }
-    );
-    const rcFilledCount = { total: parseInt(result.count) };
-    await redisClient.setEx('rcFilledCount', 600, JSON.stringify(rcFilledCount));
-    const io = getIo();
-    io.emit('rcFilledCountUpdated', rcFilledCount);
-    res.json(rcFilledCount);
-  } catch (error) {
-    console.error("Error in getRCFilledCount:", error);
-    res.status(500).json({ message: "Failed to fetch RC filled count", error: error.message });
-  }
-};
 
 // Count students by IN-OUT status
 const getInOutCount = async (req, res) => {
@@ -627,10 +461,6 @@ const updateStudent = async (req, res) => {
     await redisClient.del([
       'totalStudentCount',
       'genderBatchCount',
-      'cityCount',
-      'cityWithHighestCount',
-      'rcCount',
-      'rcFilledCount',
       'inOutCount',
       'inOutBatchCount',
       'housingDetails:page:*',
@@ -754,7 +584,8 @@ const getMajorWiseDistribution = async (req, res) => {
         major: { [Sequelize.Op.not]: null, [Sequelize.Op.ne]: '' }
       },
       group: ['major'],
-      order: [[Sequelize.literal('count'), 'DESC']]
+      order: [[Sequelize.literal('count'), 'DESC']],
+      raw: true
     });
 
     await redisClient.setEx('majorDistribution', 600, JSON.stringify(distribution));
@@ -782,7 +613,8 @@ const getMinorWiseDistribution = async (req, res) => {
         minor: { [Sequelize.Op.not]: null, [Sequelize.Op.ne]: '' }
       },
       group: ['minor'],
-      order: [[Sequelize.literal('count'), 'DESC']]
+      order: [[Sequelize.literal('count'), 'DESC']],
+      raw: true
     });
 
     await redisClient.setEx('minorDistribution', 600, JSON.stringify(distribution));
@@ -817,7 +649,8 @@ const getTrendsData = async (req, res) => {
         [column]: { [Sequelize.Op.not]: null, [Sequelize.Op.ne]: '' }
       },
       group: ['batch', column],
-      order: [['batch', 'ASC']]
+      order: [['batch', 'ASC']],
+      raw: true
     });
     
     // Process data for Chart.js
@@ -828,7 +661,7 @@ const getTrendsData = async (req, res) => {
     const datasets = categories.map(category => {
       const data = batches.map(batch => {
         const found = rawData.find(r => r.batch === batch && r[column] === category);
-        return found ? parseInt(found.dataValues.count) : 0;
+        return found ? parseInt(found.count) : 0;
       });
       return {
         label: category,
@@ -1187,8 +1020,6 @@ module.exports = {
   getGenderBatchCount,
   getCityCount,
   getCityWithHighestCount,
-  getRCCount,
-  getRCFilledCount,
   getInOutCount,
   getInOutBatchCount,
   updateMultipleRC,

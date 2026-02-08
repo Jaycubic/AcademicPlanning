@@ -235,6 +235,7 @@ function Dashboard() {
           DashboardService.getMajorDistribution(),
           DashboardService.getMinorDistribution()
         ]);
+        console.log("Fetched Analytics Data:", { mCount, miCount, mDist, miDist });
         setMajorCount(mCount);
         setMinorCount(miCount);
         setMajorDistribution(mDist);

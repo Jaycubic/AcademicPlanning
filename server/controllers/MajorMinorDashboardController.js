@@ -86,9 +86,9 @@ const getMajorWiseDistribution = async (req, res) => {
     );
 
     const formatLabel = (label) => {
-      if (!label) return 'Undeclared';
+      if (!label) return 'Undeclared Major';
       const strLabel = String(label).trim();
-      if (strLabel === 'N/A' || strLabel === '#N/A' || strLabel === 'null' || strLabel === 'NULL' || strLabel === '') return 'Undeclared';
+      if (strLabel === 'N/A' || strLabel === '#N/A' || strLabel === 'null' || strLabel === 'NULL' || strLabel === '') return 'Undeclared Major';
       return strLabel;
     };
 
@@ -128,9 +128,9 @@ const getMinorWiseDistribution = async (req, res) => {
     );
 
     const formatLabel = (label) => {
-      if (!label) return 'Undeclared';
+      if (!label) return 'Undeclared Minor';
       const strLabel = String(label).trim();
-      if (strLabel === 'N/A' || strLabel === '#N/A' || strLabel === 'null' || strLabel === 'NULL' || strLabel === '') return 'Undeclared';
+      if (strLabel === 'N/A' || strLabel === '#N/A' || strLabel === 'null' || strLabel === 'NULL' || strLabel === '') return 'Undeclared Minor';
       return strLabel;
     };
 
@@ -179,9 +179,10 @@ const getTrendsData = async (req, res) => {
     );
 
     const formatLabel = (label) => {
-      if (!label) return 'Undeclared';
+      const typeLabel = column === 'minor' ? 'Minor' : 'Major';
+      if (!label) return `Undeclared ${typeLabel}`;
       const strLabel = String(label).trim();
-      if (strLabel === 'N/A' || strLabel === '#N/A' || strLabel === 'null' || strLabel === 'NULL' || strLabel === '') return 'Undeclared';
+      if (strLabel === 'N/A' || strLabel === '#N/A' || strLabel === 'null' || strLabel === 'NULL' || strLabel === '') return `Undeclared ${typeLabel}`;
       return strLabel;
     };
 

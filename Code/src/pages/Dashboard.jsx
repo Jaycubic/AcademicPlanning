@@ -145,9 +145,9 @@ function SkeletonTable({ rows = 4, cols = 4 }) {
   );
 }
 
-function SkeletonChart() {
+function SkeletonChart({ height = '400px' }) {
   return (
-    <Box height="400px" position="relative">
+    <Box height={height} position="relative">
       <Box
         position="absolute"
         top={0}
@@ -211,7 +211,9 @@ function Dashboard() {
   const formatLabel = (label) => {
     if (!label) return 'Undeclared';
     const strLabel = String(label).trim();
-    if (strLabel === 'N/A' || strLabel === '#N/A' || strLabel === 'null' || strLabel === '') return 'Undeclared';
+    if (strLabel === 'N/A' || strLabel === '#N/A' || strLabel === 'null' || strLabel === 'NULL' || strLabel === '') return 'Undeclared';
+    // If backend already formatted it as "Undeclared Major/Minor", return it
+    if (strLabel === 'Undeclared Major' || strLabel === 'Undeclared Minor') return strLabel;
     return strLabel;
   };
 
@@ -418,7 +420,7 @@ function Dashboard() {
     },
     layout: {
       padding: {
-        right: 40 // Space between graph and legends
+        right: 80 // More room for breathing between graph and legend
       }
     }
   };
@@ -581,8 +583,8 @@ function Dashboard() {
           <IconButton aria-label="Expand graph" icon={<Icon as={ArrowsPointingOutIcon} />} onClick={trendsModal.onOpen} />
         </CardHeader>
         <CardBody>
-          {trendsLoading ? <SkeletonChart /> : (
-            <Box height="400px">
+          {trendsLoading ? <SkeletonChart height="700px" /> : (
+            <Box height="700px">
               <Line data={getChartData()} options={lineChartOptions} />
             </Box>
           )}
@@ -681,19 +683,49 @@ function Dashboard() {
       <Modal isOpen={trendsModal.isOpen} onClose={trendsModal.onClose} size="full">
         <ModalOverlay />
         <ModalContent maxHeight="95vh">
-          <ModalHeader>
-            <HStack>
-              <Text>{dataMode === 'major' ? 'Major' : 'Minor'} Trends</Text>
-            </HStack>
+          <ModalHeader borderBottom="1px solid" borderColor="gray.100">
+            <Flex justifyContent="space-between" alignItems="center" pr={10}>
+              <HStack spacing={8}>
+                <Text fontSize="xl" fontWeight="bold">{dataMode === 'major' ? 'Major' : 'Minor'} Trends</Text>
+                <ButtonGroup isAttached size="sm" variant="outline">
+                  <Button
+                    onClick={() => setBatchPrefix('UG')}
+                    bg={batchPrefix === 'UG' ? 'gray.100' : 'transparent'}
+                  >
+                    UG
+                  </Button>
+                  <Button
+                    onClick={() => setBatchPrefix('PG')}
+                    bg={batchPrefix === 'PG' ? 'gray.100' : 'transparent'}
+                  >
+                    PG
+                  </Button>
+                </ButtonGroup>
+                <Select
+                  size="sm"
+                  width="180px"
+                  value={dataMode}
+                  onChange={(e) => setDataMode(e.target.value)}
+                >
+                  <option value="major">Major Distribution</option>
+                  <option value="minor">Minor Distribution</option>
+                </Select>
+              </HStack>
+            </Flex>
           </ModalHeader>
           <ModalCloseButton />
-          <ModalBody pb={10}>
-            <Box height="calc(95vh - 150px)" minHeight="700px">
+          <ModalBody pb={10} pt={6}>
+            <Box height="calc(95vh - 180px)" minHeight="750px">
               <Line
                 data={getChartData()}
                 options={{
                   ...lineChartOptions,
                   maintainAspectRatio: false,
+                  layout: {
+                    padding: {
+                      right: 120 // Even more space in expansion modal
+                    }
+                  }
                 }}
               />
             </Box>

@@ -1,5 +1,6 @@
 // server/controllers/StudentController.js
 const { getIo } = require('../socket');
+const logger = require('../utils/logger');
 const StudentData = require("../models/StudentData");
 const StudentsMajorMinor = require("../models/StudentsMajorMinor");
 const { Sequelize, QueryTypes } = require("sequelize");
@@ -70,7 +71,7 @@ const getTotalStudentCount = async (req, res) => {
     const cachedKey = `totalStudentCount:search:${search}:batch:${batch}:gender:${gender}`;
     const cachedData = await redisClient.get(cachedKey);
     if (cachedData) {
-      console.log('Serving totalStudentCount from Redis cache');
+      logger.info('Serving totalStudentCount from Redis cache');
       return res.json(JSON.parse(cachedData));
     }
 
@@ -93,7 +94,7 @@ const getGenderBatchCount = async (req, res) => {
   try {
     const cachedData = await redisClient.get('genderBatchCount');
     if (cachedData) {
-      console.log('Serving genderBatchCount from Redis cache');
+      logger.info('Serving genderBatchCount from Redis cache');
       return res.json(JSON.parse(cachedData));
     }
 
@@ -1007,10 +1008,10 @@ const uploadStudentPhoto = async (req, res) => {
     const newFilePath = path.join('/opt/View/StudentTrackingSystem/server/Photos', newFileName);
 
     await fs.rename(file.path, newFilePath);
-    console.log(`Photo uploaded successfully: ${newFilePath}`);
+    logger.info({ newFilePath }, "Photo uploaded successfully");
     res.json({ message: 'Photo uploaded successfully' });
   } catch (error) {
-    console.error('Error in uploadStudentPhoto:', error);
+    logger.error({ error: error.message }, "Error in uploadStudentPhoto");
     res.status(500).json({ message: 'Failed to upload photo', error: error.message });
   }
 };

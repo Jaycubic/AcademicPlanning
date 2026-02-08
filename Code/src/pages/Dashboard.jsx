@@ -219,10 +219,18 @@ function Dashboard() {
     });
 
     socket.on("updateData", (data) => {
+      console.log("Socket Data Received:", data);
       setTotalStudents(data.totalStudentCount.total);
       setGenderBatchCount(data.genderBatchCount);
       setInOutCount(data.inOutCount);
       setInOutBatchCount(data.inOutBatchCount);
+
+      // Update new analytics from socket
+      if (data.majorCount) setMajorCount(data.majorCount.total);
+      if (data.minorCount) setMinorCount(data.minorCount.total);
+      if (data.majorDistribution) setMajorDistribution(data.majorDistribution);
+      if (data.minorDistribution) setMinorDistribution(data.minorDistribution);
+
       setIsLoading(false);
     });
 

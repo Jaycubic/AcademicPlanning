@@ -213,9 +213,38 @@ function Dashboard() {
     if (!label) return `Undeclared ${typeLabel}`;
     const strLabel = String(label).trim();
     if (strLabel === 'N/A' || strLabel === '#N/A' || strLabel === 'null' || strLabel === 'NULL' || strLabel === '') return `Undeclared ${typeLabel}`;
-    // If backend already formatted it, return as is
+    // If backend already formatted it as "Undeclared Major/Minor", return it
     if (strLabel.includes('Undeclared')) return strLabel;
     return strLabel;
+  };
+
+  const CustomLegend = ({ datasets }) => {
+    if (!datasets) return null;
+    return (
+      <VStack
+        align="start"
+        spacing={2}
+        maxH="600px"
+        overflowY="auto"
+        pl={10} // Space between chart and legend
+        pr={2}
+        width="220px"
+        css={{
+          '&::-webkit-scrollbar': { width: '4px' },
+          '&::-webkit-scrollbar-track': { background: 'transparent' },
+          '&::-webkit-scrollbar-thumb': { background: '#CBD5E0', borderRadius: '24px' },
+        }}
+      >
+        {datasets.map((ds, i) => (
+          <HStack key={i} spacing={2} width="100%">
+            <Box boxSize="8px" borderRadius="full" bg={getLineColor(i)} flexShrink={0} />
+            <Text fontSize="9px" color={COLORS.textSecondary} isTruncated title={formatLabel(ds.label)}>
+              {formatLabel(ds.label)}
+            </Text>
+          </HStack>
+        ))}
+      </VStack>
+    );
   };
 
   // Initial Data Fetch
@@ -376,14 +405,7 @@ function Dashboard() {
     maintainAspectRatio: false,
     plugins: {
       legend: {
-        position: 'right',
-        labels: {
-          usePointStyle: true,
-          boxWidth: 5,
-          font: { size: 9 },
-          padding: 12,
-          color: COLORS.textSecondary
-        }
+        display: false // Use custom legend instead
       },
       title: {
         display: true,
@@ -421,7 +443,7 @@ function Dashboard() {
     },
     layout: {
       padding: {
-        right: 150 // Significant room for breathing between graph and legend
+        right: 0
       }
     }
   };
@@ -586,9 +608,12 @@ function Dashboard() {
         </CardHeader>
         <CardBody pt={0}>
           {trendsLoading ? <SkeletonChart height="650px" /> : (
-            <Box height="650px">
-              <Line data={getChartData()} options={lineChartOptions} />
-            </Box>
+            <Flex height="650px" align="start">
+              <Box flex={1} height="100%">
+                <Line data={getChartData()} options={lineChartOptions} />
+              </Box>
+              <CustomLegend datasets={trendsData?.datasets} />
+            </Flex>
           )}
         </CardBody>
       </MotionCard>
@@ -717,20 +742,20 @@ function Dashboard() {
           </ModalHeader>
           <ModalCloseButton />
           <ModalBody pb={6} pt={2}>
-            <Box height="calc(95vh - 150px)" minHeight="650px">
-              <Line
-                data={getChartData()}
-                options={{
-                  ...lineChartOptions,
-                  maintainAspectRatio: false,
-                  layout: {
-                    padding: {
-                      right: 180 // Maximum breathing room in modal
-                    }
-                  }
-                }}
-              />
-            </Box>
+            {trendsLoading ? <SkeletonChart height="calc(95vh - 150px)" /> : (
+              <Flex height="calc(95vh - 150px)" minHeight="650px" align="start">
+                <Box flex={1} height="100%">
+                  <Line
+                    data={getChartData()}
+                    options={{
+                      ...lineChartOptions,
+                      maintainAspectRatio: false,
+                    }}
+                  />
+                </Box>
+                <CustomLegend datasets={trendsData?.datasets} />
+              </Flex>
+            )}
           </ModalBody>
           <ModalFooter>
             <Button onClick={trendsModal.onClose}>Close</Button>

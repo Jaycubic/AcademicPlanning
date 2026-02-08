@@ -24,7 +24,7 @@ const getMajorCount = async (req, res) => {
     }
 
     const [result] = await StudentsMajorMinor.sequelize.query(
-      "SELECT COUNT(DISTINCT major) AS total FROM app.studentsmajorminor WHERE major IS NOT NULL AND major != ''",
+      "SELECT COUNT(DISTINCT major) AS total FROM app.studentsmajorminor WHERE major IS NOT NULL AND major NOT IN ('', 'N/A', '#N/A', 'null', 'NULL')",
       { type: QueryTypes.SELECT }
     );
 
@@ -51,7 +51,7 @@ const getMinorCount = async (req, res) => {
     }
 
     const [result] = await StudentsMajorMinor.sequelize.query(
-      "SELECT COUNT(DISTINCT minor) AS total FROM app.studentsmajorminor WHERE minor IS NOT NULL AND minor != ''",
+      "SELECT COUNT(DISTINCT minor) AS total FROM app.studentsmajorminor WHERE minor IS NOT NULL AND minor NOT IN ('', 'N/A', '#N/A', 'null', 'NULL')",
       { type: QueryTypes.SELECT }
     );
 
@@ -80,16 +80,27 @@ const getMajorWiseDistribution = async (req, res) => {
     const distribution = await StudentsMajorMinor.sequelize.query(
       `SELECT major, COUNT(student_id) AS count 
        FROM app.studentsmajorminor 
-       WHERE major IS NOT NULL AND major != '' 
        GROUP BY major 
        ORDER BY count DESC`,
       { type: QueryTypes.SELECT }
     );
 
-    const formatted = distribution.map((item) => ({
-      major: item.major,
-      count: parseInt(item.count),
-    }));
+    const formatLabel = (label) => {
+      if (!label) return 'Undeclared';
+      const strLabel = String(label).trim();
+      if (strLabel === 'N/A' || strLabel === '#N/A' || strLabel === 'null' || strLabel === 'NULL' || strLabel === '') return 'Undeclared';
+      return strLabel;
+    };
+
+    const formattedMap = distribution.reduce((acc, item) => {
+      const label = formatLabel(item.major);
+      acc[label] = (acc[label] || 0) + parseInt(item.count);
+      return acc;
+    }, {});
+
+    const formatted = Object.entries(formattedMap)
+      .map(([major, count]) => ({ major, count }))
+      .sort((a, b) => b.count - a.count);
 
     await redisClient.setEx("majorDistribution", 600, JSON.stringify(formatted));
     res.json(formatted);
@@ -111,16 +122,27 @@ const getMinorWiseDistribution = async (req, res) => {
     const distribution = await StudentsMajorMinor.sequelize.query(
       `SELECT minor, COUNT(student_id) AS count 
        FROM app.studentsmajorminor 
-       WHERE minor IS NOT NULL AND minor != '' 
        GROUP BY minor 
        ORDER BY count DESC`,
       { type: QueryTypes.SELECT }
     );
 
-    const formatted = distribution.map((item) => ({
-      minor: item.minor,
-      count: parseInt(item.count),
-    }));
+    const formatLabel = (label) => {
+      if (!label) return 'Undeclared';
+      const strLabel = String(label).trim();
+      if (strLabel === 'N/A' || strLabel === '#N/A' || strLabel === 'null' || strLabel === 'NULL' || strLabel === '') return 'Undeclared';
+      return strLabel;
+    };
+
+    const formattedMap = distribution.reduce((acc, item) => {
+      const label = formatLabel(item.minor);
+      acc[label] = (acc[label] || 0) + parseInt(item.count);
+      return acc;
+    }, {});
+
+    const formatted = Object.entries(formattedMap)
+      .map(([minor, count]) => ({ minor, count }))
+      .sort((a, b) => b.count - a.count);
 
     await redisClient.setEx("minorDistribution", 600, JSON.stringify(formatted));
     res.json(formatted);
@@ -147,7 +169,7 @@ const getTrendsData = async (req, res) => {
     const rawData = await StudentsMajorMinor.sequelize.query(
       `SELECT batch, ${column}, COUNT(student_id) AS count 
        FROM app.studentsmajorminor 
-       WHERE batch LIKE :prefix AND ${column} IS NOT NULL AND ${column} != '' 
+       WHERE batch LIKE :prefix 
        GROUP BY batch, ${column} 
        ORDER BY batch ASC`,
       {
@@ -156,17 +178,26 @@ const getTrendsData = async (req, res) => {
       }
     );
 
-    const batches = [...new Set(rawData.map((item) => item.batch))].sort();
-    const categories = [...new Set(rawData.map((item) => item[column]))].sort();
+    const formatLabel = (label) => {
+      if (!label) return 'Undeclared';
+      const strLabel = String(label).trim();
+      if (strLabel === 'N/A' || strLabel === '#N/A' || strLabel === 'null' || strLabel === 'NULL' || strLabel === '') return 'Undeclared';
+      return strLabel;
+    };
 
-    const datasets = categories.map((category) => {
-      const data = batches.map((batch) => {
-        const found = rawData.find((r) => r.batch === batch && r[column] === category);
-        return found ? parseInt(found.count) : 0;
-      });
+    const batches = [...new Set(rawData.map((item) => item.batch))].sort();
+    const categoriesMap = rawData.reduce((acc, item) => {
+      const label = formatLabel(item[column]);
+      if (!acc[label]) acc[label] = {};
+      acc[label][item.batch] = (acc[label][item.batch] || 0) + parseInt(item.count);
+      return acc;
+    }, {});
+
+    const datasets = Object.entries(categoriesMap).map(([label, batchData]) => {
+      const data = batches.map((batch) => batchData[batch] || 0);
       return {
-        label: category,
-        data: data,
+        label,
+        data,
       };
     });
 

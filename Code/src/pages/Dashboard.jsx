@@ -212,8 +212,6 @@ function Dashboard() {
     if (!label) return 'Undeclared';
     const strLabel = String(label).trim();
     if (strLabel === 'N/A' || strLabel === '#N/A' || strLabel === 'null' || strLabel === '') return 'Undeclared';
-    if (strLabel === 'Digital Marketing and Communications') return 'DMAC';
-    if (strLabel === 'Digital Marketing and Communication') return 'DMAC';
     return strLabel;
   };
 
@@ -380,7 +378,7 @@ function Dashboard() {
           usePointStyle: true,
           boxWidth: 5,
           font: { size: 9 },
-          padding: 6,
+          padding: 12,
           color: COLORS.textSecondary
         }
       },
@@ -418,6 +416,11 @@ function Dashboard() {
       mode: 'index',
       intersect: false,
     },
+    layout: {
+      padding: {
+        right: 40 // Space between graph and legends
+      }
+    }
   };
 
   // Generate distinct colors for lines
@@ -675,17 +678,17 @@ function Dashboard() {
       </Modal>
 
       {/* Trends Graph Modal */}
-      <Modal isOpen={trendsModal.isOpen} onClose={trendsModal.onClose} size="6xl">
+      <Modal isOpen={trendsModal.isOpen} onClose={trendsModal.onClose} size="full">
         <ModalOverlay />
-        <ModalContent maxHeight="90vh">
+        <ModalContent maxHeight="95vh">
           <ModalHeader>
             <HStack>
               <Text>{dataMode === 'major' ? 'Major' : 'Minor'} Trends</Text>
             </HStack>
           </ModalHeader>
           <ModalCloseButton />
-          <ModalBody>
-            <Box height="600px">
+          <ModalBody pb={10}>
+            <Box height="calc(95vh - 150px)" minHeight="700px">
               <Line
                 data={getChartData()}
                 options={{

@@ -96,12 +96,12 @@ const experientialLearningAuditingController = {
     const auditManager = getAuditManager();
     let isLocked = false;
 
-    try {
-      const { batch, academicYear, period } = req.body;
-      if (!batch || !academicYear) {
-        return res.status(400).json({ message: 'Batch and academicYear required for audit' });
-      }
+    const { batch, academicYear, period } = req.body;
+    if (!batch || !academicYear) {
+      return res.status(400).json({ message: 'Batch and academicYear required for audit' });
+    }
 
+    try {
       if (!auditManager.acquireLock('EXPERIENTIAL', batch)) {
         return res.status(409).json({ message: 'An audit for this batch is already in progress.' });
       }

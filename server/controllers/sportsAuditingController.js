@@ -104,14 +104,15 @@ const sportsAuditingController = {
 
    async triggerSportsAudit(req, res) {
       console.log('[Sports Audit] Triggered.', req.body);
-    const auditManager = getAuditManager();
-    let isLocked = false;
-
-    try {
       const { batch, academicYear } = req.body;
       if (!batch || !academicYear) {
          return res.status(400).json({ message: 'Batch and academicYear required for audit' });
       }
+
+      const auditManager = getAuditManager();
+      let isLocked = false;
+
+      try {
 
       if (!auditManager.acquireLock('SPORTS', batch)) {
         return res.status(409).json({ message: 'An audit for this batch is already in progress.' });
@@ -275,20 +276,18 @@ const sportsAuditingController = {
                }
             }
 
-            const summaryEntries = Object.entries(studentSummary);
+            const summaryEntries = Object.entries(studentMap);
             for (let i = 0; i < summaryEntries.length; i++) {
                const [studentId, data] = summaryEntries[i];
                if (i % 50 === 0) auditManager.updateProgress('SPORTS', batch, 10 + (i / summaryEntries.length) * 85);
 
-               const passedCount = data.passed.size;
+               const passedCount = data.passedCount;
                if (passedCount < 4) {
-                  const failed = [...data.attempted].filter(code => !data.passed.has(code));
-                  let shortfallDetail = `Cleared: ${passedCount}/4.`;
-                  if (failed.length > 0) shortfallDetail += ` Failed: ${failed.join(', ')}`;
+                  const shortfallDetail = `Shortfall: ${passedCount}/4 Sports Completed`;
 
                   await SportsShortfall.upsert({
                      student_id: studentId,
-                     student_name: data.name,
+                     student_name: data.student_name,
                      batch,
                      academic_year: normalizedYear,
                      period: isYear1Completed ? 'Year-1' : (req.body.period || 'In-Progress'),
@@ -296,7 +295,7 @@ const sportsAuditingController = {
                      count_passed: passedCount,
                   });
                   flaggedCount++;
-                  results.push({ student_id: studentId, student_name: data.name, details: shortfallDetail });
+                  results.push({ student_id: studentId, student_name: data.student_name, details: shortfallDetail });
                }
             }
          }

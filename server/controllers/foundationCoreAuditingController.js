@@ -188,15 +188,15 @@ const foundationCoreAuditingController = {
 
   async triggerFoundationCoreAudit(req, res) {
     console.log('[Foundation Core Audit] Triggered (Inclusive Mode).', req.body);
+    const { batch, academicYear, period } = req.body;
+    if (!batch || !academicYear) {
+      return res.status(400).json({ message: 'Batch and academicYear required' });
+    }
+
     const auditManager = getAuditManager();
     let isLocked = false;
 
     try {
-      const { batch, academicYear, period } = req.body;
-      if (!batch || !academicYear) {
-        return res.status(400).json({ message: 'Batch and academicYear required' });
-      }
-
       if (!auditManager.acquireLock('FOUNDATION', batch)) {
         return res.status(409).json({ message: 'An audit for this batch is already in progress.' });
       }

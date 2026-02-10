@@ -28,9 +28,9 @@ const persistence = {
           Y.applyUpdate(ydoc, persistedDoc.update);
           logger.info({ docName }, "Successfully applied persisted Yjs update");
         } catch (applyErr) {
-          logger.error({ docName, err: applyErr.message }, "Corrupted Yjs update in DB - skipping");
-          // Optionally: we could clear the corrupted record here, 
-          // but for now just skipping is safer than crashing or looping.
+          logger.error({ docName, err: applyErr.message }, "Corrupted Yjs update in DB - clearing record to reset");
+          // Self-healing: Delete the corrupted document so it doesn't break future restarts
+          await YjsDocument.destroy({ where: { name: docName } });
         }
       }
     } catch (err) {

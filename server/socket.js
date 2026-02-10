@@ -71,7 +71,13 @@ function setupSocket(server) {
   ysocket.initialize();
 
   // Initialize AuditManager with a specific global document
-  const auditDoc = ysocket.documents.get("audit-tracker");
+  // Use a fallback to ensure the document exists even if no client has connected yet
+  let auditDoc = ysocket.documents.get("audit-tracker");
+  if (!auditDoc) {
+    auditDoc = new Y.Doc();
+    ysocket.documents.set("audit-tracker", auditDoc);
+  }
+
   initAuditManager(auditDoc);
   // Ensure the audit-tracker is persisted
   persistence.bindState("audit-tracker", auditDoc);

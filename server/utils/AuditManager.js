@@ -6,6 +6,9 @@ const logger = require('./logger');
  */
 class AuditManager {
   constructor(ydoc) {
+    if (!ydoc) {
+      throw new Error("AuditManager: Y.Doc is required for initialization.");
+    }
     this.ydoc = ydoc;
     // Map to store running audits: { 'type:batch': { startTime, userId } }
     this.locks = ydoc.getMap('auditLocks');

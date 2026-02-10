@@ -2,6 +2,7 @@ const sequelize = require('../config/connection');
 const User = require('./User');
 const Role = require('./Role');
 const RoleSetting = require('./RoleSetting');
+const YjsDocument = require('./YjsDocument');
 
 // Define associations
 User.belongsTo(Role, {
@@ -34,6 +35,7 @@ module.exports = {
   User,
   Role,
   RoleSetting,
+  YjsDocument,
 };
 
 // Optional: Sync models with database (use in development)

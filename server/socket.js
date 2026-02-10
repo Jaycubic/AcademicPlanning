@@ -1,6 +1,8 @@
-// /server/socket.js
 const socketIo = require("socket.io");
 const redis = require("redis");
+const Y = require("yjs");
+const { YSocketIO } = require("y-socket.io/dist/server");
+const { YjsDocument } = require("./models");
 const logger = require("./utils/logger");
 require("dotenv").config();
 
@@ -15,6 +17,32 @@ redisClient.connect();
 // We’ll store the Socket.IO instance here once we initialize it.
 let ioInstance = null;
 
+// Persistence for Yjs using Sequelize
+const persistence = {
+  bindState: async (docName, ydoc) => {
+    try {
+      const persistedDoc = await YjsDocument.findByPk(docName);
+      if (persistedDoc && persistedDoc.update) {
+        Y.applyUpdate(ydoc, persistedDoc.update);
+      }
+    } catch (err) {
+      logger.error({ docName, err }, "Error binding Yjs state from DB");
+    }
+
+    ydoc.on("update", async (update) => {
+      try {
+        const currentUpdate = Y.encodeStateAsUpdate(ydoc);
+        await YjsDocument.upsert({
+          name: docName,
+          update: Buffer.from(currentUpdate),
+        });
+      } catch (err) {
+        logger.error({ docName, err }, "Error persisting Yjs update to DB");
+      }
+    });
+  },
+};
+
 /**
  * Call this from your `app.js` after creating the HTTPS server.
  * This attaches Socket.IO to the server and also populates `ioInstance`.
@@ -23,10 +51,23 @@ function setupSocket(server) {
   // Initialize Socket.IO and store it in module scope
   const io = socketIo(server, {
     cors: {
-      origin: "https://flameprogramoffice.in:3030",
+      origin: "https://flameprogramoffice.in:3030", // Consider moving this to env
       methods: ["GET", "POST"],
     },
   });
+
+  // Initialize YSocketIO
+  const ysocket = new YSocketIO(io, {
+    // GC enabled for production performance
+    gc: true,
+  });
+
+  // Bind persistence to ysocket
+  ysocket.on("document-loaded", (ydoc) => {
+    persistence.bindState(ydoc.name, ydoc);
+  });
+
+  ysocket.initialize();
 
   io.on("connection", async (socket) => {
     logger.info({ socketId: socket.id }, "A user connected");

@@ -11,8 +11,8 @@ const cookieParser = require('cookie-parser');
 const logger = require('./utils/logger');
 
 
-// Import database connection
-const sequelize = require("./config/connection.js");
+// Import database connection and models
+const { sequelize } = require("./models");
 
 
 // Import your Socket setup

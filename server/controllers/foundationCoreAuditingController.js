@@ -7,6 +7,7 @@ const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const BatchAcademicYears = require('../models/BatchAcademicYears');
 const FoundationCoursesCache = require('../models/FoundationCoursesCache');
 const FoundationCoreShortfall = require('../models/FoundationCoreShortfall');
+const { getAuditManager } = require('../utils/AuditManager');
 
 // Regex to parse period from course_offering_id (e.g., UGSEM4C -> SEM 4, UGTERM2AA -> TERM 2)
 const periodRegex = /(TERM|SEM)(\d+)/i;
@@ -187,14 +188,23 @@ const foundationCoreAuditingController = {
 
   async triggerFoundationCoreAudit(req, res) {
     console.log('[Foundation Core Audit] Triggered (Inclusive Mode).', req.body);
+    const auditManager = getAuditManager();
+    let isLocked = false;
+
     try {
       const { batch, academicYear, period } = req.body;
       if (!batch || !academicYear) {
         return res.status(400).json({ message: 'Batch and academicYear required' });
       }
 
+      if (!auditManager.acquireLock('FOUNDATION', batch)) {
+        return res.status(409).json({ message: 'An audit for this batch is already in progress.' });
+      }
+      isLocked = true;
+
       // Truncate shortfall table
       await sequelize.query('TRUNCATE TABLE "app"."foundation_core_shortfall" RESTART IDENTITY CASCADE;');
+      auditManager.updateProgress('FOUNDATION', batch, 5);
 
       // 1. Fetch ALL records for the batch
       const audits = await DegreeProgressAudit.findAll({
@@ -242,9 +252,17 @@ const foundationCoreAuditingController = {
       const targetMyTerm = period ? periodToMyTerm(period) : 999;
 
       let flaggedCount = 0;
+      const results = [];
+
+      const studentEntries = Object.entries(studentMap);
+      const totalStudents = studentEntries.length;
 
       // 5. Audit Process
-      for (const [studentId, data] of Object.entries(studentMap)) {
+      for (let i = 0; i < totalStudents; i++) {
+        const [studentId, data] = studentEntries[i];
+        if (i % 50 === 0 || i === totalStudents - 1) {
+          auditManager.updateProgress('FOUNDATION', batch, 10 + (i / totalStudents) * 90);
+        }
         const { student_name, records, maxMyTerm } = data;
 
         // Current status chain for labeling
@@ -339,8 +357,12 @@ const foundationCoreAuditingController = {
             failed_courses: uniqueFailed
           });
           flaggedCount++;
+          results.push({ student_id: studentId, student_name, details: `Missing: ${uniqueMissing.join(', ')}. Failed: ${uniqueFailed.join(', ')}` });
         }
       }
+
+      console.log(`[Foundation Core Audit] Finished. Flagged: ${flaggedCount}`);
+      auditManager.updateProgress('FOUNDATION', batch, 100);
 
       // Socket update
       try {
@@ -349,10 +371,14 @@ const foundationCoreAuditingController = {
         io.emit('auditUpdate', { type: 'FOUNDATION', batch, academicYear, period });
       } catch (e) { console.error('Socket emit failed', e); }
 
-      res.json({ message: 'Foundation Core audit completed', flaggedCount });
+      res.json({ message: 'Foundation Core audit completed', flaggedCount, flaggedStudents: results });
     } catch (error) {
       console.error('[Foundation Core Audit] CRITICAL ERROR:', error);
       res.status(500).json({ message: 'Error triggering audit', error: error.message });
+    } finally {
+      if (isLocked) {
+        auditManager.releaseLock('FOUNDATION', batch);
+      }
     }
   },
 

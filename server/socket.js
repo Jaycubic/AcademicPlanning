@@ -23,8 +23,15 @@ const persistence = {
   bindState: async (docName, ydoc) => {
     try {
       const persistedDoc = await YjsDocument.findByPk(docName);
-      if (persistedDoc && persistedDoc.update) {
-        Y.applyUpdate(ydoc, persistedDoc.update);
+      if (persistedDoc && persistedDoc.update && persistedDoc.update.length > 0) {
+        try {
+          Y.applyUpdate(ydoc, persistedDoc.update);
+          logger.info({ docName }, "Successfully applied persisted Yjs update");
+        } catch (applyErr) {
+          logger.error({ docName, err: applyErr.message }, "Corrupted Yjs update in DB - skipping");
+          // Optionally: we could clear the corrupted record here, 
+          // but for now just skipping is safer than crashing or looping.
+        }
       }
     } catch (err) {
       logger.error({ docName, err }, "Error binding Yjs state from DB");

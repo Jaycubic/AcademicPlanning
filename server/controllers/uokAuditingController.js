@@ -11,6 +11,7 @@ const UokHumanities = require('../models/UokHumanities');
 const UokPhysicalNaturalSciences = require('../models/UokPhysicalNaturalSciences');
 const UokGlobalStudies = require('../models/UokGlobalStudies');
 const UokSocialSciences = require('../models/UokSocialSciences');
+const { getAuditManager } = require('../utils/AuditManager');
 
 const UOKS = [
   { name: 'UoK - Fine & Performing Arts', model: UokFinePerformingArts },
@@ -101,16 +102,26 @@ const uokAuditingController = {
 
   async triggerUokAudit(req, res) {
     console.log('[UoK Audit] Triggered.', req.body);
+    const { batch, academicYear } = req.body;
+    if (!batch || !academicYear) return res.status(400).json({ message: 'Batch and Academic Year required' });
+
+    const auditManager = getAuditManager();
+    let isLocked = false;
+
     try {
-      const { batch, academicYear, period } = req.body;
-      if (!batch || !academicYear) return res.status(400).json({ message: 'Batch and Academic Year required' });
+      if (!auditManager.acquireLock('UOK', batch)) {
+        return res.status(409).json({ message: 'An audit for this batch is already in progress.' });
+      }
+      isLocked = true;
 
       // Normalize academic year
       const normalizedYear = academicYear.replace(/[–—]/g, '-');
 
       // Safe Truncate First (Clean start)
-      for (const uok of UOKS) {
-         await sequelize.query(`TRUNCATE TABLE "app"."${uok.model.tableName}" RESTART IDENTITY CASCADE;`);
+      for (let i = 0; i < UOKS.length; i++) {
+        const uok = UOKS[i];
+        await sequelize.query(`TRUNCATE TABLE "app"."${uok.model.tableName}" RESTART IDENTITY CASCADE;`);
+        auditManager.updateProgress('UOK', batch, (i / (UOKS.length + 1)) * 10); // Initial 10% for truncation
       }
       console.log(`[UoK Audit] Truncated tables for fresh run.`);
 
@@ -129,7 +140,6 @@ const uokAuditingController = {
       if (batchStartYear === selectedYearStart) {
         console.log(`[UoK Audit] Year 1 Context (${batch}) detected. Running Fail-Only Scan.`);
 
-        // Fetch all active students
         const allStudents = await DegreeProgressAudit.findAll({
           where: {
             class_year: batch,
@@ -140,7 +150,6 @@ const uokAuditingController = {
           raw: true
         });
 
-        // Fetch all UoK records for this batch
         const audits = await DegreeProgressAudit.findAll({
           where: {
             class_year: batch,
@@ -150,19 +159,17 @@ const uokAuditingController = {
           raw: true
         });
 
-        // Determine maxMyTerm based on period
         let maxMyTerm = 1;
         const periodStr = req.body.period || '';
         if (periodStr.includes('Term-3') || periodStr.includes('Term-4') || periodStr.includes('Sem 2')) {
           maxMyTerm = 2;
         }
 
-        // Initialize Map
         const studentMap = {};
         allStudents.forEach(s => {
           studentMap[s.student_id] = {
             name: s.student_name,
-            uokData: {}, // courseCode -> { allGrades: Set, gradesInRange: Set }
+            uokData: {}, 
             maxTermInRecords: 0
           };
           UOKS.forEach(u => {
@@ -170,7 +177,6 @@ const uokAuditingController = {
           });
         });
 
-        // Populate Data
         for (const record of audits) {
           if (!record.pe_group_name || !studentMap[record.student_id]) continue;
           
@@ -193,9 +199,11 @@ const uokAuditingController = {
           }
         }
 
-        // Evaluate Failures
-        for (const [studentId, data] of Object.entries(studentMap)) {
-          // Repeater check: if student has terms > 2, look at ALL terms
+        const studentEntries = Object.entries(studentMap);
+        for (let i = 0; i < studentEntries.length; i++) {
+          const [studentId, data] = studentEntries[i];
+          if (i % 50 === 0) auditManager.updateProgress('UOK', batch, 10 + (i / studentEntries.length) * 80);
+          
           const isRepeater = data.maxTermInRecords > 2;
 
           for (const uok of UOKS) {
@@ -204,16 +212,12 @@ const uokAuditingController = {
             let clearedCount = 0;
 
             for (const [code, info] of Object.entries(courses)) {
-               // Determine scope
                const gradesToConsider = isRepeater ? info.allGrades : info.gradesInRange;
-
-               // Check if Cleared ANYWHERE (Pass or Null/Enrolled)
                const isCleared = info.allGrades.has('Pass') || info.allGrades.has(null);
                
                if (isCleared) {
                   clearedCount++;
                } else {
-                  // If has a fail in scope and never cleared it
                   if (gradesToConsider.has('Fail')) {
                     failed.push(code);
                   }
@@ -239,21 +243,16 @@ const uokAuditingController = {
         console.log(`[UoK Audit] Year 1 Fail-Only Scan Done. Flagged: ${totalFlagged} issues.`);
 
       } else {
-        // Existing Logic: Inclusive Loop from Batch Start Year UP TO Selected Year
         for (let y = batchStartYear; y <= selectedYearStart; y++) {
           const loopYearStr = `${y}-${y + 1}`;
-          console.log(`[UoK Audit] Checking range: ${loopYearStr}...`);
-
           const isYear1Str = `${batchStartYear}-${batchStartYear + 1}`;
           
-          // Logic: specific UoK check begins after Year 1 completion
           if (loopYearStr === isYear1Str) {
-             const endOfYear1 = new Date(y + 1, 7, 31); // Aug 31 of Y+1
+             const endOfYear1 = new Date(y + 1, 7, 31);
              const currentDate = new Date();
              if (currentDate > endOfYear1) {
                console.log(`[UoK Audit] Year 1 (${loopYearStr}) is COMPLETED. Running Global UoK Check...`);
                
-               // Broaden Audit: Fetch all active students in this batch first
                const allStudents = await DegreeProgressAudit.findAll({
                  where: {
                    class_year: batch,
@@ -264,7 +263,6 @@ const uokAuditingController = {
                  raw: true
                });
 
-               // Fetch all UoK records for this batch (including later terms/prerequisites)
                const audits = await DegreeProgressAudit.findAll({
                  where: {
                    class_year: batch,
@@ -275,12 +273,11 @@ const uokAuditingController = {
                });
 
                const studentMap = {};
-                // Initialize all students with empty sets for counts
                 allStudents.forEach(s => {
                   studentMap[s.student_id] = {
                     student_name: s.student_name,
-                    uokPassed: {}, // Unique codes that are 'Pass' or null (Enrolled)
-                    uokAttempted: {} // All attempted codes for tracking failures
+                    uokPassed: {},
+                    uokAttempted: {}
                   };
                   UOKS.forEach(u => {
                     studentMap[s.student_id].uokPassed[u.name] = new Set();
@@ -288,7 +285,6 @@ const uokAuditingController = {
                   });
                 });
 
-                // Populate counts with unique course codes that are Passed or Enrolled (NULL)
                 for (const record of audits) {
                   if (!record.pe_group_name || !studentMap[record.student_id]) continue;
                   
@@ -304,12 +300,15 @@ const uokAuditingController = {
                 }
 
                 let insertedCount = 0;
-                for (const [studentId, data] of Object.entries(studentMap)) {
+                const studentEntries = Object.entries(studentMap);
+                for (let i = 0; i < studentEntries.length; i++) {
+                  const [studentId, data] = studentEntries[i];
+                  if (i % 50 === 0) auditManager.updateProgress('UOK', batch, 10 + (i / studentEntries.length) * 80);
+
                   for (const uok of UOKS) {
                     const passedSet = data.uokPassed[uok.name];
                     const count = passedSet.size;
                     if (count < 2) {
-                      // Identify failed courses: attempted but not in Passed set
                       const attemptedSet = data.uokAttempted[uok.name];
                       const failed = [...attemptedSet].filter(code => !passedSet.has(code));
                       
@@ -334,27 +333,27 @@ const uokAuditingController = {
                 }
                totalFlagged += insertedCount;
                console.log(`[UoK Audit] Global Check Done. Flagged: ${insertedCount} issues.`);
-
-             } else {
-               console.log(`[UoK Audit] Year 1 (${loopYearStr}) not fully completed yet. Skipping UoK check.`);
              }
           }
         }
       }
 
       console.log(`[UoK Audit] Finished. Total Flagged Records: ${totalFlagged}.`);
-      if (totalFlagged === 0) console.log(`[UoK Audit] Result: 0 shortfalls found.`);
 
-      // Re-fetch counts
       const uokCountsRes = await Promise.all(UOKS.map(async (uok) => {
         const count = await uok.model.count({ where: { batch, academic_year: normalizedYear } });
         return { uok: uok.name, flaggedCount: count };
       }));
 
+      auditManager.updateProgress('UOK', batch, 100);
       res.json({ message: 'Audit completed', uokCounts: uokCountsRes, details: results });
     } catch (error) {
       console.error('[UoK Audit] CRTICIAL ERROR:', error);
       res.status(500).json({ message: 'Error triggering audit', error: error.message });
+    } finally {
+      if (isLocked) {
+        auditManager.releaseLock('UOK', batch);
+      }
     }
   },
 

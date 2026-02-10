@@ -4,6 +4,7 @@ const Y = require("yjs");
 const { YSocketIO } = require("y-socket.io/dist/server");
 const { YjsDocument } = require("./models");
 const logger = require("./utils/logger");
+const { initAuditManager } = require("./utils/AuditManager");
 require("dotenv").config();
 
 // Create and connect Redis client
@@ -68,6 +69,12 @@ function setupSocket(server) {
   });
 
   ysocket.initialize();
+
+  // Initialize AuditManager with a specific global document
+  const auditDoc = ysocket.documents.get("audit-tracker");
+  initAuditManager(auditDoc);
+  // Ensure the audit-tracker is persisted
+  persistence.bindState("audit-tracker", auditDoc);
 
   io.on("connection", async (socket) => {
     logger.info({ socketId: socket.id }, "A user connected");

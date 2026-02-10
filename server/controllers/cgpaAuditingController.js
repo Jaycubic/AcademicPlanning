@@ -6,6 +6,7 @@ const sequelize = require('../config/connection');
 const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const BatchAcademicYears = require('../models/BatchAcademicYears');
 const CgpaShortfall = require('../models/CgpaShortfall');
+const { getAuditManager } = require('../utils/AuditManager');
 
 const cgpaAuditingController = {
   async getUniqueBatches(req, res) {
@@ -91,19 +92,19 @@ const cgpaAuditingController = {
 
   async triggerCgpaAudit(req, res) {
     console.log('[CGPA Audit] Triggered (Auto-Detect Mode).', req.body);
+    const { batch } = req.body;
+    if (!batch) {
+      return res.status(400).json({ message: 'Batch is required for audit' });
+    }
+
+    const auditManager = getAuditManager();
+    let isLocked = false;
+
     try {
-      // Logic Update: Ignore 'period' AND 'academicYear' filters for logic.
-      // The system auto-detects the student's current standing.
-
-      const { batch } = req.body;
-      if (!batch) {
-        return res.status(400).json({ message: 'Batch is required for audit' });
+      if (!auditManager.acquireLock('CGPA', batch)) {
+        return res.status(409).json({ message: 'An audit for this batch is already in progress.' });
       }
-
-      const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
-      if (!batchInfo) {
-        return res.status(404).json({ message: 'Batch not found' });
-      }
+      isLocked = true;
 
       // Safe Truncate
       await sequelize.query('TRUNCATE TABLE "app"."cgpashortfall" RESTART IDENTITY CASCADE;');
@@ -169,15 +170,23 @@ const cgpaAuditingController = {
             studentMap[record.student_id].maxMyTerm = termVal;
             studentMap[record.student_id].latestRecord = record; // Tentative latest
           }
-          // Tie-breaker or Data consistency? Assuming same my_term records same academic year info.
         }
       }
 
       let flaggedCount = 0;
       const results = [];
+      const studentEntries = Object.entries(studentMap);
+      const totalStudents = studentEntries.length;
 
       // Step 3: Process each student
-      for (const [studentId, data] of Object.entries(studentMap)) {
+      for (let i = 0; i < totalStudents; i++) {
+        const [studentId, data] = studentEntries[i];
+        
+        // Update progress every 10 students or at the end
+        if (i % 10 === 0 || i === totalStudents - 1) {
+          auditManager.updateProgress('CGPA', batch, (i / totalStudents) * 100);
+        }
+
         const { maxMyTerm, records, student_name, latestRecord } = data;
 
         if (maxMyTerm === 0) continue;
@@ -185,18 +194,15 @@ const cgpaAuditingController = {
         // Auto-Detect Academic Year from latest record's term_name (e.g., '2024/25S1')
         let detectedYear = 'N/A';
         if (latestRecord && latestRecord.term_name) {
-          // Extract "YYYY/YY" before any 'S' or other chars
           const yearMatch = latestRecord.term_name.match(/^(\d{4}\/\d{2})/);
           if (yearMatch) {
-            detectedYear = yearMatch[1].replace('/', '-'); // Standardize to 2024-25
+            detectedYear = yearMatch[1].replace('/', '-');
           } else {
-            detectedYear = latestRecord.term_name; // Fallback
+            detectedYear = latestRecord.term_name;
           }
         }
 
-        // Define Priority Chain based on Max my_term
         let chain = [];
-
         switch (maxMyTerm) {
           case 1: chain = ['Term-2', 'Term-1']; break;
           case 2: chain = ['Term-4', 'Term-3']; break;
@@ -209,7 +215,6 @@ const cgpaAuditingController = {
           case 9: chain = ['Sem-7', 'Sem-6']; break;
           case 10: chain = ['Sem-8', 'Sem-7']; break;
           default:
-            // Robust fallback for higher terms
             chain = [`Sem-${maxMyTerm}`, `Sem-${maxMyTerm - 1}`];
             break;
         }
@@ -217,16 +222,12 @@ const cgpaAuditingController = {
         let foundGpa = null;
         let foundPeriod = null;
 
-        // Iterate chain to find latest existing CGPA
         for (const targetPeriod of chain) {
           let relevantRecord = null;
-
           if (targetPeriod.startsWith('Internship')) {
-            // Internship-1 is my_term=3, Internship-2 is my_term=6
             const targetMyTerm = targetPeriod === 'Internship-1' ? '3' : '6';
             relevantRecord = records.find(r => r.my_term === targetMyTerm && r.cumulative_gpa != null);
           } else {
-            // Standard Term/Sem parsing
             relevantRecord = records.find(r => {
               const parsed = getRecordPeriod(r);
               return parsed === targetPeriod && r.cumulative_gpa != null;
@@ -236,13 +237,11 @@ const cgpaAuditingController = {
           if (relevantRecord) {
             foundGpa = parseFloat(relevantRecord.cumulative_gpa);
             foundPeriod = targetPeriod;
-            break; // Found the latest! Stop.
+            break;
           }
         }
 
-        // Secondary Fallback: If Chain failed (e.g. data mismatch), try purely my_term fallback
         if (foundGpa === null) {
-          // Basic sort by my_term descending to find *any* GPA
           const sortedByTerm = records
             .filter(r => r.cumulative_gpa != null)
             .sort((a, b) => parseInt(b.my_term) - parseInt(a.my_term));
@@ -253,14 +252,13 @@ const cgpaAuditingController = {
           }
         }
 
-        // Check Threshold
         if (foundGpa !== null && !isNaN(foundGpa)) {
           if (foundGpa < 5.00) {
             await CgpaShortfall.upsert({
               student_id: studentId,
               student_name: student_name,
               batch,
-              academic_year: detectedYear, // Use Auto-detected Year
+              academic_year: detectedYear,
               period: foundPeriod || 'Unknown',
               cumulative_gpa: foundGpa,
             });
@@ -271,10 +269,15 @@ const cgpaAuditingController = {
       }
 
       console.log(`[CGPA Audit] Finished. Flagged: ${flaggedCount}`);
+      auditManager.updateProgress('CGPA', batch, 100);
       res.json({ message: 'CGPA audit completed', flaggedCount, flaggedStudents: results });
     } catch (error) {
       console.error('[CGPA Audit] CRITICAL ERROR:', error);
       res.status(500).json({ message: 'Error triggering audit', error: error.message });
+    } finally {
+      if (isLocked) {
+        auditManager.releaseLock('CGPA', batch);
+      }
     }
   },
 

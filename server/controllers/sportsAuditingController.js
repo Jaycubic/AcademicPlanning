@@ -6,6 +6,7 @@ const sequelize = require('../config/connection');
 const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const BatchAcademicYears = require('../models/BatchAcademicYears');
 const SportsShortfall = require('../models/SportsShortfall');
+const { getAuditManager } = require('../utils/AuditManager');
 
 const sportsAuditingController = {
    // Reuse getUniqueBatches, getValidAcademicYears, getValidPeriods from previous controllers
@@ -103,18 +104,19 @@ const sportsAuditingController = {
 
    async triggerSportsAudit(req, res) {
       console.log('[Sports Audit] Triggered.', req.body);
-      try {
-         // Logic Update: Ignore 'period' filter for logic. 
-         // We rely on "Year 1 Completion" status based on Date.
+    const auditManager = getAuditManager();
+    let isLocked = false;
 
-         const { batch, academicYear } = req.body; // Period is ignored for logic
-         if (!batch || !academicYear) {
-            return res.status(400).json({ message: 'Batch and academicYear required for audit' });
-         }
+    try {
+      if (!auditManager.acquireLock('SPORTS', batch)) {
+        return res.status(409).json({ message: 'An audit for this batch is already in progress.' });
+      }
+      isLocked = true;
 
-         // Safe Truncate First
-         await sequelize.query('TRUNCATE TABLE "app"."sports_shortfall" RESTART IDENTITY CASCADE;');
-         console.log(`[Sports Audit] Truncated tables.`);
+      // Safe Truncate First
+      await sequelize.query('TRUNCATE TABLE "app"."sports_shortfall" RESTART IDENTITY CASCADE;');
+      auditManager.updateProgress('SPORTS', batch, 5);
+      console.log(`[Sports Audit] Truncated tables.`);
 
          const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
          if (!batchInfo) {
@@ -183,8 +185,11 @@ const sportsAuditingController = {
                }
             }
 
-            // Evaluate
-            for (const [studentId, data] of Object.entries(studentMap)) {
+            const studentEntries = Object.entries(studentMap);
+            for (let i = 0; i < studentEntries.length; i++) {
+               const [studentId, data] = studentEntries[i];
+               if (i % 50 === 0) auditManager.updateProgress('SPORTS', batch, 10 + (i / studentEntries.length) * 85);
+
                const failedCourses = [];
                
                // Repeater check: if student has terms > 2, treat them as special case and look at ALL terms
@@ -265,30 +270,42 @@ const sportsAuditingController = {
                }
             }
 
-            for (const [studentId, data] of Object.entries(studentMap)) {
-               const countPassed = data.passedCount;
-               if (countPassed < 4) {
-                  const details = `Shortfall: ${countPassed}/4 Sports Completed`;
+            const summaryEntries = Object.entries(studentSummary);
+            for (let i = 0; i < summaryEntries.length; i++) {
+               const [studentId, data] = summaryEntries[i];
+               if (i % 50 === 0) auditManager.updateProgress('SPORTS', batch, 10 + (i / summaryEntries.length) * 85);
+
+               const passedCount = data.passed.size;
+               if (passedCount < 4) {
+                  const failed = [...data.attempted].filter(code => !data.passed.has(code));
+                  let shortfallDetail = `Cleared: ${passedCount}/4.`;
+                  if (failed.length > 0) shortfallDetail += ` Failed: ${failed.join(', ')}`;
+
                   await SportsShortfall.upsert({
                      student_id: studentId,
-                     student_name: data.student_name,
+                     student_name: data.name,
                      batch,
                      academic_year: normalizedYear,
                      period: isYear1Completed ? 'Year-1' : (req.body.period || 'In-Progress'),
-                     shortfall_details: details,
-                     count_passed: countPassed,
+                     shortfall_details: shortfallDetail,
+                     count_passed: passedCount,
                   });
                   flaggedCount++;
-                  results.push({ student_id: studentId, student_name: data.student_name, details });
+                  results.push({ student_id: studentId, student_name: data.name, details: shortfallDetail });
                }
             }
          }
 
          console.log(`[Sports Audit] Finished. Total Flagged: ${flaggedCount}`);
+         auditManager.updateProgress('SPORTS', batch, 100);
          res.json({ message: 'Sports audit completed', flaggedCount: flaggedCount, flaggedStudents: results });
       } catch (error) {
          console.error('[Sports Audit] CRITICAL ERROR:', error);
          res.status(500).json({ message: 'Error triggering audit', error: error.message });
+      } finally {
+         if (isLocked) {
+           auditManager.releaseLock('SPORTS', batch);
+         }
       }
    },
 

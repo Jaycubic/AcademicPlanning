@@ -273,27 +273,24 @@ const specializationAuditingController = {
         prereqCacheMap[`${p.specialization}|${p.category}`] = p.prerequisite_courses || [];
       });
       console.log(`[Specialization Audit] Loaded ${prereqCacheData.length} prereq cache entries for lookup batch ${lookupBatch}. Keys:`, Object.keys(prereqCacheMap));
+      
+      // Fetch Short Name mapping from Annexure for the Batch
+      const annexureData = await Annexure.findAll({
+        where: { batch },
+        attributes: ['course_code', 'short_name'],
+        raw: true
+      });
+      const shortNameMap = {};
+      annexureData.forEach(a => {
+          if (a.course_code) shortNameMap[a.course_code] = a.short_name;
+      });
+      console.log(`[Specialization Audit] Loaded ${annexureData.length} short_name mappings from Annexure.`);
 
       // Fetch ALL Negative Prerequisite rules for this Batch
       const negRuleData = await NegativePrerequisite.findAll({
         where: { batch },
         raw: true
       });
-
-      // Fetch ALL Annexure entries for MjCo/MnCo for this batch to identify "Core" courses
-      const annexureMetadata = await Annexure.findAll({
-        where: { 
-          batch,
-          short_name: { [Op.in]: ['MjCo', 'MnCo'] }
-        },
-        attributes: ['course_code', 'short_name'],
-        raw: true
-      });
-      const coreCourseMap = {}; // courseCode -> shortName
-      annexureMetadata.forEach(a => {
-        coreCourseMap[a.course_code] = a.short_name;
-      });
-      console.log(`[Specialization Audit] Loaded ${annexureMetadata.length} core course metadata entries from Annexure.`);
 
       // Transform into separate lookup maps for Major and Minor
       // Map structure: specializationName -> { mandatoryCode -> [replacementCodes] }
@@ -501,16 +498,15 @@ const specializationAuditingController = {
                 }
 
                 if (!hasPass && !hasEnrolled) {
-                  // identify which one is a "Core" (MjCo)
-                  const missingPrereqs = prereqs.filter((p, idx) => prereqStatuses[idx] === undefined);
-                  const failedPrereqs = prereqs.filter((p, idx) => typeof prereqStatuses[idx] === 'string' && prereqStatuses[idx].trim().toLowerCase() === 'fail');
-
-                  const coreMjCo = prereqs.find(p => coreCourseMap[p] === 'MjCo');
-                  const prereqLabel = coreMjCo ? `(Missing Core: ${coreMjCo})` : `Missing Prerequisite (Sem 1/2): [${prereqs.join(', ')}]`;
-
-                  if (failedPrereqs.length > 0) {
+                  const hasFail = prereqStatuses.some(s => typeof s === 'string' && s.trim().toLowerCase() === 'fail');
+                  
+                  // Refined Labeling Logic: find the course matching short_name "MjCo"
+                  const targetCourse = prereqs.find(p => shortNameMap[p] === 'MjCo') || prereqs[0];
+                  const prereqLabel = `(Missing Core: ${targetCourse})`;
+                  
+                  if (hasFail) {
                     failed.push(prereqLabel);
-                  } else if (missingPrereqs.length > 0) {
+                  } else {
                     missing.push(prereqLabel);
                   }
                 }
@@ -607,15 +603,15 @@ const specializationAuditingController = {
                 const hasEnrolled = prereqStatuses.includes(null) || prereqStatuses.includes('');
                 
                 if (!hasPass && !hasEnrolled) {
-                  const missingPrereqs = prereqs.filter((p, idx) => prereqStatuses[idx] === undefined);
-                  const failedPrereqs = prereqs.filter((p, idx) => typeof prereqStatuses[idx] === 'string' && prereqStatuses[idx].trim().toLowerCase() === 'fail');
-
-                  const coreMnCo = prereqs.find(p => coreCourseMap[p] === 'MnCo');
-                  const prereqLabel = coreMnCo ? `(Missing Core: ${coreMnCo})` : `Missing Prerequisite (Sem 1/2): [${prereqs.join(', ')}]`;
-
-                  if (failedPrereqs.length > 0) {
+                  const hasFail = prereqStatuses.some(s => typeof s === 'string' && s.trim().toLowerCase() === 'fail');
+                  
+                  // Refined Labeling Logic: find the course matching short_name "MnCo"
+                  const targetCourse = prereqs.find(p => shortNameMap[p] === 'MnCo') || prereqs[0];
+                  const prereqLabel = `(Missing Core: ${targetCourse})`;
+                  
+                  if (hasFail) {
                     failed.push(prereqLabel);
-                  } else if (missingPrereqs.length > 0) {
+                  } else {
                     missing.push(prereqLabel);
                   }
                 }

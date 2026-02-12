@@ -17,12 +17,7 @@ const ExcelJS = require('exceljs');
 
 // Helpers for robust string matching
 const normalize = (str) => str ? str.toString().trim().toLowerCase() : '';
-const isSpecialization = (gn) => [
-    'specialization courses',
-    'specialization',
-    'major courses',
-    'minor courses'
-].includes(normalize(gn));
+// No specialization filter needed as we use discipline_req_shortname directly
 const isUok = (gn, target) => normalize(gn) === normalize(target);
 
 const exportController = {
@@ -162,21 +157,19 @@ const exportController = {
                     s.sports += 1;
                 }
 
-                // Specialization Logic
-                if (isSpecialization(record.pe_group_name)) {
-                    const type = normalize(record.discipline_req_shortname);
-                    if (hasCredits && !isDuplicate) {
-                        if (type === 'mjco' || type === 'mjel') {
-                            s.major_earned_credits += credits;
-                        }
-                        if (type === 'mnco' || type === 'mnel') {
-                            s.minor_earned_credits += credits;
-                        }
+                // Specialization Logic (Direct by discipline_req_shortname)
+                const type = normalize(record.discipline_req_shortname);
+                if (hasCredits && !isDuplicate) {
+                    if (type === 'mjco' || type === 'mjel') {
+                        s.major_earned_credits += credits;
                     }
-                    if (!isDuplicate) {
-                        if (type === 'mjco') s.major_core_count += 1;
-                        if (type === 'mnco') s.minor_core_count += 1;
+                    if (type === 'mnco' || type === 'mnel') {
+                        s.minor_earned_credits += credits;
                     }
+                }
+                if (!isDuplicate) {
+                    if (type === 'mjco') s.major_core_count += 1;
+                    if (type === 'mnco') s.minor_core_count += 1;
                 }
 
                 // CGPA Logic Helpers

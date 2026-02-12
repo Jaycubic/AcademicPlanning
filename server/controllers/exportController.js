@@ -144,6 +144,7 @@ const exportController = {
             console.log(`[Export Audit] Data Counts - DegreeAudit: ${degreeAuditData.length}, CGPA: ${cgpa.length}, Sports: ${sports.length}, SpecMajor: ${specMajor.length}, SpecMinor: ${specMinor.length}, Exp: ${exp.length}, Found: ${found.length}`);
             console.log(`[Export Audit] UoK Counts - Fine: ${uokFine.length}, Global: ${uokGlobal.length}, Human: ${uokHuman.length}, Phys: ${uokPhys.length}, Social: ${uokSocial.length}`);
 
+            const studentMap = {};
             // Master Student Lookup Map
             const studentMasterMap = (masterRecords || []).reduce((acc, r) => {
                 acc[r.student_id] = r;

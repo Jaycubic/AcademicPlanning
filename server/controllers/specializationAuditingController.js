@@ -11,6 +11,7 @@ const SpecializationMinorShortfall = require('../models/SpecializationMinorShort
 const NegativePrerequisite = require('../models/NegativePrerequisite');
 const StudentsMajorMinor = require('../models/StudentsMajorMinor');
 const PrerequisitesCoursesCache = require('../models/PrerequisitesCoursesCache');
+const Annexure = require('../models/Annexure');
 
 // Helper Methods
 function getMyTermRange(yearIndex, period) {
@@ -279,6 +280,21 @@ const specializationAuditingController = {
         raw: true
       });
 
+      // Fetch ALL Annexure entries for MjCo/MnCo for this batch to identify "Core" courses
+      const annexureMetadata = await Annexure.findAll({
+        where: { 
+          batch,
+          short_name: { [Op.in]: ['MjCo', 'MnCo'] }
+        },
+        attributes: ['course_code', 'short_name'],
+        raw: true
+      });
+      const coreCourseMap = {}; // courseCode -> shortName
+      annexureMetadata.forEach(a => {
+        coreCourseMap[a.course_code] = a.short_name;
+      });
+      console.log(`[Specialization Audit] Loaded ${annexureMetadata.length} core course metadata entries from Annexure.`);
+
       // Transform into separate lookup maps for Major and Minor
       // Map structure: specializationName -> { mandatoryCode -> [replacementCodes] }
       const majorNegMap = {};
@@ -485,11 +501,16 @@ const specializationAuditingController = {
                 }
 
                 if (!hasPass && !hasEnrolled) {
-                  const hasFail = prereqStatuses.some(s => typeof s === 'string' && s.trim().toLowerCase() === 'fail');
-                  const prereqLabel = `Missing Prerequisite (Sem 1/2): [${prereqs.join(', ')}]`;
-                  if (hasFail) {
+                  // identify which one is a "Core" (MjCo)
+                  const missingPrereqs = prereqs.filter((p, idx) => prereqStatuses[idx] === undefined);
+                  const failedPrereqs = prereqs.filter((p, idx) => typeof prereqStatuses[idx] === 'string' && prereqStatuses[idx].trim().toLowerCase() === 'fail');
+
+                  const coreMjCo = prereqs.find(p => coreCourseMap[p] === 'MjCo');
+                  const prereqLabel = coreMjCo ? `(Missing Core: ${coreMjCo})` : `Missing Prerequisite (Sem 1/2): [${prereqs.join(', ')}]`;
+
+                  if (failedPrereqs.length > 0) {
                     failed.push(prereqLabel);
-                  } else {
+                  } else if (missingPrereqs.length > 0) {
                     missing.push(prereqLabel);
                   }
                 }
@@ -586,11 +607,15 @@ const specializationAuditingController = {
                 const hasEnrolled = prereqStatuses.includes(null) || prereqStatuses.includes('');
                 
                 if (!hasPass && !hasEnrolled) {
-                  const hasFail = prereqStatuses.some(s => typeof s === 'string' && s.trim().toLowerCase() === 'fail');
-                  const prereqLabel = `Missing Prerequisite (Sem 1/2): [${prereqs.join(', ')}]`;
-                  if (hasFail) {
+                  const missingPrereqs = prereqs.filter((p, idx) => prereqStatuses[idx] === undefined);
+                  const failedPrereqs = prereqs.filter((p, idx) => typeof prereqStatuses[idx] === 'string' && prereqStatuses[idx].trim().toLowerCase() === 'fail');
+
+                  const coreMnCo = prereqs.find(p => coreCourseMap[p] === 'MnCo');
+                  const prereqLabel = coreMnCo ? `(Missing Core: ${coreMnCo})` : `Missing Prerequisite (Sem 1/2): [${prereqs.join(', ')}]`;
+
+                  if (failedPrereqs.length > 0) {
                     failed.push(prereqLabel);
-                  } else {
+                  } else if (missingPrereqs.length > 0) {
                     missing.push(prereqLabel);
                   }
                 }

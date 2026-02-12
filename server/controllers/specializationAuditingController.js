@@ -233,6 +233,21 @@ const specializationAuditingController = {
       const totalUnfiltered = await DegreeProgressAudit.count({ where: { class_year: batch } });
       console.log(`[Specialization Audit] Total unfiltered records for batch ${batch}: ${totalUnfiltered}`);
 
+      const statuses = await DegreeProgressAudit.findAll({
+        where: { class_year: batch },
+        attributes: [[fn('DISTINCT', col('enrollment_status')), 'status']],
+        raw: true
+      });
+      console.log(`[Specialization Audit] Distinct statuses for ${batch}:`, statuses.map(s => s.status));
+
+      const samples = await DegreeProgressAudit.findAll({
+          where: { class_year: batch },
+          limit: 3,
+          attributes: ['student_id', 'enrollment_status'],
+          raw: true
+      });
+      console.log(`[Specialization Audit] Sample records for ${batch}:`, samples);
+
       // Transform into a Map: StudentID -> { info, courses: { Code: Grade } }
       const studentMap = {};
       allStudentRecords.forEach(r => {

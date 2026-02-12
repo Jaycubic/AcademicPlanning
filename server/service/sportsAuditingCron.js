@@ -43,10 +43,7 @@ async function performGlobalSportsAudit() {
         where: {
           class_year: batch.batch,
           pe_group_name: { [Op.iLike]: '%Sports Courses%' },
-          [Op.or]: [
-            { enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } },
-            { enrollment_status: null }
-          ],
+          enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
         },
         attributes: ['student_id', 'student_name', 'pe_group_name', 'grade_result', 'my_term', 'course_code'],
         raw: true,

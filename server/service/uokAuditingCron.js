@@ -50,10 +50,7 @@ async function performUokAuditing(batch = null, academicYear = null) {
       const allStudents = await DegreeProgressAudit.findAll({
         where: {
           class_year: currentBatch,
-          [Op.or]: [
-            { enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } },
-            { enrollment_status: null }
-          ]
+          enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] }
         },
         attributes: ['student_id', 'student_name'],
         group: ['student_id', 'student_name'],
@@ -64,10 +61,7 @@ async function performUokAuditing(batch = null, academicYear = null) {
       const audits = await DegreeProgressAudit.findAll({
         where: {
           class_year: currentBatch,
-          [Op.or]: [
-            { enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } },
-            { enrollment_status: null }
-          ]
+          enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } 
         },
         attributes: ['student_id', 'student_name', 'pe_group_name', 'course_code', 'grade_result'],
         raw: true

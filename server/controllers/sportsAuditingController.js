@@ -147,10 +147,7 @@ const sportsAuditingController = {
                where: {
                   class_year: batch,
                   pe_group_name: { [Op.iLike]: '%Sports Courses%' },
-                  [Op.or]: [
-                    { enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } },
-                    { enrollment_status: null }
-                  ],
+                  enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
                },
                attributes: ['student_id', 'student_name', 'grade_result', 'course_code', 'my_term'],
                raw: true,
@@ -234,10 +231,7 @@ const sportsAuditingController = {
                where: {
                   class_year: batch,
                   pe_group_name: { [Op.iLike]: '%Sports Courses%' },
-                  [Op.or]: [
-                    { enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } },
-                    { enrollment_status: null }
-                  ],
+                  enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
                },
                attributes: ['student_id', 'student_name', 'grade_result', 'course_code'],
                raw: true,
@@ -245,17 +239,14 @@ const sportsAuditingController = {
 
             // Need all students to catch 0-record cases
             const allStudents = await DegreeProgressAudit.findAll({
-        where: {
-          class_year: batch,
-          [Op.or]: [
-            { enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } },
-            { enrollment_status: null }
-          ]
-        },
-        attributes: ['student_id', 'student_name'],
-        group: ['student_id', 'student_name'],
-        raw: true,
-      });
+               where: {
+                  class_year: batch,
+                  enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] }
+               },
+               attributes: ['student_id', 'student_name'],
+               group: ['student_id', 'student_name'],
+               raw: true
+            });
 
             const studentMap = {};
             allStudents.forEach(s => {

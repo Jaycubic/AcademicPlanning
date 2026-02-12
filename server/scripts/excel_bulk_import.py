@@ -125,6 +125,22 @@ def main():
         db_df = pd.DataFrame()
         missing_headers = []
         for db_field, excel_header in field_to_header.items():
+            # Special case for enrollment_status to allow both 'Course Enrollment Status' and 'Enrollment Status'
+            if db_field == 'enrollment_status':
+                norm_target_primary = normalize_header(excel_header) # 'Course Enrollment Status'
+                norm_target_fallback = normalize_header('Enrollment Status')
+                
+                if norm_target_primary in df_headers_norm:
+                    actual_col = df_headers_norm[norm_target_primary]
+                    db_df[db_field] = df[actual_col]
+                elif norm_target_fallback in df_headers_norm:
+                    actual_col = df_headers_norm[norm_target_fallback]
+                    db_df[db_field] = df[actual_col]
+                    print(f"Note: Found '{actual_col}' instead of '{excel_header}' for {db_field}.")
+                else:
+                    db_df[db_field] = None
+                continue
+
             norm_target = normalize_header(excel_header)
             if norm_target in df_headers_norm:
                 actual_col = df_headers_norm[norm_target]

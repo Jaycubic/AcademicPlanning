@@ -134,10 +134,7 @@ const uokAuditingController = {
         const allStudents = await DegreeProgressAudit.findAll({
           where: {
             class_year: batch,
-            [Op.or]: [
-              { enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } },
-              { enrollment_status: null }
-            ]
+            enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] }
           },
           attributes: ['student_id', 'student_name'],
           group: ['student_id', 'student_name'],
@@ -147,10 +144,7 @@ const uokAuditingController = {
         const audits = await DegreeProgressAudit.findAll({
           where: {
             class_year: batch,
-            [Op.or]: [
-              { enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } },
-              { enrollment_status: null }
-            ]
+            enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] }
           },
           attributes: ['student_id', 'student_name', 'pe_group_name', 'course_code', 'grade_result', 'my_term'],
           raw: true
@@ -252,10 +246,7 @@ const uokAuditingController = {
                const allStudents = await DegreeProgressAudit.findAll({
                  where: {
                    class_year: batch,
-                   [Op.or]: [
-                     { enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } },
-                     { enrollment_status: null }
-                   ]
+                   enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] }
                  },
                  attributes: ['student_id', 'student_name'],
                  group: ['student_id', 'student_name'],
@@ -265,14 +256,12 @@ const uokAuditingController = {
                const audits = await DegreeProgressAudit.findAll({
                  where: {
                    class_year: batch,
-                   [Op.or]: [
-                     { enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } },
-                     { enrollment_status: null }
-                   ]
+                   enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } 
                  },
                  attributes: ['student_id', 'student_name', 'pe_group_name', 'course_code', 'grade_result'],
                  raw: true
                });
+               console.log(`[UoK Audit] Global Check - Fetched ${allStudents.length} students and ${audits.length} audit records.`);
 
                const studentMap = {};
                 allStudents.forEach(s => {

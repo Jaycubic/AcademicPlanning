@@ -312,7 +312,19 @@ const degreeProgressAuditController = {
       
       const missing = requiredFields.filter(c => {
         const expectedNorm = normalizeHeader(fieldToHeader[c]);
-        return headerMap[expectedNorm] === undefined;
+        const exists = headerMap[expectedNorm] !== undefined;
+        
+        // Special case for enrollment_status fallback
+        if (!exists && c === 'enrollment_status') {
+           const fallbackNorm = normalizeHeader('Enrollment Status');
+           if (headerMap[fallbackNorm] !== undefined) {
+             // Side-effect: update the fieldToHeader for the background job to use the fallback found
+             fieldToHeader[c] = 'Enrollment Status';
+             console.log('Note: Using fallback header "Enrollment Status" for enrollment_status');
+             return false;
+           }
+        }
+        return !exists;
       });
 
       if (missing.length > 0) {

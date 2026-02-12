@@ -109,21 +109,11 @@ const findMandatoryCourses = async (studentBatch, academicYear, yearLevel) => {
     where: { academic_year: academicYear, year_level: yearLevel }
   });
 
-  console.log(`[Foundation Core Cache Debug] Year: ${academicYear}, Level: ${yearLevel}. Found ${cacheEntries.length} entries.`);
-  if (cacheEntries.length > 0) {
-      console.log(`[Foundation Core Cache Debug] Entries for this year/level:`, cacheEntries.map(e => e.batch));
-  }
-
   // Match against comma-separated list
   const match = cacheEntries.find(entry => {
     const batchList = entry.batch.split(',').map(b => b.trim());
-    const isMatched = batchList.includes(normalized) || batchList.includes(studentBatch);
-    return isMatched;
+    return batchList.includes(normalized) || batchList.includes(studentBatch);
   });
-
-  if (!match) {
-      console.log(`[Foundation Core Cache Debug] No match found for ${studentBatch} (normalized: ${normalized}) in the above list.`);
-  }
 
   return match ? match.mandatory_courses : [];
 };
@@ -211,20 +201,10 @@ const foundationCoreAuditingController = {
       const audits = await DegreeProgressAudit.findAll({
         where: {
           class_year: batch,
-          [Op.or]: [
-            { enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } },
-            { enrollment_status: null }
-          ]
+          enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
         },
-        attributes: [
-          'student_id',
-          'student_name',
-          'course_code',
-          'grade_result',
-          'my_term',
-          'course_offering_id'
-        ],
-        raw: true,
+        attributes: ['student_id', 'student_name', 'course_code', 'course_offering_id', 'grade_result', 'my_term', 'pe_group_name'],
+        raw: true
       });
 
       if (audits.length === 0) {

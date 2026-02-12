@@ -11,6 +11,7 @@ const UokHumanities = require('../models/UokHumanities');
 const UokPhysicalNaturalSciences = require('../models/UokPhysicalNaturalSciences');
 const UokSocialSciences = require('../models/UokSocialSciences');
 const DegreeProgressAudit = require('../models/DegreeProgressAudit');
+const Annexure = require('../models/Annexure');
 
 const { Op } = require('sequelize');
 const ExcelJS = require('exceljs');
@@ -38,6 +39,47 @@ const exportController = {
 
             const foundWhere = { ...where };
             if (period) foundWhere.period = period;
+
+            // --- Inclusive Semester Logic for Annexure ---
+            let inclusiveSemesters = ['Sem 1/2'];
+            if (period && period.startsWith('Sem ')) {
+                const targetSemNum = parseInt(period.split(' ')[1]);
+                for (let i = 3; i <= targetSemNum; i++) {
+                    inclusiveSemesters.push(`Sem ${i}`);
+                }
+            } else if (period && period.startsWith('Term-')) {
+                // Term 3/4 correspond to Sem 2 which is part of "Sem 1/2"
+                // No additional sems needed beyond "Sem 1/2" for Terms
+            }
+
+            // Fetch Annexure Targets
+            const annexureTargets = await Annexure.findAll({
+                where: {
+                    batch: batch,
+                    semester: { [Op.in]: inclusiveSemesters }
+                },
+                raw: true
+            });
+
+            // Pre-calculate target core counts per {area: {category: count}}
+            // Map: area -> category -> Set (unique course_code)
+            const targetMap = {};
+            annexureTargets.forEach(a => {
+                const area = normalize(a.area);
+                const category = normalize(a.category);
+                const type = normalize(a.short_name);
+                if (type === 'mjco' || type === 'mnco') {
+                    if (!targetMap[area]) targetMap[area] = {};
+                    if (!targetMap[area][category]) targetMap[area][category] = new Set();
+                    targetMap[area][category].add(normalize(a.course_code));
+                }
+            });
+
+            const getTargetCount = (area, cat) => {
+                const a = normalize(area);
+                const c = normalize(cat);
+                return (targetMap[a] && targetMap[a][c]) ? targetMap[a][c].size : 0;
+            };
 
             // 1. Fetch data in parallel
             const [
@@ -186,15 +228,17 @@ const exportController = {
 
             // Shortfall Lookup Maps
             const makeMap = (arr) => arr.reduce((acc, x) => { acc[x.student_id] = x; return acc; }, {});
-            const cgpaMap = makeMap(cgpa);
-            const sportsMap = makeMap(sports);
-            const foundMap = makeMap(found);
-            const expMap = makeMap(exp);
-            const uokFineMap = makeMap(uokFine);
-            const uokGlobalMap = makeMap(uokGlobal);
-            const uokHumanMap = makeMap(uokHuman);
-            const uokPhysMap = makeMap(uokPhys);
-            const uokSocialMap = makeMap(uokSocial);
+            const ensureNum = (arr) => arr.map(x => ({ ...x, student_id: Number(x.student_id) }));
+
+            const cgpaMap = makeMap(ensureNum(cgpa));
+            const sportsMap = makeMap(ensureNum(sports));
+            const foundMap = makeMap(ensureNum(found));
+            const expMap = makeMap(ensureNum(exp));
+            const uokFineMap = makeMap(ensureNum(uokFine));
+            const uokGlobalMap = makeMap(ensureNum(uokGlobal));
+            const uokHumanMap = makeMap(ensureNum(uokHuman));
+            const uokPhysMap = makeMap(ensureNum(uokPhys));
+            const uokSocialMap = makeMap(ensureNum(uokSocial));
             // Specs can have multiple lines per student maybe? Assuming one shortfall obj per student in DB design or we handle multiples
             // The models usually store one row per shortfall context, but findAll returns rows. 
             // Specs are unique by student-sem usually? Wait, findAll returns arrays. 
@@ -214,6 +258,19 @@ const exportController = {
 
                 s.cgpa = finalCgpa;
                 s.total_earned_credits = s.program_credits_max;
+
+                // Format Student ID as number
+                const studentIdNum = Number(s.student_id);
+                if (!isNaN(studentIdNum)) {
+                    s.student_id = studentIdNum;
+                }
+
+                // Add Target Core Counts from Annexure
+                const majorTarget = getTargetCount(s.major, 'Major');
+                const minorTarget = getTargetCount(s.minor, 'Minor');
+
+                s.major_core_count = `${s.major_core_count} (${majorTarget})`;
+                s.minor_core_count = `${s.minor_core_count} (${minorTarget})`;
 
                 // Adjust Major/Minor text if empty
                 if (!s.major) s.major = 'Undeclared Major';
@@ -343,53 +400,53 @@ const exportController = {
                 { header: 'Shortfall Comment', key: 'shortfall_comment' }
             ]);
 
-            // UoK Sheets (Existing)
-            addSheet('UoK Fine Arts', uokFine, [
+            // UoK Sheets (Existing) - ensure numeric IDs
+            addSheet('UoK Fine Arts', ensureNum(uokFine), [
                 { header: 'Student ID', key: 'student_id' },
                 { header: 'Student Name', key: 'student_name' },
                 { header: 'Requirement Met', key: 'count_met' }
             ]);
-            addSheet('UoK Global Studies', uokGlobal, [
+            addSheet('UoK Global Studies', ensureNum(uokGlobal), [
                 { header: 'Student ID', key: 'student_id' },
                 { header: 'Student Name', key: 'student_name' },
                 { header: 'Requirement Met', key: 'count_met' }
             ]);
-            addSheet('UoK Humanities', uokHuman, [
+            addSheet('UoK Humanities', ensureNum(uokHuman), [
                 { header: 'Student ID', key: 'student_id' },
                 { header: 'Student Name', key: 'student_name' },
                 { header: 'Requirement Met', key: 'count_met' }
             ]);
-            addSheet('UoK Physical Sciences', uokPhys, [
+            addSheet('UoK Physical Sciences', ensureNum(uokPhys), [
                 { header: 'Student ID', key: 'student_id' },
                 { header: 'Student Name', key: 'student_name' },
                 { header: 'Requirement Met', key: 'count_met' }
             ]);
-            addSheet('UoK Social Sciences', uokSocial, [
+            addSheet('UoK Social Sciences', ensureNum(uokSocial), [
                 { header: 'Student ID', key: 'student_id' },
                 { header: 'Student Name', key: 'student_name' },
                 { header: 'Requirement Met', key: 'count_met' }
             ]);
-
+ 
             // Sports
-            addSheet('Sports', sports, [
+            addSheet('Sports', ensureNum(sports), [
                 { header: 'Student ID', key: 'student_id' },
                 { header: 'Student Name', key: 'student_name' },
                 { header: 'Total Passes', key: 'total_passes' },
                 { header: 'Shortfall', key: 'shortfall' }
             ]);
-
+ 
             // CGPA
-            addSheet('CGPA', cgpa, [
+            addSheet('CGPA', ensureNum(cgpa), [
                 { header: 'Student ID', key: 'student_id' },
                 { header: 'Student Name', key: 'student_name' },
                 { header: 'Cumulative GPA', key: 'cumulative_gpa' },
                 { header: 'Status', key: 'cgpa_status' }
             ]);
-
+ 
             // Specialization
             const formatArray = (arr) => Array.isArray(arr) ? arr.join(', ') : (arr || '');
-
-            addSheet('Spec Major', specMajor.map(d => ({
+ 
+            addSheet('Spec Major', ensureNum(specMajor).map(d => ({
                 ...d,
                 missing: formatArray(d.missing_courses),
                 failed: formatArray(d.failed_courses)
@@ -400,8 +457,8 @@ const exportController = {
                 { header: 'Missing Courses', key: 'missing' },
                 { header: 'Failed Courses', key: 'failed' }
             ]);
-
-            addSheet('Spec Minor', specMinor.map(d => ({
+ 
+            addSheet('Spec Minor', ensureNum(specMinor).map(d => ({
                 ...d,
                 missing: formatArray(d.missing_courses),
                 failed: formatArray(d.failed_courses)
@@ -412,9 +469,9 @@ const exportController = {
                 { header: 'Missing Courses', key: 'missing' },
                 { header: 'Failed Courses', key: 'failed' }
             ]);
-
+ 
             // Experiential
-            addSheet('Experiential Learning', exp.map(d => ({
+            addSheet('Experiential Learning', ensureNum(exp).map(d => ({
                 ...d,
                 missing: formatArray(d.missing_programs),
                 failed: formatArray(d.failed_programs)
@@ -424,9 +481,9 @@ const exportController = {
                 { header: 'Missing Programs', key: 'missing' },
                 { header: 'Failed Programs', key: 'failed' }
             ]);
-
+ 
             // Foundation
-            addSheet('Foundation Core', found.map(d => ({
+            addSheet('Foundation Core', ensureNum(found).map(d => ({
                 ...d,
                 missing: formatArray(d.missing_courses),
                 failed: formatArray(d.failed_courses)

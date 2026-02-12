@@ -6,6 +6,7 @@ const sequelize = require('../config/connection');
 const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const BatchAcademicYears = require('../models/BatchAcademicYears');
 const CgpaShortfall = require('../models/CgpaShortfall');
+const { getAuditManager } = require('../utils/AuditManager');
 
 const cgpaAuditingController = {
   async getUniqueBatches(req, res) {
@@ -96,7 +97,14 @@ const cgpaAuditingController = {
       return res.status(400).json({ message: 'Batch is required for audit' });
     }
 
+    const auditManager = getAuditManager();
+    let isLocked = false;
+
     try {
+      if (!auditManager.acquireLock('CGPA', batch)) {
+        return res.status(409).json({ message: 'An audit for this batch is already in progress.' });
+      }
+      isLocked = true;
 
       // Safe Truncate
       await sequelize.query('TRUNCATE TABLE "app"."cgpashortfall" RESTART IDENTITY CASCADE;');
@@ -174,6 +182,10 @@ const cgpaAuditingController = {
       for (let i = 0; i < totalStudents; i++) {
         const [studentId, data] = studentEntries[i];
         
+        // Update progress every 10 students or at the end
+        if (i % 10 === 0 || i === totalStudents - 1) {
+          auditManager.updateProgress('CGPA', batch, (i / totalStudents) * 100);
+        }
 
         const { maxMyTerm, records, student_name, latestRecord } = data;
 
@@ -257,10 +269,15 @@ const cgpaAuditingController = {
       }
 
       console.log(`[CGPA Audit] Finished. Flagged: ${flaggedCount}`);
+      auditManager.updateProgress('CGPA', batch, 100);
       res.json({ message: 'CGPA audit completed', flaggedCount, flaggedStudents: results });
     } catch (error) {
       console.error('[CGPA Audit] CRITICAL ERROR:', error);
       res.status(500).json({ message: 'Error triggering audit', error: error.message });
+    } finally {
+      if (isLocked) {
+        auditManager.releaseLock('CGPA', batch);
+      }
     }
   },
 

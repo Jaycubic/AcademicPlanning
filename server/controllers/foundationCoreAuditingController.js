@@ -109,11 +109,21 @@ const findMandatoryCourses = async (studentBatch, academicYear, yearLevel) => {
     where: { academic_year: academicYear, year_level: yearLevel }
   });
 
+  console.log(`[Foundation Core Cache Debug] Year: ${academicYear}, Level: ${yearLevel}. Found ${cacheEntries.length} entries.`);
+  if (cacheEntries.length > 0) {
+      console.log(`[Foundation Core Cache Debug] Entries for this year/level:`, cacheEntries.map(e => e.batch));
+  }
+
   // Match against comma-separated list
   const match = cacheEntries.find(entry => {
     const batchList = entry.batch.split(',').map(b => b.trim());
-    return batchList.includes(normalized) || batchList.includes(studentBatch);
+    const isMatched = batchList.includes(normalized) || batchList.includes(studentBatch);
+    return isMatched;
   });
+
+  if (!match) {
+      console.log(`[Foundation Core Cache Debug] No match found for ${studentBatch} (normalized: ${normalized}) in the above list.`);
+  }
 
   return match ? match.mandatory_courses : [];
 };

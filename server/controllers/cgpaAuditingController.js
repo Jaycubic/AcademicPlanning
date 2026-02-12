@@ -106,7 +106,10 @@ const cgpaAuditingController = {
       const audits = await DegreeProgressAudit.findAll({
         where: {
           class_year: batch,
-          enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
+          [Op.or]: [
+            { enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } },
+            { enrollment_status: null }
+          ]
         },
         attributes: [
           'student_id',

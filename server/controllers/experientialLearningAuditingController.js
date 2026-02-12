@@ -163,7 +163,10 @@ const experientialLearningAuditingController = {
         where: {
           class_year: batch,
           pe_group_name: { [Op.iLike]: '%Experiential Learning Programs%' },
-          enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] }
+          [Op.or]: [
+            { enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } },
+            { enrollment_status: null }
+          ]
         },
         attributes: ['student_id', 'student_name', 'course_code', 'grade_result'],
         raw: true
@@ -172,7 +175,10 @@ const experientialLearningAuditingController = {
       const students = await DegreeProgressAudit.findAll({
         where: {
           class_year: batch,
-          enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] }
+          [Op.or]: [
+            { enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } },
+            { enrollment_status: null }
+          ]
         },
         attributes: ['student_id', 'student_name'],
         group: ['student_id', 'student_name'],

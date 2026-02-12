@@ -201,10 +201,20 @@ const foundationCoreAuditingController = {
       const audits = await DegreeProgressAudit.findAll({
         where: {
           class_year: batch,
-          enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
+          [Op.or]: [
+            { enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } },
+            { enrollment_status: null }
+          ]
         },
-        attributes: ['student_id', 'student_name', 'course_code', 'course_offering_id', 'grade_result', 'my_term', 'pe_group_name'],
-        raw: true
+        attributes: [
+          'student_id',
+          'student_name',
+          'course_code',
+          'grade_result',
+          'my_term',
+          'course_offering_id'
+        ],
+        raw: true,
       });
 
       if (audits.length === 0) {

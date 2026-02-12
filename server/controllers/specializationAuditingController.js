@@ -223,30 +223,14 @@ const specializationAuditingController = {
       const allStudentRecords = await DegreeProgressAudit.findAll({
         where: {
           class_year: batch,
-          enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
+          [Op.or]: [
+            { enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } },
+            { enrollment_status: null }
+          ]
         },
         attributes: ['student_id', 'student_name', 'major', 'minor', 'course_code', 'grade_result'],
         raw: true,
       });
-      console.log(`[Specialization Audit] Fetched ${allStudentRecords.length} records for batch ${batch} (Filtered Status).`);
-
-      const totalUnfiltered = await DegreeProgressAudit.count({ where: { class_year: batch } });
-      console.log(`[Specialization Audit] Total unfiltered records for batch ${batch}: ${totalUnfiltered}`);
-
-      const statuses = await DegreeProgressAudit.findAll({
-        where: { class_year: batch },
-        attributes: [[fn('DISTINCT', col('enrollment_status')), 'status']],
-        raw: true
-      });
-      console.log(`[Specialization Audit] Distinct statuses for ${batch}:`, statuses.map(s => s.status));
-
-      const samples = await DegreeProgressAudit.findAll({
-          where: { class_year: batch },
-          limit: 3,
-          attributes: ['student_id', 'enrollment_status'],
-          raw: true
-      });
-      console.log(`[Specialization Audit] Sample records for ${batch}:`, samples);
 
       // Transform into a Map: StudentID -> { info, courses: { Code: Grade } }
       const studentMap = {};

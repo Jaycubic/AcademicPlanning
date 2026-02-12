@@ -19,9 +19,10 @@ const ExcelJS = require('exceljs');
 // Helpers for robust string matching
 const normalize = (str) => {
     if (!str) return '';
-    // Strip XML/Excel escape sequences like _x000D_ and non-printable characters
+    // Strip XML/Excel escape sequences, literal newlines, carriage returns, and non-printable characters
     return str.toString()
         .replace(/_x[0-9A-Fa-f]{4}_/g, '')
+        .replace(/[\r\n]+/g, ' ') // Replace newlines/CR with a space to avoid concatenation artifacts
         .trim()
         .toLowerCase();
 };
@@ -175,13 +176,26 @@ const exportController = {
                 }
 
                 const s = studentMap[record.student_id];
-                // Sync major/minor if missing on initials but found later
-                if (!s.major && record.major) s.major = record.major;
-                if (!s.minor && record.minor) s.minor = record.minor;
+                
+                let recMajor = record.major || '';
+                let recMinor = record.minor || '';
 
-                // Clean Major/Minor strings if needed
-                if (s.major === 'Undeclared Major' || !s.major) s.major = record.major || '';
-                if (s.minor === 'Undeclared Minor' || !s.minor) s.minor = record.minor || '';
+                // Fix for concatenated Major/Minor artifact (e.g., "Major\nUndeclared Minor")
+                if (recMajor.includes('\n') || recMajor.includes('\r')) {
+                    const parts = recMajor.split(/[\r\n]+/);
+                    recMajor = parts[0].trim();
+                    if (parts.length > 1 && (!recMinor || recMinor.includes('Undeclared'))) {
+                        recMinor = parts[parts.length - 1].trim();
+                    }
+                }
+
+                // Sync major/minor if missing or generic "Undeclared" on first rows
+                if ((!s.major || s.major === 'Undeclared Major') && recMajor) s.major = recMajor;
+                if ((!s.minor || s.minor === 'Undeclared Minor') && recMinor) s.minor = recMinor;
+
+                // Final cleanup for "Undeclared" strings
+                if (s.major === 'Undeclared Major' || !s.major) s.major = recMajor || '';
+                if (s.minor === 'Undeclared Minor' || !s.minor) s.minor = recMinor || '';
 
                 const credits = parseFloat(record.course_credits_earned) || 0;
                 const hasCredits = record.course_credits_earned !== null && record.course_credits_earned !== undefined && record.course_credits_earned !== '';
@@ -289,29 +303,28 @@ const exportController = {
                 const majorTarget = getTargetCount(s.major, 'Major');
                 const minorTarget = getTargetCount(s.minor, 'Minor');
 
-                if (s.student_id === 240951 || s.student_id === '240951') {
-                    console.log(`[DEBUG 240951] --- START DEBUG FOR STUDENT 240951 ---`);
-                    console.log(`[DEBUG 240951] Batch: "${s.batch}", Major: "${s.major}", Minor: "${s.minor}"`);
+                if (s.student_id === 230246 || s.student_id === '230246') {
+                    console.log(`[DEBUG 230246] --- START DEBUG FOR STUDENT 230246 ---`);
+                    console.log(`[DEBUG 230246] Batch: "${s.batch}", Major: "${s.major}", Minor: "${s.minor}"`);
                     const normMajor = normalize(s.major);
                     const normMinor = normalize(s.minor);
-                    console.log(`[DEBUG 240951] Normalized -> Major: "${normMajor}", Minor: "${normMinor}"`);
+                    console.log(`[DEBUG 230246] Normalized -> Major: "${normMajor}", Minor: "${normMinor}"`);
                     
                     // Log what's available in targetMap for this student's major
                     const majorData = targetMap[normMajor] || {};
-                    console.log(`[DEBUG 240951] TargetMap Keys for Major "${normMajor}":`, Object.keys(majorData));
+                    console.log(`[DEBUG 230246] TargetMap Keys for Major "${normMajor}":`, Object.keys(majorData));
                     if (majorData['major']) {
-                        console.log(`[DEBUG 240951] Major cores found in Annexure for "${normMajor}": ${majorData['major'].size}`);
-                        console.log(`[DEBUG 240951] Course codes:`, Array.from(majorData['major']));
+                        console.log(`[DEBUG 230246] Major cores found in Annexure for "${normMajor}": ${majorData['major'].size}`);
+                        console.log(`[DEBUG 230246] Course codes:`, Array.from(majorData['major']));
                     } else {
-                        console.log(`[DEBUG 240951] NO 'major' category found for area "${normMajor}" in targetMap.`);
-                        // Check if it exists under a different normalization or category
+                        console.log(`[DEBUG 230246] NO 'major' category found for area "${normMajor}" in targetMap.`);
                         const allAreas = Object.keys(targetMap);
-                        console.log(`[DEBUG 240951] All available areas in TargetMap: ${allAreas.join(', ')}`);
+                        console.log(`[DEBUG 230246] All available areas in TargetMap: ${allAreas.join(', ')}`);
                     }
 
-                    console.log(`[DEBUG 240951] Major Target Calculated: ${majorTarget}, Minor Target: ${minorTarget}`);
-                    console.log(`[DEBUG 240951] Major Earned Count: ${s.major_core_count}, Minor Earned Count: ${s.minor_core_count}`);
-                    console.log(`[DEBUG 240951] --- END DEBUG FOR STUDENT 240951 ---`);
+                    console.log(`[DEBUG 230246] Major Target Calculated: ${majorTarget}, Minor Target: ${minorTarget}`);
+                    console.log(`[DEBUG 230246] Major Earned Count: ${s.major_core_count}, Minor Earned Count: ${s.minor_core_count}`);
+                    console.log(`[DEBUG 230246] --- END DEBUG FOR STUDENT 230246 ---`);
                 }
 
                 s.major_core_count = `${s.major_core_count} (${majorTarget})`;

@@ -87,8 +87,12 @@ const getMajorWiseDistribution = async (req, res) => {
 
     const formatLabel = (label) => {
       if (!label) return 'Undeclared Major';
-      // Strip XML/Excel escape sequences like _x000D_
-      const strLabel = String(label).replace(/_x[0-9A-Fa-f]{4}_/g, '').trim();
+      // Strip XML/Excel escape sequences and take only the first line if concatenated
+      let strLabel = String(label).replace(/_x[0-9A-Fa-f]{4}_/g, '');
+      if (strLabel.includes('\n') || strLabel.includes('\r')) {
+          strLabel = strLabel.split(/[\r\n]+/)[0];
+      }
+      strLabel = strLabel.trim();
       if (strLabel === 'N/A' || strLabel === '#N/A' || strLabel === 'null' || strLabel === 'NULL' || strLabel === '') return 'Undeclared Major';
       return strLabel;
     };
@@ -130,8 +134,12 @@ const getMinorWiseDistribution = async (req, res) => {
 
     const formatLabel = (label) => {
       if (!label) return 'Undeclared Minor';
-      // Strip XML/Excel escape sequences like _x000D_
-      const strLabel = String(label).replace(/_x[0-9A-Fa-f]{4}_/g, '').trim();
+      // Strip XML/Excel escape sequences and take only the first line if concatenated
+      let strLabel = String(label).replace(/_x[0-9A-Fa-f]{4}_/g, '');
+      if (strLabel.includes('\n') || strLabel.includes('\r')) {
+          strLabel = strLabel.split(/[\r\n]+/)[0];
+      }
+      strLabel = strLabel.trim();
       if (strLabel === 'N/A' || strLabel === '#N/A' || strLabel === 'null' || strLabel === 'NULL' || strLabel === '') return 'Undeclared Minor';
       return strLabel;
     };
@@ -183,8 +191,12 @@ const getTrendsData = async (req, res) => {
     const formatLabel = (label) => {
       const typeLabel = column === 'minor' ? 'Minor' : 'Major';
       if (!label) return `Undeclared ${typeLabel}`;
-      // Strip XML/Excel escape sequences like _x000D_
-      const strLabel = String(label).replace(/_x[0-9A-Fa-f]{4}_/g, '').trim();
+      // Strip XML/Excel escape sequences and take only the first line if concatenated
+      let strLabel = String(label).replace(/_x[0-9A-Fa-f]{4}_/g, '');
+      if (strLabel.includes('\n') || strLabel.includes('\r')) {
+          strLabel = strLabel.split(/[\r\n]+/)[0];
+      }
+      strLabel = strLabel.trim();
       if (strLabel === 'N/A' || strLabel === '#N/A' || strLabel === 'null' || strLabel === 'NULL' || strLabel === '') return `Undeclared ${typeLabel}`;
       return strLabel;
     };

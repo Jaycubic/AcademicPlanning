@@ -246,17 +246,30 @@ const specializationAuditingController = {
       const studentMap = {};
       allStudentRecords.forEach(r => {
         const sId = r.student_id;
+        
+        let subMajor = r.major || '';
+        let subMinor = r.minor || '';
+
+        // Fix for concatenated Major/Minor artifact (e.g., "Major\nUndeclared Minor")
+        if (subMajor.includes('\n') || subMajor.includes('\r')) {
+          const parts = subMajor.split(/[\r\n]+/);
+          subMajor = parts[0].trim();
+          if (parts.length > 1 && (!subMinor || subMinor.includes('Undeclared'))) {
+            subMinor = parts[parts.length - 1].trim();
+          }
+        }
+
         if (!studentMap[sId]) {
           studentMap[sId] = {
             student_name: r.student_name,
-            major: normalizeStr(r.major),
-            minor: normalizeStr(r.minor),
+            major: normalizeStr(subMajor),
+            minor: normalizeStr(subMinor),
             courses: {}
           };
         }
         // Sync major/minor if missing on first rows but found later
-        if (!studentMap[sId].major && r.major) studentMap[sId].major = normalizeStr(r.major);
-        if (!studentMap[sId].minor && r.minor) studentMap[sId].minor = normalizeStr(r.minor);
+        if (!studentMap[sId].major && subMajor) studentMap[sId].major = normalizeStr(subMajor);
+        if (!studentMap[sId].minor && subMinor) studentMap[sId].minor = normalizeStr(subMinor);
         // Store best grade? Or just any grade?
         // Logic: If we encounter 'Pass', we overwrite. If currently 'Fail' and we find 'null' (Enrolled), we overwrite.
         // Hierarchy: Pass > Enrolled (null) > Fail > Undefined

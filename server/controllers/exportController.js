@@ -18,6 +18,14 @@ const ExcelJS = require('exceljs');
 
 // Helpers for robust string matching
 const normalize = (str) => str ? str.toString().trim().toLowerCase() : '';
+const getLookupBatch = (batch) => batch ? batch.replace('BDES', 'UGDES') : '';
+const normalizeSemForAnnexure = (sem) => {
+    if (!sem) return '';
+    const s = sem.toString();
+    if (/Sem\s*1\/2/i.test(s)) return 'Sem 1/2';
+    const match = s.match(/Sem\s*-?\s*(\d+)/i);
+    return match ? `Sem ${match[1]}` : s;
+};
 // No specialization filter needed as we use discipline_req_shortname directly
 const isUok = (gn, target) => normalize(gn) === normalize(target);
 
@@ -52,19 +60,21 @@ const exportController = {
                 // No additional sems needed beyond "Sem 1/2" for Terms
             }
 
-            // Fetch Annexure Targets
-            const annexureTargets = await Annexure.findAll({
-                where: {
-                    batch: batch,
-                    semester: { [Op.in]: inclusiveSemesters }
-                },
+            // Fetch Annexure Targets using mapped batch and flexible semester logic
+            const lookupBatch = getLookupBatch(batch);
+            const rawAnnexureRecords = await Annexure.findAll({
+                where: { batch: lookupBatch },
                 raw: true
             });
 
+            console.log(`[Export Audit] Annexure records found for batch ${lookupBatch}: ${rawAnnexureRecords.length}`);
+
             // Pre-calculate target core counts per {area: {category: count}}
-            // Map: area -> category -> Set (unique course_code)
             const targetMap = {};
-            annexureTargets.forEach(a => {
+            rawAnnexureRecords.forEach(a => {
+                const semNorm = normalizeSemForAnnexure(a.semester);
+                if (!inclusiveSemesters.includes(semNorm)) return;
+
                 const area = normalize(a.area);
                 const category = normalize(a.category);
                 const type = normalize(a.short_name);
@@ -158,6 +168,9 @@ const exportController = {
                 }
 
                 const s = studentMap[record.student_id];
+                // Sync major/minor if missing on initials but found later
+                if (!s.major && record.major) s.major = record.major;
+                if (!s.minor && record.minor) s.minor = record.minor;
 
                 // Clean Major/Minor strings if needed
                 if (s.major === 'Undeclared Major' || !s.major) s.major = record.major || '';
@@ -268,6 +281,31 @@ const exportController = {
                 // Add Target Core Counts from Annexure
                 const majorTarget = getTargetCount(s.major, 'Major');
                 const minorTarget = getTargetCount(s.minor, 'Minor');
+
+                if (s.student_id === 240951 || s.student_id === '240951') {
+                    console.log(`[DEBUG 240951] --- START DEBUG FOR STUDENT 240951 ---`);
+                    console.log(`[DEBUG 240951] Batch: "${s.batch}", Major: "${s.major}", Minor: "${s.minor}"`);
+                    const normMajor = normalize(s.major);
+                    const normMinor = normalize(s.minor);
+                    console.log(`[DEBUG 240951] Normalized -> Major: "${normMajor}", Minor: "${normMinor}"`);
+                    
+                    // Log what's available in targetMap for this student's major
+                    const majorData = targetMap[normMajor] || {};
+                    console.log(`[DEBUG 240951] TargetMap Keys for Major "${normMajor}":`, Object.keys(majorData));
+                    if (majorData['major']) {
+                        console.log(`[DEBUG 240951] Major cores found in Annexure for "${normMajor}": ${majorData['major'].size}`);
+                        console.log(`[DEBUG 240951] Course codes:`, Array.from(majorData['major']));
+                    } else {
+                        console.log(`[DEBUG 240951] NO 'major' category found for area "${normMajor}" in targetMap.`);
+                        // Check if it exists under a different normalization or category
+                        const allAreas = Object.keys(targetMap);
+                        console.log(`[DEBUG 240951] All available areas in TargetMap: ${allAreas.join(', ')}`);
+                    }
+
+                    console.log(`[DEBUG 240951] Major Target Calculated: ${majorTarget}, Minor Target: ${minorTarget}`);
+                    console.log(`[DEBUG 240951] Major Earned Count: ${s.major_core_count}, Minor Earned Count: ${s.minor_core_count}`);
+                    console.log(`[DEBUG 240951] --- END DEBUG FOR STUDENT 240951 ---`);
+                }
 
                 s.major_core_count = `${s.major_core_count} (${majorTarget})`;
                 s.minor_core_count = `${s.minor_core_count} (${minorTarget})`;

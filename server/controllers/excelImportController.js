@@ -87,6 +87,16 @@ const excelImportController = {
                         output: output.trim().split('\n')
                     });
 
+                    // Trigger Batch Academic Year Update
+                    try {
+                        const { updateBatchAcademicYears } = require('../service/updateBatchAcademicYears');
+                        updateBatchAcademicYears().catch(err => {
+                            console.error('[ExcelImport] Failed to trigger BatchAcademicYears update:', err);
+                        });
+                    } catch (serviceErr) {
+                        console.error('[ExcelImport] Could not load BatchAcademicYears service:', serviceErr);
+                    }
+
                     /* 
                     // Trigger Specialization Repair in background
                     repairQueue.add('repairSpecializationMapping', {}).catch(err => {

@@ -172,6 +172,15 @@ const worker = new Worker('importQueue', async (job) => {
 
   // 4. Cache Invalidation
   await invalidateCache();
+
+  // Trigger Batch Academic Year Update
+  try {
+    const { updateBatchAcademicYears: updateService } = require('../service/updateBatchAcademicYears');
+    await updateService();
+    console.log('[ImportWorker] Triggered BatchAcademicYears update successfully.');
+  } catch (serviceErr) {
+    console.warn('[ImportWorker] Could not trigger BatchAcademicYears update:', serviceErr.message);
+  }
   
   // Trigger cache refresh
   try {

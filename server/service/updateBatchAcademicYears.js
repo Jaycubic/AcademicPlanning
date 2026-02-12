@@ -81,4 +81,7 @@ function startCronJob() {
   updateBatchAcademicYears();  // Run immediately
 }
 
-module.exports = startCronJob;
+module.exports = {
+  startCronJob,
+  updateBatchAcademicYears
+};

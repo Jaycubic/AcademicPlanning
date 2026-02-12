@@ -539,7 +539,7 @@ const AuditingConsole = () => {
                             </Tbody>
                         </Table>
                     </Box>
-                    {data.length > 5 && (
+                    {data.length > 0 && (
                         <Button
                             w="full"
                             size="xs"
@@ -550,7 +550,7 @@ const AuditingConsole = () => {
                             rightIcon={<ChevronDownIcon style={{ width: '12px' }} />}
                             py={2}
                         >
-                            View All ({data.length})
+                            View More ({data.length})
                         </Button>
                     )}
                 </CardBody>

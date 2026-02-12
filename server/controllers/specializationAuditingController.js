@@ -47,18 +47,6 @@ function normalizeSemester(semester) {
   return semester.replace(/^(Sem\s*-?\s*)?(\d+)$/, 'Sem $2').trim();
 }
 
-/**
- * Robust normalization for Major/Minor strings
- * Strips XML/Excel escape sequences like _x000D_
- */
-function normalizeStr(str) {
-  if (!str) return '';
-  return str.toString()
-    .replace(/_x[0-9A-Fa-f]{4}_/g, '')
-    .trim()
-    .toLowerCase();
-}
-
 async function getMandatoryCourses(batch, academicYear, semester, specialization, category) {
   const normalizedSem = normalizeSemester(semester);
   const cache = await MandatoryCoursesCache.findOne({
@@ -245,31 +233,14 @@ const specializationAuditingController = {
       // Transform into a Map: StudentID -> { info, courses: { Code: Grade } }
       const studentMap = {};
       allStudentRecords.forEach(r => {
-        const sId = r.student_id;
-        
-        let subMajor = r.major || '';
-        let subMinor = r.minor || '';
-
-        // Fix for concatenated Major/Minor artifact (e.g., "Major\nUndeclared Minor")
-        if (subMajor.includes('\n') || subMajor.includes('\r')) {
-          const parts = subMajor.split(/[\r\n]+/);
-          subMajor = parts[0].trim();
-          if (parts.length > 1 && (!subMinor || subMinor.includes('Undeclared'))) {
-            subMinor = parts[parts.length - 1].trim();
-          }
-        }
-
-        if (!studentMap[sId]) {
-          studentMap[sId] = {
+        if (!studentMap[r.student_id]) {
+          studentMap[r.student_id] = {
             student_name: r.student_name,
-            major: normalizeStr(subMajor),
-            minor: normalizeStr(subMinor),
+            major: r.major,
+            minor: r.minor,
             courses: {}
           };
         }
-        // Sync major/minor if missing on first rows but found later
-        if (!studentMap[sId].major && subMajor) studentMap[sId].major = normalizeStr(subMajor);
-        if (!studentMap[sId].minor && subMinor) studentMap[sId].minor = normalizeStr(subMinor);
         // Store best grade? Or just any grade?
         // Logic: If we encounter 'Pass', we overwrite. If currently 'Fail' and we find 'null' (Enrolled), we overwrite.
         // Hierarchy: Pass > Enrolled (null) > Fail > Undefined
@@ -416,9 +387,7 @@ const specializationAuditingController = {
           // Transform Cache: Key = Spec|Category -> [Courses]
           const mandateMap = {};
           mandatesCache.forEach(m => {
-            const specNorm = normalizeStr(m.specialization);
-            const catNorm = normalizeStr(m.category);
-            const key = `${specNorm}|${catNorm}`;
+            const key = `${m.specialization}|${m.category}`;
             mandateMap[key] = parseMandatoryCourses(m.mandatory_courses);
           });
 

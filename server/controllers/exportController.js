@@ -177,25 +177,21 @@ const exportController = {
 
                 const s = studentMap[record.student_id];
                 
-                let recMajor = record.major || '';
-                let recMinor = record.minor || '';
-
-                // Fix for concatenated Major/Minor artifact (e.g., "Major\nUndeclared Minor")
-                if (recMajor.includes('\n') || recMajor.includes('\r')) {
-                    const parts = recMajor.split(/[\r\n]+/);
-                    recMajor = parts[0].trim();
-                    if (parts.length > 1 && (!recMinor || recMinor.includes('Undeclared'))) {
-                        recMinor = parts[parts.length - 1].trim();
-                    }
+                if (record.student_id === 230246 || record.student_id === '230246') {
+                    console.log(`[DEBUG 230246 ROW] Major: "${record.major}", Minor: "${record.minor}", PE_Group: "${record.pe_group_name}", Course: "${record.course_code}"`);
                 }
 
-                // Sync major/minor if missing or generic "Undeclared" on first rows
-                if ((!s.major || s.major === 'Undeclared Major') && recMajor) s.major = recMajor;
-                if ((!s.minor || s.minor === 'Undeclared Minor') && recMinor) s.minor = recMinor;
+                // Sync major/minor if missing on initials but found later
+                if ((!s.major || s.major === 'Undeclared Major') && record.major) s.major = record.major;
+                if ((!s.minor || s.minor === 'Undeclared Minor') && record.minor) s.minor = record.minor;
 
-                // Final cleanup for "Undeclared" strings
-                if (s.major === 'Undeclared Major' || !s.major) s.major = recMajor || '';
-                if (s.minor === 'Undeclared Minor' || !s.minor) s.minor = recMinor || '';
+                // Clean Major/Minor strings if needed
+                if (s.major === 'Undeclared Major' || !s.major) s.major = record.major || '';
+                if (s.minor === 'Undeclared Minor' || !s.minor) s.minor = record.minor || '';
+
+                if (record.student_id === 230246 || record.student_id === '230246') {
+                    console.log(`[DEBUG 230246 MAP] After Sync - s.major: "${s.major}", s.minor: "${s.minor}"`);
+                }
 
                 const credits = parseFloat(record.course_credits_earned) || 0;
                 const hasCredits = record.course_credits_earned !== null && record.course_credits_earned !== undefined && record.course_credits_earned !== '';
@@ -280,6 +276,9 @@ const exportController = {
             // (Note: Major/Minor shortfalls not explicitly asked for in the JSON text prompt, user said "Order of Jsno... Foundation... Experinatial... Uoks... Sports... CGPA")
 
             const generalReportData = Object.values(studentMap).map(s => {
+                if (s.student_id === 230246 || s.student_id === '230246') {
+                    console.log(`[DEBUG 230246 FINAL START] s.major: "${s.major}", s.minor: "${s.minor}"`);
+                }
                 // Finalize CGPA
                 let finalCgpa = '';
                 // Fallback logic: check max_term, if null check max_term - 1...

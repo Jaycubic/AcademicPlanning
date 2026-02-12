@@ -11,7 +11,6 @@ const UokHumanities = require('../models/UokHumanities');
 const UokPhysicalNaturalSciences = require('../models/UokPhysicalNaturalSciences');
 const UokGlobalStudies = require('../models/UokGlobalStudies');
 const UokSocialSciences = require('../models/UokSocialSciences');
-const { getAuditManager } = require('../utils/AuditManager');
 
 const UOKS = [
   { name: 'UoK - Fine & Performing Arts', model: UokFinePerformingArts },
@@ -105,14 +104,7 @@ const uokAuditingController = {
     const { batch, academicYear } = req.body;
     if (!batch || !academicYear) return res.status(400).json({ message: 'Batch and Academic Year required' });
 
-    const auditManager = getAuditManager();
-    let isLocked = false;
-
     try {
-      if (!auditManager.acquireLock('UOK', batch)) {
-        return res.status(409).json({ message: 'An audit for this batch is already in progress.' });
-      }
-      isLocked = true;
 
       // Normalize academic year
       const normalizedYear = academicYear.replace(/[–—]/g, '-');
@@ -121,7 +113,6 @@ const uokAuditingController = {
       for (let i = 0; i < UOKS.length; i++) {
         const uok = UOKS[i];
         await sequelize.query(`TRUNCATE TABLE "app"."${uok.model.tableName}" RESTART IDENTITY CASCADE;`);
-        auditManager.updateProgress('UOK', batch, (i / (UOKS.length + 1)) * 10); // Initial 10% for truncation
       }
       console.log(`[UoK Audit] Truncated tables for fresh run.`);
 
@@ -202,7 +193,6 @@ const uokAuditingController = {
         const studentEntries = Object.entries(studentMap);
         for (let i = 0; i < studentEntries.length; i++) {
           const [studentId, data] = studentEntries[i];
-          if (i % 50 === 0) auditManager.updateProgress('UOK', batch, 10 + (i / studentEntries.length) * 80);
           
           const isRepeater = data.maxTermInRecords > 2;
 
@@ -303,7 +293,6 @@ const uokAuditingController = {
                 const studentEntries = Object.entries(studentMap);
                 for (let i = 0; i < studentEntries.length; i++) {
                   const [studentId, data] = studentEntries[i];
-                  if (i % 50 === 0) auditManager.updateProgress('UOK', batch, 10 + (i / studentEntries.length) * 80);
 
                   for (const uok of UOKS) {
                     const passedSet = data.uokPassed[uok.name];
@@ -345,15 +334,10 @@ const uokAuditingController = {
         return { uok: uok.name, flaggedCount: count };
       }));
 
-      auditManager.updateProgress('UOK', batch, 100);
       res.json({ message: 'Audit completed', uokCounts: uokCountsRes, details: results });
     } catch (error) {
       console.error('[UoK Audit] CRTICIAL ERROR:', error);
       res.status(500).json({ message: 'Error triggering audit', error: error.message });
-    } finally {
-      if (isLocked) {
-        auditManager.releaseLock('UOK', batch);
-      }
     }
   },
 

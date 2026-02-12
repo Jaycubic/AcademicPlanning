@@ -6,7 +6,6 @@ const sequelize = require('../config/connection');
 const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const BatchAcademicYears = require('../models/BatchAcademicYears');
 const PgExperientialCoursesCache = require('../models/PgExperientialCoursesCache');
-const { getAuditManager } = require('../utils/AuditManager');
 const ExperientialLearningShortfall = require('../models/ExperientialLearningShortfall');
 
 // Fixed UG programs per year
@@ -93,23 +92,14 @@ const experientialLearningAuditingController = {
 
   async triggerExperientialLearningAudit(req, res) {
     console.log('[Experiential Audit] Triggered (Inclusive Mode).', req.body);
-    const auditManager = getAuditManager();
-    let isLocked = false;
-
-    const { batch, academicYear, period } = req.body;
-    if (!batch || !academicYear) {
-      return res.status(400).json({ message: 'Batch and academicYear required for audit' });
-    }
-
     try {
-      if (!auditManager.acquireLock('EXPERIENTIAL', batch)) {
-        return res.status(409).json({ message: 'An audit for this batch is already in progress.' });
+      const { batch, academicYear, period } = req.body;
+      if (!batch || !academicYear) {
+        return res.status(400).json({ message: 'Batch and academicYear required for audit' });
       }
-      isLocked = true;
 
       // 1. Truncate shortfall table
       await sequelize.query('TRUNCATE TABLE "app"."experiential_learning_shortfall" RESTART IDENTITY CASCADE;');
-      auditManager.updateProgress('EXPERIENTIAL', batch, 5);
 
       // 2. Identify Batch Type
       const isUg = batch.startsWith('UG') || batch.startsWith('BDES');
@@ -222,7 +212,6 @@ const experientialLearningAuditingController = {
 
       for (let i = 0; i < totalStudents; i++) {
         const [studentId, history] = studentEntries[i];
-        if (i % 20 === 0) auditManager.updateProgress('EXPERIENTIAL', batch, 10 + (i / totalStudents) * 85);
         
         const missing = [];
         const failed = [];
@@ -296,7 +285,6 @@ const experientialLearningAuditingController = {
 
       // 8. Output
       console.log(`[Experiential Audit] Finished. Total Flagged: ${flaggedCount}`);
-      auditManager.updateProgress('EXPERIENTIAL', batch, 100);
 
       try {
         const { getIo } = require('../socket');
@@ -309,10 +297,6 @@ const experientialLearningAuditingController = {
     } catch (error) {
       console.error('[Experiential Audit] CRITICAL ERROR:', error);
       res.status(500).json({ message: 'Error triggering experiential learning audit', error: error.message });
-    } finally {
-      if (isLocked) {
-        auditManager.releaseLock('EXPERIENTIAL', batch);
-      }
     }
   },
 

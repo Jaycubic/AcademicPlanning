@@ -6,7 +6,6 @@ const sequelize = require('../config/connection');
 const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const BatchAcademicYears = require('../models/BatchAcademicYears');
 const SportsShortfall = require('../models/SportsShortfall');
-const { getAuditManager } = require('../utils/AuditManager');
 
 const sportsAuditingController = {
    // Reuse getUniqueBatches, getValidAcademicYears, getValidPeriods from previous controllers
@@ -109,19 +108,10 @@ const sportsAuditingController = {
          return res.status(400).json({ message: 'Batch and academicYear required for audit' });
       }
 
-      const auditManager = getAuditManager();
-      let isLocked = false;
-
       try {
-
-      if (!auditManager.acquireLock('SPORTS', batch)) {
-        return res.status(409).json({ message: 'An audit for this batch is already in progress.' });
-      }
-      isLocked = true;
 
       // Safe Truncate First
       await sequelize.query('TRUNCATE TABLE "app"."sports_shortfall" RESTART IDENTITY CASCADE;');
-      auditManager.updateProgress('SPORTS', batch, 5);
       console.log(`[Sports Audit] Truncated tables.`);
 
          const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
@@ -194,7 +184,6 @@ const sportsAuditingController = {
             const studentEntries = Object.entries(studentMap);
             for (let i = 0; i < studentEntries.length; i++) {
                const [studentId, data] = studentEntries[i];
-               if (i % 50 === 0) auditManager.updateProgress('SPORTS', batch, 10 + (i / studentEntries.length) * 85);
 
                const failedCourses = [];
                
@@ -279,7 +268,6 @@ const sportsAuditingController = {
             const summaryEntries = Object.entries(studentMap);
             for (let i = 0; i < summaryEntries.length; i++) {
                const [studentId, data] = summaryEntries[i];
-               if (i % 50 === 0) auditManager.updateProgress('SPORTS', batch, 10 + (i / summaryEntries.length) * 85);
 
                const passedCount = data.passedCount;
                if (passedCount < 4) {
@@ -301,15 +289,10 @@ const sportsAuditingController = {
          }
 
          console.log(`[Sports Audit] Finished. Total Flagged: ${flaggedCount}`);
-         auditManager.updateProgress('SPORTS', batch, 100);
          res.json({ message: 'Sports audit completed', flaggedCount: flaggedCount, flaggedStudents: results });
       } catch (error) {
          console.error('[Sports Audit] CRITICAL ERROR:', error);
          res.status(500).json({ message: 'Error triggering audit', error: error.message });
-      } finally {
-         if (isLocked) {
-           auditManager.releaseLock('SPORTS', batch);
-         }
       }
    },
 

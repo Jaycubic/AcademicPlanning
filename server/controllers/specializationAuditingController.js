@@ -47,6 +47,18 @@ function normalizeSemester(semester) {
   return semester.replace(/^(Sem\s*-?\s*)?(\d+)$/, 'Sem $2').trim();
 }
 
+/**
+ * Robust normalization for Major/Minor strings
+ * Strips XML/Excel escape sequences like _x000D_
+ */
+function normalizeStr(str) {
+  if (!str) return '';
+  return str.toString()
+    .replace(/_x[0-9A-Fa-f]{4}_/g, '')
+    .trim()
+    .toLowerCase();
+}
+
 async function getMandatoryCourses(batch, academicYear, semester, specialization, category) {
   const normalizedSem = normalizeSemester(semester);
   const cache = await MandatoryCoursesCache.findOne({
@@ -233,14 +245,18 @@ const specializationAuditingController = {
       // Transform into a Map: StudentID -> { info, courses: { Code: Grade } }
       const studentMap = {};
       allStudentRecords.forEach(r => {
-        if (!studentMap[r.student_id]) {
-          studentMap[r.student_id] = {
+        const sId = r.student_id;
+        if (!studentMap[sId]) {
+          studentMap[sId] = {
             student_name: r.student_name,
-            major: r.major,
-            minor: r.minor,
+            major: normalizeStr(r.major),
+            minor: normalizeStr(r.minor),
             courses: {}
           };
         }
+        // Sync major/minor if missing on first rows but found later
+        if (!studentMap[sId].major && r.major) studentMap[sId].major = normalizeStr(r.major);
+        if (!studentMap[sId].minor && r.minor) studentMap[sId].minor = normalizeStr(r.minor);
         // Store best grade? Or just any grade?
         // Logic: If we encounter 'Pass', we overwrite. If currently 'Fail' and we find 'null' (Enrolled), we overwrite.
         // Hierarchy: Pass > Enrolled (null) > Fail > Undefined
@@ -387,7 +403,9 @@ const specializationAuditingController = {
           // Transform Cache: Key = Spec|Category -> [Courses]
           const mandateMap = {};
           mandatesCache.forEach(m => {
-            const key = `${m.specialization}|${m.category}`;
+            const specNorm = normalizeStr(m.specialization);
+            const catNorm = normalizeStr(m.category);
+            const key = `${specNorm}|${catNorm}`;
             mandateMap[key] = parseMandatoryCourses(m.mandatory_courses);
           });
 

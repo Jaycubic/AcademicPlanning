@@ -17,7 +17,14 @@ const { Op } = require('sequelize');
 const ExcelJS = require('exceljs');
 
 // Helpers for robust string matching
-const normalize = (str) => str ? str.toString().trim().toLowerCase() : '';
+const normalize = (str) => {
+    if (!str) return '';
+    // Strip XML/Excel escape sequences like _x000D_ and non-printable characters
+    return str.toString()
+        .replace(/_x[0-9A-Fa-f]{4}_/g, '')
+        .trim()
+        .toLowerCase();
+};
 const getLookupBatch = (batch) => batch ? batch.replace('BDES', 'UGDES') : '';
 const normalizeSemForAnnexure = (sem) => {
     if (!sem) return '';

@@ -170,8 +170,12 @@ def main():
 
         # String Cleanup & Fallbacks
         string_cols = [c for c in db_df.columns if c not in date_cols + int_cols + float_cols + ['ignore_credits_earned', 'ignore_gpa_calc', 'retake', 'manual_override']]
+        import re
         for col in string_cols:
-            db_df[col] = db_df[col].astype(str).replace(['nan', 'NaN', 'None', '<NA>'], None).str.strip()
+            # Strip Excel/XML escape sequences like _x000D_ and non-printable characters
+            db_df[col] = db_df[col].astype(str).replace(['nan', 'NaN', 'None', '<NA>'], None)
+            db_df[col] = db_df[col].apply(lambda x: re.sub(r'_x[0-9A-Fa-f]{4}_', '', str(x)) if x is not None else x)
+            db_df[col] = db_df[col].str.strip()
         
         # Fallback for Scholastic Name / Student Name
         if 'student_name' in db_df.columns and 'scholastic_name' in db_df.columns:

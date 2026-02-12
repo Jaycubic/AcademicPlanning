@@ -574,6 +574,10 @@ const AuditingConsole = () => {
                     cell: info => <Badge variant="outline" colorScheme="gray">{info.getValue()}</Badge>
                 }),
                 columnHelper.accessor('batch', { header: 'Batch' }),
+                ...(tableId === 'specialization' ? [
+                    data[0]?.major ? columnHelper.accessor('major', { header: 'Major' }) :
+                        data[0]?.minor ? columnHelper.accessor('minor', { header: 'Minor' }) : []
+                ].flat() : []),
                 columnHelper.accessor(row => row.period || row.semester || row.academic_year, {
                     header: 'Period',
                     cell: info => <Badge colorScheme="purple">{info.getValue()}</Badge>

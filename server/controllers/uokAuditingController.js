@@ -261,6 +261,7 @@ const uokAuditingController = {
                  attributes: ['student_id', 'student_name', 'pe_group_name', 'course_code', 'grade_result'],
                  raw: true
                });
+               console.log(`[UoK Audit] Global Check - Fetched ${allStudents.length} students and ${audits.length} audit records.`);
 
                const studentMap = {};
                 allStudents.forEach(s => {

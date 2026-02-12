@@ -228,7 +228,10 @@ const specializationAuditingController = {
         attributes: ['student_id', 'student_name', 'major', 'minor', 'course_code', 'grade_result'],
         raw: true,
       });
-      console.log(`[Specialization Audit] Fetched ${allStudentRecords.length} records from DegreeProgressAudit for batch ${batch}.`);
+      console.log(`[Specialization Audit] Fetched ${allStudentRecords.length} records for batch ${batch} (Filtered Status).`);
+
+      const totalUnfiltered = await DegreeProgressAudit.count({ where: { class_year: batch } });
+      console.log(`[Specialization Audit] Total unfiltered records for batch ${batch}: ${totalUnfiltered}`);
 
       // Transform into a Map: StudentID -> { info, courses: { Code: Grade } }
       const studentMap = {};

@@ -12,6 +12,7 @@ const UokPhysicalNaturalSciences = require('../models/UokPhysicalNaturalSciences
 const UokSocialSciences = require('../models/UokSocialSciences');
 const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const Annexure = require('../models/Annexure');
+const StudentsMajorMinor = require('../models/StudentsMajorMinor');
 
 const { Op } = require('sequelize');
 const ExcelJS = require('exceljs');
@@ -112,7 +113,8 @@ const exportController = {
                 uokHuman,
                 uokPhys,
                 uokSocial,
-                degreeAuditData
+                degreeAuditData,
+                masterRecords
             ] = await Promise.all([
                 CgpaShortfall.findAll({ where, raw: true }),
                 SportsShortfall.findAll({ where, raw: true }),
@@ -135,17 +137,36 @@ const exportController = {
                         'course_code', 'course_connection_id', 'course_title'
                     ],
                     raw: true
-                })
+                }),
+                StudentsMajorMinor.findAll({ where: { batch }, raw: true })
             ]);
 
             console.log(`[Export Audit] Data Counts - DegreeAudit: ${degreeAuditData.length}, CGPA: ${cgpa.length}, Sports: ${sports.length}, SpecMajor: ${specMajor.length}, SpecMinor: ${specMinor.length}, Exp: ${exp.length}, Found: ${found.length}`);
             console.log(`[Export Audit] UoK Counts - Fine: ${uokFine.length}, Global: ${uokGlobal.length}, Human: ${uokHuman.length}, Phys: ${uokPhys.length}, Social: ${uokSocial.length}`);
 
-            // --- General Audit Report Logic ---
-            const studentMap = {};
+            // Master Student Lookup Map
+            const studentMasterMap = (masterRecords || []).reduce((acc, r) => {
+                acc[r.student_id] = r;
+                return acc;
+            }, {});
 
             degreeAuditData.forEach(record => {
                 if (!studentMap[record.student_id]) {
+                    const master = studentMasterMap[record.student_id];
+                    
+                    // Priority: Master Table > Raw Record (Cleaned)
+                    let initialMajor = master ? master.major : record.major;
+                    let initialMinor = master ? master.minor : record.minor;
+
+                    // Robust cleaning if we ended up taking if from record.major or if master is also somehow dirty
+                    const cleanStr = (val, fallback) => {
+                        if (!val) return fallback;
+                        const n = normalize(val);
+                        if (n === 'undeclared major' || n === 'undeclared minor' || n === 'n/a' || n === '') return fallback;
+                        // For display, use original but stripped of artifacts
+                        return val.toString().replace(/_x[0-9A-Fa-f]{4}_/g, '').replace(/[\r\n]+/g, ' ').trim();
+                    };
+
                     studentMap[record.student_id] = {
                         batch: record.class_year,
                         student_id: record.student_id,
@@ -159,10 +180,10 @@ const exportController = {
                         uok_social: 0,
                         sports: 0,
                         value_added: 0,
-                        major: record.major || '',
+                        major: cleanStr(initialMajor, ''),
                         major_earned_credits: 0,
                         major_core_count: 0,
-                        minor: record.minor || '',
+                        minor: cleanStr(initialMinor, ''),
                         minor_earned_credits: 0,
                         minor_core_count: 0,
                         cgpa: 0,
@@ -177,22 +198,6 @@ const exportController = {
 
                 const s = studentMap[record.student_id];
                 
-                if (record.student_id === 230246 || record.student_id === '230246') {
-                    console.log(`[DEBUG 230246 ROW] Major: "${record.major}", Minor: "${record.minor}", PE_Group: "${record.pe_group_name}", Course: "${record.course_code}"`);
-                }
-
-                // Sync major/minor if missing on initials but found later
-                if ((!s.major || s.major === 'Undeclared Major') && record.major) s.major = record.major;
-                if ((!s.minor || s.minor === 'Undeclared Minor') && record.minor) s.minor = record.minor;
-
-                // Clean Major/Minor strings if needed
-                if (s.major === 'Undeclared Major' || !s.major) s.major = record.major || '';
-                if (s.minor === 'Undeclared Minor' || !s.minor) s.minor = record.minor || '';
-
-                if (record.student_id === 230246 || record.student_id === '230246') {
-                    console.log(`[DEBUG 230246 MAP] After Sync - s.major: "${s.major}", s.minor: "${s.minor}"`);
-                }
-
                 const credits = parseFloat(record.course_credits_earned) || 0;
                 const hasCredits = record.course_credits_earned !== null && record.course_credits_earned !== undefined && record.course_credits_earned !== '';
                 
@@ -276,9 +281,6 @@ const exportController = {
             // (Note: Major/Minor shortfalls not explicitly asked for in the JSON text prompt, user said "Order of Jsno... Foundation... Experinatial... Uoks... Sports... CGPA")
 
             const generalReportData = Object.values(studentMap).map(s => {
-                if (s.student_id === 230246 || s.student_id === '230246') {
-                    console.log(`[DEBUG 230246 FINAL START] s.major: "${s.major}", s.minor: "${s.minor}"`);
-                }
                 // Finalize CGPA
                 let finalCgpa = '';
                 // Fallback logic: check max_term, if null check max_term - 1...
@@ -301,30 +303,6 @@ const exportController = {
                 // Add Target Core Counts from Annexure
                 const majorTarget = getTargetCount(s.major, 'Major');
                 const minorTarget = getTargetCount(s.minor, 'Minor');
-
-                if (s.student_id === 230246 || s.student_id === '230246') {
-                    console.log(`[DEBUG 230246] --- START DEBUG FOR STUDENT 230246 ---`);
-                    console.log(`[DEBUG 230246] Batch: "${s.batch}", Major: "${s.major}", Minor: "${s.minor}"`);
-                    const normMajor = normalize(s.major);
-                    const normMinor = normalize(s.minor);
-                    console.log(`[DEBUG 230246] Normalized -> Major: "${normMajor}", Minor: "${normMinor}"`);
-                    
-                    // Log what's available in targetMap for this student's major
-                    const majorData = targetMap[normMajor] || {};
-                    console.log(`[DEBUG 230246] TargetMap Keys for Major "${normMajor}":`, Object.keys(majorData));
-                    if (majorData['major']) {
-                        console.log(`[DEBUG 230246] Major cores found in Annexure for "${normMajor}": ${majorData['major'].size}`);
-                        console.log(`[DEBUG 230246] Course codes:`, Array.from(majorData['major']));
-                    } else {
-                        console.log(`[DEBUG 230246] NO 'major' category found for area "${normMajor}" in targetMap.`);
-                        const allAreas = Object.keys(targetMap);
-                        console.log(`[DEBUG 230246] All available areas in TargetMap: ${allAreas.join(', ')}`);
-                    }
-
-                    console.log(`[DEBUG 230246] Major Target Calculated: ${majorTarget}, Minor Target: ${minorTarget}`);
-                    console.log(`[DEBUG 230246] Major Earned Count: ${s.major_core_count}, Minor Earned Count: ${s.minor_core_count}`);
-                    console.log(`[DEBUG 230246] --- END DEBUG FOR STUDENT 230246 ---`);
-                }
 
                 s.major_core_count = `${s.major_core_count} (${majorTarget})`;
                 s.minor_core_count = `${s.minor_core_count} (${minorTarget})`;

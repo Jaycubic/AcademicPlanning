@@ -151,8 +151,95 @@ const exportController = {
             console.log(`[Export Audit] Data Counts - DegreeAudit: ${degreeAuditData.length}, CGPA: ${cgpa.length}, Sports: ${sports.length}, SpecMajor: ${specMajor.length}, SpecMinor: ${specMinor.length}, Exp: ${exp.length}, Found: ${found.length}`);
             console.log(`[Export Audit] UoK Counts - Fine: ${uokFine.length}, Global: ${uokGlobal.length}, Human: ${uokHuman.length}, Phys: ${uokPhys.length}, Social: ${uokSocial.length}`);
 
+            // --- BUILD NEGATIVE PREREQUISITE CLUSTERS (CONNECTED COMPONENTS) ---
+            // clusterLookup[area][category][course_code] -> cluster_id
+            const clusterLookup = {};
+            
+            negPrereqs.forEach(rule => {
+                const main = normalize(rule.course_code);
+                const reps = rule.negative_prerequisites ? rule.negative_prerequisites.split(',').map(s => normalize(s.trim())) : [];
+                if (!main || reps.length === 0) return;
+
+                const specs = [];
+                if (rule.major) specs.push({ area: normalize(rule.major), cat: 'major' });
+                if (rule.minor) specs.push({ area: normalize(rule.minor), cat: 'minor' });
+
+                specs.forEach(spec => {
+                    if (!clusterLookup[spec.area]) clusterLookup[spec.area] = {};
+                    if (!clusterLookup[spec.area][spec.cat]) clusterLookup[spec.area][spec.cat] = { adj: {}, idMap: {} };
+                    
+                    const specG = clusterLookup[spec.area][spec.cat];
+                    [main, ...reps].forEach(code => {
+                        if (!specG.adj[code]) specG.adj[code] = new Set();
+                    });
+                    reps.forEach(rep => {
+                        specG.adj[main].add(rep);
+                        specG.adj[rep].add(main);
+                    });
+                });
+            });
+
+            // Perform DFS to find connected components for each spec category
+            Object.keys(clusterLookup).forEach(area => {
+                Object.keys(clusterLookup[area]).forEach(cat => {
+                    const specG = clusterLookup[area][cat];
+                    const visited = new Set();
+                    let clusterCounter = 0;
+
+                    Object.keys(specG.adj).forEach(node => {
+                        if (!visited.has(node)) {
+                            clusterCounter++;
+                            const clusterId = `cluster_${clusterCounter}`;
+                            const stack = [node];
+                            visited.add(node);
+                            while (stack.length > 0) {
+                                const curr = stack.pop();
+                                specG.idMap[curr] = clusterId;
+                                specG.adj[curr].forEach(neighbor => {
+                                    if (!visited.has(neighbor)) {
+                                        visited.add(neighbor);
+                                        stack.push(neighbor);
+                                    }
+                                });
+                            }
+                        }
+                    });
+                });
+            });
+            console.log(`[Export Audit] Generated connected component clusters from ${negPrereqs.length} negative prerequisite rules.`);
+
+            // --- RE-CALCULATE ANNEXURE TARGET COUNTS WITH CLUSTERS ---
+            const targetMapRefined = {}; // area -> category -> Set(identity)
+            rawAnnexureRecords.forEach(a => {
+                const semNorm = normalizeSemForAnnexure(a.semester);
+                if (!inclusiveSemesters.includes(semNorm)) return;
+
+                const area = normalize(a.area);
+                const category = normalize(a.category);
+                const type = normalize(a.short_name);
+                const code = normalize(a.course_code);
+
+                if (type === 'mjco' || type === 'mnco') {
+                    if (!targetMapRefined[area]) targetMapRefined[area] = {};
+                    if (!targetMapRefined[area][category]) targetMapRefined[area][category] = new Set();
+                    
+                    // Check if course belongs to a cluster in this context
+                    const clusterId = (clusterLookup[area] && clusterLookup[area][category]) 
+                        ? clusterLookup[area][category].idMap[code] 
+                        : null;
+                    
+                    const identity = clusterId ? `CLUSTER_${clusterId}` : code;
+                    targetMapRefined[area][category].add(identity);
+                }
+            });
+
+            const getTargetCountRefined = (area, cat) => {
+                const a = normalize(area);
+                const c = normalize(cat);
+                return (targetMapRefined[a] && targetMapRefined[a][c]) ? targetMapRefined[a][c].size : 0;
+            };
+
             const studentMap = {};
-            // Master Student Lookup Map
             const studentMasterMap = (masterRecords || []).reduce((acc, r) => {
                 acc[r.student_id] = r;
                 return acc;
@@ -161,12 +248,9 @@ const exportController = {
             degreeAuditData.forEach(record => {
                 if (!studentMap[record.student_id]) {
                     const master = studentMasterMap[record.student_id];
-                    
-                    // Priority: Master Table > Raw Record (Cleaned)
                     let initialMajor = master ? master.major : record.major;
                     let initialMinor = master ? master.minor : record.minor;
 
-                    // Robust cleaning
                     const cleanStr = (val, fallback) => {
                         if (!val) return fallback;
                         const n = normalize(val);
@@ -233,7 +317,6 @@ const exportController = {
                     s.sports += 1;
                 }
 
-                // Specialization Logic
                 const type = normalize(record.discipline_req_shortname);
                 const code = normalize(record.course_code);
                 if (hasCredits && !isDuplicate) {

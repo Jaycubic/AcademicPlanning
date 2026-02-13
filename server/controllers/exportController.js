@@ -13,6 +13,7 @@ const UokSocialSciences = require('../models/UokSocialSciences');
 const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const Annexure = require('../models/Annexure');
 const StudentsMajorMinor = require('../models/StudentsMajorMinor');
+const NegativePrerequisite = require('../models/NegativePrerequisite');
 
 const { Op } = require('sequelize');
 const ExcelJS = require('exceljs');
@@ -101,45 +102,51 @@ const exportController = {
             };
 
             // 1. Fetch data in parallel
-            const [
-                cgpa,
-                sports,
-                specMajor,
-                specMinor,
-                exp,
-                found,
-                uokFine,
-                uokGlobal,
-                uokHuman,
-                uokPhys,
-                uokSocial,
-                degreeAuditData,
-                masterRecords
-            ] = await Promise.all([
-                CgpaShortfall.findAll({ where, raw: true }),
-                SportsShortfall.findAll({ where, raw: true }),
-                SpecializationMajorShortfall.findAll({ where: specWhere, raw: true }),
-                SpecializationMinorShortfall.findAll({ where: specWhere, raw: true }),
-                ExperientialLearningShortfall.findAll({ where, raw: true }),
-                FoundationCoreShortfall.findAll({ where: foundWhere, raw: true }),
-                UokFinePerformingArts.findAll({ where, raw: true }),
-                UokGlobalStudies.findAll({ where, raw: true }),
-                UokHumanities.findAll({ where, raw: true }),
-                UokPhysicalNaturalSciences.findAll({ where, raw: true }),
-                UokSocialSciences.findAll({ where, raw: true }),
-                DegreeProgressAudit.findAll({
-                    where: { class_year: batch },
-                    attributes: [
-                        'student_id', 'student_name', 'pe_group_name', 'course_credits_earned',
-                        'grade', 'major', 'minor', 'my_term', 'cumulative_gpa',
-                        'program_credits_earned', 'discipline_req_shortname', 'class_year',
-                        'plan_requirement_name', 'parent_pe_discipline_req_name',
-                        'course_code', 'course_connection_id', 'course_title'
-                    ],
-                    raw: true
-                }),
-                StudentsMajorMinor.findAll({ where: { batch }, raw: true })
-            ]);
+        const [
+            cgpa,
+            sports,
+            specMajor,
+            specMinor,
+            exp,
+            found,
+            uokFine,
+            uokGlobal,
+            uokHuman,
+            uokPhys,
+            uokSocial,
+            degreeAuditData,
+            { masterRecords, negPrereqs }
+        ] = await Promise.all([
+            CgpaShortfall.findAll({ where, raw: true }),
+            SportsShortfall.findAll({ where, raw: true }),
+            SpecializationMajorShortfall.findAll({ where: specWhere, raw: true }),
+            SpecializationMinorShortfall.findAll({ where: specWhere, raw: true }),
+            ExperientialLearningShortfall.findAll({ where, raw: true }),
+            FoundationCoreShortfall.findAll({ where: foundWhere, raw: true }),
+            UokFinePerformingArts.findAll({ where, raw: true }),
+            UokGlobalStudies.findAll({ where, raw: true }),
+            UokHumanities.findAll({ where, raw: true }),
+            UokPhysicalNaturalSciences.findAll({ where, raw: true }),
+            UokSocialSciences.findAll({ where, raw: true }),
+            DegreeProgressAudit.findAll({
+                where: { class_year: batch },
+                attributes: [
+                    'student_id', 'student_name', 'pe_group_name', 'course_credits_earned',
+                    'grade', 'major', 'minor', 'my_term', 'cumulative_gpa',
+                    'program_credits_earned', 'discipline_req_shortname', 'class_year',
+                    'plan_requirement_name', 'parent_pe_discipline_req_name',
+                    'course_code', 'course_connection_id', 'course_title'
+                ],
+                raw: true
+            }),
+            (async () => {
+                const [master, neg] = await Promise.all([
+                    StudentsMajorMinor.findAll({ where: { batch }, raw: true }),
+                    NegativePrerequisite.findAll({ where: { batch }, raw: true })
+                ]);
+                return { masterRecords: master, negPrereqs: neg };
+            })()
+        ]);
 
             console.log(`[Export Audit] Data Counts - DegreeAudit: ${degreeAuditData.length}, CGPA: ${cgpa.length}, Sports: ${sports.length}, SpecMajor: ${specMajor.length}, SpecMinor: ${specMinor.length}, Exp: ${exp.length}, Found: ${found.length}`);
             console.log(`[Export Audit] UoK Counts - Fine: ${uokFine.length}, Global: ${uokGlobal.length}, Human: ${uokHuman.length}, Phys: ${uokPhys.length}, Social: ${uokSocial.length}`);
@@ -159,12 +166,11 @@ const exportController = {
                     let initialMajor = master ? master.major : record.major;
                     let initialMinor = master ? master.minor : record.minor;
 
-                    // Robust cleaning if we ended up taking if from record.major or if master is also somehow dirty
+                    // Robust cleaning
                     const cleanStr = (val, fallback) => {
                         if (!val) return fallback;
                         const n = normalize(val);
                         if (n === 'undeclared major' || n === 'undeclared minor' || n === 'n/a' || n === '') return fallback;
-                        // For display, use original but stripped of artifacts
                         return val.toString().replace(/_x[0-9A-Fa-f]{4}_/g, '').replace(/[\r\n]+/g, ' ').trim();
                     };
 
@@ -183,26 +189,23 @@ const exportController = {
                         value_added: 0,
                         major: cleanStr(initialMajor, ''),
                         major_earned_credits: 0,
-                        major_core_count: 0,
+                        major_core_satisfied: new Set(),
                         minor: cleanStr(initialMinor, ''),
                         minor_earned_credits: 0,
-                        minor_core_count: 0,
+                        minor_core_satisfied: new Set(),
                         cgpa: 0,
                         total_earned_credits: 0,
-                        // Helpers for max term logic
                         max_term: 0,
-                        cgpa_map: {}, // term -> gpa
+                        cgpa_map: {}, 
                         program_credits_max: 0,
-                        processed_courses: new Set() // tracking for deduplication: "term|code|title|connection_id"
+                        processed_courses: new Set() 
                     };
                 }
 
                 const s = studentMap[record.student_id];
-                
                 const credits = parseFloat(record.course_credits_earned) || 0;
                 const hasCredits = record.course_credits_earned !== null && record.course_credits_earned !== undefined && record.course_credits_earned !== '';
                 
-                // Robust Deduplication: Use Term, Code, Title, and Connection ID as identity
                 const identity = [
                     record.my_term || '0',
                     normalize(record.course_code) || 'no_code',
@@ -214,12 +217,8 @@ const exportController = {
 
                 if (hasCredits && !isDuplicate) {
                     const gn = normalize(record.pe_group_name);
-                    if (gn === 'foundation core') {
-                        s.foundation_core += credits;
-                    }
-                    if (gn === 'experiential learning programs') {
-                        s.experiential_learning += credits;
-                    }
+                    if (gn === 'foundation core') s.foundation_core += credits;
+                    if (gn === 'experiential learning programs') s.experiential_learning += credits;
                     if (isUok(gn, 'UoK - Fine & Performing Arts')) s.uok_fine += credits;
                     if (isUok(gn, 'UoK - Global Studies')) s.uok_global += credits;
                     if (isUok(gn, 'UoK - Humanities')) s.uok_human += credits;
@@ -228,36 +227,43 @@ const exportController = {
                     if (gn === 'value added courses') s.value_added += credits;
                 }
 
-                // Always track this row to prevent repeats, even if it has no IDs
                 s.processed_courses.add(identity);
 
                 if (!isDuplicate && normalize(record.pe_group_name) === 'sports courses' && record.grade === 'S') {
                     s.sports += 1;
                 }
 
-                // Specialization Logic (Direct by discipline_req_shortname)
+                // Specialization Logic
                 const type = normalize(record.discipline_req_shortname);
+                const code = normalize(record.course_code);
                 if (hasCredits && !isDuplicate) {
-                    if (type === 'mjco' || type === 'mjel') {
-                        s.major_earned_credits += credits;
-                    }
-                    if (type === 'mnco' || type === 'mnel') {
-                        s.minor_earned_credits += credits;
-                    }
+                    if (type === 'mjco' || type === 'mjel') s.major_earned_credits += credits;
+                    if (type === 'mnco' || type === 'mnel') s.minor_earned_credits += credits;
                 }
+                
                 if (!isDuplicate) {
-                    if (type === 'mjco') s.major_core_count += 1;
-                    if (type === 'mnco') s.minor_core_count += 1;
+                    if (type === 'mjco') {
+                        const area = normalize(s.major);
+                        const clusterId = (clusterLookup[area] && clusterLookup[area]['major']) 
+                            ? clusterLookup[area]['major'].idMap[code] 
+                            : null;
+                        s.major_core_satisfied.add(clusterId ? `CLUSTER_${clusterId}` : code);
+                    }
+                    if (type === 'mnco') {
+                        const area = normalize(s.minor);
+                        const clusterId = (clusterLookup[area] && clusterLookup[area]['minor']) 
+                            ? clusterLookup[area]['minor'].idMap[code] 
+                            : null;
+                        s.minor_core_satisfied.add(clusterId ? `CLUSTER_${clusterId}` : code);
+                    }
                 }
 
-                // CGPA Logic Helpers
                 const termVal = parseInt(record.my_term);
                 if (!isNaN(termVal)) {
                     if (termVal > s.max_term) s.max_term = termVal;
                     if (record.cumulative_gpa) s.cgpa_map[termVal] = record.cumulative_gpa;
                 }
 
-                // Total Earned
                 const pCredits = parseInt(record.program_credits_earned) || 0;
                 if (pCredits > s.program_credits_max) s.program_credits_max = pCredits;
             });
@@ -302,11 +308,11 @@ const exportController = {
                 }
 
                 // Add Target Core Counts from Annexure
-                const majorTarget = getTargetCount(s.major, 'Major');
-                const minorTarget = getTargetCount(s.minor, 'Minor');
+                const majorTarget = getTargetCountRefined(s.major, 'Major');
+                const minorTarget = getTargetCountRefined(s.minor, 'Minor');
 
-                s.major_core_count = `${s.major_core_count} (${majorTarget})`;
-                s.minor_core_count = `${s.minor_core_count} (${minorTarget})`;
+                s.major_core_count = `${s.major_core_satisfied.size} (${majorTarget})`;
+                s.minor_core_count = `${s.minor_core_satisfied.size} (${minorTarget})`;
 
                 // Adjust Major/Minor text if empty
                 if (!s.major) s.major = 'Undeclared Major';

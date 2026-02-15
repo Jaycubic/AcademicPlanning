@@ -2,28 +2,26 @@
 const cron = require('node-cron');
 const { fn, col } = require('sequelize');
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
-const redis = require('redis');
+const redisClient = require('../utils/redisClient'); // Use singleton
 require('dotenv').config();
 const logger = require('../utils/logger');
 
-
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-
-redisClient.on('error', (err) => logger.error(err, 'Redis Client Error'));
-redisClient.connect();
-
+let isRunning = false;
 
 async function cacheSportsRegisteredStudents() {
+  if (isRunning) {
+    logger.warn('Skipping cacheSportsRegisteredStudents run: Previous job still active.');
+    return;
+  }
+  isRunning = true;
+
   try {
     logger.info('Caching sports registered students data...');
 
     const PAGE_SIZE = 100;
     // Total Count
     const totalCount = await SportsRegisteredStudents.count();
-    await redisClient.setEx('totalSportsRegisteredStudentsCount', 600, JSON.stringify({ total: totalCount }));
+    await redisClient.setEx('totalSportsRegisteredStudentsCount', 3600, JSON.stringify({ total: totalCount }));
     logger.info({ total: totalCount }, 'Cached totalSportsRegisteredStudentsCount');
 
     // Example aggregate: Sports Course Counts
@@ -37,7 +35,7 @@ async function cacheSportsRegisteredStudents() {
       sports_course: item.sports_course,
       count: parseInt(item.count),
     }));
-    await redisClient.setEx('sportsCourseCounts', 600, JSON.stringify(formattedSportsCourseCounts));
+    await redisClient.setEx('sportsCourseCounts', 3600, JSON.stringify(formattedSportsCourseCounts));
     logger.info({ count: formattedSportsCourseCounts.length }, 'Cached sportsCourseCounts');
 
     // Paginated Caching for All Records
@@ -50,22 +48,24 @@ async function cacheSportsRegisteredStudents() {
         order: [['stu_num', 'ASC']],
         raw: true,
       });
-      await redisClient.setEx(`sportsRegisteredStudents:page:${page}`, 600, JSON.stringify(records));
+      await redisClient.setEx(`sportsRegisteredStudents:page:${page}`, 3600, JSON.stringify(records));
       logger.info({ page, count: records.length }, 'Cached sportsRegisteredStudents page');
 
     }
-    await redisClient.setEx('totalPagesSportsRegisteredStudents', 600, totalPages.toString());
+    await redisClient.setEx('totalPagesSportsRegisteredStudents', 3600, totalPages.toString());
     logger.info({ totalPages }, 'Cached totalPagesSportsRegisteredStudents');
   } catch (error) {
     logger.error(error, 'Error in cacheSportsRegisteredStudents');
+  } finally {
+    isRunning = false;
   }
 }
 
 
 function startCronJob() {
-  logger.info('Cron job started: Caching sports registered students data every 5 seconds.');
+  logger.info('Cron job started: Caching sports registered students data every 10 minutes.');
 
-  cron.schedule('*/5 * * * * *', cacheSportsRegisteredStudents);
+  cron.schedule('*/10 * * * *', cacheSportsRegisteredStudents);
   cacheSportsRegisteredStudents(); // Run immediately on start
 }
 

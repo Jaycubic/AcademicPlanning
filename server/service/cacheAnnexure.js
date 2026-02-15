@@ -2,21 +2,19 @@
 const cron = require('node-cron');
 const { fn, col } = require('sequelize');
 const Annexure = require('../models/Annexure');
-const redis = require('redis');
+const redisClient = require('../utils/redisClient'); // Use singleton
 require('dotenv').config();
 const logger = require('../utils/logger');
 
-
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-
-redisClient.on('error', (err) => logger.error(err, 'Redis Client Error'));
-redisClient.connect();
-
+let isRunning = false;
 
 async function cacheAnnexure() {
+  if (isRunning) {
+    logger.warn('Skipping cacheAnnexure run: Previous job still active.');
+    return;
+  }
+  isRunning = true;
+
   try {
     logger.info('Caching annexure data...');
 
@@ -26,7 +24,7 @@ async function cacheAnnexure() {
 
     // Total Count
     const totalCount = await Annexure.count();
-    await redisClient.setEx('totalAnnexureCount', 600, JSON.stringify({ total: totalCount }));
+    await redisClient.setEx('totalAnnexureCount', 3600, JSON.stringify({ total: totalCount }));
     logger.info({ total: totalCount }, 'Cached totalAnnexureCount');
 
 
@@ -41,7 +39,7 @@ async function cacheAnnexure() {
       academic_year: item.academic_year,
       count: parseInt(item.count),
     }));
-    await redisClient.setEx('academicYearCounts', 600, JSON.stringify(formattedAcademicYearCounts));
+    await redisClient.setEx('academicYearCounts', 3600, JSON.stringify(formattedAcademicYearCounts));
     logger.info({ count: formattedAcademicYearCounts.length }, 'Cached academicYearCounts');
 
 
@@ -57,25 +55,26 @@ async function cacheAnnexure() {
         order: [['id', 'ASC']],
         raw: true,
       });
-      await redisClient.setEx(`annexure:page:${page}`, 600, JSON.stringify(records));
+      await redisClient.setEx(`annexure:page:${page}`, 3600, JSON.stringify(records));
       logger.info({ page, count: records.length }, 'Cached annexure page');
 
     }
 
-    await redisClient.setEx('totalPagesAnnexure', 600, totalPages.toString());
+    await redisClient.setEx('totalPagesAnnexure', 3600, totalPages.toString());
     console.log('Cached totalPagesAnnexure:', totalPages);
 
   } catch (error) {
     console.error('Error in cacheAnnexure:', error);
+  } finally {
+    isRunning = false;
   }
 }
 
 function startCronJob() {
-  logger.info('Cron job started: Caching annexure data every 5 seconds.');
+  logger.info('Cron job started: Caching annexure data every 10 minutes.');
 
-  // node-cron supports an optional seconds field as the first field.
-  // Use '*/5 * * * * *' to run every 5 seconds.
-  cron.schedule('*/5 * * * * *', cacheAnnexure);
+  // Run every 10 minutes
+  cron.schedule('*/10 * * * *', cacheAnnexure);
   cacheAnnexure(); // Run immediately on start
 }
 

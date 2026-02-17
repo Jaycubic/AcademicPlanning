@@ -75,12 +75,11 @@ function parseMandatoryCourses(raw) {
   return [];
 }
 
-// Helper: Mapping BDES -> UGDES, etc.
+// Helper: etc.
 function getLookupBatch(batch) {
   if (!batch) return '';
-  // User Requirement: "Batch that has 'BDES' is stored as 'UGDES'"
-  // We assume it preserves the year, e.g. BDES2024 -> UGDES2024.
-  return batch.replace('BDES', 'UGDES');
+  // User Requirement: "Data fixed to use Uniform BDES", so no replacement needed.
+  return batch;
 }
 
 const specializationAuditingController = {

@@ -558,57 +558,41 @@ const specializationAuditingController = {
                     }
 
                     if (!hasPass && !hasEnrolled) {
-                      const hasFail = prereqStatuses.some(s => typeof s === 'string' && s.trim().toLowerCase() === 'fail');
-
-                      // Filter prerequisites to find Core courses for this specific Major
-                      const majorArea = (data.major || '').trim();
-                      
-                      const corePrereqs = prereqs.filter(p => {
-                        // Context-aware lookup
-                        let contextShortName = null;
-                        if (shortNameContextMap[majorArea] && shortNameContextMap[majorArea]['Major']) {
-                            contextShortName = shortNameContextMap[majorArea]['Major'][p];
-                        }
-                        
-                        // Fallback: Check global map if context fails? (Maybe not, strict is better)
-                        // But let's debug what short_name we found
-                        if (studentId === '250191') {
-                            console.log(`[DEBUG 250191] Filter Check: Course '${p}' -> ShortName: '${contextShortName}' (Expected 'MjCo')`);
-                        }
-                        
-                        return contextShortName === 'MjCo';
-                      });
-                      
-                      if (studentId === '250191') {
-                          console.log(`[DEBUG 250191] corePrereqs identified: [${corePrereqs.join(', ')}]`);
-                      }
-
-                      if (corePrereqs.length > 0) {
-                        // Logic: If there's at least one MjCo course among the missing prerequisites, we flag the record. 
-                        // We label it with the FIRST MjCo course we found.
-                        const targetCourse = corePrereqs[0];
-                        const prereqLabel = `(Missing Core: ${targetCourse})`;
-                        
-                        if (hasFail) {
-                          failed.push(prereqLabel);
-                        } else {
-                          missing.push(prereqLabel);
-                        }
-                        
-                        if (batch === 'UGLE2025' || studentId === '250951' || studentId === '240951' || studentId === '250191') {
-                          console.log(`[DEBUG PREREQ] Student: ${studentId} | Flagged: ${prereqLabel}`);
-                        }
-                      } else {
-                        // No mandatory core course found in prerequisites for this specialization
-                        if (batch === 'UGLE2025' || studentId === '250951' || studentId === '240951' || studentId === '250191') {
-                          console.log(`[DEBUG PREREQ] Student: ${studentId} | Skipping Flag: No 'MjCo' found in prerequisites for Major '${data.major}'`);
-                        }
-                      }
-                    } else {
-                        if (studentId === '250191') {
-                             console.log(`[DEBUG 250191] Skipping Flag: Student has passed or is enrolled in at least one prerequisite.`);
-                        }
+                       // [LEGACY logic removed: used to check if ANY pass existed]
                     }
+
+                    // --- NEW: AND Logic for Core Prerequisites ---
+                    const majorArea = (data.major || '').trim();
+                    const corePrereqs = prereqs.filter(p => {
+                      const contextShortName = (shortNameContextMap[majorArea] && shortNameContextMap[majorArea]['Major']) 
+                        ? shortNameContextMap[majorArea]['Major'][p] 
+                        : null;
+                      return contextShortName === 'MjCo';
+                    });
+
+                    corePrereqs.forEach(p => {
+                        const status = data.courses[p];
+                        const isSatisfied = (typeof status === 'string' && status.trim().toLowerCase() === 'pass') || status === null || status === '';
+                        
+                        if (studentId === '250191') {
+                            console.log(`[DEBUG 250191] Checking Core '${p}': status = ${status} | Satisfied: ${isSatisfied}`);
+                        }
+
+                        if (!isSatisfied) {
+                            const prereqLabel = `(Missing Core: ${p})`;
+                            const isFail = typeof status === 'string' && status.trim().toLowerCase() === 'fail';
+                            
+                            if (isFail) {
+                                failed.push(prereqLabel);
+                            } else {
+                                missing.push(prereqLabel);
+                            }
+
+                            if (batch === 'UGLE2025' || studentId === '250951' || studentId === '240951' || studentId === '250191') {
+                                console.log(`[DEBUG PREREQ] Student: ${studentId} | Flagged: ${prereqLabel}`);
+                            }
+                        }
+                    });
                   } else {
                       if (studentId === '250191') {
                           console.log(`[DEBUG 250191] No prerequisites found for this major key.`);
@@ -705,10 +689,11 @@ const specializationAuditingController = {
                   const hasPass = prereqStatuses.some(s => typeof s === 'string' && s.trim().toLowerCase() === 'pass');
                   const hasEnrolled = prereqStatuses.includes(null) || prereqStatuses.includes('');
                   
-                  if (!hasPass && !hasEnrolled) {
-                    const hasFail = prereqStatuses.some(s => typeof s === 'string' && s.trim().toLowerCase() === 'fail');
+                    if (!hasPass && !hasEnrolled) {
+                       // [LEGACY logic removed]
+                    }
 
-                    // Filter prerequisites to find Core courses for this specific Minor
+                    // --- NEW: AND Logic for Minor Core Prerequisites ---
                     const minorArea = (data.minor || '').trim();
                     const corePrereqs = prereqs.filter(p => {
                       const contextShortName = (shortNameContextMap[minorArea] && shortNameContextMap[minorArea]['Minor']) 
@@ -717,19 +702,21 @@ const specializationAuditingController = {
                       return contextShortName === 'MnCo';
                     });
 
-                    if (corePrereqs.length > 0) {
-                      const targetCourse = corePrereqs[0];
-                      const prereqLabel = `(Missing Core: ${targetCourse})`;
-                      
-                      if (hasFail) {
-                        failed.push(prereqLabel);
-                      } else {
-                        missing.push(prereqLabel);
-                      }
-                    } else {
-                      // No mandatory core course found in prerequisites for this specialization
-                    }
-                  }
+                    corePrereqs.forEach(p => {
+                        const status = data.courses[p];
+                        const isSatisfied = (typeof status === 'string' && status.trim().toLowerCase() === 'pass') || status === null || status === '';
+                        
+                        if (!isSatisfied) {
+                            const prereqLabel = `(Missing Core: ${p})`;
+                            const isFail = typeof status === 'string' && status.trim().toLowerCase() === 'fail';
+                            
+                            if (isFail) {
+                                failed.push(prereqLabel);
+                            } else {
+                                missing.push(prereqLabel);
+                            }
+                        }
+                    });
                 }
 
               if (missing.length > 0 || failed.length > 0) {

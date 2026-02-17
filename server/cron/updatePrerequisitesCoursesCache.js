@@ -20,17 +20,26 @@ async function updatePrerequisitesCoursesCache() {
       where: {
         category: { [Op.in]: ['Major', 'Minor'] }
       },
-      attributes: ['batch', 'area', 'category', 'course_code', 'semester'],
+      attributes: ['batch', 'area', 'category', 'course_code', 'semester', 'short_name'],
       raw: true,
     });
     
-    // Filter for Year 1 semesters (Sem 1, Sem 2, Sem 1/2, etc.)
+    // Filter for Year 1 semesters (Sem 1, Sem 2, Sem 1/2, etc.) AND core types
     const year1Records = annexureData.filter(r => {
       const sem = (r.semester || '').toLowerCase();
       // Flexible matching for Semester 1 or 2
       const isSem1 = sem.includes('sem') && sem.includes('1');
       const isSem2 = sem.includes('sem') && sem.includes('2');
-      return isSem1 || isSem2;
+      
+      if (!isSem1 && !isSem2) return false;
+
+      // STRICT Filtering: Major -> MjCo, Minor -> MnCo
+      const sn = (r.short_name || '').trim(); // Keep original case or verify? User said "MjCo"
+      // Using strict string match as user requested specific strings, but let's be safe with trimming
+      if (r.category === 'Major') return sn === 'MjCo';
+      if (r.category === 'Minor') return sn === 'MnCo';
+      
+      return false; 
     });
 
     // Group by batch, area, category

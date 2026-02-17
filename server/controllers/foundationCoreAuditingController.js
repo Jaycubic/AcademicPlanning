@@ -432,7 +432,7 @@ const foundationCoreAuditingController = {
 
       const students = await FoundationCoreShortfall.findAll({
         where,
-        order: [['student_name', 'ASC']],
+        order: [['student_id', 'ASC']],
         raw: true,
       });
 

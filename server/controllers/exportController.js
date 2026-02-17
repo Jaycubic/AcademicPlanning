@@ -400,6 +400,8 @@ const exportController = {
             const uokHumanMap = makeMap(ensureNum(uokHuman));
             const uokPhysMap = makeMap(ensureNum(uokPhys));
             const uokSocialMap = makeMap(ensureNum(uokSocial));
+            const specMajorMap = makeMap(ensureNum(specMajor));
+            const specMinorMap = makeMap(ensureNum(specMinor));
             // Specs can have multiple lines per student maybe? Assuming one shortfall obj per student in DB design or we handle multiples
             // The models usually store one row per shortfall context, but findAll returns rows. 
             // Specs are unique by student-sem usually? Wait, findAll returns arrays. 
@@ -502,6 +504,24 @@ const exportController = {
                         if (msg) parts[u.name] = msg;
                     }
                 });
+
+                // 3a. Major Specialization
+                if (specMajorMap[s.student_id]) {
+                    const sm = specMajorMap[s.student_id];
+                    const smParts = {};
+                    if (sm.missing_courses && sm.missing_courses.length) smParts['MISSING COURSES'] = sm.missing_courses;
+                    if (sm.failed_courses && sm.failed_courses.length) smParts['FAILED COURSES'] = sm.failed_courses;
+                    if (Object.keys(smParts).length > 0) parts['MAJOR'] = smParts;
+                }
+
+                // 3b. Minor Specialization
+                if (specMinorMap[s.student_id]) {
+                    const sm = specMinorMap[s.student_id];
+                    const smParts = {};
+                    if (sm.missing_courses && sm.missing_courses.length) smParts['MISSING COURSES'] = sm.missing_courses;
+                    if (sm.failed_courses && sm.failed_courses.length) smParts['FAILED COURSES'] = sm.failed_courses;
+                    if (Object.keys(smParts).length > 0) parts['MINOR'] = smParts;
+                }
 
                 // 4. Sports
                 if (sportsMap[s.student_id]) {

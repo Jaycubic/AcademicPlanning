@@ -391,8 +391,8 @@ const uokAuditingController = {
       // Flatten
       let allShortfalls = results.flat();
 
-      // Sort by student name
-      allShortfalls.sort((a, b) => a.student_name.localeCompare(b.student_name));
+      // Sort by student_id
+      allShortfalls.sort((a, b) => a.student_id.localeCompare(b.student_id));
 
       // Calculate Stats
       const stats = {

@@ -789,8 +789,8 @@ const specializationAuditingController = {
         ...minorRows.map(r => ({ ...r, type: 'Minor', specialization: r.minor }))
       ];
 
-      // Sort
-      combined.sort((a, b) => a.student_name.localeCompare(b.student_name));
+      // Sort by student_id
+      combined.sort((a, b) => a.student_id.localeCompare(b.student_id));
 
       const uniqueStudents = new Set(combined.map(s => s.student_id));
       const totalCount = uniqueStudents.size;

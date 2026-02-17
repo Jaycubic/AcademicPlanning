@@ -233,12 +233,23 @@ const specializationAuditingController = {
 
       // Transform into a Map: StudentID -> { info, courses: { Code: Grade } }
       const studentMap = {};
+      
+      const cleanStr = (val) => {
+          if (!val) return '';
+          let s = val.toString();
+          // Remove "Undeclared Major/Minor" text specifically as it causes pollution in wrong columns
+          s = s.replace(/Undeclared Major/gi, '').replace(/Undeclared Minor/gi, '');
+          // Replace newlines with space, remove specific hex garbage if any (seen in export)
+          s = s.replace(/[\r\n]+/g, ' ').replace(/_x[0-9A-Fa-f]{4}_/g, '');
+          return s.trim();
+      };
+
       allStudentRecords.forEach(r => {
         if (!studentMap[r.student_id]) {
           studentMap[r.student_id] = {
             student_name: r.student_name,
-            major: r.major,
-            minor: r.minor,
+            major: cleanStr(r.major),
+            minor: cleanStr(r.minor),
             courses: {}
           };
         }
@@ -494,16 +505,11 @@ const specializationAuditingController = {
               });
 
                   // --- NEW: Prerequisite Check for Major ---
-                  // Use Clean Major from Master Data if available, else fallback to raw
-                  const cleanMajor = (masterStudentMap[studentId] && masterStudentMap[studentId].major) 
-                                     ? masterStudentMap[studentId].major 
-                                     : (data.major || '').trim();
-                                     
-                  const majorKey = `${cleanMajor}|Major`;
+                  const majorKey = `${(data.major || '').trim()}|Major`;
                   const prereqs = prereqCacheMap[majorKey] || [];
                   
                   if (studentId === '250244') {
-                     console.log(`[DEBUG 250244] Major Prereq Check START. CleanMajor: '${cleanMajor}', RawMajor: '${data.major}', Key: '${majorKey}'`);
+                     console.log(`[DEBUG 250244] Major Prereq Check START. Major (Raw): '${data.major}', Key: '${majorKey}'`);
                      console.log(`[DEBUG 250244] Prereqs found in cache for EXACT key: [${prereqs.join(', ')}]`);
                      
                      if (prereqs.length === 0) {
@@ -536,7 +542,7 @@ const specializationAuditingController = {
                       const hasFail = prereqStatuses.some(s => typeof s === 'string' && s.trim().toLowerCase() === 'fail');
 
                       // Filter prerequisites to find Core courses for this specific Major
-                      const majorArea = cleanMajor;
+                      const majorArea = (data.major || '').trim();
                       
                       const corePrereqs = prereqs.filter(p => {
                         // Context-aware lookup

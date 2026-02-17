@@ -498,8 +498,16 @@ const specializationAuditingController = {
                   const prereqs = prereqCacheMap[majorKey] || [];
                   
                   if (studentId === '250244') {
-                     console.log(`[DEBUG 250244] Major Prereq Check START. Major: '${data.major}', Key: '${majorKey}'`);
-                     console.log(`[DEBUG 250244] Prereqs found in cache: [${prereqs.join(', ')}]`);
+                     console.log(`[DEBUG 250244] Major Prereq Check START. Major (Raw): '${data.major}', Key: '${majorKey}'`);
+                     console.log(`[DEBUG 250244] Prereqs found in cache for EXACT key: [${prereqs.join(', ')}]`);
+                     
+                     if (prereqs.length === 0) {
+                         console.log(`[DEBUG 250244] No prerequisites found. Inspecting available keys starting with 'Data'...`);
+                         const allKeys = Object.keys(prereqCacheMap);
+                         const candidates = allKeys.filter(k => k.startsWith('Data') || k.includes('Science'));
+                         console.log(`[DEBUG 250244] Candidate Keys in Cache:`);
+                         candidates.forEach(c => console.log(`   - '${c}' -> [${prereqCacheMap[c].join(', ')}]`));
+                     }
                   }
 
                   if (prereqs.length > 0) {

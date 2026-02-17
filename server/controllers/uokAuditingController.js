@@ -21,18 +21,6 @@ const UOKS = [
   { name: 'UoK - Social Sciences', model: UokSocialSciences },
 ];
 
-// Helper: Get BDES/UGDES variants
-function getBatchVariants(batch) {
-  if (!batch) return [];
-  const variants = [batch];
-  if (batch.startsWith('BDES')) {
-    variants.push(batch.replace('BDES', 'UGDES'));
-  } else if (batch.startsWith('UGDES')) {
-    variants.push(batch.replace('UGDES', 'BDES'));
-  }
-  return [...new Set(variants)];
-}
-
 const uokAuditingController = {
   async getUniqueBatches(req, res) {
     try {
@@ -59,10 +47,8 @@ const uokAuditingController = {
     try {
       const { batch } = req.query;
       if (!batch) return res.status(400).json({ message: 'Batch required' });
-      
-      const variants = getBatchVariants(batch);
-      const batchInfo = await BatchAcademicYears.findOne({ where: { batch: { [Op.in]: variants } } });
-      
+
+      const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
       if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });
 
       res.json(batchInfo.valid_academic_years);
@@ -77,9 +63,7 @@ const uokAuditingController = {
       const { batch, academicYear } = req.query;
       if (!batch || !academicYear) return res.status(400).json({ message: 'Batch and academicYear required' });
 
-      const variants = getBatchVariants(batch);
-      const batchInfo = await BatchAcademicYears.findOne({ where: { batch: { [Op.in]: variants } } });
-      
+      const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
       if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });
 
       const validYears = batchInfo.valid_academic_years;

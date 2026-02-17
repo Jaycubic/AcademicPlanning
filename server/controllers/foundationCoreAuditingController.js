@@ -96,9 +96,15 @@ const checkRequirements = (mandatory, records) => {
 
 /**
  * Intelligent mandatory course lookup
- * Handles comma-separated batch lists in cache
+ * Handles batch normalization (B -> UG) and comma-separated batch lists in cache
  */
 const findMandatoryCourses = async (studentBatch, academicYear, yearLevel) => {
+  // Normalize batch: BDES2024 -> UGDES2024
+  let normalized = studentBatch;
+  if (studentBatch.startsWith('B')) {
+    normalized = 'UG' + studentBatch.substring(1);
+  }
+
   // Fetch relevant entries
   const cacheEntries = await FoundationCoursesCache.findAll({
     where: { academic_year: academicYear, year_level: yearLevel }
@@ -107,7 +113,7 @@ const findMandatoryCourses = async (studentBatch, academicYear, yearLevel) => {
   // Match against comma-separated list
   const match = cacheEntries.find(entry => {
     const batchList = entry.batch.split(',').map(b => b.trim());
-    return batchList.includes(studentBatch);
+    return batchList.includes(normalized) || batchList.includes(studentBatch);
   });
 
   return match ? match.mandatory_courses : [];

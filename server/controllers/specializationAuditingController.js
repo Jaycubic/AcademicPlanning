@@ -76,6 +76,12 @@ function parseMandatoryCourses(raw) {
 }
 
 // Helper: Mapping BDES -> UGDES, etc.
+function getLookupBatch(batch) {
+  if (!batch) return '';
+  // User Requirement: "Batch that has 'BDES' is stored as 'UGDES'"
+  // We assume it preserves the year, e.g. BDES2024 -> UGDES2024.
+  return batch.replace('BDES', 'UGDES');
+}
 
 const specializationAuditingController = {
   async getUniqueBatches(req, res) {
@@ -178,9 +184,8 @@ const specializationAuditingController = {
       await sequelize.query('TRUNCATE TABLE "app"."specialization_minor_shortfall" RESTART IDENTITY CASCADE;');
       console.log(`[Specialization Audit] Truncated tables.`);
 
-      console.log(`[Specialization Audit] Truncated tables.`);
-
-      console.log(`[Specialization Audit] Batch: ${batch}`);
+      const lookupBatch = getLookupBatch(batch);
+      console.log(`[Specialization Audit] Batch: ${batch}, Lookup Batch: ${lookupBatch}`);
 
       const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
       if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });
@@ -270,7 +275,7 @@ const specializationAuditingController = {
 
       // Fetch ALL Prerequisite courses cache for this Batch
       const prereqCacheData = await PrerequisitesCoursesCache.findAll({
-        where: { batch: batch },
+        where: { batch: lookupBatch },
         raw: true
       });
       // Map structure: specializationName|category -> [prerequisiteCourses]
@@ -278,7 +283,7 @@ const specializationAuditingController = {
       prereqCacheData.forEach(p => {
         prereqCacheMap[`${p.specialization}|${p.category}`] = p.prerequisite_courses || [];
       });
-      console.log(`[Specialization Audit] Loaded ${prereqCacheData.length} prereq cache entries for batch ${batch}. Keys:`, Object.keys(prereqCacheMap));
+      console.log(`[Specialization Audit] Loaded ${prereqCacheData.length} prereq cache entries for lookup batch ${lookupBatch}. Keys:`, Object.keys(prereqCacheMap));
       
       // Fetch Short Name mapping from Annexure for the Batch (Context-Aware)
       const annexureData = await Annexure.findAll({

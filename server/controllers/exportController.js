@@ -248,7 +248,12 @@ const exportController = {
                 const category = normalize(pc.category);
                 
                 // Use the same cluster logic to count unique cores
-                const courses = pc.prerequisite_courses || [];
+                let courses = pc.prerequisite_courses || [];
+                if (typeof courses === 'string') {
+                    try { courses = JSON.parse(courses); } catch (e) { courses = []; }
+                }
+                if (!Array.isArray(courses)) courses = [];
+
                 const uniqueCores = new Set();
                 
                 courses.forEach(c => {
@@ -280,9 +285,13 @@ const exportController = {
 
                     const cleanStr = (val, fallback) => {
                         if (!val) return fallback;
-                        const n = normalize(val);
-                        if (n === 'undeclared major' || n === 'undeclared minor' || n === 'n/a' || n === '') return fallback;
-                        return val.toString().replace(/_x[0-9A-Fa-f]{4}_/g, '').replace(/[\r\n]+/g, ' ').trim();
+                        let s = val.toString();
+                        // Logic match with specializationAuditingController
+                        s = s.replace(/Undeclared Major/gi, '').replace(/Undeclared Minor/gi, '');
+                        s = s.replace(/[\r\n]+/g, ' ').replace(/_x[0-9A-Fa-f]{4}_/g, '');
+                        s = s.trim();
+                        if (s === '' || s.toLowerCase() === 'n/a') return fallback;
+                        return s;
                     };
 
                     studentMap[record.student_id] = {

@@ -306,7 +306,7 @@ const cgpaAuditingController = {
 
       const rows = await CgpaShortfall.findAll({
         where,
-        order: [['student_name', 'ASC']],
+        order: [['student_id', 'ASC']],
         limit: parseInt(limit),
         offset,
         raw: true

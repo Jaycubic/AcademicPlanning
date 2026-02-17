@@ -14,6 +14,7 @@ const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const Annexure = require('../models/Annexure');
 const StudentsMajorMinor = require('../models/StudentsMajorMinor');
 const NegativePrerequisite = require('../models/NegativePrerequisite');
+const PrerequisitesCoursesCache = require('../models/PrerequisitesCoursesCache');
 
 const { Op } = require('sequelize');
 const ExcelJS = require('exceljs');
@@ -115,7 +116,7 @@ const exportController = {
             uokPhys,
             uokSocial,
             degreeAuditData,
-            { masterRecords, negPrereqs }
+            { masterRecords, negPrereqs, prereqCache }
         ] = await Promise.all([
             CgpaShortfall.findAll({ where, raw: true }),
             SportsShortfall.findAll({ where, raw: true }),
@@ -140,11 +141,12 @@ const exportController = {
                 raw: true
             }),
             (async () => {
-                const [master, neg] = await Promise.all([
+                const [master, neg, pc] = await Promise.all([
                     StudentsMajorMinor.findAll({ where: { batch }, raw: true }),
-                    NegativePrerequisite.findAll({ where: { batch }, raw: true })
+                    NegativePrerequisite.findAll({ where: { batch }, raw: true }),
+                    PrerequisitesCoursesCache.findAll({ where: { batch }, raw: true })
                 ]);
-                return { masterRecords: master, negPrereqs: neg };
+                return { masterRecords: master, negPrereqs: neg, prereqCache: pc };
             })()
         ]);
 
@@ -239,6 +241,29 @@ const exportController = {
                 return (targetMapRefined[a] && targetMapRefined[a][c]) ? targetMapRefined[a][c].size : 0;
             };
 
+            // --- BUILD PREREQ TARGET MAP (From Cache) ---
+            const prereqTargetMap = {}; // area -> category -> count
+            (prereqCache || []).forEach(pc => {
+                const area = normalize(pc.specialization);
+                const category = normalize(pc.category);
+                
+                // Use the same cluster logic to count unique cores
+                const courses = pc.prerequisite_courses || [];
+                const uniqueCores = new Set();
+                
+                courses.forEach(c => {
+                    const code = normalize(c);
+                    // Check cluster
+                    const clusterId = (clusterLookup[area] && clusterLookup[area][category]) 
+                        ? clusterLookup[area][category].idMap[code] 
+                        : null;
+                    uniqueCores.add(clusterId ? `CLUSTER_${clusterId}` : code);
+                });
+
+                if (!prereqTargetMap[area]) prereqTargetMap[area] = {};
+                prereqTargetMap[area][category] = uniqueCores.size;
+            });
+
             const studentMap = {};
             const studentMasterMap = (masterRecords || []).reduce((acc, r) => {
                 acc[r.student_id] = r;
@@ -248,8 +273,10 @@ const exportController = {
             degreeAuditData.forEach(record => {
                 if (!studentMap[record.student_id]) {
                     const master = studentMasterMap[record.student_id];
-                    let initialMajor = master ? master.major : record.major;
-                    let initialMinor = master ? master.minor : record.minor;
+                    
+                    // Robust Major/Minor Resolution: Fallback to record if master is missing OR empty
+                    let initialMajor = (master && master.major) ? master.major : record.major;
+                    let initialMinor = (master && master.minor) ? master.minor : record.minor;
 
                     const cleanStr = (val, fallback) => {
                         if (!val) return fallback;
@@ -390,9 +417,25 @@ const exportController = {
                     s.student_id = studentIdNum;
                 }
 
-                // Add Target Core Counts from Annexure
-                const majorTarget = getTargetCountRefined(s.major, 'Major');
-                const minorTarget = getTargetCountRefined(s.minor, 'Minor');
+                // Add Target Core Counts from Annexure OR Prerequisite Cache (for Year 1 / specific logic)
+                const getBestTarget = (spec, cat) => {
+                    if (!spec) return 0;
+                    const s = normalize(spec);
+                    const c = normalize(cat);
+                    
+                    // Priority 1: Prereq Cache (Explicit MjCo/MnCo for Sem 1/2 as per new requirement)
+                    // If prereqTargetMap has an entry for this spec, use it. This effectively targets Year 1 logic
+                    // if the cache is populated for this batch.
+                    if (prereqTargetMap[s] && prereqTargetMap[s][c] !== undefined) {
+                        return prereqTargetMap[s][c];
+                    }
+                    
+                    // Priority 2: Standard Annexure Count (Fallback for other batches)
+                    return getTargetCountRefined(spec, cat);
+                };
+
+                const majorTarget = getBestTarget(s.major, 'Major');
+                const minorTarget = getBestTarget(s.minor, 'Minor');
 
                 s.major_core_count = `${s.major_core_satisfied.size} (${majorTarget})`;
                 s.minor_core_count = `${s.minor_core_satisfied.size} (${minorTarget})`;

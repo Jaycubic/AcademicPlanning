@@ -507,15 +507,15 @@ const specializationAuditingController = {
                   const majorKey = `${(data.major || '').trim()}|Major`;
                   const prereqs = prereqCacheMap[majorKey] || [];
                   
-                  if (studentId === '250244') {
-                     console.log(`[DEBUG 250244] Major Prereq Check START. Major (Raw): '${data.major}', Key: '${majorKey}'`);
-                     console.log(`[DEBUG 250244] Prereqs found in cache for EXACT key: [${prereqs.join(', ')}]`);
+                  if (studentId === '250191') {
+                     console.log(`[DEBUG 250191] Major Prereq Check START. Batch: ${batch}. Major (Raw): '${data.major}', Key: '${majorKey}'`);
+                     console.log(`[DEBUG 250191] Prereqs found in cache for EXACT key: [${prereqs.join(', ')}]`);
                      
                      if (prereqs.length === 0) {
-                         console.log(`[DEBUG 250244] No prerequisites found. Inspecting available keys starting with 'Data'...`);
+                         console.log(`[DEBUG 250191] No prerequisites found. Inspecting available keys starting with 'Design' or 'Data'...`);
                          const allKeys = Object.keys(prereqCacheMap);
-                         const candidates = allKeys.filter(k => k.startsWith('Data') || k.includes('Science'));
-                         console.log(`[DEBUG 250244] Candidate Keys in Cache:`);
+                         const candidates = allKeys.filter(k => k.startsWith('Design') || k.startsWith('Data') || k.includes('Science'));
+                         console.log(`[DEBUG 250191] Candidate Keys in Cache:`);
                          candidates.forEach(c => console.log(`   - '${c}' -> [${prereqCacheMap[c].join(', ')}]`));
                      }
                   }
@@ -523,9 +523,9 @@ const specializationAuditingController = {
                   if (prereqs.length > 0) {
                     const prereqStatuses = prereqs.map(p => {
                         const s = data.courses[p];
-                        // Debug individual course status for 250244
-                        if (studentId === '250244') {
-                            console.log(`[DEBUG 250244] checking course '${p}': status = ${s}`);
+                        // Debug individual course status for 250191
+                        if (studentId === '250191') {
+                            console.log(`[DEBUG 250191] checking course '${p}': status = ${s}`);
                         }
                         return s;
                     });
@@ -533,8 +533,8 @@ const specializationAuditingController = {
                     const hasPass = prereqStatuses.some(s => typeof s === 'string' && s.trim().toLowerCase() === 'pass');
                     const hasEnrolled = prereqStatuses.includes(null) || prereqStatuses.includes('');
                     
-                    if (studentId === '250244') {
-                        console.log(`[DEBUG 250244] hasPass: ${hasPass}, hasEnrolled: ${hasEnrolled}`);
+                    if (studentId === '250191') {
+                        console.log(`[DEBUG 250191] hasPass: ${hasPass}, hasEnrolled: ${hasEnrolled}`);
                     }
 
                     if (!hasPass && !hasEnrolled) {
@@ -552,15 +552,15 @@ const specializationAuditingController = {
                         
                         // Fallback: Check global map if context fails? (Maybe not, strict is better)
                         // But let's debug what short_name we found
-                        if (studentId === '250244') {
-                            console.log(`[DEBUG 250244] Filter Check: Course '${p}' -> ShortName: '${contextShortName}' (Expected 'MjCo')`);
+                        if (studentId === '250191') {
+                            console.log(`[DEBUG 250191] Filter Check: Course '${p}' -> ShortName: '${contextShortName}' (Expected 'MjCo')`);
                         }
                         
                         return contextShortName === 'MjCo';
                       });
                       
-                      if (studentId === '250244') {
-                          console.log(`[DEBUG 250244] corePrereqs identified: [${corePrereqs.join(', ')}]`);
+                      if (studentId === '250191') {
+                          console.log(`[DEBUG 250191] corePrereqs identified: [${corePrereqs.join(', ')}]`);
                       }
 
                       if (corePrereqs.length > 0) {
@@ -575,23 +575,23 @@ const specializationAuditingController = {
                           missing.push(prereqLabel);
                         }
                         
-                        if (batch === 'UGLE2025' || studentId === '250951' || studentId === '240951' || studentId === '250244') {
+                        if (batch === 'UGLE2025' || studentId === '250951' || studentId === '240951' || studentId === '250191') {
                           console.log(`[DEBUG PREREQ] Student: ${studentId} | Flagged: ${prereqLabel}`);
                         }
                       } else {
                         // No mandatory core course found in prerequisites for this specialization
-                        if (batch === 'UGLE2025' || studentId === '250951' || studentId === '240951' || studentId === '250244') {
+                        if (batch === 'UGLE2025' || studentId === '250951' || studentId === '240951' || studentId === '250191') {
                           console.log(`[DEBUG PREREQ] Student: ${studentId} | Skipping Flag: No 'MjCo' found in prerequisites for Major '${data.major}'`);
                         }
                       }
                     } else {
-                        if (studentId === '250244') {
-                             console.log(`[DEBUG 250244] Skipping Flag: Student has passed or is enrolled in at least one prerequisite.`);
+                        if (studentId === '250191') {
+                             console.log(`[DEBUG 250191] Skipping Flag: Student has passed or is enrolled in at least one prerequisite.`);
                         }
                     }
                   } else {
-                      if (studentId === '250244') {
-                          console.log(`[DEBUG 250244] No prerequisites found for this major key.`);
+                      if (studentId === '250191') {
+                          console.log(`[DEBUG 250191] No prerequisites found for this major key.`);
                       }
                   }
 

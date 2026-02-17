@@ -29,7 +29,7 @@ const normalize = (str) => {
         .trim()
         .toLowerCase();
 };
-const getLookupBatch = (batch) => batch ? batch.replace('BDES', 'UGDES') : '';
+const getLookupBatch = (batch) => batch || '';
 const normalizeSemForAnnexure = (sem) => {
     if (!sem) return '';
     const s = sem.toString();

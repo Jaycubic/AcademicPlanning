@@ -494,11 +494,16 @@ const specializationAuditingController = {
               });
 
                   // --- NEW: Prerequisite Check for Major ---
-                  const majorKey = `${(data.major || '').trim()}|Major`;
+                  // Use Clean Major from Master Data if available, else fallback to raw
+                  const cleanMajor = (masterStudentMap[studentId] && masterStudentMap[studentId].major) 
+                                     ? masterStudentMap[studentId].major 
+                                     : (data.major || '').trim();
+                                     
+                  const majorKey = `${cleanMajor}|Major`;
                   const prereqs = prereqCacheMap[majorKey] || [];
                   
                   if (studentId === '250244') {
-                     console.log(`[DEBUG 250244] Major Prereq Check START. Major (Raw): '${data.major}', Key: '${majorKey}'`);
+                     console.log(`[DEBUG 250244] Major Prereq Check START. CleanMajor: '${cleanMajor}', RawMajor: '${data.major}', Key: '${majorKey}'`);
                      console.log(`[DEBUG 250244] Prereqs found in cache for EXACT key: [${prereqs.join(', ')}]`);
                      
                      if (prereqs.length === 0) {
@@ -531,7 +536,7 @@ const specializationAuditingController = {
                       const hasFail = prereqStatuses.some(s => typeof s === 'string' && s.trim().toLowerCase() === 'fail');
 
                       // Filter prerequisites to find Core courses for this specific Major
-                      const majorArea = (data.major || '').trim();
+                      const majorArea = cleanMajor;
                       
                       const corePrereqs = prereqs.filter(p => {
                         // Context-aware lookup

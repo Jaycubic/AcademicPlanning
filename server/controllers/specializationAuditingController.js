@@ -200,11 +200,31 @@ const specializationAuditingController = {
             major: { [Op.and]: [{ [Op.not]: null }, { [Op.not]: '' }] }
           }
         });
+
         if (declarationsCount === 0) {
-          console.log(`[Specialization Audit] Batch ${batch} has no declared majors in Year 1. Skipping audit.`);
-          return res.json({ message: 'Audit skipped: No major declarations found for Year 1 student list.' });
+            console.log(`[Specialization Audit] No declarations in Master table for ${batch}. Checking Raw Audit Data...`);
+            // Fallback: Check DegreeProgressAudit for any valid major
+            const rawDeclarationsCount = await DegreeProgressAudit.count({
+                where: {
+                    class_year: batch,
+                    major: { 
+                        [Op.and]: [
+                            { [Op.not]: null }, 
+                            { [Op.not]: '' },
+                            { [Op.notILike]: '%Undeclared Major%' } // Ignore default text
+                        ] 
+                    }
+                }
+            });
+
+            if (rawDeclarationsCount === 0) {
+                 console.log(`[Specialization Audit] Batch ${batch} has no declared majors in Raw Data either. Skipping audit.`);
+                 return res.json({ message: 'Audit skipped: No major declarations found for Year 1 student list.' });
+            }
+             console.log(`[Specialization Audit] Found ${rawDeclarationsCount} potential declarations in Raw Data for ${batch}. Proceeding.`);
+        } else {
+             console.log(`[Specialization Audit] Batch ${batch} has ${declarationsCount} major declarations in Year 1. Proceeding.`);
         }
-        console.log(`[Specialization Audit] Batch ${batch} has ${declarationsCount} major declarations in Year 1. Proceeding.`);
       }
 
       // Determine Start/End Years

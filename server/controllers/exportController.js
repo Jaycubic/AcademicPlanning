@@ -150,8 +150,6 @@ const exportController = {
             })()
         ]);
 
-            console.log(`[Export Audit] Data Counts - DegreeAudit: ${degreeAuditData.length}, CGPA: ${cgpa.length}, Sports: ${sports.length}, SpecMajor: ${specMajor.length}, SpecMinor: ${specMinor.length}, Exp: ${exp.length}, Found: ${found.length}`);
-            console.log(`[Export Audit] UoK Counts - Fine: ${uokFine.length}, Global: ${uokGlobal.length}, Human: ${uokHuman.length}, Phys: ${uokPhys.length}, Social: ${uokSocial.length}`);
 
             // --- BUILD NEGATIVE PREREQUISITE CLUSTERS (CONNECTED COMPONENTS) ---
             // clusterLookup[area][category][course_code] -> cluster_id
@@ -208,7 +206,6 @@ const exportController = {
                     });
                 });
             });
-            console.log(`[Export Audit] Generated connected component clusters from ${negPrereqs.length} negative prerequisite rules.`);
 
             // --- RE-CALCULATE ANNEXURE TARGET COUNTS WITH CLUSTERS ---
             const targetMapRefined = {}; // area -> category -> Set(identity)

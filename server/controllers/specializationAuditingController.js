@@ -50,9 +50,12 @@ function normalizeSemester(semester) {
 
 async function getMandatoryCourses(batch, academicYear, semester, specialization, category) {
   const normalizedSem = normalizeSemester(semester);
+  // Flexible Batch Lookup
+  const variants = getBatchVariants(batch);
+  
   const cache = await MandatoryCoursesCache.findOne({
     where: {
-      batch,
+      batch: { [Op.in]: variants },
       academic_year: academicYear,
       semester: normalizedSem,
       specialization,
@@ -76,11 +79,16 @@ function parseMandatoryCourses(raw) {
 }
 
 // Helper: Mapping BDES -> UGDES, etc.
-function getLookupBatch(batch) {
-  if (!batch) return '';
-  // User Requirement: "Batch that has 'BDES' is stored as 'UGDES'"
-  // We assume it preserves the year, e.g. BDES2024 -> UGDES2024.
-  return batch.replace('BDES', 'UGDES');
+// Helper: Get BDES/UGDES variants for flexible lookup
+function getBatchVariants(batch) {
+  if (!batch) return [];
+  const variants = [batch];
+  if (batch.startsWith('BDES')) {
+    variants.push(batch.replace('BDES', 'UGDES'));
+  } else if (batch.startsWith('UGDES')) {
+    variants.push(batch.replace('UGDES', 'BDES'));
+  }
+  return [...new Set(variants)];
 }
 
 const specializationAuditingController = {
@@ -184,8 +192,9 @@ const specializationAuditingController = {
       await sequelize.query('TRUNCATE TABLE "app"."specialization_minor_shortfall" RESTART IDENTITY CASCADE;');
       console.log(`[Specialization Audit] Truncated tables.`);
 
-      const lookupBatch = getLookupBatch(batch);
-      console.log(`[Specialization Audit] Batch: ${batch}, Lookup Batch: ${lookupBatch}`);
+      
+      // const lookupBatch = getLookupBatch(batch); // Deprecated in favor of variants
+      // console.log(`[Specialization Audit] Batch: ${batch}, Lookup Batch: ${lookupBatch}`);
 
       const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
       if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });
@@ -273,9 +282,15 @@ const specializationAuditingController = {
 
       console.log(`[Specialization Audit] Loaded history for ${Object.keys(studentMap).length} students.`);
 
-      // Fetch ALL Prerequisite courses cache for this Batch
+      console.log(`[Specialization Audit] Loaded history for ${Object.keys(studentMap).length} students.`);
+
+      // 1. Get Batch Variants (BDES/UGDES)
+      const variants = getBatchVariants(batch);
+      console.log(`[Specialization Audit] Using Batch Variants for Rule Lookup: ${JSON.stringify(variants)}`);
+
+      // Fetch ALL Prerequisite courses cache for this Batch (Flexible)
       const prereqCacheData = await PrerequisitesCoursesCache.findAll({
-        where: { batch: lookupBatch },
+        where: { batch: { [Op.in]: variants } },
         raw: true
       });
       // Map structure: specializationName|category -> [prerequisiteCourses]
@@ -283,11 +298,11 @@ const specializationAuditingController = {
       prereqCacheData.forEach(p => {
         prereqCacheMap[`${p.specialization}|${p.category}`] = p.prerequisite_courses || [];
       });
-      console.log(`[Specialization Audit] Loaded ${prereqCacheData.length} prereq cache entries for lookup batch ${lookupBatch}. Keys:`, Object.keys(prereqCacheMap));
+      console.log(`[Specialization Audit] Loaded ${prereqCacheData.length} prereq cache entries. Keys:`, Object.keys(prereqCacheMap));
       
-      // Fetch Short Name mapping from Annexure for the Batch (Context-Aware)
+      // Fetch Short Name mapping from Annexure for the Batch (Flexible)
       const annexureData = await Annexure.findAll({
-        where: { batch },
+        where: { batch: { [Op.in]: variants } },
         attributes: ['course_code', 'short_name', 'area', 'category'],
         raw: true
       });
@@ -305,9 +320,9 @@ const specializationAuditingController = {
       });
       console.log(`[Specialization Audit] Loaded ${annexureData.length} short_name context mappings from Annexure.`);
 
-      // Fetch ALL Negative Prerequisite rules for this Batch
+      // Fetch ALL Negative Prerequisite rules for this Batch (Flexible)
       const negRuleData = await NegativePrerequisite.findAll({
-        where: { batch },
+        where: { batch: { [Op.in]: variants } },
         raw: true
       });
 

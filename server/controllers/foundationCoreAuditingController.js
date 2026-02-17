@@ -12,6 +12,18 @@ const { getAuditManager } = require('../utils/AuditManager');
 // Regex to parse period from course_offering_id (e.g., UGSEM4C -> SEM 4, UGTERM2AA -> TERM 2)
 const periodRegex = /(TERM|SEM)(\d+)/i;
 
+// Helper: Get BDES/UGDES variants
+function getBatchVariants(batch) {
+  if (!batch) return [];
+  const variants = [batch];
+  if (batch.startsWith('BDES')) {
+    variants.push(batch.replace('BDES', 'UGDES'));
+  } else if (batch.startsWith('UGDES')) {
+    variants.push(batch.replace('UGDES', 'BDES'));
+  }
+  return [...new Set(variants)];
+}
+
 /**
  * Intelligent parser for course_offering_id
  * Translates strings like UGTERM2AA to "Term-2" and UGSEM4C to "Sem-4"
@@ -99,21 +111,18 @@ const checkRequirements = (mandatory, records) => {
  * Handles batch normalization (B -> UG) and comma-separated batch lists in cache
  */
 const findMandatoryCourses = async (studentBatch, academicYear, yearLevel) => {
-  // Normalize batch: BDES2024 -> UGDES2024
-  let normalized = studentBatch;
-  if (studentBatch.startsWith('B')) {
-    normalized = 'UG' + studentBatch.substring(1);
-  }
+  // Use Helper to get variants
+  const variants = getBatchVariants(studentBatch);
 
   // Fetch relevant entries
   const cacheEntries = await FoundationCoursesCache.findAll({
     where: { academic_year: academicYear, year_level: yearLevel }
   });
 
-  // Match against comma-separated list
+  // Match against comma-separated list using ANY variant
   const match = cacheEntries.find(entry => {
     const batchList = entry.batch.split(',').map(b => b.trim());
-    return batchList.includes(normalized) || batchList.includes(studentBatch);
+    return batchList.some(b => variants.includes(b));
   });
 
   return match ? match.mandatory_courses : [];
@@ -146,7 +155,9 @@ const foundationCoreAuditingController = {
       const { batch } = req.query;
       if (!batch) return res.status(400).json({ message: 'Batch required' });
 
-      const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
+      const variants = getBatchVariants(batch);
+      const batchInfo = await BatchAcademicYears.findOne({ where: { batch: { [Op.in]: variants } } });
+      
       if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });
 
       res.json(batchInfo.valid_academic_years);
@@ -161,7 +172,9 @@ const foundationCoreAuditingController = {
       const { batch, academicYear } = req.query;
       if (!batch || !academicYear) return res.status(400).json({ message: 'Batch and academicYear required' });
 
-      const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
+      const variants = getBatchVariants(batch);
+      const batchInfo = await BatchAcademicYears.findOne({ where: { batch: { [Op.in]: variants } } });
+      
       if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });
 
       const validYears = batchInfo.valid_academic_years;

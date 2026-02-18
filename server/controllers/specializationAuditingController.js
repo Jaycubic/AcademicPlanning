@@ -245,7 +245,7 @@ const specializationAuditingController = {
           class_year: batch,
           enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
         },
-        attributes: ['student_id', 'student_name', 'major', 'minor', 'course_code', 'grade_result'],
+        attributes: ['student_id', 'student_name', 'major', 'minor', 'course_code', 'grade_result', 'grade'],
         raw: true,
       });
       console.log(`[Specialization Audit] Fetched ${allStudentRecords.length} records from DegreeProgressAudit for batch ${batch}.`);
@@ -269,7 +269,8 @@ const specializationAuditingController = {
             student_name: r.student_name,
             major: cleanStr(r.major),
             minor: cleanStr(r.minor),
-            courses: {}
+            courses: {},
+            courseLetters: {}
           };
         }
         // Store best grade using hierarchy: Pass > Enrolled (null/empty) > Fail
@@ -292,6 +293,7 @@ const specializationAuditingController = {
 
         if (shouldUpdate) {
           studentMap[r.student_id].courses[r.course_code] = newGrade;
+          studentMap[r.student_id].courseLetters[r.course_code] = r.grade;
         }
       });
 
@@ -524,7 +526,8 @@ const specializationAuditingController = {
                 if (grade === undefined) {
                   missing.push(reqCode);
                 } else {
-                  failed.push(reqCode);
+                  const letter = data.courseLetters[reqCode] || 'F';
+                  failed.push(`${reqCode} (${letter})`);
                 }
               });
 
@@ -584,8 +587,9 @@ const specializationAuditingController = {
                         }
 
                         if (!isSatisfied) {
-                            const prereqLabel = `(Missing Core: ${p})`;
+                            const statusLetter = data.courseLetters[p] || 'F';
                             const isFail = typeof status === 'string' && status.trim().toLowerCase() === 'fail';
+                            const prereqLabel = isFail ? `(Missing Core: ${p} (${statusLetter}))` : `(Missing Core: ${p})`;
                             
                             if (isFail) {
                                 failed.push(prereqLabel);
@@ -677,12 +681,12 @@ const specializationAuditingController = {
                   return;
                 }
 
-                if (isTargetStudent) console.log(`[DEBUG 240442]   => RESULT: FLAG '${reqCode}'. No valid replacement passed/enrolled.`);
-
+                // If we reach here, it's a genuine shortfall
                 if (grade === undefined) {
                   missing.push(reqCode);
                 } else {
-                  failed.push(reqCode);
+                  const letter = data.courseLetters[reqCode] || 'F';
+                  failed.push(`${reqCode} (${letter})`);
                 }
               });
 
@@ -712,8 +716,9 @@ const specializationAuditingController = {
                         const isSatisfied = (typeof status === 'string' && status.trim().toLowerCase() === 'pass') || status === null || status === '';
                         
                         if (!isSatisfied) {
-                            const prereqLabel = `(Missing Core: ${p})`;
+                            const statusLetter = data.courseLetters[p] || 'F';
                             const isFail = typeof status === 'string' && status.trim().toLowerCase() === 'fail';
+                            const prereqLabel = isFail ? `(Missing Core: ${p} (${statusLetter}))` : `(Missing Core: ${p})`;
                             
                             if (isFail) {
                                 failed.push(prereqLabel);

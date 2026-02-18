@@ -136,6 +136,11 @@ const sportsAuditingController = {
 
          const normalizedYear = academicYear.replace(/[–—]/g, '-');
 
+         const cleanStr = (val) => {
+            if (!val) return '';
+            return val.toString().replace(/#/g, '').trim();
+         };
+
          // Determine Selected Year Start
          const selectedYearStart = parseInt(normalizedYear.split('-')[0], 10);
          
@@ -159,7 +164,7 @@ const sportsAuditingController = {
                   pe_group_name: { [Op.iLike]: '%Sports Courses%' },
                   enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
                },
-               attributes: ['student_id', 'student_name', 'grade_result', 'course_code', 'my_term'],
+               attributes: ['student_id', 'student_name', 'grade_result', 'grade', 'course_code', 'my_term'],
                raw: true,
             });
 
@@ -180,14 +185,17 @@ const sportsAuditingController = {
                const termVal = parseInt(record.my_term) || 0;
                if (termVal > student.maxTermInRecords) student.maxTermInRecords = termVal;
 
-               const code = record.course_code;
+               const code = cleanStr(record.course_code);
                if (!student.courses[code]) {
-                  student.courses[code] = { allGrades: new Set(), gradesInRange: new Set() };
+                  student.courses[code] = { allGrades: new Set(), gradesInRange: new Set(), letterGrade: '' };
                }
                
                student.courses[code].allGrades.add(record.grade_result);
                if (termVal <= maxMyTerm) {
                   student.courses[code].gradesInRange.add(record.grade_result);
+               }
+               if (record.grade_result === 'Fail') {
+                  student.courses[code].letterGrade = record.grade || 'F';
                }
             }
 
@@ -212,7 +220,7 @@ const sportsAuditingController = {
 
                   // If they have a fail in scope and haven't passed/enrolled in it anywhere
                   if (hasFailInRange && !hasPass) {
-                     failedCourses.push(code);
+                     failedCourses.push(`${code} (${info.letterGrade || 'F'})`);
                   }
                }
 
@@ -244,7 +252,7 @@ const sportsAuditingController = {
                   pe_group_name: { [Op.iLike]: '%Sports Courses%' },
                   enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
                },
-               attributes: ['student_id', 'student_name', 'grade_result', 'course_code'],
+               attributes: ['student_id', 'student_name', 'grade_result', 'grade', 'course_code'],
                raw: true,
             });
 

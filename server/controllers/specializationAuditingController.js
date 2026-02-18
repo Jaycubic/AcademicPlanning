@@ -272,17 +272,22 @@ const specializationAuditingController = {
             courses: {}
           };
         }
-        // Store best grade? Or just any grade?
-        // Logic: If we encounter 'Pass', we overwrite. If currently 'Fail' and we find 'null' (Enrolled), we overwrite.
-        // Hierarchy: Pass > Enrolled (null) > Fail > Undefined
+        // Store best grade using hierarchy: Pass > Enrolled (null/empty) > Fail
         const currentGrade = studentMap[r.student_id].courses[r.course_code];
         const newGrade = r.grade_result;
 
+        const isPass = (val) => typeof val === 'string' && val.trim().toLowerCase() === 'pass';
+        const isEnrolled = (val) => val === null || val === '';
+
         let shouldUpdate = false;
-        if (!currentGrade) shouldUpdate = true; // First entry
-        else if (currentGrade !== 'Pass') {
-          if (newGrade === 'Pass') shouldUpdate = true; // Upgrade to Pass
-          else if (newGrade === null) shouldUpdate = true; // Upgrade to Enrolled (from something else? usually fail)
+        if (currentGrade === undefined) {
+          shouldUpdate = true; // First entry for this course
+        } else if (!isPass(currentGrade)) {
+          if (isPass(newGrade)) {
+            shouldUpdate = true; // Upgrade to Pass
+          } else if (isEnrolled(newGrade) && !isEnrolled(currentGrade)) {
+            shouldUpdate = true; // Upgrade to Enrolled (from Fail)
+          }
         }
 
         if (shouldUpdate) {

@@ -155,7 +155,7 @@ const uokAuditingController = {
             class_year: batch,
             enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] }
           },
-          attributes: ['student_id', 'student_name', 'pe_group_name', 'course_code', 'grade_result', 'my_term'],
+          attributes: ['student_id', 'student_name', 'pe_group_name', 'course_code', 'grade_result', 'grade', 'my_term'],
           raw: true
         });
 
@@ -190,11 +190,14 @@ const uokAuditingController = {
 
           if (student.uokData[uokName]) {
             if (!student.uokData[uokName][code]) {
-              student.uokData[uokName][code] = { allGrades: new Set(), gradesInRange: new Set() };
+              student.uokData[uokName][code] = { allGrades: new Set(), gradesInRange: new Set(), letterGrade: '' };
             }
             student.uokData[uokName][code].allGrades.add(grade);
             if (termVal <= maxMyTerm) {
               student.uokData[uokName][code].gradesInRange.add(grade);
+            }
+            if (grade === 'Fail') {
+              student.uokData[uokName][code].letterGrade = record.grade || 'F';
             }
           }
         }
@@ -219,7 +222,7 @@ const uokAuditingController = {
                   clearedCount++;
                } else {
                   if (gradesToConsider.has('Fail')) {
-                    failed.push(code);
+                    failed.push(`${code} (${info.letterGrade || 'F'})`);
                   }
                }
             }
@@ -268,7 +271,7 @@ const uokAuditingController = {
                    class_year: batch,
                    enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } 
                  },
-                 attributes: ['student_id', 'student_name', 'pe_group_name', 'course_code', 'grade_result'],
+                 attributes: ['student_id', 'student_name', 'pe_group_name', 'course_code', 'grade_result', 'grade'],
                  raw: true
                });
 
@@ -281,7 +284,7 @@ const uokAuditingController = {
                   };
                   UOKS.forEach(u => {
                     studentMap[s.student_id].uokPassed[u.name] = new Set();
-                    studentMap[s.student_id].uokAttempted[u.name] = new Set();
+                    studentMap[s.student_id].uokAttempted[u.name] = {}; // Map code -> letter grade
                   });
                 });
 
@@ -291,7 +294,7 @@ const uokAuditingController = {
                   const uokName = record.pe_group_name.trim();
                   const student = studentMap[record.student_id];
                   if (student.uokPassed[uokName]) {
-                    student.uokAttempted[uokName].add(record.course_code);
+                    student.uokAttempted[uokName][record.course_code] = record.grade || 'F';
                     const grade = record.grade_result;
                     if (grade === 'Pass' || grade === null) {
                       student.uokPassed[uokName].add(record.course_code);
@@ -309,8 +312,10 @@ const uokAuditingController = {
                     const passedSet = data.uokPassed[uok.name];
                     const count = passedSet.size;
                     if (count < 2) {
-                      const attemptedSet = data.uokAttempted[uok.name];
-                      const failed = [...attemptedSet].filter(code => !passedSet.has(code));
+                      const attemptedMap = data.uokAttempted[uok.name];
+                      const failed = Object.entries(attemptedMap)
+                        .filter(([code]) => !passedSet.has(code))
+                        .map(([code, g]) => `${code} (${g})`);
                       
                       let shortfallDetail = 'NOT COMPLETED';
                       if (failed.length > 0) {

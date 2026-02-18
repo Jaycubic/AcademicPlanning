@@ -82,11 +82,12 @@ const checkRequirements = (mandatory, records) => {
       if (!hasPassed) {
         // Only flag as failed if there is an official 'Fail' grade.
         // If grade is null/undefined, the student is likely currently enrolled.
-        const hasFailed = attempts.some(a =>
+        const failRecord = attempts.find(a =>
           a.grade_result && a.grade_result.trim().toLowerCase() === 'fail'
         );
-        if (hasFailed) {
-          failed.push(courseCode);
+        if (failRecord) {
+          const letter = failRecord.grade || 'F';
+          failed.push(`${courseCode} (${letter})`);
         }
       }
     }
@@ -212,7 +213,7 @@ const foundationCoreAuditingController = {
           class_year: batch,
           enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
         },
-        attributes: ['student_id', 'student_name', 'course_code', 'course_offering_id', 'grade_result', 'my_term', 'pe_group_name'],
+        attributes: ['student_id', 'student_name', 'course_code', 'course_offering_id', 'grade_result', 'grade', 'my_term', 'pe_group_name'],
         raw: true
       });
 
@@ -320,25 +321,28 @@ const foundationCoreAuditingController = {
           r.pe_group_name.trim().toLowerCase() === 'foundation core'
         );
 
-        const courseByCode = {}; // { code: { passed: bool, failed: bool } }
+        const courseByCode = {}; // { code: { passed: bool, failed: bool, grade: string } }
         for (const r of foundationRecords) {
           const code = r.course_code;
-          const grade = (r.grade_result || '').trim().toLowerCase();
-          const isPass = grade === 'pass';
-          const isFail = grade === 'fail';
+          const gradeRes = (r.grade_result || '').trim().toLowerCase();
+          const isPass = gradeRes === 'pass';
+          const isFail = gradeRes === 'fail';
 
           if (!courseByCode[code]) {
-            courseByCode[code] = { passed: false, failed: false };
+            courseByCode[code] = { passed: false, failed: false, grade: '' };
           }
           if (isPass) courseByCode[code].passed = true;
-          if (isFail) courseByCode[code].failed = true;
+          if (isFail) {
+            courseByCode[code].failed = true;
+            courseByCode[code].grade = r.grade || 'F';
+          }
         }
 
         for (const [code, status] of Object.entries(courseByCode)) {
           // Only flag as failed if they have an explicit 'Fail' AND never passed it.
           // This excludes currently enrolled (null/undefined) and in-progress.
           if (status.failed && !status.passed) {
-            shortfalls.failed.push(code);
+            shortfalls.failed.push(`${code} (${status.grade})`);
           }
         }
 

@@ -103,7 +103,7 @@ const sportsAuditingController = {
    },
 
    async triggerSportsAudit(req, res) {
-      console.log('[Sports Audit] Triggered.', req.body);
+      // console.log('[Sports Audit] Triggered.', req.body);
       const { batch, academicYear } = req.body;
       if (!batch || !academicYear) {
          return res.status(400).json({ message: 'Batch and academicYear required for audit' });
@@ -122,7 +122,7 @@ const sportsAuditingController = {
       // Safe Truncate First
       await sequelize.query('TRUNCATE TABLE "app"."sports_shortfall" RESTART IDENTITY CASCADE;');
       auditManager.updateProgress('SPORTS', batch, 5);
-      console.log(`[Sports Audit] Truncated tables.`);
+      // console.log(`[Sports Audit] Truncated tables.`);
 
          const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
          if (!batchInfo) {
@@ -143,7 +143,7 @@ const sportsAuditingController = {
          const endOfYear1 = new Date(batchStartYear + 1, 7, 31); // Month is 0-indexed (7=Aug)
          const isYear1Completed = new Date() > endOfYear1;
 
-         console.log(`[Sports Audit] Batch: ${batch}, Year 1 Context: ${batchStartYear === selectedYearStart}, Completed: ${isYear1Completed}`);
+         // console.log(`[Sports Audit] Batch: ${batch}, Year 1 Context: ${batchStartYear === selectedYearStart}, Completed: ${isYear1Completed}`);
 
          let flaggedCount = 0;
          const results = [];
@@ -231,11 +231,11 @@ const sportsAuditingController = {
                   results.push({ student_id: studentId, student_name: data.name, details });
                }
             }
-            console.log(`[Sports Audit] Year 1 Scan Done. Flagged: ${flaggedCount}`);
+            // console.log(`[Sports Audit] Year 1 Scan Done. Flagged: ${flaggedCount}`);
 
          } else {
             // --- STANDARD CONTEXT: 4-PASS REQUIREMENT (GLOBAL) ---
-            console.log(`[Sports Audit] Running Standard Completion Check (Target: 4 Passes)...`);
+            // console.log(`[Sports Audit] Running Standard Completion Check (Target: 4 Passes)...`);
 
             // Fetch ALL Sports Records for the batch (Cumulative)
             const audits = await DegreeProgressAudit.findAll({

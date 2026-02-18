@@ -101,7 +101,7 @@ const uokAuditingController = {
   },
 
   async triggerUokAudit(req, res) {
-    console.log('[UoK Audit] Triggered.', req.body);
+    // console.log('[UoK Audit] Triggered.', req.body);
     const { batch, academicYear } = req.body;
     if (!batch || !academicYear) return res.status(400).json({ message: 'Batch and Academic Year required' });
 
@@ -123,7 +123,7 @@ const uokAuditingController = {
         await sequelize.query(`TRUNCATE TABLE "app"."${uok.model.tableName}" RESTART IDENTITY CASCADE;`);
         auditManager.updateProgress('UOK', batch, (i / (UOKS.length + 1)) * 10); // Initial 10% for truncation
       }
-      console.log(`[UoK Audit] Truncated tables for fresh run.`);
+      // console.log(`[UoK Audit] Truncated tables for fresh run.`);
 
       // 1. Determine Batch Start Year
       const batchMatch = batch.match(/(20\d{2})/);
@@ -138,7 +138,7 @@ const uokAuditingController = {
 
       // 3. Logic Branching
       if (batchStartYear === selectedYearStart) {
-        console.log(`[UoK Audit] Year 1 Context (${batch}) detected. Running Fail-Only Scan.`);
+        // console.log(`[UoK Audit] Year 1 Context (${batch}) detected. Running Fail-Only Scan.`);
 
         const allStudents = await DegreeProgressAudit.findAll({
           where: {
@@ -240,7 +240,7 @@ const uokAuditingController = {
             }
           }
         }
-        console.log(`[UoK Audit] Year 1 Fail-Only Scan Done. Flagged: ${totalFlagged} issues.`);
+        // console.log(`[UoK Audit] Year 1 Fail-Only Scan Done. Flagged: ${totalFlagged} issues.`);
 
       } else {
         for (let y = batchStartYear; y <= selectedYearStart; y++) {

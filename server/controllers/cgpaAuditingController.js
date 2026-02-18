@@ -91,7 +91,7 @@ const cgpaAuditingController = {
   },
 
   async triggerCgpaAudit(req, res) {
-    console.log('[CGPA Audit] Triggered (Auto-Detect Mode).', req.body);
+    // console.log('[CGPA Audit] Triggered (Auto-Detect Mode).', req.body);
     const { batch } = req.body;
     if (!batch) {
       return res.status(400).json({ message: 'Batch is required for audit' });

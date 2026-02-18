@@ -92,7 +92,7 @@ const experientialLearningAuditingController = {
   },
 
   async triggerExperientialLearningAudit(req, res) {
-    console.log('[Experiential Audit] Triggered (Inclusive Mode).', req.body);
+    // console.log('[Experiential Audit] Triggered (Inclusive Mode).', req.body);
     const auditManager = getAuditManager();
     let isLocked = false;
 

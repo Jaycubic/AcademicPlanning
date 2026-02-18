@@ -171,7 +171,7 @@ const specializationAuditingController = {
   },
 
   async triggerSpecializationAudit(req, res) {
-    console.log('[Specialization Audit] Triggered.', req.body);
+    // console.log('[Specialization Audit] Triggered.', req.body);
     try {
       const { batch, academicYear, semester } = req.body;
       if (!batch || !academicYear || !semester) {
@@ -181,10 +181,10 @@ const specializationAuditingController = {
       // Safe Truncate
       await sequelize.query('TRUNCATE TABLE "app"."specialization_major_shortfall" RESTART IDENTITY CASCADE;');
       await sequelize.query('TRUNCATE TABLE "app"."specialization_minor_shortfall" RESTART IDENTITY CASCADE;');
-      console.log(`[Specialization Audit] Truncated tables.`);
+      // console.log(`[Specialization Audit] Truncated tables.`);
 
       const lookupBatch = getLookupBatch(batch);
-      console.log(`[Specialization Audit] Batch: ${batch}, Lookup Batch: ${lookupBatch}`);
+      // console.log(`[Specialization Audit] Batch: ${batch}, Lookup Batch: ${lookupBatch}`);
 
       const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
       if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });
@@ -202,7 +202,7 @@ const specializationAuditingController = {
         });
 
         if (declarationsCount === 0) {
-            console.log(`[Specialization Audit] No declarations in Master table for ${batch}. Checking Raw Audit Data...`);
+            // console.log(`[Specialization Audit] No declarations in Master table for ${batch}. Checking Raw Audit Data...`);
             // Fallback: Check DegreeProgressAudit for any valid major
             const rawDeclarationsCount = await DegreeProgressAudit.count({
                 where: {
@@ -218,12 +218,12 @@ const specializationAuditingController = {
             });
 
             if (rawDeclarationsCount === 0) {
-                 console.log(`[Specialization Audit] Batch ${batch} has no declared majors in Raw Data either. Skipping audit.`);
+                 // console.log(`[Specialization Audit] Batch ${batch} has no declared majors in Raw Data either. Skipping audit.`);
                  return res.json({ message: 'Audit skipped: No major declarations found for Year 1 student list.' });
             }
-             console.log(`[Specialization Audit] Found ${rawDeclarationsCount} potential declarations in Raw Data for ${batch}. Proceeding.`);
+             // console.log(`[Specialization Audit] Found ${rawDeclarationsCount} potential declarations in Raw Data for ${batch}. Proceeding.`);
         } else {
-             console.log(`[Specialization Audit] Batch ${batch} has ${declarationsCount} major declarations in Year 1. Proceeding.`);
+             // console.log(`[Specialization Audit] Batch ${batch} has ${declarationsCount} major declarations in Year 1. Proceeding.`);
         }
       }
 
@@ -234,11 +234,11 @@ const specializationAuditingController = {
 
       const normalizedYear = academicYear.replace(/[–—]/g, '-');
       const selectedYearStart = parseInt(normalizedYear.split('-')[0], 10);
-      console.log(`[Specialization Audit] Normalized Year: ${normalizedYear}, Start: ${selectedYearStart}`);
+      // console.log(`[Specialization Audit] Normalized Year: ${normalizedYear}, Start: ${selectedYearStart}`);
 
       // 1. Fetch ALL Students & Their FULL Course History 
       // We do this ONCE to avoid repeated DB queries inside loops.
-      console.log('[Specialization Audit] Fetching student course history...');
+      // console.log('[Specialization Audit] Fetching student course history...');
 
       const allStudentRecords = await DegreeProgressAudit.findAll({
         where: {
@@ -248,7 +248,7 @@ const specializationAuditingController = {
         attributes: ['student_id', 'student_name', 'major', 'minor', 'course_code', 'grade_result', 'grade'],
         raw: true,
       });
-      console.log(`[Specialization Audit] Fetched ${allStudentRecords.length} records from DegreeProgressAudit for batch ${batch}.`);
+      // console.log(`[Specialization Audit] Fetched ${allStudentRecords.length} records from DegreeProgressAudit for batch ${batch}.`);
 
       // Transform into a Map: StudentID -> { info, courses: { Code: Grade } }
       const studentMap = {};
@@ -297,7 +297,7 @@ const specializationAuditingController = {
         }
       });
 
-      console.log(`[Specialization Audit] Loaded history for ${Object.keys(studentMap).length} students.`);
+      // console.log(`[Specialization Audit] Loaded history for ${Object.keys(studentMap).length} students.`);
 
       // Fetch ALL Prerequisite courses cache for this Batch
       const prereqCacheData = await PrerequisitesCoursesCache.findAll({
@@ -309,7 +309,7 @@ const specializationAuditingController = {
       prereqCacheData.forEach(p => {
         prereqCacheMap[`${p.specialization}|${p.category}`] = p.prerequisite_courses || [];
       });
-      console.log(`[Specialization Audit] Loaded ${prereqCacheData.length} prereq cache entries for lookup batch ${lookupBatch}. Keys:`, Object.keys(prereqCacheMap));
+      // console.log(`[Specialization Audit] Loaded ${prereqCacheData.length} prereq cache entries for lookup batch ${lookupBatch}. Keys:`, Object.keys(prereqCacheMap));
       
       // Fetch Short Name mapping from Annexure for the Batch (Context-Aware)
       const annexureData = await Annexure.findAll({
@@ -329,7 +329,7 @@ const specializationAuditingController = {
           shortNameContextMap[area][cat][a.course_code] = a.short_name;
         }
       });
-      console.log(`[Specialization Audit] Loaded ${annexureData.length} short_name context mappings from Annexure.`);
+      // console.log(`[Specialization Audit] Loaded ${annexureData.length} short_name context mappings from Annexure.`);
 
       // Fetch ALL Negative Prerequisite rules for this Batch
       const negRuleData = await NegativePrerequisite.findAll({
@@ -381,93 +381,70 @@ const specializationAuditingController = {
 
       let majorFlagged = 0, minorFlagged = 0;
       const majorResults = [], minorResults = [];
+      const accumulatedMandateMap = {}; // Accumulate requirements across semesters
 
       // 2. Inclusive Loop: From Batch Start to Selected Year
       for (let y = batchStartYear; y <= selectedYearStart; y++) {
         const loopYearStr = `${y}-${(y + 1).toString().slice(-2)}`;
         const yearIndex = y - batchStartYear;
 
-        // Year 1 Index 0: Only audit if it's the selected year and the period is Term-3/4
+        // Year 1 Index 0: Specialization declare phase (Term 3/4)
         if (yearIndex === 0) {
-          // Compare only the start year to avoid "2025-26" vs "2025-2026" mismatch
           const currentYearStart = y; 
           if (currentYearStart !== selectedYearStart || !semester.startsWith('Term-')) {
-            console.log(`[Specialization Audit] Skipping Year 1 loop: loopStart=${currentYearStart}, selectedStart=${selectedYearStart}, semester=${semester}`);
             continue;
           }
         }
 
-        const semStart = (yearIndex * 2) + 1; // Year 2 -> Sem 3
-        const semEnd = semStart + 1;          // Year 2 -> Sem 4
+        const semStart = (yearIndex * 2) + 1;
+        const semEnd = semStart + 1;
 
-        // Identify Semesters to Check
         let semestersToCheck = [];
         if (yearIndex === 0) {
-          // Special Case Year 1: Only check the actual period requested (Term-3 or Term-4)
-          // because students only declare specialization in Semester 2 (Term 3/4).
-          // We save with the literal 'semester' name so frontend can fetch it.
           semestersToCheck = [semester];
         } else if (y < selectedYearStart) {
-          // Past Year: Check Both
           semestersToCheck.push(`Sem ${semStart}`, `Sem ${semEnd}`);
         } else {
-          // Selected Year: Check up to Selected Semester
           const selectedSemNum = parseInt(semester.replace(/\D/g, ''));
           if (semStart <= selectedSemNum) semestersToCheck.push(`Sem ${semStart}`);
           if (semEnd <= selectedSemNum) semestersToCheck.push(`Sem ${semEnd}`);
         }
 
         if (semestersToCheck.length === 0) continue;
-        console.log(`[Specialization Audit] Checking ${loopYearStr}: ${semestersToCheck.join(', ')}`);
 
         // 3. Semester Audit
         for (const currentSem of semestersToCheck) {
-          // Fetch Mandatory Courses for Major/Minor for this Sem using LOOKUP BATCH
-          // We fetch ALL specs to cache them, or iterate students groups?
-          // Optimization: Iterate unique Majors/Minors present in studentMap?
-          // Simpler: Iterate students, check their Major/Minor requirements.
-          // To avoid N+1, we can pre-fetch distinct Majors/Minors mandates for this Sem/Batch.
-
-          // Fetch ALL cache for this batch/year/sem
           const mandatesCache = await MandatoryCoursesCache.findAll({
             where: {
-              batch: lookupBatch, // Use UGDES2024 etc
-              // academic_year: loopYearStr, // DB might match normalizedYear logic? 
-              // Wait, MandatoryCoursesCache usually stores "2025-2026". loopYearStr is "2025-2026".
-              // However, user data might have implicit year logic.
-              // Let's try matching academic_year strictly.
+              batch: lookupBatch,
               academic_year: loopYearStr,
               semester: normalizeSemester(currentSem)
             },
             raw: true
           });
 
-          // Transform Cache: Key = Spec|Category -> [Courses]
-          const mandateMap = {};
+          // Add newly found mandates to the accumulation
           mandatesCache.forEach(m => {
             const key = `${m.specialization}|${m.category}`;
-            mandateMap[key] = parseMandatoryCourses(m.mandatory_courses);
+            const courses = parseMandatoryCourses(m.mandatory_courses);
+            if (!accumulatedMandateMap[key]) accumulatedMandateMap[key] = new Set();
+            courses.forEach(c => accumulatedMandateMap[key].add(c));
           });
 
           // Loop Students
-          let logCount = 0;
           for (const [studentId, data] of Object.entries(studentMap)) {
-            if (yearIndex === 0 && logCount < 5) {
-               console.log(`[DEBUG YEAR1] Student: ${studentId}, Name: ${data.student_name}, Major: '${data.major}', Minor: '${data.minor}'`);
-               logCount++;
-            }
             // Major Check
             if (data.major && data.major !== 'Undeclared Major') {
               const missing = [];
               const failed = [];
-              const requirements = mandateMap[`${data.major}|Major`] || [];
+              const requirements = Array.from(accumulatedMandateMap[`${data.major}|Major`] || []);
 
               requirements.forEach(reqCode => {
                 const grade = data.courses[reqCode]; // Pass, null(Enrolled), Fail(Grade), or undefined(Missing)
                 const isTargetStudent = studentId === '240442';
 
                 if (isTargetStudent) {
-                  console.log(`[DEBUG 240442] [Major Audit] Checking Mandatory Course: ${reqCode} | Current Grade: ${grade} | Major: ${data.major} | Minor: ${data.minor || 'None'}`);
+                  // console.log(`[DEBUG 240442] [Major Audit] Checking Mandatory Course: ${reqCode} | Current Grade: ${grade} | Major: ${data.major} | Minor: ${data.minor || 'None'}`);
                 }
 
                 if (grade === 'Pass' || grade === null) {
@@ -488,8 +465,8 @@ const specializationAuditingController = {
                   const matches = (!ruleMinor) || (ruleMinor === studentMinor);
 
                   if (isTargetStudent) {
-                    console.log(`[DEBUG 240442]   -> Evaluating Rule: [Minor Constraint: '${ruleMinor || 'ANY'}'] vs [Student Minor: '${studentMinor}'] ==> ${matches ? 'MATCH' : 'SKIP'}`);
-                    if (matches) console.log(`[DEBUG 240442]      -> Replacements: [${r.replacements.join(', ')}]`);
+                    // console.log(`[DEBUG 240442]   -> Evaluating Rule: [Minor Constraint: '${ruleMinor || 'ANY'}'] vs [Student Minor: '${studentMinor}'] ==> ${matches ? 'MATCH' : 'SKIP'}`);
+                    // if (matches) console.log(`[DEBUG 240442]      -> Replacements: [${r.replacements.join(', ')}]`);
                   }
                   return matches;
                 });
@@ -515,12 +492,12 @@ const specializationAuditingController = {
                 });
 
                 if (hasPassedReplacement) {
-                  if (isTargetStudent) console.log(`[DEBUG 240442]   => RESULT: SKIP Flagging '${reqCode}'. Valid replacement found.`);
-                  console.log(`[Specialization Audit] Student ${studentId} skipped Major shortfall for ${reqCode} due to replacement.`);
+                  // if (isTargetStudent) console.log(`[DEBUG 240442]   => RESULT: SKIP Flagging '${reqCode}'. Valid replacement found.`);
+                  // console.log(`[Specialization Audit] Student ${studentId} skipped Major shortfall for ${reqCode} due to replacement.`);
                   return; // Don't flag
                 }
 
-                if (isTargetStudent) console.log(`[DEBUG 240442]   => RESULT: FLAG '${reqCode}'. No valid replacement passed/enrolled.`);
+                // if (isTargetStudent) console.log(`[DEBUG 240442]   => RESULT: FLAG '${reqCode}'. No valid replacement passed/enrolled.`);
 
                 // If we reach here, it's a genuine shortfall
                 if (grade === undefined) {
@@ -536,15 +513,15 @@ const specializationAuditingController = {
                   const prereqs = prereqCacheMap[majorKey] || [];
                   
                   if (studentId === '250191') {
-                     console.log(`[DEBUG 250191] Major Prereq Check START. Batch: ${batch}. Major (Raw): '${data.major}', Key: '${majorKey}'`);
-                     console.log(`[DEBUG 250191] Prereqs found in cache for EXACT key: [${prereqs.join(', ')}]`);
+                     // console.log(`[DEBUG 250191] Major Prereq Check START. Batch: ${batch}. Major (Raw): '${data.major}', Key: '${majorKey}'`);
+                     // console.log(`[DEBUG 250191] Prereqs found in cache for EXACT key: [${prereqs.join(', ')}]`);
                      
                      if (prereqs.length === 0) {
-                         console.log(`[DEBUG 250191] No prerequisites found. Inspecting available keys starting with 'Design' or 'Data'...`);
+                         // console.log(`[DEBUG 250191] No prerequisites found. Inspecting available keys starting with 'Design' or 'Data'...`);
                          const allKeys = Object.keys(prereqCacheMap);
                          const candidates = allKeys.filter(k => k.startsWith('Design') || k.startsWith('Data') || k.includes('Science'));
-                         console.log(`[DEBUG 250191] Candidate Keys in Cache:`);
-                         candidates.forEach(c => console.log(`   - '${c}' -> [${prereqCacheMap[c].join(', ')}]`));
+                         // console.log(`[DEBUG 250191] Candidate Keys in Cache:`);
+                         candidates.forEach(c => { /* console.log(`   - '${c}' -> [${prereqCacheMap[c].join(', ')}]`) */ });
                      }
                   }
 
@@ -553,7 +530,7 @@ const specializationAuditingController = {
                         const s = data.courses[p];
                         // Debug individual course status for 250191
                         if (studentId === '250191') {
-                            console.log(`[DEBUG 250191] checking course '${p}': status = ${s}`);
+                            // console.log(`[DEBUG 250191] checking course '${p}': status = ${s}`);
                         }
                         return s;
                     });
@@ -562,7 +539,7 @@ const specializationAuditingController = {
                     const hasEnrolled = prereqStatuses.includes(null) || prereqStatuses.includes('');
                     
                     if (studentId === '250191') {
-                        console.log(`[DEBUG 250191] hasPass: ${hasPass}, hasEnrolled: ${hasEnrolled}`);
+                        // console.log(`[DEBUG 250191] hasPass: ${hasPass}, hasEnrolled: ${hasEnrolled}`);
                     }
 
                     if (!hasPass && !hasEnrolled) {
@@ -583,7 +560,7 @@ const specializationAuditingController = {
                         const isSatisfied = (typeof status === 'string' && status.trim().toLowerCase() === 'pass') || status === null || status === '';
                         
                         if (studentId === '250191') {
-                            console.log(`[DEBUG 250191] Checking Core '${p}': status = ${status} | Satisfied: ${isSatisfied}`);
+                            // console.log(`[DEBUG 250191] Checking Core '${p}': status = ${status} | Satisfied: ${isSatisfied}`);
                         }
 
                         if (!isSatisfied) {
@@ -598,13 +575,13 @@ const specializationAuditingController = {
                             }
 
                             if (batch === 'UGLE2025' || studentId === '250951' || studentId === '240951' || studentId === '250191') {
-                                console.log(`[DEBUG PREREQ] Student: ${studentId} | Flagged: ${prereqLabel}`);
+                                // console.log(`[DEBUG PREREQ] Student: ${studentId} | Flagged: ${prereqLabel}`);
                             }
                         }
                     });
                   } else {
                       if (studentId === '250191') {
-                          console.log(`[DEBUG 250191] No prerequisites found for this major key.`);
+                          // console.log(`[DEBUG 250191] No prerequisites found for this major key.`);
                       }
                   }
 
@@ -628,14 +605,14 @@ const specializationAuditingController = {
             if (data.minor && data.minor !== 'Undeclared Minor') {
               const missing = [];
               const failed = [];
-              const requirements = mandateMap[`${data.minor}|Minor`] || [];
+              const requirements = Array.from(accumulatedMandateMap[`${data.minor}|Minor`] || []);
 
               requirements.forEach(reqCode => {
                 const grade = data.courses[reqCode];
                 const isTargetStudent = studentId === '240442';
 
                 if (isTargetStudent) {
-                  console.log(`[DEBUG 240442] [Minor Audit] Checking Mandatory Course: ${reqCode} | Current Grade: ${grade} | Major: ${data.major || 'None'} | Minor: ${data.minor}`);
+                  // console.log(`[DEBUG 240442] [Minor Audit] Checking Mandatory Course: ${reqCode} | Current Grade: ${grade} | Major: ${data.major || 'None'} | Minor: ${data.minor}`);
                 }
 
                 if (grade === 'Pass' || grade === null) {
@@ -651,8 +628,8 @@ const specializationAuditingController = {
                   const matches = (!ruleMajor) || (ruleMajor === studentMajor);
 
                   if (isTargetStudent) {
-                    console.log(`[DEBUG 240442]   -> Evaluating Rule: [Major Constraint: '${ruleMajor || 'ANY'}'] vs [Student Major: '${studentMajor}'] ==> ${matches ? 'MATCH' : 'SKIP'}`);
-                    if (matches) console.log(`[DEBUG 240442]      -> Replacements: [${r.replacements.join(', ')}]`);
+                    // console.log(`[DEBUG 240442]   -> Evaluating Rule: [Major Constraint: '${ruleMajor || 'ANY'}'] vs [Student Major: '${studentMajor}'] ==> ${matches ? 'MATCH' : 'SKIP'}`);
+                    // if (matches) console.log(`[DEBUG 240442]      -> Replacements: [${r.replacements.join(', ')}]`);
                   }
                   return matches;
                 });
@@ -676,8 +653,8 @@ const specializationAuditingController = {
                 });
 
                 if (hasPassedReplacement) {
-                  if (isTargetStudent) console.log(`[DEBUG 240442]   => RESULT: SKIP Flagging '${reqCode}'. Valid replacement found.`);
-                  console.log(`[Specialization Audit] Student ${studentId} skipped Minor shortfall for ${reqCode} due to replacement.`);
+                  // if (isTargetStudent) console.log(`[DEBUG 240442]   => RESULT: SKIP Flagging '${reqCode}'. Valid replacement found.`);
+                  // console.log(`[Specialization Audit] Student ${studentId} skipped Minor shortfall for ${reqCode} due to replacement.`);
                   return;
                 }
 
@@ -748,8 +725,8 @@ const specializationAuditingController = {
         }
       }
 
-      console.log(`[Specialization Audit] Finished. Major Flagged: ${majorFlagged}, Minor Flagged: ${minorFlagged}`);
-      if (majorFlagged === 0 && minorFlagged === 0) console.log(`[Specialization Audit] Result: 0 shortfalls found.`);
+      // console.log(`[Specialization Audit] Finished. Major Flagged: ${majorFlagged}, Minor Flagged: ${minorFlagged}`);
+      // if (majorFlagged === 0 && minorFlagged === 0) console.log(`[Specialization Audit] Result: 0 shortfalls found.`);
 
       // Socket update
       try {

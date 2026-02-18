@@ -187,7 +187,7 @@ const foundationCoreAuditingController = {
   },
 
   async triggerFoundationCoreAudit(req, res) {
-    console.log('[Foundation Core Audit] Triggered (Inclusive Mode).', req.body);
+    // console.log('[Foundation Core Audit] Triggered (Inclusive Mode).', req.body);
     const { batch, academicYear, period } = req.body;
     if (!batch || !academicYear) {
       return res.status(400).json({ message: 'Batch and academicYear required' });
@@ -246,7 +246,7 @@ const foundationCoreAuditingController = {
       const m1Courses = await findMandatoryCourses(batch, year1Acad, 1);
       const m2Courses = await findMandatoryCourses(batch, year2Acad, 2);
 
-      console.log(`[Foundation Core Audit] Loaded mandatory - Y1: ${m1Courses.length}, Y2: ${m2Courses.length} for batch ${batch}`);
+      // console.log(`[Foundation Core Audit] Loaded mandatory - Y1: ${m1Courses.length}, Y2: ${m2Courses.length} for batch ${batch}`);
 
       // 4. Target my_term from user selection (Inclusive Audit)
       const targetMyTerm = period ? periodToMyTerm(period) : 999;

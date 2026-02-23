@@ -12,6 +12,7 @@ const NegativePrerequisite = require('../models/NegativePrerequisite');
 const StudentsMajorMinor = require('../models/StudentsMajorMinor');
 const PrerequisitesCoursesCache = require('../models/PrerequisitesCoursesCache');
 const Annexure = require('../models/Annexure');
+const StudyAbroad = require('../models/StudyAbroad');
 
 // Helper Methods
 function getMyTermRange(yearIndex, period) {
@@ -297,6 +298,22 @@ const specializationAuditingController = {
         }
       });
 
+      // --- Study Abroad Integration Step 1: Pre-fetch for Batch ---
+      const studyAbroadBatchRecords = await StudyAbroad.findAll({
+        where: { batch: batch },
+        raw: true
+      });
+
+      const studyAbroadMap = {};
+      if (studyAbroadBatchRecords.length > 0) {
+        studyAbroadBatchRecords.forEach(sa => {
+          if (!studyAbroadMap[sa.student_id]) studyAbroadMap[sa.student_id] = new Set();
+          if (sa.flame_course_mapped) {
+            studyAbroadMap[sa.student_id].add(sa.flame_course_mapped.trim().toUpperCase());
+          }
+        });
+      }
+
       // console.log(`[Specialization Audit] Loaded history for ${Object.keys(studentMap).length} students.`);
 
       // Fetch ALL Prerequisite courses cache for this Batch
@@ -450,6 +467,13 @@ const specializationAuditingController = {
                 if (grade === 'Pass' || grade === null) {
                   // Already satisfied or in-progress
                   return;
+                }
+
+                // --- Study Abroad Integration Step 2: Check for Course Equivalence ---
+                const studentSAMap = studyAbroadMap[studentId];
+                if (studentSAMap && studentSAMap.has(reqCode.trim().toUpperCase())) {
+                    // console.log(`[Specialization Audit] Student ${studentId} cleared ${reqCode} via Study Abroad Mapping.`);
+                    return; // RESOLVED via Study Abroad, don't flag shortfall
                 }
 
                 // Not passed/enrolled. Check Negative Prerequisites (Replacements)
@@ -617,6 +641,13 @@ const specializationAuditingController = {
 
                 if (grade === 'Pass' || grade === null) {
                   return;
+                }
+
+                // --- Study Abroad Integration Step 2 (Minor): Check for Course Equivalence ---
+                const studentSAMap = studyAbroadMap[studentId];
+                if (studentSAMap && studentSAMap.has(reqCode.trim().toUpperCase())) {
+                    // console.log(`[Specialization Audit] Student ${studentId} cleared ${reqCode} via Study Abroad Mapping.`);
+                    return; // RESOLVED via Study Abroad
                 }
 
                 // Check Negative Prerequisites (Replacements)

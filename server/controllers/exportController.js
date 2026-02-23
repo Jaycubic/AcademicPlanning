@@ -15,6 +15,7 @@ const Annexure = require('../models/Annexure');
 const StudentsMajorMinor = require('../models/StudentsMajorMinor');
 const NegativePrerequisite = require('../models/NegativePrerequisite');
 const PrerequisitesCoursesCache = require('../models/PrerequisitesCoursesCache');
+const StudyAbroad = require('../models/StudyAbroad');
 
 const { Op } = require('sequelize');
 const ExcelJS = require('exceljs');
@@ -116,6 +117,7 @@ const exportController = {
             uokPhys,
             uokSocial,
             degreeAuditData,
+            studyAbroadData,
             { masterRecords, negPrereqs, prereqCache }
         ] = await Promise.all([
             CgpaShortfall.findAll({ where, raw: true }),
@@ -140,6 +142,7 @@ const exportController = {
                 ],
                 raw: true
             }),
+            StudyAbroad.findAll({ where: { batch }, raw: true }),
             (async () => {
                 const [master, neg, pc] = await Promise.all([
                     StudentsMajorMinor.findAll({ where: { batch }, raw: true }),
@@ -385,6 +388,53 @@ const exportController = {
 
                 const pCredits = parseInt(record.program_credits_earned) || 0;
                 if (pCredits > s.program_credits_max) s.program_credits_max = pCredits;
+            });
+
+            // --- Study Abroad Integration: Update Satisfied Cores and Credits ---
+            studyAbroadData.forEach(sa => {
+                const s = studentMap[sa.student_id];
+                if (!s) return;
+
+                const mappedCode = normalize(sa.flame_course_mapped);
+                if (!mappedCode) return;
+
+                const saCredits = parseFloat(sa.credits) || 0;
+                const areaMaj = normalize(s.major);
+                const areaMin = normalize(s.minor);
+
+                // 1. Check if it fits Major Core (contextualized by Area-Category targets)
+                const isMajorCore = (targetMapRefined[areaMaj] && targetMapRefined[areaMaj]['major'] && targetMapRefined[areaMaj]['major'].has(mappedCode)) ||
+                                    (prereqCache.some(pc => normalize(pc.specialization) === areaMaj && normalize(pc.category) === 'major' && (pc.prerequisite_courses || []).includes(mappedCode)));
+                
+                if (isMajorCore) {
+                    const clusterId = (clusterLookup[areaMaj] && clusterLookup[areaMaj]['major']) 
+                        ? clusterLookup[areaMaj]['major'].idMap[mappedCode] 
+                        : null;
+                    const identity = clusterId ? `CLUSTER_${clusterId}` : mappedCode;
+                    
+                    if (!s.major_core_satisfied.has(identity)) {
+                        s.major_core_satisfied.add(identity);
+                        s.major_earned_credits += saCredits;
+                        // console.log(`[Export Audit] Student ${s.student_id} Major Core ${mappedCode} satisfied via Study Abroad (${saCredits} cr)`);
+                    }
+                }
+
+                // 2. Check if it fits Minor Core
+                const isMinorCore = (targetMapRefined[areaMin] && targetMapRefined[areaMin]['minor'] && targetMapRefined[areaMin]['minor'].has(mappedCode)) ||
+                                    (prereqCache.some(pc => normalize(pc.specialization) === areaMin && normalize(pc.category) === 'minor' && (pc.prerequisite_courses || []).includes(mappedCode)));
+
+                if (isMinorCore) {
+                    const clusterId = (clusterLookup[areaMin] && clusterLookup[areaMin]['minor']) 
+                        ? clusterLookup[areaMin]['minor'].idMap[mappedCode] 
+                        : null;
+                    const identity = clusterId ? `CLUSTER_${clusterId}` : mappedCode;
+
+                    if (!s.minor_core_satisfied.has(identity)) {
+                        s.minor_core_satisfied.add(identity);
+                        s.minor_earned_credits += saCredits;
+                        // console.log(`[Export Audit] Student ${s.student_id} Minor Core ${mappedCode} satisfied via Study Abroad (${saCredits} cr)`);
+                    }
+                }
             });
 
             // Shortfall Lookup Maps

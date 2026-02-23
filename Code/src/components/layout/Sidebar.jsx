@@ -205,6 +205,7 @@ function Sidebar() {
       children: [
         { name: 'UG Audit', href: '/auditing-console', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user'] },
         { name: 'Audit Data Upload', href: '/degree-progress-audit', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
+        { name: 'Study Abroad Data', href: '/study-abroad', icon: MapPinIcon, roles: ['admin', 'Faculty', 'user'] },
       ]
     },
 

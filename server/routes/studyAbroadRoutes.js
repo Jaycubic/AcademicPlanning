@@ -2,10 +2,10 @@
 const express = require('express');
 const router = express.Router();
 const studyAbroadImportController = require('../controllers/studyAbroadImportController');
-const { requireAuth } = require('../middleware/auth');
+const { validateToken } = require('../middleware/auth');
 
-router.post('/upload', requireAuth, studyAbroadImportController.importExcel);
-router.get('/', requireAuth, studyAbroadImportController.getAllStudyAbroad);
-router.get('/unique', requireAuth, studyAbroadImportController.getUnique);
+router.post('/upload', validateToken, studyAbroadImportController.importExcel);
+router.get('/', validateToken, studyAbroadImportController.getAllStudyAbroad);
+router.get('/unique', validateToken, studyAbroadImportController.getUnique);
 
 module.exports = router;

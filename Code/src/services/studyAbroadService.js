@@ -41,7 +41,7 @@ class StudyAbroadService {
     }
   }
 
-  async uploadStudyAbroadData(file) {
+  async uploadStudyAbroadData(file, onProgress) {
     const deviceId = await this.getDeviceId();
     const headers = { 
         'x-device-id': deviceId,
@@ -51,7 +51,16 @@ class StudyAbroadService {
     formData.append('file', file);
     
     try {
-      const response = await axios.post(`${API_URL}/upload`, formData, { headers, withCredentials: true });
+      const response = await axios.post(`${API_URL}/upload`, formData, { 
+        headers, 
+        withCredentials: true,
+        onUploadProgress: (progressEvent) => {
+          if (onProgress && progressEvent.total) {
+            const percentCompleted = Math.round((progressEvent.loaded * 100) / progressEvent.total);
+            onProgress(percentCompleted);
+          }
+        }
+      });
       return response.data;
     } catch (error) {
       this.handleError(error);

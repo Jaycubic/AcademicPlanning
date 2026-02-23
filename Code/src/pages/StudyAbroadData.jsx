@@ -88,6 +88,8 @@ function StudyAbroadData() {
     const [loadingFilters, setLoadingFilters] = useState({});
     const [searchInput, setSearchInput] = useState('');
     const [isUploading, setIsUploading] = useState(false);
+    const [uploadProgress, setUploadProgress] = useState(0);
+    const [uploadStatus, setUploadStatus] = useState('');
     const fileInputRef = useRef(null);
 
     const toast = useToast();
@@ -167,18 +169,50 @@ function StudyAbroadData() {
     };
 
     const handleFileUpload = async (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
+        const files = Array.from(e.target.files);
+        if (files.length === 0) return;
 
         setIsUploading(true);
+        let successCount = 0;
+        let totalRows = 0;
+
         try {
-            const result = await studyAbroadService.uploadStudyAbroadData(file);
-            if (result.success) {
+            for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                setUploadStatus(`Processing ${i + 1} of ${files.length}: ${file.name}`);
+                setUploadProgress(0);
+
+                try {
+                    const result = await studyAbroadService.uploadStudyAbroadData(file, (progress) => {
+                        setUploadProgress(progress);
+                    });
+
+                    if (result.success) {
+                        successCount++;
+                        const summaryLine = result.output?.find(line => line.includes('SUMMARY:'));
+                        if (summaryLine) {
+                            const match = summaryLine.match(/total of (\d+) rows/);
+                            if (match) totalRows += parseInt(match[1]);
+                        }
+                    }
+                } catch (fileError) {
+                    console.error(`Error importing ${file.name}:`, fileError);
+                    toast({
+                        title: `Failed: ${file.name}`,
+                        description: fileError.response?.data?.error || fileError.message,
+                        status: 'error',
+                        duration: 10000,
+                        isClosable: true,
+                    });
+                }
+            }
+
+            if (successCount > 0) {
                 toast({
                     title: 'Import Complete',
-                    description: result.message,
+                    description: `Successfully processed ${successCount} of ${files.length} files. Total rows: ${totalRows}`,
                     status: 'success',
-                    duration: 5000,
+                    duration: 7000,
                 });
                 fetchData();
             }
@@ -191,6 +225,8 @@ function StudyAbroadData() {
             });
         } finally {
             setIsUploading(false);
+            setUploadProgress(0);
+            setUploadStatus('');
             if (fileInputRef.current) fileInputRef.current.value = '';
         }
     };
@@ -306,25 +342,38 @@ function StudyAbroadData() {
                             </Text>
                         </Box>
 
-                        <HStack spacing={2}>
-                            <Tooltip label="Import Locally" hasArrow>
-                                <IconButton
-                                    icon={isUploading ? <Spinner size="sm" /> : <Icon as={ArrowPathIcon} className="h-5 w-5" />}
-                                    onClick={() => fileInputRef.current?.click()}
-                                    isDisabled={isUploading}
-                                    aria-label="Import Locally"
-                                    colorScheme="blue"
-                                    variant="solid"
+                        <VStack align="flex-end" spacing={2} width="100%">
+                            {isUploading && (
+                                <Box width="100%" maxW="400px">
+                                    <Flex justify="space-between" mb={1}>
+                                        <Text fontSize="xs" fontWeight="bold" color="blue.600" noOfLines={1}>
+                                            {uploadStatus}: {uploadProgress}%
+                                        </Text>
+                                    </Flex>
+                                    <Progress value={uploadProgress} size="xs" colorScheme="blue" borderRadius="full" />
+                                </Box>
+                            )}
+                            <HStack spacing={2}>
+                                <Tooltip label="Import Locally" hasArrow>
+                                    <IconButton
+                                        icon={isUploading ? <Spinner size="sm" /> : <Icon as={ArrowPathIcon} className="h-5 w-5" />}
+                                        onClick={() => fileInputRef.current?.click()}
+                                        isDisabled={isUploading}
+                                        aria-label="Import Locally"
+                                        colorScheme="blue"
+                                        variant="solid"
+                                    />
+                                </Tooltip>
+                                <input
+                                    type="file"
+                                    ref={fileInputRef}
+                                    style={{ display: 'none' }}
+                                    accept=".xlsx,.xls,.csv"
+                                    multiple
+                                    onChange={handleFileUpload}
                                 />
-                            </Tooltip>
-                            <input
-                                type="file"
-                                ref={fileInputRef}
-                                style={{ display: 'none' }}
-                                accept=".xlsx,.xls,.csv"
-                                onChange={handleFileUpload}
-                            />
-                        </HStack>
+                            </HStack>
+                        </VStack>
                     </Flex>
 
                     <Flex justify="space-between" align="center" mb={4}>
@@ -451,8 +500,8 @@ function StudyAbroadData() {
                         </Stack>
                     )}
                 </Box>
-            </Card>
-        </Box>
+            </Card >
+        </Box >
     );
 }
 

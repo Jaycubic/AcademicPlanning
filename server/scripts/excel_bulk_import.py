@@ -1,3 +1,4 @@
+# scripts/excel_bulk_import.py
 import sys
 import os
 try:

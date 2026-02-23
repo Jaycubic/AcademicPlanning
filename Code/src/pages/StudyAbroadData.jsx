@@ -47,7 +47,7 @@ import {
     XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso } from 'react-virtuoso';
-import { fetchStudyAbroadData, fetchUniqueStudyAbroadValues, uploadStudyAbroadData } from '../services/studyAbroadService';
+import { studyAbroadService } from '../services/studyAbroadService';
 
 const Shimmer = () => (
     <Box
@@ -121,7 +121,7 @@ function StudyAbroadData() {
                     filters[col] = columnFilters[col].join(',');
                 }
             }
-            const response = await fetchStudyAbroadData(currentPage, 100, filters, sortField, sortDir);
+            const response = await studyAbroadService.fetchStudyAbroadData(currentPage, 100, filters, sortField, sortDir);
             setData(response);
         } catch (error) {
             toast({
@@ -172,7 +172,7 @@ function StudyAbroadData() {
 
         setIsUploading(true);
         try {
-            const result = await uploadStudyAbroadData(file);
+            const result = await studyAbroadService.uploadStudyAbroadData(file);
             if (result.success) {
                 toast({
                     title: 'Import Complete',
@@ -206,7 +206,7 @@ function StudyAbroadData() {
 
             const timer = setTimeout(async () => {
                 try {
-                    const vals = await fetchUniqueStudyAbroadValues(column, filterText);
+                    const vals = await studyAbroadService.fetchUniqueStudyAbroadValues(column, filterText);
                     const sorted = vals.sort((a, b) => (a.value || '').localeCompare(b.value || ''));
                     setFilteredValues(sorted);
                 } catch (error) {

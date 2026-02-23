@@ -1,74 +1,72 @@
 // src/services/studyAbroadService.js
-import axios from "axios";
+import axios from 'axios';
+import { load } from '@fingerprintjs/fingerprintjs';
 
-// Helper for local development
-const API_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:3000/api";
+const API_URL = 'https://flameprogramoffice.in:5050/api/study-abroad';
 
-const getAuthHeaders = () => {
-  const token = localStorage.getItem("accessToken");
-  return { Authorization: `Bearer ${token}` };
-};
-
-export const fetchStudyAbroadData = async (
-  page = 1,
-  limit = 10,
-  filters = {},
-  sortField = "id",
-  sortDir = "DESC"
-) => {
-  try {
-    const params = new URLSearchParams({
-      page,
-      limit,
-      sortField,
-      sortDir,
-    });
-
-    // Add filters
-    Object.keys(filters).forEach((key) => {
-      if (filters[key]) {
-        params.append(key, Array.isArray(filters[key]) ? filters[key].join(",") : filters[key]);
-      }
-    });
-
-    const response = await axios.get(`${API_URL}/study-abroad?${params.toString()}`, {
-      headers: getAuthHeaders(),
-    });
-
-    return response.data;
-  } catch (error) {
-    console.error("Error fetching Study Abroad Data:", error);
-    throw error;
+class StudyAbroadService {
+  async getDeviceId() {
+    let deviceId = localStorage.getItem('deviceId');
+    if (!deviceId) {
+      const fp = await load();
+      const result = await fp.get();
+      deviceId = result.visitorId;
+      localStorage.setItem('deviceId', deviceId);
+    }
+    return deviceId;
   }
-};
 
-export const fetchUniqueStudyAbroadValues = async (column, search = "") => {
-  try {
-    const response = await axios.get(
-      `${API_URL}/study-abroad/unique?column=${column}&search=${search}`,
-      { headers: getAuthHeaders() }
-    );
-    return response.data;
-  } catch (error) {
-    console.error(`Error fetching unique values for ${column}:`, error);
-    throw error;
+  async fetchStudyAbroadData(page = 1, limit = 100, filters = {}, sortField = 'id', sortDir = 'DESC') {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    const params = { page, limit, sortField, sortDir, ...filters };
+    
+    try {
+      const response = await axios.get(API_URL, { params, headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
   }
-};
 
-export const uploadStudyAbroadData = async (file) => {
-  try {
+  async fetchUniqueStudyAbroadValues(column, search = '') {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    const searchParam = search ? `&search=${encodeURIComponent(search)}` : '';
+    try {
+      const response = await axios.get(`${API_URL}/unique?column=${column}${searchParam}`, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  async uploadStudyAbroadData(file) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 
+        'x-device-id': deviceId,
+        'Content-Type': 'multipart/form-data'
+    };
     const formData = new FormData();
-    formData.append("file", file);
+    formData.append('file', file);
+    
+    try {
+      const response = await axios.post(`${API_URL}/upload`, formData, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
 
-    const response = await axios.post(`${API_URL}/study-abroad/upload`, formData, {
-      headers: {
-        ...getAuthHeaders(),
-        "Content-Type": "multipart/form-data",
-      },
-    });
-    return response.data;
-  } catch (error) {
-    console.error("Error uploading Study Abroad data:", error);
+  handleError(error) {
+    const errorDetails = {
+      message: error.message,
+      status: error.response?.status,
+      data: error.response?.data,
+    };
+    console.error('API Error (Study Abroad):', errorDetails);
     throw error;
   }
-};
+}
+
+export const studyAbroadService = new StudyAbroadService();

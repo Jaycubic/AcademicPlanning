@@ -3,7 +3,7 @@ const express = require('express');
 const router = express.Router();
 const pgDegreeProgressAuditController = require('../controllers/pgDegreeProgressAuditController');
 const pgExcelImportController = require('../controllers/pgExcelImportController');
-const validateToken = require('../middleware/validateToken');
+const { validateToken } = require('../middleware/auth');
 
 // PG Audit Routes
 router.get('/', validateToken, pgDegreeProgressAuditController.getAllPgDegreeProgressAudit);

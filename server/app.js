@@ -31,6 +31,7 @@ const startGenerateSportsAttendanceCron = require('./service/generateSportsAtten
 const startCacheSportsAttendanceCron = require('./service/cacheSportsAttendance.js');
 const startCacheCronDegreeProgressAudit = require('./service/cacheDegreeProgressAudit.js');
 const { startCronJob: startBatchAcademicYearsCron } = require('./service/updateBatchAcademicYears.js');
+const { startCronJob: startPgBatchAcademicYearsCron } = require('./service/updatePgBatchAcademicYears.js');
 const { startCronJob: startUokAuditingCron } = require('./service/uokAuditingCron.js');
 const { startCronJob: startSportsAuditingCron } = require('./service/sportsAuditingCron.js');
 const startMandatoryCoursesCacheCron = require('./cron/updateMandatoryCoursesCache');
@@ -216,6 +217,7 @@ const startServer = async () => {
     startCacheSportsAttendanceCron();
     startCacheCronDegreeProgressAudit();
     startBatchAcademicYearsCron();
+    startPgBatchAcademicYearsCron();
     startUokAuditingCron();
     startSportsAuditingCron();
     startMandatoryCoursesCacheCron();

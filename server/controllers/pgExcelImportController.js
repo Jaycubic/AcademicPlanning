@@ -58,11 +58,11 @@ const pgExcelImportController = {
                         output: output.trim().split('\n')
                     });
 
-                    // Trigger Batch Academic Year Update
+                    // Trigger PG Batch Academic Year Update
                     try {
-                        const { updateBatchAcademicYears } = require('../service/updateBatchAcademicYears');
-                        updateBatchAcademicYears().catch(err => {
-                            console.error('[PGExcelImport] Failed to trigger BatchAcademicYears update:', err);
+                        const { updatePgBatchAcademicYears } = require('../service/updatePgBatchAcademicYears');
+                        updatePgBatchAcademicYears().catch(err => {
+                            console.error('[PGExcelImport] Failed to trigger PgBatchAcademicYears update:', err);
                         });
                     } catch (serviceErr) {}
                 } else {

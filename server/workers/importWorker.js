@@ -190,13 +190,19 @@ const worker = new Worker('importQueue', async (job) => {
     await invalidateCache();
   }
 
-  // Trigger Batch Academic Year Update
+  // Trigger Academic Year Update based on job type
   try {
-    const { updateBatchAcademicYears: updateService } = require('../service/updateBatchAcademicYears');
-    await updateService();
-    console.log('[ImportWorker] Triggered BatchAcademicYears update successfully.');
+    if (isPg) {
+      const { updatePgBatchAcademicYears } = require('../service/updatePgBatchAcademicYears');
+      await updatePgBatchAcademicYears();
+      console.log('[ImportWorker] Triggered PG BatchAcademicYears update successfully.');
+    } else {
+      const { updateBatchAcademicYears } = require('../service/updateBatchAcademicYears');
+      await updateBatchAcademicYears();
+      console.log('[ImportWorker] Triggered UG BatchAcademicYears update successfully.');
+    }
   } catch (serviceErr) {
-    console.warn('[ImportWorker] Could not trigger BatchAcademicYears update:', serviceErr.message);
+    console.warn(`[ImportWorker] Could not trigger ${isPg ? 'PG' : 'UG'} BatchAcademicYears update:`, serviceErr.message);
   }
   
   // Trigger cache refresh

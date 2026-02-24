@@ -103,7 +103,11 @@ const worker = new Worker('importQueue', async (job) => {
           fullRowData[dbField] = val;
         }
       } else {
-        fullRowData[dbField] = '';
+        if (['ignore_credits_earned', 'ignore_gpa_calc', 'retake', 'manual_override'].includes(dbField)) {
+          fullRowData[dbField] = 'f';
+        } else {
+          fullRowData[dbField] = '';
+        }
       }
     });
     

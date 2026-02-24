@@ -1,0 +1,81 @@
+// server/controllers/pgExcelImportController.js
+const { spawn } = require('child_process');
+const path = require('path');
+const fs = require('fs');
+const multer = require('multer');
+
+// Configure multer for file uploads
+const storage = multer.diskStorage({
+    destination: (req, file, cb) => {
+        const tempDir = path.join(__dirname, '../temp/uploads');
+        if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
+        cb(null, tempDir);
+    },
+    filename: (req, file, cb) => {
+        cb(null, `pg_excel_import_${Date.now()}_${file.originalname}`);
+    }
+});
+
+const upload = multer({ 
+    storage,
+    limits: { fileSize: 100 * 1024 * 1024 } // 100MB limit
+}).single('file');
+
+const pgExcelImportController = {
+    async importExcel(req, res) {
+        upload(req, res, async (err) => {
+            if (err) return res.status(500).json({ message: 'File upload failed', error: err.message });
+            if (!req.file) return res.status(400).json({ message: 'No file uploaded' });
+
+            const filePath = req.file.path;
+            const pythonScript = path.join(__dirname, '../scripts/pg_excel_bulk_import.py');
+            const pythonCmd = process.platform === 'win32' ? 'python' : 'python3';
+
+            console.log(`[PGExcelImport] Starting process for file: ${filePath}`);
+
+            const pythonProcess = spawn(pythonCmd, [pythonScript, filePath], {
+                env: { ...process.env, PYTHONIOENCODING: 'utf-8' }
+            });
+
+            let output = '';
+            let errorOutput = '';
+
+            pythonProcess.stdout.on('data', (data) => {
+                output += data.toString();
+            });
+
+            pythonProcess.stderr.on('data', (data) => {
+                errorOutput += data.toString();
+            });
+
+            pythonProcess.on('close', (code) => {
+                try { fs.unlinkSync(filePath); } catch (e) {}
+
+                if (code === 0) {
+                    res.json({ 
+                        success: true, 
+                        message: 'PG Bulk import completed successfully.', 
+                        output: output.trim().split('\n')
+                    });
+
+                    // Trigger Batch Academic Year Update
+                    try {
+                        const { updateBatchAcademicYears } = require('../service/updateBatchAcademicYears');
+                        updateBatchAcademicYears().catch(err => {
+                            console.error('[PGExcelImport] Failed to trigger BatchAcademicYears update:', err);
+                        });
+                    } catch (serviceErr) {}
+                } else {
+                    res.status(500).json({ 
+                        success: false, 
+                        message: `PG Bulk import failed (Code ${code})`, 
+                        error: errorOutput.trim() || 'Unknown error occurred in PG Python script.',
+                        details: output.trim() || null
+                    });
+                }
+            });
+        });
+    }
+};
+
+module.exports = pgExcelImportController;

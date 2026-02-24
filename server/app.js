@@ -163,6 +163,7 @@ app.use('/api/sports-student-unique-schedule', sportsStudentUniqueScheduleRoutes
 app.use('/api/sports-attendance', sportsAttendanceRoutes);
 app.use('/api/faculty-activation', facultyActivationRoutes);
 app.use('/api/degreeprogressaudit', degreeProgressAuditRoutes);
+app.use('/api/pg-degree-progress-audit', require('./routes/pgDegreeProgressAuditRoutes'));
 app.use('/api/uok-auditing', uokAuditingRoutes);
 app.use('/api/cgpa-auditing', cgpaAuditingRoutes);
 app.use('/api/sports-auditing', sportsAuditingRoutes);

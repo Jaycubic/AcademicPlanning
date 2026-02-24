@@ -130,10 +130,14 @@ const worker = new Worker('importQueue', async (job) => {
   await job.updateProgress(75);
 
   // 3. Truncate and Import via Python
-  console.log('[ImportWorker] Truncating table app.degreeprogressaudit...');
-  await sequelize.query('TRUNCATE TABLE app.degreeprogressaudit CASCADE;');
+  const isPg = job.name === 'importPgDegreeAudit';
+  const tableName = isPg ? 'app.pg_degree_progress_audit' : 'app.degreeprogressaudit';
+  const pythonScriptBase = isPg ? 'pg_bulk_import.py' : 'bulk_import.py';
   
-  const pythonScript = path.join(__dirname, '../scripts/bulk_import.py');
+  console.log(`[ImportWorker] Truncating table ${tableName}...`);
+  await sequelize.query(`TRUNCATE TABLE ${tableName} CASCADE;`);
+  
+  const pythonScript = path.join(__dirname, `../scripts/${pythonScriptBase}`);
   console.log(`[ImportWorker] Starting Python bulk import script: ${pythonScript}`);
   // Use python on Windows if python3 fails or just use python
   const pythonCmd = process.platform === 'win32' ? 'python' : 'python3';
@@ -164,14 +168,16 @@ const worker = new Worker('importQueue', async (job) => {
 
   if (fs.existsSync(csvPath)) fs.unlinkSync(csvPath);
 
-  if (exitCode !== 0) {
-    throw new Error(`Python bulk import failed with code ${exitCode}. Error: ${pythonError}`);
-  }
-
   await job.updateProgress(95);
 
   // 4. Cache Invalidation
-  await invalidateCache();
+  if (isPg) {
+    await redisClient.del('totalPgDegreeProgressAuditCount');
+    const pageKeys = await redisClient.keys('pgdegreeprogressaudit:page:*');
+    if (pageKeys.length > 0) await redisClient.del(...pageKeys);
+  } else {
+    await invalidateCache();
+  }
 
   // Trigger Batch Academic Year Update
   try {

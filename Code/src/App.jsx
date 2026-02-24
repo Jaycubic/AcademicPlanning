@@ -35,6 +35,7 @@ const IDcards = lazy(() => import('./pages/IDcards'))
 const NegativeCourses = lazy(() => import('./pages/NegativeCourses'))
 const Calendar = lazy(() => import('./pages/Calendar'))
 const StudyAbroadData = lazy(() => import('./pages/StudyAbroadData'))
+const PgDegreeProgressAudit = lazy(() => import('./pages/PgDegreeProgressAudit'))
 
 // Loading fallback component (restored to Chakra for theme consistency)
 const LoadingFallback = () => (
@@ -83,6 +84,7 @@ function App() {
             <Route path="/negative-courses" element={<NegativeCourses />} />
             <Route path="/calendar" element={<Calendar />} />
             <Route path="/study-abroad" element={<StudyAbroadData />} />
+            <Route path="/pg-degree-progress-audit" element={<PgDegreeProgressAudit />} />
             <Route path="/" element={<Dashboard />} />
           </Route>
 

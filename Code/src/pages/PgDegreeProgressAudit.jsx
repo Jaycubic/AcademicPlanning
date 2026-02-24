@@ -112,7 +112,7 @@ function PgDegreeProgressAudit() {
     const bgColor = useColorModeValue('white', 'gray.800');
     const textColor = useColorModeValue('gray.600', 'gray.300');
     const borderColor = useColorModeValue('gray.200', 'gray.600');
-    const gradientBg = 'linear-gradient(135deg, #7c3aed 0%, #a855f7 100%)'; // Purple theme for PG
+    const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)'; // Purple theme for PG
     const titleColor = useColorModeValue('gray.700', 'white');
     const hoverBg = useColorModeValue('gray.50', 'gray.700');
 
@@ -383,7 +383,7 @@ function PgDegreeProgressAudit() {
                             ) : (
                                 <>
                                     <Text fontSize="2xl" fontWeight="bold" color={titleColor}>
-                                        Postgraduate Audit Data Upload
+                                        PG Degree Progress Audit
                                     </Text>
                                     <Text color={textColor} fontSize="sm">
                                         Manage PG degree progress audit records

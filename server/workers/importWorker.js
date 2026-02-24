@@ -111,9 +111,10 @@ const worker = new Worker('importQueue', async (job) => {
       }
     });
     
-    // SKIP row if student_id is missing to avoid Not-Null violations
-    if (!fullRowData.student_id || fullRowData.student_id.toString().trim() === '') {
-      console.log(`Skipping row ${i} due to missing student_id`);
+    // SKIP row if student_id or student_name is missing to avoid Not-Null violations (e.g. metadata/banner rows)
+    if (!fullRowData.student_id || fullRowData.student_id.toString().trim() === '' || 
+        !fullRowData.student_name || fullRowData.student_name.toString().trim() === '') {
+      console.log(`Skipping row ${i} due to missing student_id or student_name`);
       continue;
     }
     

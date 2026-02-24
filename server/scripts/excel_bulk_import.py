@@ -154,14 +154,15 @@ def main():
         if missing_headers:
             print(f"Warning: Missing high-priority columns: {', '.join(missing_headers)}")
 
-        # ADDED: Drop rows where student_id is null/empty to avoid Not-Null violations
+        # UPDATED: Drop rows where student_id or student_name is null/empty to avoid Not-Null violations
         before_count = len(db_df)
-        db_df = db_df.dropna(subset=['student_id'])
-        # Also drop rows where student_id might be just whitespace or 'None' string from previous cleaning
+        db_df = db_df.dropna(subset=['student_id', 'student_name'])
+        # Also drop rows where they might be just whitespace or 'None' string
         db_df = db_df[~db_df['student_id'].astype(str).str.strip().str.lower().isin(['nan', 'none', ''])]
+        db_df = db_df[~db_df['student_name'].astype(str).str.strip().str.lower().isin(['nan', 'none', ''])]
         after_count = len(db_df)
         if before_count > after_count:
-            print(f"Dropped {before_count - after_count} rows with missing student_id.")
+            print(f"Dropped {before_count - after_count} invalid/empty/metadata rows (missing student_id or name).")
 
         # Post-processing: Handle Data Types
         print("Cleansing data types...")

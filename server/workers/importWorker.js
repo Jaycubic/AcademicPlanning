@@ -111,6 +111,12 @@ const worker = new Worker('importQueue', async (job) => {
       }
     });
     
+    // SKIP row if student_id is missing to avoid Not-Null violations
+    if (!fullRowData.student_id || fullRowData.student_id.toString().trim() === '') {
+      console.log(`Skipping row ${i} due to missing student_id`);
+      continue;
+    }
+    
     csvStream.write(fullRowData);
     if (i % 200 === 0 || i === rows.length - 1) {
        const progressPercent = 30 + Math.floor((i / rows.length) * 50);

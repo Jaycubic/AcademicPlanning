@@ -95,7 +95,6 @@ const PgAuditingConsole = () => {
     const [modalContent, setModalContent] = useState({ type: '', data: null, title: '', color: 'gray' });
 
     const [searchTerm, setSearchTerm] = useState('');
-    const [sortConfig, setSortConfig] = useState({ key: 'student_id', direction: 'ASC' });
     const [modalLoading, setModalLoading] = useState(false);
 
     const cardBg = useColorModeValue('white', 'gray.800');
@@ -236,17 +235,16 @@ const PgAuditingConsole = () => {
         } finally { setLoading(false); }
     };
 
-    const fetchDetailedData = async (type, search = '', sortBy = 'student_id', sortOrder = 'ASC') => {
+    const fetchDetailedData = async (type, search = '') => {
         setModalLoading(true);
         try {
             const { batch, academicYear, period } = filters;
             let res;
             if (type === 'cgpa') {
-                res = await pgauditingService.fetchCgpaResults(batch, academicYear, period, 1, 1000, search, sortBy, sortOrder);
+                res = await pgauditingService.fetchCgpaResults(batch, academicYear, period, 1, 1000, search);
             } else if (type === 'sports') {
-                res = await pgauditingService.fetchSportsResults(batch, academicYear, period, 1, 1000, search, sortBy, sortOrder);
+                res = await pgauditingService.fetchSportsResults(batch, academicYear, period, 1, 1000, search);
             } else {
-                // Placeholder for other types if they are pre-fetched or not yet implemented
                 setModalLoading(false);
                 return;
             }
@@ -259,16 +257,10 @@ const PgAuditingConsole = () => {
         }
     };
 
-    const handleSort = (key) => {
-        const direction = sortConfig.key === key && sortConfig.direction === 'ASC' ? 'DESC' : 'ASC';
-        setSortConfig({ key, direction });
-        fetchDetailedData(modalContent.type, searchTerm, key, direction);
-    };
-
     useEffect(() => {
         if (isModalOpen && (modalContent.type === 'cgpa' || modalContent.type === 'sports')) {
             const delayDebounceFn = setTimeout(() => {
-                fetchDetailedData(modalContent.type, searchTerm, sortConfig.key, sortConfig.direction);
+                fetchDetailedData(modalContent.type, searchTerm);
             }, 500);
             return () => clearTimeout(delayDebounceFn);
         }
@@ -330,49 +322,62 @@ const PgAuditingConsole = () => {
                 transition={{ duration: 0.3 }}
                 overflow="hidden"
             >
-                <Card bg={cardBg} borderRadius="xl" shadow="sm" border="1px solid" borderColor="gray.100" overflow="hidden">
-                    <Table variant="simple" size="sm">
-                        <Thead bg={`${tab.color}.50`}>
-                            <Tr>
-                                <Th color={`${tab.color}.700`}>Student</Th>
-                                <Th color={`${tab.color}.700`}>{tab.id === 'cgpa' ? 'GPA' : 'Detail'}</Th>
-                            </Tr>
-                        </Thead>
-                        <Tbody>
-                            {previewData.map((row, idx) => (
-                                <Tr key={idx} _hover={{ bg: 'gray.50' }}>
-                                    <Td>
-                                        <Text fontWeight="bold" fontSize="xs">{row.student_name}</Text>
-                                        <Text fontSize="10px" color="gray.500">{row.student_id}</Text>
-                                    </Td>
-                                    <Td>
-                                        {tab.id === 'cgpa' ? (
-                                            <Badge colorScheme="red" variant="subtle" fontSize="10px">
-                                                {row.cumulative_gpa}
-                                            </Badge>
-                                        ) : (
-                                            <Badge colorScheme="orange" variant="subtle" fontSize="10px" maxW="120px" isTruncated>
-                                                {row.shortfall_details}
-                                            </Badge>
-                                        )}
-                                    </Td>
-                                </Tr>
-                            ))}
-                        </Tbody>
-                    </Table>
-                    {data.length > 0 && (
-                        <Button
-                            w="full"
-                            size="xs"
-                            variant="ghost"
-                            colorScheme={tab.color}
-                            onClick={onViewMore}
-                            rightIcon={<ChevronDownIcon style={{ width: '12px' }} />}
-                            py={2}
-                        >
-                            View More ({data.length})
-                        </Button>
-                    )}
+                <Card bg={cardBg} borderRadius="xl" overflow="hidden" borderTop="4px solid" borderColor={`${tab.color}.500`} shadow="sm">
+                    <CardHeader pb={2} pt={3}>
+                        <Flex justify="space-between" align="center">
+                            <Heading size="xs" textTransform="uppercase" color="gray.500">{tab.name}</Heading>
+                            <Badge colorScheme={tab.color} variant="solid" borderRadius="full" px={2}>{data.length}</Badge>
+                        </Flex>
+                    </CardHeader>
+                    <CardBody p={0}>
+                        <Box overflowX="auto">
+                            <Table variant="simple" size="sm">
+                                <Thead bg={`${tab.color}.50`}>
+                                    <Tr>
+                                        <Th color={`${tab.color}.700`} py={3}>Student</Th>
+                                        <Th color={`${tab.color}.700`} py={3}>{tab.id === 'cgpa' ? 'GPA' : 'Detail'}</Th>
+                                    </Tr>
+                                </Thead>
+                                <Tbody>
+                                    {previewData.map((row, idx) => (
+                                        <Tr key={idx} _hover={{ bg: 'gray.50' }}>
+                                            <Td py={2}>
+                                                <div style={{ padding: '0px' }}>
+                                                    <Text fontWeight="bold" fontSize="xs">{row.student_name}</Text>
+                                                    <Text fontSize="10px" color="gray.500">{row.student_id}</Text>
+                                                </div>
+                                            </Td>
+                                            <Td py={2}>
+                                                {tab.id === 'cgpa' ? (
+                                                    <Badge colorScheme="red" variant="subtle" fontSize="10px">
+                                                        {row.cumulative_gpa}
+                                                    </Badge>
+                                                ) : (
+                                                    <Badge colorScheme="orange" variant="subtle" fontSize="10px" maxW="120px" isTruncated>
+                                                        {row.shortfall_details}
+                                                    </Badge>
+                                                )}
+                                            </Td>
+                                        </Tr>
+                                    ))}
+                                </Tbody>
+                            </Table>
+                        </Box>
+                        {data.length > 0 && (
+                            <Button
+                                w="full"
+                                size="xs"
+                                variant="ghost"
+                                colorScheme={tab.color}
+                                borderRadius="0"
+                                onClick={onViewMore}
+                                rightIcon={<ChevronDownIcon style={{ width: '12px' }} />}
+                                py={2}
+                            >
+                                View More ({data.length})
+                            </Button>
+                        )}
+                    </CardBody>
                 </Card>
             </MotionBox>
         );
@@ -386,10 +391,10 @@ const PgAuditingConsole = () => {
                     <Flex direction={{ base: 'column', md: 'row' }} justify="space-between" align="center" gap={6}>
                         <VStack align="start" spacing={1}>
                             <Text fontSize="3xl" fontWeight="900" bgGradient={gradientText} bgClip="text">
-                                Postgraduate Audit
+                                {batchType === 'MSC' ? 'Masters' : 'Postgraduate'} Audit
                             </Text>
                             <Text color="gray.500" fontSize="sm">
-                                Postgraduate Degree Progress Surveillance: Focus on flagged students only.
+                                {batchType === 'MSC' ? 'Masters' : 'Postgraduate'} Degree Progress Surveillance: Focus on flagged students only.
                             </Text>
                         </VStack>
 
@@ -444,7 +449,7 @@ const PgAuditingConsole = () => {
                             <Flex wrap="wrap" gap={4} align="center" justify="space-between">
                                 <HStack spacing={6}>
                                     <Text fontWeight="bold" color="purple.600">Audit Scope:</Text>
-                                    <Text fontWeight="semibold">Postgraduate</Text>
+                                    <Text fontWeight="semibold">{batchType === 'MSC' ? 'Masters' : 'Postgraduate'}</Text>
                                     <Divider orientation="vertical" h={6} />
                                     <Text fontWeight="bold" color="blue.600">Batch:</Text>
                                     <Badge colorScheme="blue" variant="solid">{filters.batch}</Badge>
@@ -502,9 +507,9 @@ const PgAuditingConsole = () => {
             </VStack>
 
             {/* Details Modal */}
-            <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} size="6xl">
-                <ModalOverlay backdropFilter="blur(4px)" />
-                <ModalContent borderRadius="2xl" maxH="85vh">
+            <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} size="5xl" isCentered scrollBehavior="inside">
+                <ModalOverlay />
+                <ModalContent borderRadius="2xl" maxH="85vh" shadow="2xl">
                     <ModalHeader borderBottomWidth="1px" borderColor={`${modalContent.color}.100`} bg={`${modalContent.color}.50`}>
                         <Flex align="center">
                             <Icon as={ExclamationTriangleIcon} color={`${modalContent.color}.500`} mr={3} />
@@ -533,34 +538,11 @@ const PgAuditingConsole = () => {
                                 <Table variant="simple" size="sm">
                                     <Thead bg="gray.50">
                                         <Tr>
-                                            <Th cursor="pointer" onClick={() => handleSort('student_name')}>
-                                                <HStack spacing={1}>
-                                                    <Text>Student Name</Text>
-                                                    {sortConfig.key === 'student_name' && (
-                                                        <Icon as={sortConfig.direction === 'ASC' ? ArrowUpIcon : ArrowDownIcon} boxSize={3} />
-                                                    )}
-                                                </HStack>
-                                            </Th>
-                                            <Th cursor="pointer" onClick={() => handleSort('student_id')}>
-                                                <HStack spacing={1}>
-                                                    <Text>Student ID</Text>
-                                                    {sortConfig.key === 'student_id' && (
-                                                        <Icon as={sortConfig.direction === 'ASC' ? ArrowUpIcon : ArrowDownIcon} boxSize={3} />
-                                                    )}
-                                                </HStack>
-                                            </Th>
+                                            <Th>Student Name</Th>
+                                            <Th>Student ID</Th>
                                             <Th>Academic Year</Th>
                                             <Th>Period</Th>
-                                            {modalContent.type === 'cgpa' ? (
-                                                <Th cursor="pointer" onClick={() => handleSort('cumulative_gpa')}>
-                                                    <HStack spacing={1}>
-                                                        <Text>GPA</Text>
-                                                        {sortConfig.key === 'cumulative_gpa' && (
-                                                            <Icon as={sortConfig.direction === 'ASC' ? ArrowUpIcon : ArrowDownIcon} boxSize={3} />
-                                                        )}
-                                                    </HStack>
-                                                </Th>
-                                            ) : <Th>Details</Th>}
+                                            {modalContent.type === 'cgpa' ? <Th>GPA</Th> : <Th>Details</Th>}
                                             <Th>Audit Date</Th>
                                         </Tr>
                                     </Thead>

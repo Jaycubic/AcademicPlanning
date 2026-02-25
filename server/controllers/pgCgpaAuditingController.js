@@ -58,11 +58,16 @@ const pgCgpaAuditingController = {
       if (yearIndex === -1) return res.status(400).json({ message: 'Invalid academic year for batch' });
 
       let periods = [];
-      if (yearIndex === 0) {
-        periods = ['Term-1', 'Term-2', 'Term-3', 'Term-4'];
+      const isMsc = batch.startsWith('MSC');
+
+      if (isMsc) {
+        // Masters: Sem 1-4 (2 per year)
+        const semStart = (yearIndex * 2) + 1;
+        periods = [`Sem ${semStart}`, `Sem ${semStart + 1}`];
       } else {
-        const semNum = (yearIndex * 2) + 1;
-        periods = [`Sem ${semNum}`, `Sem ${semNum + 1}`];
+        // Postgraduate: Term 1-8 (4 per year)
+        const termStart = (yearIndex * 4) + 1;
+        periods = [`Term-${termStart}`, `Term-${termStart + 1}`, `Term-${termStart + 2}`, `Term-${termStart + 3}`];
       }
 
       res.json(periods);
@@ -90,6 +95,7 @@ const pgCgpaAuditingController = {
       // Safe Truncate for PG
       await sequelize.query('TRUNCATE TABLE "app"."pg_cgpashortfall" RESTART IDENTITY CASCADE;');
 
+      console.log(`[PG CGPA Audit] Starting audit for batch: "${batch}"`);
       // Step 1: Fetch ALL relevant records for the batch
       const audits = await PgDegreeProgressAudit.findAll({
         where: {
@@ -102,13 +108,18 @@ const pgCgpaAuditingController = {
           'cumulative_gpa',
           'my_term',
           'course_offering_id',
-          'term_name'
+          'term_name',
+          'enrollment_status'
         ],
         raw: true,
       });
 
+      console.log(`[PG CGPA Audit] Fetched ${audits.length} total records for batch: "${batch}"`);
       if (audits.length === 0) {
-        return res.json({ message: 'PG CGPA audit completed', flaggedCount: 0, flaggedStudents: [] });
+        // Double check without status filter
+        const totalCount = await PgDegreeProgressAudit.count({ where: { class_year: batch } });
+        console.log(`[PG CGPA Audit] Records without enrollment status filter: ${totalCount}`);
+        return res.json({ message: 'PG CGPA audit completed - No records found', flaggedCount: 0, flaggedStudents: [] });
       }
 
       const periodRegex = /(TERM|SEM)(\d+)/i;
@@ -124,7 +135,6 @@ const pgCgpaAuditingController = {
         return null;
       };
 
-      const studentMap = {};
       for (const record of audits) {
         if (!studentMap[record.student_id]) {
           studentMap[record.student_id] = {
@@ -141,6 +151,7 @@ const pgCgpaAuditingController = {
           studentMap[record.student_id].latestRecord = record;
         }
       }
+      console.log(`[PG CGPA Audit] Grouped into ${Object.keys(studentMap).length} students.`);
 
       let flaggedCount = 0;
       const results = [];
@@ -206,11 +217,14 @@ const pgCgpaAuditingController = {
 
         if (foundGpa === null) {
           const sortedByTerm = records
-            .filter(r => r.cumulative_gpa != null)
+            .filter(r => r.cumulative_gpa != null && r.cumulative_gpa !== '')
             .sort((a, b) => parseInt(b.my_term) - parseInt(a.my_term));
           if (sortedByTerm.length > 0) {
             foundGpa = parseFloat(sortedByTerm[0].cumulative_gpa);
             foundPeriod = getRecordPeriod(sortedByTerm[0]) || `Term-${sortedByTerm[0].my_term}`;
+            console.log(`[PG CGPA Audit] ${studentId} found via fallback: ${foundGpa} (${foundPeriod})`);
+          } else {
+            // console.log(`[PG CGPA Audit] ${studentId} skipped: No valid GPA records found.`);
           }
         }
 
@@ -261,7 +275,7 @@ const pgCgpaAuditingController = {
       const offset = (parseInt(page) - 1) * parseInt(limit);
       const rows = await PgCgpaShortfall.findAll({
         where,
-        order: [[sortBy, sortOrder]],
+        order: [['student_id', 'ASC']],
         limit: parseInt(limit),
         offset,
         raw: true

@@ -42,14 +42,23 @@ async function updatePgBatchAcademicYears() {
       const batchYear = parseInt(match[1], 10);
       const firstAcadYear = `${batchYear}-${batchYear + 1}`;
 
-      // Generate valid years: from first up to current (inclusive)
+      // Determine program duration
+      let maxYears = 2;
+      if (batch.startsWith('PGPEI')) {
+        maxYears = 1;
+      }
+
+      // Generate valid years: from first up to maxYears or current (whichever is less)
       let validYears = [firstAcadYear];
+      let yearsGenerated = 1;
       let nextYear = batchYear + 1;
-      while (true) {
+      
+      while (yearsGenerated < maxYears) {
         const nextAcadYear = `${nextYear}-${nextYear + 1}`;
         if (nextAcadYear > currentAcadYearStr) break;
         validYears.push(nextAcadYear);
         nextYear++;
+        yearsGenerated++;
       }
 
       // Upsert into table

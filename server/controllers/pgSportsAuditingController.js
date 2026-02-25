@@ -51,11 +51,16 @@ const pgSportsAuditingController = {
          const yearIndex = validYears.indexOf(academicYear);
          if (yearIndex === -1) return res.status(400).json({ message: 'Invalid academic year for batch' });
          let periods = [];
-         if (yearIndex === 0) {
-            periods = ['Term-1', 'Term-2', 'Term-3', 'Term-4'];
+         const isMsc = batch.startsWith('MSC');
+
+         if (isMsc) {
+            // Masters: Sem 1-4 (2 per year)
+            const semStart = (yearIndex * 2) + 1;
+            periods = [`Sem ${semStart}`, `Sem ${semStart + 1}`];
          } else {
-            const semNum = (yearIndex * 2) + 1;
-            periods = [`Sem ${semNum}`, `Sem ${semNum + 1}`];
+            // Postgraduate: Term 1-8 (4 per year)
+            const termStart = (yearIndex * 4) + 1;
+            periods = [`Term-${termStart}`, `Term-${termStart + 1}`, `Term-${termStart + 2}`, `Term-${termStart + 3}`];
          }
          res.json(periods);
       } catch (error) {
@@ -255,29 +260,27 @@ const pgSportsAuditingController = {
 
    async getAuditData(req, res) {
       try {
-         const { batch, academicYear, period, page = 1, limit = 100, search = '', sortBy = 'student_id', sortOrder = 'ASC' } = req.query;
-         const normalizedYear = academicYear ? academicYear.replace(/[–—]/g, '-') : null;
-         const where = {};
-         if (batch) where.batch = batch;
-         if (normalizedYear) where.academic_year = normalizedYear;
+      const { batch, academicYear, period, page = 1, limit = 100, search = '' } = req.query;
+      const normalizedYear = academicYear ? academicYear.replace(/[–—]/g, '-') : null;
+      const where = {};
+      if (batch) where.batch = batch;
+      if (normalizedYear) where.academic_year = normalizedYear;
 
-         if (batch && normalizedYear) {
-            const batchMatch = batch.match(/(20\d{2})/);
-            if (batchMatch) {
-               const batchStartYear = parseInt(batchMatch[1], 10);
-               const selectedYearStart = parseInt(normalizedYear.split('-')[0], 10);
-               const isYear1 = selectedYearStart === batchStartYear;
-               const isLaterYear = selectedYearStart > batchStartYear;
-               if (isLaterYear) {
+      if (batch && normalizedYear) {
+         // ... existing logic to set where.period ...
+         const batchMatch = batch.match(/(20\d{2})/);
+         if (batchMatch) {
+            const batchStartYear = parseInt(batchMatch[1], 10);
+            const selectedYearStart = parseInt(normalizedYear.split('-')[0], 10);
+            const isYear1 = selectedYearStart === batchStartYear;
+            const isLaterYear = selectedYearStart > batchStartYear;
+            if (isLaterYear) {
+               where.period = 'Year-1';
+            } else if (isYear1) {
+               const endOfYear1 = new Date(batchStartYear + 1, 7, 31);
+               const isCompleted = new Date() > endOfYear1;
+               if (isCompleted) {
                   where.period = 'Year-1';
-               } else if (isYear1) {
-                  const endOfYear1 = new Date(batchStartYear + 1, 7, 31);
-                  const isCompleted = new Date() > endOfYear1;
-                  if (isCompleted) {
-                     where.period = 'Year-1';
-                  } else if (period) {
-                     where.period = period;
-                  }
                } else if (period) {
                   where.period = period;
                }
@@ -287,26 +290,29 @@ const pgSportsAuditingController = {
          } else if (period) {
             where.period = period;
          }
+      } else if (period) {
+         where.period = period;
+      }
 
-         if (search) {
-            where[Op.or] = [
-               { student_name: { [Op.iLike]: `%${search}%` } },
-               { student_id: { [Op.iLike]: `%${search}%` } }
-            ];
-         }
-         const totalCount = await PgSportsShortfall.count({
-            where,
-            distinct: true,
-            col: 'student_id'
-         });
-         const offset = (parseInt(page) - 1) * parseInt(limit);
-         const rows = await PgSportsShortfall.findAll({
-            where,
-            order: [[sortBy, sortOrder]],
-            limit: parseInt(limit),
-            offset,
-            raw: true
-         });
+      if (search) {
+         where[Op.or] = [
+            { student_name: { [Op.iLike]: `%${search}%` } },
+            { student_id: { [Op.iLike]: `%${search}%` } }
+         ];
+      }
+      const totalCount = await PgSportsShortfall.count({
+         where,
+         distinct: true,
+         col: 'student_id'
+      });
+      const offset = (parseInt(page) - 1) * parseInt(limit);
+      const rows = await PgSportsShortfall.findAll({
+         where,
+         order: [['student_id', 'ASC']],
+         limit: parseInt(limit),
+         offset,
+         raw: true
+      });
          res.json({
             data: rows,
             stats: { totalShortfalls: totalCount },

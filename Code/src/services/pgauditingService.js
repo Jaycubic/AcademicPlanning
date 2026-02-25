@@ -79,12 +79,12 @@ class PgAuditingService {
 
   // --- Results ---
 
-  async fetchCgpaResults(batch, academicYear, period, page = 1, limit = 100, search = '') {
-    return this.fetch(`${PG_CGPA_URL}/audit-Result`, 'GET', null, { batch, academicYear, period, page, limit, search });
+  async fetchCgpaResults(batch, academicYear, period, page = 1, limit = 100, search = '', sortBy = 'student_id', sortOrder = 'ASC') {
+    return this.fetch(`${PG_CGPA_URL}/audit-Result`, 'GET', null, { batch, academicYear, period, page, limit, search, sortBy, sortOrder });
   }
 
-  async fetchSportsResults(batch, academicYear, period, page = 1, limit = 100, search = '') {
-    return this.fetch(`${PG_SPORTS_URL}/audit-Result`, 'GET', null, { batch, academicYear, period, page, limit, search });
+  async fetchSportsResults(batch, academicYear, period, page = 1, limit = 100, search = '', sortBy = 'student_id', sortOrder = 'ASC') {
+    return this.fetch(`${PG_SPORTS_URL}/audit-Result`, 'GET', null, { batch, academicYear, period, page, limit, search, sortBy, sortOrder });
   }
 
   async saveSnapshot(data) {

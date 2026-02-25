@@ -255,7 +255,7 @@ const pgSportsAuditingController = {
 
    async getAuditData(req, res) {
       try {
-         const { batch, academicYear, period, page = 1, limit = 100, search = '' } = req.query;
+         const { batch, academicYear, period, page = 1, limit = 100, search = '', sortBy = 'student_id', sortOrder = 'ASC' } = req.query;
          const normalizedYear = academicYear ? academicYear.replace(/[–—]/g, '-') : null;
          const where = {};
          if (batch) where.batch = batch;
@@ -289,7 +289,10 @@ const pgSportsAuditingController = {
          }
 
          if (search) {
-            where.student_name = { [Op.iLike]: `%${search}%` };
+            where[Op.or] = [
+               { student_name: { [Op.iLike]: `%${search}%` } },
+               { student_id: { [Op.iLike]: `%${search}%` } }
+            ];
          }
          const totalCount = await PgSportsShortfall.count({
             where,
@@ -299,7 +302,7 @@ const pgSportsAuditingController = {
          const offset = (parseInt(page) - 1) * parseInt(limit);
          const rows = await PgSportsShortfall.findAll({
             where,
-            order: [['student_id', 'ASC']],
+            order: [[sortBy, sortOrder]],
             limit: parseInt(limit),
             offset,
             raw: true

@@ -60,8 +60,9 @@ import {
     DocumentArrowUpIcon,
     GlobeAltIcon,
     BeakerIcon,
-    PencilSquareIcon,
-    SparklesIcon
+    ChevronDownIcon,
+    ArrowUpIcon,
+    ArrowDownIcon
 } from '@heroicons/react/24/outline';
 
 const MotionBox = motion(Box);
@@ -91,8 +92,9 @@ const PgAuditingConsole = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [modalContent, setModalContent] = useState({ type: '', data: null, title: '', color: 'gray' });
 
-    // Search states for modals
     const [searchTerm, setSearchTerm] = useState('');
+    const [sortConfig, setSortConfig] = useState({ key: 'student_id', direction: 'ASC' });
+    const [modalLoading, setModalLoading] = useState(false);
 
     const cardBg = useColorModeValue('white', 'gray.800');
     const pageBg = useColorModeValue('gray.50', 'gray.900');
@@ -232,6 +234,44 @@ const PgAuditingConsole = () => {
         } finally { setLoading(false); }
     };
 
+    const fetchDetailedData = async (type, search = '', sortBy = 'student_id', sortOrder = 'ASC') => {
+        setModalLoading(true);
+        try {
+            const { batch, academicYear, period } = filters;
+            let res;
+            if (type === 'cgpa') {
+                res = await pgauditingService.fetchCgpaResults(batch, academicYear, period, 1, 1000, search, sortBy, sortOrder);
+            } else if (type === 'sports') {
+                res = await pgauditingService.fetchSportsResults(batch, academicYear, period, 1, 1000, search, sortBy, sortOrder);
+            } else {
+                // Placeholder for other types if they are pre-fetched or not yet implemented
+                setModalLoading(false);
+                return;
+            }
+
+            setModalContent(prev => ({ ...prev, data: res.data }));
+        } catch (error) {
+            console.error('Failed to fetch detailed audit data', error);
+        } finally {
+            setModalLoading(false);
+        }
+    };
+
+    const handleSort = (key) => {
+        const direction = sortConfig.key === key && sortConfig.direction === 'ASC' ? 'DESC' : 'ASC';
+        setSortConfig({ key, direction });
+        fetchDetailedData(modalContent.type, searchTerm, key, direction);
+    };
+
+    useEffect(() => {
+        if (isModalOpen && (modalContent.type === 'cgpa' || modalContent.type === 'sports')) {
+            const delayDebounceFn = setTimeout(() => {
+                fetchDetailedData(modalContent.type, searchTerm, sortConfig.key, sortConfig.direction);
+            }, 500);
+            return () => clearTimeout(delayDebounceFn);
+        }
+    }, [searchTerm, isModalOpen]);
+
     const openDetails = (tab) => {
         setModalContent({
             type: tab.id,
@@ -256,8 +296,7 @@ const PgAuditingConsole = () => {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: index * 0.05 }}
-            _hover={{ transform: 'translateY(-4px)', shadow: 'xl' }}
-            h="120px"
+            _hover={{ transform: 'translateY(-2px)', shadow: 'lg' }}
         >
             <CardBody py={4}>
                 <Flex justify="space-between" align="center">
@@ -276,6 +315,66 @@ const PgAuditingConsole = () => {
             </CardBody>
         </MotionCard>
     );
+
+    const CompactTable = ({ data, tab, onViewMore }) => {
+        if (!data || data.length === 0) return null;
+        const previewData = data.slice(0, 5);
+
+        return (
+            <MotionBox
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.3 }}
+                overflow="hidden"
+            >
+                <Card bg={cardBg} borderRadius="xl" shadow="sm" border="1px solid" borderColor="gray.100" overflow="hidden">
+                    <Table variant="simple" size="sm">
+                        <Thead bg={`${tab.color}.50`}>
+                            <Tr>
+                                <Th color={`${tab.color}.700`}>Student</Th>
+                                <Th color={`${tab.color}.700`}>{tab.id === 'cgpa' ? 'GPA' : 'Detail'}</Th>
+                            </Tr>
+                        </Thead>
+                        <Tbody>
+                            {previewData.map((row, idx) => (
+                                <Tr key={idx} _hover={{ bg: 'gray.50' }}>
+                                    <Td>
+                                        <Text fontWeight="bold" fontSize="xs">{row.student_name}</Text>
+                                        <Text fontSize="10px" color="gray.500">{row.student_id}</Text>
+                                    </Td>
+                                    <Td>
+                                        {tab.id === 'cgpa' ? (
+                                            <Badge colorScheme="red" variant="subtle" fontSize="10px">
+                                                {row.cumulative_gpa}
+                                            </Badge>
+                                        ) : (
+                                            <Badge colorScheme="orange" variant="subtle" fontSize="10px" maxW="120px" isTruncated>
+                                                {row.shortfall_details}
+                                            </Badge>
+                                        )}
+                                    </Td>
+                                </Tr>
+                            ))}
+                        </Tbody>
+                    </Table>
+                    {data.length > 0 && (
+                        <Button
+                            w="full"
+                            size="xs"
+                            variant="ghost"
+                            colorScheme={tab.color}
+                            onClick={onViewMore}
+                            rightIcon={<ChevronDownIcon style={{ width: '12px' }} />}
+                            py={2}
+                        >
+                            View More ({data.length})
+                        </Button>
+                    )}
+                </Card>
+            </MotionBox>
+        );
+    };
 
     return (
         <Box p={[4, 6, 8]} bg={pageBg} minH="100vh">
@@ -362,20 +461,26 @@ const PgAuditingConsole = () => {
                     {hasAuditData ? (
                         <VStack spacing={6} align="stretch">
                             {/* Row 1: Ceil of length / 2 */}
-                            <Grid templateColumns={{ base: "1fr", md: `repeat(${Math.ceil(dynamicTabs.length / 2)}, 1fr)` }} gap={6}>
+                            <Grid templateColumns={{ base: "1fr", md: `repeat(${Math.ceil(dynamicTabs.length / 2)}, 1fr)` }} gap={6} alignItems="start">
                                 {dynamicTabs.slice(0, Math.ceil(dynamicTabs.length / 2)).map((tab, idx) => (
-                                    <TabCard key={tab.id} tab={tab} index={idx} />
+                                    <VStack key={tab.id} spacing={4} align="stretch">
+                                        <TabCard tab={tab} index={idx} />
+                                        <CompactTable data={auditData[tab.id].details} tab={tab} onViewMore={() => openDetails(tab)} />
+                                    </VStack>
                                 ))}
                             </Grid>
                             {/* Row 2: Remainder, centered and sized to match Row 1 width */}
                             {dynamicTabs.length > Math.ceil(dynamicTabs.length / 2) && (
-                                <Flex gap={6} justify="center" wrap="nowrap">
+                                <Flex gap={6} justify="center" wrap="nowrap" alignItems="start">
                                     {dynamicTabs.slice(Math.ceil(dynamicTabs.length / 2)).map((tab, idx) => (
                                         <Box key={tab.id} flex={1} maxW={`${100 / Math.ceil(dynamicTabs.length / 2)}%`}>
-                                            <TabCard tab={tab} index={idx + Math.ceil(dynamicTabs.length / 2)} />
+                                            <VStack spacing={4} align="stretch">
+                                                <TabCard tab={tab} index={idx + Math.ceil(dynamicTabs.length / 2)} />
+                                                <CompactTable data={auditData[tab.id].details} tab={tab} onViewMore={() => openDetails(tab)} />
+                                            </VStack>
                                         </Box>
                                     ))}
-                                    {/* Invisible spacers to keep Row 2 items aligned with Row 1 grid if there are fewer items */}
+                                    {/* Invisible spacers */}
                                     {Array.from({ length: Math.ceil(dynamicTabs.length / 2) - dynamicTabs.slice(Math.ceil(dynamicTabs.length / 2)).length }).map((_, i) => (
                                         <Box key={`spacer-${i}`} flex={1} visibility="hidden" />
                                     ))}
@@ -395,55 +500,97 @@ const PgAuditingConsole = () => {
             </VStack>
 
             {/* Details Modal */}
-            <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} size="5xl">
+            <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} size="6xl">
                 <ModalOverlay backdropFilter="blur(4px)" />
-                <ModalContent borderRadius="2xl">
+                <ModalContent borderRadius="2xl" maxH="85vh">
                     <ModalHeader borderBottomWidth="1px" borderColor={`${modalContent.color}.100`} bg={`${modalContent.color}.50`}>
                         <Flex align="center">
                             <Icon as={ExclamationTriangleIcon} color={`${modalContent.color}.500`} mr={3} />
                             {modalContent.title}
+                            {modalLoading && <Spinner size="sm" ml={4} color={`${modalContent.color}.500`} />}
                         </Flex>
                     </ModalHeader>
                     <ModalCloseButton />
-                    <ModalBody p={6}>
+                    <ModalBody p={6} overflowY="auto">
                         <VStack spacing={6} align="stretch">
                             <InputGroup>
                                 <InputLeftElement><MagnifyingGlassIcon style={{ width: '20px' }} color="gray.400" /></InputLeftElement>
-                                <Input placeholder="Filter students by name or ID..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)} borderRadius="full" />
+                                <Input
+                                    placeholder="Search by student name or ID..."
+                                    value={searchTerm}
+                                    onChange={e => setSearchTerm(e.target.value)}
+                                    borderRadius="full"
+                                    bg="white"
+                                    border="1px solid"
+                                    borderColor="gray.200"
+                                    _focus={{ borderColor: `${modalContent.color}.400`, boxShadow: `0 0 0 1px ${modalContent.color}.400` }}
+                                />
                             </InputGroup>
 
-                            <Box overflowX="auto" borderRadius="xl" border="1px solid" borderColor="gray.100">
+                            <Box overflowX="auto" borderRadius="xl" border="1px solid" borderColor="gray.100" shadow="sm">
                                 <Table variant="simple" size="sm">
                                     <Thead bg="gray.50">
                                         <Tr>
-                                            <Th>Student Name</Th>
-                                            <Th>Student ID</Th>
+                                            <Th cursor="pointer" onClick={() => handleSort('student_name')}>
+                                                <HStack spacing={1}>
+                                                    <Text>Student Name</Text>
+                                                    {sortConfig.key === 'student_name' && (
+                                                        <Icon as={sortConfig.direction === 'ASC' ? ArrowUpIcon : ArrowDownIcon} boxSize={3} />
+                                                    )}
+                                                </HStack>
+                                            </Th>
+                                            <Th cursor="pointer" onClick={() => handleSort('student_id')}>
+                                                <HStack spacing={1}>
+                                                    <Text>Student ID</Text>
+                                                    {sortConfig.key === 'student_id' && (
+                                                        <Icon as={sortConfig.direction === 'ASC' ? ArrowUpIcon : ArrowDownIcon} boxSize={3} />
+                                                    )}
+                                                </HStack>
+                                            </Th>
                                             <Th>Academic Year</Th>
                                             <Th>Period</Th>
-                                            {modalContent.type === 'cgpa' ? <Th>GPA</Th> : <Th>Details</Th>}
+                                            {modalContent.type === 'cgpa' ? (
+                                                <Th cursor="pointer" onClick={() => handleSort('cumulative_gpa')}>
+                                                    <HStack spacing={1}>
+                                                        <Text>GPA</Text>
+                                                        {sortConfig.key === 'cumulative_gpa' && (
+                                                            <Icon as={sortConfig.direction === 'ASC' ? ArrowUpIcon : ArrowDownIcon} boxSize={3} />
+                                                        )}
+                                                    </HStack>
+                                                </Th>
+                                            ) : <Th>Details</Th>}
                                             <Th>Audit Date</Th>
                                         </Tr>
                                     </Thead>
                                     <Tbody>
-                                        {modalContent.data?.filter(d =>
-                                            d.student_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                                            d.student_id.toLowerCase().includes(searchTerm.toLowerCase())
-                                        ).map((row, idx) => (
-                                            <Tr key={idx}>
-                                                <Td fontWeight="bold">{row.student_name}</Td>
-                                                <Td><Badge variant="outline">{row.student_id}</Badge></Td>
-                                                <Td>{row.academic_year}</Td>
-                                                <Td><Badge colorScheme="purple">{row.period}</Badge></Td>
-                                                <Td>
-                                                    {modalContent.type === 'cgpa' ? (
-                                                        <Badge colorScheme="red" fontSize="md">{row.cumulative_gpa}</Badge>
-                                                    ) : (
-                                                        <Text fontSize="xs">{row.shortfall_details}</Text>
-                                                    )}
+                                        {modalContent.data?.length > 0 ? (
+                                            modalContent.data.map((row, idx) => (
+                                                <Tr key={row.student_id + idx} _hover={{ bg: 'gray.50' }}>
+                                                    <Td fontWeight="bold" color="gray.700">{row.student_name}</Td>
+                                                    <Td><Badge variant="outline" colorScheme="gray">{row.student_id}</Badge></Td>
+                                                    <Td>{row.academic_year}</Td>
+                                                    <Td><Badge colorScheme="purple" variant="subtle">{row.period}</Badge></Td>
+                                                    <Td>
+                                                        {modalContent.type === 'cgpa' ? (
+                                                            <Badge colorScheme="red" variant="solid" fontSize="sm" borderRadius="md" px={2}>
+                                                                {row.cumulative_gpa}
+                                                            </Badge>
+                                                        ) : (
+                                                            <Text fontSize="xs" fontWeight="medium" color="orange.700">{row.shortfall_details}</Text>
+                                                        )}
+                                                    </Td>
+                                                    <Td fontSize="xs" color="gray.500">
+                                                        {row.audit_date ? new Date(row.audit_date).toLocaleDateString() : 'N/A'}
+                                                    </Td>
+                                                </Tr>
+                                            ))
+                                        ) : (
+                                            <Tr>
+                                                <Td colSpan={6} textAlign="center" py={10} color="gray.400">
+                                                    {modalLoading ? <Spinner size="md" /> : "No records matching your search."}
                                                 </Td>
-                                                <Td fontSize="xs" color="gray.500">{new Date(row.audit_date).toLocaleDateString()}</Td>
                                             </Tr>
-                                        ))}
+                                        )}
                                     </Tbody>
                                 </Table>
                             </Box>

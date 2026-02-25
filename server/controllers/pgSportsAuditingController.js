@@ -229,7 +229,7 @@ const pgSportsAuditingController = {
 
             for (let i = 0; i < summaryEntries.length; i++) {
                const [studentId, data] = summaryEntries[i];
-               if (i % 50 === 0) auditManager.updateProgress('PG_SPORTS', batch, 10 + (i / studentEntries.length) * 85);
+               if (i % 50 === 0) auditManager.updateProgress('PG_SPORTS', batch, 10 + (i / summaryEntries.length) * 85);
                const passedCount = data.passedCount;
                if (passedCount < requiredPasses) {
                   const shortfallDetail = `Shortfall: ${passedCount}/${requiredPasses} Sports Completed`;

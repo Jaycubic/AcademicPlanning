@@ -62,7 +62,8 @@ import {
     BeakerIcon,
     ChevronDownIcon,
     ArrowUpIcon,
-    ArrowDownIcon
+    ArrowDownIcon,
+    SparklesIcon
 } from '@heroicons/react/24/outline';
 
 const MotionBox = motion(Box);
@@ -384,7 +385,7 @@ const PgAuditingConsole = () => {
                     <Flex direction={{ base: 'column', md: 'row' }} justify="space-between" align="center" gap={6}>
                         <VStack align="start" spacing={1}>
                             <Text fontSize="3xl" fontWeight="900" bgGradient={gradientText} bgClip="text">
-                                PG Auditing Console
+                                Postgraduate Audit
                             </Text>
                             <Text color="gray.500" fontSize="sm">
                                 Postgraduate Degree Progress Surveillance: Focus on flagged students only.

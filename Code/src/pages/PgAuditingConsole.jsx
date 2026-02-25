@@ -63,7 +63,8 @@ import {
     ChevronDownIcon,
     ArrowUpIcon,
     ArrowDownIcon,
-    SparklesIcon
+    SparklesIcon,
+    PencilSquareIcon
 } from '@heroicons/react/24/outline';
 
 const MotionBox = motion(Box);

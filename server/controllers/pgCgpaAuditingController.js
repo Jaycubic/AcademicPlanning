@@ -135,6 +135,7 @@ const pgCgpaAuditingController = {
         return null;
       };
 
+      const studentMap = {};
       for (const record of audits) {
         if (!studentMap[record.student_id]) {
           studentMap[record.student_id] = {
@@ -177,21 +178,25 @@ const pgCgpaAuditingController = {
           }
         }
 
+        const isMsc = batch.startsWith('MSC');
         let chain = [];
-        switch (maxMyTerm) {
-          case 1: chain = ['Term-2', 'Term-1']; break;
-          case 2: chain = ['Term-4', 'Term-3']; break;
-          case 3: chain = ['Internship-1', 'Term-4']; break;
-          case 4: chain = ['Sem-3', 'Internship-1', 'Term-4']; break;
-          case 5: chain = ['Sem-4', 'Sem-3']; break;
-          case 6: chain = ['Internship-2', 'Sem-4']; break;
-          case 7: chain = ['Sem-5', 'Internship-2']; break;
-          case 8: chain = ['Sem-6', 'Sem-5']; break;
-          case 9: chain = ['Sem-7', 'Sem-6']; break;
-          case 10: chain = ['Sem-8', 'Sem-7']; break;
-          default:
-            chain = [`Sem-${maxMyTerm}`, `Sem-${maxMyTerm - 1}`];
-            break;
+
+        if (isMsc) {
+          // Masters: Sem 1-4
+          // If we are in Sem N, check Sem N-1, N-2... 1
+          for (let t = maxMyTerm; t >= 1; t--) {
+            chain.push(`Sem-${t}`);
+          }
+        } else {
+          // Postgraduate: Term 1-8
+          // If we are in Term N, check Term N-1, N-2... 1
+          for (let t = maxMyTerm; t >= 1; t--) {
+            chain.push(`Term-${t}`);
+          }
+          // Fallback for any old Sem labels if needed, but Term is primary
+          for (let t = 4; t >= 1; t--) {
+            chain.push(`Sem-${t}`);
+          }
         }
 
         let foundGpa = null;

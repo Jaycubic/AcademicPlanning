@@ -225,12 +225,14 @@ const pgSportsAuditingController = {
             }
 
             const summaryEntries = Object.entries(studentMap);
+            const requiredPasses = (batch.startsWith('MSC') || batch.startsWith('PGPEI')) ? 2 : 4;
+
             for (let i = 0; i < summaryEntries.length; i++) {
                const [studentId, data] = summaryEntries[i];
-               if (i % 50 === 0) auditManager.updateProgress('PG_SPORTS', batch, 10 + (i / summaryEntries.length) * 85);
+               if (i % 50 === 0) auditManager.updateProgress('PG_SPORTS', batch, 10 + (i / studentEntries.length) * 85);
                const passedCount = data.passedCount;
-               if (passedCount < 4) {
-                  const shortfallDetail = `Shortfall: ${passedCount}/4 Sports Completed`;
+               if (passedCount < requiredPasses) {
+                  const shortfallDetail = `Shortfall: ${passedCount}/${requiredPasses} Sports Completed`;
                   await PgSportsShortfall.upsert({
                      student_id: studentId,
                      student_name: data.student_name,
@@ -241,7 +243,7 @@ const pgSportsAuditingController = {
                      count_passed: passedCount,
                   });
                   flaggedCount++;
-                  results.push({ student_id: studentId, student_name: data.name, details: shortfallDetail });
+                  results.push({ student_id: studentId, student_name: data.student_name, details: shortfallDetail });
                }
             }
          }

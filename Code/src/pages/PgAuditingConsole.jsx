@@ -64,6 +64,7 @@ import {
     SparklesIcon
 } from '@heroicons/react/24/outline';
 
+const MotionBox = motion(Box);
 const MotionCard = motion(Card);
 
 const PgAuditingConsole = () => {
@@ -73,6 +74,7 @@ const PgAuditingConsole = () => {
     const [periods, setPeriods] = useState([]);
     const [filters, setFilters] = useState({ batch: '', academicYear: '', period: '' });
     const [loading, setLoading] = useState(false);
+    const [hasAuditData, setHasAuditData] = useState(false);
 
     const [auditData, setAuditData] = useState({
         cgpa: { summary: { totalShortfalls: 0 }, details: [] },
@@ -93,7 +95,9 @@ const PgAuditingConsole = () => {
     const [searchTerm, setSearchTerm] = useState('');
 
     const cardBg = useColorModeValue('white', 'gray.800');
+    const pageBg = useColorModeValue('gray.50', 'gray.900');
     const borderColor = useColorModeValue('gray.200', 'gray.700');
+    const gradientText = "linear(to-r, blue.600, purple.600)";
 
     useEffect(() => {
         loadBatches();
@@ -106,6 +110,7 @@ const PgAuditingConsole = () => {
             setValidYears([]);
             setPeriods([]);
             setFilters(prev => ({ ...prev, academicYear: '', period: '' }));
+            setHasAuditData(false);
         }
     }, [filters.batch]);
 
@@ -115,6 +120,7 @@ const PgAuditingConsole = () => {
         } else {
             setPeriods([]);
             setFilters(prev => ({ ...prev, period: '' }));
+            setHasAuditData(false);
         }
     }, [filters.academicYear]);
 
@@ -219,7 +225,7 @@ const PgAuditingConsole = () => {
                     details: sportsRes.status === 'fulfilled' ? sportsRes.value.data : []
                 }
             }));
-
+            setHasAuditData(true);
             toast({ title: 'Audit Complete', status: 'success' });
         } catch (error) {
             toast({ title: 'Audit Failed', status: 'error' });
@@ -238,7 +244,7 @@ const PgAuditingConsole = () => {
     };
 
     // UI Components
-    const TabCard = ({ tab, index, rowSize }) => (
+    const TabCard = ({ tab, index }) => (
         <MotionCard
             onClick={() => openDetails(tab)}
             cursor="pointer"
@@ -272,58 +278,118 @@ const PgAuditingConsole = () => {
     );
 
     return (
-        <Box p={6} bg={useColorModeValue('gray.50', 'gray.900')} minH="100vh">
+        <Box p={[4, 6, 8]} bg={pageBg} minH="100vh">
             <VStack spacing={8} align="stretch">
                 {/* Header & Filters */}
-                <Card shadow="lg" borderRadius="2xl">
-                    <CardBody p={6}>
-                        <Flex direction={{ base: 'column', md: 'row' }} justify="space-between" align="center" gap={6}>
-                            <VStack align="start" spacing={1}>
-                                <Heading size="lg" bgGradient="linear(to-r, blue.600, purple.600)" bgClip="text">PG Auditing Console</Heading>
-                                <Text color="gray.500" fontSize="sm">Postgraduate Degree Progress Surveillance</Text>
-                            </VStack>
+                <MotionBox initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }}>
+                    <Flex direction={{ base: 'column', md: 'row' }} justify="space-between" align="center" gap={6}>
+                        <VStack align="start" spacing={1}>
+                            <Text fontSize="3xl" fontWeight="900" bgGradient={gradientText} bgClip="text">
+                                PG Auditing Console
+                            </Text>
+                            <Text color="gray.500" fontSize="sm">
+                                Postgraduate Degree Progress Surveillance: Focus on flagged students only.
+                            </Text>
+                        </VStack>
 
-                            <HStack spacing={4} w={{ base: 'full', md: 'auto' }}>
-                                <Select placeholder="Select Batch" value={filters.batch} onChange={e => setFilters({ ...filters, batch: e.target.value })} size="lg" borderRadius="xl">
-                                    {batches.map(b => <option key={b} value={b}>{b}</option>)}
-                                </Select>
-                                <Select placeholder="Academic Year" value={filters.academicYear} onChange={e => setFilters({ ...filters, academicYear: e.target.value })} size="lg" borderRadius="xl">
-                                    {validYears.map(y => <option key={y} value={y}>{y}</option>)}
-                                </Select>
-                                <Select placeholder="Period" value={filters.period} onChange={e => setFilters({ ...filters, period: e.target.value })} size="lg" borderRadius="xl">
-                                    {periods.map(p => <option key={p} value={p}>{p}</option>)}
-                                </Select>
-                                <Button leftIcon={<PlayIcon style={{ width: '20px' }} />} colorScheme="blue" size="lg" px={8} borderRadius="xl"
-                                    onClick={handleRunAudit} isLoading={loading}>Run Audit</Button>
-                            </HStack>
-                        </Flex>
-                    </CardBody>
-                </Card>
+                        <Card borderRadius="xl" shadow="sm" w={{ base: 'full', md: 'auto' }}>
+                            <CardBody py={4} px={6}>
+                                <Grid templateColumns={{ base: 'repeat(4, 1fr)', md: 'repeat(3, 160px) auto' }} gap={3} align="center">
+                                    <Select placeholder="Batch" value={filters.batch} onChange={e => setFilters({ ...filters, batch: e.target.value })} size="md" borderRadius="lg">
+                                        {batches.map(b => <option key={b} value={b}>{b}</option>)}
+                                    </Select>
+                                    <Select placeholder="Academic Year" value={filters.academicYear} onChange={e => setFilters({ ...filters, academicYear: e.target.value })} size="md" borderRadius="lg" isDisabled={!filters.batch}>
+                                        {validYears.map(y => <option key={y} value={y}>{y}</option>)}
+                                    </Select>
+                                    <Select placeholder="Period" value={filters.period} onChange={e => setFilters({ ...filters, period: e.target.value })} size="md" borderRadius="lg" isDisabled={!filters.academicYear}>
+                                        {periods.map(p => <option key={p} value={p}>{p}</option>)}
+                                    </Select>
+                                    <Button
+                                        onClick={handleRunAudit}
+                                        colorScheme="blue"
+                                        bgGradient="linear(to-r, blue.500, purple.500)"
+                                        _hover={{ bgGradient: 'linear(to-r, blue.600, purple.600)', transform: 'translateY(-1px)' }}
+                                        isLoading={loading}
+                                        leftIcon={<PlayIcon style={{ width: '18px' }} />}
+                                        px={8}
+                                        borderRadius="lg"
+                                        isDisabled={!filters.batch || !filters.academicYear}
+                                        w="full"
+                                    >
+                                        Audit
+                                    </Button>
+                                </Grid>
+                            </CardBody>
+                        </Card>
+                    </Flex>
+                </MotionBox>
+
+                {/* Audit Context Banner (Sticky) */}
+                <AnimatePresence>
+                    {hasAuditData && (
+                        <MotionBox
+                            initial={{ opacity: 0, y: -10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            position="sticky"
+                            top={4}
+                            zIndex={10}
+                            bg={cardBg}
+                            p={4}
+                            borderRadius="xl"
+                            boxShadow="md"
+                            border="1px solid"
+                            borderColor={borderColor}
+                        >
+                            <Flex wrap="wrap" gap={4} align="center" justify="space-between">
+                                <HStack spacing={6}>
+                                    <Text fontWeight="bold" color="purple.600">Audit Scope:</Text>
+                                    <Text fontWeight="semibold">Postgraduate</Text>
+                                    <Divider orientation="vertical" h={6} />
+                                    <Text fontWeight="bold" color="blue.600">Batch:</Text>
+                                    <Badge colorScheme="blue" variant="solid">{filters.batch}</Badge>
+                                    <Divider orientation="vertical" h={6} />
+                                    <Text fontWeight="bold" color="green.600">Academic Year:</Text>
+                                    <Badge colorScheme="green" variant="solid">{filters.academicYear}</Badge>
+                                </HStack>
+                                <Text fontWeight="semibold" color="gray.700">Audit Mode: Surveillance</Text>
+                            </Flex>
+                        </MotionBox>
+                    )}
+                </AnimatePresence>
 
                 {/* Dashboard Stats / Tabs Grid */}
                 <Box>
-                    {filters.batch ? (
+                    {hasAuditData ? (
                         <VStack spacing={6} align="stretch">
-                            {/* Row 1 */}
+                            {/* Row 1: Ceil of length / 2 */}
                             <Grid templateColumns={{ base: "1fr", md: `repeat(${Math.ceil(dynamicTabs.length / 2)}, 1fr)` }} gap={6}>
                                 {dynamicTabs.slice(0, Math.ceil(dynamicTabs.length / 2)).map((tab, idx) => (
                                     <TabCard key={tab.id} tab={tab} index={idx} />
                                 ))}
                             </Grid>
-                            {/* Row 2 */}
-                            <Flex gap={6} justify="center">
-                                {dynamicTabs.slice(Math.ceil(dynamicTabs.length / 2)).map((tab, idx) => (
-                                    <Box key={tab.id} flex={1} maxW={`${100 / Math.ceil(dynamicTabs.length / 2)}%`}>
-                                        <TabCard tab={tab} index={idx + Math.ceil(dynamicTabs.length / 2)} />
-                                    </Box>
-                                ))}
-                            </Flex>
+                            {/* Row 2: Remainder, centered and sized to match Row 1 width */}
+                            {dynamicTabs.length > Math.ceil(dynamicTabs.length / 2) && (
+                                <Flex gap={6} justify="center" wrap="nowrap">
+                                    {dynamicTabs.slice(Math.ceil(dynamicTabs.length / 2)).map((tab, idx) => (
+                                        <Box key={tab.id} flex={1} maxW={`${100 / Math.ceil(dynamicTabs.length / 2)}%`}>
+                                            <TabCard tab={tab} index={idx + Math.ceil(dynamicTabs.length / 2)} />
+                                        </Box>
+                                    ))}
+                                    {/* Invisible spacers to keep Row 2 items aligned with Row 1 grid if there are fewer items */}
+                                    {Array.from({ length: Math.ceil(dynamicTabs.length / 2) - dynamicTabs.slice(Math.ceil(dynamicTabs.length / 2)).length }).map((_, i) => (
+                                        <Box key={`spacer-${i}`} flex={1} visibility="hidden" />
+                                    ))}
+                                </Flex>
+                            )}
                         </VStack>
                     ) : (
-                        <Flex h="300px" direction="column" align="center" justify="center" bg="white" borderRadius="2xl" shadow="sm" border="1px dashed" borderColor="gray.300">
-                            <Icon as={AcademicCapIcon} boxSize={12} color="gray.300" mb={4} />
-                            <Text color="gray.500" fontWeight="medium">Select a Postgraduate batch to begin auditing</Text>
-                        </Flex>
+                        <MotionBox initial={{ opacity: 0 }} animate={{ opacity: 1 }} py={20} textAlign="center" color="gray.400">
+                            <VStack spacing={4}>
+                                <ChartBarIcon style={{ width: 48 }} />
+                                <Text fontSize="xl" fontWeight="medium">No shortfalls detected yet.</Text>
+                                <Text fontSize="sm">Run an audit to scan for flagged students.</Text>
+                            </VStack>
+                        </MotionBox>
                     )}
                 </Box>
             </VStack>

@@ -89,6 +89,8 @@ const excelImportRoutes = require('./routes/excelImportRoutes.js');
 const specializationRepairRoutes = require('./routes/specializationRepairRoutes.js');
 const majorMinorDashboardRoutes = require('./routes/majorMinorDashboardRoutes.js');
 const studyAbroadRoutes = require('./routes/studyAbroadRoutes.js');
+const pgCgpaAuditingRoutes = require('./routes/pgCgpaAuditingRoutes');
+const pgSportsAuditingRoutes = require('./routes/pgSportsAuditingRoutes');
 const app = express();
 
 app.use(helmet());
@@ -168,6 +170,8 @@ app.use('/api/pg-degree-progress-audit', require('./routes/pgDegreeProgressAudit
 app.use('/api/uok-auditing', uokAuditingRoutes);
 app.use('/api/cgpa-auditing', cgpaAuditingRoutes);
 app.use('/api/sports-auditing', sportsAuditingRoutes);
+app.use('/api/pg-cgpa-auditing', pgCgpaAuditingRoutes);
+app.use('/api/pg-sports-auditing', pgSportsAuditingRoutes);
 app.use('/api/section-coding', sectionCodingRoutes);
 app.use('/api/specialization-auditing', specializationAuditingRoutes);
 app.use('/api/foundationcoreplanning', foundationCorePlanningRoutes);

@@ -18,9 +18,13 @@ import {
   Tooltip,
   useBreakpointValue,
   Skeleton,
+  useColorMode,
+  Avatar,
 } from '@chakra-ui/react'
 import {
   Bars3Icon,
+  SunIcon,
+  MoonIcon,
 } from '@heroicons/react/24/outline'
 
 import { authService } from '../../services/authService'
@@ -32,7 +36,7 @@ import { NAVIGATION_DATA, SECONDARY_NAVIGATION } from '../../constants/navigatio
 
 function Sidebar() {
   const navigate = useNavigate()
-  const location = useLocation()
+  const { colorMode, toggleColorMode } = useColorMode()
   const user = authService.getCurrentUser()
 
   if (!user) {
@@ -193,7 +197,53 @@ function Sidebar() {
 
             <Box mt="auto">
               <Divider my={spacing} borderColor={borderColor} opacity="0.5" />
-              {!(currentIsCollapsed) && <Text fontSize="xs" color={secondaryTextColor} textTransform="uppercase" letterSpacing="wider" mb={spacing}>System</Text>}
+
+              {/* Theme Toggle Section */}
+              <Box
+                as="button"
+                w="full"
+                onClick={toggleColorMode}
+                px={currentIsCollapsed ? 2 : 3}
+                py={2}
+                transition="all 0.2s"
+                rounded={currentIsCollapsed ? 'full' : 'md'}
+                _hover={{ bgGradient: hoverBg }}
+                mb={1}
+              >
+                <Flex align="center" justify={currentIsCollapsed ? 'center' : 'flex-start'}>
+                  <Icon as={colorMode === 'light' ? MoonIcon : SunIcon} boxSize={iconSize} color={iconColor} />
+                  {!currentIsCollapsed && (
+                    <Text ml={3} fontSize={fontSize} fontWeight="medium" color={textColor}>
+                      {colorMode === 'light' ? 'Dark Mode' : 'Light Mode'}
+                    </Text>
+                  )}
+                </Flex>
+              </Box>
+
+              {!(currentIsCollapsed) && <Text fontSize="xs" color={secondaryTextColor} textTransform="uppercase" letterSpacing="wider" mb={spacing} mt={2}>Account</Text>}
+
+              {/* User Profile Section (Compact) */}
+              {!currentIsCollapsed && (
+                <Flex align="center" px={3} py={2} mb={1}>
+                  <Avatar size="xs" name={user?.username} src={user?.avatar} />
+                  <VStack align="start" spacing={0} ml={2} overflow="hidden">
+                    <Text fontSize="11px" fontWeight="bold" color={textColor} noOfLines={1}>
+                      {user?.username}
+                    </Text>
+                    <Text fontSize="9px" color={secondaryTextColor} noOfLines={1}>
+                      {user?.role}
+                    </Text>
+                  </VStack>
+                </Flex>
+              )}
+              {currentIsCollapsed && (
+                <Tooltip label={user?.username} placement="right">
+                  <Flex justify="center" py={2}>
+                    <Avatar size="xs" name={user?.username} src={user?.avatar} />
+                  </Flex>
+                </Tooltip>
+              )}
+
               {processedSecondaryNav.map(item => (
                 <NavItem
                   key={item.name}

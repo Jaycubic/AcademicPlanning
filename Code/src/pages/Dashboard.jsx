@@ -1,3 +1,4 @@
+// src/pages/Dashboard.jsx
 import { useState, useEffect } from 'react';
 import { io } from "socket.io-client";
 import { motion } from 'framer-motion';

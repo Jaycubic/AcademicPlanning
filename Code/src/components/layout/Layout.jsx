@@ -1,10 +1,12 @@
-import { Outlet } from 'react-router-dom'
+import { Outlet, useLocation } from 'react-router-dom'
 import { Box, Flex, useColorModeValue } from '@chakra-ui/react'
 import Header from './Header'
 import Sidebar from './Sidebar'
 import ContextualNavBar from './ContextualNavBar'
 
 function Layout() {
+  const location = useLocation()
+  const isDashboard = location.pathname === '/' || location.pathname === '/dashboard'
   const bgColor = useColorModeValue('gray.50', 'gray.900')
   const glowColor = useColorModeValue(
     'rgba(48, 73, 69, 0.3)',
@@ -60,11 +62,11 @@ function Layout() {
       {/* Main Content */}
       <Sidebar style={{ position: 'relative', zIndex: 10 }} />
       <Box flex="1" overflow="hidden" position="relative" zIndex="1">
-        <Header />
+        {isDashboard && <Header />}
         <ContextualNavBar />
         <Box
           as="main"
-          h="calc(100vh - 5rem)" // Reduced offset from 6rem to 5rem due to smaller header
+          h={isDashboard ? "calc(100vh - 5rem)" : "calc(100vh - 3rem)"}
           overflow="auto"
           position="relative"
           css={{

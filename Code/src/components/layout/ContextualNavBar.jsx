@@ -36,19 +36,30 @@ const ContextualNavBar = () => {
 
     if (!activeGroup || visibleChildren.length === 0) return null
 
+    const activePillBg = useColorModeValue(
+        'linear-gradient(135deg, #1E3C72 0%, #2563eb 100%, #2A5298 50%)',
+        'linear-gradient(135deg, #6B46C1 0%, #D53F8C 100%)' // Purple to Pink for Dark Mode
+    )
+
+    const barBg = useColorModeValue('white', 'gray.800')
+    const barBorder = useColorModeValue('gray.200', 'gray.700')
+    const inactiveHoverBg = useColorModeValue('gray.50', 'whiteAlpha.100')
+    const inactiveTextColor = useColorModeValue('gray.600', 'gray.400')
+    const inactiveIconColor = useColorModeValue('gray.500', 'gray.500')
+
     return (
         <Container maxW="container.xl" pt={2} px={4} mb={3}>
             <Flex
-                bg={useColorModeValue('white', 'gray.800')}
+                bg={barBg}
                 boxShadow="md"
                 borderRadius="full"
                 pl={2}
                 pr={6}
                 py={1.5}
                 align="center"
-                justify="flex-start" // Left aligned - Enterprise pattern
+                justify="flex-start"
                 border="1px solid"
-                borderColor={useColorModeValue('gray.200', 'gray.700')}
+                borderColor={barBorder}
                 backdropFilter="blur(16px)"
             >
                 <HStack spacing={1} overflowX="auto" sx={{ '&::-webkit-scrollbar': { display: 'none' } }}>
@@ -64,10 +75,13 @@ const ContextualNavBar = () => {
                                 px={5}
                                 borderRadius="full"
                                 transition="all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)"
-                                bgGradient={isActive ? 'linear-gradient(135deg, #1E3C72 0%, #2563eb 100%, #2A5298 50%)' : 'transparent'}
-                                boxShadow={isActive ? '0 4px 12px rgba(37, 99, 235, 0.3)' : 'none'}
+                                bgGradient={isActive ? activePillBg : 'transparent'}
+                                boxShadow={isActive ? (useColorModeValue(
+                                    '0 4px 12px rgba(37, 99, 235, 0.3)',
+                                    '0 4px 12px rgba(213, 63, 140, 0.3)'
+                                )) : 'none'}
                                 _hover={!isActive ? {
-                                    bg: useColorModeValue('gray.50', 'whiteAlpha.100'),
+                                    bg: inactiveHoverBg,
                                     transform: 'translateY(-2px)'
                                 } : {
                                     transform: 'scale(1.02)'
@@ -77,13 +91,13 @@ const ContextualNavBar = () => {
                                     <Icon
                                         as={child.icon}
                                         boxSize={4.5}
-                                        color={isActive ? 'white' : 'gray.500'}
+                                        color={isActive ? 'white' : inactiveIconColor}
                                         transition="all 0.3s"
                                     />
                                     <Text
                                         fontSize="sm"
                                         fontWeight={isActive ? 'bold' : '600'}
-                                        color={isActive ? 'white' : 'gray.600'}
+                                        color={isActive ? 'white' : inactiveTextColor}
                                         whiteSpace="nowrap"
                                         transition="all 0.3s"
                                         letterSpacing="tight"

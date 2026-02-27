@@ -103,7 +103,9 @@ const ContextualNavBar = () => {
                     backdropFilter="blur(16px)"
                     position="relative"
                     overflow="hidden"
-                    w="100%"
+                    mx="auto"
+                    w="max-content"
+                    maxW="100%"
                 >
                     <HStack
                         ref={scrollRef}
@@ -114,8 +116,7 @@ const ContextualNavBar = () => {
                             msOverflowStyle: 'none',
                             scrollbarWidth: 'none'
                         }}
-                        flex="1"
-                        mr={4}
+                        mr={0}
                     >
                         {visibleChildren.map((child) => {
                             const isActive = location.pathname === child.href

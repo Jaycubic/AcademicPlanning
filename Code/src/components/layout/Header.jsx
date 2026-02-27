@@ -222,7 +222,7 @@ function Header() {
   return (
     <Box bg="transparent" px={{ base: 3, md: 4, lg: 6 }} py={{ base: 1, md: 1.5 }}>
       <Flex
-        h={{ base: 12, md: 13 }}
+        h={{ base: 10, md: 12 }}
         alignItems="center"
         justifyContent="space-between"
         maxW="container.xl"
@@ -232,15 +232,15 @@ function Header() {
           <Text
             fontSize={{ base: "md", md: "lg" }}
             fontWeight="bold"
-            color={useColorModeValue("gray.800", "white")} // Adjusted to white in dark mode
-            lineHeight="1.1"
+            color={useColorModeValue("gray.800", "white")}
+            lineHeight="1"
           >
             FLAME AMS
           </Text>
           <Text
-            fontSize="xs"
+            fontSize={{ base: "9px", md: "11px" }}
             fontWeight="medium"
-            color={useColorModeValue("gray.600", "whiteAlpha.800")} // Adjusted to whiteAlpha.800 in dark mode
+            color={useColorModeValue("gray.600", "whiteAlpha.800")}
             mt={0}
           >
             Web-based Academic Management System
@@ -252,18 +252,18 @@ function Header() {
           backdropFilter="blur(20px)"
           border="1px solid"
           borderColor={rightContainerBorder}
-          borderRadius={{ base: "full", md: "2xl" }}
-          px={3}
+          borderRadius="full"
+          px={{ base: 1.5, md: 2 }}
           py={1}
-          boxShadow="md"
+          boxShadow="sm"
         >
-          <HStack spacing={{ base: 1, md: 3, lg: 4 }}>
+          <HStack spacing={{ base: 1, md: 2 }}>
             <Tooltip label={`Switch to ${colorMode === 'light' ? 'dark' : 'light'} mode`}>
               <IconButton
-                size="sm"
+                size="xs"
                 variant="ghost"
                 bg="transparent"
-                icon={colorMode === 'light' ? <MoonIcon className="h-4 w-4 md:h-5 md:w-5" /> : <SunIcon className="h-4 w-4 md:h-5 md:w-5" />}
+                icon={colorMode === 'light' ? <MoonIcon className="h-3.5 w-3.5" /> : <SunIcon className="h-3.5 w-3.5" />}
                 onClick={toggleColorMode}
                 aria-label="Toggle color mode"
                 color={iconColor}
@@ -271,117 +271,42 @@ function Header() {
               />
             </Tooltip>
 
-            {/* Notification feature disabled temporarily 
-            <Box position="relative">
-              <Popover>
-                <PopoverTrigger>
-                  <Box position="relative">
-                    <IconButton
-                      size={{ base: 'sm', md: 'md' }}
-                      variant="ghost"
-                      bg="transparent"
-                      icon={<BellIcon className="h-5 w-5 md:h-6 md:w-6" />}
-                      aria-label="Notifications"
-                      color={iconColor}
-                      _hover={{ bg: hoverBg }}
-                      onClick={fetchNotifications}
-                    />
-                    {unreadCount > 0 && (
-                      <Circle size={{ base: "4", md: "5" }} bg="red.500" color="white" position="absolute" top={-1} right={-1} fontSize="xs" fontWeight="bold">
-                        {unreadCount}
-                      </Circle>
-                    )}
-                  </Box>
-                </PopoverTrigger>
-                <Portal>
-                  <PopoverContent
-                    w={{ base: "300px", md: "350px" }}
-                    bg={notificationBg}
-                    border="1px solid"
-                    borderColor={rightContainerBorder}
-                    _focus={{ boxShadow: 'none' }}
-                    zIndex="9999"
-                  >
-                    <PopoverArrow />
-                    <PopoverHeader borderBottomWidth="1px" py={4}>
-                      <Flex justify="space-between" align="center">
-                        <Text fontWeight="medium">Notifications</Text>
-                        <HStack spacing={2}>
-                          <Text fontSize="sm" color={markAllColor} cursor="pointer" onClick={markAllAsRead} _hover={{ textDecoration: 'underline' }}>Mark all as read</Text>
-                          <Text fontSize="sm" color="red.500" cursor="pointer" onClick={clearNotifications} _hover={{ textDecoration: 'underline' }}>Clear all</Text>
-                        </HStack>
-                      </Flex>
-                    </PopoverHeader>
-                    <PopoverBody p={0}>
-                      <Stack spacing={0} maxH="400px" overflowY="auto">
-                        {notifications.length === 0 ? (
-                          <Box p={4} textAlign="center">
-                            <Text color="gray.500">No notifications</Text>
-                          </Box>
-                        ) : (
-                          notifications.map(notification => (
-                            <Box
-                              key={notification.id}
-                              p={4}
-                              bg={notification.isRead ? 'transparent' : unreadBg}
-                              _hover={{ bg: hoverBgColor }}
-                              cursor="pointer"
-                              onClick={() => handleNotificationClick(notification.id)}
-                              borderBottomWidth="1px"
-                              borderColor="inherit"
-                            >
-                              <Text fontWeight="medium" fontSize="sm">{notification.title}</Text>
-                              <Text fontSize="sm" color="gray.500" mt={1}>{notification.description}</Text>
-                              <Text fontSize="xs" color="gray.400" mt={1}>{new Date(notification.time).toLocaleString()}</Text>
-                            </Box>
-                          ))
-                        )}
-                      </Stack>
-                    </PopoverBody>
-                  </PopoverContent>
-                </Portal>
-              </Popover>
-            </Box>
-            */}
-
             <Menu>
               <MenuButton
                 as={Flex}
                 align="center"
                 cursor="pointer"
                 bg="transparent"
-                p={{ base: 1, md: 2 }}
-                rounded="lg"
+                p={1}
+                rounded="full"
                 _hover={{ bg: hoverBg }}
                 transition="all 0.2s"
               >
-                <Flex align="center" minW={{ base: "auto", md: "180px", lg: "200px" }}>
-                  <Box w={{ base: "6", md: "7", lg: "8" }} h={{ base: "6", md: "7", lg: "8" }} rounded="lg" bg={hoverBg} display="flex" alignItems="center" justifyContent="center">
-                    <Icon as={UserIcon} w={{ base: "4", md: "5", lg: "6" }} h={{ base: "4", md: "5", lg: "6" }} color={iconColor} />
+                <Flex align="center">
+                  <Box w="6" h="6" rounded="full" bg={hoverBg} display="flex" alignItems="center" justifyContent="center">
+                    <Icon as={UserIcon} w="4" h="4" color={iconColor} />
                   </Box>
-                  <Box ml={{ base: 1, md: 2, lg: 3 }} flex="1" display={{ base: 'none', md: 'block' }}>
-                    <Text fontSize={{ base: "xs", md: "sm" }} fontWeight="medium" color="white" noOfLines={1}>{user?.username}</Text>
-                    <Text fontSize={{ base: "2xs", md: "xs" }} color="whiteAlpha.800" noOfLines={1}>{user?.email}</Text>
+                  <Box ml={2} display={{ base: 'none', md: 'block' }}>
+                    <Text fontSize="xs" fontWeight="bold" color="white" noOfLines={1} lineHeight="1">{user?.username}</Text>
+                    <Text fontSize="10px" color="whiteAlpha.800" noOfLines={1}>{user?.email}</Text>
                   </Box>
                 </Flex>
               </MenuButton>
 
-              {/* Render menu in a portal too to avoid being clipped by layout containers */}
               <Portal>
-                <MenuList bg={menuBg} borderColor={menuBorderColor} shadow="lg" py={2} overflow="hidden" zIndex="9999">
-                  {/* Password Update Option for Specific Roles */}
+                <MenuList bg={menuBg} borderColor={menuBorderColor} shadow="lg" py={1} overflow="hidden" zIndex="9999">
                   {(user?.role === 'admin' || user?.role === 'SportsVisitingFaculty' || user?.role === 'SportsFaculty') && (
-                    <MenuItem bg={menuItemBg} _hover={{ bg: menuItemHoverBg }} color={menuTextColor} px={{ base: 3, md: 4 }} py={{ base: 2, md: 3 }} fontSize="sm" fontWeight="medium" onClick={onPasswordModalOpen}>
-                      <HStack spacing={{ base: 2, md: 3 }}>
-                        <Box p={{ base: 1.5, md: 2 }} bg={useColorModeValue('blue.50', 'whiteAlpha.100')} rounded="md" color={useColorModeValue('blue.500', 'blue.300')}><KeyIcon className="h-4 w-4" /></Box>
+                    <MenuItem bg={menuItemBg} _hover={{ bg: menuItemHoverBg }} color={menuTextColor} px={3} py={2} fontSize="xs" fontWeight="medium" onClick={onPasswordModalOpen}>
+                      <HStack spacing={2}>
+                        <Box p={1.5} bg={useColorModeValue('blue.50', 'whiteAlpha.100')} rounded="md" color={useColorModeValue('blue.500', 'blue.300')}><KeyIcon className="h-3.5 w-3.5" /></Box>
                         <Text>Password Update</Text>
                       </HStack>
                     </MenuItem>
                   )}
 
-                  <MenuItem bg={menuItemBg} _hover={{ bg: useColorModeValue('red.50', 'red.900'), color: 'red.500' }} color={menuTextColor} px={{ base: 3, md: 4 }} py={{ base: 2, md: 3 }} fontSize="sm" fontWeight="medium" onClick={handleLogout}>
-                    <HStack spacing={{ base: 2, md: 3 }}>
-                      <Box p={{ base: 1.5, md: 2 }} bg={useColorModeValue('red.50', 'whiteAlpha.100')} rounded="md" color={useColorModeValue('red.500', 'red.300')}><ArrowLeftOnRectangleIcon className="h-4 w-4" /></Box>
+                  <MenuItem bg={menuItemBg} _hover={{ bg: useColorModeValue('red.50', 'red.900'), color: 'red.500' }} color={menuTextColor} px={3} py={2} fontSize="xs" fontWeight="medium" onClick={handleLogout}>
+                    <HStack spacing={2}>
+                      <Box p={1.5} bg={useColorModeValue('red.50', 'whiteAlpha.100')} rounded="md" color={useColorModeValue('red.500', 'red.300')}><ArrowLeftOnRectangleIcon className="h-3.5 w-3.5" /></Box>
                       <Text>Sign out</Text>
                     </HStack>
                   </MenuItem>

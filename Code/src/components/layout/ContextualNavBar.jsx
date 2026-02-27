@@ -37,24 +37,21 @@ const ContextualNavBar = () => {
     if (!activeGroup || visibleChildren.length === 0) return null
 
     return (
-        <Container maxW="container.xl" pt={2} px={4} mb={2}>
+        <Container maxW="container.xl" pt={2} px={4} mb={3}>
             <Flex
-                bg={useColorModeValue('whiteAlpha.800', 'gray.800')}
-                boxShadow="sm"
+                bg={useColorModeValue('white', 'gray.800')}
+                boxShadow="md"
                 borderRadius="full"
-                px={2}
+                pl={2}
+                pr={6}
                 py={1.5}
                 align="center"
-                justify="center"
+                justify="flex-start" // Left aligned - Enterprise pattern
                 border="1px solid"
-                borderColor={useColorModeValue('gray.100', 'gray.700')}
-                backdropFilter="blur(12px)"
-                bgGradient={useColorModeValue(
-                    'linear(to-r, whiteAlpha.900, whiteAlpha.800)',
-                    'linear(to-r, gray.800, gray.700)'
-                )}
+                borderColor={useColorModeValue('gray.200', 'gray.700')}
+                backdropFilter="blur(16px)"
             >
-                <HStack spacing={2} overflowX="auto" sx={{ '&::-webkit-scrollbar': { display: 'none' } }}>
+                <HStack spacing={1} overflowX="auto" sx={{ '&::-webkit-scrollbar': { display: 'none' } }}>
                     {visibleChildren.map((child) => {
                         const isActive = location.pathname === child.href
                         return (
@@ -63,32 +60,33 @@ const ContextualNavBar = () => {
                                 as={RouterLink}
                                 to={child.href}
                                 position="relative"
-                                py={2}
-                                px={4}
+                                py={2.5}
+                                px={5}
                                 borderRadius="full"
-                                transition="all 0.3s cubic-bezier(0.4, 0, 0.2, 1)"
-                                bgGradient={isActive ? useColorModeValue(
-                                    'linear(to-r, blue.500, blue.400)',
-                                    'linear(to-r, purple.600, pink.400)'
-                                ) : 'transparent'}
+                                transition="all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)"
+                                bgGradient={isActive ? 'linear-gradient(135deg, #1E3C72 0%, #2563eb 100%, #2A5298 50%)' : 'transparent'}
+                                boxShadow={isActive ? '0 4px 12px rgba(37, 99, 235, 0.3)' : 'none'}
                                 _hover={!isActive ? {
                                     bg: useColorModeValue('gray.50', 'whiteAlpha.100'),
-                                    transform: 'translateY(-1px)'
-                                } : {}}
+                                    transform: 'translateY(-2px)'
+                                } : {
+                                    transform: 'scale(1.02)'
+                                }}
                             >
-                                <HStack spacing={2}>
+                                <HStack spacing={2.5}>
                                     <Icon
                                         as={child.icon}
-                                        boxSize={4}
+                                        boxSize={4.5}
                                         color={isActive ? 'white' : 'gray.500'}
-                                        transition="color 0.2s"
+                                        transition="all 0.3s"
                                     />
                                     <Text
                                         fontSize="sm"
-                                        fontWeight={isActive ? 'bold' : 'medium'}
+                                        fontWeight={isActive ? 'bold' : '600'}
                                         color={isActive ? 'white' : 'gray.600'}
                                         whiteSpace="nowrap"
-                                        transition="color 0.2s"
+                                        transition="all 0.3s"
+                                        letterSpacing="tight"
                                     >
                                         {child.name}
                                     </Text>

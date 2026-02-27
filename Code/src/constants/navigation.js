@@ -44,11 +44,11 @@ export const NAVIGATION_DATA = [
     name: 'Academic Audit',
     icon: ClipboardDocumentListIcon,
     children: [
-      { name: 'Audit Undergraduate Records', href: '/auditing-console', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user'] },
-      { name: 'Audit Postgraduate & Masters Records', href: '/pg-auditing-console', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user'] },
-      { name: 'Manage Undergraduate Audit Records', href: '/degree-progress-audit', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
-      { name: 'Manage Postgraduate & Masters Audit Records', href: '/pg-degree-progress-audit', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
-      { name: 'Manage Study Abroad Records', href: '/study-abroad', icon: MapPinIcon, roles: ['admin', 'Faculty', 'user'] },
+      { name: 'Undergraduate Audit', href: '/auditing-console', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user'] },
+      { name: 'Postgraduate & Masters Audit', href: '/pg-auditing-console', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user'] },
+      { name: 'UG Data Upload', href: '/degree-progress-audit', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
+      { name: 'PG Data Upload', href: '/pg-degree-progress-audit', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
+      { name: 'Study Abroad Data Upload', href: '/study-abroad', icon: MapPinIcon, roles: ['admin', 'Faculty', 'user'] },
     ]
   },
 

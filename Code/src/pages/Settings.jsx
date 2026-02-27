@@ -1,3 +1,4 @@
+// src/pages/Settings.jsx
 import {
   Box,
   Card,

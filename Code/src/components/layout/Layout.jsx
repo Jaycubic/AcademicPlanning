@@ -3,10 +3,19 @@ import { Box, Flex, useColorModeValue } from '@chakra-ui/react'
 import Header from './Header'
 import Sidebar from './Sidebar'
 import ContextualNavBar from './ContextualNavBar'
+import { NAVIGATION_DATA } from '../../constants/navigation'
 
 function Layout() {
   const location = useLocation()
   const isDashboard = location.pathname === '/' || location.pathname === '/dashboard'
+
+  // Check if current page has a contextual bar (belongs to a group's children)
+  const hasContextualBar = NAVIGATION_DATA.some(item =>
+    item.type === 'group' && item.children.some(child => location.pathname === child.href)
+  )
+
+  const showHeader = isDashboard || !hasContextualBar
+
   const bgColor = useColorModeValue('gray.50', 'gray.900')
   const glowColor = useColorModeValue(
     'rgba(48, 73, 69, 0.3)',
@@ -62,11 +71,11 @@ function Layout() {
       {/* Main Content */}
       <Sidebar style={{ position: 'relative', zIndex: 10 }} />
       <Box flex="1" overflow="hidden" position="relative" zIndex="1">
-        {isDashboard && <Header />}
+        {showHeader && <Header />}
         <ContextualNavBar />
         <Box
           as="main"
-          h={isDashboard ? "calc(100vh - 5rem)" : "calc(100vh - 3rem)"}
+          h={showHeader ? (hasContextualBar ? "calc(100vh - 8rem)" : "calc(100vh - 5rem)") : "calc(100vh - 3rem)"}
           overflow="auto"
           position="relative"
           css={{

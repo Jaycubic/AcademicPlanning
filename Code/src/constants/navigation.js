@@ -107,10 +107,9 @@ export const NAVIGATION_DATA = [
     ]
   },
   { name: 'Users', href: '/users', icon: UserGroupIcon, roles: ['admin'] },
-  { name: 'Documentation & License', href: '/profile', icon: FolderOpenIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite', 'Council'] },
+   { name: 'Settings', href: '/settings', icon: Cog6ToothIcon, roles: ['admin'] },
 ]
 
 export const SECONDARY_NAVIGATION = [
-  { name: 'Settings', href: '/settings', icon: Cog6ToothIcon, roles: ['admin'] },
   { name: 'Logout', href: '#', icon: ArrowLeftOnRectangleIcon, roles: ['admin', 'Student', 'user', 'SportsFaculty'] },
 ]

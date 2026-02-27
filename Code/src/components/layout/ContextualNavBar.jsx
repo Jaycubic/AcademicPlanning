@@ -9,10 +9,8 @@ import {
     Icon,
     useColorModeValue,
     Container,
-    IconButton,
-    useColorMode,
+    useBreakpointValue,
 } from '@chakra-ui/react'
-import { MoonIcon, SunIcon } from '@heroicons/react/24/outline'
 import { NAVIGATION_DATA } from '../../constants/navigation'
 import { authService } from '../../services/authService'
 
@@ -23,7 +21,6 @@ const ContextualNavBar = () => {
 
     const scrollRef = React.useRef(null)
     const activeTabRef = React.useRef(null)
-    const { colorMode, toggleColorMode } = useColorMode()
 
     // Theme and Styling Hooks (Must be called before early return)
     const activePillBg = useColorModeValue(
@@ -73,10 +70,12 @@ const ContextualNavBar = () => {
         }
     }, [location.pathname, activeGroup])
 
+    const sidebarMargin = useBreakpointValue({ base: 3, md: 4, lg: 6 })
+
     if (!activeGroup || visibleChildren.length === 0) return null
 
     return (
-        <Container maxW="container.xl" pt={1.5} mt={2} px={[2, 4, 6]} mb={0}>
+        <Container maxW="container.xl" pt={0} mt={sidebarMargin} px={[2, 4, 6]} mb={0}>
             <Box position="relative">
                 {/* Left Fade Overlay */}
                 <Box
@@ -165,22 +164,6 @@ const ContextualNavBar = () => {
                             )
                         })}
                     </HStack>
-
-                    {/* Theme Toggle Button - Positioned absolutely to the right to keep tabs centered */}
-                    <IconButton
-                        size="sm"
-                        aria-label="Toggle Color Mode"
-                        icon={colorMode === 'light' ? <MoonIcon className="h-4 w-4" /> : <SunIcon className="h-4 w-4" />}
-                        onClick={toggleColorMode}
-                        borderRadius="12px"
-                        variant="ghost"
-                        color={inactiveIconColor}
-                        _hover={{ bg: inactiveHoverBg }}
-                        flexShrink={0}
-                        zIndex={5}
-                        position="absolute"
-                        right={4}
-                    />
                 </Flex>
 
                 {/* Right Fade Overlay */}
@@ -196,7 +179,7 @@ const ContextualNavBar = () => {
                     borderRadius="full"
                 />
             </Box>
-        </Container>
+        </Container >
     )
 }
 

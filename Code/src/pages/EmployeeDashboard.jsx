@@ -25,7 +25,7 @@ function EmployeeDashboard() {
   ]
 
   return (
-    <Box p={8}>
+    <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
       <VStack spacing={8} align="stretch">
         {/* Welcome Section */}
         <Card bg={cardBg} borderColor={borderColor} shadow="sm">
@@ -56,8 +56,8 @@ function EmployeeDashboard() {
                         activity.status === 'Completed'
                           ? 'green'
                           : activity.status === 'Pending'
-                          ? 'yellow'
-                          : 'purple'
+                            ? 'yellow'
+                            : 'purple'
                       }
                     >
                       {activity.status}

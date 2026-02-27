@@ -222,31 +222,28 @@ function FacultyActivation() {
   const allSelected = facultyData.data.length > 0 && selectedIds.length === facultyData.data.length;
 
   return (
-    <Box p={8}>
+    <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
       <Card variant="outline" bg={bgColor} overflow="hidden">
         <Box px={6} py={4}>
-          {/* Header */}
+          {/* Header & Top Pagination */}
           <Flex justify="space-between" align="center" mb={4}>
             <Box>
               <Text fontSize="2xl" fontWeight="bold" color="gray.700">
-                Faculty Activation
+                Visiting Faculty User Access
               </Text>
               <Text color={textColor} fontSize="sm">
-                Manage faculty login access
+                Manage visiting faculty login access
               </Text>
             </Box>
-          </Flex>
 
-          {/* Top Pagination */}
-          <Flex justify="flex-end" mb={4}>
-            <ButtonGroup isAttached>
+            <ButtonGroup isAttached variant="outline" size="sm">
               <IconButton
                 icon={<ChevronLeftIcon className="h-5 w-5" />}
                 onClick={goToPreviousPage}
                 isDisabled={currentPage === 1}
                 aria-label="Previous page"
               />
-              <Button minWidth="100px">
+              <Button minWidth="100px" pointerEvents="none">
                 Page {currentPage} of {facultyData.pages}
               </Button>
               <IconButton

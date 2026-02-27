@@ -376,8 +376,8 @@ function SDAHManager() {
         } else {
           data = currentTabKey === 'school' ? await tabData[activeTab].service.getSchools(1, 100, filters, sortField, sortDir) :
             currentTabKey === 'department' ? await tabData[activeTab].service.getDepartments(1, 100, filters, sortField, sortDir) :
-            currentTabKey === 'area' ? await tabData[activeTab].service.getAreas(1, 100, filters, sortField, sortDir) :
-            await tabData[activeTab].service.getHods(1, 100, filters, sortField, sortDir);
+              currentTabKey === 'area' ? await tabData[activeTab].service.getAreas(1, 100, filters, sortField, sortDir) :
+                await tabData[activeTab].service.getHods(1, 100, filters, sortField, sortDir);
         }
         setCurrentData(data);
         setCurrentPageNum(1);
@@ -429,8 +429,8 @@ function SDAHManager() {
         }
         data = currentTabKey === 'school' ? await tabData[activeTab].service.getSchools(currentPageNum, 100, filters, sortField, sortDir) :
           currentTabKey === 'department' ? await tabData[activeTab].service.getDepartments(currentPageNum, 100, filters, sortField, sortDir) :
-          currentTabKey === 'area' ? await tabData[activeTab].service.getAreas(currentPageNum, 100, filters, sortField, sortDir) :
-          await tabData[activeTab].service.getHods(currentPageNum, 100, filters, sortField, sortDir);
+            currentTabKey === 'area' ? await tabData[activeTab].service.getAreas(currentPageNum, 100, filters, sortField, sortDir) :
+              await tabData[activeTab].service.getHods(currentPageNum, 100, filters, sortField, sortDir);
       }
       setCurrentData(data);
       toast({
@@ -1105,7 +1105,7 @@ function SDAHManager() {
     );
   };
   return (
-    <Box p={8}>
+    <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
       <style jsx>{`
         @keyframes shimmer {
           0% { transform: translateX(-150%); }

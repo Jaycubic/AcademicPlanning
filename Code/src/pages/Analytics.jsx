@@ -282,7 +282,7 @@ function StudentInfoTable() {
   };
 
   return (
-    <Box p={8}>
+    <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
       {isGenerating && (
         <Modal isOpen={isGenerating} isCentered closeOnOverlayClick={false}>
           <ModalOverlay bg="rgba(0, 0, 0, 0.6)" />

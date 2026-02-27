@@ -250,8 +250,8 @@ function EndTermSemFacultyFeedback() {
 
   const computeAvgRating = (record) => {
     const qs = [record.q1, record.q2, record.q3, record.q4, record.q5, record.q6, record.q7, record.q8, record.q9, record.q10,
-                record.q11, record.q12, record.q13, record.q14, record.q15, record.q16, record.q17, record.q18, record.q19, record.q20,
-                record.q21, record.q22].map(q => Number(q)).filter(q => !isNaN(q));
+    record.q11, record.q12, record.q13, record.q14, record.q15, record.q16, record.q17, record.q18, record.q19, record.q20,
+    record.q21, record.q22].map(q => Number(q)).filter(q => !isNaN(q));
     return qs.length > 0 ? (qs.reduce((a, b) => a + b, 0) / qs.length).toFixed(2) : 'N/A';
   };
 
@@ -364,8 +364,8 @@ function EndTermSemFacultyFeedback() {
         setBlanksMatch(false);
         let vals = ['false', 'true'];
         if (lcFilter) {
-          vals = vals.filter(v => 
-            v.includes(lcFilter) || 
+          vals = vals.filter(v =>
+            v.includes(lcFilter) ||
             (v === 'true' ? 'Yes' : 'No').toLowerCase().includes(lcFilter)
           );
         }
@@ -491,17 +491,17 @@ function EndTermSemFacultyFeedback() {
       const isLast = i === columns.length - 1;
       const borderRight = isLast ? "none" : "1px solid white";
       cells.push(
-        <Th 
-          key={col.key} 
-          color="white" 
-          borderRight={borderRight} 
+        <Th
+          key={col.key}
+          color="white"
+          borderRight={borderRight}
           borderBottom="1px solid white"
           width={col.width}
         >
           <Flex justify="space-between" align="center" w="100%">
-            <Box 
-              flex="1" 
-              px={1} 
+            <Box
+              flex="1"
+              px={1}
               py={0.5}
               onContextMenu={(e) => {
                 e.preventDefault();
@@ -574,7 +574,7 @@ function EndTermSemFacultyFeedback() {
       }
       const isLast = i === columns.length - 1;
       const borderRight = isLast ? "none" : "1px solid";
-      const textProps = col.key === 'comments' 
+      const textProps = col.key === 'comments'
         ? { fontSize: 'sm', color: textColor, whiteSpace: 'normal', wordBreak: 'break-word' }
         : { fontSize: 'sm', color: textColor, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
       cells.push(
@@ -620,7 +620,7 @@ function EndTermSemFacultyFeedback() {
   ), [gradientBg, hiddenColumns, buildHeaderCells]);
 
   return (
-    <Box p={8}>
+    <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
       <style jsx>{`
         @keyframes shimmer {
           0% { transform: translateX(-150%); }
@@ -746,9 +746,9 @@ function EndTermSemFacultyFeedback() {
                     Table: ({ style, ...props }) => <Table {...props} style={{ ...style }} />,
                     TableHead: Thead,
                     TableRow: ({ item: record, ...props }) => (
-                      <Tr 
-                        {...props} 
-                        _hover={{ bg: hoverBg }} 
+                      <Tr
+                        {...props}
+                        _hover={{ bg: hoverBg }}
                         onDoubleClick={() => handleRowDoubleClick(record)}
                         style={{ cursor: 'pointer' }}
                       />
@@ -965,9 +965,9 @@ function EndTermSemFacultyFeedback() {
                 <Box flex="full" mt={6} p={4} border="1px" borderColor="gray.200" borderRadius="md">
                   <Text fontSize="lg" fontWeight="bold" mb={3}>Comments</Text>
                   <FormControl>
-                    <Textarea 
-                      value={editForm.comments} 
-                      onChange={e => setEditForm({ ...editForm, comments: e.target.value })} 
+                    <Textarea
+                      value={editForm.comments}
+                      onChange={e => setEditForm({ ...editForm, comments: e.target.value })}
                       placeholder="Enter comments or suggestions..."
                       rows={4}
                     />

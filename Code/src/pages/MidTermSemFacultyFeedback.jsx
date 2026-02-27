@@ -288,8 +288,8 @@ function MidTermSemFacultyFeedback() {
         setBlanksMatch(false);
         let vals = ['false', 'true'];
         if (lcFilter) {
-          vals = vals.filter(v => 
-            v.includes(lcFilter) || 
+          vals = vals.filter(v =>
+            v.includes(lcFilter) ||
             (v === 'true' ? 'Yes' : 'No').toLowerCase().includes(lcFilter)
           );
         }
@@ -415,17 +415,17 @@ function MidTermSemFacultyFeedback() {
       const isLast = i === columns.length - 1;
       const borderRight = isLast ? "none" : "1px solid white";
       cells.push(
-        <Th 
-          key={col.key} 
-          color="white" 
-          borderRight={borderRight} 
+        <Th
+          key={col.key}
+          color="white"
+          borderRight={borderRight}
           borderBottom="1px solid white"
           width={col.width}
         >
           <Flex justify="space-between" align="center" w="100%">
-            <Box 
-              flex="1" 
-              px={1} 
+            <Box
+              flex="1"
+              px={1}
               py={0.5}
               onContextMenu={(e) => {
                 e.preventDefault();
@@ -498,7 +498,7 @@ function MidTermSemFacultyFeedback() {
       }
       const isLast = i === columns.length - 1;
       const borderRight = isLast ? "none" : "1px solid";
-      const textProps = col.key === 'comments' 
+      const textProps = col.key === 'comments'
         ? { fontSize: 'sm', color: textColor, whiteSpace: 'normal', wordBreak: 'break-word' }
         : { fontSize: 'sm', color: textColor, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
       cells.push(
@@ -544,7 +544,7 @@ function MidTermSemFacultyFeedback() {
   ), [gradientBg, hiddenColumns, buildHeaderCells]);
 
   return (
-    <Box p={8}>
+    <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
       <Card variant="outline" bg={bgColor} overflow="hidden">
         <Box px={6} py={4}>
           {/* Header */}
@@ -663,9 +663,9 @@ function MidTermSemFacultyFeedback() {
                     Table: ({ style, ...props }) => <Table {...props} style={{ ...style }} />,
                     TableHead: Thead,
                     TableRow: ({ item: record, ...props }) => (
-                      <Tr 
-                        {...props} 
-                        _hover={{ bg: hoverBg }} 
+                      <Tr
+                        {...props}
+                        _hover={{ bg: hoverBg }}
                         onDoubleClick={() => handleRowDoubleClick(record)}
                         style={{ cursor: 'pointer' }}
                       />

@@ -411,7 +411,7 @@ function StudentMaster() {
               ) : (
                 <>
                   <Text fontSize="2xl" fontWeight="bold" color={titleColor}>
-                    Student Master Information
+                    Student Master Records
                   </Text>
                   <Text color={textColor} fontSize="sm">
                     Manage student master records

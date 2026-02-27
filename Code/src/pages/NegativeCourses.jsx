@@ -287,7 +287,7 @@ function NegativeCourses() {
     );
 
     return (
-        <Box p={8}>
+        <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
             <style jsx>{`
         @keyframes shimmer {
           0% { transform: translateX(-150%); }
@@ -300,7 +300,7 @@ function NegativeCourses() {
                     <Flex justify="space-between" align="center" mb={4}>
                         <Box>
                             <Text fontSize="2xl" fontWeight="bold" color={titleColor}>
-                                Negative Prerequisites
+                                Negative Prerequisites Courses Records
                             </Text>
                             <Text color={textColor} fontSize="sm">
                                 Manage course exclusions and negative cross-listings

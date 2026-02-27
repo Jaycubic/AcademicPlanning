@@ -346,7 +346,7 @@ function MajorMinor() {
               ) : (
                 <>
                   <Text fontSize="2xl" fontWeight="bold" color={titleColor}>
-                    Major/Minor Information
+                    Student Major & Minor Records
                   </Text>
                   <Text color={textColor} fontSize="sm">
                     Manage student major and minor records

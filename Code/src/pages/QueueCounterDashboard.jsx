@@ -222,7 +222,7 @@ function ReportDayDashboard() {
   };
 
   return (
-    <Box p={8}>
+    <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
       <Card variant="outline" bg="white" overflow="hidden">
         <Box px={6} py={4}>
           <Text fontSize="2xl" fontWeight="bold" color="gray.700">

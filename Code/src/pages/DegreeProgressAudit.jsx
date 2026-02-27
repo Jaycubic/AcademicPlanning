@@ -487,10 +487,10 @@ function DegreeProgressAudit() {
               ) : (
                 <>
                   <Text fontSize="2xl" fontWeight="bold" color={titleColor}>
-                    Degree Progress Audit
+                    UG Audit Records
                   </Text>
                   <Text color={textColor} fontSize="sm">
-                    View degree progress audit records
+                    View UG audit records
                   </Text>
                 </>
               )}

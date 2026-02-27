@@ -520,9 +520,9 @@ function AnnexureStudent() {
         <Button size="sm" onClick={() => handleSort(column, 'asc')}>Sort A to Z</Button>
         <Button size="sm" onClick={() => handleSort(column, 'desc')}>Sort Z to A</Button>
         <Text fontSize="sm" fontWeight="bold">Filter by values</Text>
-        <Input 
-          placeholder="Search" 
-          size="sm" 
+        <Input
+          placeholder="Search"
+          size="sm"
           value={filterText}
           onChange={e => setFilterText(e.target.value)}
         />
@@ -540,7 +540,7 @@ function AnnexureStudent() {
             const label = isBlank ? '(Blank)' : item;
             return (
               <Flex key={item} align="center" w="full" p={2}>
-                <Checkbox 
+                <Checkbox
                   value={val}
                   isChecked={columnFilters[column]?.includes(val)}
                   onChange={e => handleCheckboxChange(column, val, e.target.checked)}
@@ -580,7 +580,7 @@ function AnnexureStudent() {
   };
 
   return (
-    <Box p={8}>
+    <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
       <style jsx>{`
         @keyframes shimmer {
           0% { transform: translateX(-150%); }
@@ -601,10 +601,10 @@ function AnnexureStudent() {
               ) : (
                 <>
                   <Text fontSize="2xl" fontWeight="bold" color={titleColor}>
-                    Annexure Student Courses
+                    Allocated Courses Records
                   </Text>
                   <Text color={textColor} fontSize="sm">
-                    Manage student course records based on majors/minors
+                    Manage allocated courses records based on Major and Minor
                   </Text>
                 </>
               )}

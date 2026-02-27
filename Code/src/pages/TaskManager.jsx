@@ -579,8 +579,8 @@ const translateRecurrence = (ruleStr) => {
       if (rule.monthlyType === 'day') {
         desc += ` on day ${rule.day || 1}`;
       } else {
-        const ordinals = {1: 'first', 2: 'second', 3: 'third', 4: 'fourth', 5: 'last'};
-        const weekdays = {1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday', 6: 'Saturday', 0: 'Sunday'};
+        const ordinals = { 1: 'first', 2: 'second', 3: 'third', 4: 'fourth', 5: 'last' };
+        const weekdays = { 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday', 6: 'Saturday', 0: 'Sunday' };
         desc += ` the ${ordinals[rule.ordinal || 1]} ${weekdays[rule.weekday || 1]}`;
       }
     }
@@ -1521,7 +1521,7 @@ function TaskManager() {
     }
   }, [formData.recurrence_rule]);
   return (
-    <Box p={8} bg={useColorModeValue('gray.50', 'gray.900')} minH="100vh">
+    <Box p={[2, 4, 6]} pt={[1, 2, 3]} bg={useColorModeValue('gray.50', 'gray.900')} minH="100vh">
       <PageHeader
         title="Activity Management System"
         description="Streamline your team's productivity with intuitive task management."
@@ -1643,7 +1643,7 @@ function TaskManager() {
                 <Input
                   placeholder="Enter activity title"
                   value={formData.title}
-                  onChange={(e) => setFormData({...formData, title: e.target.value})}
+                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                 />
               </FormControl>
               <FormControl isRequired mb={3}>
@@ -1651,7 +1651,7 @@ function TaskManager() {
                 <ReactQuill
                   theme="snow"
                   value={formData.description}
-                  onChange={(val) => setFormData({...formData, description: val})}
+                  onChange={(val) => setFormData({ ...formData, description: val })}
                   placeholder="Enter description..."
                   style={{ minHeight: '100px' }}
                 />
@@ -1749,7 +1749,7 @@ function TaskManager() {
                     isChecked={formData.is_recurring}
                     onChange={(e) => {
                       const isEnabled = e.target.checked;
-                      setFormData({...formData, is_recurring: isEnabled});
+                      setFormData({ ...formData, is_recurring: isEnabled });
                       if (!isEnabled) {
                         setRecurrenceRuleObj({});
                         setPreviewOccurrences([]);

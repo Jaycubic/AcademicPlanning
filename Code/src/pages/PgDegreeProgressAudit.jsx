@@ -383,10 +383,10 @@ function PgDegreeProgressAudit() {
                             ) : (
                                 <>
                                     <Text fontSize="2xl" fontWeight="bold" color={titleColor}>
-                                        PG Degree Progress Audit
+                                        PG Audit Records
                                     </Text>
                                     <Text color={textColor} fontSize="sm">
-                                        Manage PG degree progress audit records
+                                        Manage PG audit records
                                     </Text>
                                 </>
                             )}

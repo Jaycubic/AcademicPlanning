@@ -110,7 +110,7 @@ function Faculty() {
   const [selectedFaculty, setSelectedFaculty] = useState(null);
   const [viewedFaculty, setViewedFaculty] = useState(null);
   const [viewModalOpen, setViewModalOpen] = useState(false);
-  const [editForm, setEditForm] = useState({ 
+  const [editForm, setEditForm] = useState({
     employee_id: '', name: '', designation: '', school_id: '', reporting_manager: '', department_id: '', area_id: '', active: true,
     sfdcid: '', email: '', mobile: '', regular_visiting: '', pan_card_number: '', pan_card_attachment: '',
     aadhar_card_number: '', aadhar_card_attachment: '', gst_number: '', company_name: '', self_photo: '',
@@ -149,7 +149,7 @@ function Faculty() {
 
   const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
 
-  const initialEditForm = { 
+  const initialEditForm = {
     employee_id: '', name: '', designation: '', school_id: '', reporting_manager: '', department_id: '', area_id: '', active: true,
     sfdcid: '', email: '', mobile: '', regular_visiting: '', pan_card_number: '', pan_card_attachment: '',
     aadhar_card_number: '', aadhar_card_attachment: '', gst_number: '', company_name: '', self_photo: '',
@@ -522,9 +522,9 @@ function Faculty() {
         <Button size="sm" onClick={() => handleSort(column, 'ASC')}>Sort A to Z</Button>
         <Button size="sm" onClick={() => handleSort(column, 'DESC')}>Sort Z to A</Button>
         <Text fontSize="sm" fontWeight="bold">Filter by values</Text>
-        <Input 
-          placeholder="Search" 
-          size="sm" 
+        <Input
+          placeholder="Search"
+          size="sm"
           value={filterText}
           onChange={e => setFilterText(e.target.value)}
         />
@@ -542,7 +542,7 @@ function Faculty() {
             const key = val || 'blank';
             return (
               <Flex key={key} align="center" w="full">
-                <Checkbox 
+                <Checkbox
                   value={val}
                   isChecked={columnFilters[column]?.includes(val)}
                   onChange={e => handleCheckboxChange(column, val, e.target.checked)}
@@ -583,7 +583,7 @@ function Faculty() {
   };
 
   return (
-    <Box p={8}>
+    <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
       <style jsx>{`
         @keyframes shimmer {
           0% { transform: translateX(-150%); }
@@ -604,7 +604,7 @@ function Faculty() {
               ) : (
                 <>
                   <Text fontSize="2xl" fontWeight="bold" color="gray.700">
-                    Faculty Information
+                    Visiting Faculty Records
                   </Text>
                   <Text color={textColor} fontSize="sm">
                     Manage faculty records
@@ -1167,10 +1167,10 @@ function Faculty() {
                 {viewedFaculty.self_photo && (
                   <Box>
                     <FormLabel>Profile Photo</FormLabel>
-                    <img 
-                      src={viewedFaculty.self_photo} 
-                      alt="Profile" 
-                      style={{ maxWidth: '200px', height: 'auto', borderRadius: 'md' }} 
+                    <img
+                      src={viewedFaculty.self_photo}
+                      alt="Profile"
+                      style={{ maxWidth: '200px', height: 'auto', borderRadius: 'md' }}
                     />
                   </Box>
                 )}

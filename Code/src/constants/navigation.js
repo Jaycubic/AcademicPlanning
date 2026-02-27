@@ -106,7 +106,7 @@ export const NAVIGATION_DATA = [
       { name: 'Student ID cards Generation', href: '/id-cards', icon: IdentificationIcon, roles: ['admin', 'AdminLite'] },
     ]
   },
-  { name: 'Manage Users Records', href: '/users', icon: UserGroupIcon, roles: ['admin'] },
+  { name: 'Users', href: '/users', icon: UserGroupIcon, roles: ['admin'] },
   { name: 'Documentation & License', href: '/profile', icon: FolderOpenIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite', 'Council'] },
 ]
 

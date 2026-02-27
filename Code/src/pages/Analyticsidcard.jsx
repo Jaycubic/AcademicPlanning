@@ -79,35 +79,35 @@ function StudentInfoTable() {
   }, []);
 
   // Fetch data with all filters
-    useEffect(() => {
-      const fetchData = async () => {
-        setIsLoading(true);
-        try {
-          const [studentsData, total] = await Promise.all([
-            studentInfoService.getStudents(currentPage, filters),
-            studentInfoService.getTotalCount(filters),
-          ]);
-  
-          setStudents(studentsData);
-          setTotalCount(total);
-          setTotalPages(Math.ceil(total / 100));
-  
-          // Fetch batches only once
-          if (batches.length === 0) {
-            const batchesData = await studentInfoService.getBatches();
-            setBatches(batchesData);
-          }
-        } catch (error) {
-          toast({
-            title: 'Error loading data',
-            description: error.message,
-            status: 'error',
-            duration: 3000,
-          });
-        } finally {
-          setIsLoading(false);
+  useEffect(() => {
+    const fetchData = async () => {
+      setIsLoading(true);
+      try {
+        const [studentsData, total] = await Promise.all([
+          studentInfoService.getStudents(currentPage, filters),
+          studentInfoService.getTotalCount(filters),
+        ]);
+
+        setStudents(studentsData);
+        setTotalCount(total);
+        setTotalPages(Math.ceil(total / 100));
+
+        // Fetch batches only once
+        if (batches.length === 0) {
+          const batchesData = await studentInfoService.getBatches();
+          setBatches(batchesData);
         }
-      };
+      } catch (error) {
+        toast({
+          title: 'Error loading data',
+          description: error.message,
+          status: 'error',
+          duration: 3000,
+        });
+      } finally {
+        setIsLoading(false);
+      }
+    };
 
     fetchData();
   }, [currentPage, filters.search, filters.batch, filters.gender]);
@@ -252,7 +252,7 @@ function StudentInfoTable() {
   };
 
   return (
-    <Box p={8}>
+    <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
       {isGenerating && (
         <Modal isOpen={isGenerating} isCentered closeOnOverlayClick={false}>
           <ModalOverlay bg="rgba(0, 0, 0, 0.6)" />

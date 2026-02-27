@@ -400,7 +400,7 @@ function SportsStudentUniqueSchedule() {
   );
 
   return (
-    <Box p={8}>
+    <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
       <style jsx>{`
         @keyframes shimmer {
           0% { transform: translateX(-150%); }
@@ -421,7 +421,7 @@ function SportsStudentUniqueSchedule() {
               ) : (
                 <>
                   <Text fontSize="2xl" fontWeight="bold" color={titleColor}>
-                    Sports Student Schedules
+                    Students-Sports Schedules
                   </Text>
                   <Text color={textColor} fontSize="sm">
                     View enrolled sports schedules per student
@@ -628,11 +628,11 @@ function SportsStudentUniqueSchedule() {
       </Card>
 
       {/* Schedule Modal */}
-      <ScheduleCalendar 
-        schedule={selectedRecord?.schedule} 
-        studentName={selectedRecord?.student_name || 'Unknown Student'} 
-        isOpen={isOpen} 
-        onClose={() => { onClose(); setSelectedRecord(null); }} 
+      <ScheduleCalendar
+        schedule={selectedRecord?.schedule}
+        studentName={selectedRecord?.student_name || 'Unknown Student'}
+        isOpen={isOpen}
+        onClose={() => { onClose(); setSelectedRecord(null); }}
       />
     </Box>
   );

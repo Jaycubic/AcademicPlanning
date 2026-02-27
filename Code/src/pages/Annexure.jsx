@@ -357,7 +357,7 @@ function Annexure() {
               ) : (
                 <>
                   <Text fontSize="2xl" fontWeight="bold" color={titleColor}>
-                    Annexure Information
+                    Annexure Records
                   </Text>
                   <Text color={textColor} fontSize="sm">
                     Manage annexure records

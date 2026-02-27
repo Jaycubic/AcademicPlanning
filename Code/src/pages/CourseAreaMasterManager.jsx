@@ -604,7 +604,7 @@ function CourseAreaMasterManager() {
         ) : (
           <>
             <Text fontSize="2xl" fontWeight="bold" color="gray.700">
-              {tabData[activeTab].key === 'courseAreaMaster' ? 'Course Area Master Information' : 'Classroom Master Information'}
+              {tabData[activeTab].key === 'courseAreaMaster' ? 'Course Area Master Records' : 'Classroom Master Records'}
             </Text>
             <Text color={textColor} fontSize="sm">
               {tabData[activeTab].key === 'courseAreaMaster' ? 'Manage course area master records' : 'Manage classroom master records'}

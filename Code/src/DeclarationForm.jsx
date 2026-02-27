@@ -17,7 +17,7 @@ export default function WellbeingDeclarations() {
   const [editItem, setEditItem] = useState(null);
   const [form, setForm] = useState({});
   const toast = useToast();
-  const bgColor = useColorModeValue('white','gray.800');
+  const bgColor = useColorModeValue('white', 'gray.800');
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
 
   const fetchAll = async () => {
@@ -26,7 +26,7 @@ export default function WellbeingDeclarations() {
       const all = await wellbeingService.getAll();
       setData(all);
     } catch (e) {
-      toast({ title:'Error', description:e.message, status:'error' });
+      toast({ title: 'Error', description: e.message, status: 'error' });
     } finally {
       setLoading(false);
     }
@@ -44,11 +44,11 @@ export default function WellbeingDeclarations() {
   const handleUpdate = async () => {
     try {
       await wellbeingService.update(editItem.id, form);
-      toast({ title:'Updated', status:'success' });
+      toast({ title: 'Updated', status: 'success' });
       closeEdit();
       fetchAll();
     } catch (e) {
-      toast({ title:'Error', description:e.message, status:'error' });
+      toast({ title: 'Error', description: e.message, status: 'error' });
     }
   };
 
@@ -56,10 +56,10 @@ export default function WellbeingDeclarations() {
     if (!window.confirm('Delete this record?')) return;
     try {
       await wellbeingService.delete(id);
-      toast({ title:'Deleted', status:'success' });
+      toast({ title: 'Deleted', status: 'success' });
       fetchAll();
     } catch (e) {
-      toast({ title:'Error', description:e.message, status:'error' });
+      toast({ title: 'Error', description: e.message, status: 'error' });
     }
   };
 
@@ -68,7 +68,7 @@ export default function WellbeingDeclarations() {
   );
 
   return (
-    <Box p={8}>
+    <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
       <Card bg={bgColor} p={4} overflowX="auto">
         <Text fontSize="2xl" mb={4}>Wellbeing Declarations</Text>
         <Table variant="striped">

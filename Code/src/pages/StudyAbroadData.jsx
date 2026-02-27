@@ -322,7 +322,7 @@ function StudyAbroadData() {
     );
 
     return (
-        <Box p={8}>
+        <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
             <style jsx>{`
         @keyframes shimmer {
           0% { transform: translateX(-150%); }
@@ -335,7 +335,7 @@ function StudyAbroadData() {
                     <Flex justify="space-between" align="center" mb={4}>
                         <Box>
                             <Text fontSize="2xl" fontWeight="bold" color={titleColor}>
-                                Study Abroad Data
+                                Study Abroad Student Records
                             </Text>
                             <Text color={textColor} fontSize="sm">
                                 View and manage study architecture records imported locally

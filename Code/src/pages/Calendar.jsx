@@ -271,7 +271,7 @@ const Calendar = () => {
   }
 
   return (
-    <Box p={8}>
+    <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
       <Card bg={bgColor} p={6} borderRadius="lg" boxShadow="md">
         <Flex justify="space-between" align="center" mb={6}>
           <Box>

@@ -100,7 +100,7 @@ function Settings() {
   const inactiveTabTextColor = useColorModeValue('gray.100', 'gray.400');
 
   return (
-    <Box p={8}>
+    <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
       <PageHeader
         title="Documentation & License"
         description="View legal documents and documentation"

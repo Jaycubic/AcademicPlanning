@@ -298,7 +298,7 @@ function Sidebar() {
         position="relative"
         bgGradient={isActive ? activeItemBg : 'transparent'}
         transition="all 0.2s ease-in-out"
-        rounded={isCollapsed ? 'full' : 'md'}
+        rounded={isCollapsed ? 'full' : '12px'}
         _before={isActive ? {
           content: '""',
           position: 'absolute',

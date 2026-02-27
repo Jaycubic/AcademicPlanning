@@ -77,7 +77,7 @@ const ContextualNavBar = () => {
     const fadeColor = useColorModeValue('white', 'gray.800')
 
     return (
-        <Container maxW="container.xl" pt={1.5} mt={2} px={[2, 4, 6]} mx={0} mb={0}>
+        <Container maxW="container.xl" pt={1.5} mt={2} px={[2, 4, 6]} mb={0}>
             <Box position="relative">
                 {/* Left Fade Overlay */}
                 <Box
@@ -94,12 +94,12 @@ const ContextualNavBar = () => {
 
                 <Flex
                     bg={barBg}
-                    boxShadow="md"
-                    borderRadius="full"
+                    boxShadow="xl"
+                    borderRadius="24px"
                     px={4}
                     py={1.5}
                     align="center"
-                    justify="space-between"
+                    justify="center"
                     border="1px solid"
                     borderColor={barBorder}
                     backdropFilter="blur(16px)"
@@ -130,7 +130,7 @@ const ContextualNavBar = () => {
                                     position="relative"
                                     py={2.5}
                                     px={5}
-                                    borderRadius="full"
+                                    borderRadius="12px"
                                     transition="all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)"
                                     bgGradient={isActive ? activePillBg : 'transparent'}
                                     boxShadow={isActive ? (useColorModeValue(
@@ -167,18 +167,20 @@ const ContextualNavBar = () => {
                         })}
                     </HStack>
 
-                    {/* Theme Toggle Button */}
+                    {/* Theme Toggle Button - Positioned absolutely to the right to keep tabs centered */}
                     <IconButton
                         size="sm"
                         aria-label="Toggle Color Mode"
                         icon={colorMode === 'light' ? <MoonIcon className="h-4 w-4" /> : <SunIcon className="h-4 w-4" />}
                         onClick={toggleColorMode}
-                        borderRadius="full"
+                        borderRadius="12px"
                         variant="ghost"
                         color={inactiveIconColor}
                         _hover={{ bg: inactiveHoverBg }}
                         flexShrink={0}
                         zIndex={5}
+                        position="absolute"
+                        right={4}
                     />
                 </Flex>
 

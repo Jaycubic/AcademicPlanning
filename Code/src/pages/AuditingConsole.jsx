@@ -803,7 +803,7 @@ const AuditingConsole = () => {
     const totalStudents = 100; // Placeholder
 
     return (
-        <Box minH="100vh" bg={pageBg} p={[2, 4, 6]} pt={1}>
+        <Box minH="100vh" bg={pageBg} p={[2, 4, 6]} pt={[1, 2, 3]}>
             {/* Header & Filters */}
             <MotionBox initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} mb={8}>
                 <Flex justify="space-between" align="center" direction={['column', 'row']} gap={4}>

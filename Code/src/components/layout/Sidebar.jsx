@@ -198,29 +198,27 @@ function Sidebar() {
             <Box mt="auto">
               <Divider my={spacing} borderColor={borderColor} opacity="0.5" />
 
-              {/* Theme Toggle Section */}
-              <Box
-                as="button"
-                w="full"
-                onClick={toggleColorMode}
-                px={currentIsCollapsed ? 2 : 3}
-                py={2}
-                transition="all 0.2s"
-                rounded={currentIsCollapsed ? 'full' : 'md'}
-                _hover={{ bgGradient: hoverBg }}
-                mb={1}
-              >
-                <Flex align="center" justify={currentIsCollapsed ? 'center' : 'flex-start'}>
-                  <Icon as={colorMode === 'light' ? MoonIcon : SunIcon} boxSize={iconSize} color={iconColor} />
-                  {!currentIsCollapsed && (
-                    <Text ml={3} fontSize={fontSize} fontWeight="medium" color={textColor}>
-                      {colorMode === 'light' ? 'Dark Mode' : 'Light Mode'}
-                    </Text>
-                  )}
-                </Flex>
-              </Box>
+              {/* Settings Item - Now part of the main reordered footer */}
+              {processedSecondaryNav.filter(i => i.name === 'Settings').map(item => (
+                <NavItem
+                  key={item.name}
+                  item={item}
+                  isSecondary
+                  onClose={onDrawerClose}
+                  activeItemBg={activeItemBg}
+                  hoverBg={hoverBg}
+                  isCollapsed={currentIsCollapsed}
+                  iconSize={iconSize}
+                  fontSize={fontSize}
+                  textColor={textColor}
+                  iconColor={iconColor}
+                  activeTextColor={activeTextColor}
+                  activeIconColor={activeIconColor}
+                  activeIndicatorColor={activeIndicatorColor}
+                />
+              ))}
 
-              {!(currentIsCollapsed) && <Text fontSize="xs" color={secondaryTextColor} textTransform="uppercase" letterSpacing="wider" mb={spacing} mt={2}>Account</Text>}
+              {!(currentIsCollapsed) && <Text fontSize="xs" color={secondaryTextColor} textTransform="uppercase" letterSpacing="wider" mb={spacing} mt={4}>Account</Text>}
 
               {/* User Profile Section (Compact) */}
               {!currentIsCollapsed && (
@@ -244,7 +242,8 @@ function Sidebar() {
                 </Tooltip>
               )}
 
-              {processedSecondaryNav.map(item => (
+              {/* Logout Item - Last in the footer */}
+              {processedSecondaryNav.filter(i => i.name === 'Logout').map(item => (
                 <NavItem
                   key={item.name}
                   item={item}

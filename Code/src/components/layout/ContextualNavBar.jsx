@@ -9,7 +9,10 @@ import {
     Icon,
     useColorModeValue,
     Container,
+    IconButton,
+    useColorMode,
 } from '@chakra-ui/react'
+import { MoonIcon, SunIcon } from '@heroicons/react/24/outline'
 import { NAVIGATION_DATA } from '../../constants/navigation'
 import { authService } from '../../services/authService'
 
@@ -38,6 +41,8 @@ const ContextualNavBar = () => {
 
     const scrollRef = React.useRef(null)
     const activeTabRef = React.useRef(null)
+
+    const { colorMode, toggleColorMode } = useColorMode()
 
     // Auto-scroll logic: Bring active tab into view
     React.useEffect(() => {
@@ -72,7 +77,7 @@ const ContextualNavBar = () => {
     const fadeColor = useColorModeValue('white', 'gray.800')
 
     return (
-        <Container maxW="container.xl" pt={0} px={4} mb={0}>
+        <Container maxW="container.xl" pt={1.5} mt={2} px={4} mb={0}>
             <Box position="relative">
                 {/* Left Fade Overlay */}
                 <Box
@@ -110,7 +115,8 @@ const ContextualNavBar = () => {
                             msOverflowStyle: 'none',
                             scrollbarWidth: 'none'
                         }}
-                        w="100%"
+                        flex="1"
+                        mr={2}
                     >
                         {visibleChildren.map((child) => {
                             const isActive = location.pathname === child.href
@@ -159,6 +165,20 @@ const ContextualNavBar = () => {
                             )
                         })}
                     </HStack>
+
+                    {/* Theme Toggle Button */}
+                    <IconButton
+                        size="sm"
+                        aria-label="Toggle Color Mode"
+                        icon={colorMode === 'light' ? <MoonIcon className="h-4 w-4" /> : <SunIcon className="h-4 w-4" />}
+                        onClick={toggleColorMode}
+                        borderRadius="full"
+                        variant="ghost"
+                        color={isActiveTabActive ? 'white' : inactiveIconColor}
+                        _hover={{ bg: inactiveHoverBg }}
+                        flexShrink={0}
+                        zIndex={5}
+                    />
                 </Flex>
 
                 {/* Right Fade Overlay */}

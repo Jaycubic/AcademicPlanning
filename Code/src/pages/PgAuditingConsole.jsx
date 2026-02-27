@@ -384,7 +384,7 @@ const PgAuditingConsole = () => {
     };
 
     return (
-        <Box p={[2, 4, 6]} pt={[1, 2, 3]} bg={pageBg} minH="100vh">
+        <Box p={[2, 4, 6]} pt={[4, 8, 12]} bg={pageBg} minH="100vh">
             <VStack spacing={8} align="stretch">
                 {/* Header & Filters */}
                 <MotionBox initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }}>

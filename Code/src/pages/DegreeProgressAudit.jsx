@@ -477,8 +477,8 @@ function DegreeProgressAudit() {
       <Card variant="outline" bg={bgColor} overflow="hidden">
         <Box px={6} py={4}>
           {/* Header */}
-          <Flex justify="space-between" align="center" mb={4}>
-            <Box>
+          <Flex justify="space-between" align="center" mb={4} gap={4}>
+            <Box flexShrink={0}>
               {isLoading ? (
                 <>
                   <Skeleton height="32px" width="280px" mb={2} />
@@ -496,7 +496,7 @@ function DegreeProgressAudit() {
               )}
             </Box>
 
-            <VStack align="flex-end" spacing={2} width="100%">
+            <VStack align="flex-end" spacing={2} flex="1">
               {isImporting && importProgress && (
                 <Box width="100%" maxW="400px">
                   <Flex justify="space-between" mb={1}>

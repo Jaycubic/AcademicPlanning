@@ -332,17 +332,17 @@ function StudyAbroadData() {
 
             <Card variant="outline" bg={bgColor} overflow="hidden">
                 <Box px={6} py={4}>
-                    <Flex justify="space-between" align="center" mb={4}>
-                        <Box>
+                    <Flex justify="space-between" align="center" mb={4} gap={4}>
+                        <Box flexShrink={0}>
                             <Text fontSize="2xl" fontWeight="bold" color={titleColor}>
                                 Study Abroad Student Records
                             </Text>
                             <Text color={textColor} fontSize="sm">
-                                View and manage study architecture records imported locally
+                                View and manage study abroad student records imported locally
                             </Text>
                         </Box>
 
-                        <VStack align="flex-end" spacing={2} width="100%">
+                        <VStack align="flex-end" spacing={2} flex="1">
                             {isUploading && (
                                 <Box width="100%" maxW="400px">
                                     <Flex justify="space-between" mb={1}>

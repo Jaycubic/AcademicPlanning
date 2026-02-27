@@ -220,9 +220,9 @@ function Header() {
   );
 
   return (
-    <Box bg="transparent" px={{ base: 3, md: 4, lg: 6 }} py={{ base: 2, md: 3 }}>
+    <Box bg="transparent" px={{ base: 3, md: 4, lg: 6 }} py={{ base: 1, md: 1.5 }}>
       <Flex
-        h={{ base: 14, md: 16 }}
+        h={{ base: 12, md: 13 }}
         alignItems="center"
         justifyContent="space-between"
         maxW="container.xl"
@@ -230,18 +230,18 @@ function Header() {
       >
         <Box>
           <Text
-            fontSize={{ base: "lg", md: "xl", lg: "2xl" }}
+            fontSize={{ base: "md", md: "lg" }}
             fontWeight="bold"
             color={useColorModeValue("gray.800", "white")} // Adjusted to white in dark mode
-            lineHeight="1.2"
+            lineHeight="1.1"
           >
             FLAME AMS
           </Text>
           <Text
-            fontSize={{ base: "xs", md: "sm" }}
+            fontSize="xs"
             fontWeight="medium"
             color={useColorModeValue("gray.600", "whiteAlpha.800")} // Adjusted to whiteAlpha.800 in dark mode
-            mt={0.5}
+            mt={0}
           >
             Web-based Academic Management System
           </Text>
@@ -253,14 +253,14 @@ function Header() {
           border="1px solid"
           borderColor={rightContainerBorder}
           borderRadius={{ base: "full", md: "2xl" }}
-          px={{ base: 2, md: 3, lg: 4 }}
-          py={{ base: 1, md: 2 }}
+          px={3}
+          py={1}
           boxShadow="md"
         >
           <HStack spacing={{ base: 1, md: 3, lg: 4 }}>
             <Tooltip label={`Switch to ${colorMode === 'light' ? 'dark' : 'light'} mode`}>
               <IconButton
-                size={{ base: 'sm', md: 'md' }}
+                size="sm"
                 variant="ghost"
                 bg="transparent"
                 icon={colorMode === 'light' ? <MoonIcon className="h-4 w-4 md:h-5 md:w-5" /> : <SunIcon className="h-4 w-4 md:h-5 md:w-5" />}

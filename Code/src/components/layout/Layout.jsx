@@ -64,7 +64,7 @@ function Layout() {
         <ContextualNavBar />
         <Box
           as="main"
-          h="calc(100vh - 6rem)" // Adjusted height to account for ContextualNavBar
+          h="calc(100vh - 5.5rem)" // Reclaimed space from compressed header/nav
           overflow="auto"
           position="relative"
           css={{

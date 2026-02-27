@@ -290,8 +290,8 @@ function StudentMaster() {
         setBlanksMatch(false);
         let vals = ['false', 'true'];
         if (lcFilter) {
-          vals = vals.filter(v => 
-            v.includes(lcFilter) || 
+          vals = vals.filter(v =>
+            v.includes(lcFilter) ||
             (v === 'true' ? 'Yes' : 'No').toLowerCase().includes(lcFilter)
           );
         }
@@ -390,7 +390,7 @@ function StudentMaster() {
   const boolDisplay = (boolVal) => boolVal ? 'Yes' : 'No';
 
   return (
-    <Box p={8}>
+    <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
       <style jsx>{`
         @keyframes shimmer {
           0% { transform: translateX(-150%); }

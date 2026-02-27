@@ -48,7 +48,7 @@ const ContextualNavBar = () => {
     const inactiveIconColor = useColorModeValue('gray.500', 'gray.500')
 
     return (
-        <Container maxW="container.xl" pt={2} px={4} mb={3}>
+        <Container maxW="container.xl" pt={0} px={4} mb={0}>
             <Flex
                 bg={barBg}
                 boxShadow="md"

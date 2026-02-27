@@ -336,7 +336,7 @@ function Annexure() {
   );
 
   return (
-    <Box p={8}>
+    <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
       <style jsx>{`
         @keyframes shimmer {
           0% { transform: translateX(-150%); }

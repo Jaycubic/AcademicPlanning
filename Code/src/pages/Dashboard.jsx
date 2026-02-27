@@ -473,7 +473,7 @@ function Dashboard() {
   };
 
   return (
-    <Box p={8}>
+    <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
       <PageHeader
         title={`Welcome back, ${user?.username || 'Admin'}`}
         description="Here's an overview of the Academic Management System"

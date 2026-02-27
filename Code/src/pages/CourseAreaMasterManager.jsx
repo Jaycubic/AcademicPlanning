@@ -532,9 +532,9 @@ function CourseAreaMasterManager() {
         <Button size="sm" onClick={() => handleSort(column, 'ASC')}>Sort A to Z</Button>
         <Button size="sm" onClick={() => handleSort(column, 'DESC')}>Sort Z to A</Button>
         <Text fontSize="sm" fontWeight="bold">Filter by values</Text>
-        <Input 
-          placeholder="Search" 
-          size="sm" 
+        <Input
+          placeholder="Search"
+          size="sm"
           value={filterText}
           onChange={e => setFilterText(e.target.value)}
         />
@@ -552,7 +552,7 @@ function CourseAreaMasterManager() {
             const key = val || 'blank';
             return (
               <Flex key={key} align="center" w="full">
-                <Checkbox 
+                <Checkbox
                   value={val}
                   isChecked={columnFilters[tabData[activeTab].key]?.[column]?.includes(val)}
                   onChange={e => handleCheckboxChange(column, val, e.target.checked)}
@@ -965,7 +965,7 @@ function CourseAreaMasterManager() {
   };
 
   return (
-    <Box p={8}>
+    <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
       <style jsx>{`
         @keyframes shimmer {
           0% { transform: translateX(-150%); }

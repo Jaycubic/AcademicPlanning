@@ -1,4 +1,4 @@
-// src/components/MajorMinor.jsx
+// src/pages/StudentsMajorMinor.jsx
 import React, { useState, useEffect } from 'react';
 import {
   Box,
@@ -325,7 +325,7 @@ function MajorMinor() {
   );
 
   return (
-    <Box p={8}>
+    <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
       <style jsx>{`
         @keyframes shimmer {
           0% { transform: translateX(-150%); }

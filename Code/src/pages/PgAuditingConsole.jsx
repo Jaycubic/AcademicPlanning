@@ -330,30 +330,37 @@ const PgAuditingConsole = () => {
                         </Flex>
                     </CardHeader>
                     <CardBody p={0}>
-                        <Box overflowX="auto">
-                            <Table variant="simple" size="sm">
+                        <Box overflowX="hidden">
+                            <Table variant="simple" size="sm" style={{ tableLayout: 'fixed' }}>
                                 <Thead bg={`${tab.color}.50`}>
                                     <Tr>
-                                        <Th color={`${tab.color}.700`} py={3}>Student</Th>
-                                        <Th color={`${tab.color}.700`} py={3}>{tab.id === 'cgpa' ? 'GPA' : 'Detail'}</Th>
+                                        <Th color={`${tab.color}.700`} py={3} w="45%">Student</Th>
+                                        <Th color={`${tab.color}.700`} py={3} w="55%">{tab.id === 'cgpa' ? 'GPA' : 'Detail'}</Th>
                                     </Tr>
                                 </Thead>
                                 <Tbody>
                                     {previewData.map((row, idx) => (
                                         <Tr key={idx} _hover={{ bg: 'gray.50' }}>
-                                            <Td py={2}>
-                                                <div style={{ padding: '0px' }}>
-                                                    <Text fontWeight="bold" fontSize="xs">{row.student_name}</Text>
-                                                    <Text fontSize="10px" color="gray.500">{row.student_id}</Text>
-                                                </div>
+                                            <Td py={2} overflow="hidden">
+                                                <Box>
+                                                    <Text fontWeight="bold" fontSize="xs" isTruncated>{row.student_name}</Text>
+                                                    <Text fontSize="10px" color="gray.500" isTruncated>{row.student_id}</Text>
+                                                </Box>
                                             </Td>
-                                            <Td py={2}>
+                                            <Td py={2} overflow="hidden">
                                                 {tab.id === 'cgpa' ? (
                                                     <Badge colorScheme="red" variant="subtle" fontSize="10px">
                                                         {row.cumulative_gpa}
                                                     </Badge>
                                                 ) : (
-                                                    <Badge colorScheme="orange" variant="subtle" fontSize="10px" maxW="120px" isTruncated>
+                                                    <Badge
+                                                        colorScheme="orange"
+                                                        variant="subtle"
+                                                        fontSize="10px"
+                                                        maxW="100%"
+                                                        whiteSpace="normal"
+                                                        textAlign="left"
+                                                    >
                                                         {row.shortfall_details}
                                                     </Badge>
                                                 )}
@@ -386,7 +393,7 @@ const PgAuditingConsole = () => {
     return (
         <Box p={[2, 4, 6]} pt={[1, 2, 3]} minH="100vh">
             <Card variant="outline" bg={cardBg} overflow="hidden">
-                <Box px={6} py={4}>
+                <Box px={[3, 4, 6]} py={4}>
                     <VStack spacing={8} align="stretch">
                         {/* Header & Filters */}
                         <MotionBox initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }}>
@@ -470,7 +477,7 @@ const PgAuditingConsole = () => {
                             {hasAuditData ? (
                                 <VStack spacing={6} align="stretch">
                                     {/* Row 1: Ceil of length / 2 */}
-                                    <Grid templateColumns={{ base: "1fr", md: `repeat(${Math.ceil(dynamicTabs.length / 2)}, 1fr)` }} gap={6} alignItems="start">
+                                    <Grid templateColumns={{ base: "1fr", md: "repeat(2, 1fr)", lg: `repeat(${Math.ceil(dynamicTabs.length / 2)}, 1fr)` }} gap={4} alignItems="start">
                                         {dynamicTabs.slice(0, Math.ceil(dynamicTabs.length / 2)).map((tab, idx) => (
                                             <VStack key={tab.id} spacing={4} align="stretch">
                                                 <TabCard tab={tab} index={idx} />

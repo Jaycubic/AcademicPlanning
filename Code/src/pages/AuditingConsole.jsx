@@ -473,9 +473,9 @@ const AuditingConsole = () => {
             {
                 header: 'Student',
                 render: (row) => (
-                    <Box>
-                        <Text fontWeight="bold" fontSize="sm">{row.student_name}</Text>
-                        <Text fontSize="xs" color="gray.500">{row.student_id}</Text>
+                    <Box overflow="hidden">
+                        <Text fontWeight="bold" fontSize="sm" isTruncated>{row.student_name}</Text>
+                        <Text fontSize="xs" color="gray.500" isTruncated>{row.student_id}</Text>
                     </Box>
                 )
             },
@@ -498,7 +498,17 @@ const AuditingConsole = () => {
                     const badgeColor = 'orange'; // Force Amber/Red logic as requested by user
 
                     return (
-                        <Badge variant="subtle" colorScheme={badgeColor} fontSize="xs" px={2} py={1} borderRadius="md">
+                        <Badge
+                            variant="subtle"
+                            colorScheme={badgeColor}
+                            fontSize="xs"
+                            px={2}
+                            py={1}
+                            borderRadius="md"
+                            maxW="100%"
+                            whiteSpace="normal"
+                            textAlign="left"
+                        >
                             {detail}
                         </Badge>
                     );
@@ -517,20 +527,19 @@ const AuditingConsole = () => {
                     </Flex>
                 </CardHeader>
                 <CardBody p={0}>
-                    <Box overflowX="auto">
-                        <Table variant="simple" size="sm">
+                    <Box overflowX="hidden">
+                        <Table variant="simple" size="sm" style={{ tableLayout: 'fixed' }}>
                             <Thead bg={`${colorScheme}.50`}>
                                 <Tr>
-                                    {columns.map((col, idx) => (
-                                        <Th key={idx} color={`${colorScheme}.700`} py={3}>{col.header}</Th>
-                                    ))}
+                                    <Th color={`${colorScheme}.700`} py={3} w="45%">Student</Th>
+                                    <Th color={`${colorScheme}.700`} py={3} w="55%">Detail</Th>
                                 </Tr>
                             </Thead>
                             <Tbody>
                                 {previewData.map((row, idx) => (
                                     <Tr key={idx} _hover={{ bg: useColorModeValue('gray.50', 'gray.700') }}>
                                         {columns.map((col, cIdx) => (
-                                            <Td key={cIdx} py={2}>
+                                            <Td key={cIdx} py={2} overflow="hidden">
                                                 {col.render(row)}
                                             </Td>
                                         ))}
@@ -805,7 +814,7 @@ const AuditingConsole = () => {
     return (
         <Box minH="100vh" p={[2, 4, 6]} pt={[1, 2, 3]}>
             <Card variant="outline" bg={cardBg} overflow="hidden">
-                <Box px={6} py={4}>
+                <Box px={[3, 4, 6]} py={4}>
                     {/* Header & Filters */}
                     <MotionBox initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} mb={8}>
                         <Flex justify="space-between" align="center" direction={['column', 'row']} gap={4}>

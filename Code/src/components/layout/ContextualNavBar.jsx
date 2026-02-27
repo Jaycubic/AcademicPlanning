@@ -21,6 +21,22 @@ const ContextualNavBar = () => {
     const user = authService.getCurrentUser()
     const role = user?.role
 
+    const scrollRef = React.useRef(null)
+    const activeTabRef = React.useRef(null)
+    const { colorMode, toggleColorMode } = useColorMode()
+
+    // Theme and Styling Hooks (Must be called before early return)
+    const activePillBg = useColorModeValue(
+        'linear-gradient(135deg, #1E3C72 0%, #2563eb 100%, #2A5298 50%)',
+        'linear-gradient(135deg, #6B46C1 0%, #D53F8C 100%)' // Purple to Pink for Dark Mode
+    )
+    const barBg = useColorModeValue('rgba(255, 255, 255, 0.8)', 'rgba(26, 32, 44, 0.8)')
+    const barBorder = useColorModeValue('gray.200', 'gray.700')
+    const inactiveHoverBg = useColorModeValue('gray.50', 'whiteAlpha.100')
+    const inactiveTextColor = useColorModeValue('gray.600', 'gray.400')
+    const inactiveIconColor = useColorModeValue('gray.500', 'gray.500')
+    const fadeColor = useColorModeValue('white', 'gray.800')
+
     // Find the active group based on current URL
     const activeGroup = useMemo(() => {
         return NAVIGATION_DATA.find(item => {
@@ -37,16 +53,9 @@ const ContextualNavBar = () => {
         return activeGroup.children.filter(child => child.roles.includes(role))
     }, [activeGroup, role])
 
-    if (!activeGroup || visibleChildren.length === 0) return null
-
-    const scrollRef = React.useRef(null)
-    const activeTabRef = React.useRef(null)
-
-    const { colorMode, toggleColorMode } = useColorMode()
-
     // Auto-scroll logic: Bring active tab into view
     React.useEffect(() => {
-        if (activeTabRef.current && scrollRef.current) {
+        if (activeTabRef.current && scrollRef.current && activeGroup) {
             const container = scrollRef.current
             const tab = activeTabRef.current
 
@@ -64,17 +73,7 @@ const ContextualNavBar = () => {
         }
     }, [location.pathname, activeGroup])
 
-    const activePillBg = useColorModeValue(
-        'linear-gradient(135deg, #1E3C72 0%, #2563eb 100%, #2A5298 50%)',
-        'linear-gradient(135deg, #6B46C1 0%, #D53F8C 100%)' // Purple to Pink for Dark Mode
-    )
-
-    const barBg = useColorModeValue('rgba(255, 255, 255, 0.8)', 'rgba(26, 32, 44, 0.8)')
-    const barBorder = useColorModeValue('gray.200', 'gray.700')
-    const inactiveHoverBg = useColorModeValue('gray.50', 'whiteAlpha.100')
-    const inactiveTextColor = useColorModeValue('gray.600', 'gray.400')
-    const inactiveIconColor = useColorModeValue('gray.500', 'gray.500')
-    const fadeColor = useColorModeValue('white', 'gray.800')
+    if (!activeGroup || visibleChildren.length === 0) return null
 
     return (
         <Container maxW="container.xl" pt={1.5} mt={2} px={[2, 4, 6]} mb={0}>

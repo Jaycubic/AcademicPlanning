@@ -803,312 +803,316 @@ const AuditingConsole = () => {
     const totalStudents = 100; // Placeholder
 
     return (
-        <Box minH="100vh" bg={pageBg} p={[2, 4, 6]} pt={[4, 8, 12]}>
-            {/* Header & Filters */}
-            <MotionBox initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} mb={8}>
-                <Flex justify="space-between" align="center" direction={['column', 'row']} gap={4}>
-                    <VStack align="start" spacing={1}>
-                        <Text fontSize="3xl" fontWeight="900" bgGradient={gradientText} bgClip="text" title="Undergraduate Audit">
-                            Undergraduate Audit
-                        </Text>
-                        <Text color="gray.500" fontSize="sm">
-                            Self-driven shortfall detection: Focus on flagged students only.
-                        </Text>
-                    </VStack>
-                    <Card borderRadius="xl" shadow="sm" w={['100%', 'auto']}>
-                        <CardBody py={4} px={6}>
-                            <Grid templateColumns={['repeat(4, 1fr)', 'repeat(4, auto) 1fr']} gap={3} align="center">
-                                <Select
-                                    placeholder="Batch"
-                                    value={filters.batch}
-                                    onChange={e => setFilters(prev => ({ ...prev, batch: e.target.value }))}
-                                    size="md"
-                                >
-                                    {batches.map(b => <option key={b} value={b}>{b}</option>)}
-                                </Select>
-                                <Select
-                                    placeholder="Academic Year"
-                                    value={filters.academicYear}
-                                    onChange={e => setFilters(prev => ({ ...prev, academicYear: e.target.value }))}
-                                    isDisabled={!filters.batch}
-                                    size="md"
-                                >
-                                    {validYears.map(y => <option key={y} value={y}>{y}</option>)}
-                                </Select>
-                                <Select
-                                    placeholder="Period"
-                                    value={filters.period}
-                                    onChange={e => setFilters(prev => ({ ...prev, period: e.target.value }))}
-                                    isDisabled={!filters.academicYear}
-                                    size="md"
-                                >
-                                    {periods.map(p => <option key={p} value={p}>{p}</option>)}
-                                </Select>
-                                <Grid templateColumns={['1fr', '1fr 60px']} gap={2} alignItems="end">
-                                    <Button
-                                        onClick={handleRunAudit}
-                                        colorScheme="blue"
-                                        bgGradient="linear(to-r, blue.500, purple.500)"
-                                        _hover={{ bgGradient: 'linear(to-r, blue.600, purple.600)', transform: 'translateY(-1px)' }}
-                                        isLoading={loading}
-                                        leftIcon={<PlayIcon style={{ width: '18px' }} />}
-                                        px={8}
-                                        isDisabled={!filters.batch || !filters.academicYear}
-                                        w="full"
-                                    >
-                                        Audit
-                                    </Button>
-                                    <HStack spacing={2}>
-                                        <Tooltip label="Save Audit Snapshot">
-                                            <IconButton
-                                                icon={<DocumentArrowUpIcon style={{ width: '20px' }} />}
-                                                colorScheme="green"
-                                                variant="outline"
-                                                onClick={() => setIsSaveModalOpen(true)}
-                                                isDisabled={!hasAuditData || loading}
-                                                aria-label="Save Snapshot"
-                                            />
-                                        </Tooltip>
-                                        <Tooltip label="Export to Excel">
-                                            <IconButton
-                                                icon={<ArrowDownTrayIcon style={{ width: '20px' }} />}
+        <Box minH="100vh" p={[2, 4, 6]} pt={[1, 2, 3]}>
+            <Card variant="outline" bg={cardBg} overflow="hidden">
+                <Box px={6} py={4}>
+                    {/* Header & Filters */}
+                    <MotionBox initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} mb={8}>
+                        <Flex justify="space-between" align="center" direction={['column', 'row']} gap={4}>
+                            <VStack align="start" spacing={1}>
+                                <Text fontSize="3xl" fontWeight="900" bgGradient={gradientText} bgClip="text" title="Undergraduate Audit">
+                                    Undergraduate Audit
+                                </Text>
+                                <Text color="gray.500" fontSize="sm">
+                                    Self-driven shortfall detection: Focus on flagged students only.
+                                </Text>
+                            </VStack>
+                            <Card borderRadius="xl" shadow="sm" w={['100%', 'auto']}>
+                                <CardBody py={4} px={6}>
+                                    <Grid templateColumns={['repeat(4, 1fr)', 'repeat(4, auto) 1fr']} gap={3} align="center">
+                                        <Select
+                                            placeholder="Batch"
+                                            value={filters.batch}
+                                            onChange={e => setFilters(prev => ({ ...prev, batch: e.target.value }))}
+                                            size="md"
+                                        >
+                                            {batches.map(b => <option key={b} value={b}>{b}</option>)}
+                                        </Select>
+                                        <Select
+                                            placeholder="Academic Year"
+                                            value={filters.academicYear}
+                                            onChange={e => setFilters(prev => ({ ...prev, academicYear: e.target.value }))}
+                                            isDisabled={!filters.batch}
+                                            size="md"
+                                        >
+                                            {validYears.map(y => <option key={y} value={y}>{y}</option>)}
+                                        </Select>
+                                        <Select
+                                            placeholder="Period"
+                                            value={filters.period}
+                                            onChange={e => setFilters(prev => ({ ...prev, period: e.target.value }))}
+                                            isDisabled={!filters.academicYear}
+                                            size="md"
+                                        >
+                                            {periods.map(p => <option key={p} value={p}>{p}</option>)}
+                                        </Select>
+                                        <Grid templateColumns={['1fr', '1fr 60px']} gap={2} alignItems="end">
+                                            <Button
+                                                onClick={handleRunAudit}
                                                 colorScheme="blue"
-                                                variant="outline"
-                                                onClick={handleExportExcel}
-                                                isDisabled={!hasAuditData || loading}
-                                                aria-label="Export Excel"
-                                            />
-                                        </Tooltip>
-                                    </HStack>
-                                </Grid>
-                            </Grid>
-                        </CardBody>
-                    </Card>
-                </Flex>
-            </MotionBox>
-
-            {/* Audit Context Banner (Sticky) */}
-            <AnimatePresence>
-                {hasAuditData && (
-                    <MotionBox
-                        initial={{ opacity: 0, y: -10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        position="sticky"
-                        top={4}
-                        zIndex={10}
-                        mb={6}
-                        bg={cardBg}
-                        p={4}
-                        borderRadius="xl"
-                        boxShadow="md"
-                        border="1px solid"
-                        borderColor={borderColor}
-                    >
-                        <Flex wrap="wrap" gap={4} align="center" justify="space-between">
-                            <HStack spacing={6}>
-                                <Text fontWeight="bold" color="purple.600">Audit Scope:</Text>
-                                <Text fontWeight="semibold">{auditScope}</Text>
-                                <Divider orientation="vertical" h={6} />
-                                <Text fontWeight="bold" color="blue.600">Batch:</Text>
-                                <Badge colorScheme="blue" variant="solid">{filters.batch}</Badge>
-                                <Divider orientation="vertical" h={6} />
-                                <Text fontWeight="bold" color="green.600">Academic Year:</Text>
-                                <Badge colorScheme="green" variant="solid">{filters.academicYear}</Badge>
-                            </HStack>
-                            <Text fontWeight="semibold" color="gray.700">Audit Mode: {auditMode}</Text>
+                                                bgGradient="linear(to-r, blue.500, purple.500)"
+                                                _hover={{ bgGradient: 'linear(to-r, blue.600, purple.600)', transform: 'translateY(-1px)' }}
+                                                isLoading={loading}
+                                                leftIcon={<PlayIcon style={{ width: '18px' }} />}
+                                                px={8}
+                                                isDisabled={!filters.batch || !filters.academicYear}
+                                                w="full"
+                                            >
+                                                Audit
+                                            </Button>
+                                            <HStack spacing={2}>
+                                                <Tooltip label="Save Audit Snapshot">
+                                                    <IconButton
+                                                        icon={<DocumentArrowUpIcon style={{ width: '20px' }} />}
+                                                        colorScheme="green"
+                                                        variant="outline"
+                                                        onClick={() => setIsSaveModalOpen(true)}
+                                                        isDisabled={!hasAuditData || loading}
+                                                        aria-label="Save Snapshot"
+                                                    />
+                                                </Tooltip>
+                                                <Tooltip label="Export to Excel">
+                                                    <IconButton
+                                                        icon={<ArrowDownTrayIcon style={{ width: '20px' }} />}
+                                                        colorScheme="blue"
+                                                        variant="outline"
+                                                        onClick={handleExportExcel}
+                                                        isDisabled={!hasAuditData || loading}
+                                                        aria-label="Export Excel"
+                                                    />
+                                                </Tooltip>
+                                            </HStack>
+                                        </Grid>
+                                    </Grid>
+                                </CardBody>
+                            </Card>
                         </Flex>
                     </MotionBox>
-                )}
-            </AnimatePresence>
 
-            {/* Summary Signal Cards */}
-            <AnimatePresence>
-                {hasAuditData && (
-                    <MotionBox initial={{ opacity: 0 }} animate={{ opacity: 1 }} mb={8}>
-                        {/* 3x2 Grid for 6 Audit Types */}
-                        <Grid templateColumns={['1fr', 'repeat(2, 1fr)', 'repeat(3, 1fr)']} gap={6}>
-                            <GridItem>
-                                <SummaryCard
-                                    title="UoK Audit"
-                                    flagged={auditData.uok.summary.totalShortfalls}
-                                    subMetric={`${auditData.uok.affectedCategories} categories`}
-                                    icon={AcademicCapIcon}
-                                    color="purple"
-                                    onScroll={() => sections.uok.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                                />
-                            </GridItem>
-                            <GridItem>
-                                <SummaryCard
-                                    title="Sports Audit"
-                                    flagged={auditData.sports.summary.totalShortfalls}
-                                    subMetric="Req: 4 Passes"
-                                    icon={TrophyIcon}
-                                    color="orange"
-                                    onScroll={() => sections.sports.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                                />
-                            </GridItem>
-                            <GridItem>
-                                <SummaryCard
-                                    title="CGPA Audit"
-                                    flagged={auditData.cgpa.summary.totalShortfalls}
-                                    subMetric={`Lowest: ${auditData.cgpa.lowestGpa || 'N/A'}`}
-                                    icon={ChartBarIcon}
-                                    color="red"
-                                    onScroll={() => sections.cgpa.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                                />
-                            </GridItem>
+                    {/* Audit Context Banner (Sticky) */}
+                    <AnimatePresence>
+                        {hasAuditData && (
+                            <MotionBox
+                                initial={{ opacity: 0, y: -10 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                position="sticky"
+                                top={4}
+                                zIndex={10}
+                                mb={6}
+                                bg={cardBg}
+                                p={4}
+                                borderRadius="xl"
+                                boxShadow="md"
+                                border="1px solid"
+                                borderColor={borderColor}
+                            >
+                                <Flex wrap="wrap" gap={4} align="center" justify="space-between">
+                                    <HStack spacing={6}>
+                                        <Text fontWeight="bold" color="purple.600">Audit Scope:</Text>
+                                        <Text fontWeight="semibold">{auditScope}</Text>
+                                        <Divider orientation="vertical" h={6} />
+                                        <Text fontWeight="bold" color="blue.600">Batch:</Text>
+                                        <Badge colorScheme="blue" variant="solid">{filters.batch}</Badge>
+                                        <Divider orientation="vertical" h={6} />
+                                        <Text fontWeight="bold" color="green.600">Academic Year:</Text>
+                                        <Badge colorScheme="green" variant="solid">{filters.academicYear}</Badge>
+                                    </HStack>
+                                    <Text fontWeight="semibold" color="gray.700">Audit Mode: {auditMode}</Text>
+                                </Flex>
+                            </MotionBox>
+                        )}
+                    </AnimatePresence>
 
-                            {/* New Pieces */}
-                            <GridItem>
-                                <SummaryCard
-                                    title="Specialization"
-                                    flagged={auditData.specializationMajor.summary.totalShortfalls + auditData.specializationMinor.summary.totalShortfalls}
-                                    subMetric={`Maj: ${auditData.specializationMajor.summary.totalShortfalls} | Min: ${auditData.specializationMinor.summary.totalShortfalls}`}
-                                    icon={CheckBadgeIcon}
-                                    color="purple"
-                                    onScroll={() => sections.specialization.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                                />
-                            </GridItem>
-                            <GridItem>
-                                <SummaryCard
-                                    title="Experiential Learning"
-                                    flagged={auditData.experiential.summary.totalShortfalls}
-                                    subMetric="Program Completion"
-                                    icon={BoltIcon}
-                                    color="teal"
-                                    onScroll={() => sections.experiential.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                                />
-                            </GridItem>
-                            <GridItem>
-                                <SummaryCard
-                                    title="Foundation Core"
-                                    flagged={auditData.foundation.summary.totalShortfalls}
-                                    subMetric="Core Courses"
-                                    icon={BuildingLibraryIcon}
-                                    color="orange"
-                                    onScroll={() => sections.foundation.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                                />
-                            </GridItem>
-                        </Grid>
-                    </MotionBox>
-                )}
-            </AnimatePresence>
+                    {/* Summary Signal Cards */}
+                    <AnimatePresence>
+                        {hasAuditData && (
+                            <MotionBox initial={{ opacity: 0 }} animate={{ opacity: 1 }} mb={8}>
+                                {/* 3x2 Grid for 6 Audit Types */}
+                                <Grid templateColumns={['1fr', 'repeat(2, 1fr)', 'repeat(3, 1fr)']} gap={6}>
+                                    <GridItem>
+                                        <SummaryCard
+                                            title="UoK Audit"
+                                            flagged={auditData.uok.summary.totalShortfalls}
+                                            subMetric={`${auditData.uok.affectedCategories} categories`}
+                                            icon={AcademicCapIcon}
+                                            color="purple"
+                                            onScroll={() => sections.uok.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                                        />
+                                    </GridItem>
+                                    <GridItem>
+                                        <SummaryCard
+                                            title="Sports Audit"
+                                            flagged={auditData.sports.summary.totalShortfalls}
+                                            subMetric="Req: 4 Passes"
+                                            icon={TrophyIcon}
+                                            color="orange"
+                                            onScroll={() => sections.sports.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                                        />
+                                    </GridItem>
+                                    <GridItem>
+                                        <SummaryCard
+                                            title="CGPA Audit"
+                                            flagged={auditData.cgpa.summary.totalShortfalls}
+                                            subMetric={`Lowest: ${auditData.cgpa.lowestGpa || 'N/A'}`}
+                                            icon={ChartBarIcon}
+                                            color="red"
+                                            onScroll={() => sections.cgpa.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                                        />
+                                    </GridItem>
 
-            {/* Preview Sections */}
-            <AnimatePresence mode="wait">
-                {loading ? (
-                    <MotionBox key="loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} py={20} textAlign="center">
-                        <VStack spacing={6}>
-                            <Spinner size="xl" color="blue.500" />
-                            <Text>Auditing in progress...</Text>
-                            <Skeleton height="300px" width="100%" borderRadius="xl" />
-                        </VStack>
-                    </MotionBox>
-                ) : hasAuditData ? (
-                    <MotionBox key="data" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }}>
-                        <Grid templateColumns={['1fr', '1fr 1fr', 'repeat(3, 1fr)']} gap={6} alignItems="start">
-                            {/* UoK Section */}
-                            {Object.entries(auditData.uok.details).map(([uokName, students]) => students.length > 0 && (
-                                <Box key={uokName} ref={sections.uok}>
-                                    <CompactTable
-                                        data={students}
-                                        tableId="uok"
-                                        title={uokName}
-                                        colorScheme="purple"
-                                        onViewMore={() => openModal('uok-sub', students, `${uokName} Details`, 'uok')}
-                                    />
-                                </Box>
-                            ))}
+                                    {/* New Pieces */}
+                                    <GridItem>
+                                        <SummaryCard
+                                            title="Specialization"
+                                            flagged={auditData.specializationMajor.summary.totalShortfalls + auditData.specializationMinor.summary.totalShortfalls}
+                                            subMetric={`Maj: ${auditData.specializationMajor.summary.totalShortfalls} | Min: ${auditData.specializationMinor.summary.totalShortfalls}`}
+                                            icon={CheckBadgeIcon}
+                                            color="purple"
+                                            onScroll={() => sections.specialization.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                                        />
+                                    </GridItem>
+                                    <GridItem>
+                                        <SummaryCard
+                                            title="Experiential Learning"
+                                            flagged={auditData.experiential.summary.totalShortfalls}
+                                            subMetric="Program Completion"
+                                            icon={BoltIcon}
+                                            color="teal"
+                                            onScroll={() => sections.experiential.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                                        />
+                                    </GridItem>
+                                    <GridItem>
+                                        <SummaryCard
+                                            title="Foundation Core"
+                                            flagged={auditData.foundation.summary.totalShortfalls}
+                                            subMetric="Core Courses"
+                                            icon={BuildingLibraryIcon}
+                                            color="orange"
+                                            onScroll={() => sections.foundation.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                                        />
+                                    </GridItem>
+                                </Grid>
+                            </MotionBox>
+                        )}
+                    </AnimatePresence>
 
-                            {/* Sports Section */}
-                            {auditData.sports.details.length > 0 && (
-                                <Box ref={sections.sports}>
-                                    <CompactTable
-                                        data={auditData.sports.details}
-                                        tableId="sports"
-                                        title="Sports Shortfalls"
-                                        colorScheme="orange"
-                                        onViewMore={() => openModal('sports', auditData.sports.details, 'Sports Audit Details')}
-                                    />
-                                </Box>
-                            )}
+                    {/* Preview Sections */}
+                    <AnimatePresence mode="wait">
+                        {loading ? (
+                            <MotionBox key="loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} py={20} textAlign="center">
+                                <VStack spacing={6}>
+                                    <Spinner size="xl" color="blue.500" />
+                                    <Text>Auditing in progress...</Text>
+                                    <Skeleton height="300px" width="100%" borderRadius="xl" />
+                                </VStack>
+                            </MotionBox>
+                        ) : hasAuditData ? (
+                            <MotionBox key="data" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }}>
+                                <Grid templateColumns={['1fr', '1fr 1fr', 'repeat(3, 1fr)']} gap={6} alignItems="start">
+                                    {/* UoK Section */}
+                                    {Object.entries(auditData.uok.details).map(([uokName, students]) => students.length > 0 && (
+                                        <Box key={uokName} ref={sections.uok}>
+                                            <CompactTable
+                                                data={students}
+                                                tableId="uok"
+                                                title={uokName}
+                                                colorScheme="purple"
+                                                onViewMore={() => openModal('uok-sub', students, `${uokName} Details`, 'uok')}
+                                            />
+                                        </Box>
+                                    ))}
 
-                            {/* CGPA Section */}
-                            {auditData.cgpa.details.length > 0 && (
-                                <Box ref={sections.cgpa}>
-                                    <CompactTable
-                                        data={auditData.cgpa.details}
-                                        tableId="cgpa"
-                                        title="CGPA Shortfall"
-                                        colorScheme="red"
-                                        onViewMore={() => openModal('cgpa', auditData.cgpa.details, 'CGPA Audit Details')}
-                                    />
-                                </Box>
-                            )}
+                                    {/* Sports Section */}
+                                    {auditData.sports.details.length > 0 && (
+                                        <Box ref={sections.sports}>
+                                            <CompactTable
+                                                data={auditData.sports.details}
+                                                tableId="sports"
+                                                title="Sports Shortfalls"
+                                                colorScheme="orange"
+                                                onViewMore={() => openModal('sports', auditData.sports.details, 'Sports Audit Details')}
+                                            />
+                                        </Box>
+                                    )}
 
-                            {/* Major Specialization Section */}
-                            {auditData.specializationMajor.details.length > 0 && (
-                                <Box ref={sections.specialization}>
-                                    <CompactTable
-                                        data={auditData.specializationMajor.details}
-                                        tableId="specialization"
-                                        title="Major Specialization"
-                                        colorScheme="purple"
-                                        onViewMore={() => openModal('specialization-single', auditData.specializationMajor.details, 'Major Specialization Shortfalls', 'purple')}
-                                    />
-                                </Box>
-                            )}
+                                    {/* CGPA Section */}
+                                    {auditData.cgpa.details.length > 0 && (
+                                        <Box ref={sections.cgpa}>
+                                            <CompactTable
+                                                data={auditData.cgpa.details}
+                                                tableId="cgpa"
+                                                title="CGPA Shortfall"
+                                                colorScheme="red"
+                                                onViewMore={() => openModal('cgpa', auditData.cgpa.details, 'CGPA Audit Details')}
+                                            />
+                                        </Box>
+                                    )}
 
-                            {/* Minor Specialization Section */}
-                            {auditData.specializationMinor.details.length > 0 && (
-                                <Box>
-                                    <CompactTable
-                                        data={auditData.specializationMinor.details}
-                                        tableId="specialization"
-                                        title="Minor Specialization"
-                                        colorScheme="pink"
-                                        onViewMore={() => openModal('specialization-single', auditData.specializationMinor.details, 'Minor Specialization Shortfalls', 'pink')}
-                                    />
-                                </Box>
-                            )}
+                                    {/* Major Specialization Section */}
+                                    {auditData.specializationMajor.details.length > 0 && (
+                                        <Box ref={sections.specialization}>
+                                            <CompactTable
+                                                data={auditData.specializationMajor.details}
+                                                tableId="specialization"
+                                                title="Major Specialization"
+                                                colorScheme="purple"
+                                                onViewMore={() => openModal('specialization-single', auditData.specializationMajor.details, 'Major Specialization Shortfalls', 'purple')}
+                                            />
+                                        </Box>
+                                    )}
 
-                            {/* Experiential Section */}
-                            {auditData.experiential.details.length > 0 && (
-                                <Box ref={sections.experiential}>
-                                    <CompactTable
-                                        data={auditData.experiential.details}
-                                        tableId="experiential"
-                                        title="Experiential Learning"
-                                        colorScheme="teal"
-                                        onViewMore={() => openModal('experiential', auditData.experiential.details, 'Experiential Learning Shortfalls')}
-                                    />
-                                </Box>
-                            )}
+                                    {/* Minor Specialization Section */}
+                                    {auditData.specializationMinor.details.length > 0 && (
+                                        <Box>
+                                            <CompactTable
+                                                data={auditData.specializationMinor.details}
+                                                tableId="specialization"
+                                                title="Minor Specialization"
+                                                colorScheme="pink"
+                                                onViewMore={() => openModal('specialization-single', auditData.specializationMinor.details, 'Minor Specialization Shortfalls', 'pink')}
+                                            />
+                                        </Box>
+                                    )}
 
-                            {/* Foundation Section */}
-                            {auditData.foundation.details.length > 0 && (
-                                <Box ref={sections.foundation}>
-                                    <CompactTable
-                                        data={auditData.foundation.details}
-                                        tableId="foundation"
-                                        title="Foundation Core"
-                                        colorScheme="orange" // Deep Orange
-                                        onViewMore={() => openModal('foundation', auditData.foundation.details, 'Foundation Core Shortfalls')}
-                                    />
-                                </Box>
-                            )}
-                        </Grid>
-                    </MotionBox>
-                ) : (
-                    <MotionBox key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} py={20} textAlign="center" color="gray.400">
-                        <VStack spacing={4}>
-                            <ChartBarIcon style={{ width: 48 }} />
-                            <Text fontSize="xl" fontWeight="medium">No shortfalls detected yet.</Text>
-                            <Text fontSize="sm">Run an audit to scan for flagged students.</Text>
-                        </VStack>
-                    </MotionBox>
-                )}
-            </AnimatePresence>
+                                    {/* Experiential Section */}
+                                    {auditData.experiential.details.length > 0 && (
+                                        <Box ref={sections.experiential}>
+                                            <CompactTable
+                                                data={auditData.experiential.details}
+                                                tableId="experiential"
+                                                title="Experiential Learning"
+                                                colorScheme="teal"
+                                                onViewMore={() => openModal('experiential', auditData.experiential.details, 'Experiential Learning Shortfalls')}
+                                            />
+                                        </Box>
+                                    )}
+
+                                    {/* Foundation Section */}
+                                    {auditData.foundation.details.length > 0 && (
+                                        <Box ref={sections.foundation}>
+                                            <CompactTable
+                                                data={auditData.foundation.details}
+                                                tableId="foundation"
+                                                title="Foundation Core"
+                                                colorScheme="orange" // Deep Orange
+                                                onViewMore={() => openModal('foundation', auditData.foundation.details, 'Foundation Core Shortfalls')}
+                                            />
+                                        </Box>
+                                    )}
+                                </Grid>
+                            </MotionBox>
+                        ) : (
+                            <MotionBox key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} py={20} textAlign="center" color="gray.400">
+                                <VStack spacing={4}>
+                                    <ChartBarIcon style={{ width: 48 }} />
+                                    <Text fontSize="xl" fontWeight="medium">No shortfalls detected yet.</Text>
+                                    <Text fontSize="sm">Run an audit to scan for flagged students.</Text>
+                                </VStack>
+                            </MotionBox>
+                        )}
+                    </AnimatePresence>
+                </Box>
+            </Card>
 
             {/* Full Details Modal */}
             <Modal isOpen={isModalOpen} onClose={closeModal} size="4xl" scrollBehavior="inside" isCentered>

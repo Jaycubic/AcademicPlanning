@@ -77,7 +77,7 @@ const ContextualNavBar = () => {
     const fadeColor = useColorModeValue('white', 'gray.800')
 
     return (
-        <Container maxW="container.xl" pt={1.5} mt={2} px={4} mb={0}>
+        <Container maxW="container.xl" pt={1.5} mt={2} px={[2, 4, 6]} mx={0} mb={0}>
             <Box position="relative">
                 {/* Left Fade Overlay */}
                 <Box
@@ -99,12 +99,13 @@ const ContextualNavBar = () => {
                     px={4}
                     py={1.5}
                     align="center"
-                    justify="flex-start"
+                    justify="space-between"
                     border="1px solid"
                     borderColor={barBorder}
                     backdropFilter="blur(16px)"
                     position="relative"
                     overflow="hidden"
+                    w="100%"
                 >
                     <HStack
                         ref={scrollRef}
@@ -116,7 +117,7 @@ const ContextualNavBar = () => {
                             scrollbarWidth: 'none'
                         }}
                         flex="1"
-                        mr={2}
+                        mr={4}
                     >
                         {visibleChildren.map((child) => {
                             const isActive = location.pathname === child.href
@@ -174,7 +175,7 @@ const ContextualNavBar = () => {
                         onClick={toggleColorMode}
                         borderRadius="full"
                         variant="ghost"
-                        color={isActiveTabActive ? 'white' : inactiveIconColor}
+                        color={inactiveIconColor}
                         _hover={{ bg: inactiveHoverBg }}
                         flexShrink={0}
                         zIndex={5}

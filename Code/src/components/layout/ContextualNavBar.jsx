@@ -37,24 +37,24 @@ const ContextualNavBar = () => {
     if (!activeGroup || visibleChildren.length === 0) return null
 
     return (
-        <Container maxW="container.xl" pt={4} px={4}>
+        <Container maxW="container.xl" pt={2} px={4} mb={2}>
             <Flex
-                bg={useColorModeValue('white', 'gray.800')}
+                bg={useColorModeValue('whiteAlpha.800', 'gray.800')}
                 boxShadow="sm"
                 borderRadius="full"
-                px={6}
-                py={2}
+                px={2}
+                py={1.5}
                 align="center"
                 justify="center"
                 border="1px solid"
                 borderColor={useColorModeValue('gray.100', 'gray.700')}
-                backdropFilter="blur(8px)"
+                backdropFilter="blur(12px)"
                 bgGradient={useColorModeValue(
                     'linear(to-r, whiteAlpha.900, whiteAlpha.800)',
                     'linear(to-r, gray.800, gray.700)'
                 )}
             >
-                <HStack spacing={8} overflowX="auto" sx={{ '&::-webkit-scrollbar': { display: 'none' } }}>
+                <HStack spacing={2} overflowX="auto" sx={{ '&::-webkit-scrollbar': { display: 'none' } }}>
                     {visibleChildren.map((child) => {
                         const isActive = location.pathname === child.href
                         return (
@@ -63,37 +63,36 @@ const ContextualNavBar = () => {
                                 as={RouterLink}
                                 to={child.href}
                                 position="relative"
-                                py={1}
-                                px={2}
-                                transition="all 0.2s"
-                                _hover={{ transform: 'translateY(-1px)' }}
+                                py={2}
+                                px={4}
+                                borderRadius="full"
+                                transition="all 0.3s cubic-bezier(0.4, 0, 0.2, 1)"
+                                bgGradient={isActive ? useColorModeValue(
+                                    'linear(to-r, blue.500, blue.400)',
+                                    'linear(to-r, purple.600, pink.400)'
+                                ) : 'transparent'}
+                                _hover={!isActive ? {
+                                    bg: useColorModeValue('gray.50', 'whiteAlpha.100'),
+                                    transform: 'translateY(-1px)'
+                                } : {}}
                             >
                                 <HStack spacing={2}>
                                     <Icon
                                         as={child.icon}
                                         boxSize={4}
-                                        color={isActive ? 'blue.500' : 'gray.500'}
+                                        color={isActive ? 'white' : 'gray.500'}
+                                        transition="color 0.2s"
                                     />
                                     <Text
                                         fontSize="sm"
                                         fontWeight={isActive ? 'bold' : 'medium'}
-                                        color={isActive ? 'blue.600' : 'gray.600'}
+                                        color={isActive ? 'white' : 'gray.600'}
                                         whiteSpace="nowrap"
+                                        transition="color 0.2s"
                                     >
                                         {child.name}
                                     </Text>
                                 </HStack>
-                                {isActive && (
-                                    <Box
-                                        position="absolute"
-                                        bottom="-4px"
-                                        left="0"
-                                        right="0"
-                                        height="2px"
-                                        bg="blue.500"
-                                        borderRadius="full"
-                                    />
-                                )}
                             </Box>
                         )
                     })}

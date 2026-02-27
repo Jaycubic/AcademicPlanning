@@ -60,8 +60,8 @@ function Layout() {
       {/* Main Content */}
       <Sidebar style={{ position: 'relative', zIndex: 10 }} />
       <Box flex="1" overflow="hidden" position="relative" zIndex="1">
-        <ContextualNavBar />
         <Header />
+        <ContextualNavBar />
         <Box
           as="main"
           h="calc(100vh - 6rem)" // Adjusted height to account for ContextualNavBar

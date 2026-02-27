@@ -1,6 +1,4 @@
 // server/controllers/pgSportsAuditingController.js
-// PG Controller for Sports auditing: determine global vs per-term based on year completion
-
 const { Op, fn, col } = require('sequelize');
 const sequelize = require('../config/connection');
 const PgDegreeProgressAudit = require('../models/PgDegreeProgressAudit');

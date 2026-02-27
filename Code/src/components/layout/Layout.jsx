@@ -2,6 +2,7 @@ import { Outlet } from 'react-router-dom'
 import { Box, Flex, useColorModeValue } from '@chakra-ui/react'
 import Header from './Header'
 import Sidebar from './Sidebar'
+import ContextualNavBar from './ContextualNavBar'
 
 function Layout() {
   const bgColor = useColorModeValue('gray.50', 'gray.900')
@@ -59,10 +60,11 @@ function Layout() {
       {/* Main Content */}
       <Sidebar style={{ position: 'relative', zIndex: 10 }} />
       <Box flex="1" overflow="hidden" position="relative" zIndex="1">
+        <ContextualNavBar />
         <Header />
         <Box
           as="main"
-          h="calc(100vh - 4rem)"
+          h="calc(100vh - 6rem)" // Adjusted height to account for ContextualNavBar
           overflow="auto"
           position="relative"
           css={{

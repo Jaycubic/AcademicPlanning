@@ -95,7 +95,12 @@ class SpecsCoursePreqController {
             // Transform rows to CSV for bulk import
             const csvContent = rows.map(row => {
                 // Map columns: Batch, Semester, Course Code, Course Name, Credits, Major, Minor, Pre-required Course, Area
-                return row.map(cell => `"${(cell || '').replace(/"/g, '""')}"`).join(',');
+                const paddedRow = [];
+                for(let i = 0; i < 9; i++) {
+                    const cell = row[i] || '';
+                    paddedRow.push(`"${cell.replace(/"/g, '""')}"`);
+                }
+                return paddedRow.join(',');
             }).join('\n');
 
             const tempFilePath = path.join(__dirname, '../temp_import_specs.csv');
@@ -108,13 +113,15 @@ class SpecsCoursePreqController {
             // For now, let's append as it's safer, but usually these sheets are source of truth.
             // Let's truncate if requested, but I'll stick to append for now.
             
-            exec(`python "${scriptPath}" "${tempFilePath}"`, (error, stdout, stderr) => {
+            exec(`python3 "${scriptPath}" "${tempFilePath}"`, (error, stdout, stderr) => {
                 // Cleanup temp file
                 if (fs.existsSync(tempFilePath)) fs.unlinkSync(tempFilePath);
 
                 if (error) {
-                    console.error('Bulk import error:', error);
-                    return res.status(500).json({ message: 'Bulk import failed', error: stderr });
+                    console.error('Bulk import execution error:', error.message);
+                    console.error('Python Stderr:', stderr);
+                    console.error('Python Stdout:', stdout);
+                    return res.status(500).json({ message: 'Bulk import failed', error: stderr || error.message });
                 }
 
                 return res.status(200).json({ message: 'Data imported successfully', details: stdout });

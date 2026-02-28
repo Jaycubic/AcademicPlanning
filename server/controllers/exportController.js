@@ -10,6 +10,7 @@ const UokGlobalStudies = require('../models/UokGlobalStudies');
 const UokHumanities = require('../models/UokHumanities');
 const UokPhysicalNaturalSciences = require('../models/UokPhysicalNaturalSciences');
 const UokSocialSciences = require('../models/UokSocialSciences');
+const OthersShortfall = require('../models/OthersShortfall');
 const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const Annexure = require('../models/Annexure');
 const StudentsMajorMinor = require('../models/StudentsMajorMinor');
@@ -116,6 +117,7 @@ const exportController = {
             uokHuman,
             uokPhys,
             uokSocial,
+            othersShortfall,
             degreeAuditData,
             studyAbroadData,
             { masterRecords, negPrereqs, prereqCache }
@@ -131,6 +133,7 @@ const exportController = {
             UokHumanities.findAll({ where, raw: true }),
             UokPhysicalNaturalSciences.findAll({ where, raw: true }),
             UokSocialSciences.findAll({ where, raw: true }),
+            OthersShortfall.findAll({ where: specWhere, raw: true }),
             DegreeProgressAudit.findAll({
                 where: { class_year: batch },
                 attributes: [
@@ -153,7 +156,7 @@ const exportController = {
             })()
         ]);
 
-            console.log(`[Export Audit] Data Counts - DegreeAudit: ${degreeAuditData.length}, CGPA: ${cgpa.length}, Sports: ${sports.length}, SpecMajor: ${specMajor.length}, SpecMinor: ${specMinor.length}, Exp: ${exp.length}, Found: ${found.length}`);
+            console.log(`[Export Audit] Data Counts - DegreeAudit: ${degreeAuditData.length}, CGPA: ${cgpa.length}, Sports: ${sports.length}, SpecMajor: ${specMajor.length}, SpecMinor: ${specMinor.length}, Exp: ${exp.length}, Found: ${found.length}, Others: ${othersShortfall.length}`);
             console.log(`[Export Audit] UoK Counts - Fine: ${uokFine.length}, Global: ${uokGlobal.length}, Human: ${uokHuman.length}, Phys: ${uokPhys.length}, Social: ${uokSocial.length}`);
 
             // --- BUILD NEGATIVE PREREQUISITE CLUSTERS (CONNECTED COMPONENTS) ---
@@ -452,6 +455,7 @@ const exportController = {
             const uokSocialMap = makeMap(ensureNum(uokSocial));
             const specMajorMap = makeMap(ensureNum(specMajor));
             const specMinorMap = makeMap(ensureNum(specMinor));
+            const othersShortfallMap = makeMap(ensureNum(othersShortfall));
             // Specs can have multiple lines per student maybe? Assuming one shortfall obj per student in DB design or we handle multiples
             // The models usually store one row per shortfall context, but findAll returns rows. 
             // Specs are unique by student-sem usually? Wait, findAll returns arrays. 
@@ -578,6 +582,13 @@ const exportController = {
                     // User: "value is in the column 'shortfall_details:'"
                     if (sportsMap[s.student_id].shortfall_details) {
                         parts['SPORTS'] = sportsMap[s.student_id].shortfall_details;
+                    }
+                }
+
+                // 4.5. Others Shortfall (Prerequisites & Duplicates)
+                if (othersShortfallMap[s.student_id]) {
+                    if (othersShortfallMap[s.student_id].shortfall_detail) {
+                        parts['OTHERS SHORTFALL'] = othersShortfallMap[s.student_id].shortfall_detail.split('\n');
                     }
                 }
 
@@ -739,6 +750,15 @@ const exportController = {
                 { header: 'Student Name', key: 'student_name' },
                 { header: 'Missing Courses', key: 'missing' },
                 { header: 'Failed Courses', key: 'failed' }
+            ]);
+
+            // Others Shortfalls
+            addSheet('Others Shortfalls', ensureNum(othersShortfall), [
+                { header: 'Student ID', key: 'student_id' },
+                { header: 'Student Name', key: 'student_name' },
+                { header: 'Major', key: 'major' },
+                { header: 'Minor', key: 'minor' },
+                { header: 'Shortfall Details', key: 'shortfall_detail' }
             ]);
 
             if (workbook.worksheets.length === 0) {

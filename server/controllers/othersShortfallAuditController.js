@@ -85,7 +85,7 @@ const othersShortfallAuditController = {
                     class_year: batch,
                     enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
                 },
-                attributes: ['student_id', 'student_name', 'major', 'minor', 'course_code', 'grade_result', 'grade', 'pe_group_name'],
+                attributes: ['student_id', 'student_name', 'major', 'minor', 'course_code', 'grade_result', 'grade', 'pe_group_name', 'admission_date'],
                 raw: true,
             });
 
@@ -104,8 +104,7 @@ const othersShortfallAuditController = {
                         minor: cleanStr(r.minor),
                         courses: {}, // store grade_result by course_code
                         courseLetters: {}, // store grade (A, B, F) by course_code
-                        allAttempts: {}, // track all repeated entries for duplicates
-                        targetCoursesToAudit: new Set() // courses flagged as 'Specialization Courses'
+                        allAttempts: {} // track all repeated entries for duplicates
                     };
                 }
 
@@ -115,7 +114,10 @@ const othersShortfallAuditController = {
                 }
                 let attemptStr = r.course_code;
                 if (r.grade) attemptStr += ` (${r.grade})`;
-                studentMap[r.student_id].allAttempts[r.course_code].push(attemptStr);
+                studentMap[r.student_id].allAttempts[r.course_code].push({
+                    str: attemptStr,
+                    admission_date: r.admission_date
+                });
 
                 // Compile hierarchy: Pass > Enrolled (null) > Fail
                 const currentGrade = studentMap[r.student_id].courses[r.course_code];
@@ -137,11 +139,6 @@ const othersShortfallAuditController = {
                 if (shouldUpdate) {
                     studentMap[r.student_id].courses[r.course_code] = newGrade;
                     studentMap[r.student_id].courseLetters[r.course_code] = r.grade;
-                }
-
-                // Flag target courses to audit
-                if (r.pe_group_name && r.pe_group_name.trim() === 'Specialization Courses') {
-                    studentMap[r.student_id].targetCoursesToAudit.add(r.course_code);
                 }
             });
 
@@ -169,12 +166,16 @@ const othersShortfallAuditController = {
                 // A. Check for Duplicate Course Enrollments (Applies to all years)
                 for (const [courseCode, attempts] of Object.entries(data.allAttempts)) {
                     if (attempts.length > 1) {
-                        studentShortfalls.push(`Duplicate attempt: ${attempts.join(', ')}`);
+                        const uniqueAdmissionDates = new Set(attempts.map(a => a.admission_date));
+                        if (uniqueAdmissionDates.size > 1) {
+                            const attemptStrings = attempts.map(a => a.str);
+                            studentShortfalls.push(`Duplicate attempt: ${attemptStrings.join(', ')}`);
+                        }
                     }
                 }
 
                 // B. Prerequisite checks
-                for (const courseCode of data.targetCoursesToAudit) {
+                for (const courseCode of Object.keys(data.courses)) {
                     const reqString = prereqMap[courseCode.toUpperCase()];
                     if (!reqString) continue; // No prerequisite defined for this course in this batch
 

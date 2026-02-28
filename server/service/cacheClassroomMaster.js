@@ -1,18 +1,9 @@
 // server/services/cacheClassroomMaster.js
 const { fn, col } = require('sequelize');
+const redisClient = require('../utils/redisClient');
 const ClassroomMaster = require('../models/ClassroomMaster');
-const redis = require('redis');
 require('dotenv').config();
 const logger = require('../utils/logger');
-
-
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-
-redisClient.on('error', (err) => logger.error(err, 'Redis Client Error'));
-redisClient.connect();
 
 
 async function cacheClassroomMaster() {

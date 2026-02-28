@@ -1,19 +1,13 @@
 // server/controllers/areaController.js
 const { Op, fn, col } = require('sequelize');
+const redisClient = require('../utils/redisClient');
 const Area = require('../models/Area');
 const Department = require('../models/Department');
-const redis = require('redis');
 require('dotenv').config();
 const db = require('../config/connection');
 // Define associations
 Department.hasMany(Area, { foreignKey: 'department_id', as: 'area' });
 Area.belongsTo(Department, { foreignKey: 'department_id', as: 'department' });
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
-redisClient.connect();
 const areaController = {
   async getAllAreas(req, res) {
     try {

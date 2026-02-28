@@ -1,16 +1,10 @@
 // server/controllers/sportsAttendanceController.js
 const { Op, fn, col, Sequelize } = require('sequelize');
+const redisClient = require('../utils/redisClient');
 const SportsAttendance = require('../models/SportsAttendance');
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const SportsCourseSetup = require('../models/SportsCourseSetup');
-const redis = require('redis');
 require('dotenv').config();
-
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-redisClient.connect();
 
 const getCurrentISTDate = () => {
   const formatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });

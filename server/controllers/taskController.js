@@ -1,22 +1,16 @@
 // server/controllers/taskController.js (UPDATED - Calendar sync: always use master invitations for all assignees; removed direct assignee sync and custom creation email; kept IST timezone handling; removed TaskAssignee google_event_id usage)
 const { Op, fn, col } = require('sequelize');
+const redisClient = require('../utils/redisClient');
 const sequelize = require('../config/connection');
 const Task = require('../models/Task');
 const TaskComment = require('../models/TaskComment');
 const TaskAssignee = require('../models/TaskAssignee');
 const User = require('../models/User');
-const redis = require('redis');
 const { google } = require('googleapis');
 const { getIo } = require('../socket');
 const { DateTime } = require('luxon');
 require('dotenv').config();
 // Reuse from authController patterns
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
-redisClient.connect().catch(console.error);
 // Google OAuth2 setup (master account only)
 const oAuth2Client = new google.auth.OAuth2(
   process.env.GOOGLE_CLIENT_ID,

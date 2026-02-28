@@ -1,19 +1,11 @@
 // server/controllers/sportsRegisteredStudentsController.js
 const { Op, fn, col } = require('sequelize');
+const redisClient = require('../utils/redisClient');
 const sequelize = require('../config/connection');
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
-const redis = require('redis');
 const { cacheSportsRegisteredStudents } = require('../service/cacheSportsRegisteredStudents'); // Import to trigger refresh on writes
 const { importSportsRegisteredStudentsData, importSportsCourseSetupData, importAddDropData } = require('./importSportsRegisteredStudentsController');
 require('dotenv').config();
-
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
-redisClient.connect();
 
 const sportsRegisteredStudentsController = {
   async getAllSportsRegisteredStudents(req, res) {

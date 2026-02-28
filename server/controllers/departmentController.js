@@ -1,20 +1,14 @@
 // server/controllers/departmentController.js
 const { Op, fn, col } = require('sequelize');
+const redisClient = require('../utils/redisClient');
 const sequelizeInstance = require('../config/connection');
 const Department = require('../models/Department');
 const School = require('../models/School');
-const redis = require('redis');
 require('dotenv').config();
 const db = require('../config/connection');
 // Define associations
 School.hasMany(Department, { foreignKey: 'school_id', as: 'departments' });
 Department.belongsTo(School, { foreignKey: 'school_id', as: 'school' });
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
-redisClient.connect();
 async function invalidateDepartmentCache() {
   await redisClient.del('totalDepartmentCount');
   const pageKeys = await redisClient.keys('departments:page:*');

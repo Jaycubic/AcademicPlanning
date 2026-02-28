@@ -1,18 +1,11 @@
 // server/controllers/studentMasterController.js
 const { Op, fn, col } = require('sequelize');
+const redisClient = require('../utils/redisClient');
 const sequelize = require('../config/connection');
 const StudentMaster = require('../models/StudentMaster');
-const redis = require('redis');
 const cacheStudentMaster = require('../service/cacheStudentMaster'); // Import to trigger refresh on writes
 require('dotenv').config();
 const { importStudentMasterData } = require('./importStudentMasterController');
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
-redisClient.connect();
-
 const booleanColumns = ['international_student', 'withdrawn'];
 const filterableColumns = ['program_version', 'residency_category', 'contact_city', 'gender', 'contact_state', 'student_batch', 'nationality', 'international_student', 'withdrawn'];
 

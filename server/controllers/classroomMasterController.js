@@ -1,19 +1,11 @@
 // server/controllers/classroomMasterController.js
 const { Op, fn, col } = require('sequelize');
+const redisClient = require('../utils/redisClient');
 const sequelize = require('../config/connection');
 const ClassroomMaster = require('../models/ClassroomMaster');
-const redis = require('redis');
 const cacheClassroomMaster = require('../service/cacheClassroomMaster'); // Import to trigger refresh on writes
 require('dotenv').config();
 const { importClassroomMasterData } = require('./importClassroomMasterController');
-
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
-redisClient.connect();
 
 const classroomMasterController = {
   async getAllClassroomMaster(req, res) {

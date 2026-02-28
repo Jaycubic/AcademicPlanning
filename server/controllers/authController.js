@@ -1,5 +1,6 @@
 // controllers/authController.js
 const { User, Role, RoleSetting } = require('../models');
+const redisClient = require('../utils/redisClient');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt');
 const { google } = require('googleapis');
@@ -7,16 +8,9 @@ const nodemailer = require('nodemailer');
 const speakeasy = require('speakeasy');
 const crypto = require('crypto');
 const CryptoJS = require('crypto-js');
-const redis = require('redis');
 require('dotenv').config();
 
 // Redis client setup
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-redisClient.connect().catch(console.error);
-
 // Google OAuth2 setup
 const oAuth2Client = new google.auth.OAuth2(
   process.env.GOOGLE_CLIENT_ID,

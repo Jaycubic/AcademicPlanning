@@ -1,23 +1,16 @@
 // server/controllers/degreeProgressAuditController.js
 const { Op, fn, col } = require('sequelize');
+const redisClient = require('../utils/redisClient');
 const sequelize = require('../config/connection');
 const { DataTypes } = require('sequelize');
 const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const { google } = require('googleapis');
 const { OAuth2Client } = require('google-auth-library');
 const { QueryTypes } = require('sequelize');
-const redis = require('redis');
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 require('dotenv').config();
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
-redisClient.connect();
-
 async function findUserRowWithRefreshToken() {
   const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
   const replacements = { email: 'jofrey.joseph@flame.edu.in' };

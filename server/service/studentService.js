@@ -1,15 +1,6 @@
 const StudentData = require("../models/StudentData");
-const redis = require('redis');
+const redisClient = require('../utils/redisClient');
 const logger = require('../utils/logger');
-
-
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-
-redisClient.on('error', (err) => logger.error(err, 'Redis Client Error'));
-redisClient.connect();
 
 
 const getStudentsByIdsForPDF = async (studentCvueNos) => {

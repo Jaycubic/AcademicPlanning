@@ -1,19 +1,11 @@
 // server/controllers/studentsMajorMinorController.js
 const { Op, fn, col, literal } = require('sequelize');
+const redisClient = require('../utils/redisClient');
 const sequelize = require('../config/connection');
 const StudentsMajorMinor = require('../models/StudentsMajorMinor');
-const redis = require('redis');
 const cacheStudents = require('../service/cacheStudents'); // Import to trigger refresh on writes
 require('dotenv').config();
 const { importData } = require('./importController');
-
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
-redisClient.connect();
 
 const studentsMajorMinorController = {
   async getAllStudents(req, res) {

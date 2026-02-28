@@ -1,21 +1,12 @@
 // server/cron/migrateSportsStudentUniqueSchedule.js
 const cron = require('node-cron');
+const redisClient = require('../utils/redisClient');
 const { Op } = require('sequelize');
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const SportsCourseSetup = require('../models/SportsCourseSetup');
 const SportsStudentUniqueSchedule = require('../models/SportsStudentUniqueSchedule');
-const redis = require('redis');
 require('dotenv').config();
 const logger = require('../utils/logger');
-
-
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-
-redisClient.on('error', (err) => logger.error(err, 'Redis Client Error'));
-redisClient.connect();
 
 
 async function migrateSportsStudentUniqueSchedule() {

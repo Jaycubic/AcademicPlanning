@@ -1,16 +1,8 @@
 // middleware/auth.js
 const jwt = require('jsonwebtoken');
+const redisClient = require('../utils/redisClient');
 const CryptoJS = require('crypto-js');
-const redis = require('redis');
-
 // Redis client setup
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-redisClient.connect().catch(console.error);
-
-
 // Device fingerprint hashing function
 const getFingerprintHash = (deviceId, userAgent, salt) => {
   const raw = `${deviceId}|${userAgent}|${salt}`;

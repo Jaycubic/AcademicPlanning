@@ -1,5 +1,5 @@
 const socketIo = require("socket.io");
-const redis = require("redis");
+const redisClient = require('./utils/redisClient');
 const Y = require("yjs");
 const { YSocketIO } = require("y-socket.io/dist/server");
 const { YjsDocument } = require("./models");
@@ -8,12 +8,6 @@ const { initAuditManager } = require("./utils/AuditManager");
 require("dotenv").config();
 
 // Create and connect Redis client
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-redisClient.on("error", (err) => logger.error("Redis Client Error:", err));
-redisClient.connect();
 
 // We’ll store the Socket.IO instance here once we initialize it.
 let ioInstance = null;

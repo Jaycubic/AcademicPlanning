@@ -1,19 +1,12 @@
+// server/controllers/endTermSemFacultyFeedbackController.js
 const { Op, fn, col } = require('sequelize');
+const redisClient = require('../utils/redisClient');
 const sequelize = require('../config/connection');
 const EndTermSemFacultyFeedback = require('../models/EndTermSemFacultyFeedback');
 const FeedbackQuestion = require('../models/FeedbackQuestion');
-const redis = require('redis');
 const cacheEndTermSemFacultyFeedback = require('../service/cacheEndTermSemFacultyFeedback'); // Import to trigger refresh on writes
 require('dotenv').config();
 const { importEndTermSemFacultyFeedbackData } = require('./importEndTermSemFacultyFeedbackController');
-
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
-redisClient.connect();
 
 const endTermSemFacultyFeedbackController = {
   async getAllEndTermSemFacultyFeedback(req, res) {

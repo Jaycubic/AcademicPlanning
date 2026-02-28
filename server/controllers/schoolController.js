@@ -1,15 +1,9 @@
 // server/controllers/schoolController.js
 const { Op, fn, col, sequelize } = require('sequelize');
+const redisClient = require('../utils/redisClient');
 const School = require('../models/School');
 const { importSDAH } = require('./importSDAHController');
-const redis = require('redis');
 require('dotenv').config();
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
-redisClient.connect();
 const schoolController = {
   async getAllSchools(req, res) {
     try {

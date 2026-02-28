@@ -1,22 +1,14 @@
 // server/controllers/StudentController.js
 const { getIo } = require('../socket');
+const redisClient = require('../utils/redisClient');
 const logger = require('../utils/logger');
 const StudentData = require("../models/StudentData");
 const { Sequelize, QueryTypes } = require("sequelize");
 const sequelize = require("../config/database");
-const redis = require('redis');
 const path = require('path');
 const fs = require('fs').promises;
 const multer = require('multer');
 require('dotenv').config();
-
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-
-redisClient.on('error', (err) => logger.error('Redis Client Error:', err));
-redisClient.connect();
 
 // Multer configuration for photo upload
 const upload = multer({

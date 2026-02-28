@@ -1,16 +1,10 @@
 // controllers/facultyActivationController.js
 const User = require('../models/User');
+const redisClient = require('../utils/redisClient');
 const Faculty = require('../models/Faculty');
 const Role = require('../models/Role');
 const bcrypt = require('bcrypt');
 const { Op } = require('sequelize');
-const redis = require('redis');
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
-redisClient.connect();
 async function getRoleId(roleName) {
   const cacheKey = `role_id:${roleName}`;
   let roleId = await redisClient.get(cacheKey);

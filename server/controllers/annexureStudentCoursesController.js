@@ -1,21 +1,13 @@
 // server/controllers/annexureStudentCoursesController.js
 const { Op, fn, col, QueryTypes } = require('sequelize');
+const redisClient = require('../utils/redisClient');
 const sequelize = require('../config/connection');
 const StudentsMajorMinor = require('../models/StudentsMajorMinor');
 const Annexure = require('../models/Annexure');
 const AnnexureStudentCourses = require('../models/AnnexureStudentCourses');
 const Criteria = require('../models/Criteria');
 const Queue = require('bull');
-const redis = require('redis');
 require('dotenv').config();
-
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
-redisClient.connect();
 
 // Import the cache function
 const cacheAnnexureStudentCoursesModule = require('../service/cacheAnnexureStudentCourses');

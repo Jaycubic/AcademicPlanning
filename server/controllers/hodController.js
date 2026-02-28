@@ -1,19 +1,13 @@
 // server/controllers/hodController.js
 const { Op, fn, col } = require('sequelize');
+const redisClient = require('../utils/redisClient');
 const Hod = require('../models/Hod');
 const Department = require('../models/Department');
-const redis = require('redis');
 require('dotenv').config();
 const db = require('../config/connection');
 // Define associations
 Department.hasMany(Hod, { foreignKey: 'department_id', as: 'hod' });
 Hod.belongsTo(Department, { foreignKey: 'department_id', as: 'department' });
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
-redisClient.connect();
 const hodController = {
   async getAllHods(req, res) {
     try {

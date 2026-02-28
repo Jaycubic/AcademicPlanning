@@ -1,5 +1,6 @@
 // server/workers/importWorker.js
 const { Worker } = require('bullmq');
+const redisClient = require('../utils/redisClient');
 const { google } = require('googleapis');
 const { OAuth2Client } = require('google-auth-library');
 const fs = require('fs');
@@ -8,7 +9,6 @@ const { spawn } = require('child_process');
 const format = require('fast-csv');
 const sequelize = require('../config/connection');
 const { QueryTypes } = require('sequelize');
-const redis = require('redis');
 const repairQueue = require('../queues/repairQueue');
 require('dotenv').config();
 
@@ -17,12 +17,6 @@ const connection = {
   port: parseInt(process.env.REDIS_PORT || '6379'),
   password: process.env.REDIS_PASSWORD || undefined,
 };
-
-const redisClient = redis.createClient({
-  url: `redis://${connection.host}:${connection.port}`,
-  password: connection.password,
-});
-redisClient.connect().catch(err => console.error('Worker Redis Error:', err));
 
 async function invalidateCache() {
   await redisClient.del('totalDegreeProgressAuditCount');

@@ -1,18 +1,11 @@
 // server/controllers/MajorMinorDashboardController.js
 const { QueryTypes } = require("sequelize");
+const redisClient = require('../utils/redisClient');
 const StudentsMajorMinor = require("../models/StudentsMajorMinor");
 const { getIo } = require("../socket");
 const logger = require("../utils/logger");
-const redis = require("redis");
 require("dotenv").config();
 
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-
-redisClient.on("error", (err) => logger.error("Redis Client Error:", err));
-redisClient.connect();
 
 // Get total unique Major count
 const getMajorCount = async (req, res) => {

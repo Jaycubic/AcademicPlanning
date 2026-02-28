@@ -1,19 +1,11 @@
 // server/controllers/foundationCorePlanningController.js
 const { Op, fn, col } = require('sequelize');
+const redisClient = require('../utils/redisClient');
 const sequelize = require('../config/connection');
 const FoundationCorePlanning = require('../models/FoundationCorePlanning');
-const redis = require('redis');
 const cacheFoundationCorePlanning = require('../service/cacheFoundationCorePlanning'); // Import to trigger refresh on writes
 require('dotenv').config();
 const { importFoundationCorePlanningData } = require('./importFoundationCorePlanningController');
-
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
-redisClient.connect();
 
 const foundationCorePlanningController = {
   async getAllFoundationCorePlanning(req, res) {

@@ -1,19 +1,11 @@
 // server/controllers/annexureController.js
 const { Op, fn, col } = require('sequelize');
+const redisClient = require('../utils/redisClient');
 const sequelize = require('../config/connection');
 const Annexure = require('../models/Annexure');
-const redis = require('redis');
 const cacheAnnexure = require('../service/cacheAnnexure'); // Import to trigger refresh on writes
 require('dotenv').config();
 const { importAnnexureData } = require('./importAnnexureController');
-
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
-redisClient.connect();
 
 const annexureController = {
   async getAllAnnexure(req, res) {

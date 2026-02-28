@@ -1,19 +1,11 @@
 // server/controllers/courseAreaMasterController.js
 const { Op, fn, col } = require('sequelize');
+const redisClient = require('../utils/redisClient');
 const sequelize = require('../config/connection');
 const CourseAreaMaster = require('../models/CourseAreaMaster');
-const redis = require('redis');
 const cacheCourseAreaMaster = require('../service/cacheCourseAreaMaster'); // Import to trigger refresh on writes
 require('dotenv').config();
 const { importCourseAreaMasterData } = require('./importCourseAreaMasterController');
-
-const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
-  password: process.env.REDIS_PASSWORD || undefined,
-});
-
-redisClient.on('error', (err) => console.error('Redis Client Error:', err));
-redisClient.connect();
 
 const courseAreaMasterController = {
   async getAllCourseAreaMaster(req, res) {

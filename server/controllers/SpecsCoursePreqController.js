@@ -1,9 +1,28 @@
 const SpecilizationCoursesPrereq = require('../models/SpecilizationCoursesPrereq');
 const { google } = require('googleapis');
+const { OAuth2Client } = require('google-auth-library');
 const path = require('path');
 const fs = require('fs');
 const { exec } = require('child_process');
-const { Op } = require('sequelize');
+const { Op, QueryTypes } = require('sequelize');
+const sequelize = require('../config/connection');
+
+async function findUserRowWithRefreshToken() {
+    const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
+    const replacements = { email: "jofrey.joseph@flame.edu.in" };
+    try {
+        const rows = await sequelize.query(sql, { replacements, type: QueryTypes.SELECT });
+        if (rows.length === 0) {
+            console.error('No user found with refresh_token for email:', replacements.email);
+            return null;
+        }
+        return rows[0];
+    } catch (error) {
+        console.error('Error querying for refresh_token:', error);
+        return null;
+    }
+}
+
 
 class SpecsCoursePreqController {
     async getPrereqs(req, res) {
@@ -37,12 +56,29 @@ class SpecsCoursePreqController {
 
     async importFromSheet(req, res) {
         try {
-            const auth = new google.auth.GoogleAuth({
-                keyFile: path.join(__dirname, '../config/credentials.json'),
-                scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
-            });
+            if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
+                return res.status(500).json({ message: "Missing GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET in env" });
+            }
+            const userRow = await findUserRowWithRefreshToken();
+            if (!userRow) {
+                return res.status(500).json({ message: "No user row with refresh_token found in DB" });
+            }
+            const refreshTok = userRow.refresh_token;
+            if (!refreshTok) {
+                return res.status(500).json({ message: "Found user row but refresh_token is NULL" });
+            }
 
-            const sheets = google.sheets({ version: 'v4', auth });
+            const oAuth2Client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET);
+            oAuth2Client.setCredentials({ refresh_token: refreshTok });
+
+            try {
+                await oAuth2Client.getAccessToken();
+            } catch (e) {
+                return res.status(500).json({ message: `Failed to refresh credentials: ${e.message}` });
+            }
+
+            const sheets = google.sheets({ version: 'v4', auth: oAuth2Client });
+
             const spreadsheetId = process.env.GOOGLE_SHEET_ID; // Ensure this is set
             const range = 'CoreCoursePrereq!A2:I'; // Assuming A1 is header
 

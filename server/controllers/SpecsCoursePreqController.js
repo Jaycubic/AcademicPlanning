@@ -3,7 +3,7 @@ const { google } = require('googleapis');
 const { OAuth2Client } = require('google-auth-library');
 const path = require('path');
 const fs = require('fs');
-const { exec } = require('child_process');
+const { spawn } = require('child_process');
 const { Op, QueryTypes } = require('sequelize');
 const sequelize = require('../config/connection');
 
@@ -111,20 +111,39 @@ class SpecsCoursePreqController {
             
             // Clear existing data first? User didn't specify, but usually import replaces or appends.
             // For now, let's append as it's safer, but usually these sheets are source of truth.
-            // Let's truncate if requested, but I'll stick to append for now.
-            
-            exec(`python3 "${scriptPath}" "${tempFilePath}"`, (error, stdout, stderr) => {
+            const pythonCmd = process.platform === 'win32' ? 'python' : 'python3';
+            const pythonProcess = spawn(pythonCmd, [scriptPath, tempFilePath], {
+                env: { ...process.env, PYTHONIOENCODING: 'utf-8' }
+            });
+
+            let output = '';
+            let errorOutput = '';
+
+            pythonProcess.stdout.on('data', (data) => {
+                output += data.toString();
+            });
+
+            pythonProcess.stderr.on('data', (data) => {
+                errorOutput += data.toString();
+            });
+
+            pythonProcess.on('close', (code) => {
                 // Cleanup temp file
                 if (fs.existsSync(tempFilePath)) fs.unlinkSync(tempFilePath);
 
-                if (error) {
-                    console.error('Bulk import execution error:', error.message);
-                    console.error('Python Stderr:', stderr);
-                    console.error('Python Stdout:', stdout);
-                    return res.status(500).json({ message: 'Bulk import failed', error: stderr || error.message });
+                if (code === 0) {
+                    return res.status(200).json({ 
+                        message: 'Data imported successfully', 
+                        details: output.trim().split('\n') 
+                    });
+                } else {
+                    console.error('Bulk import execution error:', errorOutput);
+                    return res.status(500).json({ 
+                        message: `Bulk import failed (Code ${code})`, 
+                        error: errorOutput.trim() || 'Unknown python error',
+                        details: output.trim() || null
+                    });
                 }
-
-                return res.status(200).json({ message: 'Data imported successfully', details: stdout });
             });
 
         } catch (error) {

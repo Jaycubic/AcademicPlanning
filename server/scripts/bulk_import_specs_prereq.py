@@ -9,11 +9,11 @@ def bulk_import(csv_file_path):
     conn = None
     try:
         conn = psycopg2.connect(
-            host=os.getenv('DB_HOST'),
-            database=os.getenv('DB_NAME'),
-            user=os.getenv('DB_USER'),
-            password=os.getenv('DB_PASS'),
-            port=os.getenv('DB_PORT')
+            host=os.getenv('DBP_HOST', '127.0.0.1'),
+            database=os.getenv('DBP_NAME', 'academicplanning'),
+            user=os.getenv('DBP_USER', 'postgres'),
+            password=os.getenv('DBP_PASSWORD', ''),
+            port=os.getenv('DBP_PORT', '5432')
         )
         cur = conn.cursor()
         

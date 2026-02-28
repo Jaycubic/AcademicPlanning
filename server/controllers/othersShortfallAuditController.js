@@ -78,9 +78,6 @@ const othersShortfallAuditController = {
 
             const validAcademicYears = batchInfo.valid_academic_years;
             const currentYearIndex = validAcademicYears.indexOf(academicYear);
-            
-            // Flag if Year 1. We skip prereqs for Year 1, but still run Duplicate Course checks.
-            const isFirstYear = currentYearIndex === 0;
 
             // 2. Fetch all student records for the batch to build historical profile
             const allStudentRecords = await DegreeProgressAudit.findAll({
@@ -176,19 +173,16 @@ const othersShortfallAuditController = {
                     }
                 }
 
-                // B. Prerequisite checks (Skips for Year 1)
-                if (!isFirstYear) {
-                    // For every course they took that was under "Specialization Courses"
-                    for (const courseCode of data.targetCoursesToAudit) {
-                        const reqString = prereqMap[courseCode.toUpperCase()];
-                        if (!reqString) continue; // No prerequisite defined for this course in this batch
+                // B. Prerequisite checks
+                for (const courseCode of data.targetCoursesToAudit) {
+                    const reqString = prereqMap[courseCode.toUpperCase()];
+                    if (!reqString) continue; // No prerequisite defined for this course in this batch
 
-                        const missingLog = evaluatePrereqString(reqString, data.courses, data.courseLetters);
+                    const missingLog = evaluatePrereqString(reqString, data.courses, data.courseLetters);
 
-                        if (missingLog.length > 0) {
-                            // Aggregate string for DB
-                            studentShortfalls.push(`For ${courseCode}: [${missingLog.join(' | ')}]`);
-                        }
+                    if (missingLog.length > 0) {
+                        // Aggregate string for DB
+                        studentShortfalls.push(`For ${courseCode}: [${missingLog.join(' | ')}]`);
                     }
                 }
 

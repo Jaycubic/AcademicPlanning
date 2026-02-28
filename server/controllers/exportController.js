@@ -598,8 +598,40 @@ const exportController = {
                     parts['CGPA'] = `cumulative_gpa: ${cgpaMap[s.student_id].cumulative_gpa}`;
                 }
 
-                // Format JSON
-                s.shortfall_comment = Object.keys(parts).length ? JSON.stringify(parts, null, 2) : '';
+                // Format Rich Text for Excel
+                if (Object.keys(parts).length > 0) {
+                    const richText = [];
+                    let isFirst = true;
+
+                    for (const [section, content] of Object.entries(parts)) {
+                        if (!isFirst) {
+                            richText.push({ text: '\n\n' });
+                        }
+                        isFirst = false;
+
+                        // Section Header
+                        richText.push({ font: { bold: true }, text: `${section}\n` });
+
+                        if (typeof content === 'string') {
+                            richText.push({ text: `  • ${content}` });
+                        } else if (Array.isArray(content)) {
+                            content.forEach((item, idx) => {
+                                richText.push({ text: `  • ${item}${idx < content.length - 1 ? '\n' : ''}` });
+                            });
+                        } else if (typeof content === 'object') {
+                            const subKeys = Object.keys(content);
+                            subKeys.forEach((subKey, idx) => {
+                                const subVal = Array.isArray(content[subKey]) ? content[subKey].join(', ') : content[subKey];
+                                const cleanSubKey = subKey.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
+                                richText.push({ text: `  • ${cleanSubKey}: ${subVal}${idx < subKeys.length - 1 ? '\n' : ''}` });
+                            });
+                        }
+                    }
+                    s.shortfall_comment = { richText };
+                } else {
+                    s.shortfall_comment = '';
+                }
+
                 return s;
             });
 
@@ -624,12 +656,14 @@ const exportController = {
                 };
                 sheet.columns.forEach(column => {
                     column.width = column.header.length < 20 ? 20 : column.header.length + 5;
+                    // Standard alignment ensures Top reading
+                    column.alignment = { vertical: 'top', wrapText: true };
                 });
-                // Wrap text for comments
+                
+                // Extra formatting specifically for the General Report comment column
                 if (name === 'General Audit Report') {
-                    const lastCol = sheet.getColumn(columns.length);
-                    lastCol.alignment = { wrapText: true };
-                    lastCol.width = 50;
+                    const lastCol = sheet.getColumn(columns.length); 
+                    lastCol.width = 65; 
                 }
             };
 

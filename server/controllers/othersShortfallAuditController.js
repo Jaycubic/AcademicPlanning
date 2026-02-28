@@ -70,11 +70,13 @@ const othersShortfallAuditController = {
             }
 
             // Clean up old records for this batch/year/semester before re-calculating
+            console.log(`[OthersShortfall] Starting audit sequence for batch: ${batch}`);
             await OthersShortfall.destroy({
                 where: { batch, academic_year: academicYear, semester }
             });
 
             // LAUNCH DUPLICATE WORKER IN PARALLEL
+            console.log(`[OthersShortfall] Spawning Background Worker: Duplicate Course Checker`);
             const duplicateWorkerPromise = new Promise((resolve, reject) => {
                 const worker = new Worker(path.join(__dirname, '../workers/duplicateCourseWorker.js'), {
                     workerData: { batch, academicYear, semester }
@@ -82,7 +84,20 @@ const othersShortfallAuditController = {
                 worker.on('message', resolve);
                 worker.on('error', reject);
                 worker.on('exit', (code) => {
-                    if (code !== 0) reject(new Error(`Worker stopped with exit code ${code}`));
+                    if (code !== 0) reject(new Error(`Duplicate Worker stopped with exit code ${code}`));
+                });
+            });
+
+            // LAUNCH NEGATIVE PREREQ WORKER IN PARALLEL
+            console.log(`[OthersShortfall] Spawning Background Worker: Negative Prereq Checker`);
+            const negativeWorkerPromise = new Promise((resolve, reject) => {
+                const worker = new Worker(path.join(__dirname, '../workers/negativePrereqWorker.js'), {
+                    workerData: { batch, academicYear, semester }
+                });
+                worker.on('message', resolve);
+                worker.on('error', reject);
+                worker.on('exit', (code) => {
+                    if (code !== 0) reject(new Error(`Negative Prereq Worker stopped with exit code ${code}`));
                 });
             });
 
@@ -162,6 +177,7 @@ const othersShortfallAuditController = {
             let flaggedCount = 0;
             const results = [];
 
+            console.log(`[OthersShortfall] Main Thread: Executing Prerequisite Pattern Evaluator`);
             // 5. Evaluate each student (For Prerequisites)
             for (const [studentId, data] of Object.entries(studentMap)) {
                 let studentShortfalls = [];
@@ -202,14 +218,29 @@ const othersShortfallAuditController = {
                 }
             }
 
-            // JOIN THREADS: Await Duplicate Worker completion
-            const duplicateWorkerResult = await duplicateWorkerPromise;
+            console.log(`[OthersShortfall] Main Thread: Prerequisite checks complete. Awaiting Workers...`);
+
+            // JOIN THREADS: Await Background Workers completion
+            const [duplicateWorkerResult, negativeWorkerResult] = await Promise.all([
+                duplicateWorkerPromise,
+                negativeWorkerPromise
+            ]);
+
             if (!duplicateWorkerResult.success) {
-                console.error("Duplicate Worker Thread encountered an error:", duplicateWorkerResult.error);
+                console.error("[OthersShortfall] Duplicate Worker Thread encountered an error:", duplicateWorkerResult.error);
             } else {
                 flaggedCount += duplicateWorkerResult.flaggedCount || 0;
                 results.push(...(duplicateWorkerResult.results || []));
             }
+
+            if (!negativeWorkerResult.success) {
+                console.error("[OthersShortfall] Negative Prereq Worker Thread encountered an error:", negativeWorkerResult.error);
+            } else {
+                flaggedCount += negativeWorkerResult.flaggedCount || 0;
+                results.push(...(negativeWorkerResult.results || []));
+            }
+
+            console.log(`[OthersShortfall] Audit Fully Compiled. Total Flags: ${flaggedCount}`);
 
             // Socket update
             try {

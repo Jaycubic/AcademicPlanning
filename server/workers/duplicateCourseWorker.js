@@ -10,6 +10,7 @@ const OthersShortfall = require('../models/OthersShortfall');
 async function runDuplicateAudit() {
     try {
         const { batch, academicYear, semester } = workerData;
+        console.log(`[DuplicateCourseWorker] Starting audit for batch ${batch}`);
 
         // Fetch records specifically needed for duplicate tracking (minimal columns to reduce memory overhead)
         const allStudentRecords = await DegreeProgressAudit.findAll({
@@ -92,6 +93,7 @@ async function runDuplicateAudit() {
             }
         }
 
+        console.log(`[DuplicateCourseWorker] Completed. Flagged: ${flaggedCount}`);
         parentPort.postMessage({ success: true, flaggedCount, results });
     } catch (error) {
         parentPort.postMessage({ success: false, error: error.message });

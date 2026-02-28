@@ -79,14 +79,8 @@ const othersShortfallAuditController = {
             const validAcademicYears = batchInfo.valid_academic_years;
             const currentYearIndex = validAcademicYears.indexOf(academicYear);
             
-            // If Year 1, log and skip (prerequisites apply from Year 2 onwards usually, as requested by user constraints)
-            if (currentYearIndex === 0) {
-                return res.json({ 
-                    message: 'Audit skipped: OthersShortfall logic applies from Year 2 onwards. First Year selected.',
-                    flaggedCount: 0,
-                    results: []
-                });
-            }
+            // Flag if Year 1. We skip prereqs for Year 1, but still run Duplicate Course checks.
+            const isFirstYear = currentYearIndex === 0;
 
             // 2. Fetch all student records for the batch to build historical profile
             const allStudentRecords = await DegreeProgressAudit.findAll({
@@ -113,9 +107,18 @@ const othersShortfallAuditController = {
                         minor: cleanStr(r.minor),
                         courses: {}, // store grade_result by course_code
                         courseLetters: {}, // store grade (A, B, F) by course_code
+                        allAttempts: {}, // track all repeated entries for duplicates
                         targetCoursesToAudit: new Set() // courses flagged as 'Specialization Courses'
                     };
                 }
+
+                // Track attempt for duplicates
+                if (!studentMap[r.student_id].allAttempts[r.course_code]) {
+                    studentMap[r.student_id].allAttempts[r.course_code] = [];
+                }
+                let attemptStr = r.course_code;
+                if (r.grade) attemptStr += ` (${r.grade})`;
+                studentMap[r.student_id].allAttempts[r.course_code].push(attemptStr);
 
                 // Compile hierarchy: Pass > Enrolled (null) > Fail
                 const currentGrade = studentMap[r.student_id].courses[r.course_code];
@@ -166,16 +169,26 @@ const othersShortfallAuditController = {
             for (const [studentId, data] of Object.entries(studentMap)) {
                 let studentShortfalls = [];
 
-                // For every course they took that was under "Specialization Courses"
-                for (const courseCode of data.targetCoursesToAudit) {
-                    const reqString = prereqMap[courseCode.toUpperCase()];
-                    if (!reqString) continue; // No prerequisite defined for this course in this batch
+                // A. Check for Duplicate Course Enrollments (Applies to all years)
+                for (const [courseCode, attempts] of Object.entries(data.allAttempts)) {
+                    if (attempts.length > 1) {
+                        studentShortfalls.push(`Duplicate attempt: ${attempts.join(', ')}`);
+                    }
+                }
 
-                    const missingLog = evaluatePrereqString(reqString, data.courses, data.courseLetters);
+                // B. Prerequisite checks (Skips for Year 1)
+                if (!isFirstYear) {
+                    // For every course they took that was under "Specialization Courses"
+                    for (const courseCode of data.targetCoursesToAudit) {
+                        const reqString = prereqMap[courseCode.toUpperCase()];
+                        if (!reqString) continue; // No prerequisite defined for this course in this batch
 
-                    if (missingLog.length > 0) {
-                        // Aggregate string for DB
-                        studentShortfalls.push(`For ${courseCode}: [${missingLog.join(' | ')}]`);
+                        const missingLog = evaluatePrereqString(reqString, data.courses, data.courseLetters);
+
+                        if (missingLog.length > 0) {
+                            // Aggregate string for DB
+                            studentShortfalls.push(`For ${courseCode}: [${missingLog.join(' | ')}]`);
+                        }
                     }
                 }
 

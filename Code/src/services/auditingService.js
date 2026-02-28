@@ -10,6 +10,7 @@ const CGPA_URL = `${API_BASE}/cgpa-auditing`;
 const SPECIALIZATION_URL = `${API_BASE}/specialization-auditing`;
 const EXPERIENTIAL_URL = `${API_BASE}/experiential-learning-auditing`;
 const FOUNDATION_URL = `${API_BASE}/foundation-core-auditing`;
+const OTHERS_SHORTFALL_URL = `${API_BASE}/others-shortfall`;
 const SAVE_AUDIT_URL = `${API_BASE}/save-audit`;
 
 class AuditingService {
@@ -88,6 +89,10 @@ class AuditingService {
     return this.fetch(`${FOUNDATION_URL}/audit`, 'POST', { batch, academicYear, period });
   }
 
+  async runOthersShortfallAudit(batch, academicYear, semester) {
+    return this.fetch(`${OTHERS_SHORTFALL_URL}/trigger-audit`, 'POST', { batch, academicYear, semester });
+  }
+
   // --- Static Read Methods ---
 
   async fetchUokResults(batch, academicYear, page = 1, limit = 100, search = '') {
@@ -112,6 +117,10 @@ class AuditingService {
 
   async fetchFoundationResults(batch, academicYear, period, page = 1, limit = 100, search = '') {
     return this.fetch(`${FOUNDATION_URL}/audit-Result`, 'GET', null, { batch, academicYear, period, page, limit, search });
+  }
+
+  async fetchOthersShortfallResults(batch, academicYear, semester, page = 1, limit = 100, search = '') {
+    return this.fetch(`${OTHERS_SHORTFALL_URL}/audit-data`, 'GET', null, { batch, academicYear, semester, page, limit, search });
   }
 
   async exportAuditData(filters) {

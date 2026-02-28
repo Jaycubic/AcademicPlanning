@@ -110,7 +110,8 @@ const AuditingConsole = () => {
         specializationMajor: { summary: { totalShortfalls: 0 }, details: [] },
         specializationMinor: { summary: { totalShortfalls: 0 }, details: [] },
         experiential: { summary: { totalShortfalls: 0 }, details: [] },
-        foundation: { summary: { totalShortfalls: 0 }, details: [] }
+        foundation: { summary: { totalShortfalls: 0 }, details: [] },
+        othersShortfall: { summary: { totalShortfalls: 0 }, details: [] }
     });
 
     // Modal State
@@ -126,7 +127,8 @@ const AuditingConsole = () => {
         cgpa: { current: null },
         specialization: { current: null },
         experiential: { current: null },
-        foundation: { current: null }
+        foundation: { current: null },
+        othersShortfall: { current: null }
     });
 
     // Per-Table Search States
@@ -136,6 +138,7 @@ const AuditingConsole = () => {
     const [specSearch, setSpecSearch] = useState('');
     const [expSearch, setExpSearch] = useState('');
     const [foundSearch, setFoundSearch] = useState('');
+    const [osSearch, setOsSearch] = useState('');
 
     // Theme Colors
     const cardBg = useColorModeValue('white', 'gray.800');
@@ -171,7 +174,8 @@ const AuditingConsole = () => {
         auditData.specializationMajor.summary.totalShortfalls > 0 ||
         auditData.specializationMinor.summary.totalShortfalls > 0 ||
         auditData.experiential.summary.totalShortfalls > 0 ||
-        auditData.foundation.summary.totalShortfalls > 0;
+        auditData.foundation.summary.totalShortfalls > 0 ||
+        auditData.othersShortfall.summary.totalShortfalls > 0;
 
     // Load Batches on Mount
     useEffect(() => {
@@ -250,7 +254,8 @@ const AuditingConsole = () => {
             specializationMajor: { summary: { totalShortfalls: 0 }, details: [] },
             specializationMinor: { summary: { totalShortfalls: 0 }, details: [] },
             experiential: { summary: { totalShortfalls: 0 }, details: [] },
-            foundation: { summary: { totalShortfalls: 0 }, details: [] }
+            foundation: { summary: { totalShortfalls: 0 }, details: [] },
+            othersShortfall: { summary: { totalShortfalls: 0 }, details: [] }
         });
     };
 
@@ -269,7 +274,8 @@ const AuditingConsole = () => {
                 auditingService.runCgpaAudit(batch, academicYear, period),
                 auditingService.runSpecializationAudit(batch, academicYear, period),
                 auditingService.runExperientialAudit(batch, academicYear, period),
-                auditingService.runFoundationAudit(batch, academicYear, period)
+                auditingService.runFoundationAudit(batch, academicYear, period),
+                auditingService.runOthersShortfallAudit(batch, academicYear, period)
             ]);
 
             // Fetch All Results (Robustly)
@@ -279,10 +285,11 @@ const AuditingConsole = () => {
                 auditingService.fetchCgpaResults(batch, academicYear, period),
                 auditingService.fetchSpecializationResults(batch, academicYear, period),
                 auditingService.fetchExperientialResults(batch, academicYear, period),
-                auditingService.fetchFoundationResults(batch, academicYear, period)
+                auditingService.fetchFoundationResults(batch, academicYear, period),
+                auditingService.fetchOthersShortfallResults(batch, academicYear, period)
             ]);
 
-            const [uokRes, sportsRes, cgpaRes, specRes, expRes, foundRes] = results.map(r =>
+            const [uokRes, sportsRes, cgpaRes, specRes, expRes, foundRes, osRes] = results.map(r =>
                 r.status === 'fulfilled' ? r.value : null
             );
 
@@ -325,7 +332,8 @@ const AuditingConsole = () => {
                     details: specMinor
                 },
                 experiential: { summary: { totalShortfalls: expRes?.stats?.totalShortfalls || 0 }, details: expRes?.data || [] },
-                foundation: { summary: { totalShortfalls: foundRes?.stats?.totalShortfalls || 0 }, details: foundRes?.data || [] }
+                foundation: { summary: { totalShortfalls: foundRes?.stats?.totalShortfalls || 0 }, details: foundRes?.data || [] },
+                othersShortfall: { summary: { totalShortfalls: osRes?.total || 0 }, details: osRes?.data || [] }
             });
 
             auditToast({
@@ -416,6 +424,7 @@ const AuditingConsole = () => {
         if (type === 'specialization') setSpecSearch('');
         if (type === 'experiential') setExpSearch('');
         if (type === 'foundation') setFoundSearch('');
+        if (type === 'othersShortfall') setOsSearch('');
     };
 
     const closeModal = () => setIsModalOpen(false);
@@ -485,6 +494,7 @@ const AuditingConsole = () => {
                     let detail;
                     if (colorScheme === 'orange') detail = row.shortfall_details || 'Failed Req.'; // Sports
                     else if (colorScheme === 'red') detail = `GPA: ${row.cumulative_gpa || 'N/A'}`; // CGPA
+                    else if (colorScheme === 'blue') detail = row.shortfall_detail || 'Shortfall'; // Others Shortfall
                     else {
                         // UoK Refinement: Use server-provided shortfall_detail if available
                         if (row.shortfall_detail) {
@@ -637,6 +647,8 @@ const AuditingConsole = () => {
                                     {failed.length > 0 && <Text fontSize="xs" color="red.500">Failed: {failed.join(', ')}</Text>}
                                 </VStack>
                             );
+                        } else if (tableId === 'othersShortfall') {
+                            content = row.shortfall_detail;
                         }
 
                         if (typeof content === 'string') {
@@ -804,6 +816,7 @@ const AuditingConsole = () => {
         }
         if (type === 'experiential') return <Box><AdvancedTable data={data} searchState={expSearch} setSearchState={setExpSearch} tableId="experiential" colorScheme="teal" /></Box>;
         if (type === 'foundation') return <Box><AdvancedTable data={data} searchState={foundSearch} setSearchState={setFoundSearch} tableId="foundation" colorScheme="orange" /></Box>;
+        if (type === 'othersShortfall') return <Box><AdvancedTable data={data} searchState={osSearch} setSearchState={setOsSearch} tableId="othersShortfall" colorScheme="blue" /></Box>;
 
         return null;
     };
@@ -1105,6 +1118,19 @@ const AuditingConsole = () => {
                                                 title="Foundation Core"
                                                 colorScheme="orange" // Deep Orange
                                                 onViewMore={() => openModal('foundation', auditData.foundation.details, 'Foundation Core Shortfalls')}
+                                            />
+                                        </Box>
+                                    )}
+
+                                    {/* Others Shortfall Section */}
+                                    {auditData.othersShortfall.details.length > 0 && (
+                                        <Box ref={sections.othersShortfall}>
+                                            <CompactTable
+                                                data={auditData.othersShortfall.details}
+                                                tableId="othersShortfall"
+                                                title="Others Shortfall (Pre-requisites)"
+                                                colorScheme="blue"
+                                                onViewMore={() => openModal('othersShortfall', auditData.othersShortfall.details, 'Others Shortfall Details')}
                                             />
                                         </Box>
                                     )}

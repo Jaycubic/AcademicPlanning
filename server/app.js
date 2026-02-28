@@ -92,6 +92,7 @@ const studyAbroadRoutes = require('./routes/studyAbroadRoutes.js');
 const pgCgpaAuditingRoutes = require('./routes/pgCgpaAuditingRoutes');
 const pgSportsAuditingRoutes = require('./routes/pgSportsAuditingRoutes');
 const specsCoursePreqRoutes = require('./routes/specsCoursePreqRoutes.js');
+const othersShortfallRoutes = require('./routes/othersShortfallRoutes.js');
 const app = express();
 
 app.use(helmet());
@@ -187,6 +188,7 @@ app.use('/api/specialization-repair', specializationRepairRoutes);
 app.use('/api/dashboard', majorMinorDashboardRoutes);
 app.use('/api/study-abroad', studyAbroadRoutes);
 app.use('/api/specs-course-preq', specsCoursePreqRoutes);
+app.use('/api/others-shortfall', othersShortfallRoutes);
 app.use('/students', studentRoutes);
 app.use('/generated_pdfs', express.static('/opt/View/AcademicPlanning/server/generated_pdfs'));
 app.use('/Photos', express.static('/opt/View/StudentTrackingSystem/server/Photos'));

@@ -6,6 +6,8 @@ const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const BatchAcademicYears = require('../models/BatchAcademicYears');
 const SpecilizationCoursesPrereq = require('../models/SpecilizationCoursesPrereq');
 const OthersShortfall = require('../models/OthersShortfall');
+const { Worker } = require('worker_threads');
+const path = require('path');
 
 // Helper to evaluate prerequisite strings intelligently
 function evaluatePrereqString(prereqStr, studentCourses, studentCourseLetters) {
@@ -72,6 +74,18 @@ const othersShortfallAuditController = {
                 where: { batch, academic_year: academicYear, semester }
             });
 
+            // LAUNCH DUPLICATE WORKER IN PARALLEL
+            const duplicateWorkerPromise = new Promise((resolve, reject) => {
+                const worker = new Worker(path.join(__dirname, '../workers/duplicateCourseWorker.js'), {
+                    workerData: { batch, academicYear, semester }
+                });
+                worker.on('message', resolve);
+                worker.on('error', reject);
+                worker.on('exit', (code) => {
+                    if (code !== 0) reject(new Error(`Worker stopped with exit code ${code}`));
+                });
+            });
+
             // 1. Differentiate Year 1 vs Year 2+ using BatchAcademicYears
             const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
             if (!batchInfo) return res.status(404).json({ message: 'Batch not found in BatchAcademicYears' });
@@ -107,17 +121,6 @@ const othersShortfallAuditController = {
                         allAttempts: {} // track all repeated entries for duplicates
                     };
                 }
-
-                // Track attempt for duplicates
-                if (!studentMap[r.student_id].allAttempts[r.course_code]) {
-                    studentMap[r.student_id].allAttempts[r.course_code] = [];
-                }
-                let attemptStr = r.course_code;
-                if (r.grade) attemptStr += ` (${r.grade})`;
-                studentMap[r.student_id].allAttempts[r.course_code].push({
-                    str: attemptStr,
-                    admission_date: r.admission_date
-                });
 
                 // Compile hierarchy: Pass > Enrolled (null) > Fail
                 const currentGrade = studentMap[r.student_id].courses[r.course_code];
@@ -159,22 +162,11 @@ const othersShortfallAuditController = {
             let flaggedCount = 0;
             const results = [];
 
-            // 5. Evaluate each student
+            // 5. Evaluate each student (For Prerequisites)
             for (const [studentId, data] of Object.entries(studentMap)) {
                 let studentShortfalls = [];
 
-                // A. Check for Duplicate Course Enrollments (Applies to all years)
-                for (const [courseCode, attempts] of Object.entries(data.allAttempts)) {
-                    if (attempts.length > 1) {
-                        const uniqueAdmissionDates = new Set(attempts.map(a => a.admission_date));
-                        if (uniqueAdmissionDates.size > 1) {
-                            const attemptStrings = attempts.map(a => a.str);
-                            studentShortfalls.push(`Duplicate attempt: ${attemptStrings.join(', ')}`);
-                        }
-                    }
-                }
-
-                // B. Prerequisite checks
+                // Prerequisite checks
                 for (const courseCode of Object.keys(data.courses)) {
                     const reqString = prereqMap[courseCode.toUpperCase()];
                     if (!reqString) continue; // No prerequisite defined for this course in this batch
@@ -208,6 +200,15 @@ const othersShortfallAuditController = {
                         shortfall_detail: detailString
                     });
                 }
+            }
+
+            // JOIN THREADS: Await Duplicate Worker completion
+            const duplicateWorkerResult = await duplicateWorkerPromise;
+            if (!duplicateWorkerResult.success) {
+                console.error("Duplicate Worker Thread encountered an error:", duplicateWorkerResult.error);
+            } else {
+                flaggedCount += duplicateWorkerResult.flaggedCount || 0;
+                results.push(...(duplicateWorkerResult.results || []));
             }
 
             // Socket update

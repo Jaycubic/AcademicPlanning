@@ -91,6 +91,7 @@ const majorMinorDashboardRoutes = require('./routes/majorMinorDashboardRoutes.js
 const studyAbroadRoutes = require('./routes/studyAbroadRoutes.js');
 const pgCgpaAuditingRoutes = require('./routes/pgCgpaAuditingRoutes');
 const pgSportsAuditingRoutes = require('./routes/pgSportsAuditingRoutes');
+const specsCoursePreqRoutes = require('./routes/specsCoursePreqRoutes.js');
 const app = express();
 
 app.use(helmet());

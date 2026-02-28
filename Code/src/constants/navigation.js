@@ -61,6 +61,7 @@ export const NAVIGATION_DATA = [
       { name: 'Student Master Records', href: '/student-master', icon: UsersIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
       { name: 'Academic Cluster Records', href: '/academic-cluster', icon: BuildingOfficeIcon, roles: ['admin', 'AdminLite'] },
       { name: 'CourseAreaMaster Records', href: '/coursearea-master', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
+      { name: 'Specialization Prerequisites', href: '/specs-course-preq', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
     ]
   },
 

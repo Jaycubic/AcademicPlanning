@@ -141,16 +141,9 @@ const pgCgpaAuditingController = {
           studentMap[record.student_id] = {
             student_name: record.student_name,
             records: [],
-            maxMyTerm: 0,
-            latestRecord: null
           };
         }
-        const termVal = parseInt(record.my_term ? record.my_term.toString().replace(/\D/g, '') : '0');
         studentMap[record.student_id].records.push(record);
-        if (!isNaN(termVal) && termVal > studentMap[record.student_id].maxMyTerm) {
-          studentMap[record.student_id].maxMyTerm = termVal;
-          studentMap[record.student_id].latestRecord = record;
-        }
       }
       console.log(`[PG CGPA Audit] Grouped into ${Object.keys(studentMap).length} students.`);
 
@@ -161,86 +154,43 @@ const pgCgpaAuditingController = {
 
       for (let i = 0; i < totalStudents; i++) {
         const [studentId, data] = studentEntries[i];
-        if (i % 10 === 0 || i === totalStudents - 1) {
+        if (i % 50 === 0 || i === totalStudents - 1) {
           auditManager.updateProgress('PG_CGPA', batch, (i / totalStudents) * 100);
         }
 
-        const { maxMyTerm, records, student_name, latestRecord } = data;
-        if (maxMyTerm === 0) continue;
+        const { records, student_name } = data;
+        
+        // Sort records by my_term DESC to find THE latest
+        const sortedRecords = records
+          .map(r => ({
+            ...r,
+            termNum: parseInt(r.my_term ? r.my_term.toString().replace(/\D/g, '') : '0')
+          }))
+          .sort((a, b) => b.termNum - a.termNum);
 
-        let detectedYear = 'N/A';
-        if (latestRecord && latestRecord.term_name) {
-          const yearMatch = latestRecord.term_name.match(/^(\d{4}\/\d{2})/);
-          if (yearMatch) {
-            detectedYear = yearMatch[1].replace('/', '-');
-          } else {
-            detectedYear = latestRecord.term_name;
-          }
-        }
+        // Find the LATEST record with a valid GPA
+        const latestGpaRecord = sortedRecords.find(r => r.cumulative_gpa != null && r.cumulative_gpa !== '' && !isNaN(parseFloat(r.cumulative_gpa)));
 
-        const isMsc = batch.startsWith('MSC');
-        let chain = [];
+        if (latestGpaRecord) {
+          const foundGpa = parseFloat(latestGpaRecord.cumulative_gpa);
+          
+          // Determine period label from the record itself or falls back to term number
+          const match = latestGpaRecord.course_offering_id ? latestGpaRecord.course_offering_id.match(/(TERM|SEM)(\d+)/i) : null;
+          const foundPeriod = match ? `${match[1].charAt(0).toUpperCase()}${match[1].slice(1).toLowerCase()}-${match[2]}` : `Term-${latestGpaRecord.my_term}`;
+          
+          let detectedYear = 'N/A';
+          if (latestGpaRecord.term_name) {
+            const yearMatch = latestGpaRecord.term_name.match(/^(\d{4}\/\d{2})/);
+            detectedYear = yearMatch ? yearMatch[1].replace('/', '-') : latestGpaRecord.term_name;
+          }
 
-        if (isMsc) {
-          // Masters: Sem 1-4
-          // If we are in Sem N, check Sem N-1, N-2... 1
-          for (let t = maxMyTerm; t >= 1; t--) {
-            chain.push(`Sem-${t}`);
-          }
-        } else {
-          // Postgraduate: Term 1-8
-          // If we are in Term N, check Term N-1, N-2... 1
-          for (let t = maxMyTerm; t >= 1; t--) {
-            chain.push(`Term-${t}`);
-          }
-          // Fallback for any old Sem labels if needed, but Term is primary
-          for (let t = 4; t >= 1; t--) {
-            chain.push(`Sem-${t}`);
-          }
-        }
-
-        let foundGpa = null;
-        let foundPeriod = null;
-
-        for (const targetPeriod of chain) {
-          let relevantRecord = null;
-          if (targetPeriod.startsWith('Internship')) {
-            const targetMyTerm = targetPeriod === 'Internship-1' ? '3' : '6';
-            relevantRecord = records.find(r => r.my_term === targetMyTerm && r.cumulative_gpa != null);
-          } else {
-            relevantRecord = records.find(r => {
-              const parsed = getRecordPeriod(r);
-              return parsed === targetPeriod && r.cumulative_gpa != null;
-            });
-          }
-          if (relevantRecord) {
-            foundGpa = parseFloat(relevantRecord.cumulative_gpa);
-            foundPeriod = targetPeriod;
-            break;
-          }
-        }
-
-        if (foundGpa === null) {
-          const sortedByTerm = records
-            .filter(r => r.cumulative_gpa != null && r.cumulative_gpa !== '')
-            .sort((a, b) => parseInt(b.my_term) - parseInt(a.my_term));
-          if (sortedByTerm.length > 0) {
-            foundGpa = parseFloat(sortedByTerm[0].cumulative_gpa);
-            foundPeriod = getRecordPeriod(sortedByTerm[0]) || `Term-${sortedByTerm[0].my_term}`;
-            console.log(`[PG CGPA Audit] ${studentId} found via fallback: ${foundGpa} (${foundPeriod})`);
-          } else {
-            // console.log(`[PG CGPA Audit] ${studentId} skipped: No valid GPA records found.`);
-          }
-        }
-
-        if (foundGpa !== null && !isNaN(foundGpa)) {
           if (foundGpa < 5.00) {
             await PgCgpaShortfall.upsert({
               student_id: studentId,
               student_name: student_name,
               batch,
               academic_year: detectedYear,
-              period: foundPeriod || 'Unknown',
+              period: foundPeriod,
               cumulative_gpa: foundGpa,
             });
             flaggedCount++;

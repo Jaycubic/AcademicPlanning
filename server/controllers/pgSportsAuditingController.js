@@ -114,135 +114,72 @@ const pgSportsAuditingController = {
          let flaggedCount = 0;
          const results = [];
 
-         if (batchStartYear === selectedYearStart) {
-            // YEAR 1 FAIL-ONLY SCAN
-            const audits = await PgDegreeProgressAudit.findAll({
-               where: {
-                  class_year: batch,
-                  pe_group_name: { [Op.iLike]: '%Sports Courses%' },
-                  enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
-               },
-               attributes: ['student_id', 'student_name', 'grade_result', 'grade', 'course_code', 'my_term'],
-               raw: true,
-            });
+         // UNIFIED SPORTS AUDIT LOGIC
+         const requiredPasses = (batch.startsWith('MSC') || batch.startsWith('PGPEI')) ? 2 : 4;
+         
+         // 1. Fetch all Sports records for the batch
+         const audits = await PgDegreeProgressAudit.findAll({
+            where: {
+               class_year: batch,
+               pe_group_name: { [Op.iLike]: '%Sports Courses%' },
+               enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
+            },
+            attributes: ['student_id', 'student_name', 'grade_result', 'grade', 'course_code', 'my_term'],
+            raw: true,
+         });
 
-            let maxMyTermScope = 1;
-            const periodStr = req.body.period || '';
-            if (periodStr.includes('Term-3') || periodStr.includes('Term-4') || periodStr.includes('Sem 2')) {
-               maxMyTermScope = 2;
-            }
+         // 2. Fetch all unique students in the batch to ensure everyone is checked
+         const allStudents = await PgDegreeProgressAudit.findAll({
+            where: {
+               class_year: batch,
+               enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] }
+            },
+            attributes: ['student_id', 'student_name'],
+            group: ['student_id', 'student_name'],
+            raw: true
+         });
 
-            const studentMap = {};
-            for (const record of audits) {
-               if (!studentMap[record.student_id]) {
-                  studentMap[record.student_id] = { name: record.student_name, courses: {}, maxTermInRecords: 0 };
-               }
-               const student = studentMap[record.student_id];
-               const termVal = parseInt(record.my_term) || 0;
-               if (termVal > student.maxTermInRecords) student.maxTermInRecords = termVal;
-               const code = cleanStr(record.course_code);
-               if (!student.courses[code]) {
-                  student.courses[code] = { allGrades: new Set(), gradesInRange: new Set(), letterGrade: '' };
-               }
-               student.courses[code].allGrades.add(record.grade_result);
-               if (termVal <= maxMyTermScope) {
-                  student.courses[code].gradesInRange.add(record.grade_result);
-               }
-               if (record.grade_result === 'Fail') {
-                  student.courses[code].letterGrade = record.grade || 'F';
-               }
-            }
+         const studentMap = {};
+         allStudents.forEach(s => {
+            studentMap[s.student_id] = { student_name: s.student_name, passedCount: 0 };
+         });
 
-            const studentEntries = Object.entries(studentMap);
-            for (let i = 0; i < studentEntries.length; i++) {
-               const [studentId, data] = studentEntries[i];
-               if (i % 50 === 0) auditManager.updateProgress('PG_SPORTS', batch, 10 + (i / studentEntries.length) * 85);
-
-               const failedCourses = [];
-               const isRepeater = data.maxTermInRecords > 2;
-               for (const [code, info] of Object.entries(data.courses)) {
-                  const gradesToConsider = isRepeater ? info.allGrades : info.gradesInRange;
-                  const hasPass = info.allGrades.has('Pass') || info.allGrades.has(null);
-                  const hasFailInRange = gradesToConsider.has('Fail');
-                  if (hasFailInRange && !hasPass) {
-                     failedCourses.push(`${code} (${info.letterGrade || 'F'})`);
-                  }
-               }
-
-               if (failedCourses.length > 0) {
-                  const details = `Failed: ${failedCourses.join(', ')}`;
-                  await PgSportsShortfall.upsert({
-                     student_id: studentId,
-                     student_name: data.name,
-                     batch,
-                     academic_year: normalizedYear,
-                     period: req.body.period || 'In-Progress',
-                     shortfall_details: details,
-                     count_passed: 0,
-                  });
-                  flaggedCount++;
-                  results.push({ student_id: studentId, student_name: data.name, details });
+         // 3. Count passes
+         for (const record of audits) {
+            if (studentMap[record.student_id]) {
+               const grade = record.grade_result;
+               const isPass = grade && grade.trim().toLowerCase() === 'pass';
+               // If it's the current year and grade is null, we can treat it as "in-progress" if needed
+               // but typically for shortfall we look for completed passes.
+               // However, user mentioned if it's null it might be fallback.
+               // For now, let's stick to explicit 'Pass'.
+               if (isPass) {
+                  studentMap[record.student_id].passedCount++;
                }
             }
-         } else {
-            // STANDARD 4-PASS REQUIREMENT (GLOBAL)
-            const audits = await PgDegreeProgressAudit.findAll({
-               where: {
-                  class_year: batch,
-                  pe_group_name: { [Op.iLike]: '%Sports Courses%' },
-                  enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
-               },
-               attributes: ['student_id', 'student_name', 'grade_result', 'grade', 'course_code'],
-               raw: true,
-            });
+         }
 
-            const allStudents = await PgDegreeProgressAudit.findAll({
-               where: {
-                  class_year: batch,
-                  enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] }
-               },
-               attributes: ['student_id', 'student_name'],
-               group: ['student_id', 'student_name'],
-               raw: true
-            });
-
-            const studentMap = {};
-            allStudents.forEach(s => {
-               studentMap[s.student_id] = { student_name: s.student_name, passedCount: 0 };
-            });
-
-            for (const record of audits) {
-               if (studentMap[record.student_id]) {
-                  const grade = record.grade_result;
-                  const isPass = grade && grade.trim().toLowerCase() === 'pass';
-                  const isInProgress = (grade === null || grade === undefined) && !isYear1Completed;
-                  if (isPass || isInProgress) {
-                     studentMap[record.student_id].passedCount++;
-                  }
-               }
+         const summaryEntries = Object.entries(studentMap);
+         for (let i = 0; i < summaryEntries.length; i++) {
+            const [studentId, data] = summaryEntries[i];
+            if (i % 50 === 0 || i === summaryEntries.length - 1) {
+               auditManager.updateProgress('PG_SPORTS', batch, 10 + (i / summaryEntries.length) * 90);
             }
-
-            const summaryEntries = Object.entries(studentMap);
-            const requiredPasses = (batch.startsWith('MSC') || batch.startsWith('PGPEI')) ? 2 : 4;
-
-            for (let i = 0; i < summaryEntries.length; i++) {
-               const [studentId, data] = summaryEntries[i];
-               if (i % 50 === 0) auditManager.updateProgress('PG_SPORTS', batch, 10 + (i / summaryEntries.length) * 85);
-               const passedCount = data.passedCount;
-               if (passedCount < requiredPasses) {
-                  const shortfallDetail = `Shortfall: ${passedCount}/${requiredPasses} Sports Completed`;
-                  await PgSportsShortfall.upsert({
-                     student_id: studentId,
-                     student_name: data.student_name,
-                     batch,
-                     academic_year: normalizedYear,
-                     period: isYear1Completed ? 'Year-1' : (req.body.period || 'In-Progress'),
-                     shortfall_details: shortfallDetail,
-                     count_passed: passedCount,
-                  });
-                  flaggedCount++;
-                  results.push({ student_id: studentId, student_name: data.student_name, details: shortfallDetail });
-               }
+            
+            const passedCount = data.passedCount;
+            if (passedCount < requiredPasses) {
+               const shortfallDetail = `Shortfall: ${passedCount}/${requiredPasses} Sports Completed`;
+               await PgSportsShortfall.upsert({
+                  student_id: studentId,
+                  student_name: data.student_name,
+                  batch,
+                  academic_year: normalizedYear,
+                  period: req.body.period || 'In-Progress',
+                  shortfall_details: shortfallDetail,
+                  count_passed: passedCount,
+               });
+               flaggedCount++;
+               results.push({ student_id: studentId, student_name: data.student_name, details: shortfallDetail });
             }
          }
 

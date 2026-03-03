@@ -492,10 +492,10 @@ function SportsRegisteredStudents() {
               ) : (
                 <>
                   <Text fontSize="2xl" fontWeight="bold" color={titleColor}>
-                    Sports Registered Students
+                    Sports-Registered Students Records
                   </Text>
                   <Text color={textColor} fontSize="sm">
-                    Manage sports registration records
+                    Manage sports-registered students records
                   </Text>
                 </>
               )}

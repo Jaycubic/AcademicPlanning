@@ -5,7 +5,7 @@ const PgDegreeProgressAudit = require('../../models/PgDegreeProgressAudit');
 const BatchAcademicYears = require('../../models/BatchAcademicYears');
 const PgCoreCourseMandatoryCache = require('../../models/PgMscAudit/PgCoreCourseMandatoryCache');
 const PgCoreCourseShortfall = require('../../models/PgMscAudit/PgCoreCourseShortfall');
-const auditManager = require('../auditManager');
+const auditManager = require('../../utils/AuditManager');
 
 /**
  * Normalizes term/sem strings for logic filtering.

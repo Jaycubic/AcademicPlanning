@@ -152,14 +152,14 @@ const PgCoreCourseAuditController = {
         const currentGrade = studentMap[r.student_id].courses[r.course_code];
         const newGrade = r.grade_result;
         
-        const isPass = (g) => g && g.trim().toLowerCase() === 'pass';
+        const isPass = (g) => g && g.toString().trim().toLowerCase() === 'pass';
         const isEnrolled = (g) => g === null || g === '';
 
         let shouldUpdate = false;
         if (currentGrade === undefined) shouldUpdate = true;
-        else if (!isPass(currentGrade)) {
+        else if (!isPass(currentGrade.result)) {
           if (isPass(newGrade)) shouldUpdate = true;
-          else if (isEnrolled(newGrade) && !isEnrolled(currentGrade)) shouldUpdate = true;
+          else if (isEnrolled(newGrade) && !isEnrolled(currentGrade.result)) shouldUpdate = true;
         }
 
         if (shouldUpdate) {

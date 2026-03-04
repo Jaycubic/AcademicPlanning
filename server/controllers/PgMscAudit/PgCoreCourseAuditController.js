@@ -5,7 +5,7 @@ const PgDegreeProgressAudit = require('../../models/PgDegreeProgressAudit');
 const PgAcademicYears = require('../../models/PgAcademicYears');
 const PgCoreCourseMandatoryCache = require('../../models/PgMscAudit/PgCoreCourseMandatoryCache');
 const PgCoreCourseShortfall = require('../../models/PgMscAudit/PgCoreCourseShortfall');
-const auditManager = require('../../utils/AuditManager');
+const { getAuditManager } = require('../../utils/AuditManager');
 
 /**
  * Normalizes term/sem strings for logic filtering.
@@ -112,7 +112,15 @@ const PgCoreCourseAuditController = {
       return res.status(400).json({ message: 'Batch, Academic Year, and Period are required' });
     }
 
+    const auditManager = getAuditManager();
+    let isLocked = false;
+
     try {
+      if (!auditManager.acquireLock('PG_CORE', batch)) {
+        return res.status(409).json({ message: 'An audit for this batch is already in progress.' });
+      }
+      isLocked = true;
+
       console.log(`[PG Core Audit] Starting audit for ${batch} | ${period}...`);
       
       // 1. Truncate previous results for this context
@@ -259,6 +267,10 @@ const PgCoreCourseAuditController = {
     } catch (error) {
       console.error('[PG Core Audit] Critical error:', error);
       res.status(500).json({ message: 'Error triggering PG Core Audit', error: error.message });
+    } finally {
+      if (isLocked) {
+        auditManager.releaseLock('PG_CORE', batch);
+      }
     }
   },
 

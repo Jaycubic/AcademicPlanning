@@ -146,13 +146,14 @@ const PgCoreCourseAuditController = {
         return res.json({ message: 'No records found for this batch', flaggedCount: 0 });
       }
 
-      // Group student records & identify their Major
+      // Group student records & identify their Major/Minor
       const studentMap = {};
       allStudentRecords.forEach(r => {
         if (!studentMap[r.student_id]) {
           studentMap[r.student_id] = {
             student_name: r.student_name,
             major: (r.major || '').trim(),
+            minor: (r.minor || '').trim(),
             courses: {}
           };
         }
@@ -180,12 +181,37 @@ const PgCoreCourseAuditController = {
 
       const studentIds = Object.keys(studentMap);
       const totalStudents = studentIds.length;
-      console.log(`[PG Core Audit] Auditing ${totalStudents} students.`);
+      console.log(`[PG Core Audit] Auditing ${totalStudents} students (Major & Minor separation).`);
 
-      // 4. Precompute Mandatory Course Set per Student Major
-      // Since mandatory courses depend on Major + Inclusive Periods, 
-      // we'll cache the mandate set per Major to avoid redundant lookups.
-      const majorMandateMap = {}; // majorName -> Set of course_codes
+      // 4. Precompute Mandatory Course Set per Specialization (Major/Minor)
+      const mandateCache = {}; // "SpecializationName|Type" -> Set of course_codes
+
+      const getMandates = async (specName, type) => {
+        if (!specName || specName.toLowerCase().includes('undeclared')) return null;
+        const key = `${specName}|${type}`;
+        if (mandateCache[key]) return mandateCache[key];
+
+        const caches = await PgCoreCourseMandatoryCache.findAll({
+          where: {
+            batch,
+            area: specName,
+            period: { [Op.in]: targetPeriods }
+          },
+          raw: true
+        });
+        
+        const combinedSet = new Set();
+        caches.forEach(c => {
+          if (Array.isArray(c.mandatory_courses)) {
+            c.mandatory_courses.forEach(code => combinedSet.add(code));
+          }
+        });
+        mandateCache[key] = combinedSet;
+        if (combinedSet.size > 0) {
+          console.log(`[PG Core Audit] Loaded ${combinedSet.size} mandates for ${key}`);
+        }
+        return combinedSet;
+      };
 
       let flaggedCount = 0;
       const results = [];
@@ -193,57 +219,44 @@ const PgCoreCourseAuditController = {
       for (let i = 0; i < totalStudents; i++) {
         const studentId = studentIds[i];
         const data = studentMap[studentId];
-        const { major, courses, student_name } = data;
+        const { major, minor, courses, student_name } = data;
 
         if (i % 50 === 0 || i === totalStudents - 1) {
           auditManager.updateProgress('PG_CORE', batch, (i / totalStudents) * 100);
         }
 
-        if (!major) continue;
-
-        // Fetch/Compute mandate set for this major if not already done
-        if (!majorMandateMap[major]) {
-          const caches = await PgCoreCourseMandatoryCache.findAll({
-            where: {
-              batch,
-              area: major,
-              period: { [Op.in]: targetPeriods }
-            },
-            raw: true
-          });
-          
-          const combinedSet = new Set();
-          caches.forEach(c => {
-            if (Array.isArray(c.mandatory_courses)) {
-              c.mandatory_courses.forEach(code => combinedSet.add(code));
-            }
-          });
-          majorMandateMap[major] = combinedSet;
-          console.log(`[PG Core Audit] Major: ${major} has ${combinedSet.size} mandatory core courses in current scope.`);
-          if (combinedSet.size === 0) {
-            console.warn(`[PG Core Audit] WARNING: No mandatory core courses found in cache for batch ${batch}, major ${major}, periods ${targetPeriods.join(', ')}`);
-          }
-        }
-
-        const mandatorySet = majorMandateMap[major];
         const missing = [];
         const failed = [];
 
-        mandatorySet.forEach(reqCode => {
-          const gradeInfo = courses[reqCode];
-          
-          if (!gradeInfo) {
-            missing.push(reqCode);
-          } else {
-            const { result, letter } = gradeInfo;
-            const isPass = result && result.toString().trim().toLowerCase() === 'pass';
-            const isEnrolled = result === null || result === '';
-            
-            if (!isPass && !isEnrolled) {
-              failed.push(`${reqCode} (${letter})`);
+        // --- Audit Major ---
+        const majorMandates = await getMandates(major, 'Major');
+        if (majorMandates) {
+          majorMandates.forEach(reqCode => {
+            const gradeInfo = courses[reqCode];
+            if (!gradeInfo) missing.push(reqCode);
+            else {
+              const { result, letter } = gradeInfo;
+              if (result && result.toString().trim().toLowerCase() !== 'pass' && result !== null && result !== '') {
+                failed.push(`${reqCode} (${letter})`);
+              }
             }
-          }
-        });
+          });
+        }
+
+        // --- Audit Minor ---
+        const minorMandates = await getMandates(minor, 'Minor');
+        if (minorMandates) {
+          minorMandates.forEach(reqCode => {
+            const gradeInfo = courses[reqCode];
+            if (!gradeInfo) missing.push(reqCode);
+            else {
+              const { result, letter } = gradeInfo;
+              if (result && result.toString().trim().toLowerCase() !== 'pass' && result !== null && result !== '') {
+                failed.push(`${reqCode} (${letter})`);
+              }
+            }
+          });
+        }
 
         if (missing.length > 0 || failed.length > 0) {
           await PgCoreCourseShortfall.upsert({
@@ -253,6 +266,7 @@ const PgCoreCourseAuditController = {
             academic_year: academicYear,
             period: period,
             major,
+            minor,
             missing_courses: missing,
             failed_courses: failed
           });

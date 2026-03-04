@@ -33,6 +33,10 @@ const PgCoreCourseShortfall = sequelize.define('pg_core_course_shortfall', {
     type: DataTypes.TEXT,
     allowNull: false,
   },
+  minor: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
   missing_courses: {
     type: DataTypes.ARRAY(DataTypes.TEXT),
     allowNull: true,

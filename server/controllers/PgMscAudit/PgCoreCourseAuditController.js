@@ -2,7 +2,7 @@
 const { Op, fn, col } = require('sequelize');
 const sequelize = require('../../config/connection');
 const PgDegreeProgressAudit = require('../../models/PgDegreeProgressAudit');
-const BatchAcademicYears = require('../../models/BatchAcademicYears');
+const PgAcademicYears = require('../../models/PgAcademicYears');
 const PgCoreCourseMandatoryCache = require('../../models/PgMscAudit/PgCoreCourseMandatoryCache');
 const PgCoreCourseShortfall = require('../../models/PgMscAudit/PgCoreCourseShortfall');
 const auditManager = require('../../utils/AuditManager');
@@ -51,9 +51,10 @@ const PgCoreCourseAuditController = {
       });
 
       const uniqueBatches = values.map(v => v.class_year).filter(val => val && val !== '');
+      console.log(`[PG Core Audit] Fetched ${uniqueBatches.length} unique batches.`);
       res.json(uniqueBatches);
     } catch (error) {
-      console.error('Error fetching unique batches:', error);
+      console.error('[PG Core Audit] Error fetching unique batches:', error);
       res.status(500).json({ message: 'Error fetching unique batches', error: error.message });
     }
   },
@@ -61,14 +62,19 @@ const PgCoreCourseAuditController = {
   async getValidAcademicYears(req, res) {
     try {
       const { batch } = req.query;
+      console.log(`[PG Core Audit] Fetching valid academic years for batch: ${batch}`);
       if (!batch) return res.status(400).json({ message: 'Batch required' });
 
-      const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
-      if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });
+      const batchInfo = await PgAcademicYears.findOne({ where: { batch } });
+      if (!batchInfo) {
+        console.warn(`[PG Core Audit] No academic years found in pg_academic_years for batch: ${batch}`);
+        return res.status(404).json({ message: 'Batch not found' });
+      }
 
+      console.log(`[PG Core Audit] Found ${batchInfo.valid_academic_years?.length || 0} years for ${batch}`);
       res.json(batchInfo.valid_academic_years);
     } catch (error) {
-      console.error('Error fetching valid academic years:', error);
+      console.error('[PG Core Audit] Error fetching valid academic years:', error);
       res.status(500).json({ message: 'Error fetching valid academic years', error: error.message });
     }
   },
@@ -76,6 +82,7 @@ const PgCoreCourseAuditController = {
   async getValidPeriods(req, res) {
     try {
       const { batch, academicYear } = req.query;
+      console.log(`[PG Core Audit] Fetching valid periods for batch: ${batch}, year: ${academicYear}`);
       if (!batch || !academicYear) return res.status(400).json({ message: 'Batch and academicYear required' });
 
       const isMsc = batch.startsWith('MSC');
@@ -91,9 +98,10 @@ const PgCoreCourseAuditController = {
         periods = ['Term-1', 'Term-2', 'Term-3', 'Term-4', 'Term-5', 'Term-6', 'Term-7', 'Term-8'];
       }
 
+      console.log(`[PG Core Audit] Returning ${periods.length} periods for ${batch}`);
       res.json(periods);
     } catch (error) {
-      console.error('Error fetching valid periods:', error);
+      console.error('[PG Core Audit] Error fetching valid periods:', error);
       res.status(500).json({ message: 'Error fetching valid periods', error: error.message });
     }
   },
@@ -203,6 +211,10 @@ const PgCoreCourseAuditController = {
             }
           });
           majorMandateMap[major] = combinedSet;
+          console.log(`[PG Core Audit] Major: ${major} has ${combinedSet.size} mandatory core courses in current scope.`);
+          if (combinedSet.size === 0) {
+            console.warn(`[PG Core Audit] WARNING: No mandatory core courses found in cache for batch ${batch}, major ${major}, periods ${targetPeriods.join(', ')}`);
+          }
         }
 
         const mandatorySet = majorMandateMap[major];

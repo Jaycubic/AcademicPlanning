@@ -205,27 +205,33 @@ const PgAuditingConsole = () => {
         try {
             const { batch, academicYear, period } = filters;
 
-            // Trigger CGPA and Sports (which are implemented)
+            // Trigger Implemented Audits
             await Promise.allSettled([
                 pgauditingService.runCgpaAudit(batch, academicYear, period),
-                pgauditingService.runSportsAudit(batch, academicYear, period)
+                pgauditingService.runSportsAudit(batch, academicYear, period),
+                pgauditingService.runCoreAudit(batch, academicYear, period)
             ]);
 
             // Fetch Results
-            const [cgpaRes, sportsRes] = await Promise.allSettled([
+            const [cgpaRes, sportsRes, coreRes] = await Promise.allSettled([
                 pgauditingService.fetchCgpaResults(batch, academicYear, period),
-                pgauditingService.fetchSportsResults(batch, academicYear, period)
+                pgauditingService.fetchSportsResults(batch, academicYear, period),
+                pgauditingService.fetchCoreResults(batch, academicYear, period)
             ]);
 
             setAuditData(prev => ({
                 ...prev,
                 cgpa: {
-                    summary: { totalShortfalls: cgpaRes.status === 'fulfilled' ? cgpaRes.value.stats.totalShortfalls : 0 },
+                    summary: { totalShortfalls: cgpaRes.status === 'fulfilled' ? (cgpaRes.value.stats?.totalShortfalls || 0) : 0 },
                     details: cgpaRes.status === 'fulfilled' ? cgpaRes.value.data : []
                 },
                 sports: {
-                    summary: { totalShortfalls: sportsRes.status === 'fulfilled' ? sportsRes.value.stats.totalShortfalls : 0 },
+                    summary: { totalShortfalls: sportsRes.status === 'fulfilled' ? (sportsRes.value.stats?.totalShortfalls || 0) : 0 },
                     details: sportsRes.status === 'fulfilled' ? sportsRes.value.data : []
+                },
+                core: {
+                    summary: { totalShortfalls: coreRes.status === 'fulfilled' ? (coreRes.value.total || 0) : 0 },
+                    details: coreRes.status === 'fulfilled' ? coreRes.value.data : []
                 }
             }));
             setHasAuditData(true);
@@ -244,6 +250,8 @@ const PgAuditingConsole = () => {
                 res = await pgauditingService.fetchCgpaResults(batch, academicYear, period, 1, 1000, search);
             } else if (type === 'sports') {
                 res = await pgauditingService.fetchSportsResults(batch, academicYear, period, 1, 1000, search);
+            } else if (type === 'core') {
+                res = await pgauditingService.fetchCoreResults(batch, academicYear, period, 1, 1000, search);
             } else {
                 setModalLoading(false);
                 return;
@@ -275,6 +283,16 @@ const PgAuditingConsole = () => {
         });
         setSearchTerm('');
         setIsModalOpen(true);
+    };
+
+    const formatShortfallDetails = (row, type) => {
+        if (type === 'cgpa') return row.cumulative_gpa;
+        if (type === 'core') {
+            const missing = row.missing_courses?.length > 0 ? `Missing: ${row.missing_courses.join(', ')}` : '';
+            const failed = row.failed_courses?.length > 0 ? `Fail: ${row.failed_courses.join(', ')}` : '';
+            return [missing, failed].filter(Boolean).join(' | ');
+        }
+        return row.shortfall_details;
     };
 
     // UI Components
@@ -348,22 +366,16 @@ const PgAuditingConsole = () => {
                                                 </Box>
                                             </Td>
                                             <Td py={2} overflow="hidden">
-                                                {tab.id === 'cgpa' ? (
-                                                    <Badge colorScheme="red" variant="subtle" fontSize="10px">
-                                                        {row.cumulative_gpa}
-                                                    </Badge>
-                                                ) : (
-                                                    <Badge
-                                                        colorScheme="orange"
-                                                        variant="subtle"
-                                                        fontSize="10px"
-                                                        maxW="100%"
-                                                        whiteSpace="normal"
-                                                        textAlign="left"
-                                                    >
-                                                        {row.shortfall_details}
-                                                    </Badge>
-                                                )}
+                                                <Badge
+                                                    colorScheme={tab.id === 'cgpa' ? 'red' : 'orange'}
+                                                    variant="subtle"
+                                                    fontSize="10px"
+                                                    maxW="100%"
+                                                    whiteSpace="normal"
+                                                    textAlign="left"
+                                                >
+                                                    {formatShortfallDetails(row, tab.id)}
+                                                </Badge>
                                             </Td>
                                         </Tr>
                                     ))}
@@ -553,7 +565,7 @@ const PgAuditingConsole = () => {
                                             <Th>Student ID</Th>
                                             <Th>Academic Year</Th>
                                             <Th>Period</Th>
-                                            {modalContent.type === 'cgpa' ? <Th>GPA</Th> : <Th>Details</Th>}
+                                            <Th>{modalContent.type === 'cgpa' ? 'GPA' : 'Details'}</Th>
                                             <Th>Audit Date</Th>
                                         </Tr>
                                     </Thead>
@@ -566,13 +578,17 @@ const PgAuditingConsole = () => {
                                                     <Td>{row.academic_year}</Td>
                                                     <Td><Badge colorScheme="purple" variant="subtle">{row.period}</Badge></Td>
                                                     <Td>
-                                                        {modalContent.type === 'cgpa' ? (
-                                                            <Badge colorScheme="red" variant="solid" fontSize="sm" borderRadius="md" px={2}>
-                                                                {row.cumulative_gpa}
-                                                            </Badge>
-                                                        ) : (
-                                                            <Text fontSize="xs" fontWeight="medium" color="orange.700">{row.shortfall_details}</Text>
-                                                        )}
+                                                        <Badge
+                                                            colorScheme={modalContent.type === 'cgpa' ? (parseFloat(row.cumulative_gpa) < 5 ? "red" : "green") : "orange"}
+                                                            variant={modalContent.type === 'cgpa' ? "solid" : "subtle"}
+                                                            fontSize="xs"
+                                                            maxW="300px"
+                                                            whiteSpace="normal"
+                                                            borderRadius="md"
+                                                            px={2}
+                                                        >
+                                                            {formatShortfallDetails(row, modalContent.type)}
+                                                        </Badge>
                                                     </Td>
                                                     <Td fontSize="xs" color="gray.500">
                                                         {row.audit_date ? new Date(row.audit_date).toLocaleDateString() : 'N/A'}

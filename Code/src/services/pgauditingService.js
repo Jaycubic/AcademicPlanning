@@ -5,6 +5,7 @@ import { load } from '@fingerprintjs/fingerprintjs';
 const API_BASE = 'https://flameprogramoffice.in:5050/api';
 const PG_CGPA_URL = `${API_BASE}/pg-cgpa-auditing`;
 const PG_SPORTS_URL = `${API_BASE}/pg-sports-auditing`;
+const PG_CORE_URL = `${API_BASE}/pg-core-course-auditing`;
 const SAVE_AUDIT_URL = `${API_BASE}/save-audit`;
 
 class PgAuditingService {
@@ -44,18 +45,17 @@ class PgAuditingService {
   // --- Common Filters ---
 
   async getUniqueBatches(search = '') {
-    // Both CGPA and Sports define this, either works
-    return this.fetch(`${PG_CGPA_URL}/batches/unique`, 'GET', null, { search });
+    return this.fetch(`${PG_CORE_URL}/unique-batches`, 'GET', null, { search });
   }
 
   async getValidAcademicYears(batch) {
     if (!batch) return [];
-    return this.fetch(`${PG_CGPA_URL}/academic-years`, 'GET', null, { batch });
+    return this.fetch(`${PG_CORE_URL}/valid-academic-years`, 'GET', null, { batch });
   }
 
   async getValidPeriods(batch, academicYear) {
     if (!batch || !academicYear) return [];
-    return this.fetch(`${PG_CGPA_URL}/periods`, 'GET', null, { batch, academicYear });
+    return this.fetch(`${PG_CORE_URL}/valid-periods`, 'GET', null, { batch, academicYear });
   }
 
   // --- Trigger Audits ---
@@ -68,10 +68,13 @@ class PgAuditingService {
     return this.fetch(`${PG_SPORTS_URL}/audit`, 'POST', { batch, academicYear, period });
   }
 
+  async runCoreAudit(batch, academicYear, period) {
+    return this.fetch(`${PG_CORE_URL}/trigger`, 'POST', { batch, academicYear, period });
+  }
+
   // Future PG Audits placeholders
   async runLiberalEducationAudit(batch, academicYear, period) { return { message: 'Not Implemented Yet', flaggedCount: 0 }; }
   async runCapstoneAudit(batch, academicYear, period) { return { message: 'Not Implemented Yet', flaggedCount: 0 }; }
-  async runCoreAudit(batch, academicYear, period) { return { message: 'Not Implemented Yet', flaggedCount: 0 }; }
   async runExperientialAudit(batch, academicYear, period) { return { message: 'Not Implemented Yet', flaggedCount: 0 }; }
   async runSpecializationAudit(batch, academicYear, period) { return { message: 'Not Implemented Yet', flaggedCount: 0 }; }
   async runGraduationProjectAudit(batch, academicYear, period) { return { message: 'Not Implemented Yet', flaggedCount: 0 }; }
@@ -85,6 +88,10 @@ class PgAuditingService {
 
   async fetchSportsResults(batch, academicYear, period, page = 1, limit = 100, search = '') {
     return this.fetch(`${PG_SPORTS_URL}/audit-Result`, 'GET', null, { batch, academicYear, period, page, limit, search });
+  }
+
+  async fetchCoreResults(batch, academicYear, period, page = 1, limit = 100, search = '') {
+    return this.fetch(`${PG_CORE_URL}/audit-data`, 'GET', null, { batch, academicYear, period, page, limit, search });
   }
 
   async saveSnapshot(data) {

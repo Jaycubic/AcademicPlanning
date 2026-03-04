@@ -1,0 +1,293 @@
+// server/controllers/PgMscAudit/PgCoreCourseAuditController.js
+const { Op, fn, col } = require('sequelize');
+const sequelize = require('../../config/connection');
+const PgDegreeProgressAudit = require('../../models/PgDegreeProgressAudit');
+const BatchAcademicYears = require('../../models/BatchAcademicYears');
+const PgCoreCourseMandatoryCache = require('../../models/PgMscAudit/PgCoreCourseMandatoryCache');
+const PgCoreCourseShortfall = require('../../models/PgMscAudit/PgCoreCourseShortfall');
+const auditManager = require('../auditManager');
+
+/**
+ * Normalizes term/sem strings for logic filtering.
+ */
+function normalizePeriod(s) {
+  if (!s) return '';
+  const termMatch = s.toString().match(/Term\s*-?\s*(\d+)/i);
+  if (termMatch) return `Term-${termMatch[1]}`;
+  const semMatch = s.toString().match(/Sem(ester)?\s*-?\s*(\d+)/i);
+  if (semMatch) return `Sem-${semMatch[2]}`;
+  return s.trim();
+}
+
+/**
+ * Returns all periods inclusive from the start (Term-1 or Sem-1) up to the selected period.
+ */
+function getInclusivePeriods(selectedPeriod) {
+  const norm = normalizePeriod(selectedPeriod);
+  const match = norm.match(/(Term|Sem)-(\d+)/i);
+  if (!match) return [norm];
+
+  const type = match[1]; // Term or Sem
+  const num = parseInt(match[2]);
+  const periods = [];
+  for (let i = 1; i <= num; i++) {
+    periods.push(`${type}-${i}`);
+  }
+  return periods;
+}
+
+const PgCoreCourseAuditController = {
+  async getUniqueBatches(req, res) {
+    try {
+      const search = req.query.search || '';
+      const where = { class_year: { [Op.not]: null } };
+      if (search) where.class_year[Op.iLike] = `%${search}%`;
+
+      const values = await PgDegreeProgressAudit.findAll({
+        attributes: [[fn('DISTINCT', col('class_year')), 'class_year']],
+        where,
+        order: [[col('class_year'), 'ASC']],
+        raw: true,
+      });
+
+      const uniqueBatches = values.map(v => v.class_year).filter(val => val && val !== '');
+      res.json(uniqueBatches);
+    } catch (error) {
+      console.error('Error fetching unique batches:', error);
+      res.status(500).json({ message: 'Error fetching unique batches', error: error.message });
+    }
+  },
+
+  async getValidAcademicYears(req, res) {
+    try {
+      const { batch } = req.query;
+      if (!batch) return res.status(400).json({ message: 'Batch required' });
+
+      const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
+      if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });
+
+      res.json(batchInfo.valid_academic_years);
+    } catch (error) {
+      console.error('Error fetching valid academic years:', error);
+      res.status(500).json({ message: 'Error fetching valid academic years', error: error.message });
+    }
+  },
+
+  async getValidPeriods(req, res) {
+    try {
+      const { batch, academicYear } = req.query;
+      if (!batch || !academicYear) return res.status(400).json({ message: 'Batch and academicYear required' });
+
+      const isMsc = batch.startsWith('MSC');
+      const isPgpei = batch.startsWith('PGPEI');
+
+      let periods = [];
+      if (isMsc) {
+        periods = ['Sem 1', 'Sem 2', 'Sem 3', 'Sem 4'];
+      } else if (isPgpei) {
+        periods = ['Term-1', 'Term-2', 'Term-3', 'Term-4'];
+      } else {
+        // Regular PG: 8 Terms
+        periods = ['Term-1', 'Term-2', 'Term-3', 'Term-4', 'Term-5', 'Term-6', 'Term-7', 'Term-8'];
+      }
+
+      res.json(periods);
+    } catch (error) {
+      console.error('Error fetching valid periods:', error);
+      res.status(500).json({ message: 'Error fetching valid periods', error: error.message });
+    }
+  },
+
+  async triggerCoreCourseAudit(req, res) {
+    const { batch, academicYear, semester } = req.body;
+    if (!batch || !academicYear || !semester) {
+      return res.status(400).json({ message: 'Batch, Academic Year, and Period are required' });
+    }
+
+    try {
+      console.log(`[PG Core Audit] Starting audit for ${batch} | ${semester}...`);
+      
+      // 1. Truncate previous results for this context
+      await PgCoreCourseShortfall.destroy({
+        where: { batch, academic_year: academicYear, semester }
+      });
+
+      // 2. Identify Inclusive Periods
+      const targetPeriods = getInclusivePeriods(semester);
+      console.log(`[PG Core Audit] Inclusive target periods: ${targetPeriods.join(', ')}`);
+
+      // 3. Fetch Student Records
+      const allStudentRecords = await PgDegreeProgressAudit.findAll({
+        where: {
+          class_year: batch,
+          enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
+        },
+        attributes: ['student_id', 'student_name', 'major', 'course_code', 'grade_result', 'grade'],
+        raw: true,
+      });
+
+      if (allStudentRecords.length === 0) {
+        return res.json({ message: 'No records found for this batch', flaggedCount: 0 });
+      }
+
+      // Group student records & identify their Major
+      const studentMap = {};
+      allStudentRecords.forEach(r => {
+        if (!studentMap[r.student_id]) {
+          studentMap[r.student_id] = {
+            student_name: r.student_name,
+            major: (r.major || '').trim(),
+            courses: {}
+          };
+        }
+        // Hierarchy: Pass > Enrolled (null) > Fail
+        const currentGrade = studentMap[r.student_id].courses[r.course_code];
+        const newGrade = r.grade_result;
+        
+        const isPass = (g) => g && g.trim().toLowerCase() === 'pass';
+        const isEnrolled = (g) => g === null || g === '';
+
+        let shouldUpdate = false;
+        if (currentGrade === undefined) shouldUpdate = true;
+        else if (!isPass(currentGrade)) {
+          if (isPass(newGrade)) shouldUpdate = true;
+          else if (isEnrolled(newGrade) && !isEnrolled(currentGrade)) shouldUpdate = true;
+        }
+
+        if (shouldUpdate) {
+           studentMap[r.student_id].courses[r.course_code] = { 
+             result: newGrade, 
+             letter: r.grade || 'F' 
+           };
+        }
+      });
+
+      const studentIds = Object.keys(studentMap);
+      const totalStudents = studentIds.length;
+      console.log(`[PG Core Audit] Auditing ${totalStudents} students.`);
+
+      // 4. Precompute Mandatory Course Set per Student Major
+      // Since mandatory courses depend on Major + Inclusive Periods, 
+      // we'll cache the mandate set per Major to avoid redundant lookups.
+      const majorMandateMap = {}; // majorName -> Set of course_codes
+
+      let flaggedCount = 0;
+      const results = [];
+
+      for (let i = 0; i < totalStudents; i++) {
+        const studentId = studentIds[i];
+        const data = studentMap[studentId];
+        const { major, courses, student_name } = data;
+
+        if (i % 50 === 0 || i === totalStudents - 1) {
+          auditManager.updateProgress('PG_CORE', batch, (i / totalStudents) * 100);
+        }
+
+        if (!major) continue;
+
+        // Fetch/Compute mandate set for this major if not already done
+        if (!majorMandateMap[major]) {
+          const caches = await PgCoreCourseMandatoryCache.findAll({
+            where: {
+              batch,
+              area: major,
+              semester: { [Op.in]: targetPeriods }
+            },
+            raw: true
+          });
+          
+          const combinedSet = new Set();
+          caches.forEach(c => {
+            if (Array.isArray(c.mandatory_courses)) {
+              c.mandatory_courses.forEach(code => combinedSet.add(code));
+            }
+          });
+          majorMandateMap[major] = combinedSet;
+        }
+
+        const mandatorySet = majorMandateMap[major];
+        const missing = [];
+        const failed = [];
+
+        mandatorySet.forEach(reqCode => {
+          const gradeInfo = courses[reqCode];
+          
+          if (!gradeInfo) {
+            missing.push(reqCode);
+          } else {
+            const { result, letter } = gradeInfo;
+            const isPass = result && result.toString().trim().toLowerCase() === 'pass';
+            const isEnrolled = result === null || result === '';
+            
+            if (!isPass && !isEnrolled) {
+              failed.push(`${reqCode} (${letter})`);
+            }
+          }
+        });
+
+        if (missing.length > 0 || failed.length > 0) {
+          await PgCoreCourseShortfall.upsert({
+            student_id: studentId,
+            student_name: student_name,
+            batch,
+            academic_year: academicYear,
+            semester,
+            major,
+            missing_courses: missing,
+            failed_courses: failed
+          });
+          flaggedCount++;
+          results.push({ student_id: studentId, student_name, missing, failed });
+        }
+      }
+
+      auditManager.updateProgress('PG_CORE', batch, 100);
+      res.json({ message: 'PG Core Course audit completed', flaggedCount, flaggedStudents: results });
+
+    } catch (error) {
+      console.error('[PG Core Audit] Critical error:', error);
+      res.status(500).json({ message: 'Error triggering PG Core Audit', error: error.message });
+    }
+  },
+
+  async getAuditData(req, res) {
+    try {
+      const { batch, academicYear, semester, page = 1, limit = 100, search = '' } = req.query;
+
+      const where = {};
+      if (batch) where.batch = batch;
+      if (academicYear) where.academic_year = academicYear;
+      if (semester) where.semester = semester;
+
+      if (search) {
+        where[Op.or] = [
+          { student_name: { [Op.iLike]: `%${search}%` } },
+          { student_id: { [Op.iLike]: `%${search}%` } }
+        ];
+      }
+
+      const offset = (parseInt(page) - 1) * parseInt(limit);
+      const limitVal = parseInt(limit);
+
+      const { count, rows } = await PgCoreCourseShortfall.findAndCountAll({
+        where,
+        order: [['student_id', 'ASC']],
+        limit: limitVal,
+        offset: offset,
+        raw: true
+      });
+
+      res.json({
+        total: count,
+        data: rows,
+        page: parseInt(page),
+        totalPages: Math.ceil(count / limitVal)
+      });
+    } catch (error) {
+      console.error('Error fetching Core Audit data:', error);
+      res.status(500).json({ message: 'Error fetching audit data', error: error.message });
+    }
+  }
+};
+
+module.exports = PgCoreCourseAuditController;

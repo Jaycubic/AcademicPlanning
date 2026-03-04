@@ -107,21 +107,21 @@ const PgCoreCourseAuditController = {
   },
 
   async triggerCoreCourseAudit(req, res) {
-    const { batch, academicYear, semester } = req.body;
-    if (!batch || !academicYear || !semester) {
+    const { batch, academicYear, period } = req.body;
+    if (!batch || !academicYear || !period) {
       return res.status(400).json({ message: 'Batch, Academic Year, and Period are required' });
     }
 
     try {
-      console.log(`[PG Core Audit] Starting audit for ${batch} | ${semester}...`);
+      console.log(`[PG Core Audit] Starting audit for ${batch} | ${period}...`);
       
       // 1. Truncate previous results for this context
       await PgCoreCourseShortfall.destroy({
-        where: { batch, academic_year: academicYear, semester }
+        where: { batch, academic_year: academicYear, period: period }
       });
 
       // 2. Identify Inclusive Periods
-      const targetPeriods = getInclusivePeriods(semester);
+      const targetPeriods = getInclusivePeriods(period);
       console.log(`[PG Core Audit] Inclusive target periods: ${targetPeriods.join(', ')}`);
 
       // 3. Fetch Student Records
@@ -199,7 +199,7 @@ const PgCoreCourseAuditController = {
             where: {
               batch,
               area: major,
-              semester: { [Op.in]: targetPeriods }
+              period: { [Op.in]: targetPeriods }
             },
             raw: true
           });
@@ -243,7 +243,7 @@ const PgCoreCourseAuditController = {
             student_name: student_name,
             batch,
             academic_year: academicYear,
-            semester,
+            period: period,
             major,
             missing_courses: missing,
             failed_courses: failed
@@ -264,12 +264,12 @@ const PgCoreCourseAuditController = {
 
   async getAuditData(req, res) {
     try {
-      const { batch, academicYear, semester, page = 1, limit = 100, search = '' } = req.query;
+      const { batch, academicYear, period, page = 1, limit = 100, search = '' } = req.query;
 
       const where = {};
       if (batch) where.batch = batch;
       if (academicYear) where.academic_year = academicYear;
-      if (semester) where.semester = semester;
+      if (period) where.period = period;
 
       if (search) {
         where[Op.or] = [

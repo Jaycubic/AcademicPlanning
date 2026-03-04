@@ -17,7 +17,7 @@ const PgCoreCourseMandatoryCache = sequelize.define('pg_core_course_mandatory_ca
     type: DataTypes.TEXT,
     allowNull: false,
   },
-  semester: {
+  period: {
     type: DataTypes.TEXT,
     allowNull: false,
   },
@@ -42,7 +42,7 @@ const PgCoreCourseMandatoryCache = sequelize.define('pg_core_course_mandatory_ca
   indexes: [
     { 
       unique: true, 
-      fields: ['batch', 'academic_year', 'semester', 'area'],
+      fields: ['batch', 'academic_year', 'period', 'area'],
       name: 'idx_pg_core_cache_unique'
     },
   ],

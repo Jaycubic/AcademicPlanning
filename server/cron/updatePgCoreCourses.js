@@ -49,7 +49,7 @@ async function updatePgCoreCourses() {
         cacheMap[key] = {
           batch: row.batch,
           academic_year: row.academic_year,
-          semester: normalizedSem,
+          period: normalizedSem,
           area: row.area.trim(),
           courses: new Set(),
         };
@@ -63,7 +63,7 @@ async function updatePgCoreCourses() {
       await PgCoreCourseMandatoryCache.upsert({
         batch: entry.batch,
         academic_year: entry.academic_year,
-        semester: entry.semester,
+        period: entry.period,
         area: entry.area,
         mandatory_courses: Array.from(entry.courses),
         updated_at: new Date(),

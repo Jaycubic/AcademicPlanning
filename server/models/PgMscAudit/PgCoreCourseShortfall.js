@@ -25,7 +25,7 @@ const PgCoreCourseShortfall = sequelize.define('pg_core_course_shortfall', {
     type: DataTypes.TEXT,
     allowNull: false,
   },
-  semester: {
+  period: {
     type: DataTypes.TEXT,
     allowNull: false,
   },
@@ -57,7 +57,7 @@ const PgCoreCourseShortfall = sequelize.define('pg_core_course_shortfall', {
     { fields: ['batch'], name: 'idx_pg_core_batch' },
     { 
       unique: true, 
-      fields: ['student_id', 'batch', 'academic_year', 'semester'],
+      fields: ['student_id', 'batch', 'academic_year', 'period'],
       name: 'idx_pg_core_unique'
     },
   ],

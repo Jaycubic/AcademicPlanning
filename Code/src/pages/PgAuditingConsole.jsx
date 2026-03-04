@@ -487,33 +487,36 @@ const PgAuditingConsole = () => {
                         {/* Dashboard Stats / Tabs Grid */}
                         <Box>
                             {hasAuditData ? (
-                                <VStack spacing={6} align="stretch">
-                                    {/* Row 1: Ceil of length / 2 */}
-                                    <Grid templateColumns={{ base: "1fr", md: "repeat(2, 1fr)", lg: `repeat(${Math.ceil(dynamicTabs.length / 2)}, 1fr)` }} gap={4} alignItems="start">
-                                        {dynamicTabs.slice(0, Math.ceil(dynamicTabs.length / 2)).map((tab, idx) => (
-                                            <VStack key={tab.id} spacing={4} align="stretch">
-                                                <TabCard tab={tab} index={idx} />
-                                                <CompactTable data={auditData[tab.id].details} tab={tab} onViewMore={() => openDetails(tab)} />
-                                            </VStack>
-                                        ))}
-                                    </Grid>
-                                    {/* Row 2: Remainder, centered and sized to match Row 1 width */}
-                                    {dynamicTabs.length > Math.ceil(dynamicTabs.length / 2) && (
-                                        <Flex gap={6} justify="center" wrap="nowrap" alignItems="start">
-                                            {dynamicTabs.slice(Math.ceil(dynamicTabs.length / 2)).map((tab, idx) => (
-                                                <Box key={tab.id} flex={1} maxW={`${100 / Math.ceil(dynamicTabs.length / 2)}%`}>
-                                                    <VStack spacing={4} align="stretch">
-                                                        <TabCard tab={tab} index={idx + Math.ceil(dynamicTabs.length / 2)} />
-                                                        <CompactTable data={auditData[tab.id].details} tab={tab} onViewMore={() => openDetails(tab)} />
-                                                    </VStack>
-                                                </Box>
+                                <VStack spacing={10} align="stretch">
+                                    {/* Section 1: Summary Cards Grid */}
+                                    <Box>
+                                        <Heading size="md" mb={4} color="gray.700" fontWeight="bold">Summary Overview</Heading>
+                                        <Grid templateColumns={{ base: "1fr", md: "repeat(2, 1fr)", lg: "repeat(4, 1fr)" }} gap={4}>
+                                            {dynamicTabs.map((tab, idx) => (
+                                                <TabCard key={tab.id} tab={tab} index={idx} />
                                             ))}
-                                            {/* Invisible spacers */}
-                                            {Array.from({ length: Math.ceil(dynamicTabs.length / 2) - dynamicTabs.slice(Math.ceil(dynamicTabs.length / 2)).length }).map((_, i) => (
-                                                <Box key={`spacer-${i}`} flex={1} visibility="hidden" />
+                                        </Grid>
+                                    </Box>
+
+                                    <Divider />
+
+                                    {/* Section 2: Detailed Previews Grid */}
+                                    <Box>
+                                        <Heading size="md" mb={6} color="gray.700" fontWeight="bold">Flagged Students & Shortfalls</Heading>
+                                        <Grid templateColumns={{ base: "1fr", md: "repeat(2, 1fr)", lg: "repeat(3, 1fr)" }} gap={6} alignItems="start">
+                                            {dynamicTabs.map((tab) => (
+                                                auditData[tab.id].details && auditData[tab.id].details.length > 0 && (
+                                                    <Box key={`table-${tab.id}`}>
+                                                        <CompactTable
+                                                            data={auditData[tab.id].details}
+                                                            tab={tab}
+                                                            onViewMore={() => openDetails(tab)}
+                                                        />
+                                                    </Box>
+                                                )
                                             ))}
-                                        </Flex>
-                                    )}
+                                        </Grid>
+                                    </Box>
                                 </VStack>
                             ) : (
                                 <MotionBox initial={{ opacity: 0 }} animate={{ opacity: 1 }} py={20} textAlign="center" color="gray.400">

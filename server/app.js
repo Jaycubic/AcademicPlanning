@@ -8,6 +8,7 @@ const https = require('https');
 const fs = require('fs');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
+const { globalLimiter, authLimiter } = require('./middleware/rateLimiter');
 const logger = require('./utils/logger');
 
 
@@ -100,6 +101,9 @@ const app = express();
 app.use(helmet());
 app.use(cookieParser());
 
+// Per-IP rate limiting (DDoS / brute-force protection)
+app.use(globalLimiter);
+
 // Load SSL certificates
 const sslOptions = {
   cert: fs.readFileSync('/opt/View/sslcertificates/programcertificate.crt'),
@@ -142,7 +146,7 @@ app.use((req, res, next) => {
 });
 
 // Routes
-app.use('/api/auth', authRoutes);
+app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/roles', roleRoutes);
 app.use('/api/users', userRoutes);
 app.use("/api/footer", footerRoutes);

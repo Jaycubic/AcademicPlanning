@@ -64,7 +64,9 @@ import {
     ArrowUpIcon,
     ArrowDownIcon,
     SparklesIcon,
-    PencilSquareIcon
+    PencilSquareIcon,
+    CheckBadgeIcon,
+    BoltIcon
 } from '@heroicons/react/24/outline';
 
 const MotionBox = motion(Box);
@@ -166,8 +168,8 @@ const PgAuditingConsole = () => {
                 { id: 'liberalEd', name: 'Liberal Education', icon: GlobeAltIcon, color: 'purple' },
                 { id: 'capstone', name: 'Capstone Courses', icon: AcademicCapIcon, color: 'blue' },
                 { id: 'core', name: 'Core Courses', icon: BuildingLibraryIcon, color: 'teal' },
-                { id: 'experiential', name: 'Experiential Learning', icon: BeakerIcon, color: 'orange' },
-                { id: 'specialization', name: 'Specialization', icon: SparklesIcon, color: 'pink' },
+                { id: 'experiential', name: 'Experiential Learning', icon: BoltIcon, color: 'orange' },
+                { id: 'specialization', name: 'Specialization', icon: CheckBadgeIcon, color: 'purple' },
                 { id: 'sports', name: 'Sports', icon: TrophyIcon, color: 'orange' },
                 { id: 'cgpa', name: 'CGPA', icon: ChartBarIcon, color: 'red' }
             ],
@@ -175,8 +177,8 @@ const PgAuditingConsole = () => {
                 { id: 'liberalEd', name: 'Liberal Education', icon: GlobeAltIcon, color: 'purple' },
                 { id: 'capstone', name: 'Capstone Courses', icon: AcademicCapIcon, color: 'blue' },
                 { id: 'core', name: 'Core Courses', icon: BuildingLibraryIcon, color: 'teal' },
-                { id: 'experiential', name: 'Experiential Learning', icon: BeakerIcon, color: 'orange' },
-                { id: 'specialization', name: 'Specialization', icon: SparklesIcon, color: 'pink' },
+                { id: 'experiential', name: 'Experiential Learning', icon: BoltIcon, color: 'orange' },
+                { id: 'specialization', name: 'Specialization', icon: CheckBadgeIcon, color: 'purple' },
                 { id: 'sports', name: 'Sports', icon: TrophyIcon, color: 'orange' },
                 { id: 'cgpa', name: 'CGPA', icon: ChartBarIcon, color: 'red' },
                 { id: 'graduationProject', name: 'Graduation Project', icon: PencilSquareIcon, color: 'indigo' }
@@ -190,8 +192,8 @@ const PgAuditingConsole = () => {
             ],
             'MSC': [
                 { id: 'core', name: 'Core Courses', icon: BuildingLibraryIcon, color: 'teal' },
-                { id: 'experiential', name: 'Experiential Learning', icon: BeakerIcon, color: 'orange' },
-                { id: 'specialization', name: 'Specialization', icon: SparklesIcon, color: 'pink' },
+                { id: 'experiential', name: 'Experiential Learning', icon: BoltIcon, color: 'orange' },
+                { id: 'specialization', name: 'Specialization', icon: CheckBadgeIcon, color: 'purple' },
                 { id: 'sports', name: 'Sports', icon: TrophyIcon, color: 'orange' },
                 { id: 'cgpa', name: 'CGPA', icon: ChartBarIcon, color: 'red' }
             ]
@@ -296,37 +298,49 @@ const PgAuditingConsole = () => {
     };
 
     // UI Components
-    const TabCard = ({ tab, index }) => (
-        <MotionCard
-            onClick={() => openDetails(tab)}
-            cursor="pointer"
-            bg={cardBg}
-            shadow="md"
-            borderRadius="xl"
-            borderLeft="4px solid"
-            borderColor={auditData[tab.id].summary.totalShortfalls > 0 ? `${tab.color}.500` : 'green.500'}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: index * 0.05 }}
-            _hover={{ transform: 'translateY(-2px)', shadow: 'lg' }}
-        >
-            <CardBody py={4}>
-                <Flex justify="space-between" align="center">
-                    <VStack align="start" spacing={1}>
-                        <Text fontSize="xs" fontWeight="bold" color="gray.500" textTransform="uppercase">{tab.name}</Text>
-                        <HStack spacing={2}>
-                            <Icon as={auditData[tab.id].summary.totalShortfalls > 0 ? ExclamationTriangleIcon : CheckCircleIcon}
-                                color={auditData[tab.id].summary.totalShortfalls > 0 ? `${tab.color}.500` : 'green.500'} boxSize={6} />
-                            <Text fontSize="3xl" fontWeight="bold">{auditData[tab.id].summary.totalShortfalls}</Text>
-                        </HStack>
-                    </VStack>
-                    <Box p={3} bg={`${tab.color}.50`} borderRadius="full" color={`${tab.color}.500`}>
-                        <Icon as={tab.icon} boxSize={6} />
-                    </Box>
-                </Flex>
-            </CardBody>
-        </MotionCard>
-    );
+    const TabCard = ({ tab, index }) => {
+        const flagged = auditData[tab.id].summary.totalShortfalls;
+        return (
+            <MotionCard
+                onClick={() => openDetails(tab)}
+                cursor="pointer"
+                bg={cardBg}
+                shadow="lg"
+                borderRadius="xl"
+                borderLeft="4px solid"
+                borderColor={flagged > 0 ? `${tab.color}.500` : 'green.500'}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: index * 0.1 }}
+                overflow="hidden"
+                _hover={{ transform: 'translateY(-2px)', shadow: 'xl' }}
+            >
+                <CardBody py={6}>
+                    <Flex justify="space-between" align="center">
+                        <VStack align="start" spacing={2}>
+                            <Heading size="sm" color="gray.700" fontWeight="bold">{tab.name}</Heading>
+                            <HStack spacing={3} align="center">
+                                {flagged > 0 ? (
+                                    <Icon as={ExclamationTriangleIcon} boxSize={8} color={`${tab.color}.500`} />
+                                ) : (
+                                    <Icon as={ClipboardDocumentCheckIcon} boxSize={8} color="green.500" />
+                                )}
+                                <Text fontSize="4xl" fontWeight="extrabold" color={flagged > 0 ? `${tab.color}.600` : "green.600"}>
+                                    {flagged}
+                                </Text>
+                            </HStack>
+                            <Text fontSize="sm" color="gray.600" fontWeight="medium">
+                                {flagged > 0 ? 'Shortfall Detected' : 'All Met'}
+                            </Text>
+                        </VStack>
+                        <Box p={4} bg={flagged > 0 ? `${tab.color}.50` : "green.50"} borderRadius="full" color={flagged > 0 ? `${tab.color}.500` : "green.500"}>
+                            <Icon as={tab.icon} boxSize={8} />
+                        </Box>
+                    </Flex>
+                </CardBody>
+            </MotionCard>
+        );
+    };
 
     const CompactTable = ({ data, tab, onViewMore }) => {
         if (!data || data.length === 0) return null;
@@ -431,20 +445,44 @@ const PgAuditingConsole = () => {
                                             <Select placeholder="Period" value={filters.period} onChange={e => setFilters({ ...filters, period: e.target.value })} size="md" borderRadius="lg" isDisabled={!filters.academicYear}>
                                                 {periods.map(p => <option key={p} value={p}>{p}</option>)}
                                             </Select>
-                                            <Button
-                                                onClick={handleRunAudit}
-                                                colorScheme="blue"
-                                                bgGradient="linear(to-r, blue.500, purple.500)"
-                                                _hover={{ bgGradient: 'linear(to-r, blue.600, purple.600)', transform: 'translateY(-1px)' }}
-                                                isLoading={loading}
-                                                leftIcon={<PlayIcon style={{ width: '18px' }} />}
-                                                px={8}
-                                                borderRadius="lg"
-                                                isDisabled={!filters.batch || !filters.academicYear}
-                                                w="full"
-                                            >
-                                                Audit
-                                            </Button>
+                                            <Grid templateColumns={['1fr', '1fr 60px']} gap={2} alignItems="end">
+                                                <Button
+                                                    onClick={handleRunAudit}
+                                                    colorScheme="blue"
+                                                    bgGradient="linear(to-r, blue.500, purple.500)"
+                                                    _hover={{ bgGradient: 'linear(to-r, blue.600, purple.600)', transform: 'translateY(-1px)' }}
+                                                    isLoading={loading}
+                                                    leftIcon={<PlayIcon style={{ width: '18px' }} />}
+                                                    px={8}
+                                                    borderRadius="lg"
+                                                    isDisabled={!filters.batch || !filters.academicYear}
+                                                    w="full"
+                                                >
+                                                    Audit
+                                                </Button>
+                                                <HStack spacing={2}>
+                                                    <Tooltip label="Save Audit Snapshot">
+                                                        <IconButton
+                                                            icon={<DocumentArrowUpIcon style={{ width: '20px' }} />}
+                                                            colorScheme="green"
+                                                            variant="outline"
+                                                            onClick={() => toast({ title: 'Coming Soon', status: 'info' })}
+                                                            isDisabled={!hasAuditData || loading}
+                                                            aria-label="Save Snapshot"
+                                                        />
+                                                    </Tooltip>
+                                                    <Tooltip label="Export to Excel">
+                                                        <IconButton
+                                                            icon={<ArrowDownTrayIcon style={{ width: '20px' }} />}
+                                                            colorScheme="blue"
+                                                            variant="outline"
+                                                            onClick={() => toast({ title: 'Coming Soon', status: 'info' })}
+                                                            isDisabled={!hasAuditData || loading}
+                                                            aria-label="Export Excel"
+                                                        />
+                                                    </Tooltip>
+                                                </HStack>
+                                            </Grid>
                                         </Grid>
                                     </CardBody>
                                 </Card>

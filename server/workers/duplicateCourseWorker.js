@@ -29,6 +29,9 @@ async function runDuplicateAudit() {
         };
 
         allStudentRecords.forEach(r => {
+            const courseCodeUpper = r.course_code ? r.course_code.toUpperCase() : '';
+            if (!courseCodeUpper) return;
+
             if (!studentMap[r.student_id]) {
                 studentMap[r.student_id] = {
                     student_name: r.student_name,
@@ -38,14 +41,14 @@ async function runDuplicateAudit() {
                 };
             }
 
-            if (!studentMap[r.student_id].allAttempts[r.course_code]) {
-                studentMap[r.student_id].allAttempts[r.course_code] = [];
+            if (!studentMap[r.student_id].allAttempts[courseCodeUpper]) {
+                studentMap[r.student_id].allAttempts[courseCodeUpper] = [];
             }
 
-            let attemptStr = r.course_code;
+            let attemptStr = courseCodeUpper;
             if (r.grade) attemptStr += ` (${r.grade})`;
             
-            studentMap[r.student_id].allAttempts[r.course_code].push({
+            studentMap[r.student_id].allAttempts[courseCodeUpper].push({
                 str: attemptStr,
                 admission_date: r.admission_date
             });

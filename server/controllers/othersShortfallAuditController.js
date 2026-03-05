@@ -33,9 +33,11 @@ function evaluatePrereqString(prereqStr, studentCourses, studentCourseLetters, s
             if (!courseCode) continue;
             
             const gradeStatus = studentCourses[courseCode]; 
-            // In DegreeProgressAudit: 'Pass', 'Fail', or null (Enrolled)
-            // Precedence: Pass > Enrolled > Fail.
-            if (gradeStatus === 'Pass' || gradeStatus === null || gradeStatus === '') {
+            // Normalize grade check to be case-insensitive
+            const isPass = (val) => typeof val === 'string' && val.trim().toLowerCase() === 'pass';
+            const isEnrolled = (val) => val === null || val === '' || (typeof val === 'string' && val.trim().toLowerCase() === 'enrolled');
+
+            if (isPass(gradeStatus) || isEnrolled(gradeStatus)) {
                 groupSatisfied = true;
                 break;
             }
@@ -56,7 +58,7 @@ function evaluatePrereqString(prereqStr, studentCourses, studentCourseLetters, s
 
             const hasValidReplacement = uniqueReplacements.some(repCode => {
                 const repGrade = studentCourses[repCode.toUpperCase()];
-                return repGrade === 'Pass' || repGrade === null || repGrade === '';
+                return isPass(repGrade) || isEnrolled(repGrade);
             });
 
             if (hasValidReplacement) {
@@ -151,6 +153,9 @@ const othersShortfallAuditController = {
             };
 
             allStudentRecords.forEach(r => {
+                const courseCodeUpper = r.course_code ? r.course_code.toUpperCase() : '';
+                if (!courseCodeUpper) return;
+
                 if (!studentMap[r.student_id]) {
                     studentMap[r.student_id] = {
                         student_name: r.student_name,
@@ -163,10 +168,10 @@ const othersShortfallAuditController = {
                 }
 
                 // Compile hierarchy: Pass > Enrolled (null) > Fail
-                const currentGrade = studentMap[r.student_id].courses[r.course_code];
+                const currentGrade = studentMap[r.student_id].courses[courseCodeUpper];
                 const newGrade = r.grade_result;
                 const isPass = (val) => typeof val === 'string' && val.trim().toLowerCase() === 'pass';
-                const isEnrolled = (val) => val === null || val === '';
+                const isEnrolled = (val) => val === null || val === '' || (typeof val === 'string' && val.trim().toLowerCase() === 'enrolled');
 
                 let shouldUpdate = false;
                 if (currentGrade === undefined) {
@@ -180,8 +185,8 @@ const othersShortfallAuditController = {
                 }
 
                 if (shouldUpdate) {
-                    studentMap[r.student_id].courses[r.course_code] = newGrade;
-                    studentMap[r.student_id].courseLetters[r.course_code] = r.grade;
+                    studentMap[r.student_id].courses[courseCodeUpper] = newGrade;
+                    studentMap[r.student_id].courseLetters[courseCodeUpper] = r.grade;
                 }
             });
 

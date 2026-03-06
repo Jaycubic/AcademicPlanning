@@ -389,12 +389,29 @@ const specializationAuditingController = {
 
           // Forward: Main -> [Replacements]
           if (!majorNegMap[rule.major][mainCourse]) majorNegMap[rule.major][mainCourse] = [];
-          majorNegMap[rule.major][mainCourse].push({ minor: rule.minor, replacements });
+          
+          // Only add the forward rule if it's not already identical to prevent duplicates
+          const forwardExists = majorNegMap[rule.major][mainCourse].some(existing => 
+            existing.minor === rule.minor && 
+            existing.replacements.length === replacements.length &&
+            existing.replacements.every((val, index) => val === replacements[index])
+          );
+          if (!forwardExists) {
+            majorNegMap[rule.major][mainCourse].push({ minor: rule.minor, replacements });
+          }
 
           // Reverse: Replacement -> [Main] (Bidirectional Substitution)
           replacements.forEach(rep => {
             if (!majorNegMap[rule.major][rep]) majorNegMap[rule.major][rep] = [];
-            majorNegMap[rule.major][rep].push({ minor: rule.minor, replacements: [mainCourse] });
+            
+            // Bidirectional map: If rep is missing, mainCourse can replace it.
+            const reverseExists = majorNegMap[rule.major][rep].some(existing => 
+              existing.minor === rule.minor && 
+              existing.replacements.includes(mainCourse)
+            );
+            if (!reverseExists) {
+              majorNegMap[rule.major][rep].push({ minor: rule.minor, replacements: [mainCourse] });
+            }
           });
         }
 
@@ -404,12 +421,27 @@ const specializationAuditingController = {
 
           // Forward: Main -> [Replacements]
           if (!minorNegMap[rule.minor][mainCourse]) minorNegMap[rule.minor][mainCourse] = [];
-          minorNegMap[rule.minor][mainCourse].push({ major: rule.major, replacements });
+          
+          const forwardExists = minorNegMap[rule.minor][mainCourse].some(existing => 
+            existing.major === rule.major && 
+            existing.replacements.length === replacements.length &&
+            existing.replacements.every((val, index) => val === replacements[index])
+          );
+          if (!forwardExists) {
+            minorNegMap[rule.minor][mainCourse].push({ major: rule.major, replacements });
+          }
 
-          // Reverse: Replacement -> [Main]
+          // Reverse: Replacement -> [Main] (Bidirectional Substitution)
           replacements.forEach(rep => {
             if (!minorNegMap[rule.minor][rep]) minorNegMap[rule.minor][rep] = [];
-            minorNegMap[rule.minor][rep].push({ major: rule.major, replacements: [mainCourse] });
+            
+            const reverseExists = minorNegMap[rule.minor][rep].some(existing => 
+              existing.major === rule.major && 
+              existing.replacements.includes(mainCourse)
+            );
+            if (!reverseExists) {
+              minorNegMap[rule.minor][rep].push({ major: rule.major, replacements: [mainCourse] });
+            }
           });
         }
       });

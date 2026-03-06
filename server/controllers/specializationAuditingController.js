@@ -490,6 +490,7 @@ const specializationAuditingController = {
 
                 if (rules.length > 0 && isTargetDebug) {
                   console.log(`[DEBUG NEG-PREREQ MAJOR] Student ${studentId} (${data.major}) missing ${reqCode}. Found ${rules.length} rule(s) for replacement.`);
+                  console.log(`[DEBUG NEG-PREREQ MAJOR]      -> Course Record for Student: ${JSON.stringify(Object.keys(data.courses))}`);
                 } else {
                   // Uncomment to see every missing course attempt:
                   // console.log(`[DEBUG NEG-PREREQ MAJOR] Student ${studentId} missing ${reqCode}, but NO replacement rules found for Major ${data.major}.`);
@@ -521,11 +522,12 @@ const specializationAuditingController = {
 
                   if (rules.length > 0 && isTargetDebug) {
                     let status = 'Not Taken (undefined)';
+                    const existsInRecord = data.courses.hasOwnProperty(repCode);
                     if (repGrade === 'Pass') status = 'Passed';
                     if (repGrade === null) status = 'Enrolled (In Progress)';
                     if (typeof repGrade === 'string' && repGrade !== 'Pass') status = `Failed (${repGrade})`;
 
-                    console.log(`[DEBUG NEG-PREREQ MAJOR]      -> Checking Replacement '${repCode}': Status = ${status} ==> ${isValid ? 'VALID - WILL REPLACE' : 'INVALID'}`);
+                    console.log(`[DEBUG NEG-PREREQ MAJOR]      -> Checking Replacement '${repCode}' (Exists in DB record: ${existsInRecord}): Status = ${status} ==> ${isValid ? 'VALID - WILL REPLACE' : 'INVALID'}`);
                   }
                   return isValid;
                 });
@@ -670,6 +672,7 @@ const specializationAuditingController = {
                 
                 if (rules.length > 0 && isTargetDebug) {
                   console.log(`[DEBUG NEG-PREREQ MINOR] Student ${studentId} (${data.minor}) missing ${reqCode}. Found ${rules.length} rule(s) for replacement.`);
+                  console.log(`[DEBUG NEG-PREREQ MINOR]      -> Course Record for Student: ${JSON.stringify(Object.keys(data.courses))}`);
                 }
 
                 const applicableRules = rules.filter(r => {
@@ -694,11 +697,12 @@ const specializationAuditingController = {
 
                   if (rules.length > 0 && isTargetDebug) {
                     let status = 'Not Taken (undefined)';
+                    const existsInRecord = data.courses.hasOwnProperty(repCode);
                     if (repGrade === 'Pass') status = 'Passed';
                     if (repGrade === null) status = 'Enrolled (In Progress)';
                     if (typeof repGrade === 'string' && repGrade !== 'Pass') status = `Failed (${repGrade})`;
 
-                    console.log(`[DEBUG NEG-PREREQ MINOR]      -> Checking Replacement '${repCode}': Status = ${status} ==> ${isValid ? 'VALID - WILL REPLACE' : 'INVALID'}`);
+                    console.log(`[DEBUG NEG-PREREQ MINOR]      -> Checking Replacement '${repCode}' (Exists in DB record: ${existsInRecord}): Status = ${status} ==> ${isValid ? 'VALID - WILL REPLACE' : 'INVALID'}`);
                   }
                   return isValid;
                 });

@@ -5,32 +5,41 @@ const sequelize = require('../config/connection');
 async function runCleanup() {
     try {
         const { batch } = workerData || {};
-        
-        // This query trims ALL trailing '#' from the course_code column.
-        let query = `
+        // 1. Trim ALL trailing '#' from the course_code column in degreeprogressaudit
+        let hashQuery = `
             UPDATE "app"."degreeprogressaudit" 
             SET course_code = regexp_replace(course_code, '#+$', '') 
             WHERE course_code LIKE '%#'
         `;
-        let replacements = {};
+        let hashReplacements = {};
 
         if (batch) {
-            query += ` AND class_year = :batch`;
-            replacements.batch = batch;
-            // console.log(`[CleanCourseCodesWorker] Starting trailing hash cleanup for batch ${batch}...`);
-        } else {
-            // console.log(`[CleanCourseCodesWorker] Starting global trailing hash cleanup...`);
+            hashQuery += ` AND class_year = :batch`;
+            hashReplacements.batch = batch;
         }
 
-        const [results, metadata] = await sequelize.query(query, { replacements });
-        const updatedCount = metadata.rowCount || 0;
+        const [hashResults, hashMetadata] = await sequelize.query(hashQuery, { replacements: hashReplacements });
+        const hashCount = hashMetadata.rowCount || 0;
         
-        if (updatedCount > 0) {
-            console.log(`[CleanCourseCodesWorker] SUCCESS: Cleaned ${updatedCount} records with trailing '#' symbols.`);
+        if (hashCount > 0) {
+            console.log(`[CleanCourseCodesWorker] Cleaned ${hashCount} records with trailing '#' symbols.`);
+        }
+
+        // 2. Fix 'S0CY281' typo in negative_prerequisites table
+        let typoQuery = `
+            UPDATE "app"."negative_prerequisites"
+            SET negative_prerequisites = regexp_replace(negative_prerequisites, 'S0CY281', 'SOCY281', 'g')
+            WHERE negative_prerequisites LIKE '%S0CY281%'
+        `;
+        const [typoResults, typoMetadata] = await sequelize.query(typoQuery);
+        const typoCount = typoMetadata.rowCount || 0;
+
+        if (typoCount > 0) {
+            console.log(`[CleanCourseCodesWorker] Fixed 'S0CY281' typo in ${typoCount} negative prerequisite rules.`);
         }
 
         if (parentPort) {
-            parentPort.postMessage({ success: true, updatedCount });
+            parentPort.postMessage({ success: true, hashCount, typoCount });
         }
     } catch (error) {
         console.error(`[CleanCourseCodesWorker] ERROR:`, error);

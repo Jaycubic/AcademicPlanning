@@ -378,6 +378,11 @@ const specializationAuditingController = {
       const minorNegMap = {};
 
       negRuleData.forEach(rule => {
+        // Fix Typo 'S0CY281' -> 'SOCY281' in memory for immediate audit success
+        if (rule.negative_prerequisites && rule.negative_prerequisites.includes('S0CY281')) {
+          rule.negative_prerequisites = rule.negative_prerequisites.replace(/S0CY281/g, 'SOCY281');
+        }
+
         const replacements = rule.negative_prerequisites ? rule.negative_prerequisites.split(',').map(s => s.trim()) : [];
         const mainCourse = rule.course_code;
 
@@ -551,12 +556,13 @@ const specializationAuditingController = {
                   const ruleMinor = r.minor ? r.minor.trim() : null; // Normalize
                   const studentMinor = data.minor;
 
-                  // Match if Rule has NO Minor constraint OR Rule Match matches Student Minor
-                  const matches = (!ruleMinor) || (ruleMinor === studentMinor);
+                  // Independent Logic: If it's stored in majorNegMap, it's a rule for this Major.
+                  // We treat it as valid for this Major check regardless of the Minor (Independence).
+                  const matches = true; 
 
                   if (rules.length > 0 && isTargetDebug) {
-                    console.log(`[DEBUG NEG-PREREQ MAJOR]   -> Eval Rule Minor Constraint Target: '${ruleMinor || 'ANY'}' vs Student Minor: '${studentMinor}' ==> ${matches ? 'MATCH' : 'SKIP'}`);
-                    if (matches) console.log(`[DEBUG NEG-PREREQ MAJOR]      -> Replacements allowed by rule: [${r.replacements.join(', ')}]`);
+                    console.log(`[DEBUG NEG-PREREQ MAJOR]   -> Eval Rule (Independent): Major Rule Indexed for student's Major '${data.major}'. Ignoring Minor constraint '${ruleMinor}' in Major Audit.`);
+                    console.log(`[DEBUG NEG-PREREQ MAJOR]      -> Replacements allowed by rule: [${r.replacements.join(', ')}]`);
                   }
                   return matches;
                 });
@@ -729,11 +735,12 @@ const specializationAuditingController = {
                   const ruleMajor = r.major ? r.major.trim() : null;
                   const studentMajor = data.major;
 
-                  const matches = (!ruleMajor) || (ruleMajor === studentMajor);
+                  // Independent Logic: If it's stored in minorNegMap, it's a rule for this Minor.
+                  const matches = true;
 
                   if (rules.length > 0 && isTargetDebug) {
-                    console.log(`[DEBUG NEG-PREREQ MINOR]   -> Eval Rule Major Constraint Target: '${ruleMajor || 'ANY'}' vs Student Major: '${studentMajor}' ==> ${matches ? 'MATCH' : 'SKIP'}`);
-                    if (matches) console.log(`[DEBUG NEG-PREREQ MINOR]      -> Replacements allowed by rule: [${r.replacements.join(', ')}]`);
+                    console.log(`[DEBUG NEG-PREREQ MINOR]   -> Eval Rule (Independent): Minor Rule Indexed for student's Minor '${data.minor}'. Ignoring Major constraint '${ruleMajor}' in Minor Audit.`);
+                    console.log(`[DEBUG NEG-PREREQ MINOR]      -> Replacements allowed by rule: [${r.replacements.join(', ')}]`);
                   }
                   return matches;
                 });

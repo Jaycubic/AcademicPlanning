@@ -536,7 +536,7 @@ const specializationAuditingController = {
                 // Not passed/enrolled. Check Negative Prerequisites (Replacements)
                 // 1. Get all rules defined for this Major and Course
                 const rules = (majorNegMap[data.major] || {})[reqCode] || [];
-                const isTargetDebug = studentId === '230167' || studentId === '230187';
+                const isTargetDebug = studentId === '230357';
 
                 if (rules.length > 0 && isTargetDebug) {
                   console.log(`[DEBUG NEG-PREREQ MAJOR] Student ${studentId} (${data.major}) missing ${reqCode}. Found ${rules.length} rule(s) for replacement.`);
@@ -718,7 +718,7 @@ const specializationAuditingController = {
 
                 // Check Negative Prerequisites (Replacements)
                 const rules = (minorNegMap[data.minor] || {})[reqCode] || [];
-                const isTargetDebug = studentId === '230167' || studentId === '230187';
+                const isTargetDebug = studentId === '230357';
                 
                 if (rules.length > 0 && isTargetDebug) {
                   console.log(`[DEBUG NEG-PREREQ MINOR] Student ${studentId} (${data.minor}) missing ${reqCode}. Found ${rules.length} rule(s) for replacement.`);

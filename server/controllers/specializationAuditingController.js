@@ -241,6 +241,19 @@ const specializationAuditingController = {
       // We do this ONCE to avoid repeated DB queries inside loops.
       // console.log('[Specialization Audit] Fetching student course history...');
 
+      // --- Background Worker: Clean Trailing Hashes from Course Codes ---
+      try {
+        const { Worker } = require('worker_threads');
+        const path = require('path');
+        const cleanupWorkerPath = path.join(__dirname, '../workers/cleanCourseCodesWorker.js');
+        const cleaner = new Worker(cleanupWorkerPath, { workerData: { batch } });
+        cleaner.on('error', (err) => console.error('[CleanCourseCodesWorker Background] Error:', err));
+        // Note: We don't await this, it runs in parallel so the current user isn't blocked.
+      } catch (err) {
+        console.error('[Specialization Audit] Failed to spawn course cleanup worker:', err);
+      }
+      // ------------------------------------------------------------------
+
       const allStudentRecords = await DegreeProgressAudit.findAll({
         where: {
           class_year: batch,
@@ -265,6 +278,11 @@ const specializationAuditingController = {
       };
 
       allStudentRecords.forEach(r => {
+        // Strip trailing hashtags dynamically so this real-time audit doesn't fail
+        if (r.course_code && typeof r.course_code === 'string') {
+          r.course_code = r.course_code.replace(/#+$/, '').trim();
+        }
+
         if (!studentMap[r.student_id]) {
           studentMap[r.student_id] = {
             student_name: r.student_name,

@@ -486,8 +486,9 @@ const specializationAuditingController = {
                 // Not passed/enrolled. Check Negative Prerequisites (Replacements)
                 // 1. Get all rules defined for this Major and Course
                 const rules = (majorNegMap[data.major] || {})[reqCode] || [];
+                const isTargetDebug = studentId === '230167' || studentId === '230187';
 
-                if (rules.length > 0) {
+                if (rules.length > 0 && isTargetDebug) {
                   console.log(`[DEBUG NEG-PREREQ MAJOR] Student ${studentId} (${data.major}) missing ${reqCode}. Found ${rules.length} rule(s) for replacement.`);
                 } else {
                   // Uncomment to see every missing course attempt:
@@ -502,7 +503,7 @@ const specializationAuditingController = {
                   // Match if Rule has NO Minor constraint OR Rule Match matches Student Minor
                   const matches = (!ruleMinor) || (ruleMinor === studentMinor);
 
-                  if (rules.length > 0) {
+                  if (rules.length > 0 && isTargetDebug) {
                     console.log(`[DEBUG NEG-PREREQ MAJOR]   -> Eval Rule Minor Constraint Target: '${ruleMinor || 'ANY'}' vs Student Minor: '${studentMinor}' ==> ${matches ? 'MATCH' : 'SKIP'}`);
                     if (matches) console.log(`[DEBUG NEG-PREREQ MAJOR]      -> Replacements allowed by rule: [${r.replacements.join(', ')}]`);
                   }
@@ -518,7 +519,7 @@ const specializationAuditingController = {
                   const repGrade = data.courses[repCode];
                   const isValid = repGrade === 'Pass' || repGrade === null;
 
-                  if (rules.length > 0) {
+                  if (rules.length > 0 && isTargetDebug) {
                     let status = 'Not Taken (undefined)';
                     if (repGrade === 'Pass') status = 'Passed';
                     if (repGrade === null) status = 'Enrolled (In Progress)';
@@ -530,11 +531,11 @@ const specializationAuditingController = {
                 });
 
                 if (hasPassedReplacement) {
-                  if (rules.length > 0) console.log(`[DEBUG NEG-PREREQ MAJOR]   => RESULT: Student ${studentId} SKIP Flagging '${reqCode}'. Valid replacement found.`);
+                  if (rules.length > 0 && isTargetDebug) console.log(`[DEBUG NEG-PREREQ MAJOR]   => RESULT: Student ${studentId} SKIP Flagging '${reqCode}'. Valid replacement found.`);
                   return; // Don't flag
                 }
 
-                if (rules.length > 0) console.log(`[DEBUG NEG-PREREQ MAJOR]   => RESULT: Student ${studentId} FLAG '${reqCode}'. No valid replacement passed/enrolled.`);
+                if (rules.length > 0 && isTargetDebug) console.log(`[DEBUG NEG-PREREQ MAJOR]   => RESULT: Student ${studentId} FLAG '${reqCode}'. No valid replacement passed/enrolled.`);
 
                 // If we reach here, it's a genuine shortfall
                 if (grade === undefined) {
@@ -665,8 +666,9 @@ const specializationAuditingController = {
 
                 // Check Negative Prerequisites (Replacements)
                 const rules = (minorNegMap[data.minor] || {})[reqCode] || [];
+                const isTargetDebug = studentId === '230167' || studentId === '230187';
                 
-                if (rules.length > 0) {
+                if (rules.length > 0 && isTargetDebug) {
                   console.log(`[DEBUG NEG-PREREQ MINOR] Student ${studentId} (${data.minor}) missing ${reqCode}. Found ${rules.length} rule(s) for replacement.`);
                 }
 
@@ -676,7 +678,7 @@ const specializationAuditingController = {
 
                   const matches = (!ruleMajor) || (ruleMajor === studentMajor);
 
-                  if (rules.length > 0) {
+                  if (rules.length > 0 && isTargetDebug) {
                     console.log(`[DEBUG NEG-PREREQ MINOR]   -> Eval Rule Major Constraint Target: '${ruleMajor || 'ANY'}' vs Student Major: '${studentMajor}' ==> ${matches ? 'MATCH' : 'SKIP'}`);
                     if (matches) console.log(`[DEBUG NEG-PREREQ MINOR]      -> Replacements allowed by rule: [${r.replacements.join(', ')}]`);
                   }
@@ -690,7 +692,7 @@ const specializationAuditingController = {
                   const repGrade = data.courses[repCode];
                   const isValid = repGrade === 'Pass' || repGrade === null;
 
-                  if (rules.length > 0) {
+                  if (rules.length > 0 && isTargetDebug) {
                     let status = 'Not Taken (undefined)';
                     if (repGrade === 'Pass') status = 'Passed';
                     if (repGrade === null) status = 'Enrolled (In Progress)';
@@ -702,11 +704,11 @@ const specializationAuditingController = {
                 });
 
                 if (hasPassedReplacement) {
-                  if (rules.length > 0) console.log(`[DEBUG NEG-PREREQ MINOR]   => RESULT: Student ${studentId} SKIP Flagging '${reqCode}'. Valid replacement found.`);
+                  if (rules.length > 0 && isTargetDebug) console.log(`[DEBUG NEG-PREREQ MINOR]   => RESULT: Student ${studentId} SKIP Flagging '${reqCode}'. Valid replacement found.`);
                   return;
                 }
                 
-                if (rules.length > 0) console.log(`[DEBUG NEG-PREREQ MINOR]   => RESULT: Student ${studentId} FLAG '${reqCode}'. No valid replacement passed/enrolled.`);
+                if (rules.length > 0 && isTargetDebug) console.log(`[DEBUG NEG-PREREQ MINOR]   => RESULT: Student ${studentId} FLAG '${reqCode}'. No valid replacement passed/enrolled.`);
 
                 // If we reach here, it's a genuine shortfall
                 if (grade === undefined) {

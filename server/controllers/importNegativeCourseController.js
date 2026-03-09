@@ -7,7 +7,7 @@ const NegativePrerequisite = require('../models/NegativePrerequisite');
 
 async function findUserRowWithRefreshToken() {
     const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
-    const replacements = { email: "jofrey.joseph@flame.edu.in" };
+    const replacements = { email: "sandeep.yadav@flame.edu.in" };
     try {
         const rows = await sequelize.query(sql, { replacements, type: QueryTypes.SELECT });
         if (rows.length === 0) {

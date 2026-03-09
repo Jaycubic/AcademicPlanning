@@ -8,7 +8,7 @@ const Department = require('../models/Department');
 const Area = require('../models/Area');
 const Hod = require('../models/Hod');
 
-const USER_EMAIL = 'jofrey.joseph@flame.edu.in';
+const USER_EMAIL = 'sandeep.yadav@flame.edu.in';
 
 async function findUserRowWithRefreshToken() {
   const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;

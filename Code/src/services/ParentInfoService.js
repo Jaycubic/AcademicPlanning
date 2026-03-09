@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { load } from '@fingerprintjs/fingerprintjs';
 
-const API_URL = 'http://flameprogramoffice.in/students';
+const API_URL = '/api/students';
 
 class ParentInfoService {
   async getDeviceId() {

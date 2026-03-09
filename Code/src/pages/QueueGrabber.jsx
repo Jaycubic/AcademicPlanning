@@ -29,7 +29,7 @@ import { FaClock, FaUserPlus, FaCalendarCheck, FaCheckCircle, FaHandPaper, FaSto
 import { queueDashboardService } from '../services/QueueDashboardService';
 import { emitGrabGesture } from '../services/Gesture';
 
-const socket = io('http://flameprogramoffice.in', {
+const socket = io({
   path: "/socket.io",
   transports: ['websocket']
 });

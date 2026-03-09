@@ -26,7 +26,7 @@ class TaskService {
       this.socket.disconnect();
     }
     // Force polling to avoid WebSocket connection failures
-    this.socket = io("http://flameprogramoffice.in", { 
+    this.socket = io({ 
       path: "/socket.io",
       transports: ['websocket']
     });

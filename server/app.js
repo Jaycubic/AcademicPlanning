@@ -150,10 +150,10 @@ app.use('/api/area', areaRoutes);
 app.use('/api/hod', hodRoutes);
 app.use('/api/faculty', facultyRoutes);
 app.use("/api/pdf", pdfRoute);
-app.use(EmployeeRoute);
+app.use('/api', EmployeeRoute);
 app.use('/api/activity-tracker', require('./routes/activityTrackerRoutes.js'));
 app.use('/api/settings', require('./routes/settingsRoutes.js'));
-app.use('/legal-documents', legalRoutes);
+app.use('/api/legal-documents', legalRoutes);
 app.use('/api/students-major-minor', studentsMajorMinorRoutes);
 app.use('/api/annexure', annexureRoutes);
 app.use('/api/annexurestudentcourses', annexureStudentCoursesRoutes);
@@ -190,9 +190,9 @@ app.use('/api/study-abroad', studyAbroadRoutes);
 app.use('/api/specs-course-preq', specsCoursePreqRoutes);
 app.use('/api/others-shortfall', othersShortfallRoutes);
 app.use('/api/pg-core-course-auditing', pgCoreCourseAuditRoutes);
-app.use('/students', studentRoutes);
+app.use('/api/students', studentRoutes);
 app.use('/generated_pdfs', express.static('/opt/View/AcademicPlanning/server/generated_pdfs'));
-app.use('/Photos', express.static('/opt/View/StudentTrackingSystem/server/Photos'));
+app.use('/api/Photos', express.static('/opt/View/StudentTrackingSystem/server/Photos'));
 // Error handling middleware
 app.use((err, req, res, next) => {
   logger.error(err, 'Unhandled error');

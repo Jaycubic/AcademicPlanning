@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 const API_URL = '/api/reports';
-const STUDENTS_API_URL = 'http://flameprogramoffice.in/students';
+const STUDENTS_API_URL = '/api/students';
 
 class ReportService {
   async getReportData(page = 1, filters = {}) {

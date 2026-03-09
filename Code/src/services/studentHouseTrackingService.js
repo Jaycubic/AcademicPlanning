@@ -1,7 +1,7 @@
 // src/services/studentHouseTrackingService.js
 import axios from 'axios';
 
-const API_URL = 'http://flameprogramoffice.in/students';
+const API_URL = '/api/students';
 
 const studentHouseTrackingService = {
   getHousingDetails: async (page = 1, filters = {}) => {

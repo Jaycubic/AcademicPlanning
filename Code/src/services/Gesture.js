@@ -1,6 +1,6 @@
 import { io } from "socket.io-client";
 
-const socket = io('http://flameprogramoffice.in', {
+const socket = io({
   path: "/socket.io",
   transports: ['websocket']
 });

@@ -30,7 +30,7 @@ import {
 import { FaClock, FaUserPlus, FaCalendarCheck, FaTrash } from 'react-icons/fa';
 import { queueDashboardService } from '../services/QueueDashboardService';
 
-const socket = io('http://flameprogramoffice.in', {
+const socket = io({
   path: "/socket.io",
   transports: ['websocket']
 });
@@ -43,7 +43,7 @@ function QueueDashboard() {
   const [fontSize, setFontSize] = useState('md');
   const toast = useToast();
   const audio = useMemo(
-    () => new Audio('http://flameprogramoffice.in/api/queue-dashboard/sounds/ding-dong.wav'),
+    () => new Audio('/api/queue-dashboard/sounds/ding-dong.wav'),
     []
   );
   const prevActiveQueuesRef = useRef([]);

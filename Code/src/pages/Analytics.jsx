@@ -188,14 +188,14 @@ function StudentInfoTable() {
   // Handle PDF preview/download
   const handlePreviewPDF = () => {
     if (pdfPath) {
-      window.open(`http://flameprogramoffice.in${pdfPath}`, '_blank');
+      window.open(`${pdfPath}`, '_blank');
     }
   };
 
   const handleDownloadPDF = () => {
     if (pdfPath) {
       const link = document.createElement('a');
-      link.href = `http://flameprogramoffice.in${pdfPath}`;
+      link.href = `${pdfPath}`;
       link.download = 'student_ids.pdf';
       link.click();
     }

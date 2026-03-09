@@ -97,7 +97,7 @@ function ReportDayDashboard() {
   }, [reportedCurrentPage, filters.department]);
 
   useEffect(() => {
-    const socket = io('http://flameprogramoffice.in', {
+    const socket = io({
       path: "/socket.io",
       transports: ['websocket'],
       withCredentials: true,

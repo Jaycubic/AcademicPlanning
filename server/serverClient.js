@@ -7,7 +7,7 @@ const helmet = require('helmet');
 
 const app = express();
 
-const REMOTE_PHOTO_BASE = 'http://flameprogramoffice.in/api/photos';
+const REMOTE_PHOTO_BASE = 'http://flameprogramoffice.in/api/Photos';
 
 // ---- SECURITY / CSP ----
 // This CSP allows:

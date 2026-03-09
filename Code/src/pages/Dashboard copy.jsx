@@ -81,7 +81,7 @@ function Dashboard() {
   const cityGraphModal = useDisclosure();
 
   useEffect(() => {
-    const socket = io("http://flameprogramoffice.in");
+    const socket = io();
     socket.on("connect", () => {
       console.log("Connected to Socket.IO server:", socket.id);
       socket.emit("requestData");

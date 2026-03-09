@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_URL = 'http://flameprogramoffice.in/keys';
+const API_URL = '/api/keys';
 
 const keyService = {
   issueKey: async (studentId) => {

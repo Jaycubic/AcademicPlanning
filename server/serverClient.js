@@ -1,13 +1,13 @@
 // serverClient.js
 const express = require('express');
-const https = require('https');
+const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const helmet = require('helmet');
 
 const app = express();
 
-const REMOTE_PHOTO_BASE = 'https://flameprogramoffice.in:5050/photos';
+const REMOTE_PHOTO_BASE = 'http://flameprogramoffice.in/api/photos';
 
 // ---- SECURITY / CSP ----
 // This CSP allows:
@@ -28,9 +28,8 @@ app.use(
         // Allow fetch/websocket direct to backend origin
         connectSrc: [
           "'self'",
-          "https://flameprogramoffice.in:5050",
-          "wss://flameprogramoffice.in:3030",
-          "wss://flameprogramoffice.in:5050"
+          "http://flameprogramoffice.in",
+          "ws://flameprogramoffice.in"
         ],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
@@ -94,16 +93,9 @@ app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, '..', 'Code', 'dist', 'index.html'));
 });
 
-// SSL certs
-const sslOptions = {
-  cert: fs.readFileSync('/opt/View/sslcertificates/programcertificate.crt'),
-  ca: fs.readFileSync('/opt/View/sslcertificates/program_bundle.crt'),
-  key: fs.readFileSync('/opt/View/sslcertificates/programoffice.key'),
-};
-
 const PORT = process.env.PORT || 3030;
 const HOST = process.env.HOST || '0.0.0.0';
 
-https.createServer(sslOptions, app).listen(PORT, HOST, () => {
-  console.log(`Frontend server running on https://${HOST}:${PORT}`);
+http.createServer(app).listen(PORT, HOST, () => {
+  console.log(`Frontend server running on http://${HOST}:${PORT}`);
 });

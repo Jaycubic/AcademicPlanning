@@ -3,7 +3,7 @@ import axios from 'axios';
 import { load } from '@fingerprintjs/fingerprintjs';
 import { io } from "socket.io-client";
 
-const API_URL = 'https://flameprogramoffice.in:5050/api/tasks';
+const API_URL = 'http://flameprogramoffice.in/api/tasks';
 
 class TaskService {
   constructor() {
@@ -26,8 +26,9 @@ class TaskService {
       this.socket.disconnect();
     }
     // Force polling to avoid WebSocket connection failures
-    this.socket = io("https://flameprogramoffice.in:5050", { 
-      transports: ['polling']
+    this.socket = io("http://flameprogramoffice.in", { 
+      path: "/api/socket.io",
+      transports: ['websocket']
     });
     this.socket.on("connect", () => {
       console.log("Connected to Socket.IO server (polling):", this.socket.id);

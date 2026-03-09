@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_URL = 'https://flameprogramoffice.in:5050/api/organizations';
+const API_URL = 'http://flameprogramoffice.in/api/organizations';
 
 class OrganizationService {
   getAuthHeaders() {

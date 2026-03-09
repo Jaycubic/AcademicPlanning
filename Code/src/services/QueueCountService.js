@@ -2,7 +2,7 @@ import axios from 'axios';
 import { load } from '@fingerprintjs/fingerprintjs';
 import { locationService } from './locationService';
 
-const API_URL = 'https://flameprogramoffice.in:5050/api/queue-count';
+const API_URL = 'http://flameprogramoffice.in/api/queue-count';
 
 class QueueCountService {
   async getDeviceId() {

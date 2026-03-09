@@ -4,7 +4,7 @@ const cors = require('cors');
 const bodyParser = require("body-parser");
 const cron = require("node-cron");
 require('dotenv').config();
-const https = require('https');
+const http = require('http');
 const fs = require('fs');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
@@ -98,28 +98,22 @@ const othersShortfallRoutes = require('./routes/othersShortfallRoutes.js');
 const pgCoreCourseAuditRoutes = require('./routes/PgMscAudit/PgCoreCourseAuditRoutes');
 const app = express();
 
+app.set('trust proxy', 1); // Trust the first proxy (e.g., Cloudflare)
 app.use(helmet());
 app.use(cookieParser());
 
 // Per-IP rate limiting (DDoS / brute-force protection)
 app.use(globalLimiter);
 
-// Load SSL certificates
-const sslOptions = {
-  cert: fs.readFileSync('/opt/View/sslcertificates/programcertificate.crt'),
-  ca: fs.readFileSync('/opt/View/sslcertificates/program_bundle.crt'),
-  key: fs.readFileSync('/opt/View/sslcertificates/programoffice.key'),
-};
-
-// Create HTTPS server and bind Socket.IO
-const server = https.createServer(sslOptions, app);
+// Create HTTP server and bind Socket.IO
+const server = http.createServer(app);
 const io = setupSocket(server);
 
 
 // Middleware
 app.use(helmet());
 app.use(cors({
-  origin: 'https://flameprogramoffice.in:3030', // Allow frontend origin
+  origin: 'http://flameprogramoffice.in', // Allow frontend origin
   credentials: true // Allow credentials (cookies) if needed
 }));
 app.use(express.json());

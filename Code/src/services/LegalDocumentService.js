@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_URL = 'https://flameprogramoffice.in:5050/legal-documents';
+const API_URL = 'http://flameprogramoffice.in/legal-documents';
 
 class LegalDocumentService {
   // Fetch all legal documents

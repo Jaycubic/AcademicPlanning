@@ -2,7 +2,7 @@
 import axios from 'axios';
 import { load } from '@fingerprintjs/fingerprintjs';
 
-const API_BASE = 'https://flameprogramoffice.in:5050/api';
+const API_BASE = 'http://flameprogramoffice.in/api';
 const UOK_URL = `${API_BASE}/uok-auditing`;
 const SPORTS_URL = `${API_BASE}/sports-auditing`;
 const CGPA_URL = `${API_BASE}/cgpa-auditing`;

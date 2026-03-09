@@ -1,7 +1,7 @@
 // Code\src\services\DashboardService.js
 import axios from 'axios';
 
-const API_URL = 'https://flameprogramoffice.in:5050/api'; // Adjust as needed
+const API_URL = 'http://flameprogramoffice.in/api'; // Adjust as needed
 
 const DashboardService = {
   getTotalStudents: async () => {

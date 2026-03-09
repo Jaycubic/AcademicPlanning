@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { load } from '@fingerprintjs/fingerprintjs';
 
-const API_URL = 'https://flameprogramoffice.in:5050/api/locations';
+const API_URL = 'http://flameprogramoffice.in/api/locations';
 
 class LocationService {
   async getDeviceId() {

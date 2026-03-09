@@ -98,7 +98,7 @@ function ReportDayDashboard() {
 
   useEffect(() => {
     const socket = io('http://flameprogramoffice.in', {
-      path: "/api/socket.io",
+      path: "/socket.io",
       transports: ['websocket'],
       withCredentials: true,
       query: { token: localStorage.getItem('token') },

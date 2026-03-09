@@ -251,7 +251,7 @@ function Dashboard() {
   // Initial Data Fetch
   useEffect(() => {
     const socket = io("http://flameprogramoffice.in", {
-      path: "/api/socket.io",
+      path: "/socket.io",
       transports: ['websocket']
     });
 

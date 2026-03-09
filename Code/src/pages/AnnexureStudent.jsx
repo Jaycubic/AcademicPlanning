@@ -161,7 +161,7 @@ function AnnexureStudent() {
   const socket = useMemo(
     () =>
       io('http://flameprogramoffice.in', {
-        path: '/api/socket.io',
+        path: '/socket.io',
         transports: ['websocket'],
         autoConnect: true,
       }),

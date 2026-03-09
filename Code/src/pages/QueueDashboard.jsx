@@ -31,7 +31,7 @@ import { FaClock, FaUserPlus, FaCalendarCheck, FaTrash } from 'react-icons/fa';
 import { queueDashboardService } from '../services/QueueDashboardService';
 
 const socket = io('http://flameprogramoffice.in', {
-  path: "/api/socket.io",
+  path: "/socket.io",
   transports: ['websocket']
 });
 

@@ -1,5 +1,5 @@
 // Login.jsx
-import React, { useState, useEffect, useRef } from 'react'; 
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Box,
   Button,
@@ -263,7 +263,7 @@ function Login() {
     setError('');
     setIsLoading(true);
     try {
-      const response = await fetch('http://flameprogramoffice.in/api/auth/forgot-password', {
+      const response = await fetch('/api/auth/forgot-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
@@ -287,7 +287,7 @@ function Login() {
     setError('');
     setIsLoading(true);
     try {
-      const response = await fetch('http://flameprogramoffice.in/api/auth/verify-reset-code', {
+      const response = await fetch('/api/auth/verify-reset-code', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, code }),
@@ -314,7 +314,7 @@ function Login() {
     setError('');
     setIsLoading(true);
     try {
-      const response = await fetch('http://flameprogramoffice.in/api/auth/verify-reset-2fa', {
+      const response = await fetch('/api/auth/verify-reset-2fa', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId: resetUserId, code: twoFACode }),
@@ -337,7 +337,7 @@ function Login() {
     setError('');
     setIsLoading(true);
     try {
-      const response = await fetch('http://flameprogramoffice.in/api/auth/reset-password', {
+      const response = await fetch('/api/auth/reset-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ resetToken, newPassword }),
@@ -713,8 +713,8 @@ function Login() {
                         getPasswordStrength(newPassword) === 'weak'
                           ? 'red.500'
                           : getPasswordStrength(newPassword) === 'medium'
-                          ? 'yellow.500'
-                          : 'green.500'
+                            ? 'yellow.500'
+                            : 'green.500'
                       }
                       mt={1}
                     >

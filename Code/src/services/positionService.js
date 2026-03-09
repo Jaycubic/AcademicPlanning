@@ -2,7 +2,7 @@
 class PositionService {
   constructor() {
     // change baseUrl if your API path differs
-    this.baseUrl = 'http://flameprogramoffice.in/api/positions';
+    this.baseUrl = '/api/positions';
   }
 
   _getAuthHeaders() {

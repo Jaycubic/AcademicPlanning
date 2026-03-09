@@ -1,7 +1,7 @@
 // src/services/degreeProgressAuditService.js
 import axios from 'axios';
 import { load } from '@fingerprintjs/fingerprintjs';
-const API_URL = 'http://flameprogramoffice.in/api/degreeprogressaudit';
+const API_URL = '/api/degreeprogressaudit';
 class DegreeProgressAuditService {
   async getDeviceId() {
     let deviceId = localStorage.getItem('deviceId');
@@ -63,7 +63,7 @@ class DegreeProgressAuditService {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
     try {
-      const response = await axios.get('http://flameprogramoffice.in/api/specialization-repair/report', {
+      const response = await axios.get('/api/specialization-repair/report', {
         headers,
         withCredentials: true,
         responseType: 'blob'
@@ -78,7 +78,7 @@ class DegreeProgressAuditService {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
     try {
-      const response = await axios.get('http://flameprogramoffice.in/api/specialization-repair/report-status', {
+      const response = await axios.get('/api/specialization-repair/report-status', {
         headers,
         withCredentials: true
       });
@@ -91,7 +91,7 @@ class DegreeProgressAuditService {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
     try {
-      const response = await axios.post('http://flameprogramoffice.in/api/specialization-repair/trigger', {}, {
+      const response = await axios.post('/api/specialization-repair/trigger', {}, {
         headers,
         withCredentials: true
       });

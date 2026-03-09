@@ -2,7 +2,7 @@
 import axios from 'axios';
 import { load } from '@fingerprintjs/fingerprintjs';
 
-const API_URL = 'http://flameprogramoffice.in/api/course-area-master';
+const API_URL = '/api/course-area-master';
 
 class CourseAreaMasterService {
   async getDeviceId() {

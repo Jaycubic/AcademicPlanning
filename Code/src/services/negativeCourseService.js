@@ -2,7 +2,7 @@
 import axios from 'axios';
 import { load } from '@fingerprintjs/fingerprintjs';
 
-const API_URL = 'http://flameprogramoffice.in/api/negative-courses';
+const API_URL = '/api/negative-courses';
 
 class NegativeCourseService {
     async getDeviceId() {

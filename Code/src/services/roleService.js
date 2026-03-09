@@ -2,7 +2,7 @@ import axios from 'axios';
 import { load } from '@fingerprintjs/fingerprintjs';
 import { userService } from './userService';
 
-const API_URL = 'http://flameprogramoffice.in/api/roles';
+const API_URL = '/api/roles';
 
 class RoleService {
   async getDeviceId() {

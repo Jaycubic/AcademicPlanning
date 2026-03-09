@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_URL = 'http://flameprogramoffice.in/api/counters';
+const API_URL = '/api/counters';
 
 class CounterService {
   getAuthHeaders() {

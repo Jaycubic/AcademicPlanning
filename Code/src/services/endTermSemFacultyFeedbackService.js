@@ -2,7 +2,7 @@
 import axios from 'axios';
 import { load } from '@fingerprintjs/fingerprintjs';
 
-const API_URL = 'http://flameprogramoffice.in/api/end-term-sem-faculty-feedback';
+const API_URL = '/api/end-term-sem-faculty-feedback';
 
 class EndTermSemFacultyFeedbackService {
   async getDeviceId() {

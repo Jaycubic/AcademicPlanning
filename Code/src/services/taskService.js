@@ -3,7 +3,7 @@ import axios from 'axios';
 import { load } from '@fingerprintjs/fingerprintjs';
 import { io } from "socket.io-client";
 
-const API_URL = 'http://flameprogramoffice.in/api/tasks';
+const API_URL = '/api/tasks';
 
 class TaskService {
   constructor() {

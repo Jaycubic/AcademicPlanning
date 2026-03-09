@@ -2,8 +2,8 @@
 import axios from 'axios';
 import { load } from '@fingerprintjs/fingerprintjs';
 
-const API_URL = 'http://flameprogramoffice.in/api/faculty-activation';
-const USERS_URL = 'http://flameprogramoffice.in/api/users';
+const API_URL = '/api/faculty-activation';
+const USERS_URL = '/api/users';
 
 class FacultyActivationService {
   async getDeviceId() {

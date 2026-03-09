@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { load } from '@fingerprintjs/fingerprintjs';
 
-const API_URL = 'http://flameprogramoffice.in/api/users';
+const API_URL = '/api/users';
 const EMPLOYEE_API_URL = 'http://flameprogramoffice.in/employee';
 
 class UserService {

@@ -2,7 +2,7 @@
 import axios from 'axios';
 import { load } from '@fingerprintjs/fingerprintjs';
 
-const API_URL = 'http://flameprogramoffice.in/api/section-coding';
+const API_URL = '/api/section-coding';
 
 class SectionCodingService {
   async getDeviceId() {

@@ -2,7 +2,7 @@
 import axios from 'axios';
 import { load } from '@fingerprintjs/fingerprintjs';
 
-const API_URL = 'http://flameprogramoffice.in/api/queue-dashboard';
+const API_URL = '/api/queue-dashboard';
 
 class QueueDashboardService {
   async getDeviceId() {

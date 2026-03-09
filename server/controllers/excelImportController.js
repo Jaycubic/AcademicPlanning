@@ -36,6 +36,12 @@ const excelImportController = {
                 return res.status(400).json({ message: 'No file uploaded' });
             }
 
+            // Warning for files > 90MB
+            const isLargeFile = req.file.size > 90 * 1024 * 1024;
+            if (isLargeFile) {
+                console.warn(`[ExcelImport] Large file detected: ${req.file.size} bytes. User should be notified.`);
+            }
+
             const filePath = req.file.path;
             const pythonScript = path.join(__dirname, '../scripts/excel_bulk_import.py');
             const pythonCmd = process.platform === 'win32' ? 'python' : 'python3';
@@ -84,6 +90,7 @@ const excelImportController = {
                     res.json({ 
                         success: true, 
                         message: 'Bulk import completed successfully.', 
+                        warning: req.file.size > 90 * 1024 * 1024 ? 'File is very large (>90MB). Consider splitting it into smaller files for faster processing next time.' : null,
                         output: output.trim().split('\n')
                     });
 

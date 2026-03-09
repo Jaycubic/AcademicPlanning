@@ -43,7 +43,9 @@ import {
   CheckCircleIcon,
   ArrowsPointingOutIcon,
 } from '@heroicons/react/24/outline';
-import { Line } from 'react-chartjs-2';
+import { lazy, Suspense } from 'react';
+const Line = lazy(() => import('react-chartjs-2').then(m => ({ default: m.Line })));
+// import { Line } from 'react-chartjs-2'; // Lazy loaded below
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -250,6 +252,25 @@ function Dashboard() {
 
   // Initial Data Fetch
   useEffect(() => {
+    // 1. Load from cache immediately for instant paint
+    const cachedData = localStorage.getItem('dashboard_cache');
+    if (cachedData) {
+      try {
+        const data = JSON.parse(cachedData);
+        if (data.totalStudentCount) setTotalStudents(data.totalStudentCount.total);
+        if (data.genderBatchCount) setGenderBatchCount(data.genderBatchCount);
+        if (data.inOutCount) setInOutCount(data.inOutCount);
+        if (data.inOutBatchCount) setInOutBatchCount(data.inOutBatchCount);
+        if (data.majorCount) setMajorCount(data.majorCount.total || data.majorCount);
+        if (data.minorCount) setMinorCount(data.minorCount.total || data.minorCount);
+        if (data.majorDistribution) setMajorDistribution(data.majorDistribution);
+        if (data.minorDistribution) setMinorDistribution(data.minorDistribution);
+        setIsLoading(false);
+      } catch (e) {
+        console.warn('Failed to parse dashboard cache', e);
+      }
+    }
+
     const socket = io({
       path: "/socket.io",
       transports: ['websocket']
@@ -263,18 +284,24 @@ function Dashboard() {
 
     socket.on("updateData", (data) => {
       console.log("Socket Data Received:", data);
+
+      // Update states
       setTotalStudents(data.totalStudentCount.total);
       setGenderBatchCount(data.genderBatchCount);
       setInOutCount(data.inOutCount);
       setInOutBatchCount(data.inOutBatchCount);
 
-      // Update new analytics from socket
       if (data.majorCount) setMajorCount(data.majorCount.total);
       if (data.minorCount) setMinorCount(data.minorCount.total);
       if (data.majorDistribution) setMajorDistribution(data.majorDistribution);
       if (data.minorDistribution) setMinorDistribution(data.minorDistribution);
 
       setIsLoading(false);
+
+      // Save to cache
+      const currentCache = JSON.parse(localStorage.getItem('dashboard_cache') || '{}');
+      const updatedCache = { ...currentCache, ...data };
+      localStorage.setItem('dashboard_cache', JSON.stringify(updatedCache));
     });
 
     // Fetch new HTTP data
@@ -291,6 +318,17 @@ function Dashboard() {
         setMinorCount(miCount);
         setMajorDistribution(mDist);
         setMinorDistribution(miDist);
+
+        // Update cache with HTTP results
+        const currentCache = JSON.parse(localStorage.getItem('dashboard_cache') || '{}');
+        const updatedCache = {
+          ...currentCache,
+          majorCount: mCount,
+          minorCount: miCount,
+          majorDistribution: mDist,
+          minorDistribution: miDist
+        };
+        localStorage.setItem('dashboard_cache', JSON.stringify(updatedCache));
       } catch (err) {
         console.error("Error fetching new analytics:", err);
       }
@@ -614,7 +652,9 @@ function Dashboard() {
           {trendsLoading ? <SkeletonChart height="600px" /> : (
             <Flex height="600px" align="start">
               <Box flex={1} height="100%">
-                <Line data={getChartData()} options={lineChartOptions} />
+                <Suspense fallback={<SkeletonChart height="600px" />}>
+                  <Line data={getChartData()} options={lineChartOptions} />
+                </Suspense>
               </Box>
               <CustomLegend datasets={trendsData?.datasets} />
             </Flex>
@@ -749,13 +789,15 @@ function Dashboard() {
             {trendsLoading ? <SkeletonChart height="calc(95vh - 150px)" /> : (
               <Flex height="calc(95vh - 150px)" minHeight="600px" align="start">
                 <Box flex={1} height="100%">
-                  <Line
-                    data={getChartData()}
-                    options={{
-                      ...lineChartOptions,
-                      maintainAspectRatio: false,
-                    }}
-                  />
+                  <Suspense fallback={<SkeletonChart height="400px" />}>
+                    <Line
+                      data={getChartData()}
+                      options={{
+                        ...lineChartOptions,
+                        maintainAspectRatio: false,
+                      }}
+                    />
+                  </Suspense>
                 </Box>
                 <CustomLegend datasets={trendsData?.datasets} />
               </Flex>

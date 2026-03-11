@@ -72,4 +72,4 @@ function startCronJob() {
   updateMandatoryCoursesCache();  // Run immediately
 }
 
-module.exports = startCronJob;
+module.exports = { startCronJob, updateMandatoryCoursesCache };

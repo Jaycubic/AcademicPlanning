@@ -257,12 +257,12 @@ function Dashboard() {
     if (cachedData) {
       try {
         const data = JSON.parse(cachedData);
-        if (data.totalStudentCount) setTotalStudents(data.totalStudentCount.total);
+        if (data.totalStudentCount) setTotalStudents(data.totalStudentCount?.total ?? data.totalStudentCount ?? 0);
         if (data.genderBatchCount) setGenderBatchCount(data.genderBatchCount);
         if (data.inOutCount) setInOutCount(data.inOutCount);
         if (data.inOutBatchCount) setInOutBatchCount(data.inOutBatchCount);
-        if (data.majorCount) setMajorCount(data.majorCount.total || data.majorCount);
-        if (data.minorCount) setMinorCount(data.minorCount.total || data.minorCount);
+        if (data.majorCount) setMajorCount(data.majorCount?.total ?? data.majorCount ?? 0);
+        if (data.minorCount) setMinorCount(data.minorCount?.total ?? data.minorCount ?? 0);
         if (data.majorDistribution) setMajorDistribution(data.majorDistribution);
         if (data.minorDistribution) setMinorDistribution(data.minorDistribution);
         setIsLoading(false);
@@ -286,13 +286,13 @@ function Dashboard() {
       console.log("Socket Data Received:", data);
 
       // Update states
-      setTotalStudents(data.totalStudentCount.total);
+      setTotalStudents(data.totalStudentCount?.total ?? data.totalStudentCount ?? 0);
       setGenderBatchCount(data.genderBatchCount);
       setInOutCount(data.inOutCount);
       setInOutBatchCount(data.inOutBatchCount);
 
-      if (data.majorCount) setMajorCount(data.majorCount.total);
-      if (data.minorCount) setMinorCount(data.minorCount.total);
+      if (data.majorCount !== undefined) setMajorCount(data.majorCount?.total ?? data.majorCount ?? 0);
+      if (data.minorCount !== undefined) setMinorCount(data.minorCount?.total ?? data.minorCount ?? 0);
       if (data.majorDistribution) setMajorDistribution(data.majorDistribution);
       if (data.minorDistribution) setMinorDistribution(data.minorDistribution);
 

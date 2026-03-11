@@ -6,6 +6,20 @@ const { Op, QueryTypes } = require('sequelize');
 const Annexure = require('../models/Annexure');
 const { Op: SequelizeOp } = require('sequelize');
 
+// Cache models (dependent on Annexure data)
+const MandatoryCoursesCache = require('../models/MandatoryCoursesCache');
+const FoundationCoursesCache = require('../models/FoundationCoursesCache');
+const PgCoreCourseMandatoryCache = require('../models/PgMscAudit/PgCoreCourseMandatoryCache');
+const PgExperientialCoursesCache = require('../models/PgExperientialCoursesCache');
+const PrerequisitesCoursesCache = require('../models/PrerequisitesCoursesCache');
+
+// Cron update functions (to repopulate caches after import)
+const { updateMandatoryCoursesCache } = require('../cron/updateMandatoryCoursesCache');
+const { updateFoundationCoursesCache } = require('../cron/updateFoundationCoursesCache');
+const { updatePgCoreCourses } = require('../cron/updatePgCoreCourses');
+const { updatePgExperientialCoursesCache } = require('../cron/updatePgExperientialCoursesCache');
+const { updatePrerequisitesCoursesCache } = require('../cron/updatePrerequisitesCoursesCache');
+
 async function findUserRowWithRefreshToken() {
   const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
   const replacements = { email: "sandeep.yadav@flame.edu.in" };
@@ -163,8 +177,17 @@ async function importAnnexureData() {
       // Temporarily disable trigger to isolate if it's the cause (re-enable after)
       await sequelize.query('ALTER TABLE app.annexure DISABLE TRIGGER trg_annexure_document;', { transaction: t });
       
-      // Clear existing records
+      // Clear existing Annexure records
       await Annexure.destroy({ where: {}, transaction: t });
+
+      // Truncate all dependent cache tables so they don't hold stale data
+      console.log('[ImportAnnexure] Truncating dependent cache tables...');
+      await MandatoryCoursesCache.destroy({ where: {}, transaction: t });
+      await FoundationCoursesCache.destroy({ where: {}, transaction: t });
+      await PgCoreCourseMandatoryCache.destroy({ where: {}, transaction: t });
+      await PgExperientialCoursesCache.destroy({ where: {}, transaction: t });
+      await PrerequisitesCoursesCache.destroy({ where: {}, transaction: t });
+      console.log('[ImportAnnexure] All dependent cache tables truncated.');
 
       let successCount = 0;
       let errorCount = 0;
@@ -201,6 +224,23 @@ async function importAnnexureData() {
       }
       return { success: true, message: `Successfully imported ${successCount} records.` };
     });
+    // After successful import, asynchronously re-run all cron update functions
+    // to repopulate caches from the fresh Annexure data
+    if (transactionResult.success) {
+      console.log('[ImportAnnexure] Import succeeded. Triggering background cache rebuilds...');
+      Promise.all([
+        updateMandatoryCoursesCache(),
+        updateFoundationCoursesCache(),
+        updatePgCoreCourses(),
+        updatePgExperientialCoursesCache(),
+        updatePrerequisitesCoursesCache(),
+      ]).then(() => {
+        console.log('[ImportAnnexure] All cache rebuilds completed successfully.');
+      }).catch((err) => {
+        console.error('[ImportAnnexure] Error during background cache rebuilds:', err.message);
+      });
+    }
+
     return transactionResult;
   } catch (e) {
     console.error('[ImportAnnexure] Transaction failed:', e.message, e.stack);

@@ -35,12 +35,12 @@ const { startCronJob: startBatchAcademicYearsCron } = require('./service/updateB
 const { startCronJob: startPgBatchAcademicYearsCron } = require('./service/updatePgBatchAcademicYears.js');
 const { startCronJob: startUokAuditingCron } = require('./service/uokAuditingCron.js');
 const { startCronJob: startSportsAuditingCron } = require('./service/sportsAuditingCron.js');
-const startMandatoryCoursesCacheCron = require('./cron/updateMandatoryCoursesCache');
+const { startCronJob: startMandatoryCoursesCacheCron } = require('./cron/updateMandatoryCoursesCache');
 const startCacheFoundationCorePlanning = require('./service/cacheFoundationCorePlanning');
-const startFoundationCoursesCacheCron = require('./cron/updateFoundationCoursesCache');
-const startPgExperientialCoursesCacheCron = require('./cron/updatePgExperientialCoursesCache');
+const { startCronJob: startFoundationCoursesCacheCron } = require('./cron/updateFoundationCoursesCache');
+const { startCronJob: startPgExperientialCoursesCacheCron } = require('./cron/updatePgExperientialCoursesCache');
 const startCleanupGeneratedPdfsCron = require('./service/cleanupGeneratedPdfs.js');
-const startPrereqCronJob = require('./cron/updatePrerequisitesCoursesCache');
+const { startPrereqCronJob } = require('./cron/updatePrerequisitesCoursesCache');
 const { startCronJob: startPgCoreCoursesCacheCron } = require('./cron/updatePgCoreCourses');
 
 

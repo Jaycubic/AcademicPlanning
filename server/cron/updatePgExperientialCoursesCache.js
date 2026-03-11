@@ -68,4 +68,4 @@ function startCronJob() {
   updatePgExperientialCoursesCache();  // Run immediately
 }
 
-module.exports = startCronJob;
+module.exports = { startCronJob, updatePgExperientialCoursesCache };

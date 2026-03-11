@@ -85,4 +85,4 @@ function startPrereqCronJob() {
   updatePrerequisitesCoursesCache();
 }
 
-module.exports = startPrereqCronJob;
+module.exports = { startPrereqCronJob, updatePrerequisitesCoursesCache };

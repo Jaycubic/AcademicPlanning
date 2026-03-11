@@ -612,7 +612,7 @@ const PgAuditingConsole = () => {
                                                     </Tooltip>
                                                     <Tooltip label="Export to Excel">
                                                         <IconButton
-                                                            icon={<ArrowDownTrayIcon style={{ width: '20px' }} />}
+                                                            icon={<ArrowDownIcon style={{ width: '20px' }} />}
                                                             colorScheme="blue"
                                                             variant="outline"
                                                             onClick={() => toast({ title: 'Coming Soon', status: 'info' })}

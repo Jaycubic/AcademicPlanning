@@ -17,17 +17,17 @@ async function updatePgSpecializationCourse() {
                     [Op.iLike]: '%Specialization%Courses%'
                 }
             },
-            attributes: ['batch', 'academic_year', 'semester', 'area', 'sub_category', 'course_code'],
+            attributes: ['batch', 'academic_year', 'semester', 'area', 'short_name', 'course_code'],
             raw: true
         });
 
         const cacheMap = {};
 
-        // Group by batch, academic_year, semester, area and type (sub_category)
+        // Group by batch, academic_year, semester, area and type (derived from short_name)
         for (const row of annexureData) {
-            // Default to 'Major'/'Minor' based on grouping (sub_category often lists "Specialization Major")
+            // Determine Major/Minor from short_name: MjCo/MjEl = Major, MiCo/MiEl = Minor
             let type = 'Major'; 
-            if (row.sub_category && row.sub_category.toLowerCase().includes('minor')) {
+            if (row.short_name && row.short_name.toLowerCase().startsWith('mi')) {
                 type = 'Minor';
             }
 

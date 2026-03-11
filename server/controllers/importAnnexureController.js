@@ -13,6 +13,7 @@ const PgCoreCourseMandatoryCache = require('../models/PgMscAudit/PgCoreCourseMan
 const PgExperientialCoursesCache = require('../models/PgExperientialCoursesCache');
 const PrerequisitesCoursesCache = require('../models/PrerequisitesCoursesCache');
 const PgLiberalEducationCache = require('../models/PgMscAudit/PgLiberalEducationCache');
+const PgCapstoneCourseCache = require('../models/PgMscAudit/PgCapstoneCourseCache');
 
 // Cron update functions (to repopulate caches after import)
 const { updateMandatoryCoursesCache } = require('../cron/updateMandatoryCoursesCache');
@@ -21,6 +22,7 @@ const { updatePgCoreCourses } = require('../cron/updatePgCoreCourses');
 const { updatePgExperientialCoursesCache } = require('../cron/updatePgExperientialCoursesCache');
 const { updatePrerequisitesCoursesCache } = require('../cron/updatePrerequisitesCoursesCache');
 const { updatePgLiberalEducationCourse } = require('../cron/updatePgLiberalEducationCourse');
+const { updatePgCapstoneCourse } = require('../cron/updatePgCapstoneCourse');
 
 async function findUserRowWithRefreshToken() {
   const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
@@ -190,6 +192,7 @@ async function importAnnexureData() {
       await PgExperientialCoursesCache.destroy({ where: {}, transaction: t });
       await PrerequisitesCoursesCache.destroy({ where: {}, transaction: t });
       await PgLiberalEducationCache.destroy({ where: {}, transaction: t });
+      await PgCapstoneCourseCache.destroy({ where: {}, transaction: t });
       console.log('[ImportAnnexure] All dependent cache tables truncated.');
 
       let successCount = 0;
@@ -238,6 +241,7 @@ async function importAnnexureData() {
         updatePgExperientialCoursesCache(),
         updatePrerequisitesCoursesCache(),
         updatePgLiberalEducationCourse(),
+        updatePgCapstoneCourse(),
       ]).then(() => {
         console.log('[ImportAnnexure] All cache rebuilds completed successfully.');
       }).catch((err) => {

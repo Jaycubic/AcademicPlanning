@@ -208,6 +208,7 @@ const PgAuditingConsole = () => {
             const { batch, academicYear, period } = filters;
 
             const isLiberalEdEligible = ['PGB', 'PGC'].includes(batchType);
+            const isCapstoneEligible = ['PGB', 'PGC', 'PGPEI'].includes(batchType);
 
             // Trigger Implemented Audits
             const auditPromises = [
@@ -218,6 +219,10 @@ const PgAuditingConsole = () => {
 
             if (isLiberalEdEligible) {
                 auditPromises.push(pgauditingService.runLiberalEducationAudit(batch, academicYear, period));
+            }
+
+            if (isCapstoneEligible) {
+                auditPromises.push(pgauditingService.runCapstoneAudit(batch, academicYear, period));
             }
 
             await Promise.allSettled(auditPromises);
@@ -232,13 +237,25 @@ const PgAuditingConsole = () => {
             if (isLiberalEdEligible) {
                 fetchPromises.push(pgauditingService.fetchLiberalEducationResults(batch, academicYear, period));
             }
+            if (isCapstoneEligible) {
+                fetchPromises.push(pgauditingService.fetchCapstoneResults(batch, academicYear, period));
+            }
             
             const results = await Promise.allSettled(fetchPromises);
             
             const cgpaRes = results[0];
             const sportsRes = results[1];
             const coreRes = results[2];
-            const liberalEdRes = isLiberalEdEligible ? results[3] : { status: 'rejected' };
+            let liberalEdRes = { status: 'rejected' };
+            let capstoneRes = { status: 'rejected' };
+
+            let currentIndex = 3;
+            if (isLiberalEdEligible) {
+                liberalEdRes = results[currentIndex++];
+            }
+            if (isCapstoneEligible) {
+                capstoneRes = results[currentIndex++];
+            }
 
             setAuditData(prev => ({
                 ...prev,
@@ -257,6 +274,10 @@ const PgAuditingConsole = () => {
                 liberalEd: {
                     summary: { totalShortfalls: liberalEdRes.status === 'fulfilled' ? (liberalEdRes.value.total || 0) : 0 },
                     details: liberalEdRes.status === 'fulfilled' ? liberalEdRes.value.data : []
+                },
+                capstone: {
+                    summary: { totalShortfalls: capstoneRes.status === 'fulfilled' ? (capstoneRes.value.total || 0) : 0 },
+                    details: capstoneRes.status === 'fulfilled' ? capstoneRes.value.data : []
                 }
             }));
             setHasAuditData(true);
@@ -279,6 +300,8 @@ const PgAuditingConsole = () => {
                 res = await pgauditingService.fetchCoreResults(batch, academicYear, period, 1, 1000, search);
             } else if (type === 'liberalEd') {
                 res = await pgauditingService.fetchLiberalEducationResults(batch, academicYear, period, 1, 1000, search);
+            } else if (type === 'capstone') {
+                res = await pgauditingService.fetchCapstoneResults(batch, academicYear, period, 1, 1000, search);
             } else {
                 setModalLoading(false);
                 return;
@@ -314,7 +337,7 @@ const PgAuditingConsole = () => {
 
     const formatShortfallDetails = (row, type) => {
         if (type === 'cgpa') return row.cumulative_gpa;
-        if (type === 'core' || type === 'liberalEd') {
+        if (type === 'core' || type === 'liberalEd' || type === 'capstone') {
             const missing = row.missing_courses?.length > 0 ? `Missing: ${row.missing_courses.join(', ')}` : '';
             const failed = row.failed_courses?.length > 0 ? `Fail: ${row.failed_courses.join(', ')}` : '';
             return [missing, failed].filter(Boolean).join(' | ');

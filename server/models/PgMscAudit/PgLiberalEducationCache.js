@@ -35,7 +35,7 @@ const PgLiberalEducationCache = sequelize.define('pg_liberal_education_cache', {
     tableName: 'pg_liberal_education_cache',
     timestamps: false,
     indexes: [
-        { unique: true, fields: ['batch', 'academic_year', 'semester'] }
+        { name: 'idx_pg_lib_ed_cache_unique', unique: true, fields: ['batch', 'academic_year', 'semester'] }
     ]
 });
 

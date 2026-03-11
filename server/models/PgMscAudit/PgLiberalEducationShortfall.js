@@ -47,9 +47,9 @@ const PgLiberalEducationShortfall = sequelize.define('pg_liberal_education_short
     tableName: 'pg_liberal_education_shortfalls',
     timestamps: false, // Managed by audit_date manually
     indexes: [
-        { unique: true, fields: ['student_id', 'batch', 'academic_year', 'period'] },
-        { fields: ['batch'] },
-        { fields: ['student_id'] }
+        { name: 'idx_pg_lib_ed_sf_unique', unique: true, fields: ['student_id', 'batch', 'academic_year', 'period'] },
+        { name: 'idx_pg_lib_ed_sf_batch', fields: ['batch'] },
+        { name: 'idx_pg_lib_ed_sf_sid', fields: ['student_id'] }
     ]
 });
 

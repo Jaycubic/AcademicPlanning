@@ -2,13 +2,11 @@
 const express = require('express');
 const router = express.Router();
 const controller = require('../../controllers/PgMscAudit/pgLiberalEduAuditController');
-const { verifyToken } = require('../../middleware/authMiddleware');
+const { validateToken } = require('../../middleware/auth');
 
-router.use(verifyToken);
-
-router.post('/trigger', controller.triggerLiberalEducationAudit);
-router.get('/results', controller.fetchLiberalEducationResults);
-router.get('/valid-academic-years', controller.getValidAcademicYears);
-router.get('/valid-periods', controller.getValidPeriods);
+router.post('/trigger', validateToken, controller.triggerLiberalEducationAudit);
+router.get('/results', validateToken, controller.fetchLiberalEducationResults);
+router.get('/valid-academic-years', validateToken, controller.getValidAcademicYears);
+router.get('/valid-periods', validateToken, controller.getValidPeriods);
 
 module.exports = router;

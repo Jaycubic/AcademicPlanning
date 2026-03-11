@@ -12,6 +12,7 @@ const FoundationCoursesCache = require('../models/FoundationCoursesCache');
 const PgCoreCourseMandatoryCache = require('../models/PgMscAudit/PgCoreCourseMandatoryCache');
 const PgExperientialCoursesCache = require('../models/PgExperientialCoursesCache');
 const PrerequisitesCoursesCache = require('../models/PrerequisitesCoursesCache');
+const PgLiberalEducationCache = require('../models/PgMscAudit/PgLiberalEducationCache');
 
 // Cron update functions (to repopulate caches after import)
 const { updateMandatoryCoursesCache } = require('../cron/updateMandatoryCoursesCache');
@@ -19,6 +20,7 @@ const { updateFoundationCoursesCache } = require('../cron/updateFoundationCourse
 const { updatePgCoreCourses } = require('../cron/updatePgCoreCourses');
 const { updatePgExperientialCoursesCache } = require('../cron/updatePgExperientialCoursesCache');
 const { updatePrerequisitesCoursesCache } = require('../cron/updatePrerequisitesCoursesCache');
+const { updatePgLiberalEducationCourse } = require('../cron/updatePgLiberalEducationCourse');
 
 async function findUserRowWithRefreshToken() {
   const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
@@ -187,6 +189,7 @@ async function importAnnexureData() {
       await PgCoreCourseMandatoryCache.destroy({ where: {}, transaction: t });
       await PgExperientialCoursesCache.destroy({ where: {}, transaction: t });
       await PrerequisitesCoursesCache.destroy({ where: {}, transaction: t });
+      await PgLiberalEducationCache.destroy({ where: {}, transaction: t });
       console.log('[ImportAnnexure] All dependent cache tables truncated.');
 
       let successCount = 0;
@@ -234,6 +237,7 @@ async function importAnnexureData() {
         updatePgCoreCourses(),
         updatePgExperientialCoursesCache(),
         updatePrerequisitesCoursesCache(),
+        updatePgLiberalEducationCourse(),
       ]).then(() => {
         console.log('[ImportAnnexure] All cache rebuilds completed successfully.');
       }).catch((err) => {

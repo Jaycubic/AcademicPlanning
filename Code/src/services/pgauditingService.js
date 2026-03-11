@@ -6,6 +6,7 @@ const API_BASE = '/api';
 const PG_CGPA_URL = `${API_BASE}/pg-cgpa-auditing`;
 const PG_SPORTS_URL = `${API_BASE}/pg-sports-auditing`;
 const PG_CORE_URL = `${API_BASE}/pg-core-course-auditing`;
+const PG_LIBERAL_ED_URL = `${API_BASE}/pg-liberal-ed-auditing`;
 const SAVE_AUDIT_URL = `${API_BASE}/save-audit`;
 
 class PgAuditingService {
@@ -73,7 +74,9 @@ class PgAuditingService {
   }
 
   // Future PG Audits placeholders
-  async runLiberalEducationAudit(batch, academicYear, period) { return { message: 'Not Implemented Yet', flaggedCount: 0 }; }
+  async runLiberalEducationAudit(batch, academicYear, period) { 
+    return this.fetch(`${PG_LIBERAL_ED_URL}/trigger`, 'POST', { batch, academicYear, period });
+  }
   async runCapstoneAudit(batch, academicYear, period) { return { message: 'Not Implemented Yet', flaggedCount: 0 }; }
   async runExperientialAudit(batch, academicYear, period) { return { message: 'Not Implemented Yet', flaggedCount: 0 }; }
   async runSpecializationAudit(batch, academicYear, period) { return { message: 'Not Implemented Yet', flaggedCount: 0 }; }
@@ -92,6 +95,10 @@ class PgAuditingService {
 
   async fetchCoreResults(batch, academicYear, period, page = 1, limit = 100, search = '') {
     return this.fetch(`${PG_CORE_URL}/audit-data`, 'GET', null, { batch, academicYear, period, page, limit, search });
+  }
+
+  async fetchLiberalEducationResults(batch, academicYear, period, page = 1, limit = 100, search = '') {
+    return this.fetch(`${PG_LIBERAL_ED_URL}/results`, 'GET', null, { batch, academicYear, period, page, limit, search });
   }
 
   async saveSnapshot(data) {

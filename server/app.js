@@ -42,6 +42,7 @@ const { startCronJob: startPgExperientialCoursesCacheCron } = require('./cron/up
 const startCleanupGeneratedPdfsCron = require('./service/cleanupGeneratedPdfs.js');
 const { startPrereqCronJob } = require('./cron/updatePrerequisitesCoursesCache');
 const { startCronJob: startPgCoreCoursesCacheCron } = require('./cron/updatePgCoreCourses');
+const { startLiberalEdCronJob } = require('./cron/updatePgLiberalEducationCourse');
 
 
 // Import and start background workers
@@ -96,6 +97,7 @@ const pgSportsAuditingRoutes = require('./routes/pgSportsAuditingRoutes');
 const specsCoursePreqRoutes = require('./routes/specsCoursePreqRoutes.js');
 const othersShortfallRoutes = require('./routes/othersShortfallRoutes.js');
 const pgCoreCourseAuditRoutes = require('./routes/PgMscAudit/PgCoreCourseAuditRoutes');
+const pgLiberalEducationRoutes = require('./routes/PgMscAudit/PgLiberalEducationRoutes');
 const app = express();
 
 app.set('trust proxy', 1); // Trust the first proxy (e.g., Cloudflare)
@@ -190,6 +192,7 @@ app.use('/api/study-abroad', studyAbroadRoutes);
 app.use('/api/specs-course-preq', specsCoursePreqRoutes);
 app.use('/api/others-shortfall', othersShortfallRoutes);
 app.use('/api/pg-core-course-auditing', pgCoreCourseAuditRoutes);
+app.use('/api/pg-liberal-ed-auditing', pgLiberalEducationRoutes);
 app.use('/api/students', studentRoutes);
 app.use('/generated_pdfs', express.static('/opt/View/AcademicPlanning/server/generated_pdfs'));
 app.use('/api/Photos', express.static('/opt/View/StudentTrackingSystem/server/Photos'));
@@ -236,6 +239,7 @@ const startServer = async () => {
     startCleanupGeneratedPdfsCron();
     startPrereqCronJob();
     startPgCoreCoursesCacheCron();
+    startLiberalEdCronJob();
     logger.info(`Server running on port ${PORT}`);
   });
   return _server;

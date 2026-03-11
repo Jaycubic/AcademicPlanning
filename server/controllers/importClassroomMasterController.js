@@ -156,18 +156,10 @@ async function importClassroomMasterData() {
   console.log('Starting database transaction...');
   try {
     const transactionResult = await sequelize.transaction(async (t) => {
-      // Fetch existing records' classroom_codes
-      const existingRecords = await ClassroomMaster.findAll({
-        attributes: ['classroom_code'],
-        where: { classroom_code: { [SequelizeOp.ne]: null } },
-        raw: true,
-        transaction: t,
-      });
-      const dbClassroomCodes = new Set(existingRecords.map(r => r.classroom_code));
-      console.log(`Existing classroom_codes in DB: ${dbClassroomCodes.size}`);
-      const wasEmpty = dbClassroomCodes.size === 0;
+      // Truncate the table before import
+      await ClassroomMaster.destroy({ where: {}, transaction: t, truncate: true });
+      console.log('Table ClassroomMaster truncated.');
 
-      const sheetClassroomCodes = new Set();
       const upsertDataList = [];
       dataRows.forEach((row) => {
         const rowDict = {};
@@ -177,8 +169,7 @@ async function importClassroomMasterData() {
           rowDict[cleanHeader] = row[i] || null;
         });
         const classroomCode = rowDict['classroom_code'];
-        if (!classroomCode) return; // Already validated, but safety
-        sheetClassroomCodes.add(classroomCode);
+        if (!classroomCode) return; // Already validated
         const upsertData = {
           building_name: rowDict['building_name'],
           classroom_code: classroomCode,
@@ -189,43 +180,21 @@ async function importClassroomMasterData() {
         upsertDataList.push(upsertData);
       });
 
-      console.log(`Sheet classroom_codes: ${sheetClassroomCodes.size}, Upsert data list: ${upsertDataList.length}`);
+      console.log(`Upsert data list: ${upsertDataList.length}`);
 
-      let appended = 0;
-      let updated = 0;
-      let removed = 0;
+      let importedCount = 0;
 
-      // Remove records in DB but not in sheet
-      const toRemoveClassroomCodes = Array.from(dbClassroomCodes).filter(c => !sheetClassroomCodes.has(c));
-      console.log(`Records to remove: ${toRemoveClassroomCodes.length}`);
-      if (toRemoveClassroomCodes.length > 0) {
-        removed = await ClassroomMaster.destroy({
-          where: { classroom_code: { [SequelizeOp.in]: toRemoveClassroomCodes } },
-          transaction: t,
-        });
-        console.log(`Removed ${removed} records`);
-      }
-
-      // Upsert each row (uses unique classroom_code)
+      // Create each row
       for (let i = 0; i < upsertDataList.length; i++) {
         const upsertData = upsertDataList[i];
-        const [instance, created] = await ClassroomMaster.upsert(upsertData, { transaction: t });
-        if (created) {
-          appended++;
-        } else {
-          updated++;
-        }
+        await ClassroomMaster.create(upsertData, { transaction: t });
+        importedCount++;
         if (i % 100 === 0) {
           console.log(`Processed ${i + 1}/${upsertDataList.length} rows`);
         }
       }
 
-      let message;
-      if (wasEmpty) {
-        message = `Successfully imported ${appended} records into an empty table.`;
-      } else {
-        message = `Sync completed: ${appended} rows appended, ${updated} rows updated, ${removed} rows removed.`;
-      }
+      const message = `Successfully imported ${importedCount} records after truncating the table.`;
       console.log('Transaction successful:', message);
       return { success: true, message };
     });

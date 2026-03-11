@@ -1,3 +1,4 @@
+// server/controllers/importMidTermSemFacultyFeedbackController.js
 const { google } = require('googleapis');
 const { OAuth2Client } = require('google-auth-library');
 const sequelize = require('../config/connection');
@@ -190,18 +191,10 @@ async function importMidTermSemFacultyFeedbackData() {
       }
       console.log(`Synced ${numQuestions} questions to mid_term_feedback_questions table`);
 
-      // Fetch existing records' course_offering
-      const existingRecords = await MidTermSemFacultyFeedback.findAll({
-        attributes: ['course_offering'],
-        where: { course_offering: { [SequelizeOp.ne]: null } },
-        raw: true,
-        transaction: t,
-      });
-      const dbCourseOfferings = new Set(existingRecords.map(r => r.course_offering));
-      console.log(`Existing course_offerings in DB: ${dbCourseOfferings.size}`);
-      const wasEmpty = dbCourseOfferings.size === 0;
+      // Truncate the table before import
+      await MidTermSemFacultyFeedback.destroy({ where: {}, transaction: t, truncate: true });
+      console.log('Table MidTermSemFacultyFeedback truncated.');
 
-      const sheetCourseOfferings = new Set();
       const upsertDataList = [];
       dataRows.forEach((row) => {
         const rowDict = {};
@@ -223,47 +216,24 @@ async function importMidTermSemFacultyFeedbackData() {
         });
         const courseOffering = rowDict['course_offering'];
         if (!courseOffering) return;
-        sheetCourseOfferings.add(courseOffering);
         upsertDataList.push(rowDict);
       });
 
-      console.log(`Sheet course_offerings: ${sheetCourseOfferings.size}, Upsert data list: ${upsertDataList.length}`);
+      console.log(`Upsert data list: ${upsertDataList.length}`);
 
-      let appended = 0;
-      let updated = 0;
-      let removed = 0;
+      let importedCount = 0;
 
-      // Remove records in DB but not in sheet
-      const toRemoveCourseOfferings = Array.from(dbCourseOfferings).filter(c => !sheetCourseOfferings.has(c));
-      console.log(`Records to remove: ${toRemoveCourseOfferings.length}`);
-      if (toRemoveCourseOfferings.length > 0) {
-        removed = await MidTermSemFacultyFeedback.destroy({
-          where: { course_offering: { [SequelizeOp.in]: toRemoveCourseOfferings } },
-          transaction: t,
-        });
-        console.log(`Removed ${removed} records`);
-      }
-
-      // Upsert each row (uses unique course_offering)
+      // Create each row
       for (let i = 0; i < upsertDataList.length; i++) {
         const upsertData = upsertDataList[i];
-        const [instance, created] = await MidTermSemFacultyFeedback.upsert(upsertData, { transaction: t });
-        if (created) {
-          appended++;
-        } else {
-          updated++;
-        }
+        await MidTermSemFacultyFeedback.create(upsertData, { transaction: t });
+        importedCount++;
         if (i % 100 === 0) {
           console.log(`Processed ${i + 1}/${upsertDataList.length} rows`);
         }
       }
 
-      let message;
-      if (wasEmpty) {
-        message = `Successfully imported ${appended} records into an empty table (synced ${numQuestions}/9 questions).`;
-      } else {
-        message = `Sync completed: ${appended} rows appended, ${updated} rows updated, ${removed} rows removed (questions: ${numQuestions}/9).`;
-      }
+      const message = `Successfully imported ${importedCount} records after truncating the table (questions: ${numQuestions}/9).`;
       console.log('Transaction successful:', message);
       return { success: true, message };
     });

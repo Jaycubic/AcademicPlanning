@@ -156,18 +156,10 @@ async function importStudentMasterData() {
   console.log('Starting database transaction...');
   try {
     const transactionResult = await sequelize.transaction(async (t) => {
-      // Fetch existing records' cvue_studentno
-      const existingRecords = await StudentMaster.findAll({
-        attributes: ['cvue_studentno'],
-        where: { cvue_studentno: { [SequelizeOp.ne]: null } },
-        raw: true,
-        transaction: t,
-      });
-      const dbCvueStudentnos = new Set(existingRecords.map(r => r.cvue_studentno));
-      console.log(`Existing cvue_studentno in DB: ${dbCvueStudentnos.size}`);
-      const wasEmpty = dbCvueStudentnos.size === 0;
+      // Truncate the table before import
+      await StudentMaster.destroy({ where: {}, transaction: t, truncate: true });
+      console.log('Table StudentMaster truncated.');
 
-      const sheetCvueStudentnos = new Set();
       const upsertDataList = [];
       dataRows.forEach((row) => {
         const rowDict = {};
@@ -186,8 +178,7 @@ async function importStudentMasterData() {
           rowDict[cleanHeader] = value;
         });
         const cvueStudentno = rowDict['cvue_studentno'];
-        if (!cvueStudentno) return; // Already validated, but safety
-        sheetCvueStudentnos.add(cvueStudentno);
+        if (!cvueStudentno) return; // Already validated
         const upsertData = {
           salutation: rowDict['salutation'],
           first_name: rowDict['first_name'],
@@ -214,43 +205,21 @@ async function importStudentMasterData() {
         upsertDataList.push(upsertData);
       });
 
-      console.log(`Sheet cvue_studentno: ${sheetCvueStudentnos.size}, Upsert data list: ${upsertDataList.length}`);
+      console.log(`Upsert data list: ${upsertDataList.length}`);
 
-      let appended = 0;
-      let updated = 0;
-      let removed = 0;
+      let importedCount = 0;
 
-      // Remove records in DB but not in sheet
-      const toRemoveCvueStudentnos = Array.from(dbCvueStudentnos).filter(c => !sheetCvueStudentnos.has(c));
-      console.log(`Records to remove: ${toRemoveCvueStudentnos.length}`);
-      if (toRemoveCvueStudentnos.length > 0) {
-        removed = await StudentMaster.destroy({
-          where: { cvue_studentno: { [SequelizeOp.in]: toRemoveCvueStudentnos } },
-          transaction: t,
-        });
-        console.log(`Removed ${removed} records`);
-      }
-
-      // Upsert each row (uses unique cvue_studentno)
+      // Create each row
       for (let i = 0; i < upsertDataList.length; i++) {
         const upsertData = upsertDataList[i];
-        const [instance, created] = await StudentMaster.upsert(upsertData, { transaction: t });
-        if (created) {
-          appended++;
-        } else {
-          updated++;
-        }
+        await StudentMaster.create(upsertData, { transaction: t });
+        importedCount++;
         if (i % 100 === 0) {
           console.log(`Processed ${i + 1}/${upsertDataList.length} rows`);
         }
       }
 
-      let message;
-      if (wasEmpty) {
-        message = `Successfully imported ${appended} records into an empty table.`;
-      } else {
-        message = `Sync completed: ${appended} rows appended, ${updated} rows updated, ${removed} rows removed.`;
-      }
+      const message = `Successfully imported ${importedCount} records after truncating the table.`;
       console.log('Transaction successful:', message);
       return { success: true, message };
     });

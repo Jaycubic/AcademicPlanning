@@ -544,23 +544,87 @@ const authController = {
 
   async googleSignIn(req, res) {
     const deviceId = req.query.deviceId || 'unknown';
+    const email = req.query.email || null;
+
+    // ── Silent auth: if email provided, try using stored refresh token ──
+    if (email) {
+      try {
+        const user = await User.findOne({ where: { email } });
+        if (user && user.refresh_token) {
+          const role = await Role.findByPk(user.role_id);
+          if (role && role.name !== 'admin' && role.name !== 'SportsVisitingFaculty' && role.name !== 'SportsFaculty') {
+            // Try to refresh the Google access token silently
+            const silentClient = new google.auth.OAuth2(
+              process.env.GOOGLE_CLIENT_ID,
+              process.env.GOOGLE_CLIENT_SECRET,
+              process.env.GOOGLE_REDIRECT_URI
+            );
+            silentClient.setCredentials({ refresh_token: user.refresh_token });
+            try {
+              const { credentials } = await silentClient.refreshAccessToken();
+              // Update stored tokens
+              await user.update({
+                access_token: credentials.access_token,
+                refresh_token: credentials.refresh_token || user.refresh_token,
+                expiry_date: credentials.expiry_date ? new Date(credentials.expiry_date) : null,
+                updated_at: new Date()
+              });
+              // Generate app JWT + cookies (same as googleCallback)
+              const { encryptedToken, exp, fingerprintHash } = generateEncryptedAccessToken(user, role.name, req, deviceId);
+              const refreshToken = generateRefreshToken();
+              await redisClient.set(`refresh:${refreshToken}`, JSON.stringify({ userId: user.id, fpHash: fingerprintHash }), { EX: 604800 });
+              res.cookie('refreshToken', refreshToken, {
+                httpOnly: true,
+                secure: true,
+                sameSite: 'strict',
+                maxAge: 604800000
+              });
+              res.cookie('accessToken', encryptedToken, {
+                httpOnly: true,
+                secure: true,
+                sameSite: 'strict',
+                maxAge: (exp * 1000 - Date.now())
+              });
+              console.log('Silent Google auth succeeded for:', email);
+              return res.json({
+                message: 'success',
+                expiresAt: exp,
+                user: {
+                  id: user.id,
+                  username: user.username,
+                  email: user.email,
+                  role: role.name,
+                },
+              });
+            } catch (refreshErr) {
+              console.log('Silent auth refresh failed for', email, '- falling through to OAuth redirect:', refreshErr.message);
+              // Fall through to standard OAuth flow
+            }
+          }
+        }
+      } catch (lookupErr) {
+        console.error('Silent auth lookup error:', lookupErr.message);
+        // Fall through to standard OAuth flow
+      }
+    }
+
+    // ── Standard OAuth flow: redirect to Google consent ──
     const authUrl = oAuth2Client.generateAuthUrl({
       access_type: 'offline',
-      prompt: 'consent', // Force re-consent once so new scopes are granted; won't reappear after user accepts
+      prompt: 'consent',
       scope: [
         'https://www.googleapis.com/auth/userinfo.email',
         'https://www.googleapis.com/auth/userinfo.profile',
         'https://www.googleapis.com/auth/gmail.readonly',
         'https://www.googleapis.com/auth/spreadsheets',
         'https://www.googleapis.com/auth/calendar',
-        'https://www.googleapis.com/auth/drive.readonly',           // List forms via Drive API
-        'https://www.googleapis.com/auth/forms.responses.readonly', // Read Google Forms responses
+        'https://www.googleapis.com/auth/drive.readonly',
+        'https://www.googleapis.com/auth/forms.responses.readonly',
       ],
       state: JSON.stringify({ googleSignIn: true, deviceId })
     });
     res.json({ url: authUrl });
   },
-
   async googleCallback(req, res) {
     const { code, state } = req.query;
     if (!code) {
@@ -954,6 +1018,8 @@ const authController = {
             'https://www.googleapis.com/auth/gmail.readonly',
             'https://www.googleapis.com/auth/spreadsheets',
             'https://www.googleapis.com/auth/calendar',
+            'https://www.googleapis.com/auth/drive.readonly',
+            'https://www.googleapis.com/auth/forms.responses.readonly',
           ],
           state: JSON.stringify({ googleSignIn: true, deviceId })
         });

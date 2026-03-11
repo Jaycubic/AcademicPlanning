@@ -238,9 +238,17 @@ function Login() {
     setError('');
     setIsLoading(true);
     try {
-      const url = await authService.googleSignIn();
-      if (url) {
-        window.location.href = url;
+      const result = await authService.googleSignIn(email);
+      // Silent auth succeeded — user is already authenticated
+      if (result && typeof result === 'object' && result.silentSuccess) {
+        toast({ title: 'Login Successful', status: 'success', duration: 3000 });
+        setIsNavigating(true);
+        setTimeout(() => navigate('/'), 1500);
+        return;
+      }
+      // Need OAuth redirect
+      if (result) {
+        window.location.href = result;
       } else {
         setError('Failed to initiate Google Sign-In');
       }

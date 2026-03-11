@@ -117,10 +117,14 @@ class AuthService {
     }
   }
 
-  async googleSignIn() {
+  async googleSignIn(email) {
     try {
       const deviceId = await this.getDeviceId();
-      const response = await fetch(`/api/auth/google?deviceId=${encodeURIComponent(deviceId)}`, {
+      let url = `/api/auth/google?deviceId=${encodeURIComponent(deviceId)}`;
+      if (email) {
+        url += `&email=${encodeURIComponent(email)}`;
+      }
+      const response = await fetch(url, {
         method: 'GET',
         credentials: 'include',
       });
@@ -129,6 +133,14 @@ class AuthService {
         throw new Error(errorData.message || 'Failed to initiate Google Sign-In');
       }
       const data = await response.json();
+      // Silent auth succeeded — backend returned JWT directly
+      if (data.message === 'success') {
+        localStorage.setItem('expiresAt', data.expiresAt);
+        localStorage.setItem('user', JSON.stringify(data.user));
+        this.setAutoLogout();
+        return { silentSuccess: true, data };
+      }
+      // Need OAuth redirect
       return data.url;
     } catch (error) {
       throw error;

@@ -4,7 +4,7 @@ const sequelize = require('../../config/connection');
 const PgDegreeProgressAudit = require('../../models/PgDegreeProgressAudit');
 const PgLiberalEducationCache = require('../../models/PgMscAudit/PgLiberalEducationCache');
 const PgLiberalEducationShortfall = require('../../models/PgMscAudit/PgLiberalEducationShortfall');
-const auditManager = require('../../services/auditManager'); // Utility if needed for stats, or we can write directly
+const { getAuditManager } = require('../../utils/AuditManager');
 
 /**
  * Standardizes term inputs like "Term - 1", "Term- 1", "Term -1" -> "Term-1"
@@ -54,6 +54,7 @@ exports.triggerLiberalEducationAudit = async (req, res) => {
             return res.status(400).json({ message: "Liberal Education Audit is only applicable for PGB and PGC batches." });
         }
 
+        const auditManager = getAuditManager();
         const lockKey = `PG_LIBERAL_ED:${batch}`;
         if (!auditManager.acquireLock(lockKey)) {
             return res.status(409).json({ message: `Audit for ${batch} is already in progress. Please wait.` });

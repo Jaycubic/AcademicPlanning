@@ -14,6 +14,9 @@ const PgExperientialCoursesCache = require('../models/PgExperientialCoursesCache
 const PrerequisitesCoursesCache = require('../models/PrerequisitesCoursesCache');
 const PgLiberalEducationCache = require('../models/PgMscAudit/PgLiberalEducationCache');
 const PgCapstoneCourseCache = require('../models/PgMscAudit/PgCapstoneCourseCache');
+const PgSpecializationCache = require('../models/PgMscAudit/PgSpecializationCache');
+const PgExperientialLearningCache = require('../models/PgMscAudit/PgExperientialLearningCache');
+const PgElectiveCourseCache = require('../models/PgMscAudit/PgElectiveCourseCache');
 
 // Cron update functions (to repopulate caches after import)
 const { updateMandatoryCoursesCache } = require('../cron/updateMandatoryCoursesCache');
@@ -23,6 +26,9 @@ const { updatePgExperientialCoursesCache } = require('../cron/updatePgExperienti
 const { updatePrerequisitesCoursesCache } = require('../cron/updatePrerequisitesCoursesCache');
 const { updatePgLiberalEducationCourse } = require('../cron/updatePgLiberalEducationCourse');
 const { updatePgCapstoneCourse } = require('../cron/updatePgCapstoneCourse');
+const { updatePgSpecializationCourse } = require('../cron/updatePgSpecializationCourse');
+const { updatePgExperientialLearningCourse } = require('../cron/updatePgExperientialLearningCourse');
+const { updatePgElectiveCourse } = require('../cron/updatePgElectiveCourse');
 
 async function findUserRowWithRefreshToken() {
   const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
@@ -193,6 +199,9 @@ async function importAnnexureData() {
       await PrerequisitesCoursesCache.destroy({ where: {}, transaction: t });
       await PgLiberalEducationCache.destroy({ where: {}, transaction: t });
       await PgCapstoneCourseCache.destroy({ where: {}, transaction: t });
+      await PgSpecializationCache.destroy({ where: {}, transaction: t });
+      await PgExperientialLearningCache.destroy({ where: {}, transaction: t });
+      await PgElectiveCourseCache.destroy({ where: {}, transaction: t });
       console.log('[ImportAnnexure] All dependent cache tables truncated.');
 
       let successCount = 0;
@@ -242,6 +251,9 @@ async function importAnnexureData() {
         updatePrerequisitesCoursesCache(),
         updatePgLiberalEducationCourse(),
         updatePgCapstoneCourse(),
+        updatePgSpecializationCourse(),
+        updatePgExperientialLearningCourse(),
+        updatePgElectiveCourse(),
       ]).then(() => {
         console.log('[ImportAnnexure] All cache rebuilds completed successfully.');
       }).catch((err) => {

@@ -44,6 +44,9 @@ const { startPrereqCronJob } = require('./cron/updatePrerequisitesCoursesCache')
 const { startCronJob: startPgCoreCoursesCacheCron } = require('./cron/updatePgCoreCourses');
 const { startLiberalEdCronJob } = require('./cron/updatePgLiberalEducationCourse');
 const { startCapstoneCourseCronJob } = require('./cron/updatePgCapstoneCourse');
+const { startPgSpecializationCourseCronJob } = require('./cron/updatePgSpecializationCourse');
+const { startExperientialLearningCronJob } = require('./cron/updatePgExperientialLearningCourse');
+const { startPgElectiveCourseCronJob } = require('./cron/updatePgElectiveCourse');
 
 
 // Import and start background workers
@@ -100,6 +103,10 @@ const othersShortfallRoutes = require('./routes/othersShortfallRoutes.js');
 const pgCoreCourseAuditRoutes = require('./routes/PgMscAudit/PgCoreCourseAuditRoutes');
 const pgLiberalEducationRoutes = require('./routes/PgMscAudit/PgLiberalEducationRoutes');
 const pgCapstoneCourseRoutes = require('./routes/PgMscAudit/PgCapstoneCourseRoutes');
+const pgSpecializationRoutes = require('./routes/PgMscAudit/PgSpecializationRoutes');
+const pgExperientialLearningRoutes = require('./routes/PgMscAudit/PgExperientialLearningRoutes');
+const pgElectiveCourseRoutes = require('./routes/PgMscAudit/PgElectiveCourseRoutes');
+const pgGraduationProjectRoutes = require('./routes/PgMscAudit/PgGraduationProjectRoutes');
 const app = express();
 
 app.set('trust proxy', 1); // Trust the first proxy (e.g., Cloudflare)
@@ -196,6 +203,10 @@ app.use('/api/others-shortfall', othersShortfallRoutes);
 app.use('/api/pg-core-course-auditing', pgCoreCourseAuditRoutes);
 app.use('/api/pg-liberal-ed-auditing', pgLiberalEducationRoutes);
 app.use('/api/pg-capstone-auditing', pgCapstoneCourseRoutes);
+app.use('/api/pg-specialization-auditing', pgSpecializationRoutes);
+app.use('/api/pg-experiential-learning-auditing', pgExperientialLearningRoutes);
+app.use('/api/pg-elective-auditing', pgElectiveCourseRoutes);
+app.use('/api/pg-graduation-project-auditing', pgGraduationProjectRoutes);
 app.use('/api/students', studentRoutes);
 app.use('/generated_pdfs', express.static('/opt/View/AcademicPlanning/server/generated_pdfs'));
 app.use('/api/Photos', express.static('/opt/View/StudentTrackingSystem/server/Photos'));
@@ -244,6 +255,9 @@ const startServer = async () => {
     startPgCoreCoursesCacheCron();
     startLiberalEdCronJob();
     startCapstoneCourseCronJob();
+    startPgSpecializationCourseCronJob();
+    startExperientialLearningCronJob();
+    startPgElectiveCourseCronJob();
     logger.info(`Server running on port ${PORT}`);
   });
   return _server;

@@ -85,17 +85,29 @@ const PgCoreCourseAuditController = {
       console.log(`[PG Core Audit] Fetching valid periods for batch: ${batch}, year: ${academicYear}`);
       if (!batch || !academicYear) return res.status(400).json({ message: 'Batch and academicYear required' });
 
+      let yearIndex = 0;
+      try {
+        const batchInfo = await PgAcademicYears.findOne({ where: { batch } });
+        const validYears = batchInfo?.valid_academic_years || [];
+        yearIndex = validYears.indexOf(academicYear);
+        if (yearIndex === -1) yearIndex = 0; // fallback
+      } catch (err) {
+        console.warn('Could not fetch year index safely, defaulting to 0');
+      }
+
       const isMsc = batch.startsWith('MSC');
       const isPgpei = batch.startsWith('PGPEI');
 
       let periods = [];
       if (isMsc) {
-        periods = ['Sem 1', 'Sem 2', 'Sem 3', 'Sem 4'];
+        const allSems = ['Sem 1', 'Sem 2', 'Sem 3', 'Sem 4'];
+        periods = yearIndex === 0 ? allSems.slice(0, 2) : (yearIndex === 1 ? allSems.slice(2, 4) : allSems);
       } else if (isPgpei) {
         periods = ['Term-1', 'Term-2', 'Term-3', 'Term-4'];
       } else {
         // Regular PG: 8 Terms
-        periods = ['Term-1', 'Term-2', 'Term-3', 'Term-4', 'Term-5', 'Term-6', 'Term-7', 'Term-8'];
+        const allTerms = ['Term-1', 'Term-2', 'Term-3', 'Term-4', 'Term-5', 'Term-6', 'Term-7', 'Term-8'];
+        periods = yearIndex === 0 ? allTerms.slice(0, 4) : (yearIndex === 1 ? allTerms.slice(4, 8) : allTerms);
       }
 
       console.log(`[PG Core Audit] Returning ${periods.length} periods for ${batch}`);
@@ -291,6 +303,7 @@ const PgCoreCourseAuditController = {
   async getAuditData(req, res) {
     try {
       const { batch, academicYear, period, page = 1, limit = 100, search = '' } = req.query;
+      console.log(`[PG Core Audit] Fetch audit data: batch=${batch}, year=${academicYear}, period=${period}, search=${search}`);
 
       const where = {};
       if (batch) where.batch = batch;

@@ -19,6 +19,7 @@ const pgSportsAuditingController = {
             raw: true,
          });
          const uniqueBatches = values.map(v => v.class_year).filter(val => val && val !== '');
+         console.log(`[PG Sports Audit] Fetched ${uniqueBatches.length} unique batches.`);
          res.json(uniqueBatches);
       } catch (error) {
          console.error('Error fetching unique batches:', error);
@@ -30,8 +31,10 @@ const pgSportsAuditingController = {
       try {
          const { batch } = req.query;
          if (!batch) return res.status(400).json({ message: 'Batch required' });
+         console.log(`[PG Sports Audit] Fetching valid academic years for batch: ${batch}`);
          const batchInfo = await PgAcademicYears.findOne({ where: { batch } });
          if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });
+         console.log(`[PG Sports Audit] Found ${batchInfo.valid_academic_years?.length || 0} years for ${batch}`);
          res.json(batchInfo.valid_academic_years);
       } catch (error) {
          console.error('Error fetching valid academic years:', error);
@@ -60,6 +63,7 @@ const pgSportsAuditingController = {
             const termStart = (yearIndex * 4) + 1;
             periods = [`Term-${termStart}`, `Term-${termStart + 1}`, `Term-${termStart + 2}`, `Term-${termStart + 3}`];
          }
+         console.log(`[PG Sports Audit] Returning ${periods.length} periods for ${batch}`);
          res.json(periods);
       } catch (error) {
          console.error('Error fetching valid periods:', error);
@@ -93,8 +97,10 @@ const pgSportsAuditingController = {
             return res.status(409).json({ message: 'An audit for this batch is already in progress.' });
          }
          isLocked = true;
+         console.log(`[PG Sports Audit] Starting audit for batch: "${batch}"`);
 
          await sequelize.query('TRUNCATE TABLE "app"."pg_sports_shortfall" RESTART IDENTITY CASCADE;');
+         console.log(`[PG Sports Audit] Truncated previous shortfall records.`);
          auditManager.updateProgress('PG_SPORTS', batch, 5);
 
          const batchInfo = await PgAcademicYears.findOne({ where: { batch } });
@@ -116,6 +122,7 @@ const pgSportsAuditingController = {
 
          // UNIFIED SPORTS AUDIT LOGIC
          const requiredPasses = (batch.startsWith('MSC') || batch.startsWith('PGPEI')) ? 2 : 4;
+         console.log(`[PG Sports Audit] Required passes for ${batch}: ${requiredPasses}`);
          
          // 1. Fetch all Sports records for the batch
          const audits = await PgDegreeProgressAudit.findAll({
@@ -139,6 +146,7 @@ const pgSportsAuditingController = {
             raw: true
          });
 
+         console.log(`[PG Sports Audit] Found ${allStudents.length} total students, ${audits.length} sports records.`);
          const studentMap = {};
          allStudents.forEach(s => {
             studentMap[s.student_id] = { student_name: s.student_name, passedCount: 0 };
@@ -184,6 +192,7 @@ const pgSportsAuditingController = {
          }
 
          auditManager.updateProgress('PG_SPORTS', batch, 100);
+         console.log(`[PG Sports Audit] Completed. Flagged ${flaggedCount} students out of ${summaryEntries.length}.`);
          res.json({ message: 'PG Sports audit completed', flaggedCount, flaggedStudents: results });
       } catch (error) {
          console.error('[PG Sports Audit] CRITICAL ERROR:', error);

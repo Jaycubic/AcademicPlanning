@@ -23,6 +23,7 @@ const pgCgpaAuditingController = {
       });
 
       const uniqueBatches = values.map(v => v.class_year).filter(val => val && val !== '');
+      console.log(`[PG CGPA Audit] Fetched ${uniqueBatches.length} unique batches.`);
       res.json(uniqueBatches);
     } catch (error) {
       console.error('Error fetching unique batches:', error);
@@ -35,9 +36,10 @@ const pgCgpaAuditingController = {
       const { batch } = req.query;
       if (!batch) return res.status(400).json({ message: 'Batch required' });
 
+      console.log(`[PG CGPA Audit] Fetching valid academic years for batch: ${batch}`);
       const batchInfo = await PgAcademicYears.findOne({ where: { batch } });
       if (!batchInfo) return res.status(404).json({ message: 'Batch not found' });
-
+      console.log(`[PG CGPA Audit] Found ${batchInfo.valid_academic_years?.length || 0} years for ${batch}`);
       res.json(batchInfo.valid_academic_years);
     } catch (error) {
       console.error('Error fetching valid academic years:', error);
@@ -70,6 +72,7 @@ const pgCgpaAuditingController = {
         periods = [`Term-${termStart}`, `Term-${termStart + 1}`, `Term-${termStart + 2}`, `Term-${termStart + 3}`];
       }
 
+      console.log(`[PG CGPA Audit] Returning ${periods.length} periods for ${batch}`);
       res.json(periods);
     } catch (error) {
       console.error('Error fetching valid periods:', error);
@@ -222,6 +225,7 @@ const pgCgpaAuditingController = {
           { student_id: { [Op.iLike]: `%${search}%` } }
         ];
       }
+      console.log(`[PG CGPA Audit] Fetch audit data: batch=${batch}, search=${search}, page=${page}`);
       const totalCount = await PgCgpaShortfall.count({
         where,
         distinct: true,

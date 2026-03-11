@@ -56,8 +56,8 @@ import {
     CheckCircleIcon,
     BuildingLibraryIcon,
     BookOpenIcon,
-    ArrowDownTrayIcon,
     DocumentArrowUpIcon,
+    DocumentPlusIcon,
     GlobeAltIcon,
     BeakerIcon,
     ChevronDownIcon,
@@ -88,7 +88,8 @@ const PgAuditingConsole = () => {
         capstone: { summary: { totalShortfalls: 0 }, details: [] },
         core: { summary: { totalShortfalls: 0 }, details: [] },
         experiential: { summary: { totalShortfalls: 0 }, details: [] },
-        specialization: { summary: { totalShortfalls: 0 }, details: [] },
+        specialization: { summary: { totalMajorShortfalls: 0, totalMinorShortfalls: 0 }, majorDetails: [], minorDetails: [] },
+        valueAdded: { summary: { totalShortfalls: 0 }, details: [] },
         graduationProject: { summary: { totalShortfalls: 0 }, details: [] },
         elective: { summary: { totalShortfalls: 0 }, details: [] }
     });
@@ -166,19 +167,21 @@ const PgAuditingConsole = () => {
         const config = {
             'PGB': [
                 { id: 'liberalEd', name: 'Liberal Education', icon: GlobeAltIcon, color: 'purple' },
+                { id: 'valueAdded', name: 'Value Added Courses', icon: DocumentPlusIcon, color: 'green' },
                 { id: 'capstone', name: 'Capstone Courses', icon: AcademicCapIcon, color: 'blue' },
                 { id: 'core', name: 'Core Courses', icon: BuildingLibraryIcon, color: 'teal' },
                 { id: 'experiential', name: 'Experiential Learning', icon: BoltIcon, color: 'orange' },
-                { id: 'specialization', name: 'Specialization', icon: CheckBadgeIcon, color: 'purple' },
+                { id: 'specialization', name: 'Specialization', icon: CheckBadgeIcon, color: 'cyan' },
                 { id: 'sports', name: 'Sports', icon: TrophyIcon, color: 'orange' },
                 { id: 'cgpa', name: 'CGPA', icon: ChartBarIcon, color: 'red' }
             ],
             'PGC': [
                 { id: 'liberalEd', name: 'Liberal Education', icon: GlobeAltIcon, color: 'purple' },
+                { id: 'valueAdded', name: 'Value Added Courses', icon: DocumentPlusIcon, color: 'green' },
                 { id: 'capstone', name: 'Capstone Courses', icon: AcademicCapIcon, color: 'blue' },
                 { id: 'core', name: 'Core Courses', icon: BuildingLibraryIcon, color: 'teal' },
                 { id: 'experiential', name: 'Experiential Learning', icon: BoltIcon, color: 'orange' },
-                { id: 'specialization', name: 'Specialization', icon: CheckBadgeIcon, color: 'purple' },
+                { id: 'specialization', name: 'Specialization', icon: CheckBadgeIcon, color: 'cyan' },
                 { id: 'sports', name: 'Sports', icon: TrophyIcon, color: 'orange' },
                 { id: 'cgpa', name: 'CGPA', icon: ChartBarIcon, color: 'red' },
                 { id: 'graduationProject', name: 'Graduation Project', icon: PencilSquareIcon, color: 'indigo' }
@@ -193,7 +196,7 @@ const PgAuditingConsole = () => {
             'MSC': [
                 { id: 'core', name: 'Core Courses', icon: BuildingLibraryIcon, color: 'teal' },
                 { id: 'experiential', name: 'Experiential Learning', icon: BoltIcon, color: 'orange' },
-                { id: 'specialization', name: 'Specialization', icon: CheckBadgeIcon, color: 'purple' },
+                { id: 'specialization', name: 'Specialization', icon: CheckBadgeIcon, color: 'cyan' },
                 { id: 'sports', name: 'Sports', icon: TrophyIcon, color: 'orange' },
                 { id: 'cgpa', name: 'CGPA', icon: ChartBarIcon, color: 'red' }
             ]
@@ -209,6 +212,9 @@ const PgAuditingConsole = () => {
 
             const isLiberalEdEligible = ['PGB', 'PGC'].includes(batchType);
             const isCapstoneEligible = ['PGB', 'PGC', 'PGPEI'].includes(batchType);
+            const isExperientialEligible = ['PGB', 'PGC', 'MSC'].includes(batchType);
+            const isElectiveEligible = ['PGPEI'].includes(batchType);
+            const isGraduationProjectEligible = ['PGC'].includes(batchType);
 
             // Trigger Implemented Audits
             const auditPromises = [
@@ -225,6 +231,20 @@ const PgAuditingConsole = () => {
                 auditPromises.push(pgauditingService.runCapstoneAudit(batch, academicYear, period));
             }
 
+            if (isExperientialEligible) {
+                auditPromises.push(pgauditingService.runExperientialAudit(batch, academicYear, period));
+            }
+
+            if (isElectiveEligible) {
+                auditPromises.push(pgauditingService.runElectiveAudit(batch, academicYear, period));
+            }
+
+            if (isGraduationProjectEligible) {
+                auditPromises.push(pgauditingService.runGraduationProjectAudit(batch, academicYear, period));
+            }
+
+            auditPromises.push(pgauditingService.runSpecializationAudit(batch, academicYear, period));
+
             await Promise.allSettled(auditPromises);
 
             // Fetch Results
@@ -240,6 +260,18 @@ const PgAuditingConsole = () => {
             if (isCapstoneEligible) {
                 fetchPromises.push(pgauditingService.fetchCapstoneResults(batch, academicYear, period));
             }
+            if (isExperientialEligible) {
+                fetchPromises.push(pgauditingService.fetchExperientialLearningResults(batch, academicYear, period));
+            }
+            if (isElectiveEligible) {
+                fetchPromises.push(pgauditingService.fetchElectiveCourseResults(batch, academicYear, period));
+            }
+            if (isGraduationProjectEligible) {
+                fetchPromises.push(pgauditingService.fetchGraduationProjectResults(batch, academicYear, period));
+            }
+
+            fetchPromises.push(pgauditingService.fetchSpecializationMajorResults(batch, academicYear, period));
+            fetchPromises.push(pgauditingService.fetchSpecializationMinorResults(batch, academicYear, period));
             
             const results = await Promise.allSettled(fetchPromises);
             
@@ -248,6 +280,9 @@ const PgAuditingConsole = () => {
             const coreRes = results[2];
             let liberalEdRes = { status: 'rejected' };
             let capstoneRes = { status: 'rejected' };
+            let experientialRes = { status: 'rejected' };
+            let electiveRes = { status: 'rejected' };
+            let graduationProjectRes = { status: 'rejected' };
 
             let currentIndex = 3;
             if (isLiberalEdEligible) {
@@ -256,6 +291,18 @@ const PgAuditingConsole = () => {
             if (isCapstoneEligible) {
                 capstoneRes = results[currentIndex++];
             }
+            if (isExperientialEligible) {
+                experientialRes = results[currentIndex++];
+            }
+            if (isElectiveEligible) {
+                electiveRes = results[currentIndex++];
+            }
+            if (isGraduationProjectEligible) {
+                graduationProjectRes = results[currentIndex++];
+            }
+
+            const specMajorRes = results[currentIndex++];
+            const specMinorRes = results[currentIndex++];
 
             setAuditData(prev => ({
                 ...prev,
@@ -278,6 +325,30 @@ const PgAuditingConsole = () => {
                 capstone: {
                     summary: { totalShortfalls: capstoneRes.status === 'fulfilled' ? (capstoneRes.value.total || 0) : 0 },
                     details: capstoneRes.status === 'fulfilled' ? capstoneRes.value.data : []
+                },
+                experiential: {
+                    summary: { totalShortfalls: experientialRes.status === 'fulfilled' ? (experientialRes.value.total || 0) : 0 },
+                    details: experientialRes.status === 'fulfilled' ? experientialRes.value.data : []
+                },
+                elective: {
+                    summary: { totalShortfalls: electiveRes.status === 'fulfilled' ? (electiveRes.value.total || 0) : 0 },
+                    details: electiveRes.status === 'fulfilled' ? electiveRes.value.data : []
+                },
+                graduationProject: {
+                    summary: { totalShortfalls: graduationProjectRes.status === 'fulfilled' ? (graduationProjectRes.value.total || 0) : 0 },
+                    details: graduationProjectRes.status === 'fulfilled' ? graduationProjectRes.value.data : []
+                },
+                specialization: {
+                    summary: { 
+                      totalMajorShortfalls: specMajorRes.status === 'fulfilled' ? (specMajorRes.value.total || 0) : 0,
+                      totalMinorShortfalls: specMinorRes.status === 'fulfilled' ? (specMinorRes.value.total || 0) : 0
+                    },
+                    majorDetails: specMajorRes.status === 'fulfilled' ? specMajorRes.value.data : [],
+                    minorDetails: specMinorRes.status === 'fulfilled' ? specMinorRes.value.data : []
+                },
+                valueAdded: {
+                    summary: { totalShortfalls: 0 },
+                    details: []
                 }
             }));
             setHasAuditData(true);
@@ -302,6 +373,16 @@ const PgAuditingConsole = () => {
                 res = await pgauditingService.fetchLiberalEducationResults(batch, academicYear, period, 1, 1000, search);
             } else if (type === 'capstone') {
                 res = await pgauditingService.fetchCapstoneResults(batch, academicYear, period, 1, 1000, search);
+            } else if (type === 'experiential') {
+                res = await pgauditingService.fetchExperientialLearningResults(batch, academicYear, period, 1, 1000, search);
+            } else if (type === 'elective') {
+                res = await pgauditingService.fetchElectiveCourseResults(batch, academicYear, period, 1, 1000, search);
+            } else if (type === 'graduationProject') {
+                res = await pgauditingService.fetchGraduationProjectResults(batch, academicYear, period, 1, 1000, search);
+            } else if (type === 'specializationMajor') {
+                res = await pgauditingService.fetchSpecializationMajorResults(batch, academicYear, period, 1, 1000, search);
+            } else if (type === 'specializationMinor') {
+                res = await pgauditingService.fetchSpecializationMinorResults(batch, academicYear, period, 1, 1000, search);
             } else {
                 setModalLoading(false);
                 return;
@@ -325,9 +406,17 @@ const PgAuditingConsole = () => {
     }, [searchTerm, isModalOpen]);
 
     const openDetails = (tab) => {
+        let detailsData;
+        if (tab.id === 'specialization') {
+            detailsData = [...(auditData.specialization.majorDetails || []), ...(auditData.specialization.minorDetails || [])];
+        }
+        else if (tab.id === 'specializationMajor') detailsData = auditData.specialization.majorDetails;
+        else if (tab.id === 'specializationMinor') detailsData = auditData.specialization.minorDetails;
+        else detailsData = auditData[tab.id]?.details || [];
+
         setModalContent({
             type: tab.id,
-            data: auditData[tab.id].details,
+            data: detailsData,
             title: `${tab.name} Shortfalls`,
             color: tab.color
         });
@@ -337,7 +426,7 @@ const PgAuditingConsole = () => {
 
     const formatShortfallDetails = (row, type) => {
         if (type === 'cgpa') return row.cumulative_gpa;
-        if (type === 'core' || type === 'liberalEd' || type === 'capstone') {
+        if (['core', 'liberalEd', 'capstone', 'experiential', 'elective', 'graduationProject', 'specializationMajor', 'specializationMinor'].includes(type)) {
             const missing = row.missing_courses?.length > 0 ? `Missing: ${row.missing_courses.join(', ')}` : '';
             const failed = row.failed_courses?.length > 0 ? `Fail: ${row.failed_courses.join(', ')}` : '';
             return [missing, failed].filter(Boolean).join(' | ');
@@ -347,7 +436,9 @@ const PgAuditingConsole = () => {
 
     // UI Components
     const TabCard = ({ tab, index }) => {
-        const flagged = auditData[tab.id].summary.totalShortfalls;
+        let flagged = 0;
+        if (tab.id === 'specialization') flagged = auditData.specialization.summary.totalMajorShortfalls + auditData.specialization.summary.totalMinorShortfalls;
+        else flagged = auditData[tab.id]?.summary?.totalShortfalls || 0;
         return (
             <MotionCard
                 onClick={() => openDetails(tab)}
@@ -576,7 +667,6 @@ const PgAuditingConsole = () => {
                                 <VStack spacing={10} align="stretch">
                                     {/* Section 1: Summary Cards Grid */}
                                     <Box>
-                                        <Heading size="md" mb={4} color="gray.700" fontWeight="bold">Summary Overview</Heading>
                                         <Grid templateColumns={{ base: "1fr", md: "repeat(2, 1fr)", lg: "repeat(4, 1fr)" }} gap={4}>
                                             {dynamicTabs.map((tab, idx) => (
                                                 <TabCard key={tab.id} tab={tab} index={idx} />
@@ -588,19 +678,46 @@ const PgAuditingConsole = () => {
 
                                     {/* Section 2: Detailed Previews Grid */}
                                     <Box>
-                                        <Heading size="md" mb={6} color="gray.700" fontWeight="bold">Flagged Students & Shortfalls</Heading>
                                         <Grid templateColumns={{ base: "1fr", md: "repeat(2, 1fr)", lg: "repeat(3, 1fr)" }} gap={6} alignItems="start">
-                                            {dynamicTabs.map((tab) => (
-                                                auditData[tab.id].details && auditData[tab.id].details.length > 0 && (
+                                            {dynamicTabs.map((tab) => {
+                                                if (tab.id === 'specialization') {
+                                                    const majorArray = auditData.specialization.majorDetails;
+                                                    const minorArray = auditData.specialization.minorDetails;
+                                                    return (
+                                                        <React.Fragment key={`table-${tab.id}`}>
+                                                            {majorArray && majorArray.length > 0 && (
+                                                                <Box>
+                                                                    <CompactTable
+                                                                        data={majorArray}
+                                                                        tab={{...tab, id: 'specializationMajor', name: 'Specialization Major', color: 'cyan'}}
+                                                                        onViewMore={() => openDetails({id: 'specializationMajor', name: 'Specialization Major', color: 'cyan'})}
+                                                                    />
+                                                                </Box>
+                                                            )}
+                                                            {minorArray && minorArray.length > 0 && (
+                                                                <Box>
+                                                                    <CompactTable
+                                                                        data={minorArray}
+                                                                        tab={{...tab, id: 'specializationMinor', name: 'Specialization Minor', color: 'blue'}}
+                                                                        onViewMore={() => openDetails({id: 'specializationMinor', name: 'Specialization Minor', color: 'blue'})}
+                                                                    />
+                                                                </Box>
+                                                            )}
+                                                        </React.Fragment>
+                                                    );
+                                                }
+
+                                                const dataArray = auditData[tab.id].details;
+                                                return dataArray && dataArray.length > 0 ? (
                                                     <Box key={`table-${tab.id}`}>
                                                         <CompactTable
-                                                            data={auditData[tab.id].details}
+                                                            data={dataArray}
                                                             tab={tab}
                                                             onViewMore={() => openDetails(tab)}
                                                         />
                                                     </Box>
-                                                )
-                                            ))}
+                                                ) : null;
+                                            })}
                                         </Grid>
                                     </Box>
                                 </VStack>

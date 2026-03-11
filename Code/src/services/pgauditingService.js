@@ -8,6 +8,10 @@ const PG_SPORTS_URL = `${API_BASE}/pg-sports-auditing`;
 const PG_CORE_URL = `${API_BASE}/pg-core-course-auditing`;
 const PG_LIBERAL_ED_URL = `${API_BASE}/pg-liberal-ed-auditing`;
 const PG_CAPSTONE_URL = `${API_BASE}/pg-capstone-auditing`;
+const PG_SPECIALIZATION_URL = `${API_BASE}/pg-specialization-auditing`;
+const PG_EXPERIENTIAL_URL = `${API_BASE}/pg-experiential-learning-auditing`;
+const PG_ELECTIVE_URL = `${API_BASE}/pg-elective-auditing`;
+const PG_GRADUATION_PROJECT_URL = `${API_BASE}/pg-graduation-project-auditing`;
 const SAVE_AUDIT_URL = `${API_BASE}/save-audit`;
 
 class PgAuditingService {
@@ -81,10 +85,18 @@ class PgAuditingService {
   async runCapstoneAudit(batch, academicYear, period) { 
     return this.fetch(`${PG_CAPSTONE_URL}/trigger`, 'POST', { batch, academicYear, period });
   }
-  async runExperientialAudit(batch, academicYear, period) { return { message: 'Not Implemented Yet', flaggedCount: 0 }; }
-  async runSpecializationAudit(batch, academicYear, period) { return { message: 'Not Implemented Yet', flaggedCount: 0 }; }
-  async runGraduationProjectAudit(batch, academicYear, period) { return { message: 'Not Implemented Yet', flaggedCount: 0 }; }
-  async runElectiveAudit(batch, academicYear, period) { return { message: 'Not Implemented Yet', flaggedCount: 0 }; }
+  async runSpecializationAudit(batch, academicYear, period) {
+    return this.fetch(`${PG_SPECIALIZATION_URL}/trigger`, 'POST', { batch, academicYear, period });
+  }
+  async runExperientialAudit(batch, academicYear, period) {
+    return this.fetch(`${PG_EXPERIENTIAL_URL}/trigger`, 'POST', { batch, academicYear, period });
+  }
+  async runElectiveAudit(batch, academicYear, period) {
+    return this.fetch(`${PG_ELECTIVE_URL}/trigger`, 'POST', { batch, academicYear, period });
+  }
+  async runGraduationProjectAudit(batch, academicYear, period) {
+    return this.fetch(`${PG_GRADUATION_PROJECT_URL}/trigger`, 'POST', { batch, academicYear, period });
+  }
 
   // --- Results ---
 
@@ -106,6 +118,26 @@ class PgAuditingService {
 
   async fetchCapstoneResults(batch, academicYear, period, page = 1, limit = 100, search = '') {
     return this.fetch(`${PG_CAPSTONE_URL}/results`, 'GET', null, { batch, academicYear, period, page, limit, search });
+  }
+
+  async fetchSpecializationMajorResults(batch, academicYear, period, page = 1, limit = 100, search = '') {
+    return this.fetch(`${PG_SPECIALIZATION_URL}/results/major`, 'GET', null, { batch, academicYear, period, page, limit, search });
+  }
+
+  async fetchSpecializationMinorResults(batch, academicYear, period, page = 1, limit = 100, search = '') {
+    return this.fetch(`${PG_SPECIALIZATION_URL}/results/minor`, 'GET', null, { batch, academicYear, period, page, limit, search });
+  }
+
+  async fetchExperientialLearningResults(batch, academicYear, period, page = 1, limit = 100, search = '') {
+    return this.fetch(`${PG_EXPERIENTIAL_URL}/results`, 'GET', null, { batch, academicYear, period, page, limit, search });
+  }
+
+  async fetchElectiveCourseResults(batch, academicYear, period, page = 1, limit = 100, search = '') {
+    return this.fetch(`${PG_ELECTIVE_URL}/results`, 'GET', null, { batch, academicYear, period, page, limit, search });
+  }
+
+  async fetchGraduationProjectResults(batch, academicYear, period, page = 1, limit = 100, search = '') {
+    return this.fetch(`${PG_GRADUATION_PROJECT_URL}/results`, 'GET', null, { batch, academicYear, period, page, limit, search });
   }
 
   async saveSnapshot(data) {

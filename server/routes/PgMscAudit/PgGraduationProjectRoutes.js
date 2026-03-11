@@ -1,10 +1,10 @@
 // server/routes/PgMscAudit/PgGraduationProjectRoutes.js
 const express = require('express');
 const router = express.Router();
-const authorize = require('../../middleware/authMiddleware');
+const { validateToken } = require('../../middleware/auth');
 const pgGraduationProjectAuditController = require('../../controllers/PgMscAudit/pgGraduationProjectAuditController');
 
-router.post('/trigger', authorize(['admin', 'pgofficeManager']), pgGraduationProjectAuditController.triggerGraduationProjectAudit);
-router.get('/results', authorize(['admin', 'pgofficeManager', 'pgofficeUser']), pgGraduationProjectAuditController.getGraduationProjectResults);
+router.post('/trigger', validateToken, pgGraduationProjectAuditController.triggerGraduationProjectAudit);
+router.get('/results', validateToken, pgGraduationProjectAuditController.getGraduationProjectResults);
 
 module.exports = router;

@@ -30,7 +30,7 @@ const annexureController = {
           { course_code: { [Op.iLike]: `%${search}%` } },
           { course_title: { [Op.iLike]: `%${search}%` } },
           { credits: { [Op.iLike]: `%${search}%` } },
-          { capacity: { [Op.iLike]: `%${search}%` } },
+          sequelize.where(fn('CAST', col('capacity'), 'TEXT'), { [Op.iLike]: `%${search}%` }),
           { year: { [Op.iLike]: `%${search}%` } },
           { attribute: { [Op.iLike]: `%${search}%` } },
           { category: { [Op.iLike]: `%${search}%` } },
@@ -38,7 +38,7 @@ const annexureController = {
           { department: { [Op.iLike]: `%${search}%` } },
           { area: { [Op.iLike]: `%${search}%` } },
           { course_type: { [Op.iLike]: `%${search}%` } },
-          { sessions: { [Op.iLike]: `%${search}%` } },
+          sequelize.where(fn('CAST', col('sessions'), 'TEXT'), { [Op.iLike]: `%${search}%` }),
         ];
       }
 

@@ -260,6 +260,8 @@ const verifyCode = async (req, res) => {
         "https://www.googleapis.com/auth/userinfo.profile",
         "https://www.googleapis.com/auth/calendar.readonly",
         "https://www.googleapis.com/auth/calendar.events",
+        "https://www.googleapis.com/auth/drive.readonly",           // List forms via Drive API
+        "https://www.googleapis.com/auth/forms.responses.readonly", // Read Google Forms responses
       ],
     });
     return res.status(200).json({ message: "redirect", url: authUrl });
@@ -317,6 +319,8 @@ const verify2FALogin = async (req, res) => {
         "https://www.googleapis.com/auth/userinfo.profile",
         "https://www.googleapis.com/auth/calendar.readonly",
         "https://www.googleapis.com/auth/calendar.events",
+        "https://www.googleapis.com/auth/drive.readonly",           // List forms via Drive API
+        "https://www.googleapis.com/auth/forms.responses.readonly", // Read Google Forms responses
       ],
     });
     return res.status(200).json({ message: "redirect", url: authUrl });

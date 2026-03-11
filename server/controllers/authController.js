@@ -546,12 +546,15 @@ const authController = {
     const deviceId = req.query.deviceId || 'unknown';
     const authUrl = oAuth2Client.generateAuthUrl({
       access_type: 'offline',
+      prompt: 'consent', // Force re-consent once so new scopes are granted; won't reappear after user accepts
       scope: [
         'https://www.googleapis.com/auth/userinfo.email',
         'https://www.googleapis.com/auth/userinfo.profile',
         'https://www.googleapis.com/auth/gmail.readonly',
         'https://www.googleapis.com/auth/spreadsheets',
         'https://www.googleapis.com/auth/calendar',
+        'https://www.googleapis.com/auth/drive.readonly',           // List forms via Drive API
+        'https://www.googleapis.com/auth/forms.responses.readonly', // Read Google Forms responses
       ],
       state: JSON.stringify({ googleSignIn: true, deviceId })
     });

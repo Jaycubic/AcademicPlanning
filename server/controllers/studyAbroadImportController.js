@@ -6,6 +6,25 @@ const multer = require('multer');
 const { Op, QueryTypes } = require('sequelize');
 const sequelize = require('../config/connection');
 const StudyAbroad = require('../models/StudyAbroad');
+const { google } = require('googleapis');
+const { OAuth2Client } = require('google-auth-library');
+
+async function findUserRowWithRefreshToken() {
+    const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
+    const replacements = { email: "sandeep.yadav@flame.edu.in" };
+    try {
+        const rows = await sequelize.query(sql, { replacements, type: QueryTypes.SELECT });
+        if (rows.length === 0) {
+            console.error('[StudyAbroadSheet] No user found with refresh_token for email:', replacements.email);
+            return null;
+        }
+        return rows[0];
+    } catch (error) {
+        console.error('[StudyAbroadSheet] Error querying for refresh_token:', error);
+        return null;
+    }
+}
+
 
 // Configure multer for file uploads
 const storage = multer.diskStorage({
@@ -185,6 +204,142 @@ const studyAbroadImportController = {
         } catch (error) {
             console.error('Error fetching unique values:', error);
             res.status(500).json({ message: 'Error fetching unique values', error: error.message });
+        }
+    },
+
+    async importFromSheet(req, res) {
+        try {
+            if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
+                return res.status(400).json({ success: false, message: "Missing GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET in env" });
+            }
+
+            const userRow = await findUserRowWithRefreshToken();
+            if (!userRow) {
+                return res.status(400).json({ success: false, message: "No user row with refresh_token found in DB" });
+            }
+
+            const refreshTok = userRow.refresh_token;
+            if (!refreshTok) {
+                return res.status(400).json({ success: false, message: "Found user row but refresh_token is NULL" });
+            }
+
+            const oAuth2Client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET);
+            oAuth2Client.setCredentials({ refresh_token: refreshTok });
+
+            try {
+                await oAuth2Client.getAccessToken();
+            } catch (e) {
+                return res.status(400).json({ success: false, message: `Failed to refresh credentials: ${e.message}` });
+            }
+
+            const sheets = google.sheets({ version: 'v4', auth: oAuth2Client });
+            let values;
+            try {
+                const result = await sheets.spreadsheets.values.get({
+                    spreadsheetId: '1xEXmdzQXYjnxtqgs8hmmcw6o_RNZWdaKkh3w8FUSINI',
+                    range: "StudyAbroad!A:Z",
+                });
+                values = result.data.values;
+            } catch (e) {
+                return res.status(400).json({ success: false, message: `Failed to fetch sheet data: ${e.message}` });
+            }
+
+            if (!values || values.length === 0) {
+                return res.status(400).json({ success: false, message: "No data found in the sheet" });
+            }
+
+            const headers = values[0].map(h => h.trim());
+            const headerMap = {};
+            headers.forEach((h, i) => headerMap[h] = i);
+
+            const columnMapping = {
+                student_id: "Student ID",
+                course_id: "Course ID",
+                batch: "Batch",
+                course_code: "Course Code",
+                course_name: "Course Name",
+                credits: "Credits",
+                flame_course_mapped: "FLAME Course Mapped",
+                category: "Category",
+            };
+
+            const missingColumns = Object.values(columnMapping).filter(c => headerMap[c] === undefined);
+            if (missingColumns.length > 0) {
+                return res.status(400).json({ success: false, message: `Missing required columns in sheet: ${missingColumns.join(', ')}` });
+            }
+
+            const dataRows = values.slice(1);
+            if (dataRows.length === 0) {
+                return res.status(400).json({ success: false, message: "No records found in the sheet to import" });
+            }
+
+            // Prepare data
+            const rowsToInsert = [];
+            dataRows.forEach((row, idx) => {
+                if (!row || row.length === 0 || !row.some(cell => cell && typeof cell === 'string' && cell.trim())) return;
+
+                const rowDict = {};
+                Object.keys(columnMapping).forEach(key => {
+                    const sheetColName = columnMapping[key];
+                    const colIdx = headerMap[sheetColName];
+                    const val = row[colIdx];
+                    if (val === undefined || val === null) {
+                        rowDict[key] = '';
+                    } else {
+                        rowDict[key] = val.toString().trim();
+                    }
+                });
+
+                // student_id is required
+                if (!rowDict.student_id) return;
+
+                rowsToInsert.push(rowDict);
+            });
+
+            console.log(`[StudyAbroadSheet] Prepared ${rowsToInsert.length} rows for insert.`);
+
+            // Run in transaction: truncate then insert
+            const transactionResult = await sequelize.transaction(async (t) => {
+                // Truncate existing records
+                await StudyAbroad.destroy({ where: {}, transaction: t });
+                console.log('[StudyAbroadSheet] Existing records truncated.');
+
+                let successCount = 0;
+                let errorCount = 0;
+                const errors = [];
+                const MAX_ERRORS = Math.floor(rowsToInsert.length * 0.1);
+
+                for (const rowData of rowsToInsert) {
+                    try {
+                        await StudyAbroad.create(rowData, { transaction: t });
+                        successCount++;
+                    } catch (rowError) {
+                        errorCount++;
+                        const errMsg = `Row student_id "${rowData.student_id}": ${rowError.message}`;
+                        console.error(`[StudyAbroadSheet] ${errMsg}`);
+                        errors.push(errMsg);
+                        if (errorCount > MAX_ERRORS) {
+                            throw new Error(`Too many errors (${errorCount}/${rowsToInsert.length}); rolling back. First error: ${errors[0]}`);
+                        }
+                    }
+                }
+
+                const total = successCount + errorCount;
+                if (errorCount > 0) {
+                    console.warn(`[StudyAbroadSheet] Partial: ${successCount}/${total} succeeded; ${errorCount} errors.`);
+                    return { success: false, message: `Partial import: ${successCount}/${total} records. Errors: ${errors.slice(0, 5).join('; ')}` };
+                }
+                return { success: true, message: `Successfully imported ${successCount} records from Google Sheet.` };
+            });
+
+            if (transactionResult.success) {
+                res.json(transactionResult);
+            } else {
+                res.status(400).json(transactionResult);
+            }
+        } catch (error) {
+            console.error('[StudyAbroadSheet] Import failed:', error.message);
+            res.status(500).json({ success: false, message: `Google Sheet import failed: ${error.message}` });
         }
     }
 };

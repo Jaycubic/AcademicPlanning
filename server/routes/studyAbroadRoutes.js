@@ -5,6 +5,7 @@ const studyAbroadImportController = require('../controllers/studyAbroadImportCon
 const { validateToken } = require('../middleware/auth');
 
 router.post('/upload', validateToken, studyAbroadImportController.importExcel);
+router.post('/upload-from-sheet', validateToken, studyAbroadImportController.importFromSheet);
 router.get('/', validateToken, studyAbroadImportController.getAllStudyAbroad);
 router.get('/unique', validateToken, studyAbroadImportController.getUnique);
 

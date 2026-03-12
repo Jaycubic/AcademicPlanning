@@ -45,6 +45,7 @@ import {
     FunnelIcon,
     ArrowPathIcon,
     XMarkIcon,
+    CloudArrowUpIcon,
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso } from 'react-virtuoso';
 import { studyAbroadService } from '../services/studyAbroadService';
@@ -91,6 +92,7 @@ function StudyAbroadData() {
     const [uploadProgress, setUploadProgress] = useState(0);
     const [uploadStatus, setUploadStatus] = useState('');
     const fileInputRef = useRef(null);
+    const [isGoogleImporting, setIsGoogleImporting] = useState(false);
 
     const toast = useToast();
     const displayMode = useBreakpointValue({ base: 'mobile', md: 'desktop' });
@@ -231,6 +233,31 @@ function StudyAbroadData() {
         }
     };
 
+    const handleGoogleImport = async () => {
+        setIsGoogleImporting(true);
+        try {
+            const result = await studyAbroadService.importFromGoogleSheet();
+            toast({
+                title: 'Google Sheet Import Complete',
+                description: result.message || 'Records imported successfully.',
+                status: 'success',
+                duration: 7000,
+                isClosable: true,
+            });
+            fetchData();
+        } catch (error) {
+            toast({
+                title: 'Google Sheet Import Failed',
+                description: error.response?.data?.message || error.message || 'Import failed.',
+                status: 'error',
+                duration: 7000,
+                isClosable: true,
+            });
+        } finally {
+            setIsGoogleImporting(false);
+        }
+    };
+
     const FilterPopoverContent = ({ column }) => {
         const [filterText, setFilterText] = useState('');
         const [filteredValues, setFilteredValues] = useState([]);
@@ -354,11 +381,21 @@ function StudyAbroadData() {
                                 </Box>
                             )}
                             <HStack spacing={2}>
+                                <Tooltip label="Import from Google Sheet" hasArrow>
+                                    <IconButton
+                                        icon={isGoogleImporting ? <Spinner size="sm" /> : <Icon as={CloudArrowUpIcon} className="h-5 w-5" />}
+                                        onClick={handleGoogleImport}
+                                        isDisabled={isGoogleImporting || isUploading}
+                                        aria-label="Import from Google Sheet"
+                                        colorScheme="green"
+                                        variant="solid"
+                                    />
+                                </Tooltip>
                                 <Tooltip label="Import Locally" hasArrow>
                                     <IconButton
                                         icon={isUploading ? <Spinner size="sm" /> : <Icon as={ArrowPathIcon} className="h-5 w-5" />}
                                         onClick={() => fileInputRef.current?.click()}
-                                        isDisabled={isUploading}
+                                        isDisabled={isUploading || isGoogleImporting}
                                         aria-label="Import Locally"
                                         colorScheme="blue"
                                         variant="solid"

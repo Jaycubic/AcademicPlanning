@@ -140,6 +140,12 @@ async function importAnnexureData() {
           if (idx < 5 || idx > dataRows.length - 6) console.log(`[ImportAnnexure] Defaulting ${fieldName} to 0 for row ${rowIdx + 1} (code: ${code}, raw: "${val}")`);
           return 0;
         }
+        
+        // Silently default spreadsheet errors like #N/A to 0
+        if (rawVal.toUpperCase().startsWith('#N/A') || rawVal.toUpperCase().startsWith('#VALUE')) {
+            return 0;
+        }
+
         const parsed = parseInt(rawVal, 10);
         if (isNaN(parsed)) {
           console.warn(`[ImportAnnexure] Non-numeric ${fieldName} "${rawVal}" defaulted to 0 for row ${rowIdx + 1} (code: ${code})`);

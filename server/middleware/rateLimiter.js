@@ -40,7 +40,7 @@ const handler = (req, res, _next, options) => {
 // ── Tier 1 – Global (every route) ─────────────────────────────────
 const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 300,
+  max: 2000,
   standardHeaders: true, // RateLimit-* headers
   legacyHeaders: false,
   store: new RedisStore({

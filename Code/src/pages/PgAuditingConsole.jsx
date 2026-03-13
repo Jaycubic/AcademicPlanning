@@ -334,10 +334,7 @@ const PgAuditingConsole = () => {
                     summary: { totalShortfalls: liberalEdRes.status === 'fulfilled' ? (liberalEdRes.value.total || 0) : 0 },
                     details: liberalEdRes.status === 'fulfilled' ? liberalEdRes.value.data : []
                 },
-                valueAdded: {
-                    summary: { totalShortfalls: valueAddedRes.status === 'fulfilled' ? (valueAddedRes.value.total || 0) : 0 },
-                    details: valueAddedRes.status === 'fulfilled' ? valueAddedRes.value.data : []
-                },
+
                 capstone: {
                     summary: { totalShortfalls: capstoneRes.status === 'fulfilled' ? (capstoneRes.value.total || 0) : 0 },
                     details: capstoneRes.status === 'fulfilled' ? capstoneRes.value.data : []

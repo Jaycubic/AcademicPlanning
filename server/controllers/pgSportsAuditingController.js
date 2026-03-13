@@ -125,10 +125,14 @@ const pgSportsAuditingController = {
          console.log(`[PG Sports Audit] Required passes for ${batch}: ${requiredPasses}`);
          
          // 1. Fetch all Sports records for the batch
+         // Use flexible OR match to catch both "Sports" and "Sports Courses" variants
          const audits = await PgDegreeProgressAudit.findAll({
             where: {
                class_year: batch,
-               pe_group_name: { [Op.iLike]: '%Sports Courses%' },
+               [Op.or]: [
+                  { pe_group_name: { [Op.iLike]: '%Sports Courses%' } },
+                  { pe_group_name: { [Op.iLike]: '%Sports%' } },
+               ],
                enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
             },
             attributes: ['student_id', 'student_name', 'grade_result', 'grade', 'course_code', 'my_term'],

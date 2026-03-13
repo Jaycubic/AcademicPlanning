@@ -4,6 +4,8 @@ import sqlalchemy
 import schedule
 import time
 import os
+import sys
+import traceback
 from datetime import datetime, timedelta
 from sqlalchemy import text
 import signal
@@ -48,6 +50,8 @@ signal.signal(signal.SIGTERM, signal_handler)
 
 DELETION_THRESHOLD = 100  # Threshold to prevent massive deletions
 LOCK_TIMEOUT = 60  # Max seconds a lock can be held; check and expire old locks
+MAX_SYNC_RETRIES = 3  # Number of retry attempts before restarting
+RETRY_BASE_WAIT = 5  # Base wait in seconds (5s, 15s, 45s with 3x backoff)
 
 # Create sync_metadata table if not exists
 def init_metadata_table():
@@ -116,7 +120,7 @@ def release_lock(lock_file):
     if os.path.exists(lock_file):
         os.remove(lock_file)
 
-def send_alert_email(subject, body):
+def send_alert_email(subject, body, html=False):
     """Sends an alert email using credentials from .env"""
     sender_email = os.getenv('EMAIL_USER')
     sender_password = os.getenv('EMAIL_PASS')
@@ -130,7 +134,8 @@ def send_alert_email(subject, body):
     msg['From'] = f"FLAME POAMS <{sender_email}>"
     msg['To'] = receiver_email
     msg['Subject'] = subject
-    msg.attach(MIMEText(body, 'plain'))
+    content_type = 'html' if html else 'plain'
+    msg.attach(MIMEText(body, content_type))
 
     try:
         with smtplib.SMTP('smtp.gmail.com', 587) as server:
@@ -140,6 +145,67 @@ def send_alert_email(subject, body):
         print(f"[{datetime.now().isoformat()}] Alert email sent to {receiver_email}: {subject}")
     except Exception as e:
         print(f"[{datetime.now().isoformat()}] Failed to send email: {e}")
+
+def build_error_email_body(sync_name, error, attempt, max_retries, will_restart):
+    """Builds an HTML email body for sync error alerts"""
+    kolkata = pytz.timezone('Asia/Kolkata')
+    now = datetime.now(kolkata).strftime('%Y-%m-%d %H:%M:%S IST')
+    tb = traceback.format_exc()
+    restart_msg = (
+        '<span style="color:red;font-weight:bold">Script will auto-restart now.</span>'
+        if will_restart else
+        f'Will retry (attempt {attempt}/{max_retries}).'
+    )
+    return f"""
+    <h2>Sports Sync Error Alert</h2>
+    <p><strong>Sync Function:</strong> {sync_name}</p>
+    <p><strong>Time:</strong> {now}</p>
+    <p><strong>Attempt:</strong> {attempt} / {max_retries}</p>
+    <p><strong>Action:</strong> {restart_msg}</p>
+    <h3>Error</h3>
+    <pre style="background:#f4f4f4;padding:10px;border-radius:5px">{error}</pre>
+    <h3>Traceback</h3>
+    <pre style="background:#f4f4f4;padding:10px;border-radius:5px">{tb}</pre>
+    <p>Regards,<br/>Sports Sync Server</p>
+    """
+
+def restart_script():
+    """Cleans up resources and restarts the script in-place via os.execv"""
+    print(f"[{datetime.now().isoformat()}] Restarting sports_sync.py...")
+    # Release any held lock
+    lock_file = '/tmp/sportsSyncLock.lock'
+    if os.path.exists(lock_file):
+        os.remove(lock_file)
+        print(f"[{datetime.now().isoformat()}] Released lock before restart.")
+    # Dispose DB engines
+    try:
+        mssql_engine.dispose()
+        pg_engine.dispose()
+    except Exception:
+        pass
+    # Replace current process with a fresh instance
+    os.execv(sys.executable, [sys.executable] + sys.argv)
+
+def sync_with_retry(sync_fn, name):
+    """Runs a sync function with retry + exponential backoff. Returns True on success."""
+    for attempt in range(1, MAX_SYNC_RETRIES + 1):
+        try:
+            sync_fn()
+            return True
+        except Exception as e:
+            is_last = attempt == MAX_SYNC_RETRIES
+            wait = RETRY_BASE_WAIT * (3 ** (attempt - 1))  # 5s, 15s, 45s
+            print(f"[{datetime.now().isoformat()}] Attempt {attempt}/{MAX_SYNC_RETRIES} for {name} FAILED: {e}")
+
+            if is_last:
+                # All retries exhausted — send alert and signal restart
+                body = build_error_email_body(name, str(e), attempt, MAX_SYNC_RETRIES, will_restart=True)
+                send_alert_email(f"CRITICAL: Sports Sync '{name}' failed after {MAX_SYNC_RETRIES} retries", body, html=True)
+                return False
+            else:
+                print(f"[{datetime.now().isoformat()}] Retrying {name} in {wait}s...")
+                time.sleep(wait)
+    return False
 
 def check_no_punches():
     """Checks if any new punches were received today. Skips on Sundays."""
@@ -258,7 +324,7 @@ def sync_devicelog():
             print(f"[{datetime.now().isoformat()}] Verified: devicelog table now has {after_count} total records.")
         except Exception as e:
             print(f"[{datetime.now().isoformat()}] Error during devicelog insert: {e}")
-            return  # Don't update last_synced on error
+            raise  # Re-raise so sync_with_retry can catch and retry
    
     # Update last_synced to now
     update_last_synced('sportsatt_devicelog1part1', datetime.now())
@@ -338,12 +404,13 @@ def sync_schedule():
             print(f"[{datetime.now().isoformat()}] Verified: schedule table now has {after_count} total records.")
         except Exception as e:
             print(f"[{datetime.now().isoformat()}] Error during schedule upsert: {e}")
+            raise  # Re-raise so sync_with_retry can catch and retry
     
-    # Update last_synced
+    # Update last_synced only on success
     update_last_synced('sportsstudent_scheduleanddate', datetime.now())
 
 def sync_job():
-    """Main sync job: Run both syncs with timeout-aware lock"""
+    """Main sync job: Run both syncs with retry logic and auto-restart on critical failure"""
     lock = 'sportsSyncLock'
     lock_file = f'/tmp/{lock}.lock'
     
@@ -352,10 +419,24 @@ def sync_job():
         return
     
     try:
-        sync_devicelog()
-        sync_schedule()
+        dl_ok = sync_with_retry(sync_devicelog, 'devicelog')
+        sc_ok = sync_with_retry(sync_schedule, 'schedule')
+
+        if not dl_ok or not sc_ok:
+            failed = []
+            if not dl_ok:
+                failed.append('devicelog')
+            if not sc_ok:
+                failed.append('schedule')
+            print(f"[{datetime.now().isoformat()}] Critical failure in: {', '.join(failed)}. Restarting...")
+            release_lock(lock_file)
+            restart_script()
     except Exception as e:
-        print(f"[{datetime.now().isoformat()}] Error in sync_job: {e}")
+        print(f"[{datetime.now().isoformat()}] Unexpected error in sync_job: {e}")
+        body = build_error_email_body('sync_job', str(e), 1, 1, will_restart=True)
+        send_alert_email('CRITICAL: Unexpected sync_job failure — restarting', body, html=True)
+        release_lock(lock_file)
+        restart_script()
     finally:
         release_lock(lock_file)
 
@@ -382,11 +463,23 @@ schedule.every().day.at("10:30").do(check_no_punches)
 schedule.every().day.at("15:30").do(check_no_punches)
 
 print("Starting sports data sync server...")
-initial_full_sync()
+try:
+    initial_full_sync()
+except Exception as e:
+    print(f"[{datetime.now().isoformat()}] Initial full sync failed: {e}")
+    body = build_error_email_body('initial_full_sync', str(e), 1, 1, will_restart=True)
+    send_alert_email('CRITICAL: Initial full sync failed — restarting', body, html=True)
+    restart_script()
 
-while running:
-    schedule.run_pending()
-    time.sleep(1)
+try:
+    while running:
+        schedule.run_pending()
+        time.sleep(1)
+except Exception as e:
+    print(f"[{datetime.now().isoformat()}] Unhandled exception in main loop: {e}")
+    body = build_error_email_body('main_loop', str(e), 1, 1, will_restart=True)
+    send_alert_email('CRASH: Sports Sync unhandled exception — restarting', body, html=True)
+    restart_script()
 
 mssql_engine.dispose()
 pg_engine.dispose()

@@ -98,6 +98,7 @@ const majorMinorDashboardRoutes = require('./routes/majorMinorDashboardRoutes.js
 const studyAbroadRoutes = require('./routes/studyAbroadRoutes.js');
 const pgCgpaAuditingRoutes = require('./routes/pgCgpaAuditingRoutes');
 const pgSportsAuditingRoutes = require('./routes/pgSportsAuditingRoutes');
+const pgValueAddedRoutes = require('./routes/PgMscAudit/PgValueAddedRoutes');
 const specsCoursePreqRoutes = require('./routes/specsCoursePreqRoutes.js');
 const othersShortfallRoutes = require('./routes/othersShortfallRoutes.js');
 const pgCoreCourseAuditRoutes = require('./routes/PgMscAudit/PgCoreCourseAuditRoutes');
@@ -207,6 +208,7 @@ app.use('/api/pg-specialization-auditing', pgSpecializationRoutes);
 app.use('/api/pg-experiential-learning-auditing', pgExperientialLearningRoutes);
 app.use('/api/pg-elective-auditing', pgElectiveCourseRoutes);
 app.use('/api/pg-graduation-project-auditing', pgGraduationProjectRoutes);
+app.use('/api/pg-value-added-auditing', pgValueAddedRoutes);
 app.use('/api/students', studentRoutes);
 app.use('/generated_pdfs', express.static('/opt/View/AcademicPlanning/server/generated_pdfs'));
 app.use('/api/Photos', express.static('/opt/View/StudentTrackingSystem/server/Photos'));

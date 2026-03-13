@@ -12,6 +12,7 @@ const PG_SPECIALIZATION_URL = `${API_BASE}/pg-specialization-auditing`;
 const PG_EXPERIENTIAL_URL = `${API_BASE}/pg-experiential-learning-auditing`;
 const PG_ELECTIVE_URL = `${API_BASE}/pg-elective-auditing`;
 const PG_GRADUATION_PROJECT_URL = `${API_BASE}/pg-graduation-project-auditing`;
+const PG_VALUE_ADDED_URL = `${API_BASE}/pg-value-added-auditing`;
 const SAVE_AUDIT_URL = `${API_BASE}/save-audit`;
 
 class PgAuditingService {
@@ -97,6 +98,9 @@ class PgAuditingService {
   async runGraduationProjectAudit(batch, academicYear, period) {
     return this.fetch(`${PG_GRADUATION_PROJECT_URL}/trigger`, 'POST', { batch, academicYear, period });
   }
+  async runValueAddedAudit(batch, academicYear, period) {
+    return this.fetch(`${PG_VALUE_ADDED_URL}/trigger`, 'POST', { batch, academicYear, period });
+  }
 
   // --- Results ---
 
@@ -138,6 +142,10 @@ class PgAuditingService {
 
   async fetchGraduationProjectResults(batch, academicYear, period, page = 1, limit = 100, search = '') {
     return this.fetch(`${PG_GRADUATION_PROJECT_URL}/results`, 'GET', null, { batch, academicYear, period, page, limit, search });
+  }
+
+  async fetchValueAddedResults(batch, academicYear, period, page = 1, limit = 100, search = '') {
+    return this.fetch(`${PG_VALUE_ADDED_URL}/results`, 'GET', null, { batch, academicYear, period, page, limit, search });
   }
 
   async saveSnapshot(data) {

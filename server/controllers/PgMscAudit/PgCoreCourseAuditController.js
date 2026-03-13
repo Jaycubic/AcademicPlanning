@@ -195,35 +195,24 @@ const PgCoreCourseAuditController = {
       const totalStudents = studentIds.length;
       console.log(`[PG Core Audit] Auditing ${totalStudents} students (Major & Minor separation).`);
 
-      // 4. Precompute Mandatory Course Set per Specialization (Major/Minor)
-      const mandateCache = {}; // "SpecializationName|Type" -> Set of course_codes
-
-      const getMandates = async (specName, type) => {
-        if (!specName || specName.toLowerCase().includes('undeclared')) return null;
-        const key = `${specName}|${type}`;
-        if (mandateCache[key]) return mandateCache[key];
-
-        const caches = await PgCoreCourseMandatoryCache.findAll({
-          where: {
-            batch,
-            area: specName,
-            period: { [Op.in]: targetPeriods }
-          },
-          raw: true
-        });
-        
-        const combinedSet = new Set();
-        caches.forEach(c => {
-          if (Array.isArray(c.mandatory_courses)) {
-            c.mandatory_courses.forEach(code => combinedSet.add(code));
-          }
-        });
-        mandateCache[key] = combinedSet;
-        if (combinedSet.size > 0) {
-          console.log(`[PG Core Audit] Loaded ${combinedSet.size} mandates for ${key}`);
+      // 4. Precompute Universal Mandatory Course Set for the Batch
+      const caches = await PgCoreCourseMandatoryCache.findAll({
+        where: {
+          batch,
+          period: { [Op.in]: targetPeriods }
+        },
+        raw: true
+      });
+      
+      const globalMandatesSet = new Set();
+      caches.forEach(c => {
+        if (Array.isArray(c.mandatory_courses)) {
+          c.mandatory_courses.forEach(code => globalMandatesSet.add(code.trim().toUpperCase()));
         }
-        return combinedSet;
-      };
+      });
+      
+      const globalMandates = Array.from(globalMandatesSet);
+      console.log(`[PG Core Audit] Loaded ${globalMandates.length} universal mandates for batch ${batch}`);
 
       let flaggedCount = 0;
       const results = [];
@@ -240,35 +229,24 @@ const PgCoreCourseAuditController = {
         const missing = [];
         const failed = [];
 
-        // --- Audit Major ---
-        const majorMandates = await getMandates(major, 'Major');
-        if (majorMandates) {
-          majorMandates.forEach(reqCode => {
-            const gradeInfo = courses[reqCode];
-            if (!gradeInfo) missing.push(reqCode);
-            else {
-              const { result, letter } = gradeInfo;
-              if (result && result.toString().trim().toLowerCase() !== 'pass' && result !== null && result !== '') {
-                failed.push(`${reqCode} (${letter})`);
-              }
+        globalMandates.forEach(reqCode => {
+          // Compare against uppercase keys if we need to, but courses object is populated directly from db course_code.
+          // Let's ensure course_code matching is robust.
+          // Actually, earlier in studentMap population we didn't uppercase the keys, let's just find a case-insensitive match or assume they match.
+          // It's safer to find it dynamically from the courses object keys, or normalize both to uppercase.
+          const reqCodeUpper = reqCode.toUpperCase();
+          const foundKey = Object.keys(courses).find(k => k.toUpperCase() === reqCodeUpper);
+          
+          if (!foundKey) {
+            missing.push(reqCode);
+          } else {
+            const gradeInfo = courses[foundKey];
+            const { result, letter } = gradeInfo;
+            if (result && result.toString().trim().toLowerCase() !== 'pass' && result !== null && result !== '') {
+               failed.push(`${reqCode} (${letter})`);
             }
-          });
-        }
-
-        // --- Audit Minor ---
-        const minorMandates = await getMandates(minor, 'Minor');
-        if (minorMandates) {
-          minorMandates.forEach(reqCode => {
-            const gradeInfo = courses[reqCode];
-            if (!gradeInfo) missing.push(reqCode);
-            else {
-              const { result, letter } = gradeInfo;
-              if (result && result.toString().trim().toLowerCase() !== 'pass' && result !== null && result !== '') {
-                failed.push(`${reqCode} (${letter})`);
-              }
-            }
-          });
-        }
+          }
+        });
 
         if (missing.length > 0 || failed.length > 0) {
           await PgCoreCourseShortfall.upsert({

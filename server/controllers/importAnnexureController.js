@@ -17,6 +17,7 @@ const PgCapstoneCourseCache = require('../models/PgMscAudit/PgCapstoneCourseCach
 const PgSpecializationCache = require('../models/PgMscAudit/PgSpecializationCache');
 const PgExperientialLearningCache = require('../models/PgMscAudit/PgExperientialLearningCache');
 const PgElectiveCourseCache = require('../models/PgMscAudit/PgElectiveCourseCache');
+const PgValueAddedCache = require('../models/PgMscAudit/PgValueAddedCache');
 
 // Cron update functions (to repopulate caches after import)
 const { updateMandatoryCoursesCache } = require('../cron/updateMandatoryCoursesCache');
@@ -29,6 +30,7 @@ const { updatePgCapstoneCourse } = require('../cron/updatePgCapstoneCourse');
 const { updatePgSpecializationCourse } = require('../cron/updatePgSpecializationCourse');
 const { updatePgExperientialLearningCourse } = require('../cron/updatePgExperientialLearningCourse');
 const { updatePgElectiveCourse } = require('../cron/updatePgElectiveCourse');
+const { updatePgValueAddedCourse } = require('../cron/updatePgValueAddedCourse');
 
 async function findUserRowWithRefreshToken() {
   const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
@@ -202,6 +204,7 @@ async function importAnnexureData() {
       await PgSpecializationCache.destroy({ where: {}, transaction: t });
       await PgExperientialLearningCache.destroy({ where: {}, transaction: t });
       await PgElectiveCourseCache.destroy({ where: {}, transaction: t });
+      await PgValueAddedCache.destroy({ where: {}, transaction: t });
       console.log('[ImportAnnexure] All dependent cache tables truncated.');
 
       let successCount = 0;
@@ -254,6 +257,7 @@ async function importAnnexureData() {
         updatePgSpecializationCourse(),
         updatePgExperientialLearningCourse(),
         updatePgElectiveCourse(),
+        updatePgValueAddedCourse()
       ]).then(() => {
         console.log('[ImportAnnexure] All cache rebuilds completed successfully.');
       }).catch((err) => {

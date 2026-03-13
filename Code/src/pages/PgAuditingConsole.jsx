@@ -262,6 +262,9 @@ const PgAuditingConsole = () => {
             if (isLiberalEdEligible) {
                 fetchPromises.push(pgauditingService.fetchLiberalEducationResults(batch, academicYear, period));
             }
+            if (isValueAddedEligible) {
+                fetchPromises.push(pgauditingService.fetchValueAddedResults(batch, academicYear, period));
+            }
             if (isCapstoneEligible) {
                 fetchPromises.push(pgauditingService.fetchCapstoneResults(batch, academicYear, period));
             }

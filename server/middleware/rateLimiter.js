@@ -41,7 +41,7 @@ const handler = (req, res, _next, options) => {
 const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 2000,
-  standardHeaders: true, // RateLimit-* headers
+  standardHeaders: false, // hide RateLimit-* headers from clients
   legacyHeaders: false,
   store: new RedisStore({
     sendCommand: (...args) => redisClient.sendCommand(args),
@@ -55,7 +55,7 @@ const globalLimiter = rateLimit({
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 20,
-  standardHeaders: true,
+  standardHeaders: false,
   legacyHeaders: false,
   store: new RedisStore({
     sendCommand: (...args) => redisClient.sendCommand(args),
@@ -69,7 +69,7 @@ const authLimiter = rateLimit({
 const strictLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 5,
-  standardHeaders: true,
+  standardHeaders: false,
   legacyHeaders: false,
   store: new RedisStore({
     sendCommand: (...args) => redisClient.sendCommand(args),

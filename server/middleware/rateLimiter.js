@@ -9,12 +9,13 @@ const redisClient = createClient({
   url: `redis://${process.env.REDIS_HOST || 'localhost'}:${process.env.REDIS_PORT || '6379'}`,
   password: process.env.REDIS_PASSWORD || undefined,
   socket: {
+    // Never permanently close — return an Error would kill the client forever.
     reconnectStrategy: (retries) => {
-      if (retries > 10) {
-        logger.error('Rate-limit Redis connection failed after 10 retries');
-        return new Error('Redis connection failed');
+      const delay = Math.min(retries * 200, 5000);
+      if (retries % 5 === 0) {
+        logger.warn({ retries, delay }, 'Rate-limit Redis reconnecting...');
       }
-      return Math.min(retries * 100, 3000);
+      return delay;
     },
   },
 });

@@ -3,20 +3,24 @@ const redis = require('redis');
 const logger = require('./logger');
 require('dotenv').config();
 
+const REDIS_URL = `redis://${process.env.REDIS_HOST || 'localhost'}:${process.env.REDIS_PORT || '6379'}`;
+
 // Create a single client instance
 const redisClient = redis.createClient({
-  url: `redis://${process.env.REDIS_HOST || 'localhost'}:${process.env.REDIS_PORT || '6379'}`,
+  url: REDIS_URL,
   password: process.env.REDIS_PASSWORD || undefined,
-  // Add reasonable reconnection strategy
   socket: {
+    // Never permanently close the client.
+    // Retry with exponential backoff capped at 5 s.
+    // Returning an Error would mark the client as closed forever — avoid that.
     reconnectStrategy: (retries) => {
-      if (retries > 10) {
-        logger.error('Redis connection failed after 10 retries, giving up.');
-        return new Error('Redis connection failed');
+      const delay = Math.min(retries * 200, 5000);
+      if (retries % 5 === 0) {
+        logger.warn({ retries, delay }, 'Redis reconnecting...');
       }
-      return Math.min(retries * 100, 3000);
-    }
-  }
+      return delay;
+    },
+  },
 });
 
 let isConnected = false;
@@ -26,30 +30,39 @@ redisClient.on('error', (err) => {
 });
 
 redisClient.on('connect', () => {
-  if (!isConnected) {
-    logger.info('Redis Client Connected');
-    isConnected = true;
-  }
+  logger.info('Redis Client Connected');
+  isConnected = true;
 });
 
 redisClient.on('reconnecting', () => {
-    logger.warn('Redis Client Reconnecting');
+  logger.warn('Redis Client Reconnecting');
 });
 
+// 'end' fires when the client is cleanly closed (e.g. quit/disconnect called).
+// Re-open automatically so cron jobs never hit a permanently-dead client.
 redisClient.on('end', () => {
-    logger.info('Redis Client Disconnected');
-    isConnected = false;
+  logger.warn('Redis Client connection ended — reconnecting...');
+  isConnected = false;
+  setTimeout(async () => {
+    try {
+      if (!redisClient.isOpen) {
+        await redisClient.connect();
+      }
+    } catch (err) {
+      logger.error(err, 'Redis Client failed to reconnect after end event');
+    }
+  }, 1000);
 });
 
 // Initial connect
 (async () => {
-    try {
-        if (!redisClient.isOpen) {
-            await redisClient.connect();
-        }
-    } catch (err) {
-        logger.error(err, 'Failed to connect to Redis on startup');
+  try {
+    if (!redisClient.isOpen) {
+      await redisClient.connect();
     }
+  } catch (err) {
+    logger.error(err, 'Failed to connect to Redis on startup');
+  }
 })();
 
 module.exports = redisClient;

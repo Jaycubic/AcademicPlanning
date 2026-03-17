@@ -84,6 +84,7 @@ const pgSportsAuditingController = {
    },
 
    async triggerSportsAudit(req, res) {
+      const DEBUG_STUDENTS = new Set(['240049', '240038']); // ← remove after investigation
       const { batch, academicYear } = req.body;
       if (!batch || !academicYear) {
          return res.status(400).json({ message: 'Batch and academicYear required for audit' });
@@ -151,6 +152,24 @@ const pgSportsAuditingController = {
          });
 
          console.log(`[PG Sports Audit] Found ${allStudents.length} total students, ${audits.length} sports records.`);
+
+         // DEBUG: check if target students are in allStudents (active, non-withdrawn)
+         DEBUG_STUDENTS.forEach(id => {
+            const found = allStudents.find(s => String(s.student_id) === id);
+            if (!found) {
+               console.log(`[DEBUG ${id}] ❌ NOT in allStudents — likely Withdrawn/Inactive in PgDegreeProgressAudit for batch=${batch}.`);
+            } else {
+               console.log(`[DEBUG ${id}] ✅ Found in allStudents: name=${found.student_name}`);
+            }
+            const sportsRecs = audits.filter(r => String(r.student_id) === id);
+            if (sportsRecs.length === 0) {
+               console.log(`[DEBUG ${id}] ❌ No sports records found (pe_group_name ILIKE '%Sports%' returned nothing for this student). Check pe_group_name values in DB.`);
+            } else {
+               console.log(`[DEBUG ${id}] ✅ Found ${sportsRecs.length} sports record(s):`);
+               sportsRecs.forEach(r => console.log(`  course=${r.course_code}  my_term=${r.my_term}  grade_result=${r.grade_result}  grade=${r.grade}`));
+            }
+         });
+
          const studentMap = {};
          allStudents.forEach(s => {
             studentMap[s.student_id] = { student_name: s.student_name, passedCount: 0 };
@@ -161,13 +180,14 @@ const pgSportsAuditingController = {
             if (studentMap[record.student_id]) {
                const grade = record.grade_result;
                const isPass = grade && grade.trim().toLowerCase() === 'pass';
-               // If it's the current year and grade is null, we can treat it as "in-progress" if needed
-               // but typically for shortfall we look for completed passes.
-               // However, user mentioned if it's null it might be fallback.
-               // For now, let's stick to explicit 'Pass'.
+               if (DEBUG_STUDENTS.has(String(record.student_id))) {
+                  console.log(`[DEBUG ${record.student_id}]   Evaluating course=${record.course_code}  grade_result="${grade}"  isPass=${isPass}`);
+               }
                if (isPass) {
                   studentMap[record.student_id].passedCount++;
                }
+            } else if (DEBUG_STUDENTS.has(String(record.student_id))) {
+               console.log(`[DEBUG ${record.student_id}] ⚠️  Sports record found but student_id not in studentMap — student may be Withdrawn/Inactive.`);
             }
          }
 
@@ -179,6 +199,9 @@ const pgSportsAuditingController = {
             }
             
             const passedCount = data.passedCount;
+            if (DEBUG_STUDENTS.has(String(studentId))) {
+               console.log(`[DEBUG ${studentId}] → Final passedCount=${passedCount}  requiredPasses=${requiredPasses}  willFlag=${passedCount < requiredPasses}`);
+            }
             if (passedCount < requiredPasses) {
                const shortfallDetail = `Shortfall: ${passedCount}/${requiredPasses} Sports Completed`;
                await PgSportsShortfall.upsert({

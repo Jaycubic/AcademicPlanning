@@ -177,11 +177,15 @@ const pgSportsAuditingController = {
 
          // 3. Count passes
          for (const record of audits) {
+            // Strip '#' appended to some course codes in the source data
+            const courseCode = record.course_code ? record.course_code.replace(/#/g, '').trim() : '';
+            const rawGrade = record.grade_result ? record.grade_result.replace(/#/g, '').trim() : record.grade_result;
+
             if (studentMap[record.student_id]) {
-               const grade = record.grade_result;
+               const grade = rawGrade;
                const isPass = grade && grade.trim().toLowerCase() === 'pass';
                if (DEBUG_STUDENTS.has(String(record.student_id))) {
-                  console.log(`[DEBUG ${record.student_id}]   Evaluating course=${record.course_code}  grade_result="${grade}"  isPass=${isPass}`);
+                  console.log(`[DEBUG ${record.student_id}]   Evaluating course=${courseCode}  grade_result="${grade}"  isPass=${isPass}`);
                }
                if (isPass) {
                   studentMap[record.student_id].passedCount++;
@@ -238,35 +242,9 @@ const pgSportsAuditingController = {
       const where = {};
       if (batch) where.batch = batch;
       if (normalizedYear) where.academic_year = normalizedYear;
-
-      if (batch && normalizedYear) {
-         // ... existing logic to set where.period ...
-         const batchMatch = batch.match(/(20\d{2})/);
-         if (batchMatch) {
-            const batchStartYear = parseInt(batchMatch[1], 10);
-            const selectedYearStart = parseInt(normalizedYear.split('-')[0], 10);
-            const isYear1 = selectedYearStart === batchStartYear;
-            const isLaterYear = selectedYearStart > batchStartYear;
-            if (isLaterYear) {
-               where.period = 'Year-1';
-            } else if (isYear1) {
-               const endOfYear1 = new Date(batchStartYear + 1, 7, 31);
-               const isCompleted = new Date() > endOfYear1;
-               if (isCompleted) {
-                  where.period = 'Year-1';
-               } else if (period) {
-                  where.period = period;
-               }
-            } else if (period) {
-               where.period = period;
-            }
-         } else if (period) {
-            where.period = period;
-         }
-      } else if (period) {
-         where.period = period;
-      }
-
+      // Sports shortfall is year-scoped (not term-scoped), so we only filter
+      // by batch + academic_year. Applying a period filter here would silently
+      // hide all records whenever the stored period string doesn't match.
       if (search) {
          where[Op.or] = [
             { student_name: { [Op.iLike]: `%${search}%` } },

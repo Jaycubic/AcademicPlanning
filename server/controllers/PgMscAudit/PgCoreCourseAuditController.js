@@ -119,6 +119,7 @@ const PgCoreCourseAuditController = {
   },
 
   async triggerCoreCourseAudit(req, res) {
+    const DEBUG_STUDENT = '240079'; // ← remove after investigation
     const { batch, academicYear, period } = req.body;
     if (!batch || !academicYear || !period) {
       return res.status(400).json({ message: 'Batch, Academic Year, and Period are required' });
@@ -158,6 +159,15 @@ const PgCoreCourseAuditController = {
         return res.json({ message: 'No records found for this batch', flaggedCount: 0 });
       }
 
+      // DEBUG: check if our target student was fetched at all
+      const debugRaw = allStudentRecords.filter(r => String(r.student_id) === DEBUG_STUDENT);
+      if (debugRaw.length === 0) {
+        console.log(`[DEBUG ${DEBUG_STUDENT}] ❌ Student NOT found in PgDegreeProgressAudit for batch=${batch}. Check enrollment_status (Withdrawn/Inactive filter may be excluding them).`);
+      } else {
+        console.log(`[DEBUG ${DEBUG_STUDENT}] ✅ Found ${debugRaw.length} raw records. Statuses/grades:`);
+        debugRaw.forEach(r => console.log(`  course=${r.course_code}  grade_result=${r.grade_result}  grade=${r.grade}  enrollment_status=${r.enrollment_status}`));
+      }
+
       // Group student records & identify their Major/Minor
       const studentMap = {};
       allStudentRecords.forEach(r => {
@@ -191,6 +201,17 @@ const PgCoreCourseAuditController = {
         }
       });
 
+      // DEBUG: dump final course map for the target student
+      if (studentMap[DEBUG_STUDENT]) {
+        const d = studentMap[DEBUG_STUDENT];
+        console.log(`[DEBUG ${DEBUG_STUDENT}] Course map after merge — major=${d.major}, minor=${d.minor}`);
+        Object.entries(d.courses).forEach(([code, g]) =>
+          console.log(`  ${code}: result=${g.result}  letter=${g.letter}`)
+        );
+      } else {
+        console.log(`[DEBUG ${DEBUG_STUDENT}] ⚠️  Student not in studentMap after grouping (filtered out during enrollment_status check or not in allStudentRecords).`);
+      }
+
       const studentIds = Object.keys(studentMap);
       const totalStudents = studentIds.length;
       console.log(`[PG Core Audit] Auditing ${totalStudents} students (Major & Minor separation).`);
@@ -214,6 +235,13 @@ const PgCoreCourseAuditController = {
       const globalMandates = Array.from(globalMandatesSet);
       console.log(`[PG Core Audit] Loaded ${globalMandates.length} universal mandates for batch ${batch}`);
 
+      // DEBUG: show exactly which mandates were loaded (and warn if none)
+      if (globalMandates.length === 0) {
+        console.log(`[DEBUG ${DEBUG_STUDENT}] ❌ No mandatory courses found in PgCoreCourseMandatoryCache for batch=${batch}, periods=${targetPeriods.join(',')}. Student can never be flagged.`);
+      } else {
+        console.log(`[DEBUG ${DEBUG_STUDENT}] Mandatory courses: ${globalMandates.join(', ')}`);
+      }
+
       let flaggedCount = 0;
       const results = [];
 
@@ -228,25 +256,32 @@ const PgCoreCourseAuditController = {
 
         const missing = [];
         const failed = [];
+        const isDebugStudent = String(studentId) === DEBUG_STUDENT;
 
         globalMandates.forEach(reqCode => {
-          // Compare against uppercase keys if we need to, but courses object is populated directly from db course_code.
-          // Let's ensure course_code matching is robust.
-          // Actually, earlier in studentMap population we didn't uppercase the keys, let's just find a case-insensitive match or assume they match.
-          // It's safer to find it dynamically from the courses object keys, or normalize both to uppercase.
           const reqCodeUpper = reqCode.toUpperCase();
           const foundKey = Object.keys(courses).find(k => k.toUpperCase() === reqCodeUpper);
           
           if (!foundKey) {
             missing.push(reqCode);
+            if (isDebugStudent) console.log(`[DEBUG ${DEBUG_STUDENT}]   MISSING: ${reqCode} — not in student course map.`);
           } else {
             const gradeInfo = courses[foundKey];
             const { result, letter } = gradeInfo;
-            if (result && result.toString().trim().toLowerCase() !== 'pass' && result !== null && result !== '') {
+            const isPassing = result && result.toString().trim().toLowerCase() === 'pass';
+            const isEnrolledOrBlank = result === null || result === '';
+            if (isDebugStudent) {
+              console.log(`[DEBUG ${DEBUG_STUDENT}]   ${reqCode}: result=${result}  letter=${letter}  isPassing=${isPassing}  isEnrolledOrBlank=${isEnrolledOrBlank}`);
+            }
+            if (!isPassing && !isEnrolledOrBlank) {
                failed.push(`${reqCode} (${letter})`);
             }
           }
         });
+
+        if (isDebugStudent) {
+          console.log(`[DEBUG ${DEBUG_STUDENT}] → missing=[${missing.join(', ')}]  failed=[${failed.join(', ')}]  willFlag=${missing.length > 0 || failed.length > 0}`);
+        }
 
         if (missing.length > 0 || failed.length > 0) {
           await PgCoreCourseShortfall.upsert({

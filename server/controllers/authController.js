@@ -217,16 +217,16 @@ const authController = {
       console.log('User role:', role.name);
       if (role.name !== 'admin' && role.name !== 'SportsVisitingFaculty' && role.name !== 'SportsFaculty' && role.name !== 'Visiting Faculty') {
         console.log('Google sign-in required for role:', role.name);
-        return res.status(403).json({ message: 'Please use Google Sign-In for your role' });
+        return res.status(403).json({ message: 'Please use Google Sign-In.' });
       }
       if (role.name === 'admin' || role.name === 'SportsVisitingFaculty' || role.name === 'SportsFaculty' || role.name === 'Visiting Faculty') {
         if (!password) {
           console.log('Password required for role:', role.name);
-          return res.status(400).json({ message: 'Password is required for this role' });
+          return res.status(400).json({ message: 'Password required.' });
         }
         if (!user.password) {
           console.log('User has no password set:', user.id);
-          return res.status(400).json({ message: 'Password has not been set for this account. Please contact an administrator.' });
+          return res.status(400).json({ message: 'Password not set. Contact administrator.' });
         }
         const isValidPassword = await bcrypt.compare(password, user.password);
         console.log('Hashed password comparison result:', isValidPassword);
@@ -268,7 +268,7 @@ const authController = {
         });
       } else {
         console.log('Unsupported role for login method:', role.name);
-        return res.status(403).json({ message: 'Unsupported role for this login method' });
+        return res.status(403).json({ message: 'Invalid login method.' });
       }
     } catch (error) {
       console.error('Login error:', error.stack || error);
@@ -357,7 +357,7 @@ const authController = {
           },
         });
       } else {
-        return res.status(403).json({ message: 'Unsupported role for this login method' });
+        return res.status(403).json({ message: 'Invalid login method.' });
       }
     } catch (error) {
       console.error('Verify code error:', error);
@@ -649,7 +649,7 @@ const authController = {
         return res.redirect(`${process.env.FRONTEND_URL}/login?error=${encodeURIComponent(errorMessage)}`);
       }
       if (role.name === 'admin' || role.name === 'SportsVisitingFaculty' || role.name === 'SportsFaculty' || role.name === 'Visiting Faculty') {
-        const errorMessage = 'This role cannot use Google Sign-In. Please use email and password to log in.';
+        const errorMessage = 'Cannot use Google Sign-In.';
         return res.redirect(`${process.env.FRONTEND_URL}/login?error=${encodeURIComponent(errorMessage)}`);
       }
       await user.update({
@@ -986,7 +986,7 @@ const authController = {
         return res.status(404).json({ message: 'Role not found' });
       }
       if (role.name === 'admin' || role.name === 'SportsVisitingFaculty' || role.name === 'SportsFaculty' || role.name === 'Visiting Faculty') {
-        return res.status(403).json({ message: 'Cannot use Google Sign-In. Please use email and password to log in.' });
+        return res.status(403).json({ message: 'Cannot use Google Sign-In.' });
       }
       let needsRedirect = false;
       if (!user.access_token || new Date() > user.expiry_date) {

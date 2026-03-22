@@ -76,6 +76,8 @@ function Login() {
       setTimeout(() => navigate('/'), 1500);
     } else if (errorMsg) {
       setError(decodeURIComponent(errorMsg));
+      // Clear the error from URL so it doesn't persist on reload
+      window.history.replaceState({}, document.title, window.location.pathname);
       setIsProcessing(false);
     } else {
       setIsProcessing(false);

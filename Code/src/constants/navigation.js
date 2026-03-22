@@ -22,7 +22,7 @@ import {
 } from '@heroicons/react/24/outline'
 
 export const NAVIGATION_DATA = [
-  { name: 'Dashboard', href: '/', icon: HomeIcon, roles: ['admin', 'Faculty', 'user', 'SportsFaculty', 'SportsVisitingFaculty'] },
+  { name: 'Dashboard', href: '/', icon: HomeIcon, roles: ['admin', 'Faculty', 'user', 'SportsFaculty', 'SportsVisitingFaculty', 'Visiting Faculty'] },
 
   // Group: Academic Planning
   {
@@ -103,7 +103,7 @@ export const NAVIGATION_DATA = [
     icon: QueueListIcon,
     children: [
       { name: 'Task Allocation', href: '/task-manager', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'] },
-      { name: 'Academic Calendar Records', href: '/calendar', icon: CalendarIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite', 'Student', 'Council'] },
+      { name: 'Academic Calendar Records', href: '/calendar', icon: CalendarIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite', 'Student', 'Council', 'Visiting Faculty'] },
       { name: 'Student ID cards Generation', href: '/id-cards', icon: IdentificationIcon, roles: ['admin', 'AdminLite'] },
     ]
   },

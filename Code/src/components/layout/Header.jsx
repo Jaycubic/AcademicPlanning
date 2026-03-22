@@ -1,3 +1,4 @@
+// src/components/layout/Header.jsx
 import { useState, useEffect } from 'react'
 import {
   Box,
@@ -295,7 +296,7 @@ function Header() {
 
               <Portal>
                 <MenuList bg={menuBg} borderColor={menuBorderColor} shadow="lg" py={1} overflow="hidden" zIndex="9999">
-                  {(user?.role === 'admin' || user?.role === 'SportsVisitingFaculty' || user?.role === 'SportsFaculty') && (
+                  {(user?.role === 'admin' || user?.role === 'SportsVisitingFaculty' || user?.role === 'SportsFaculty' || user?.role === 'Visiting Faculty') && (
                     <MenuItem bg={menuItemBg} _hover={{ bg: menuItemHoverBg }} color={menuTextColor} px={3} py={2} fontSize="xs" fontWeight="medium" onClick={onPasswordModalOpen}>
                       <HStack spacing={2}>
                         <Box p={1.5} bg={useColorModeValue('blue.50', 'whiteAlpha.100')} rounded="md" color={useColorModeValue('blue.500', 'blue.300')}><KeyIcon className="h-3.5 w-3.5" /></Box>

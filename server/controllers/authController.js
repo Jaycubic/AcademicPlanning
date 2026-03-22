@@ -215,11 +215,11 @@ const authController = {
         return res.status(401).json({ message: 'Invalid credentials' });
       }
       console.log('User role:', role.name);
-      if (role.name !== 'admin' && role.name !== 'SportsVisitingFaculty' && role.name !== 'SportsFaculty') {
+      if (role.name !== 'admin' && role.name !== 'SportsVisitingFaculty' && role.name !== 'SportsFaculty' && role.name !== 'Visiting Faculty') {
         console.log('Google sign-in required for role:', role.name);
         return res.status(403).json({ message: 'Please use Google Sign-In for your role' });
       }
-      if (role.name === 'admin' || role.name === 'SportsVisitingFaculty' || role.name === 'SportsFaculty') {
+      if (role.name === 'admin' || role.name === 'SportsVisitingFaculty' || role.name === 'SportsFaculty' || role.name === 'Visiting Faculty') {
         if (!password) {
           console.log('Password required for role:', role.name);
           return res.status(400).json({ message: 'Password is required for this role' });
@@ -317,7 +317,7 @@ const authController = {
         token_expires: null,
         updated_at: new Date()
       });
-      if (role.name === 'admin' || role.name === 'SportsVisitingFaculty' || role.name === 'SportsFaculty') {
+      if (role.name === 'admin' || role.name === 'SportsVisitingFaculty' || role.name === 'SportsFaculty' || role.name === 'Visiting Faculty') {
         const is2FAEnabled = await get2FASettingForRole(user.role_id);
         if (is2FAEnabled) {
           if (!user.two_fa_setup) {
@@ -490,7 +490,7 @@ const authController = {
       if (!role) {
         return res.status(404).json({ message: 'Role not found' });
       }
-      if (role.name !== 'admin' && role.name !== 'SportsVisitingFaculty' && role.name !== 'SportsFaculty') {
+      if (role.name !== 'admin' && role.name !== 'SportsVisitingFaculty' && role.name !== 'SportsFaculty' && role.name !== 'Visiting Faculty') {
         if (!user.access_token || new Date() > user.expiry_date) {
           if (!user.refresh_token) {
             return res.status(401).json({ message: 'No Google authorization. Please log in again.' });
@@ -552,7 +552,7 @@ const authController = {
         const user = await User.findOne({ where: { email } });
         if (user && user.refresh_token) {
           const role = await Role.findByPk(user.role_id);
-          if (role && role.name !== 'admin' && role.name !== 'SportsVisitingFaculty' && role.name !== 'SportsFaculty') {
+          if (role && role.name !== 'admin' && role.name !== 'SportsVisitingFaculty' && role.name !== 'SportsFaculty' && role.name !== 'Visiting Faculty') {
             // Try to refresh the Google access token silently
             const silentClient = new google.auth.OAuth2(
               process.env.GOOGLE_CLIENT_ID,
@@ -648,7 +648,7 @@ const authController = {
         const errorMessage = 'Role not found for user';
         return res.redirect(`${process.env.FRONTEND_URL}/login?error=${encodeURIComponent(errorMessage)}`);
       }
-      if (role.name === 'admin' || role.name === 'SportsVisitingFaculty' || role.name === 'SportsFaculty') {
+      if (role.name === 'admin' || role.name === 'SportsVisitingFaculty' || role.name === 'SportsFaculty' || role.name === 'Visiting Faculty') {
         const errorMessage = 'This role cannot use Google Sign-In. Please use email and password to log in.';
         return res.redirect(`${process.env.FRONTEND_URL}/login?error=${encodeURIComponent(errorMessage)}`);
       }
@@ -937,7 +937,7 @@ const authController = {
       let emailSent = false;
       if (user) {
         const role = await Role.findByPk(user.role_id);
-        if (role && role.name !== 'admin') {
+        if (role && role.name !== 'admin' && role.name !== 'SportsVisitingFaculty' && role.name !== 'SportsFaculty' && role.name !== 'Visiting Faculty') {
           const verificationCode = generateVerificationCode();
           const tokenExpires = new Date(Date.now() + 10 * 60 * 1000);
           const hashedCode = await bcrypt.hash(verificationCode, 10);
@@ -985,8 +985,8 @@ const authController = {
       if (!role) {
         return res.status(404).json({ message: 'Role not found' });
       }
-      if (role.name === 'admin') {
-        return res.status(403).json({ message: 'Admins cannot use Google Sign-In' });
+      if (role.name === 'admin' || role.name === 'SportsVisitingFaculty' || role.name === 'SportsFaculty' || role.name === 'Visiting Faculty') {
+        return res.status(403).json({ message: 'Cannot use Google Sign-In. Please use email and password to log in.' });
       }
       let needsRedirect = false;
       if (!user.access_token || new Date() > user.expiry_date) {

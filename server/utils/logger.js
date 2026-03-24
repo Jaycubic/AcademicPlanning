@@ -28,7 +28,7 @@ try {
     stream: streamToElastic,
   });
 
-  streamToElastic.on('error', (err) => {I 
+  streamToElastic.on('error', (err) => {
     console.error('Pino Elasticsearch transport error:', err);
   });
 } catch (err) {

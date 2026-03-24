@@ -465,7 +465,7 @@ export default function MyFacultyProfile() {
   const bgColor = useColorModeValue("gray.50", "gray.900")
   const headingColor = useColorModeValue("vrv.700", "vrv.200")
   const textColor = useColorModeValue("gray.500", "gray.400")
-  const bannerBg = useColorModeValue("linear(135deg, #3a6073 0%, #4b79a1 50%, #5f9fcf 100%)", "linear(135deg, #1e3a8a 0%, #3b82f6 100%)")
+  const bannerBg = useColorModeValue("linear(135deg, #f7fbff 0%, #eef6fb 50%, #e3f0f8 100%)", "linear(135deg, #1e3a8a 0%, #3b82f6 100%)")
   const bannerTextColor = useColorModeValue("black", "white")
   const bannerSubTextColor = useColorModeValue("blackAlpha.800", "whiteAlpha.800")
 

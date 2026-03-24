@@ -25,10 +25,10 @@ router.put('/:employee_id',              validateToken, FacultyProfileController
 
 // File upload routes
 // File upload routes (Individual Faculty)
-router.post('/my/upload/pan',    validateToken, handleMulter(FacultyProfileController.multerPan),    (req, res) => { req.params.type = 'pan';    FacultyProfileController.uploadOwnAttachment(req, res); });
-router.post('/my/upload/aadhar', validateToken, handleMulter(FacultyProfileController.multerAadhar), (req, res) => { req.params.type = 'aadhar'; FacultyProfileController.uploadOwnAttachment(req, res); });
-router.post('/my/upload/photo',  validateToken, handleMulter(FacultyProfileController.multerPhoto),  (req, res) => { req.params.type = 'photo';  FacultyProfileController.uploadOwnAttachment(req, res); });
-router.post('/my/upload/cheque', validateToken, handleMulter(FacultyProfileController.multerCheque), (req, res) => { req.params.type = 'cheque'; FacultyProfileController.uploadOwnAttachment(req, res); });
+router.post('/my/upload/pan',    validateToken, FacultyProfileController.identifyFaculty, handleMulter(FacultyProfileController.multerPan),    (req, res) => { req.params.type = 'pan';    FacultyProfileController.uploadOwnAttachment(req, res); });
+router.post('/my/upload/aadhar', validateToken, FacultyProfileController.identifyFaculty, handleMulter(FacultyProfileController.multerAadhar), (req, res) => { req.params.type = 'aadhar'; FacultyProfileController.uploadOwnAttachment(req, res); });
+router.post('/my/upload/photo',  validateToken, FacultyProfileController.identifyFaculty, handleMulter(FacultyProfileController.multerPhoto),  (req, res) => { req.params.type = 'photo';  FacultyProfileController.uploadOwnAttachment(req, res); });
+router.post('/my/upload/cheque', validateToken, FacultyProfileController.identifyFaculty, handleMulter(FacultyProfileController.multerCheque), (req, res) => { req.params.type = 'cheque'; FacultyProfileController.uploadOwnAttachment(req, res); });
 
 // File upload routes (Admin)
 router.post('/:employee_id/pan',         validateToken, handleMulter(FacultyProfileController.multerPan),    FacultyProfileController.uploadPanCard);

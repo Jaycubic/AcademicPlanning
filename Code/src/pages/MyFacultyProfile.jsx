@@ -9,7 +9,7 @@ import {
   IdentificationIcon, BuildingOfficeIcon,
   CameraIcon, DocumentIcon, CreditCardIcon, BanknotesIcon,
   ArrowUpTrayIcon, EyeIcon, CheckCircleIcon,
-  PencilSquareIcon, XMarkIcon,
+  PencilSquareIcon, XMarkIcon, TrashIcon,
 } from '@heroicons/react/24/outline'
 import { facultyProfileService } from '../services/facultyProfileService'
 
@@ -22,6 +22,34 @@ const sectionCardStyle = {
   borderColor: 'gray.100',
   p: 6,
   position: 'relative',
+}
+
+// ─── Secure Image Component ──────────────────────────────────────────────────
+function SecureImage({ url, name, size = '2xl', ...props }) {
+  const [src, setSrc] = useState(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    let objectUrl = null
+    if (url) {
+      setLoading(true)
+      facultyProfileService.getFileBlobUrl(url)
+        .then(u => {
+          objectUrl = u
+          setSrc(u)
+        })
+        .catch(() => setSrc(null))
+        .finally(() => setLoading(false))
+    } else {
+      setSrc(null)
+      setLoading(false)
+    }
+    return () => { if (objectUrl) URL.revokeObjectURL(objectUrl) }
+  }, [url])
+
+  if (loading) return <Center w="120px" h="120px"><Spinner size="md" color="vrv.500" /></Center>
+
+  return <Avatar size={size} name={name} src={src} {...props} />
 }
 
 // ─── Section Header with Edit Toggle ─────────────────────────────────────────
@@ -88,7 +116,7 @@ function InlineUpload({ label, accept, onFileSelected, currentFile, colorScheme 
         {currentFile && (
           <Tag size="sm" colorScheme="green" borderRadius="full">
             <Icon as={CheckCircleIcon} boxSize={3} mr={1} />
-            {currentFile.name || 'File selected'}
+            <Text fontSize="xs" noOfLines={1} maxW="150px">{currentFile.name}</Text>
           </Tag>
         )}
       </HStack>
@@ -105,14 +133,25 @@ function InlineUpload({ label, accept, onFileSelected, currentFile, colorScheme 
 
 // ─── Attachment Preview Icon ─────────────────────────────────────────────────
 function AttachmentPreview({ type, label }) {
+  const [previewing, setPreviewing] = useState(false)
   const url = facultyProfileService.getOwnAttachmentUrl(type)
+
+  const handlePreview = async (e) => {
+    e.preventDefault()
+    setPreviewing(true)
+    try {
+      const blobUrl = await facultyProfileService.getFileBlobUrl(url)
+      window.open(blobUrl, '_blank')
+    } catch (err) {
+      console.error('Preview failed', err)
+    } finally { setPreviewing(false) }
+  }
+
   return (
     <Tooltip label={`View ${label}`}>
       <IconButton
-        as="a"
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
+        onClick={handlePreview}
+        isLoading={previewing}
         icon={<Icon as={EyeIcon} />}
         size="xs"
         variant="ghost"
@@ -135,7 +174,8 @@ function PhotoSection({ profile, onUpdate }) {
     try {
       const result = await facultyProfileService.uploadOwnAttachment('photo', file)
       toast({ title: 'Photo updated', status: 'success', duration: 2000 })
-      onUpdate({ self_photo: result.self_photo })
+      // Trigger a reload or update the state with a cache-buster or re-fetch
+      onUpdate({ self_photo: result.self_photo, _ts: Date.now() }) 
     } catch (err) {
       toast({ title: 'Upload failed', status: 'error' })
     } finally { setUploading(false) }
@@ -143,10 +183,9 @@ function PhotoSection({ profile, onUpdate }) {
 
   return (
     <Box position="relative">
-      <Avatar
-        size="2xl"
+      <SecureImage
+        url={photoUrl}
         name={profile?.name}
-        src={photoUrl}
         border="4px solid white"
         boxShadow="xl"
       />
@@ -313,6 +352,7 @@ function DocumentCard({ type, label, icon, color, profile, onUpdate }) {
   const [loading, setLoading] = useState(false)
   const [file, setFile] = useState(null)
   const [number, setNumber] = useState('')
+  const [markedForDelete, setMarkedForDelete] = useState(false)
 
   const numKey = type === 'pan' ? 'pan_card_number' : type === 'aadhar' ? 'aadhar_card_number' : null
   const attKey = type === 'pan' ? 'pan_card_attachment' : type === 'aadhar' ? 'aadhar_card_attachment' : 'cancel_cheque_copy'
@@ -331,10 +371,13 @@ function DocumentCard({ type, label, icon, color, profile, onUpdate }) {
       onUpdate({ [attKey]: result[attKey], ...(numKey ? { [numKey]: number } : {}) })
       setIsEditing(false)
       setFile(null)
+      setMarkedForDelete(false)
     } catch (err) {
       toast({ title: `Update failed`, status: 'error' })
     } finally { setLoading(false) }
   }
+
+  const existingFile = profile?.[attKey]
 
   return (
     <Box {...sectionCardStyle}>
@@ -343,7 +386,7 @@ function DocumentCard({ type, label, icon, color, profile, onUpdate }) {
         icon={icon}
         color={color}
         isEditing={isEditing}
-        onToggle={() => { setIsEditing(!isEditing); setFile(null); }}
+        onToggle={() => { setIsEditing(!isEditing); setFile(null); setMarkedForDelete(false); }}
         onSave={handleSave}
         isLoading={loading}
       />
@@ -366,11 +409,28 @@ function DocumentCard({ type, label, icon, color, profile, onUpdate }) {
         <Box w="full">
           <Text fontSize="xs" color="gray.400" fontWeight="600" textTransform="uppercase" mb={0.5}>Attachment</Text>
           {isEditing ? (
-            <InlineUpload label={`Upload ${label}`} accept=".pdf,image/*" onFileSelected={setFile} currentFile={file} colorScheme={type === 'pan' ? 'orange' : type === 'aadhar' ? 'blue' : 'green'} />
-          ) : profile?.[attKey] ? (
+            <VStack align="start" w="full">
+              {existingFile && !markedForDelete ? (
+                <HStack w="full" bg="gray.50" p={2} borderRadius="md" border="1px dashed" borderColor="gray.200">
+                  <Icon as={DocumentIcon} color={color} />
+                  <Text fontSize="xs" noOfLines={1} flex={1}>{existingFile}</Text>
+                  <IconButton
+                    size="xs"
+                    icon={<Icon as={TrashIcon} />}
+                    colorScheme="red"
+                    variant="ghost"
+                    onClick={() => setMarkedForDelete(true)}
+                    aria-label="Remove"
+                  />
+                </HStack>
+              ) : (
+                <InlineUpload label={`Upload ${label}`} accept=".pdf,image/*" onFileSelected={setFile} currentFile={file} colorScheme={type === 'pan' ? 'orange' : type === 'aadhar' ? 'blue' : 'green'} />
+              )}
+            </VStack>
+          ) : existingFile ? (
             <HStack>
               <Icon as={DocumentIcon} boxSize={4} color={color} />
-              <Text fontSize="xs" color="gray.600" noOfLines={1} flex={1}>{profile[attKey]}</Text>
+              <Text fontSize="xs" color="gray.600" noOfLines={1} flex={1}>{existingFile}</Text>
               <AttachmentPreview type={type} label={label} />
             </HStack>
           ) : (

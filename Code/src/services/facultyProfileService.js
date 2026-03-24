@@ -190,6 +190,21 @@ class FacultyProfileService {
     return `${API_URL}/my/attachment/${type}`;
   }
 
+  async getFileBlobUrl(url) {
+    const headers = await this._headers();
+    try {
+      const response = await axios.get(url, {
+        headers,
+        withCredentials: true,
+        responseType: 'blob',
+      });
+      return URL.createObjectURL(response.data);
+    } catch (error) {
+      console.error('Error fetching file blob:', error);
+      throw error;
+    }
+  }
+
   handleError(error) {
     const errorDetails = {
       message: error.message,

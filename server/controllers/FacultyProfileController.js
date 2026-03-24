@@ -93,6 +93,22 @@ const FacultyProfileController = {
   multerPhoto,
   multerCheque,
 
+  // ── Middleware: Identify Faculty for /my/ routes ──────────────────────────
+  async identifyFaculty(req, res, next) {
+    try {
+      const user = await User.findByPk(req.user.userId);
+      if (!user || !user.email) return res.status(404).json({ message: 'User or email not found' });
+      const faculty = await Faculty.findOne({ where: { email: user.email } });
+      if (!faculty) return res.status(404).json({ message: 'Faculty record not found' });
+      req.faculty = faculty;
+      req.params.employee_id = faculty.employee_id; // For multer's filename function
+      next();
+    } catch (err) {
+      console.error('FacultyProfileController.identifyFaculty error:', err);
+      res.status(500).json({ message: 'Server error during faculty identification' });
+    }
+  },
+
   // ── GET /api/faculty-profile/:employee_id ──────────────────────────────────
   async getProfile(req, res) {
     try {

@@ -135,6 +135,61 @@ class FacultyProfileService {
     return `${API_URL}/${employee_id}/attachment/${type}`;
   }
 
+  // ── Own Profile Methods ────────────────────────────────────────────────────
+
+  async getOwnProfile() {
+    const headers = await this._headers();
+    try {
+      const response = await axios.get(`${API_URL}/my/profile`, {
+        headers,
+        withCredentials: true,
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  async updateOwnProfile(data) {
+    const headers = await this._headers();
+    try {
+      const response = await axios.put(`${API_URL}/my/profile`, data, {
+        headers,
+        withCredentials: true,
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  async uploadOwnAttachment(type, file, extraData = {}) {
+    const headers = await this._headers();
+    const formData = new FormData();
+    const fieldMap = {
+      pan: 'pan_card_attachment',
+      aadhar: 'aadhar_card_attachment',
+      photo: 'self_photo',
+      cheque: 'cancel_cheque_copy',
+    };
+    formData.append(fieldMap[type] || type, file);
+    Object.keys(extraData).forEach(key => formData.append(key, extraData[key]));
+
+    try {
+      const response = await axios.post(`${API_URL}/my/upload/${type}`, formData, {
+        headers: { ...headers, 'Content-Type': 'multipart/form-data' },
+        withCredentials: true,
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  getOwnAttachmentUrl(type) {
+    return `${API_URL}/my/attachment/${type}`;
+  }
+
   handleError(error) {
     const errorDetails = {
       message: error.message,

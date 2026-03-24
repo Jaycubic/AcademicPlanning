@@ -24,6 +24,7 @@ import {
 
 export const NAVIGATION_DATA = [
   { name: 'Dashboard', href: '/', icon: HomeIcon, roles: ['admin', 'Faculty', 'user', 'SportsFaculty', 'SportsVisitingFaculty', 'Visiting Faculty'] },
+  { name: 'My Profile', href: '/my-profile', icon: UserCircleIcon, roles: ['Visiting Faculty'] },
 
   // Group: Academic Planning
   {
@@ -114,5 +115,5 @@ export const NAVIGATION_DATA = [
 ]
 
 export const SECONDARY_NAVIGATION = [
-  { name: 'Logout', href: '#', icon: ArrowLeftOnRectangleIcon, roles: ['admin', 'Student', 'user', 'SportsFaculty'] },
+  { name: 'Logout', href: '#', icon: ArrowLeftOnRectangleIcon, roles: ['admin', 'Student', 'user', 'SportsFaculty', 'Visiting Faculty'] },
 ]

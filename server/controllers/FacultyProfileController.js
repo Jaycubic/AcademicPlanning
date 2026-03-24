@@ -6,6 +6,7 @@ const Faculty = require('../models/Faculty');
 const School = require('../models/School');
 const Department = require('../models/Department');
 const Area = require('../models/Area');
+const User = require('../models/User');
 const { Op } = require('sequelize');
 
 // ─── Upload folder paths ────────────────────────────────────────────────────
@@ -356,6 +357,145 @@ const FacultyProfileController = {
       return res.sendFile(filePath);
     } catch (err) {
       console.error('FacultyProfileController.serveAttachment error:', err);
+      return res.status(500).json({ message: 'Server error', error: err.message });
+    }
+  },
+
+  // ── GET /api/faculty-profile/my/profile ────────────────────────────────────
+  async getOwnProfile(req, res) {
+    try {
+      const { userId } = req.user;
+      const user = await User.findByPk(userId);
+      if (!user) return res.status(404).json({ message: 'User not found' });
+      if (!user.email) return res.status(400).json({ message: 'User has no email record' });
+
+      const faculty = await Faculty.findOne({ where: { email: user.email } });
+      if (!faculty) {
+        return res.status(404).json({ message: 'Faculty record not found for your email' });
+      }
+
+      const enriched = await enrichFacultyRow(faculty);
+      return res.json(enriched);
+    } catch (err) {
+      console.error('FacultyProfileController.getOwnProfile error:', err);
+      return res.status(500).json({ message: 'Server error', error: err.message });
+    }
+  },
+
+  // ── PUT /api/faculty-profile/my/profile ────────────────────────────────────
+  async updateOwnProfile(req, res) {
+    try {
+      const { userId } = req.user;
+      const user = await User.findByPk(userId);
+      if (!user || !user.email) return res.status(404).json({ message: 'User or email not found' });
+
+      const faculty = await Faculty.findOne({ where: { email: user.email } });
+      if (!faculty) return res.status(404).json({ message: 'Faculty record not found' });
+
+      const allowed = [
+        'name', 'designation', 'mobile',
+        'pan_card_number', 'aadhar_card_number',
+        'gst_number', 'company_name', 'address', 'workload',
+      ];
+
+      const updateData = {};
+      allowed.forEach((field) => {
+        if (req.body[field] !== undefined) updateData[field] = req.body[field];
+      });
+
+      await faculty.update(updateData);
+      const enriched = await enrichFacultyRow(faculty);
+      return res.json({ message: 'Profile updated successfully', faculty: enriched });
+    } catch (err) {
+      console.error('FacultyProfileController.updateOwnProfile error:', err);
+      return res.status(500).json({ message: 'Server error', error: err.message });
+    }
+  },
+
+  // ── POST /api/faculty-profile/my/upload/:type  ─────────────────────────────
+  async uploadOwnAttachment(req, res) {
+    try {
+      const { type } = req.params;
+      const { userId } = req.user;
+      const user = await User.findByPk(userId);
+      if (!user || !user.email) {
+        if (req.file) fs.unlink(req.file.path, () => {});
+        return res.status(404).json({ message: 'User or email not found' });
+      }
+
+      const faculty = await Faculty.findOne({ where: { email: user.email } });
+      if (!faculty) {
+        if (req.file) fs.unlink(req.file.path, () => {});
+        return res.status(404).json({ message: 'Faculty record not found' });
+      }
+
+      if (!req.file) return res.status(400).json({ message: 'No file uploaded' });
+
+      let fieldName, dir, oldFile;
+      let extraUpdate = {};
+
+      switch (type) {
+        case 'pan':
+          fieldName = 'pan_card_attachment';
+          dir = ATTACHMENTS_DIR;
+          oldFile = faculty.pan_card_attachment;
+          if (req.body.pan_card_number) extraUpdate.pan_card_number = req.body.pan_card_number;
+          break;
+        case 'aadhar':
+          fieldName = 'aadhar_card_attachment';
+          dir = ATTACHMENTS_DIR;
+          oldFile = faculty.aadhar_card_attachment;
+          if (req.body.aadhar_card_number) extraUpdate.aadhar_card_number = req.body.aadhar_card_number;
+          break;
+        case 'photo':
+          fieldName = 'self_photo';
+          dir = PHOTO_DIR;
+          oldFile = faculty.self_photo;
+          break;
+        case 'cheque':
+          fieldName = 'cancel_cheque_copy';
+          dir = CHEQUES_DIR;
+          oldFile = faculty.cancel_cheque_copy;
+          break;
+        default:
+          fs.unlink(req.file.path, () => {});
+          return res.status(400).json({ message: 'Invalid attachment type' });
+      }
+
+      if (oldFile && oldFile !== req.file.filename) {
+        const oldPath = path.join(dir, oldFile);
+        if (fs.existsSync(oldPath)) fs.unlink(oldPath, () => {});
+      }
+
+      await faculty.update({ [fieldName]: req.file.filename, ...extraUpdate });
+
+      return res.json({
+        message: `${type.toUpperCase()} uploaded successfully`,
+        filename: req.file.filename,
+        [fieldName]: req.file.filename,
+      });
+    } catch (err) {
+      console.error('FacultyProfileController.uploadOwnAttachment error:', err);
+      if (req.file) fs.unlink(req.file.path, () => {});
+      return res.status(500).json({ message: 'Server error', error: err.message });
+    }
+  },
+
+  // ── GET /api/faculty-profile/my/attachment/:type ───────────────────────────
+  async serveOwnAttachment(req, res) {
+    try {
+      const { type } = req.params;
+      const { userId } = req.user;
+      const user = await User.findByPk(userId);
+      if (!user || !user.email) return res.status(404).json({ message: 'User or email not found' });
+
+      const faculty = await Faculty.findOne({ where: { email: user.email } });
+      if (!faculty) return res.status(404).json({ message: 'Faculty record not found' });
+
+      req.params.employee_id = faculty.employee_id;
+      return FacultyProfileController.serveAttachment(req, res);
+    } catch (err) {
+      console.error('FacultyProfileController.serveOwnAttachment error:', err);
       return res.status(500).json({ message: 'Server error', error: err.message });
     }
   },

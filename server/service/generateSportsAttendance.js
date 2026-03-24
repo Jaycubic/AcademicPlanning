@@ -1,7 +1,7 @@
 // server/service/generateSportsAttendance.js
 const cron = require('node-cron');
 const { Op } = require('sequelize');
-const sequelize = require('../utils/database'); // ← needed for transactions; adjust path to your sequelize instance
+const sequelize = require('../config/database'); // ← needed for transactions; adjust path to your sequelize instance
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const SportsAttDeviceLog1Part1 = require('../models/SportsAttDeviceLog1Part1');
 const SportsStudentUniqueSchedule = require('../models/SportsStudentUniqueSchedule');

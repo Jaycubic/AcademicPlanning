@@ -167,7 +167,7 @@ function PhotoSection({ profile, onUpdate }) {
   const toast = useToast()
   const inputRef = useRef(null)
   const [uploading, setUploading] = useState(false)
-  const photoUrl = profile?.self_photo ? facultyProfileService.getOwnAttachmentUrl('photo') : null
+  const photoUrl = profile?.self_photo ? `${facultyProfileService.getOwnAttachmentUrl('photo')}?t=${profile._ts || Date.now()}` : null
 
   const handleUpload = async (file) => {
     setUploading(true)
@@ -175,7 +175,7 @@ function PhotoSection({ profile, onUpdate }) {
       const result = await facultyProfileService.uploadOwnAttachment('photo', file)
       toast({ title: 'Photo updated', status: 'success', duration: 2000 })
       // Trigger a reload or update the state with a cache-buster or re-fetch
-      onUpdate({ self_photo: result.self_photo, _ts: Date.now() }) 
+      onUpdate({ self_photo: result.self_photo, _ts: Date.now() })
     } catch (err) {
       toast({ title: 'Upload failed', status: 'error' })
     } finally { setUploading(false) }
@@ -236,14 +236,14 @@ function EmploymentCard({ profile, onUpdate }) {
   }
 
   const fields = [
-    { label: 'Employee ID',       value: profile?.employee_id,        editable: false },
-    { label: 'Designation',       value: profile?.designation,        editable: false },
-    { label: 'Reporting Manager', value: profile?.reporting_manager,  editable: false },
-    { label: 'School',            value: profile?.school?.name,       editable: false },
-    { label: 'Department',        value: profile?.department?.name,   editable: false },
-    { label: 'Area',              value: profile?.area?.name,         editable: false },
-    { label: 'Email',             value: profile?.email,              editable: true,  key: 'email', type: 'email' },
-    { label: 'Mobile',            value: profile?.mobile,             editable: true,  key: 'mobile', type: 'tel' },
+    { label: 'Employee ID', value: profile?.employee_id, editable: false },
+    { label: 'Designation', value: profile?.designation, editable: false },
+    { label: 'Reporting Manager', value: profile?.reporting_manager, editable: false },
+    { label: 'School', value: profile?.school?.name, editable: false },
+    { label: 'Department', value: profile?.department?.name, editable: false },
+    { label: 'Area', value: profile?.area?.name, editable: false },
+    { label: 'Email', value: profile?.email, editable: true, key: 'email', type: 'email' },
+    { label: 'Mobile', value: profile?.mobile, editable: true, key: 'mobile', type: 'tel' },
   ]
 
   return (
@@ -307,10 +307,10 @@ function AdditionalInfoCard({ profile, onUpdate }) {
   }
 
   const fields = [
-    { label: 'Address',      value: profile?.address,       editable: true,  key: 'address' },
-    { label: 'Company Name', value: profile?.company_name,  editable: true,  key: 'company_name' },
-    { label: 'GST Number',   value: profile?.gst_number,    editable: true,  key: 'gst_number' },
-    { label: 'Workload',     value: profile?.workload,      editable: false },
+    { label: 'Address', value: profile?.address, editable: true, key: 'address' },
+    { label: 'Company Name', value: profile?.company_name, editable: true, key: 'company_name' },
+    { label: 'GST Number', value: profile?.gst_number, editable: true, key: 'gst_number' },
+    { label: 'Workload', value: profile?.workload, editable: false },
   ]
 
   return (
@@ -485,7 +485,7 @@ export default function MyFacultyProfile() {
       </Flex>
 
       <Box
-        bgGradient="linear(135deg, #304945 0%, #5c837e 50%, #a4bab7 100%)"
+        bgGradient="linear(135deg, #1e3c72 0%, #2a5298 50%, #4facfe 100%)"
         borderRadius="2xl"
         p={{ base: 6, md: 10 }}
         mb={8}

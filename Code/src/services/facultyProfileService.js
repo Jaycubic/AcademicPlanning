@@ -72,7 +72,7 @@ class FacultyProfileService {
     if (panCardNumber) formData.append('pan_card_number', panCardNumber);
     try {
       const response = await axios.post(`${API_URL}/${employee_id}/pan`, formData, {
-        headers: { ...headers, 'Content-Type': 'multipart/form-data' },
+        headers: { ...headers },
         withCredentials: true,
       });
       return response.data;
@@ -89,7 +89,7 @@ class FacultyProfileService {
     if (aadharCardNumber) formData.append('aadhar_card_number', aadharCardNumber);
     try {
       const response = await axios.post(`${API_URL}/${employee_id}/aadhar`, formData, {
-        headers: { ...headers, 'Content-Type': 'multipart/form-data' },
+        headers: { ...headers },
         withCredentials: true,
       });
       return response.data;
@@ -105,7 +105,7 @@ class FacultyProfileService {
     formData.append('self_photo', file);
     try {
       const response = await axios.post(`${API_URL}/${employee_id}/photo`, formData, {
-        headers: { ...headers, 'Content-Type': 'multipart/form-data' },
+        headers: { ...headers },
         withCredentials: true,
       });
       return response.data;
@@ -121,7 +121,7 @@ class FacultyProfileService {
     formData.append('cancel_cheque_copy', file);
     try {
       const response = await axios.post(`${API_URL}/${employee_id}/cheque`, formData, {
-        headers: { ...headers, 'Content-Type': 'multipart/form-data' },
+        headers: { ...headers },
         withCredentials: true,
       });
       return response.data;
@@ -177,7 +177,7 @@ class FacultyProfileService {
 
     try {
       const response = await axios.post(`${API_URL}/my/upload/${type}`, formData, {
-        headers: { ...headers, 'Content-Type': 'multipart/form-data' },
+        headers: { ...headers },
         withCredentials: true,
       });
       return response.data;

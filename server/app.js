@@ -112,7 +112,14 @@ const pgGraduationProjectRoutes = require('./routes/PgMscAudit/PgGraduationProje
 const app = express();
 
 app.set('trust proxy', 1); // Trust the first proxy (e.g., Cloudflare)
-app.use(helmet());
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+      "img-src": ["'self'", "data:", "https:", "http:", "blob:"],
+    },
+  },
+}));
 app.use(cookieParser());
 
 // Per-IP rate limiting (DDoS / brute-force protection)
@@ -124,7 +131,7 @@ const io = setupSocket(server);
 
 
 // Middleware
-app.use(helmet());
+// duplicate helmet removed
 app.use(cors({
   origin: 'http://flameprogramoffice.in', // Allow frontend origin
   credentials: true // Allow credentials (cookies) if needed

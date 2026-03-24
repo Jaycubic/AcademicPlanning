@@ -19,18 +19,23 @@ app.use(
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'", "'unsafe-inline'", "https://apis.google.com"],
+        scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", "https://apis.google.com", "https://static.cloudflareinsights.com"],
         styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
         styleSrcElem: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
         fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
-        // Allow images from self, data, any https host, and explicitly via.placeholder.com
-        imgSrc: ["'self'", "data:", "https:", "https://via.placeholder.com"],
+        // Allow images from self, data, blob, any https host, and explicitly via.placeholder.com
+        imgSrc: ["'self'", "data:", "blob:", "https:", "http:", "https://via.placeholder.com"],
         // Allow fetch/websocket direct to backend origin
         connectSrc: [
           "'self'",
           "http://flameprogramoffice.in",
-          "ws://flameprogramoffice.in"
+          "https://flameprogramoffice.in",
+          "ws://flameprogramoffice.in",
+          "wss://flameprogramoffice.in",
+          "https://cloudflareinsights.com",
+          "https://*.cloudflareinsights.com"
         ],
+        workerSrc: ["'self'", "blob:"],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
         frameAncestors: ["'self'"],

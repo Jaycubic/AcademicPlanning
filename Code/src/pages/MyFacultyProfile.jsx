@@ -3,7 +3,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import {
   Box, Flex, VStack, HStack, Text, Heading, Avatar, Badge, Button,
   Input, FormControl, FormLabel, Divider, useToast,
-  Spinner, Center, Icon, Tag, IconButton, Tooltip, SimpleGrid,
+  Spinner, Center, Icon, Tag, IconButton, Tooltip, SimpleGrid, useColorModeValue,
 } from '@chakra-ui/react'
 import {
   IdentificationIcon, BuildingOfficeIcon,
@@ -14,14 +14,16 @@ import {
 import { facultyProfileService } from '../services/facultyProfileService'
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
-const sectionCardStyle = {
-  bg: 'white',
-  borderRadius: 'xl',
-  boxShadow: 'sm',
-  border: '1px solid',
-  borderColor: 'gray.100',
-  p: 6,
-  position: 'relative',
+function useCardStyle() {
+  return {
+    bg: useColorModeValue('white', 'gray.800'),
+    borderRadius: 'xl',
+    boxShadow: 'sm',
+    border: '1px solid',
+    borderColor: useColorModeValue('gray.100', 'gray.700'),
+    p: 6,
+    position: 'relative',
+  }
 }
 
 // ─── Secure Image Component ──────────────────────────────────────────────────
@@ -54,11 +56,16 @@ function SecureImage({ url, name, size = '2xl', ...props }) {
 
 // ─── Section Header with Edit Toggle ─────────────────────────────────────────
 function SectionHeader({ title, icon, isEditing, onToggle, onSave, isLoading, color = 'vrv.500' }) {
+  const headingColor = useColorModeValue('vrv.700', 'vrv.200')
+  const iconEditColor = useColorModeValue('gray.400', 'gray.500')
+  const iconEditHoverColor = useColorModeValue('vrv.500', 'vrv.300')
+  const iconEditHoverBg = useColorModeValue('vrv.50', 'whiteAlpha.200')
+
   return (
     <Flex justify="space-between" align="center" mb={4}>
       <HStack>
         <Icon as={icon} boxSize={5} color={color} />
-        <Heading size="sm" color="vrv.700">{title}</Heading>
+        <Heading size="sm" color={headingColor}>{title}</Heading>
       </HStack>
       <HStack spacing={2}>
         {isEditing ? (
@@ -87,8 +94,8 @@ function SectionHeader({ title, icon, isEditing, onToggle, onSave, isLoading, co
             size="sm"
             icon={<Icon as={PencilSquareIcon} />}
             variant="ghost"
-            color="gray.400"
-            _hover={{ color: 'vrv.500', bg: 'vrv.50' }}
+            color={iconEditColor}
+            _hover={{ color: iconEditHoverColor, bg: iconEditHoverBg }}
             onClick={onToggle}
             aria-label="Edit"
           />
@@ -214,6 +221,9 @@ function PhotoSection({ profile, onUpdate }) {
 
 // ─── Employment Details Card ─────────────────────────────────────────────────
 function EmploymentCard({ profile, onUpdate }) {
+  const cardStyle = useCardStyle()
+  const labelColor = useColorModeValue("gray.400", "gray.500")
+  const valueColor = useColorModeValue("gray.700", "gray.200")
   const toast = useToast()
   const [isEditing, setIsEditing] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -247,7 +257,7 @@ function EmploymentCard({ profile, onUpdate }) {
   ]
 
   return (
-    <Box {...sectionCardStyle} gridColumn={{ lg: 'span 2' }}>
+    <Box {...cardStyle} gridColumn={{ lg: 'span 2' }}>
       <SectionHeader
         title="Employment Details"
         icon={IdentificationIcon}
@@ -259,7 +269,7 @@ function EmploymentCard({ profile, onUpdate }) {
       <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={4}>
         {fields.map((f) => (
           <Box key={f.label} opacity={isEditing && !f.editable ? 0.4 : 1}>
-            <Text fontSize="xs" color="gray.400" fontWeight="600" textTransform="uppercase" mb={0.5}>{f.label}</Text>
+            <Text fontSize="xs" color={labelColor} fontWeight="600" textTransform="uppercase" mb={0.5}>{f.label}</Text>
             {isEditing && f.editable ? (
               <Input
                 size="sm"
@@ -270,7 +280,7 @@ function EmploymentCard({ profile, onUpdate }) {
                 borderRadius="md"
               />
             ) : (
-              <Text fontSize="sm" fontWeight="500" color="gray.700">{f.value || '—'}</Text>
+              <Text fontSize="sm" fontWeight="500" color={valueColor}>{f.value || '—'}</Text>
             )}
           </Box>
         ))}
@@ -281,6 +291,9 @@ function EmploymentCard({ profile, onUpdate }) {
 
 // ─── Additional Info Card ────────────────────────────────────────────────────
 function AdditionalInfoCard({ profile, onUpdate }) {
+  const cardStyle = useCardStyle()
+  const labelColor = useColorModeValue("gray.400", "gray.500")
+  const valueColor = useColorModeValue("gray.700", "gray.200")
   const toast = useToast()
   const [isEditing, setIsEditing] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -314,7 +327,7 @@ function AdditionalInfoCard({ profile, onUpdate }) {
   ]
 
   return (
-    <Box {...sectionCardStyle}>
+    <Box {...cardStyle}>
       <SectionHeader
         title="Additional Info"
         icon={BuildingOfficeIcon}
@@ -326,7 +339,7 @@ function AdditionalInfoCard({ profile, onUpdate }) {
       <VStack align="stretch" spacing={3}>
         {fields.map((f) => (
           <Box key={f.label} opacity={isEditing && !f.editable ? 0.4 : 1}>
-            <Text fontSize="xs" color="gray.400" fontWeight="600" textTransform="uppercase" mb={0.5}>{f.label}</Text>
+            <Text fontSize="xs" color={labelColor} fontWeight="600" textTransform="uppercase" mb={0.5}>{f.label}</Text>
             {isEditing && f.editable ? (
               <Input
                 size="sm"
@@ -336,7 +349,7 @@ function AdditionalInfoCard({ profile, onUpdate }) {
                 borderRadius="md"
               />
             ) : (
-              <Text fontSize="sm" fontWeight="500" color="gray.700">{f.value || '—'}</Text>
+              <Text fontSize="sm" fontWeight="500" color={valueColor}>{f.value || '—'}</Text>
             )}
           </Box>
         ))}
@@ -347,6 +360,11 @@ function AdditionalInfoCard({ profile, onUpdate }) {
 
 // ─── Document Card (Generic for PAN/Aadhar/Cheque) ───────────────────────────
 function DocumentCard({ type, label, icon, color, profile, onUpdate }) {
+  const cardStyle = useCardStyle()
+  const labelColor = useColorModeValue("gray.400", "gray.500")
+  const valueColor = useColorModeValue("gray.700", "gray.200")
+  const fileBg = useColorModeValue("gray.50", "whiteAlpha.100")
+  const fileBorder = useColorModeValue("gray.200", "whiteAlpha.300")
   const toast = useToast()
   const [isEditing, setIsEditing] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -380,7 +398,7 @@ function DocumentCard({ type, label, icon, color, profile, onUpdate }) {
   const existingFile = profile?.[attKey]
 
   return (
-    <Box {...sectionCardStyle}>
+    <Box {...cardStyle}>
       <SectionHeader
         title={label}
         icon={icon}
@@ -393,7 +411,7 @@ function DocumentCard({ type, label, icon, color, profile, onUpdate }) {
       <VStack align="start" spacing={3}>
         {numKey && (
           <Box w="full">
-            <Text fontSize="xs" color="gray.400" fontWeight="600" textTransform="uppercase" mb={0.5}>{label} Number</Text>
+            <Text fontSize="xs" color={labelColor} fontWeight="600" textTransform="uppercase" mb={0.5}>{label} Number</Text>
             {isEditing ? (
               <Input
                 size="sm"
@@ -402,16 +420,16 @@ function DocumentCard({ type, label, icon, color, profile, onUpdate }) {
                 focusBorderColor={color}
               />
             ) : (
-              <Text fontSize="sm" fontWeight="600" letterSpacing="wider" color="gray.700">{profile?.[numKey] || '—'}</Text>
+              <Text fontSize="sm" fontWeight="600" letterSpacing="wider" color={valueColor}>{profile?.[numKey] || '—'}</Text>
             )}
           </Box>
         )}
         <Box w="full">
-          <Text fontSize="xs" color="gray.400" fontWeight="600" textTransform="uppercase" mb={0.5}>Attachment</Text>
+          <Text fontSize="xs" color={labelColor} fontWeight="600" textTransform="uppercase" mb={0.5}>Attachment</Text>
           {isEditing ? (
             <VStack align="start" w="full">
               {existingFile && !markedForDelete ? (
-                <HStack w="full" bg="gray.50" p={2} borderRadius="md" border="1px dashed" borderColor="gray.200">
+                <HStack w="full" bg={fileBg} p={2} borderRadius="md" border="1px dashed" borderColor={fileBorder}>
                   <Icon as={DocumentIcon} color={color} />
                   <Text fontSize="xs" noOfLines={1} flex={1}>{existingFile}</Text>
                   <IconButton
@@ -430,11 +448,11 @@ function DocumentCard({ type, label, icon, color, profile, onUpdate }) {
           ) : existingFile ? (
             <HStack>
               <Icon as={DocumentIcon} boxSize={4} color={color} />
-              <Text fontSize="xs" color="gray.600" noOfLines={1} flex={1}>{existingFile}</Text>
+              <Text fontSize="xs" color={valueColor} noOfLines={1} flex={1}>{existingFile}</Text>
               <AttachmentPreview type={type} label={label} />
             </HStack>
           ) : (
-            <Text fontSize="sm" color="gray.300">Not uploaded</Text>
+            <Text fontSize="sm" color="gray.500">Not uploaded</Text>
           )}
         </Box>
       </VStack>
@@ -444,6 +462,13 @@ function DocumentCard({ type, label, icon, color, profile, onUpdate }) {
 
 // ─── Main MyFacultyProfile Page ──────────────────────────────────────────────
 export default function MyFacultyProfile() {
+  const bgColor = useColorModeValue("gray.50", "gray.900")
+  const headingColor = useColorModeValue("vrv.700", "vrv.200")
+  const textColor = useColorModeValue("gray.500", "gray.400")
+  const bannerBg = useColorModeValue("linear(135deg, #6a85b6 0%, #7fa1d6 50%, #91b8e3 100%)", "linear(135deg, #1e3a8a 0%, #3b82f6 100%)")
+  const bannerTextColor = useColorModeValue("black", "white")
+  const bannerSubTextColor = useColorModeValue("blackAlpha.800", "whiteAlpha.800")
+
   const toast = useToast()
   const [profile, setProfile] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -476,16 +501,16 @@ export default function MyFacultyProfile() {
   )
 
   return (
-    <Box minH="100vh" bg="gray.50" p={{ base: 4, md: 6 }} fontFamily="'Space Grotesk', sans-serif">
+    <Box minH="100vh" bg={bgColor} p={{ base: 4, md: 6 }} fontFamily="'Space Grotesk', sans-serif">
       <Flex mb={6} align="center" justify="space-between">
         <Box>
-          <Heading size="md" color="vrv.700" fontFamily="'Space Grotesk', sans-serif">My Faculty Profile</Heading>
-          <Text fontSize="sm" color="gray.500" mt={0.5}>Manage your personal information and documents</Text>
+          <Heading size="md" color={headingColor} fontFamily="'Space Grotesk', sans-serif">My Faculty Profile</Heading>
+          <Text fontSize="sm" color={textColor} mt={0.5}>Manage your personal information and documents</Text>
         </Box>
       </Flex>
 
       <Box
-        bgGradient="linear(135deg, #1e3c72 0%, #2a5298 50%, #4facfe 100%)"
+        bgGradient={bannerBg}
         borderRadius="2xl"
         p={{ base: 6, md: 10 }}
         mb={8}
@@ -495,16 +520,16 @@ export default function MyFacultyProfile() {
         <Box position="absolute" top="-40px" right="-40px" w="200px" h="200px" borderRadius="full" bg="whiteAlpha.100" />
         <Flex align="center" gap={6} flexWrap="wrap">
           <PhotoSection profile={profile} onUpdate={handleUpdate} />
-          <VStack align="start" spacing={1} color="white">
+          <VStack align="start" spacing={1} color={bannerTextColor}>
             <Heading size="lg" fontFamily="'Space Grotesk', sans-serif">{profile?.name || '—'}</Heading>
-            <Text fontSize="md" opacity={0.85}>{profile?.designation || '—'}</Text>
+            <Text fontSize="md" color={bannerSubTextColor}>{profile?.designation || '—'}</Text>
             <HStack mt={1} flexWrap="wrap" gap={2}>
               {profile?.regular_visiting && (
                 <Badge colorScheme={profile.regular_visiting.toLowerCase().includes('visit') ? 'orange' : 'green'} borderRadius="full" px={3} py={0.5} fontSize="xs">
                   {profile.regular_visiting}
                 </Badge>
               )}
-              <Badge colorScheme="whiteAlpha" borderRadius="full" px={3} py={0.5} fontSize="xs">{profile?.employee_id}</Badge>
+              <Badge bg="whiteAlpha.300" color={bannerTextColor} borderRadius="full" px={3} py={0.5} fontSize="xs">{profile?.employee_id}</Badge>
             </HStack>
           </VStack>
         </Flex>

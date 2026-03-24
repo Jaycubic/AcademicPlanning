@@ -14,25 +14,26 @@ const streams = [
   },
 ];
 
-// Elasticsearch output
-try {
-  const streamToElastic = pinoElastic({
-    index: process.env.ELASTIC_INDEX || 'node-logs',
-    node: process.env.ELASTIC_NODE || 'http://localhost:9200',
-    esVersion: 7, // Default to 7, adjust if needed
-    flushInterval: 500, // Faster flushing for lower latency
-  });
+if (process.env.ELASTIC_NODE) {
+  try {
+    const streamToElastic = pinoElastic({
+      index: process.env.ELASTIC_INDEX || 'node-logs',
+      node: process.env.ELASTIC_NODE,
+      esVersion: 7, // Default to 7, adjust if needed
+      flushInterval: 500, // Faster flushing for lower latency
+    });
 
-  streams.push({
-    level: 'info',
-    stream: streamToElastic,
-  });
+    streams.push({
+      level: 'info',
+      stream: streamToElastic,
+    });
 
-  streamToElastic.on('error', (err) => {
-    console.error('Pino Elasticsearch transport error:', err);
-  });
-} catch (err) {
-  console.error('Failed to initialize Pino Elasticsearch transport:', err);
+    streamToElastic.on('error', (err) => {
+      console.error('Pino Elasticsearch transport error:', err.message);
+    });
+  } catch (err) {
+    console.error('Failed to initialize Pino Elasticsearch transport:', err.message);
+  }
 }
 
 const logger = pino(

@@ -18,7 +18,8 @@ import {
   Cog6ToothIcon,
   ArrowLeftOnRectangleIcon,
   FolderOpenIcon,
-  KeyIcon
+  KeyIcon,
+  UserCircleIcon,
 } from '@heroicons/react/24/outline'
 
 export const NAVIGATION_DATA = [
@@ -73,6 +74,7 @@ export const NAVIGATION_DATA = [
     children: [
       { name: 'Faculty Records', href: '/faculty', icon: IdentificationIcon, roles: ['admin', 'AdminLite'] },
       { name: 'Faculty Activation Records', href: '/faculty-activation', icon: KeyIcon, roles: ['admin', 'AdminLite'] },
+      { name: 'Faculty Profile', href: '/faculty-profile', icon: UserCircleIcon, roles: ['admin', 'Visiting Faculty'] },
     ]
   },
 

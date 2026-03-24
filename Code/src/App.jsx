@@ -38,6 +38,7 @@ const StudyAbroadData = lazy(() => import('./pages/StudyAbroadData'))
 const PgDegreeProgressAudit = lazy(() => import('./pages/PgDegreeProgressAudit'))
 const PgAuditingConsole = lazy(() => import('./pages/PgAuditingConsole'))
 const SpecsCoursePreq = lazy(() => import('./pages/SpecsCoursePreq'))
+const FacultyProfile = lazy(() => import('./pages/FacultyProfile'))
 
 // Loading fallback component (restored to Chakra for theme consistency)
 const LoadingFallback = () => (
@@ -89,6 +90,7 @@ function App() {
             <Route path="/specs-course-preq" element={<SpecsCoursePreq />} />
             <Route path="/pg-degree-progress-audit" element={<PgDegreeProgressAudit />} />
             <Route path="/pg-auditing-console" element={<PgAuditingConsole />} />
+            <Route path="/faculty-profile" element={<FacultyProfile />} />
             <Route path="/" element={<Dashboard />} />
           </Route>
 

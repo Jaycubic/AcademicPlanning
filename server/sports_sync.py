@@ -76,7 +76,38 @@ def init_metadata_table():
         conn.execute(init_sql)
     print(f"[{datetime.now().isoformat()}] Initialized sync_metadata table.")
 
+def init_devicelog_constraints():
+    """
+    Ensures a UNIQUE constraint exists on (stu_num, punch_date, punch_time) for
+    the devicelog table. This is required for the backfill upsert (ON CONFLICT) to
+    work safely. Safe to call on every startup — does nothing if already exists.
+    """
+    sql = text("""
+    DO $$
+    BEGIN
+        IF NOT EXISTS (
+            SELECT 1
+            FROM pg_constraint c
+            JOIN pg_class t ON t.oid = c.conrelid
+            JOIN pg_namespace n ON n.oid = t.relnamespace
+            WHERE n.nspname = 'app'
+              AND t.relname = 'sportsatt_devicelog1part1'
+              AND c.conname = 'uq_devicelog_stu_date_time'
+        ) THEN
+            ALTER TABLE app.sportsatt_devicelog1part1
+            ADD CONSTRAINT uq_devicelog_stu_date_time
+            UNIQUE (stu_num, punch_date, punch_time);
+            RAISE NOTICE 'Created unique constraint uq_devicelog_stu_date_time';
+        END IF;
+    END
+    $$;
+    """)
+    with pg_engine.begin() as conn:
+        conn.execute(sql)
+    print(f"[{datetime.now().isoformat()}] Verified unique constraint on devicelog (stu_num, punch_date, punch_time).")
+
 init_metadata_table()
+init_devicelog_constraints()
 
 def get_last_synced(table_name):
     qry = text("SELECT last_synced FROM app.sync_metadata WHERE table_name = :table_name")
@@ -409,6 +440,142 @@ def sync_schedule():
     # Update last_synced only on success
     update_last_synced('sportsstudent_scheduleanddate', datetime.now())
 
+def sync_backfill():
+    """
+    Intelligent backfill sync for devicelog — runs daily at 2 AM IST.
+
+    Strategy:
+      1. Ask MSSQL: which distinct punch dates exist in the last 60 days?
+      2. Ask PostgreSQL: which of those dates do we already have records for?
+      3. Only fetch + upsert records for truly MISSING dates.
+         Dates already present in PG are untouched — no redundant work.
+      4. Uses ON CONFLICT (stu_num, punch_date, punch_time) DO UPDATE so
+         it is safe to re-run at any time without creating duplicates.
+
+    Note: Requires the unique constraint uq_devicelog_stu_date_time which is
+    created automatically by init_devicelog_constraints() on startup.
+    """
+    kolkata = pytz.timezone('Asia/Kolkata')
+    now = datetime.now(kolkata)
+    backfill_from = (now - timedelta(days=60)).strftime('%Y-%m-%d')
+    today_str = now.strftime('%Y-%m-%d')
+
+    print(f"[{datetime.now().isoformat()}] Starting backfill sync | window: {backfill_from} → {today_str}")
+
+    # ── Step 1: Get all distinct punch dates available in MSSQL for the window ──
+    mssql_dates_sql = """
+    SELECT DISTINCT CONVERT(date, [PunchDate], 105) AS punch_date
+    FROM [dbo].[SportsAtt_DeviceLog1Part1]
+    WHERE CONVERT(date, [PunchDate], 105) >= CAST(? AS date)
+      AND CONVERT(date, [PunchDate], 105) <= CAST(? AS date)
+    """
+    mssql_dates_df = pd.read_sql_query(
+        mssql_dates_sql, mssql_engine, params=(backfill_from, today_str)
+    )
+
+    if mssql_dates_df.empty:
+        print(f"[{datetime.now().isoformat()}] Backfill: MSSQL has no records in the 60-day window. Nothing to do.")
+        return
+
+    # Normalise to YYYY-MM-DD strings regardless of what pandas returns
+    mssql_dates = set()
+    for d in mssql_dates_df['punch_date']:
+        if pd.notna(d):
+            mssql_dates.add(d.strftime('%Y-%m-%d') if hasattr(d, 'strftime') else str(d)[:10])
+
+    print(f"[{datetime.now().isoformat()}] Backfill: MSSQL has {len(mssql_dates)} distinct date(s) in window.")
+
+    # ── Step 2: Get dates already present in PostgreSQL for the same window ──
+    with pg_engine.connect() as conn:
+        result = conn.execute(text("""
+            SELECT DISTINCT punch_date::text
+            FROM app.sportsatt_devicelog1part1
+            WHERE punch_date >= :from_date
+              AND punch_date <= :to_date
+        """), {'from_date': backfill_from, 'to_date': today_str})
+        pg_dates = set(row[0][:10] for row in result)
+
+    print(f"[{datetime.now().isoformat()}] Backfill: PostgreSQL already has {len(pg_dates)} distinct date(s) in window.")
+
+    # ── Step 3: Identify truly missing dates ──
+    missing_dates = mssql_dates - pg_dates
+
+    if not missing_dates:
+        print(f"[{datetime.now().isoformat()}] Backfill: No missing dates found — all good. Skipping.")
+        return
+
+    print(f"[{datetime.now().isoformat()}] Backfill: {len(missing_dates)} missing date(s) detected: {sorted(missing_dates)}")
+
+    # ── Step 4: Fetch records for ONLY the missing dates from MSSQL ──
+    placeholders = ','.join(['?' for _ in missing_dates])
+    qry_source = f"""
+    SELECT
+      [StudentName] AS student_name,
+      [PunchDate]   AS punch_date,
+      [PunchTime]   AS punch_time,
+      [WeekDay]     AS weekday,
+      [PA]          AS pa,
+      [StuNum]      AS stu_num
+    FROM [dbo].[SportsAtt_DeviceLog1Part1]
+    WHERE CONVERT(date, [PunchDate], 105) IN ({placeholders})
+    ORDER BY CONVERT(date, [PunchDate], 105), [PunchTime]
+    """
+    source_df = pd.read_sql_query(
+        qry_source, mssql_engine, params=tuple(sorted(missing_dates))
+    )
+
+    if source_df.empty:
+        print(f"[{datetime.now().isoformat()}] Backfill: Fetched 0 records for missing dates — nothing to insert.")
+        return
+
+    print(f"[{datetime.now().isoformat()}] Backfill: Fetched {len(source_df)} record(s) across {len(missing_dates)} missing date(s).")
+
+    # ── Step 5: Upsert — safe to re-run, never creates duplicates ──
+    records = [
+        {
+            'student_name': row['student_name'],
+            'punch_date':   row['punch_date'],
+            'punch_time':   row['punch_time'],
+            'weekday':      row['weekday'],
+            'pa':           row['pa'],
+            'stu_num':      str(row['stu_num']),
+            'updated_at':   datetime.now()
+        }
+        for _, row in source_df.iterrows()
+    ]
+
+    upsert_sql = text("""
+    INSERT INTO app.sportsatt_devicelog1part1 (
+      student_name, punch_date, punch_time, weekday, pa, stu_num, updated_at
+    ) VALUES (
+      :student_name, :punch_date, :punch_time, :weekday, :pa, :stu_num, :updated_at
+    )
+    ON CONFLICT (stu_num, punch_date, punch_time) DO UPDATE SET
+      student_name = EXCLUDED.student_name,
+      weekday      = EXCLUDED.weekday,
+      pa           = EXCLUDED.pa,
+      updated_at   = EXCLUDED.updated_at
+    """)
+
+    try:
+        before_count = get_table_count('app.sportsatt_devicelog1part1')
+        with pg_engine.begin() as conn:
+            total_affected = 0
+            for chunk in [records[i:i+1000] for i in range(0, len(records), 1000)]:
+                result = conn.execute(upsert_sql, chunk)
+                total_affected += result.rowcount
+        after_count = get_table_count('app.sportsatt_devicelog1part1')
+        new_inserts = after_count - before_count
+        updated = total_affected - new_inserts
+        print(
+            f"[{datetime.now().isoformat()}] Backfill complete: "
+            f"{new_inserts} new record(s) inserted, {updated} updated "
+            f"across {len(missing_dates)} date(s)."
+        )
+    except Exception as e:
+        print(f"[{datetime.now().isoformat()}] Backfill upsert error: {e}")
+        raise
+
 def sync_job():
     """Main sync job: Run both syncs with retry logic and auto-restart on critical failure"""
     lock = 'sportsSyncLock'
@@ -440,6 +607,19 @@ def sync_job():
     finally:
         release_lock(lock_file)
 
+def backfill_job():
+    """
+    Wrapper for sync_backfill with retry logic.
+    Runs at 2 AM IST via scheduler.
+    NOTE: The scheduler fires based on server wall-clock time.
+          Ensure the server timezone is Asia/Kolkata (IST), or adjust
+          the scheduled time below to match your server's UTC offset.
+    """
+    print(f"[{datetime.now().isoformat()}] Backfill job triggered.")
+    ok = sync_with_retry(sync_backfill, 'backfill')
+    if not ok:
+        print(f"[{datetime.now().isoformat()}] Backfill job failed after retries. Will try again tomorrow.")
+
 # Initial full sync (run once, then incremental)
 def initial_full_sync():
     print("Performing initial full sync...")
@@ -454,13 +634,17 @@ def initial_full_sync():
     sync_job()
     print("Initial full sync complete.")
 
-# Schedule every 10 seconds; run initial sync first
+# ── Schedules ────────────────────────────────────────────────────────────────
+# Main incremental sync — every 10 seconds
 schedule.every(10).seconds.do(sync_job)
 
-# Schedule missed punch check Monday-Saturday at 10:30 AM and 3:30 PM
-# This ensures we get notified early if the morning sync is failing
+# Missed punch check — Monday–Saturday at 10:30 AM and 3:30 PM (server wall-clock)
 schedule.every().day.at("10:30").do(check_no_punches)
 schedule.every().day.at("15:30").do(check_no_punches)
+
+# Intelligent backfill — daily at 2:00 AM (server wall-clock / IST)
+schedule.every().day.at("02:00").do(backfill_job)
+# ─────────────────────────────────────────────────────────────────────────────
 
 print("Starting sports data sync server...")
 try:

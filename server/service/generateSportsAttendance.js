@@ -1,7 +1,6 @@
 // server/service/generateSportsAttendance.js
 const cron = require('node-cron');
-const { Op } = require('sequelize');
-const sequelize = require('../config/database'); // ← needed for transactions; adjust path to your sequelize instance
+const { Op } = require('sequelize');// ← needed for transactions; adjust path to your sequelize instance
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const SportsAttDeviceLog1Part1 = require('../models/SportsAttDeviceLog1Part1');
 const SportsStudentUniqueSchedule = require('../models/SportsStudentUniqueSchedule');
@@ -222,7 +221,7 @@ async function rebuildAttendanceForStudent(stuNum) {
   // ── Atomic write: destroy old + bulkCreate new inside one transaction ───────
   // If bulkCreate fails for any reason, destroy is rolled back automatically.
   // The student's existing attendance is never left in a wiped state.
-  const t = await sequelize.transaction();
+  const t = await SportsAttendance.sequelize.transaction();
   try {
     await SportsAttendance.destroy({
       where: { stu_num: stuNum },

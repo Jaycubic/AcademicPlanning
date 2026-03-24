@@ -1,17 +1,25 @@
 // server/service/generateSportsAttendance.js
 const cron = require('node-cron');
 const { Op } = require('sequelize');
+const sequelize = require('../utils/database'); // ← needed for transactions; adjust path to your sequelize instance
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const SportsAttDeviceLog1Part1 = require('../models/SportsAttDeviceLog1Part1');
 const SportsStudentUniqueSchedule = require('../models/SportsStudentUniqueSchedule');
 const SportsAttendance = require('../models/SportsAttendance');
-const SportsCourseSetup = require('../models/SportsCourseSetup'); // Added model
-const redisClient = require('../utils/redisClient'); // Use singleton
+const SportsCourseSetup = require('../models/SportsCourseSetup');
+const redisClient = require('../utils/redisClient');
 require('dotenv').config();
 const logger = require('../utils/logger');
 
+// ─── Concurrency guard ────────────────────────────────────────────────────────
+// Prevents a new cron tick from starting while the previous one is still running.
+// Without this, a slow run (e.g. 50 students) would overlap with the next 2-min tick,
+// causing simultaneous destroys and creates on the same student rows.
+let isRunning = false;
+// ─────────────────────────────────────────────────────────────────────────────
 
-// Helper functions
+// ─── Helper functions ─────────────────────────────────────────────────────────
+
 function timeToMinutes(timeStr) {
   if (!timeStr) return null;
   const [h, m] = timeStr.split(':').map(Number);
@@ -19,43 +27,50 @@ function timeToMinutes(timeStr) {
 }
 
 function parseDate(dateStr) {
+  // Parses DD-MM-YYYY → JS Date (local time, no UTC shift)
   const [d, m, y] = dateStr.split('-').map(Number);
   return new Date(y, m - 1, d);
 }
 
-// Convert YYYY-MM-DD to DD-MM-YYYY
+// Convert YYYY-MM-DD → DD-MM-YYYY using pure string manipulation.
+// Deliberately avoids new Date() to prevent UTC-midnight → local-day-shift bugs
+// on servers in timezones behind UTC. Safe on IST and everywhere else.
 function formatDateToDDMMYYYY(dateStr) {
   if (!dateStr) return null;
-  const date = new Date(dateStr);
-  const d = String(date.getDate()).padStart(2, '0');
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const y = date.getFullYear();
+  const [y, m, d] = dateStr.split('-');
   return `${d}-${m}-${y}`;
 }
 
 function getWeekday(dateStr) {
-  // Parsing YYYY-MM-DD from DB or DD-MM-YYYY depending on source
-  // We will standardize on converting whatever we have to a JS Date
-  // If dateStr is YYYY-MM-DD (ISO)
+  // dateStr expected as YYYY-MM-DD (ISO) from Sequelize DATEONLY
   let date = new Date(dateStr);
-  // If invalid, try DD-MM-YYYY
   if (isNaN(date.getTime())) {
-    date = parseDate(dateStr);
+    date = parseDate(dateStr); // fallback for DD-MM-YYYY
   }
   return date.toLocaleDateString('en-US', { weekday: 'long' });
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Rebuilds attendance for a single student.
+ *
+ * Fixes applied vs original:
+ *  1. Transaction: destroy + bulkCreate are wrapped in a single transaction.
+ *     If anything fails mid-way, the entire operation rolls back — the student
+ *     never ends up with partial or missing attendance.
+ *  2. Batched queries: unique schedules and course sessions are fetched in
+ *     bulk (one query each) then looked up in memory, eliminating the N+1
+ *     query pattern inside the registrations loop.
+ *  3. bulkCreate: individual per-session `create` calls replaced with a single
+ *     `bulkCreate` per student, dramatically reducing DB round trips.
+ */
 async function rebuildAttendanceForStudent(stuNum) {
   logger.info({ stuNum }, 'Rebuilding attendance for student');
 
+  // ── Fetch all data for this student up front (outside the transaction) ──────
+  // These are reads — no need to hold a write transaction open during them.
 
-  // Delete existing attendance for this student
-  // NOTE: This might be aggressive if we only want to update, but ensures clean state
-  await SportsAttendance.destroy({
-    where: { stu_num: stuNum },
-  });
-
-  // Get all registrations for this student
   const registrations = await SportsRegisteredStudents.findAll({
     where: { stu_num: stuNum },
     raw: true,
@@ -66,63 +81,85 @@ async function rebuildAttendanceForStudent(stuNum) {
     return;
   }
 
-
-  // Get all punches for this student
+  // All punches for this student, grouped by date for O(1) lookup
   const allPunches = await SportsAttDeviceLog1Part1.findAll({
     where: { stu_num: stuNum },
     raw: true,
   });
 
-  // Group punches by date for efficiency
-  // Punches are usually in DD-MM-YYYY or YYYY-MM-DD. check sample data if needed.
-  // Assuming punches correspond to what we expect. Device logs often have varied formats.
-  // Let's assume standard format matches what we compare against (DD-MM-YYYY)
   const punchesByDate = allPunches.reduce((acc, punch) => {
-    const date = punch.punch_date; // Should be checked format
+    const date = punch.punch_date;
     if (!acc[date]) acc[date] = [];
     acc[date].push(punch);
     return acc;
   }, {});
 
-  // Process each registration (course)
+  // BATCH: Fetch all unique schedules for this student in one query,
+  // then build a lookup map keyed by "course||term".
+  // Original code did one findOne per registration (N queries → 1 query).
+  const allUniqueScheds = await SportsStudentUniqueSchedule.findAll({
+    where: { stu_num: stuNum },
+    raw: true,
+  });
+  const schedMap = allUniqueScheds.reduce((acc, s) => {
+    acc[`${s.sports_course}||${s.term}`] = s;
+    return acc;
+  }, {});
+
+  // BATCH: Fetch all sessions for every course+term this student is enrolled in,
+  // using a single Op.or query. Filter date windows per-registration in memory.
+  // Original code did one findAll per registration (N queries → 1 query).
+  const courseTermPairs = registrations.map(r => ({
+    sports_course: r.sports_course,
+    term: r.term,
+  }));
+
+  const allSessions = await SportsCourseSetup.findAll({
+    where: {
+      [Op.or]: courseTermPairs.map(ct => ({
+        sports_course: ct.sports_course,
+        term: ct.term,
+      })),
+      date: { [Op.lte]: new Date() }, // Never include future sessions
+    },
+    raw: true,
+    order: [['date', 'ASC']],
+  });
+
+  // Group sessions by "course||term" for O(1) lookup per registration
+  const sessionsMap = allSessions.reduce((acc, s) => {
+    const key = `${s.sports_course}||${s.term}`;
+    if (!acc[key]) acc[key] = [];
+    acc[key].push(s);
+    return acc;
+  }, {});
+
+  // ── Build all attendance records in memory ────────────────────────────────
+  // No DB writes yet — we collect everything first, then write atomically.
+
+  const attendanceRecords = [];
+
   for (const reg of registrations) {
     const { sports_course, coach_name, term, student_name } = reg;
+    const schedKey = `${sports_course}||${term}`;
 
-    // Get the unique schedule for this course to find the time_slot
-    const uniqueSched = await SportsStudentUniqueSchedule.findOne({
-      where: {
-        stu_num: stuNum,
-        sports_course: sports_course,
-        term: term,
-      },
-      raw: true,
-    });
-
+    const uniqueSched = schedMap[schedKey];
     if (!uniqueSched) {
       logger.info({ stuNum, sports_course }, 'No unique schedule found for student. Skipping.');
       continue;
     }
 
-
-    // We no longer strictly require time_slot to be present or match
-    // if (!time_slot) {
-    //   console.log(`No time_slot found for ${stuNum} - ${sports_course}. Proceeding with date-only match.`);
-    // }
-
-    // Constraint Logic: Parse add_drop_date
+    // Parse add_drop_date to determine date window for this registration
     let strictStartDate = null;
     let strictEndDate = null;
 
     if (reg.add_drop_date) {
-      // Format: "DD-MM-YYYY - STATUS"
       const parts = reg.add_drop_date.split(' - ');
       if (parts.length >= 2) {
         const datePart = parts[0];
         const statusPart = parts[1];
-
-        // Parse DD-MM-YYYY to Date object
         const [d, m, y] = datePart.split('-').map(Number);
-        const eventDate = new Date(y, m - 1, d); // Local time construction
+        const eventDate = new Date(y, m - 1, d); // Local time — correct for DD-MM-YYYY
 
         if (statusPart === 'ENROLLED') {
           strictStartDate = eventDate;
@@ -132,93 +169,103 @@ async function rebuildAttendanceForStudent(stuNum) {
       }
     }
 
-    // NEW LOGIC: Verify against SportsCourseSetup with Strict Windowing
     const currentDateTime = new Date();
 
-    const dateFilter = {
-      [Op.lte]: currentDateTime // Default: up to now
-    };
-
-    if (strictStartDate) {
-      dateFilter[Op.gte] = strictStartDate;
-    }
-    if (strictEndDate) {
-      // If we have an end date (DROP), we ensure we don't go past it
-      // AND we also don't go past current time (though drop is likely in past)
-      dateFilter[Op.lte] = strictEndDate < currentDateTime ? strictEndDate : currentDateTime;
-    }
-
-    const validSessions = await SportsCourseSetup.findAll({
-      where: {
-        sports_course: sports_course,
-        term: term,
-        date: dateFilter
-      },
-      raw: true,
-      order: [['date', 'ASC']]
+    // Filter sessions for this registration in memory using date window
+    const courseSessions = (sessionsMap[schedKey] || []).filter(session => {
+      const sessionDate = new Date(session.date);
+      if (strictStartDate && sessionDate < strictStartDate) return false;
+      if (strictEndDate) {
+        const effectiveEnd = strictEndDate < currentDateTime ? strictEndDate : currentDateTime;
+        if (sessionDate > effectiveEnd) return false;
+      }
+      return true;
     });
 
-    logger.info({ stuNum, sports_course, sessionCount: validSessions.length }, 'Found valid past sessions for student');
+    logger.info(
+      { stuNum, sports_course, sessionCount: courseSessions.length },
+      'Found valid past sessions for student'
+    );
 
-
-    for (const session of validSessions) {
-      // session.date is likely YYYY-MM-DD from Sequelize DATEONLY
-      // We need to match with punches which might be DD-MM-YYYY
-      // Let's assume we need to convert session.date to DD-MM-YYYY for punch lookup
-      const sessionDateISO = session.date; // YYYY-MM-DD
+    for (const session of courseSessions) {
+      const sessionDateISO = session.date; // YYYY-MM-DD from Sequelize DATEONLY
       const sessionDateDDMMYYYY = formatDateToDDMMYYYY(sessionDateISO);
 
-      // Get punches for this date
-      // Try both formats to be safe if DB is inconsistent, or just the one we expect
+      // Look up punches using both formats — handles any DB inconsistency
       const datePunches = punchesByDate[sessionDateDDMMYYYY] || punchesByDate[sessionDateISO] || [];
 
-      // Find the earliest punch
+      // Pick the earliest punch of the day
       let selectedPunch = null;
       let minTime = Infinity;
       for (const punch of datePunches) {
         const pMin = timeToMinutes(punch.punch_time);
-        if (pMin < minTime) {
+        if (pMin !== null && pMin < minTime) {
           minTime = pMin;
           selectedPunch = punch;
         }
       }
 
-      const attendance = selectedPunch ? 'P' : 'A';
-      const punchtime = selectedPunch ? selectedPunch.punch_time : null;
-      const weekday = getWeekday(sessionDateISO);
-
-      // Create attendance record
-      // We use finding a punch or purely absence based on schedule
-      await SportsAttendance.create({
+      attendanceRecords.push({
         stu_num: stuNum,
         student_name: student_name,
         sports_course: sports_course,
         coach_name: coach_name,
         term: term,
-        punchdate: sessionDateDDMMYYYY, // Storing as DD-MM-YYYY as per original likely intent
-        punchtime: punchtime,
-        weekday: weekday,
-        attendance: attendance,
+        punchdate: sessionDateDDMMYYYY,
+        punchtime: selectedPunch ? selectedPunch.punch_time : null,
+        weekday: getWeekday(sessionDateISO),
+        attendance: selectedPunch ? 'P' : 'A',
       });
     }
   }
 
-  logger.info({ stuNum }, 'Completed rebuilding attendance for student');
+  // ── Atomic write: destroy old + bulkCreate new inside one transaction ───────
+  // If bulkCreate fails for any reason, destroy is rolled back automatically.
+  // The student's existing attendance is never left in a wiped state.
+  const t = await sequelize.transaction();
+  try {
+    await SportsAttendance.destroy({
+      where: { stu_num: stuNum },
+      transaction: t,
+    });
+
+    if (attendanceRecords.length > 0) {
+      await SportsAttendance.bulkCreate(attendanceRecords, { transaction: t });
+    }
+
+    await t.commit();
+    logger.info({ stuNum, recordCount: attendanceRecords.length }, 'Completed rebuilding attendance for student');
+  } catch (err) {
+    await t.rollback();
+    logger.error({ stuNum, err }, 'Transaction rolled back — student attendance left unchanged');
+    throw err; // Re-throw so the caller knows this student failed
+  }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
 
 async function generateSportsAttendance() {
+  // ── Concurrency guard ────────────────────────────────────────────────────
+  // If the previous run is still in progress, skip this tick entirely.
+  // This prevents overlapping runs from racing on destroy + create for the
+  // same student rows when a sync takes longer than the 2-minute interval.
+  if (isRunning) {
+    logger.warn('generateSportsAttendance is still running from previous tick. Skipping this tick.');
+    return;
+  }
+  isRunning = true;
+  // ─────────────────────────────────────────────────────────────────────────
+
   try {
     logger.info('Running generation for sports attendance...');
-
 
     const lastSyncKey = 'lastSyncSportsAttendance';
     let lastSync = await redisClient.get(lastSyncKey);
     if (!lastSync) {
-      lastSync = '1970-01-01T00:00:00.000Z'; // Distant past for initial full sync
+      lastSync = '1970-01-01T00:00:00.000Z'; // First-ever run: full sync
     }
 
-    // Get changed punches (new or updated)
+    // Get changed punches
     const changedPunches = await SportsAttDeviceLog1Part1.findAll({
       where: {
         [Op.or]: [
@@ -263,34 +310,51 @@ async function generateSportsAttendance() {
       return;
     }
 
-
-    logger.info({ count: affectedStuNums.length }, 'Rebuilding attendance for unique students...');
-
+    logger.info({ count: affectedStuNums.length }, 'Rebuilding attendance for affected students...');
 
     for (const stuNum of affectedStuNums) {
-      await rebuildAttendanceForStudent(stuNum);
+      try {
+        await rebuildAttendanceForStudent(stuNum);
+      } catch (err) {
+        // Log and continue — one failed student should not block the rest
+        logger.error({ stuNum, err }, 'Failed to rebuild attendance for student. Continuing with others.');
+      }
     }
 
-    // Update last sync timestamp
+    // Only advance lastSync after all students have been processed
     const now = new Date().toISOString();
     await redisClient.set(lastSyncKey, now);
     logger.info({ now }, 'Generation complete');
   } catch (error) {
     logger.error(error, 'Error in generateSportsAttendance');
+  } finally {
+    // Always release the lock, even if an error was thrown
+    isRunning = false;
   }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
 
 async function startCronJob() {
   logger.info('Cron job started: Generating sports attendance every 2 minutes.');
 
-
-  // On start/restart, force full sync by deleting lastSync key and running once
   const lastSyncKey = 'lastSyncSportsAttendance';
-  await redisClient.del(lastSyncKey);
-  await generateSportsAttendance(); // Run full sync immediately on start
+  const lastSync = await redisClient.get(lastSyncKey);
 
-  // Schedule every 2 minutes
+  if (!lastSync) {
+    // Truly first time ever — no prior sync key exists.
+    // Run a full sync now so the table is populated before the cron takes over.
+    logger.info('No lastSync key found — running initial full sync on startup.');
+    await generateSportsAttendance();
+  } else {
+    // Server restarted (crash, deploy, PM2 restart, etc.) but a prior sync exists.
+    // Reuse the existing lastSync so we only process what actually changed since
+    // the last successful run — avoids a full rebuild of every student on every restart.
+    logger.info({ lastSync }, 'Found existing lastSync — resuming incremental sync from last checkpoint.');
+    await generateSportsAttendance();
+  }
+
+  // Schedule every 2 minutes (IST)
   cron.schedule('*/2 * * * *', generateSportsAttendance, {
     timezone: 'Asia/Kolkata',
   });

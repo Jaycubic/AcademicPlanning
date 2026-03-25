@@ -79,17 +79,58 @@ function UploadButton({ label, accept, onFileSelected, isLoading, currentFile, c
   )
 }
 
+// ─── Secure Image Component ──────────────────────────────────────────────────
+function SecureImage({ url, name, size = '2xl', ...props }) {
+  const [src, setSrc] = useState(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    let objectUrl = null
+    if (url) {
+      setLoading(true)
+      facultyProfileService.getFileBlobUrl(url)
+        .then(u => {
+          objectUrl = u
+          setSrc(u)
+        })
+        .catch(() => setSrc(null))
+        .finally(() => setLoading(false))
+    } else {
+      setSrc(null)
+      setLoading(false)
+    }
+    return () => { if (objectUrl) URL.revokeObjectURL(objectUrl) }
+  }, [url])
+
+  if (loading) return <Center w="120px" h="120px"><Spinner size="md" color="vrv.500" /></Center>
+
+  return <Avatar size={size} name={name} src={src} {...props} />
+}
+
 // ─── AttachmentPreview ───────────────────────────────────────────────────────
 function AttachmentPreview({ employee_id, type, label }) {
+  const [previewing, setPreviewing] = useState(false)
   const url = employee_id ? facultyProfileService.getAttachmentUrl(employee_id, type) : null
+
+  const handlePreview = async (e) => {
+    e.preventDefault()
+    if (!url) return
+    setPreviewing(true)
+    try {
+      const blobUrl = await facultyProfileService.getFileBlobUrl(url)
+      window.open(blobUrl, '_blank')
+    } catch (err) {
+      console.error('Preview failed', err)
+    } finally { setPreviewing(false) }
+  }
+
   if (!url) return null
+
   return (
     <Tooltip label={`View ${label}`}>
       <IconButton
-        as="a"
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
+        onClick={handlePreview}
+        isLoading={previewing}
         icon={<Icon as={EyeIcon} />}
         size="sm"
         variant="ghost"
@@ -125,10 +166,10 @@ function ProfileView({ profile, onEdit, isAdmin }) {
           bg="whiteAlpha.100"
         />
         <Flex align="center" gap={6} flexWrap="wrap">
-          <Avatar
+          <SecureImage
             size="2xl"
             name={profile?.name}
-            src={photoUrl}
+            url={photoUrl}
             border="4px solid white"
             boxShadow="xl"
           />

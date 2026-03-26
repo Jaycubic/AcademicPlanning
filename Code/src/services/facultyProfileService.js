@@ -18,7 +18,10 @@ class FacultyProfileService {
 
   async _headers() {
     const deviceId = await this.getDeviceId();
-    return { 'x-device-id': deviceId };
+    const token = localStorage.getItem('token');
+    const headers = { 'x-device-id': deviceId };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    return headers;
   }
 
   // Get all profiles (admin view, paginated)

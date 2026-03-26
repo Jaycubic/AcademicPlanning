@@ -63,6 +63,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso, Virtuoso } from 'react-virtuoso';
 import { facultyService } from '../services/facultyService';
+import { facultyProfileService } from '../services/facultyProfileService';
 
 // Shimmer Animation
 const Shimmer = () => (
@@ -446,15 +447,68 @@ function Faculty() {
     }
   };
 
-  // Attachment link
-  const renderAttachment = (value) => {
-    if (!value) return <Text color={textColor}>N/A</Text>;
-    return (
-      <Link href={value} isExternal color="blue.500" fontSize="sm">
-        View Attachment
-      </Link>
-    );
-  };
+// ── Secure Image Component ──────────────────────────────────────────────────
+function SecureImage({ url, name, size = 'md', ...props }) {
+  const [src, setSrc] = useState(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    let objectUrl = null
+    if (url) {
+      setLoading(true)
+      facultyProfileService.getFileBlobUrl(url)
+        .then(u => {
+          objectUrl = u
+          setSrc(u)
+        })
+        .catch(() => setSrc(null))
+        .finally(() => setLoading(false))
+    } else {
+      setSrc(null)
+      setLoading(false)
+    }
+    return () => { if (objectUrl) URL.revokeObjectURL(objectUrl) }
+  }, [url])
+
+  if (loading) return <Center w="40px" h="40px"><Spinner size="xs" color="vrv.500" /></Center>
+
+  return <Avatar size={size} name={name} src={src} {...props} />
+}
+
+// ── Secure Attachment Preview ────────────────────────────────────────────────
+function AttachmentPreview({ employee_id, type, label }) {
+  const [previewing, setPreviewing] = useState(false)
+  const url = employee_id ? facultyProfileService.getAttachmentUrl(employee_id, type) : null
+
+  const handlePreview = async (e) => {
+    e.preventDefault()
+    if (!url) return
+    setPreviewing(true)
+    try {
+      const blobUrl = await facultyProfileService.getFileBlobUrl(url)
+      window.open(blobUrl, '_blank')
+    } catch (err) {
+      console.error('Preview failed', err)
+    } finally { setPreviewing(false) }
+  }
+
+  if (!url) return null
+
+  return (
+    <Tooltip label={`View ${label}`}>
+      <Button
+        size="xs"
+        variant="link"
+        colorScheme="blue"
+        onClick={handlePreview}
+        isLoading={previewing}
+        leftIcon={<Icon as={EyeIcon} className="h-3 w-3" />}
+      >
+        View {label}
+      </Button>
+    </Tooltip>
+  )
+}
 
   // Filter Popover Content Component
   const FilterPopoverContent = ({ column }) => {
@@ -1164,13 +1218,14 @@ function Faculty() {
             {viewedFaculty && (
               <Stack spacing={6}>
                 {/* Profile Photo */}
-                {viewedFaculty.self_photo && (
+                {viewedFaculty.employee_id && (
                   <Box>
                     <FormLabel>Profile Photo</FormLabel>
-                    <img
-                      src={viewedFaculty.self_photo}
-                      alt="Profile"
-                      style={{ maxWidth: '200px', height: 'auto', borderRadius: 'md' }}
+                    <SecureImage
+                      url={facultyProfileService.getAttachmentUrl(viewedFaculty.employee_id, 'photo')}
+                      name={viewedFaculty.name}
+                      size="xl"
+                      borderRadius="md"
                     />
                   </Box>
                 )}
@@ -1202,9 +1257,9 @@ function Faculty() {
                       <FormLabel>PAN Card Number</FormLabel>
                       <Text fontSize="sm" color={textColor}>{viewedFaculty.pan_card_number || 'N/A'}</Text>
                     </FormControl>
-                    <FormControl>
+                     <FormControl>
                       <FormLabel>PAN Card Attachment</FormLabel>
-                      {renderAttachment(viewedFaculty.pan_card_attachment)}
+                      <AttachmentPreview employee_id={viewedFaculty.employee_id} type="pan" label="PAN" />
                     </FormControl>
                     <FormControl>
                       <FormLabel>Aadhar Card Number</FormLabel>
@@ -1212,7 +1267,7 @@ function Faculty() {
                     </FormControl>
                     <FormControl>
                       <FormLabel>Aadhar Card Attachment</FormLabel>
-                      {renderAttachment(viewedFaculty.aadhar_card_attachment)}
+                      <AttachmentPreview employee_id={viewedFaculty.employee_id} type="aadhar" label="Aadhar" />
                     </FormControl>
                   </SimpleGrid>
                 </Box>
@@ -1237,7 +1292,7 @@ function Faculty() {
                   <Heading size="sm" mb={3}>Banking</Heading>
                   <FormControl>
                     <FormLabel>Cancel Cheque Copy</FormLabel>
-                    {renderAttachment(viewedFaculty.cancel_cheque_copy)}
+                    <AttachmentPreview employee_id={viewedFaculty.employee_id} type="cheque" label="Cheque" />
                   </FormControl>
                 </Box>
 

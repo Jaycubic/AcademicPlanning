@@ -55,7 +55,7 @@ separator('STEP 1 — Enrolled students in target course (from PostgreSQL)')
 with pg_engine.connect() as conn:
     enrolled_df = pd.read_sql(text("""
         SELECT DISTINCT stu_num, student_name
-        FROM app.sportsstudent_scheduleanddate
+        FROM app.sports_attendance
         WHERE sports_course = :course
         ORDER BY stu_num
     """), conn, params={'course': TARGET_COURSE})

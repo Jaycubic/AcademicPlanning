@@ -1,3 +1,4 @@
+# server/sports_sync.py
 #!/usr/bin/env python3
 import pandas as pd
 import sqlalchemy

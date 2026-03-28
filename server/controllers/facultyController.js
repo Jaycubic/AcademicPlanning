@@ -198,7 +198,7 @@ const facultyController = {
   async getUnique(req, res) {
     try {
       const { column, search = '' } = req.query;
-      const allowedColumns = ['active', 'designation', 'school', 'department', 'area'];
+      const allowedColumns = ['active', 'designation', 'school', 'department', 'area', 'regular_visiting', 'address', 'workload'];
       if (!allowedColumns.includes(column)) {
         return res.status(400).json({ message: 'Invalid column' });
       }
@@ -210,13 +210,13 @@ const facultyController = {
         });
         const distinctValues = [...new Set(values.map(v => v.value))];
         unique = distinctValues.map(v => ({ value: v, label: v === 'true' ? 'Active' : 'Inactive' }));
-      } else if (column === 'designation') {
-        const whereCond = { designation: { [Op.ne]: null } };
+      } else if (['designation', 'regular_visiting', 'address', 'workload'].includes(column)) {
+        const whereCond = { [column]: { [Op.ne]: null } };
         if (search) {
-          whereCond.designation[Op.iLike] = `%${search}%`;
+          whereCond[column][Op.iLike] = `%${search}%`;
         }
         const values = await Faculty.findAll({
-          attributes: [[fn('DISTINCT', col('designation')), 'value']],
+          attributes: [[fn('DISTINCT', col(column)), 'value']],
           where: whereCond,
           raw: true,
         });

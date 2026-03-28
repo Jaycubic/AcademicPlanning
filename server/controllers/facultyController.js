@@ -211,16 +211,20 @@ const facultyController = {
         const distinctValues = [...new Set(values.map(v => v.value))];
         unique = distinctValues.map(v => ({ value: v, label: v === 'true' ? 'Active' : 'Inactive' }));
       } else if (['designation', 'regular_visiting', 'address', 'workload'].includes(column)) {
-        const whereCond = { [column]: { [Op.ne]: null } };
+        const conds = [{ [column]: { [Op.ne]: null } }];
         if (search) {
-          whereCond[column][Op.iLike] = `%${search}%`;
+          if (column === 'workload') {
+            conds.push(sequelize.where(sequelize.cast(sequelize.col(column), 'varchar'), { [Op.iLike]: `%${search}%` }));
+          } else {
+            conds.push({ [column]: { [Op.iLike]: `%${search}%` } });
+          }
         }
         const values = await Faculty.findAll({
           attributes: [[fn('DISTINCT', col(column)), 'value']],
-          where: whereCond,
+          where: { [Op.and]: conds },
           raw: true,
         });
-        unique = values.map(v => ({ value: v.value, label: v.value }));
+        unique = values.map(v => ({ value: v.value, label: String(v.value) }));
       } else if (column === 'school') {
         if (search) {
           const values = await sequelize.query(`

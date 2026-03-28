@@ -16,9 +16,18 @@ class FacultyService {
     return deviceId;
   }
 
-  async getFaculty(page = 1, limit = 100, filters = {}, sortField = '', sortDir = '') {
+  async _headers() {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
+    const token = localStorage.getItem('token');
+    if (token && token !== 'undefined' && token !== 'null') {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+    return headers;
+  }
+
+  async getFaculty(page = 1, limit = 100, filters = {}, sortField = '', sortDir = '') {
+    const headers = await this._headers();
     const params = { page, limit, ...filters };
     if (sortField) {
       params.sortField = sortField;
@@ -33,8 +42,7 @@ class FacultyService {
   }
 
   async getUnique(column, search = '') {
-    const deviceId = await this.getDeviceId();
-    const headers = { 'x-device-id': deviceId };
+    const headers = await this._headers();
     const searchParam = search ? `&search=${encodeURIComponent(search)}` : '';
     try {
       const response = await axios.get(`${API_URL}/unique?column=${column}${searchParam}`, { headers, withCredentials: true });
@@ -45,8 +53,7 @@ class FacultyService {
   }
 
   async getAllSchools() {
-    const deviceId = await this.getDeviceId();
-    const headers = { 'x-device-id': deviceId };
+    const headers = await this._headers();
     try {
       const response = await axios.get(`${API_URL}/schools`, { headers, withCredentials: true });
       return response.data;
@@ -56,8 +63,7 @@ class FacultyService {
   }
 
   async getAllDepartments() {
-    const deviceId = await this.getDeviceId();
-    const headers = { 'x-device-id': deviceId };
+    const headers = await this._headers();
     try {
       const response = await axios.get(`${API_URL}/departments`, { headers, withCredentials: true });
       return response.data;
@@ -67,8 +73,7 @@ class FacultyService {
   }
 
   async getAllAreas() {
-    const deviceId = await this.getDeviceId();
-    const headers = { 'x-device-id': deviceId };
+    const headers = await this._headers();
     try {
       const response = await axios.get(`${API_URL}/areas`, { headers, withCredentials: true });
       return response.data;
@@ -78,8 +83,7 @@ class FacultyService {
   }
 
   async createFaculty(facultyData) {
-    const deviceId = await this.getDeviceId();
-    const headers = { 'x-device-id': deviceId };
+    const headers = await this._headers();
     try {
       const response = await axios.post(API_URL, facultyData, { headers, withCredentials: true });
       return response.data;
@@ -89,8 +93,7 @@ class FacultyService {
   }
 
   async updateFaculty(id, facultyData) {
-    const deviceId = await this.getDeviceId();
-    const headers = { 'x-device-id': deviceId };
+    const headers = await this._headers();
     try {
       const response = await axios.put(`${API_URL}/${id}`, facultyData, { headers, withCredentials: true });
       return response.data;
@@ -100,8 +103,7 @@ class FacultyService {
   }
 
   async deleteFaculty(id) {
-    const deviceId = await this.getDeviceId();
-    const headers = { 'x-device-id': deviceId };
+    const headers = await this._headers();
     try {
       const response = await axios.delete(`${API_URL}/${id}`, { headers, withCredentials: true });
       return response.data;
@@ -111,8 +113,7 @@ class FacultyService {
   }
 
   async importFacultySheet() {
-    const deviceId = await this.getDeviceId();
-    const headers = { 'x-device-id': deviceId };
+    const headers = await this._headers();
     try {
       const response = await axios.post(`${API_URL}/import`, {}, { headers, withCredentials: true });
       return response.data;

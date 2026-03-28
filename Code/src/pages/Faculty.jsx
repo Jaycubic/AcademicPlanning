@@ -48,6 +48,9 @@ import {
   SimpleGrid,
   Heading,
   Link,
+  Center,
+  Avatar,
+  Icon,
 } from '@chakra-ui/react';
 import {
   ChevronLeftIcon,

@@ -152,7 +152,7 @@ function ProfileView({ profile, onEdit, isAdmin }) {
     <Box>
       {/* Hero banner */}
       <Box
-        bgGradient="linear(135deg, #304945 0%, #5c837e 50%, #a4bab7 100%)"
+        bg="#e3f0f8"
         borderRadius="2xl"
         p={{ base: 6, md: 10 }}
         mb={6}
@@ -216,14 +216,14 @@ function ProfileView({ profile, onEdit, isAdmin }) {
           </HStack>
           <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={4}>
             {[
-              ['Employee ID',        profile?.employee_id],
-              ['Designation',        profile?.designation],
-              ['Reporting Manager',  profile?.reporting_manager],
-              ['School',             profile?.school?.name],
-              ['Department',         profile?.department?.name],
-              ['Area',               profile?.area?.name],
-              ['Email',              profile?.email],
-              ['Mobile',             profile?.mobile],
+              ['Employee ID', profile?.employee_id],
+              ['Designation', profile?.designation],
+              ['Reporting Manager', profile?.reporting_manager],
+              ['School', profile?.school?.name],
+              ['Department', profile?.department?.name],
+              ['Area', profile?.area?.name],
+              ['Email', profile?.email],
+              ['Mobile', profile?.mobile],
             ].map(([lbl, val]) => (
               <Box key={lbl}>
                 <Text fontSize="xs" color="gray.400" fontWeight="600" textTransform="uppercase" mb={0.5}>{lbl}</Text>
@@ -241,10 +241,10 @@ function ProfileView({ profile, onEdit, isAdmin }) {
           </HStack>
           <VStack align="start" spacing={3}>
             {[
-              ['Address',      profile?.address],
+              ['Address', profile?.address],
               ['Company Name', profile?.company_name],
-              ['GST Number',   profile?.gst_number],
-              ['Workload',     profile?.workload],
+              ['GST Number', profile?.gst_number],
+              ['Workload', profile?.workload],
             ].map(([lbl, val]) => (
               <Box key={lbl} w="full">
                 <Text fontSize="xs" color="gray.400" fontWeight="600" textTransform="uppercase" mb={0.5}>{lbl}</Text>
@@ -331,14 +331,14 @@ function EditModal({ isOpen, onClose, profile, onSaved }) {
   const toast = useToast()
   const empId = profile?.employee_id
   const [form, setForm] = useState({})
-  const [panFile, setPanFile]       = useState(null)
+  const [panFile, setPanFile] = useState(null)
   const [aadharFile, setAadharFile] = useState(null)
-  const [photoFile, setPhotoFile]   = useState(null)
+  const [photoFile, setPhotoFile] = useState(null)
   const [chequeFile, setChequeFile] = useState(null)
-  const [saving, setSaving]         = useState(false)
-  const [uploadingPan, setUploadingPan]       = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [uploadingPan, setUploadingPan] = useState(false)
   const [uploadingAadhar, setUploadingAadhar] = useState(false)
-  const [uploadingPhoto, setUploadingPhoto]   = useState(false)
+  const [uploadingPhoto, setUploadingPhoto] = useState(false)
   const [uploadingCheque, setUploadingCheque] = useState(false)
 
   useEffect(() => {
@@ -349,12 +349,12 @@ function EditModal({ isOpen, onClose, profile, onSaved }) {
         reporting_manager: profile.reporting_manager || '',
         email: profile.email || '',
         mobile: profile.mobile || '',
-        pan_card_number:    profile.pan_card_number    || '',
+        pan_card_number: profile.pan_card_number || '',
         aadhar_card_number: profile.aadhar_card_number || '',
-        gst_number:    profile.gst_number    || '',
-        company_name:  profile.company_name  || '',
-        address:       profile.address       || '',
-        workload:      profile.workload      || '',
+        gst_number: profile.gst_number || '',
+        company_name: profile.company_name || '',
+        address: profile.address || '',
+        workload: profile.workload || '',
       })
     }
   }, [profile, isOpen])
@@ -448,15 +448,15 @@ function EditModal({ isOpen, onClose, profile, onSaved }) {
               </HStack>
               <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={4}>
                 {[
-                  ['name',              'Full Name',         'text'],
-                  ['designation',       'Designation',       'text'],
+                  ['name', 'Full Name', 'text'],
+                  ['designation', 'Designation', 'text'],
                   ['reporting_manager', 'Reporting Manager', 'text'],
-                  ['email',             'Email',             'email'],
-                  ['mobile',            'Mobile',            'tel'],
-                  ['address',           'Address',           'text'],
-                  ['company_name',      'Company Name',      'text'],
-                  ['gst_number',        'GST Number',        'text'],
-                  ['workload',          'Workload',          'number'],
+                  ['email', 'Email', 'email'],
+                  ['mobile', 'Mobile', 'tel'],
+                  ['address', 'Address', 'text'],
+                  ['company_name', 'Company Name', 'text'],
+                  ['gst_number', 'GST Number', 'text'],
+                  ['workload', 'Workload', 'number'],
                 ].map(([field, label, type]) => (
                   <FormControl key={field}>
                     <FormLabel fontSize="xs" color="gray.500" mb={1}>{label}</FormLabel>
@@ -618,10 +618,10 @@ function EditModal({ isOpen, onClose, profile, onSaved }) {
 // ─── AdminListView ────────────────────────────────────────────────────────────
 function AdminListView({ onSelectProfile }) {
   const [profiles, setProfiles] = useState([])
-  const [total, setTotal]       = useState(0)
-  const [page, setPage]         = useState(1)
-  const [search, setSearch]     = useState('')
-  const [loading, setLoading]   = useState(false)
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
+  const [search, setSearch] = useState('')
+  const [loading, setLoading] = useState(false)
   const toast = useToast()
 
   const fetchProfiles = useCallback(async (p = 1, s = '') => {
@@ -738,13 +738,13 @@ function AdminListView({ onSelectProfile }) {
 export default function FacultyProfile() {
   const role = userRole()
   const isAdmin = role === 'admin' || role === 'AdminLite'
-  const empId   = userEmployeeId()
-  const toast   = useToast()
+  const empId = userEmployeeId()
+  const toast = useToast()
 
   const { isOpen, onOpen, onClose } = useDisclosure()
-  const [profile, setProfile]       = useState(null)
-  const [loading, setLoading]       = useState(false)
-  const [view, setView]             = useState(isAdmin ? 'list' : 'profile') // 'list' | 'profile'
+  const [profile, setProfile] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [view, setView] = useState(isAdmin ? 'list' : 'profile') // 'list' | 'profile'
 
   // Load profile (for visiting faculty, auto-load own profile)
   const loadProfile = useCallback(async (id) => {

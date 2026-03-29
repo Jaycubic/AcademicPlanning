@@ -159,12 +159,7 @@ function ProfileView({ profile, onEdit, isAdmin }) {
         position="relative"
         overflow="hidden"
       >
-        {/* decorative blob */}
-        <Box
-          position="absolute" top="-40px" right="-40px"
-          w="200px" h="200px" borderRadius="full"
-          bg="blackAlpha.100"
-        />
+
         <Flex align="center" gap={6} flexWrap="wrap">
           <SecureImage
             size="2xl"

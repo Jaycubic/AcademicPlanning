@@ -141,10 +141,8 @@ const FacultyProfileController = {
           { email:       { [Op.iLike]: `%${search}%` } },
         ];
       }
-      // Optionally filter only visiting faculty
-      if (req.query.visiting_only === 'true') {
-        where.regular_visiting = { [Op.iLike]: '%visit%' };
-      }
+      // Always filter only visiting faculty ('V')
+      where.regular_visiting = 'V';
 
       const { count, rows } = await Faculty.findAndCountAll({
         where,

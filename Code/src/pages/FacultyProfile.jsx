@@ -163,7 +163,7 @@ function ProfileView({ profile, onEdit, isAdmin }) {
         <Box
           position="absolute" top="-40px" right="-40px"
           w="200px" h="200px" borderRadius="full"
-          bg="whiteAlpha.100"
+          bg="blackAlpha.100"
         />
         <Flex align="center" gap={6} flexWrap="wrap">
           <SecureImage
@@ -173,7 +173,7 @@ function ProfileView({ profile, onEdit, isAdmin }) {
             border="4px solid white"
             boxShadow="xl"
           />
-          <VStack align="start" spacing={1} color="white">
+          <VStack align="start" spacing={1} color="gray.800">
             <Heading size="lg" fontFamily="'Space Grotesk', sans-serif">
               {profile?.name || '—'}
             </Heading>
@@ -187,7 +187,7 @@ function ProfileView({ profile, onEdit, isAdmin }) {
                   {profile.regular_visiting}
                 </Badge>
               )}
-              <Badge colorScheme="whiteAlpha" borderRadius="full" px={3} py={0.5} fontSize="xs">
+              <Badge colorScheme="blackAlpha" borderRadius="full" px={3} py={0.5} fontSize="xs">
                 {profile?.employee_id}
               </Badge>
             </HStack>
@@ -196,7 +196,7 @@ function ProfileView({ profile, onEdit, isAdmin }) {
           {(isAdmin || userEmployeeId() === empId) && (
             <Button
               leftIcon={<Icon as={PencilSquareIcon} boxSize={4} />}
-              colorScheme="whiteAlpha"
+              colorScheme="blackAlpha"
               variant="solid"
               size="sm"
               onClick={onEdit}

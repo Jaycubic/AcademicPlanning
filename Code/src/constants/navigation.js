@@ -8,6 +8,7 @@ import {
   IdentificationIcon,
   QueueListIcon,
   ClipboardDocumentIcon,
+  ClipboardDocumentCheckIcon,
   DocumentIcon,
   CalendarIcon,
   BuildingOfficeIcon,
@@ -25,6 +26,7 @@ import {
 export const NAVIGATION_DATA = [
   { name: 'Dashboard', href: '/', icon: HomeIcon, roles: ['admin', 'Faculty', 'user', 'SportsFaculty', 'SportsVisitingFaculty', 'Visiting Faculty'] },
   { name: 'My Profile', href: '/my-profile', icon: UserCircleIcon, roles: ['Visiting Faculty'] },
+  { name: 'My Course Feedback', href: '/my-course-feedback', icon: ClipboardDocumentCheckIcon, roles: ['Visiting Faculty', 'admin'] },
 
   // Group: Academic Planning
   {

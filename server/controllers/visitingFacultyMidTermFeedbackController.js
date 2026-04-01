@@ -1,30 +1,25 @@
 // server/controllers/visitingFacultyMidTermFeedbackController.js
-// Read-only controller: lets a Visiting Faculty see their own mid-term course feedback,
-// and lets an Admin see feedback for any/all visiting faculty.
-// Name matching: logged-in user email → Faculty.name → filter MidTermSemFacultyFeedback
-// (primary_faculty_full_name | secondary_faculty_full_name |
-//  third_faculty_full_name   | fourth_faculty_full_name)
+// Read-only controller: Visiting Faculty sees their own mid-term feedback;
+// Admin views feedback for a specific visiting faculty (per-faculty dashboard).
 
 const { Op, fn, col } = require('sequelize');
-const User = require('../models/User');
-const Faculty = require('../models/Faculty');
+const User                      = require('../models/User');
+const Faculty                   = require('../models/Faculty');
 const MidTermSemFacultyFeedback = require('../models/MidTermSemFacultyFeedback');
-const MidTermFeedbackQuestion = require('../models/MidTermFeedbackQuestion');
+const MidTermFeedbackQuestion   = require('../models/MidTermFeedbackQuestion');
 
-// ─── Helper: resolve faculty full name from JWT user id ─────────────────────
+// ── Helper: resolve faculty full name from JWT user id ───────────────────────
 async function resolveFacultyName(userId) {
   const user = await User.findByPk(userId);
-  if (!user || !user.email) {
-    return { error: 'User or email not found', status: 404 };
-  }
+  if (!user?.email) return { error: 'User or email not found', status: 404 };
+
   const faculty = await Faculty.findOne({ where: { email: user.email } });
-  if (!faculty) {
-    return { error: 'No Faculty record linked to your account email', status: 404 };
-  }
+  if (!faculty)  return { error: 'No Faculty record linked to your account email', status: 404 };
+
   return { name: faculty.name };
 }
 
-// ─── Helper: build WHERE clause for any-slot name match ─────────────────────
+// ── Helper: WHERE clause matching any faculty slot ───────────────────────────
 function buildNameWhere(facultyName) {
   return {
     [Op.or]: [
@@ -36,38 +31,33 @@ function buildNameWhere(facultyName) {
   };
 }
 
-// ─── Helper: append optional column filters ──────────────────────────────────
+// ── Helper: optional column filters ─────────────────────────────────────────
 function appendColumnFilters(where, query) {
-  const filterable = ['course_offering', 'department_account_name'];
-  for (const col of filterable) {
-    if (query[col]) {
-      where[col] = { [Op.iLike]: `%${query[col]}%` };
-    }
+  for (const c of ['course_offering', 'department_account_name']) {
+    if (query[c]) where[c] = { [Op.iLike]: `%${query[c]}%` };
   }
 }
 
-// ─── Helper: fetch question labels ───────────────────────────────────────────
+// ── Helper: fetch ordered questions ─────────────────────────────────────────
 async function fetchQuestions() {
   return MidTermFeedbackQuestion.findAll({
     order: [['question_order', 'ASC']],
-    raw: true,
+    raw:   true,
   });
 }
 
 const visitingFacultyMidTermFeedbackController = {
+
   // ── GET /api/visiting-faculty-feedback
-  // Visiting Faculty: see feedback rows that mention their own name in any slot.
+  // Visiting Faculty: all feedback rows that mention their name in any slot.
   async getFeedbackForSelf(req, res) {
     try {
-      const page  = parseInt(req.query.page)  || 1;
-      const limit = parseInt(req.query.limit) || 100;
+      const page   = parseInt(req.query.page)  || 1;
+      const limit  = parseInt(req.query.limit) || 500; // load all courses in one shot for dashboard
       const offset = (page - 1) * limit;
 
-      // Resolve this user's faculty name
       const resolved = await resolveFacultyName(req.user.userId);
-      if (resolved.error) {
-        return res.status(resolved.status).json({ message: resolved.error });
-      }
+      if (resolved.error) return res.status(resolved.status).json({ message: resolved.error });
 
       const where = buildNameWhere(resolved.name);
       appendColumnFilters(where, req.query);
@@ -82,104 +72,127 @@ const visitingFacultyMidTermFeedbackController = {
       const questions = await fetchQuestions();
 
       return res.json({
-        data:      rows,
-        total:     count,
+        data:        rows,
+        total:       count,
         page,
-        pages:     Math.ceil(count / limit),
+        pages:       Math.ceil(count / limit),
         questions,
         facultyName: resolved.name,
       });
     } catch (err) {
-      console.error('visitingFacultyMidTermFeedbackController.getFeedbackForSelf error:', err);
+      console.error('getFeedbackForSelf error:', err);
       return res.status(500).json({ message: 'Server error', error: err.message });
     }
   },
 
   // ── GET /api/visiting-faculty-feedback/admin
-  // Admin: see all visiting-faculty feedback, optionally filtered by a specific faculty name.
-  // Also supports ?course_offering= and ?department_account_name= filters.
+  // Admin only: feedback for ONE specific visiting faculty.
+  // Requires ?faculty_name= – returns 400 if omitted.
   async getFeedbackForFacultyAdmin(req, res) {
     try {
       if (req.user.role !== 'admin') {
         return res.status(403).json({ message: 'Access denied. Admin privileges required.' });
       }
 
-      const page  = parseInt(req.query.page)  || 1;
-      const limit = parseInt(req.query.limit) || 100;
-      const offset = (page - 1) * limit;
-
-      let where = {};
-
-      // If a specific faculty name is requested, filter by it across all slots
-      if (req.query.faculty_name && req.query.faculty_name.trim() !== '') {
-        where = buildNameWhere(req.query.faculty_name.trim());
-      } else {
-        // Default: only rows where at least one visiting flag is true
-        where = {
-          [Op.or]: [
-            { pf_visiting: true },
-            { sf_visiting: true },
-            { tf_visiting: true },
-            { ff_visiting: true },
-          ],
-        };
+      const facultyName = req.query.faculty_name?.trim();
+      if (!facultyName) {
+        return res.status(400).json({ message: 'faculty_name query parameter is required.' });
       }
 
+      const page   = parseInt(req.query.page)  || 1;
+      const limit  = parseInt(req.query.limit) || 500;
+      const offset = (page - 1) * limit;
+
+      const where = buildNameWhere(facultyName);
       appendColumnFilters(where, req.query);
 
       const { count, rows } = await MidTermSemFacultyFeedback.findAndCountAll({
         where,
         limit,
         offset,
-        order: [['primary_faculty_full_name', 'ASC'], ['course_offering', 'ASC']],
+        order: [['course_offering', 'ASC']],
       });
 
       const questions = await fetchQuestions();
 
       return res.json({
-        data:  rows,
-        total: count,
+        data:        rows,
+        total:       count,
         page,
-        pages: Math.ceil(count / limit),
+        pages:       Math.ceil(count / limit),
         questions,
+        facultyName,
       });
     } catch (err) {
-      console.error('visitingFacultyMidTermFeedbackController.getFeedbackForFacultyAdmin error:', err);
+      console.error('getFeedbackForFacultyAdmin error:', err);
+      return res.status(500).json({ message: 'Server error', error: err.message });
+    }
+  },
+
+  // ── GET /api/visiting-faculty-feedback/admin/faculty-list
+  // Admin only: all distinct visiting-faculty names across all four slots.
+  async getVisitingFacultyList(req, res) {
+    try {
+      if (req.user.role !== 'admin') {
+        return res.status(403).json({ message: 'Access denied. Admin privileges required.' });
+      }
+
+      const [primary, secondary, tertiary, fourth] = await Promise.all([
+        MidTermSemFacultyFeedback.findAll({
+          attributes: [[fn('DISTINCT', col('primary_faculty_full_name')), 'name']],
+          where: { pf_visiting: true, primary_faculty_full_name: { [Op.not]: null } },
+          raw: true,
+        }),
+        MidTermSemFacultyFeedback.findAll({
+          attributes: [[fn('DISTINCT', col('secondary_faculty_full_name')), 'name']],
+          where: { sf_visiting: true, secondary_faculty_full_name: { [Op.not]: null } },
+          raw: true,
+        }),
+        MidTermSemFacultyFeedback.findAll({
+          attributes: [[fn('DISTINCT', col('third_faculty_full_name')), 'name']],
+          where: { tf_visiting: true, third_faculty_full_name: { [Op.not]: null } },
+          raw: true,
+        }),
+        MidTermSemFacultyFeedback.findAll({
+          attributes: [[fn('DISTINCT', col('fourth_faculty_full_name')), 'name']],
+          where: { ff_visiting: true, fourth_faculty_full_name: { [Op.not]: null } },
+          raw: true,
+        }),
+      ]);
+
+      const unique = [
+        ...new Set(
+          [...primary, ...secondary, ...tertiary, ...fourth]
+            .map(r => r.name)
+            .filter(Boolean)
+        ),
+      ].sort();
+
+      return res.json({ visitingFaculties: unique });
+    } catch (err) {
+      console.error('getVisitingFacultyList error:', err);
       return res.status(500).json({ message: 'Server error', error: err.message });
     }
   },
 
   // ── GET /api/visiting-faculty-feedback/filter-values
-  // Returns distinct course_offering and department_account_name values
-  // scoped to the requester (visiting faculty = only their rows; admin = all visiting rows).
+  // Dropdown options scoped to the requester's role.
   async getFilterValues(req, res) {
     try {
       let where = {};
 
       if (req.user.role === 'admin') {
-        // Admin: all visiting rows
-        where = {
-          [Op.or]: [
-            { pf_visiting: true },
-            { sf_visiting: true },
-            { tf_visiting: true },
-            { ff_visiting: true },
-          ],
-        };
-        // If admin also specifies a faculty name, scope to that
-        if (req.query.faculty_name && req.query.faculty_name.trim() !== '') {
-          where = buildNameWhere(req.query.faculty_name.trim());
-        }
+        const facultyName = req.query.faculty_name?.trim();
+        where = facultyName
+          ? buildNameWhere(facultyName)
+          : { [Op.or]: [{ pf_visiting: true }, { sf_visiting: true }, { tf_visiting: true }, { ff_visiting: true }] };
       } else {
-        // Visiting Faculty: scope to their own name
         const resolved = await resolveFacultyName(req.user.userId);
-        if (resolved.error) {
-          return res.status(resolved.status).json({ message: resolved.error });
-        }
+        if (resolved.error) return res.status(resolved.status).json({ message: resolved.error });
         where = buildNameWhere(resolved.name);
       }
 
-      const [courses, departments, facultyNames] = await Promise.all([
+      const [courses, departments] = await Promise.all([
         MidTermSemFacultyFeedback.findAll({
           attributes: [[fn('DISTINCT', col('course_offering')), 'course_offering']],
           where: { ...where, course_offering: { [Op.not]: null } },
@@ -192,32 +205,14 @@ const visitingFacultyMidTermFeedbackController = {
           order: [['department_account_name', 'ASC']],
           raw: true,
         }),
-        // Only needed by admin to populate faculty selector
-        req.user.role === 'admin'
-          ? MidTermSemFacultyFeedback.findAll({
-              attributes: [[fn('DISTINCT', col('primary_faculty_full_name')), 'primary_faculty_full_name']],
-              where: {
-                [Op.or]: [
-                  { pf_visiting: true },
-                  { sf_visiting: true },
-                  { tf_visiting: true },
-                  { ff_visiting: true },
-                ],
-                primary_faculty_full_name: { [Op.not]: null },
-              },
-              order: [['primary_faculty_full_name', 'ASC']],
-              raw: true,
-            })
-          : Promise.resolve([]),
       ]);
 
       return res.json({
-        courseOfferings:   courses.map(r => r.course_offering).filter(Boolean),
-        departments:       departments.map(r => r.department_account_name).filter(Boolean),
-        visitingFaculties: facultyNames.map(r => r.primary_faculty_full_name).filter(Boolean),
+        courseOfferings: courses.map(r => r.course_offering).filter(Boolean),
+        departments:     departments.map(r => r.department_account_name).filter(Boolean),
       });
     } catch (err) {
-      console.error('visitingFacultyMidTermFeedbackController.getFilterValues error:', err);
+      console.error('getFilterValues error:', err);
       return res.status(500).json({ message: 'Server error', error: err.message });
     }
   },

@@ -1,3 +1,4 @@
+// server/models/MidTermFeedbackQuestion.js
 const { DataTypes } = require('sequelize');
 const sequelize = require('../config/connection');
 

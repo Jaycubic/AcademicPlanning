@@ -1,681 +1,598 @@
 // src/pages/VisitingFacultyMidTermFeedback.jsx
-// Read-only page for Visiting Faculty to view their mid-term course feedback,
-// and for Admins to view feedback for any/all visiting faculty.
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+// Per-faculty mid-term feedback dashboard.
+// Faculty: see their own courses in a sidebar, click one to view compliance + qualitative feedback.
+// Admin: pick a visiting faculty first, then see the same dashboard for that person.
+
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box,
-  Table,
-  Thead,
-  Tbody,
-  Tr,
-  Th,
-  Td,
   Flex,
   Text,
+  VStack,
+  HStack,
+  Stack,
+  Badge,
+  Avatar,
   Card,
-  useToast,
-  useColorModeValue,
+  CardBody,
+  Tabs,
+  TabList,
+  Tab,
+  TabPanels,
+  TabPanel,
+  CircularProgress,
+  CircularProgressLabel,
+  Skeleton,
+  Select,
   Input,
   InputGroup,
   InputLeftElement,
-  Stack,
-  Spinner,
-  HStack,
-  Modal,
-  ModalOverlay,
-  ModalContent,
-  ModalHeader,
-  ModalCloseButton,
-  ModalBody,
-  useBreakpointValue,
   Button,
-  ButtonGroup,
-  VStack,
-  Skeleton,
-  Select,
-  Badge,
-  IconButton,
-  Tooltip,
   Divider,
-  Tag,
-  TagLabel,
-  TagCloseButton,
-  useDisclosure,
+  SimpleGrid,
+  useColorModeValue,
+  useColorMode,
+  useToast,
+  useBreakpointValue,
 } from '@chakra-ui/react';
-import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  MagnifyingGlassIcon,
-  EyeIcon,
-  XMarkIcon,
-  FunnelIcon,
-  UserCircleIcon,
-} from '@heroicons/react/24/outline';
-import { TableVirtuoso } from 'react-virtuoso';
+import { MagnifyingGlassIcon, UserCircleIcon } from '@heroicons/react/24/outline';
 import { authService } from '../services/authService';
 import { visitingFacultyMidTermFeedbackService } from '../services/visitingFacultyMidTermFeedbackService';
 
-// ─── Skeleton loaders ─────────────────────────────────────────────────────────
-const SkeletonRow = ({ numColumns = 12 }) => (
-  <Tr>
-    {[...Array(numColumns)].map((_, i) => (
-      <Td key={i}>
-        <Skeleton height="18px" />
-      </Td>
-    ))}
-  </Tr>
-);
+// ─── Constants ────────────────────────────────────────────────────────────────
+const COMPLIANCE_KEYS = ['m1', 'm2', 'm3', 'm4', 'm5'];
+const QUAL_KEYS = ['m6', 'm7', 'm8', 'm9'];
 
-const SkeletonMobileCard = () => (
-  <Card p={4} mb={4}>
-    <VStack align="start" spacing={3}>
-      <Skeleton height="16px" width="70%" />
-      <Skeleton height="14px" width="60%" />
-      <Skeleton height="14px" width="80%" />
-    </VStack>
-  </Card>
-);
+// Maps each qualitative key to display metadata (label, Chakra color scheme)
+const QUAL_META = {
+  m6: { label: 'KEEP', scheme: 'green' },
+  m7: { label: 'STOP', scheme: 'red' },
+  m8: { label: 'START', scheme: 'blue' },
+  m9: { label: 'OTHER', scheme: 'gray' },
+};
 
-// ─── Column definitions matching the exact spec ──────────────────────────────
-// The "Full Name" column dynamically resolves which slot the faculty appears in.
-const COLUMNS = [
-  { key: '_matched_name',       label: 'Full Name',                                                                                                          width: '160px' },
-  { key: 'm1',                  label: 'Was the course outline available on Moodle within 2 weeks of the first class?',                                      width: '220px', isLong: true },
-  { key: 'm2',                  label: 'So far this term, is the course outline being followed?',                                                             width: '180px', isLong: true },
-  { key: 'm3',                  label: 'Have Office Hours been shared with the class on Moodle?',                                                             width: '200px', isLong: true },
-  { key: 'm4',                  label: 'Is the Professor available to meet with students?',                                                                   width: '180px', isLong: true },
-  { key: 'm5',                  label: 'Were descriptions and due dates for all assessments available on Moodle within 2 weeks?',                             width: '230px', isLong: true },
-  { key: 'm6',                  label: 'KEEP: Describe 1-2 things already happening in class that you wish to continue.',                                     width: '220px', isLong: true },
-  { key: 'm7',                  label: 'STOP: Describe 1-2 things you wish would stop in class.',                                                             width: '200px', isLong: true },
-  { key: 'm8',                  label: 'START: Describe 1-2 things you would like the Faculty to start doing.',                                               width: '200px', isLong: true },
-  { key: 'm9',                  label: 'Would you like to share any other feedback for the faculty?',                                                         width: '200px', isLong: true },
-  { key: 'department_account_name', label: 'Department: Account Name',                                                                                       width: '160px' },
-  { key: 'course_offering',     label: 'Course Offering ID',                                                                                                  width: '140px' },
-];
+// Cycling palette for department badges
+const DEPT_PALETTES = ['blue', 'purple', 'teal', 'orange', 'pink', 'cyan', 'green'];
 
-// ─── Resolve which name slot a record matches for the logged-in faculty ───────
-function resolveMatchedName(record, facultyName) {
-  if (!facultyName) return record.primary_faculty_full_name || '—';
-  const slots = [
-    record.primary_faculty_full_name,
-    record.secondary_faculty_full_name,
-    record.third_faculty_full_name,
-    record.fourth_faculty_full_name,
-  ];
-  const match = slots.find(
-    n => n && n.toLowerCase() === facultyName.toLowerCase()
+// ─── Helper: short course code from full offering ID ─────────────────────────
+function courseCode(offeringId) {
+  return offeringId?.split('-')[0] ?? offeringId ?? '—';
+}
+
+// ─── Helper: subtitle parts from offering ID (e.g. "PGTERM5 · 2023/24 S1") ──
+function courseSub(offeringId) {
+  if (!offeringId) return '';
+  const parts = offeringId.split('-');
+  return parts.slice(1, 3).join(' · ');
+}
+
+// ─── Helper: count "yes" answers across compliance keys ───────────────────────
+function countYes(record) {
+  return COMPLIANCE_KEYS.filter(k => record?.[k]?.toLowerCase() === 'yes').length;
+}
+
+// ─── Sidebar course item ──────────────────────────────────────────────────────
+function CourseItem({ row, isSelected, deptColor, onClick }) {
+  const selectedBg = useColorModeValue('blue.50', 'blue.900');
+  const hoverBg = useColorModeValue('gray.50', 'gray.700');
+  const borderColor = useColorModeValue('gray.100', 'gray.700');
+  const selectedBorder = 'blue.500';
+  const textMuted = useColorModeValue('gray.500', 'gray.400');
+
+  return (
+    <Box
+      px={4}
+      py={3}
+      cursor="pointer"
+      bg={isSelected ? selectedBg : 'transparent'}
+      borderLeft="3px solid"
+      borderLeftColor={isSelected ? selectedBorder : 'transparent'}
+      borderBottom="1px solid"
+      borderBottomColor={borderColor}
+      _hover={{ bg: isSelected ? selectedBg : hoverBg }}
+      onClick={onClick}
+      transition="background 0.12s"
+    >
+      <Text fontSize="13px" fontWeight={isSelected ? '700' : '500'} color={isSelected ? 'blue.600' : undefined} noOfLines={1}>
+        {courseCode(row.course_offering)}
+      </Text>
+      <HStack mt={1} spacing={1}>
+        <Badge colorScheme={deptColor} fontSize="10px" px={1.5} py={0.5} borderRadius="sm">
+          {row.department_account_name ?? '—'}
+        </Badge>
+      </HStack>
+      <Text fontSize="10px" color={textMuted} mt={0.5} noOfLines={1}>
+        {courseSub(row.course_offering)}
+      </Text>
+    </Box>
   );
-  return match || record.primary_faculty_full_name || '—';
+}
+
+// ─── Compliance row ──────────────────────────────────────────────────────────
+function ComplianceRow({ questionText, value, isLast }) {
+  const borderColor = useColorModeValue('gray.100', 'gray.700');
+  const textMuted = useColorModeValue('gray.500', 'gray.400');
+  const isYes = value?.toLowerCase() === 'yes';
+  const isNo = value?.toLowerCase() === 'no';
+
+  return (
+    <Flex
+      px={5}
+      py={3}
+      align="center"
+      justify="space-between"
+      gap={4}
+      borderBottom={isLast ? 'none' : '1px solid'}
+      borderBottomColor={borderColor}
+      _hover={{ bg: useColorModeValue('gray.50', 'gray.750') }}
+    >
+      <Text fontSize="sm" color={textMuted} flex={1} lineHeight="1.5">
+        {questionText}
+      </Text>
+      <Badge
+        colorScheme={isYes ? 'green' : isNo ? 'red' : 'gray'}
+        px={3}
+        py={1}
+        borderRadius="full"
+        fontSize="xs"
+        flexShrink={0}
+      >
+        {value ?? '—'}
+      </Badge>
+    </Flex>
+  );
+}
+
+// ─── Qualitative block ────────────────────────────────────────────────────────
+function QualBlock({ metaKey, questionText, value, colorMode }) {
+  const meta = QUAL_META[metaKey];
+
+  // Compute bg based on color mode (avoids hook-in-loop)
+  const bgMap = {
+    green: { light: 'green.50', dark: 'green.900' },
+    red: { light: 'red.50', dark: 'red.900' },
+    blue: { light: 'blue.50', dark: 'blue.900' },
+    gray: { light: 'gray.50', dark: 'gray.750' },
+  };
+  const borderMap = {
+    green: 'green.400',
+    red: 'red.400',
+    blue: 'blue.400',
+    gray: 'gray.300',
+  };
+  const textMap = {
+    green: { light: 'green.800', dark: 'green.100' },
+    red: { light: 'red.800', dark: 'red.100' },
+    blue: { light: 'blue.800', dark: 'blue.100' },
+    gray: { light: 'gray.700', dark: 'gray.200' },
+  };
+
+  const mode = colorMode === 'dark' ? 'dark' : 'light';
+  const bg = bgMap[meta.scheme][mode];
+  const border = borderMap[meta.scheme];
+  const txtClr = textMap[meta.scheme][mode];
+
+  return (
+    <Box
+      bg={bg}
+      borderLeft="3px solid"
+      borderLeftColor={border}
+      borderRadius="md"
+      p={4}
+    >
+      <Text fontSize="11px" fontWeight="700" color={border} textTransform="uppercase" letterSpacing="wider" mb={1}>
+        {meta.label}
+      </Text>
+      {questionText && (
+        <Text fontSize="11px" color={txtClr} opacity={0.7} mb={2} fontStyle="italic">
+          {questionText}
+        </Text>
+      )}
+      <Text fontSize="sm" color={txtClr} whiteSpace="pre-wrap" lineHeight="1.6">
+        {value ?? '—'}
+      </Text>
+    </Box>
+  );
+}
+
+// ─── Empty state ─────────────────────────────────────────────────────────────
+function EmptyState({ message }) {
+  const textMuted = useColorModeValue('gray.500', 'gray.400');
+  const bgCard = useColorModeValue('white', 'gray.800');
+  const borderColor = useColorModeValue('gray.200', 'gray.700');
+  return (
+    <Card bg={bgCard} border="1px solid" borderColor={borderColor} p={12} textAlign="center">
+      <VStack spacing={3}>
+        <UserCircleIcon style={{ width: 48, height: 48, color: '#9ca3af' }} />
+        <Text color={textMuted} fontSize="md">{message}</Text>
+      </VStack>
+    </Card>
+  );
 }
 
 // ─── Main component ───────────────────────────────────────────────────────────
 function VisitingFacultyMidTermFeedback() {
   const user = authService.getCurrentUser();
   const isAdmin = user?.role === 'admin';
-
-  // ── State ──────────────────────────────────────────────────────────────────
-  const [feedbackData, setFeedbackData] = useState({ data: [], total: 0, page: 1, pages: 1, questions: [], facultyName: '' });
-  const [isLoading, setIsLoading]       = useState(true);
-  const [currentPage, setCurrentPage]   = useState(1);
-
-  // Filters
-  const [courseFilter, setCourseFilter]   = useState('');
-  const [deptFilter, setDeptFilter]       = useState('');
-  const [adminFacultyName, setAdminFacultyName] = useState('');
-  const [adminFacultyInput, setAdminFacultyInput] = useState(''); // debounce source
-
-  // Filter dropdown options
-  const [filterOptions, setFilterOptions] = useState({ courseOfferings: [], departments: [], visitingFaculties: [] });
-  const [filterOptionsLoading, setFilterOptionsLoading] = useState(false);
-
-  // Detail modal
-  const [selectedRow, setSelectedRow] = useState(null);
-  const { isOpen: isDetailOpen, onOpen: onDetailOpen, onClose: onDetailClose } = useDisclosure();
-
   const toast = useToast();
-  const displayMode = useBreakpointValue({ base: 'mobile', md: 'desktop' });
+  const { colorMode } = useColorMode();
+  const isMobile = useBreakpointValue({ base: true, lg: false });
 
-  // ── Theme ──────────────────────────────────────────────────────────────────
-  const bgColor     = useColorModeValue('white', 'gray.800');
-  const textColor   = useColorModeValue('gray.600', 'gray.300');
-  const borderColor = useColorModeValue('gray.200', 'gray.600');
-  const titleColor  = useColorModeValue('gray.700', 'white');
-  const hoverBg     = useColorModeValue('gray.50', 'gray.700');
-  const gradientBg  = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
-  const filterBg    = useColorModeValue('blue.50', 'gray.700');
-  const tagColorScheme = useColorModeValue('blue', 'purple');
+  // ── Colour tokens ────────────────────────────────────────────────────────
+  const bgPage = useColorModeValue('gray.50', 'gray.900');
+  const bgCard = useColorModeValue('white', 'gray.800');
+  const bgSidebar = useColorModeValue('white', 'gray.800');
+  const borderColor = useColorModeValue('gray.200', 'gray.700');
+  const textMuted = useColorModeValue('gray.500', 'gray.400');
+  const sidebarHdr = useColorModeValue('blue.600', 'blue.900');
+  const trackColor = useColorModeValue('gray.100', 'gray.700');
 
-  // ── Debounce admin faculty name input ─────────────────────────────────────
-  const debounceRef = useRef(null);
+  // ── State ─────────────────────────────────────────────────────────────────
+  const [allData, setAllData] = useState({ data: [], questions: [], facultyName: '' });
+  const [isLoading, setIsLoading] = useState(true);
+  const [selectedCourseId, setSelectedCourseId] = useState(null);
+  const [adminFacultyName, setAdminFacultyName] = useState('');
+  const [facultyList, setFacultyList] = useState([]);
+  const [courseSearch, setCourseSearch] = useState('');
+
+  // ── Load admin faculty selector list ──────────────────────────────────────
   useEffect(() => {
     if (!isAdmin) return;
-    clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => {
-      setAdminFacultyName(adminFacultyInput);
-      setCurrentPage(1);
-    }, 500);
-    return () => clearTimeout(debounceRef.current);
-  }, [adminFacultyInput, isAdmin]);
+    visitingFacultyMidTermFeedbackService
+      .getVisitingFacultyList()
+      .then(list => setFacultyList(list ?? []))
+      .catch(err => console.error('faculty list error:', err));
+  }, [isAdmin]);
 
-  // ── Reset page on filter change ────────────────────────────────────────────
-  useEffect(() => { setCurrentPage(1); }, [courseFilter, deptFilter, adminFacultyName]);
-
-  // ── Fetch filter options ───────────────────────────────────────────────────
+  // ── Load feedback data when faculty changes ───────────────────────────────
   useEffect(() => {
     const load = async () => {
-      setFilterOptionsLoading(true);
-      try {
-        const opts = await visitingFacultyMidTermFeedbackService.getFilterValues(
-          isAdmin ? adminFacultyName : ''
-        );
-        setFilterOptions(opts || { courseOfferings: [], departments: [], visitingFaculties: [] });
-      } catch (err) {
-        console.error('Failed to load filter options:', err);
-      } finally {
-        setFilterOptionsLoading(false);
+      // Admin with no faculty selected → clear and wait
+      if (isAdmin && !adminFacultyName) {
+        setAllData({ data: [], questions: [], facultyName: '' });
+        setSelectedCourseId(null);
+        setIsLoading(false);
+        return;
       }
-    };
-    load();
-  }, [adminFacultyName, isAdmin]);
 
-  // ── Fetch main data ────────────────────────────────────────────────────────
-  useEffect(() => {
-    const fetchData = async () => {
       setIsLoading(true);
-      try {
-        const filters = {};
-        if (courseFilter) filters.course_offering = courseFilter;
-        if (deptFilter)   filters.department_account_name = deptFilter;
+      setSelectedCourseId(null);
 
-        let result;
-        if (isAdmin) {
-          result = await visitingFacultyMidTermFeedbackService.getAdminFeedback(
-            adminFacultyName, currentPage, 100, filters
-          );
-        } else {
-          result = await visitingFacultyMidTermFeedbackService.getMyFeedback(
-            currentPage, 100, filters
-          );
+      try {
+        const result = isAdmin
+          ? await visitingFacultyMidTermFeedbackService.getAdminFeedback(adminFacultyName)
+          : await visitingFacultyMidTermFeedbackService.getMyFeedback();
+
+        const payload = result ?? { data: [], questions: [], facultyName: '' };
+        setAllData(payload);
+
+        // Auto-select first course
+        if (payload.data?.length > 0) {
+          setSelectedCourseId(payload.data[0].course_offering);
         }
-        setFeedbackData(result || { data: [], total: 0, page: 1, pages: 1, questions: [], facultyName: '' });
       } catch (err) {
         toast({
           title: 'Error loading feedback',
           description: err.message,
           status: 'error',
-          duration: 3000,
+          duration: 4000,
+          isClosable: true,
         });
       } finally {
         setIsLoading(false);
       }
     };
-    fetchData();
-  }, [currentPage, courseFilter, deptFilter, adminFacultyName, isAdmin, toast]);
 
-  // ── Pagination ─────────────────────────────────────────────────────────────
-  const goToPrev = () => { if (currentPage > 1) setCurrentPage(p => p - 1); };
-  const goToNext = () => { if (currentPage < feedbackData.pages) setCurrentPage(p => p + 1); };
+    load();
+  }, [isAdmin, adminFacultyName, toast]);
 
-  // ── Clear filters ──────────────────────────────────────────────────────────
-  const clearFilters = () => {
-    setCourseFilter('');
-    setDeptFilter('');
-    if (isAdmin) { setAdminFacultyInput(''); setAdminFacultyName(''); }
-  };
-  const hasFilters = courseFilter !== '' || deptFilter !== '' || (isAdmin && adminFacultyName !== '');
+  // ── Derived values ────────────────────────────────────────────────────────
+  const questions = allData.questions ?? [];
+  const complianceQs = questions.slice(0, 5);  // question_order 1–5 → m1–m5
+  const qualQs = questions.slice(5, 9);   // question_order 6–9 → m6–m9
 
-  // ── Cell value for a record ────────────────────────────────────────────────
-  const getCellValue = useCallback((record, colKey) => {
-    if (colKey === '_matched_name') {
-      return resolveMatchedName(record, feedbackData.facultyName);
+  // Build dept → color map (stable across renders for same data)
+  const deptColorMap = {};
+  let deptIdx = 0;
+  (allData.data ?? []).forEach(row => {
+    const dept = row.department_account_name;
+    if (dept && !deptColorMap[dept]) {
+      deptColorMap[dept] = DEPT_PALETTES[deptIdx++ % DEPT_PALETTES.length];
     }
-    return record[colKey] ?? '—';
-  }, [feedbackData.facultyName]);
+  });
 
-  // ── Table header ──────────────────────────────────────────────────────────
-  const fixedHeaderContent = useCallback(() => (
-    <Tr bg={gradientBg}>
-      {COLUMNS.map((col, i) => (
-        <Th
-          key={col.key}
-          color="white"
-          borderRight={i < COLUMNS.length - 1 ? '1px solid rgba(255,255,255,0.3)' : 'none'}
-          minW={col.width}
-          maxW={col.width}
-          whiteSpace="normal"
-          p={2}
-        >
-          <Text color="white" fontSize="xs" lineHeight="1.3">
-            {col.label}
-          </Text>
-        </Th>
-      ))}
-    </Tr>
-  ), [gradientBg]);
+  const filteredCourses = (allData.data ?? []).filter(row =>
+    !courseSearch ||
+    row.course_offering?.toLowerCase().includes(courseSearch.toLowerCase()) ||
+    row.department_account_name?.toLowerCase().includes(courseSearch.toLowerCase())
+  );
 
-  // ── Table body row ─────────────────────────────────────────────────────────
-  const itemContent = useCallback((index, record) => (
-    <>
-      {COLUMNS.map((col, i) => {
-        const value = getCellValue(record, col.key);
-        return (
-          <Td
-            key={col.key}
-            borderColor={borderColor}
-            borderRight={i < COLUMNS.length - 1 ? '1px solid' : 'none'}
-            borderRightColor={borderColor}
-            minW={col.width}
-            maxW={col.width}
-            p={2}
-            verticalAlign="top"
-          >
-            <Text
-              fontSize="xs"
-              color={textColor}
-              whiteSpace={col.isLong ? 'normal' : 'nowrap'}
-              overflow={col.isLong ? 'visible' : 'hidden'}
-              textOverflow={col.isLong ? 'clip' : 'ellipsis'}
-              lineHeight="1.4"
-              maxH={col.isLong ? '80px' : 'none'}
-              overflowY={col.isLong ? 'hidden' : 'visible'}
-            >
-              {String(value)}
-            </Text>
-          </Td>
-        );
-      })}
-    </>
-  ), [getCellValue, borderColor, textColor]);
+  const selectedRecord = (allData.data ?? []).find(r => r.course_offering === selectedCourseId) ?? null;
 
-  // ── Row click → detail modal ───────────────────────────────────────────────
-  const handleRowClick = useCallback((record) => {
-    setSelectedRow(record);
-    onDetailOpen();
-  }, [onDetailOpen]);
+  // Compliance metrics for selected record
+  const yesCount = countYes(selectedRecord);
+  const yesRate = Math.round((yesCount / 5) * 100);
+  const allCompliant = yesCount === 5;
+  const statusColor = allCompliant ? 'green' : yesCount >= 3 ? 'yellow' : 'red';
+  const statusLabel = allCompliant ? 'All Clear' : yesCount >= 3 ? 'Needs Attention' : 'Action Required';
 
-  // ── Render ─────────────────────────────────────────────────────────────────
+  const displayName = allData.facultyName || (isAdmin ? adminFacultyName : 'My Feedback');
+
+  // ── Render ────────────────────────────────────────────────────────────────
   return (
-    <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
-      <Card variant="outline" bg={bgColor} overflow="hidden">
-        {/* ── Page header ── */}
-        <Box px={6} py={4}>
-          <Flex justify="space-between" align="flex-start" mb={4} wrap="wrap" gap={3}>
-            <Box>
-              {isLoading ? (
-                <>
-                  <Skeleton height="32px" width="320px" mb={2} />
-                  <Skeleton height="20px" width="240px" />
-                </>
-              ) : (
-                <>
-                  <Text fontSize="2xl" fontWeight="bold" color={titleColor}>
-                    {isAdmin ? 'Visiting Faculty – Mid-Term Feedback' : 'My Mid-Term Course Feedback'}
+    <Box minH="100vh" bg={bgPage} p={[3, 4, 6]}>
+
+      {/* ── Admin faculty selector ── */}
+      {isAdmin && (
+        <Box bg={bgCard} border="1px solid" borderColor={borderColor} borderRadius="xl" p={4} mb={4}>
+          <HStack spacing={4} flexWrap="wrap">
+            <Text fontWeight="600" fontSize="sm" whiteSpace="nowrap" color={textMuted}>
+              View faculty:
+            </Text>
+            <Select
+              placeholder="Select a visiting faculty…"
+              value={adminFacultyName}
+              onChange={e => setAdminFacultyName(e.target.value)}
+              maxW="380px"
+              size="sm"
+              flex="1"
+            >
+              {facultyList.map(name => (
+                <option key={name} value={name}>{name}</option>
+              ))}
+            </Select>
+            {adminFacultyName && (
+              <Button size="sm" variant="ghost" colorScheme="red" onClick={() => setAdminFacultyName('')}>
+                Clear
+              </Button>
+            )}
+          </HStack>
+        </Box>
+      )}
+
+      {/* ── Loading skeleton ── */}
+      {isLoading ? (
+        <Flex gap={4} direction={isMobile ? 'column' : 'row'}>
+          <Skeleton w={isMobile ? '100%' : '240px'} h="500px" borderRadius="xl" flexShrink={0} />
+          <VStack flex={1} spacing={4} align="stretch">
+            <Skeleton h="90px" borderRadius="xl" />
+            <Skeleton h="120px" borderRadius="xl" />
+            <Skeleton h="300px" borderRadius="xl" />
+          </VStack>
+        </Flex>
+      ) : allData.data.length === 0 ? (
+        <EmptyState
+          message={
+            isAdmin && !adminFacultyName
+              ? 'Select a faculty member above to view their feedback.'
+              : 'No mid-term feedback records found for this faculty.'
+          }
+        />
+      ) : (
+        <Flex gap={4} align="flex-start" direction={isMobile ? 'column' : 'row'}>
+
+          {/* ════════════════ Sidebar ════════════════ */}
+          <Box
+            w={isMobile ? '100%' : '240px'}
+            flexShrink={0}
+            bg={bgSidebar}
+            border="1px solid"
+            borderColor={borderColor}
+            borderRadius="xl"
+            overflow="hidden"
+          >
+            {/* Faculty header */}
+            <Box px={4} py={3} bg={sidebarHdr} borderBottom="1px solid" borderBottomColor={borderColor}>
+              <HStack spacing={3}>
+                <Avatar size="sm" name={displayName} bg="blue.400" color="white" />
+                <Box minW={0}>
+                  <Text fontSize="13px" fontWeight="600" color="white" noOfLines={1}>
+                    {displayName}
                   </Text>
-                  <HStack spacing={2} mt={1} flexWrap="wrap">
-                    <Text color={textColor} fontSize="sm">
-                      {isAdmin
-                        ? `Showing visiting faculty feedback records`
-                        : `Feedback records for: `}
-                    </Text>
-                    {!isAdmin && feedbackData.facultyName && (
-                      <Badge colorScheme="blue" fontSize="sm" px={2} py={0.5} borderRadius="md">
-                        {feedbackData.facultyName}
-                      </Badge>
-                    )}
-                  </HStack>
-                </>
-              )}
+                  <Text fontSize="11px" color="blue.200">
+                    {allData.data.length} course{allData.data.length !== 1 ? 's' : ''}
+                  </Text>
+                </Box>
+              </HStack>
             </Box>
 
-            {/* Pagination (top-right) */}
-            {!isLoading && (
-              <ButtonGroup isAttached size="sm">
-                <IconButton
-                  icon={<ChevronLeftIcon className="h-4 w-4" />}
-                  onClick={goToPrev}
-                  isDisabled={currentPage === 1}
-                  aria-label="Previous page"
+            {/* Course search */}
+            <Box px={3} py={2} borderBottom="1px solid" borderBottomColor={borderColor}>
+              <InputGroup size="sm">
+                <InputLeftElement pointerEvents="none">
+                  <MagnifyingGlassIcon style={{ width: 13, height: 13, color: '#9ca3af' }} />
+                </InputLeftElement>
+                <Input
+                  placeholder="Search courses…"
+                  value={courseSearch}
+                  onChange={e => setCourseSearch(e.target.value)}
+                  variant="filled"
+                  fontSize="12px"
                 />
-                <Button minWidth="110px" size="sm">
-                  Page {currentPage} of {feedbackData.pages}
-                </Button>
-                <IconButton
-                  icon={<ChevronRightIcon className="h-4 w-4" />}
-                  onClick={goToNext}
-                  isDisabled={currentPage === feedbackData.pages}
-                  aria-label="Next page"
-                />
-              </ButtonGroup>
-            )}
-          </Flex>
+              </InputGroup>
+            </Box>
 
-          {/* ── Filter bar ── */}
-          <Box bg={filterBg} borderRadius="lg" p={4} mb={4}>
-            <Flex align="center" mb={2} gap={2}>
-              <FunnelIcon className="h-4 w-4" style={{ color: '#3b82f6' }} />
-              <Text fontSize="sm" fontWeight="semibold" color="blue.600">Filters</Text>
-              {hasFilters && (
-                <Tooltip label="Clear all filters" hasArrow>
-                  <IconButton
-                    icon={<XMarkIcon className="h-4 w-4" />}
-                    size="xs"
-                    variant="ghost"
-                    colorScheme="red"
-                    onClick={clearFilters}
-                    aria-label="Clear filters"
+            {/* Course list */}
+            <Box
+              maxH={isMobile ? '220px' : 'calc(100vh - 320px)'}
+              overflowY="auto"
+            >
+              {filteredCourses.length === 0 ? (
+                <Text fontSize="12px" color={textMuted} p={4} textAlign="center">
+                  No courses match "{courseSearch}"
+                </Text>
+              ) : (
+                filteredCourses.map(row => (
+                  <CourseItem
+                    key={row.course_offering}
+                    row={row}
+                    isSelected={row.course_offering === selectedCourseId}
+                    deptColor={deptColorMap[row.department_account_name] ?? 'gray'}
+                    onClick={() => setSelectedCourseId(row.course_offering)}
                   />
-                </Tooltip>
+                ))
               )}
-            </Flex>
+            </Box>
+          </Box>
 
-            <Stack direction={['column', 'row']} spacing={3} flexWrap="wrap">
-              {/* Admin: faculty name selector */}
-              {isAdmin && (
-                <Box minW="220px" flex="1">
-                  <Text fontSize="xs" fontWeight="medium" color={textColor} mb={1}>
-                    Faculty Name
-                  </Text>
-                  {filterOptionsLoading ? (
-                    <Skeleton height="36px" borderRadius="md" />
-                  ) : (
-                    <Select
-                      placeholder="All visiting faculty"
-                      size="sm"
-                      value={adminFacultyInput}
-                      onChange={e => setAdminFacultyInput(e.target.value)}
-                      bg="white"
-                    >
-                      {filterOptions.visitingFaculties.map(name => (
-                        <option key={name} value={name}>{name}</option>
-                      ))}
-                    </Select>
-                  )}
+          {/* ════════════════ Main content ════════════════ */}
+          <Box flex={1} minW={0}>
+            {!selectedRecord ? (
+              <Box bg={bgCard} border="1px solid" borderColor={borderColor} borderRadius="xl" p={12} textAlign="center">
+                <Text color={textMuted}>Select a course from the sidebar to view feedback.</Text>
+              </Box>
+            ) : (
+              <VStack align="stretch" spacing={4}>
+
+                {/* Course header card */}
+                <Box bg={bgCard} border="1px solid" borderColor={borderColor} borderRadius="xl" px={5} py={4}>
+                  <Flex justify="space-between" align="flex-start" wrap="wrap" gap={3}>
+                    <Box>
+                      <Text fontSize="xl" fontWeight="700" lineHeight="1.3">
+                        {selectedRecord.course_offering}
+                      </Text>
+                      <HStack mt={2} spacing={2} flexWrap="wrap">
+                        <Badge
+                          colorScheme={deptColorMap[selectedRecord.department_account_name] ?? 'gray'}
+                          fontSize="xs"
+                          px={2}
+                          py={0.5}
+                        >
+                          {selectedRecord.department_account_name ?? 'Unknown Dept'}
+                        </Badge>
+                        <Badge colorScheme={statusColor} fontSize="xs" px={2} py={0.5}>
+                          {statusLabel}
+                        </Badge>
+                        {selectedRecord.pf_visiting && (
+                          <Badge colorScheme="orange" fontSize="xs" px={2} py={0.5} variant="subtle">
+                            Visiting Faculty
+                          </Badge>
+                        )}
+                      </HStack>
+                    </Box>
+                    {selectedRecord.course_feedback_name && (
+                      <Badge colorScheme="purple" variant="subtle" px={3} py={1} fontSize="xs">
+                        {selectedRecord.course_feedback_name}
+                      </Badge>
+                    )}
+                  </Flex>
                 </Box>
-              )}
 
-              {/* Course Offering filter */}
-              <Box minW="200px" flex="1">
-                <Text fontSize="xs" fontWeight="medium" color={textColor} mb={1}>
-                  Course Offering
-                </Text>
-                {filterOptionsLoading ? (
-                  <Skeleton height="36px" borderRadius="md" />
-                ) : (
-                  <Select
-                    placeholder="All courses"
-                    size="sm"
-                    value={courseFilter}
-                    onChange={e => setCourseFilter(e.target.value)}
-                    bg="white"
-                  >
-                    {filterOptions.courseOfferings.map(c => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
-                  </Select>
-                )}
-              </Box>
+                {/* Metric cards */}
+                <SimpleGrid columns={[1, 1, 3]} spacing={3}>
+                  {/* Compliance rate */}
+                  <Box bg={bgCard} border="1px solid" borderColor={borderColor} borderRadius="lg" p={4}>
+                    <Text fontSize="10px" color={textMuted} textTransform="uppercase" letterSpacing="wider" mb={3}>
+                      Compliance rate
+                    </Text>
+                    <HStack spacing={4} align="center">
+                      <CircularProgress
+                        value={yesRate}
+                        color={allCompliant ? 'green.400' : yesRate >= 60 ? 'yellow.400' : 'red.400'}
+                        trackColor={trackColor}
+                        size="60px"
+                        thickness="10px"
+                      >
+                        <CircularProgressLabel fontSize="13px" fontWeight="700">
+                          {yesRate}%
+                        </CircularProgressLabel>
+                      </CircularProgress>
+                      <Box>
+                        <Text fontSize="22px" fontWeight="700" lineHeight="1">{yesCount} / 5</Text>
+                        <Text fontSize="11px" color={textMuted} mt={0.5}>questions answered yes</Text>
+                      </Box>
+                    </HStack>
+                  </Box>
 
-              {/* Department filter */}
-              <Box minW="200px" flex="1">
-                <Text fontSize="xs" fontWeight="medium" color={textColor} mb={1}>
-                  Department
-                </Text>
-                {filterOptionsLoading ? (
-                  <Skeleton height="36px" borderRadius="md" />
-                ) : (
-                  <Select
-                    placeholder="All departments"
-                    size="sm"
-                    value={deptFilter}
-                    onChange={e => setDeptFilter(e.target.value)}
-                    bg="white"
-                  >
-                    {filterOptions.departments.map(d => (
-                      <option key={d} value={d}>{d}</option>
-                    ))}
-                  </Select>
-                )}
-              </Box>
-            </Stack>
+                  {/* Status */}
+                  <Box bg={bgCard} border="1px solid" borderColor={borderColor} borderRadius="lg" p={4}>
+                    <Text fontSize="10px" color={textMuted} textTransform="uppercase" letterSpacing="wider" mb={3}>
+                      Status
+                    </Text>
+                    <Badge
+                      colorScheme={statusColor}
+                      fontSize="md"
+                      px={4}
+                      py={2}
+                      borderRadius="lg"
+                      display="inline-block"
+                    >
+                      {statusLabel}
+                    </Badge>
+                    <Text fontSize="11px" color={textMuted} mt={2}>
+                      {allCompliant
+                        ? 'All compliance checks passed.'
+                        : `${5 - yesCount} check${5 - yesCount !== 1 ? 's' : ''} need attention.`}
+                    </Text>
+                  </Box>
 
-            {/* Active filters as tags */}
-            {hasFilters && (
-              <Flex mt={3} gap={2} flexWrap="wrap">
-                {isAdmin && adminFacultyName && (
-                  <Tag size="sm" colorScheme={tagColorScheme} borderRadius="full">
-                    <TagLabel>Faculty: {adminFacultyName}</TagLabel>
-                    <TagCloseButton onClick={() => { setAdminFacultyInput(''); setAdminFacultyName(''); }} />
-                  </Tag>
-                )}
-                {courseFilter && (
-                  <Tag size="sm" colorScheme={tagColorScheme} borderRadius="full">
-                    <TagLabel>Course: {courseFilter}</TagLabel>
-                    <TagCloseButton onClick={() => setCourseFilter('')} />
-                  </Tag>
-                )}
-                {deptFilter && (
-                  <Tag size="sm" colorScheme={tagColorScheme} borderRadius="full">
-                    <TagLabel>Dept: {deptFilter}</TagLabel>
-                    <TagCloseButton onClick={() => setDeptFilter('')} />
-                  </Tag>
-                )}
-              </Flex>
+                  {/* Department */}
+                  <Box bg={bgCard} border="1px solid" borderColor={borderColor} borderRadius="lg" p={4}>
+                    <Text fontSize="10px" color={textMuted} textTransform="uppercase" letterSpacing="wider" mb={3}>
+                      Department
+                    </Text>
+                    <Text fontSize="16px" fontWeight="600">{selectedRecord.department_account_name ?? '—'}</Text>
+                    <Text fontSize="11px" color={textMuted} mt={1}>
+                      {courseSub(selectedRecord.course_offering) || 'Course details unavailable'}
+                    </Text>
+                  </Box>
+                </SimpleGrid>
+
+                {/* Tabs */}
+                <Box bg={bgCard} border="1px solid" borderColor={borderColor} borderRadius="xl" overflow="hidden">
+                  <Tabs colorScheme="blue" isLazy>
+                    <TabList px={4} borderBottomColor={borderColor}>
+                      <Tab fontSize="sm">Compliance checks</Tab>
+                      <Tab fontSize="sm">Student responses</Tab>
+                    </TabList>
+
+                    <TabPanels>
+                      {/* ── Compliance tab ── */}
+                      <TabPanel p={0}>
+                        <VStack align="stretch" spacing={0}>
+                          {complianceQs.map((q, idx) => {
+                            const key = `m${idx + 1}`;
+                            return (
+                              <ComplianceRow
+                                key={q.id ?? key}
+                                questionText={q.question_text}
+                                value={selectedRecord[key]}
+                                isLast={idx === complianceQs.length - 1}
+                              />
+                            );
+                          })}
+                          {complianceQs.length === 0 && (
+                            <Text fontSize="sm" color={textMuted} p={5}>
+                              No compliance questions found.
+                            </Text>
+                          )}
+                        </VStack>
+                      </TabPanel>
+
+                      {/* ── Qualitative tab ── */}
+                      <TabPanel p={4}>
+                        <VStack align="stretch" spacing={3}>
+                          {QUAL_KEYS.map((key, idx) => (
+                            <QualBlock
+                              key={key}
+                              metaKey={key}
+                              questionText={qualQs[idx]?.question_text}
+                              value={selectedRecord[key]}
+                              colorMode={colorMode}
+                            />
+                          ))}
+                        </VStack>
+                      </TabPanel>
+                    </TabPanels>
+                  </Tabs>
+                </Box>
+
+              </VStack>
             )}
           </Box>
 
-          <Text color={textColor} fontSize="sm" mb={2}>
-            {isLoading
-              ? <Skeleton height="18px" width="200px" display="inline-block" />
-              : `Showing ${feedbackData.data.length} of ${feedbackData.total} records`}
-          </Text>
-        </Box>
-
-        {/* ── Table / Mobile cards ── */}
-        <Box>
-          {displayMode === 'desktop' ? (
-            <Box overflowX="auto">
-              {isLoading ? (
-                <Table size="sm">
-                  <Thead>
-                    <Tr bg={gradientBg}>
-                      {COLUMNS.map(c => (
-                        <Th key={c.key} color="white" minW={c.width}>
-                          <Skeleton height="16px" width="80%" />
-                        </Th>
-                      ))}
-                    </Tr>
-                  </Thead>
-                  <Tbody>
-                    {[...Array(8)].map((_, i) => <SkeletonRow key={i} numColumns={COLUMNS.length} />)}
-                  </Tbody>
-                </Table>
-              ) : (
-                <TableVirtuoso
-                  data={feedbackData.data || []}
-                  style={{ height: 'calc(100vh - 340px)' }}
-                  components={{
-                    Table: ({ style, ...props }) => (
-                      <Table {...props} size="sm" style={{ ...style }} />
-                    ),
-                    TableHead: Thead,
-                    TableRow: ({ item: record, ...props }) => (
-                      <Tr
-                        {...props}
-                        _hover={{ bg: hoverBg, cursor: 'pointer' }}
-                        onDoubleClick={() => handleRowClick(record)}
-                        onClick={() => handleRowClick(record)}
-                      />
-                    ),
-                    TableBody: React.forwardRef(({ ...props }, ref) => (
-                      <Tbody {...props} ref={ref} />
-                    )),
-                    EmptyPlaceholder: () => (
-                      <Tr>
-                        <Td colSpan={COLUMNS.length} textAlign="center" py={12} borderColor={borderColor}>
-                          <VStack spacing={2}>
-                            <UserCircleIcon className="h-10 w-10" style={{ color: '#9ca3af' }} />
-                            <Text color={textColor} fontSize="md">No feedback records found</Text>
-                            {!isAdmin && (
-                              <Text color={textColor} fontSize="sm">
-                                No mid-term feedback is linked to your faculty name yet.
-                              </Text>
-                            )}
-                          </VStack>
-                        </Td>
-                      </Tr>
-                    ),
-                  }}
-                  fixedHeaderContent={fixedHeaderContent}
-                  itemContent={itemContent}
-                />
-              )}
-            </Box>
-          ) : (
-            /* ── Mobile card view ── */
-            <Stack spacing={4} px={4} py={2}>
-              {isLoading ? (
-                [...Array(6)].map((_, i) => <SkeletonMobileCard key={i} />)
-              ) : feedbackData.data.length === 0 ? (
-                <VStack py={8} spacing={2}>
-                  <UserCircleIcon className="h-10 w-10" style={{ color: '#9ca3af' }} />
-                  <Text color={textColor}>No feedback records found</Text>
-                </VStack>
-              ) : (
-                feedbackData.data.map((record, idx) => (
-                  <Card
-                    key={record.id ?? idx}
-                    bg={bgColor}
-                    p={4}
-                    borderRadius="lg"
-                    border="1px solid"
-                    borderColor={borderColor}
-                    _hover={{ shadow: 'md', cursor: 'pointer' }}
-                    onClick={() => handleRowClick(record)}
-                  >
-                    <VStack align="start" spacing={2}>
-                      <HStack justify="space-between" w="100%">
-                        <Text fontWeight="bold" fontSize="sm" color={titleColor} noOfLines={1}>
-                          {resolveMatchedName(record, feedbackData.facultyName)}
-                        </Text>
-                        <Badge colorScheme="blue" fontSize="xs">
-                          {record.course_offering || '—'}
-                        </Badge>
-                      </HStack>
-                      <Text fontSize="xs" color={textColor}>
-                        Dept: {record.department_account_name || '—'}
-                      </Text>
-                      <Divider />
-                      <Text fontSize="xs" color={textColor} noOfLines={2}>
-                        <strong>KEEP:</strong> {record.m6 || '—'}
-                      </Text>
-                      <Text fontSize="xs" color={textColor} noOfLines={2}>
-                        <strong>STOP:</strong> {record.m7 || '—'}
-                      </Text>
-                      <Text fontSize="xs" color={textColor} noOfLines={2}>
-                        <strong>START:</strong> {record.m8 || '—'}
-                      </Text>
-                      <Button
-                        size="xs"
-                        leftIcon={<EyeIcon className="h-3 w-3" />}
-                        variant="outline"
-                        colorScheme="blue"
-                        onClick={e => { e.stopPropagation(); handleRowClick(record); }}
-                      >
-                        View All
-                      </Button>
-                    </VStack>
-                  </Card>
-                ))
-              )}
-            </Stack>
-          )}
-        </Box>
-
-        {/* Bottom pagination */}
-        {!isLoading && feedbackData.pages > 1 && (
-          <Flex justify="center" py={4}>
-            <ButtonGroup isAttached size="sm">
-              <IconButton
-                icon={<ChevronLeftIcon className="h-4 w-4" />}
-                onClick={goToPrev}
-                isDisabled={currentPage === 1}
-                aria-label="Previous page"
-              />
-              <Button minWidth="120px" size="sm">
-                Page {currentPage} of {feedbackData.pages}
-              </Button>
-              <IconButton
-                icon={<ChevronRightIcon className="h-4 w-4" />}
-                onClick={goToNext}
-                isDisabled={currentPage === feedbackData.pages}
-                aria-label="Next page"
-              />
-            </ButtonGroup>
-          </Flex>
-        )}
-      </Card>
-
-      {/* ── Detail modal (double-click / click any row) ── */}
-      <Modal isOpen={isDetailOpen} onClose={onDetailClose} size="4xl" blockScrollOnMount={false} scrollBehavior="inside">
-        <ModalOverlay />
-        <ModalContent maxH="85vh">
-          <ModalHeader>
-            <HStack spacing={3}>
-              <Text>Feedback Detail</Text>
-              {selectedRow && (
-                <Badge colorScheme="blue">
-                  {selectedRow.course_offering || '—'}
-                </Badge>
-              )}
-            </HStack>
-          </ModalHeader>
-          <ModalCloseButton />
-          <ModalBody pb={6}>
-            {selectedRow && (
-              <VStack align="stretch" spacing={4}>
-                {/* Identity row */}
-                <Flex gap={4} flexWrap="wrap">
-                  <Box flex="1" minW="200px" p={3} bg={filterBg} borderRadius="md">
-                    <Text fontSize="xs" fontWeight="bold" color="blue.600" mb={1}>Faculty</Text>
-                    <Text fontSize="sm">{resolveMatchedName(selectedRow, feedbackData.facultyName)}</Text>
-                  </Box>
-                  <Box flex="1" minW="200px" p={3} bg={filterBg} borderRadius="md">
-                    <Text fontSize="xs" fontWeight="bold" color="blue.600" mb={1}>Course Offering ID</Text>
-                    <Text fontSize="sm">{selectedRow.course_offering || '—'}</Text>
-                  </Box>
-                  <Box flex="1" minW="200px" p={3} bg={filterBg} borderRadius="md">
-                    <Text fontSize="xs" fontWeight="bold" color="blue.600" mb={1}>Department</Text>
-                    <Text fontSize="sm">{selectedRow.department_account_name || '—'}</Text>
-                  </Box>
-                </Flex>
-
-                <Divider />
-
-                {/* All questions */}
-                {COLUMNS.filter(c => c.key.startsWith('m')).map((col) => (
-                  <Box key={col.key}>
-                    <Text fontSize="xs" fontWeight="semibold" color="blue.500" mb={1}>
-                      {col.label}
-                    </Text>
-                    <Box
-                      p={3}
-                      bg={useColorModeValue('gray.50', 'gray.700')}
-                      borderRadius="md"
-                      border="1px solid"
-                      borderColor={borderColor}
-                      minH="40px"
-                    >
-                      <Text fontSize="sm" color={textColor} whiteSpace="pre-wrap">
-                        {selectedRow[col.key] || '—'}
-                      </Text>
-                    </Box>
-                  </Box>
-                ))}
-              </VStack>
-            )}
-          </ModalBody>
-        </ModalContent>
-      </Modal>
+        </Flex>
+      )}
     </Box>
   );
 }

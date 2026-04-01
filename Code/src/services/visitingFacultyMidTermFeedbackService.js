@@ -1,7 +1,6 @@
 // src/services/visitingFacultyMidTermFeedbackService.js
-// Service for the Visiting Faculty "My Course Feedback" page.
-// Mirrors the auth pattern used by facultyProfileService.js
-// (device fingerprint + Authorization header).
+// Service for the per-faculty mid-term feedback dashboard.
+// Mirrors the auth pattern used by other services (device fingerprint + Authorization header).
 
 import axios from 'axios';
 import { load } from '@fingerprintjs/fingerprintjs';
@@ -9,34 +8,35 @@ import { load } from '@fingerprintjs/fingerprintjs';
 const API_URL = '/api/visiting-faculty-feedback';
 
 class VisitingFacultyMidTermFeedbackService {
-  // ── Device fingerprint helper ──────────────────────────────────────────────
+
+  // ── Device fingerprint ─────────────────────────────────────────────────────
   async getDeviceId() {
     let deviceId = localStorage.getItem('deviceId');
     if (!deviceId) {
-      const fp = await load();
+      const fp     = await load();
       const result = await fp.get();
-      deviceId = result.visitorId;
+      deviceId     = result.visitorId;
       localStorage.setItem('deviceId', deviceId);
     }
     return deviceId;
   }
 
-  // ── Build request headers ──────────────────────────────────────────────────
+  // ── Request headers ────────────────────────────────────────────────────────
   async _headers() {
     const deviceId = await this.getDeviceId();
-    const headers = { 'x-device-id': deviceId };
-    const token = localStorage.getItem('token');
+    const headers  = { 'x-device-id': deviceId };
+    const token    = localStorage.getItem('token');
     if (token && token !== 'undefined' && token !== 'null') {
       headers['Authorization'] = `Bearer ${token}`;
     }
     return headers;
   }
 
-  // ── Visiting Faculty: fetch their own feedback ─────────────────────────────
-  // filters: { course_offering, department_account_name }
-  async getMyFeedback(page = 1, limit = 100, filters = {}) {
+  // ── Visiting Faculty: all their feedback (sidebar + detail) ────────────────
+  // filters: { course_offering?, department_account_name? }
+  async getMyFeedback(page = 1, limit = 500, filters = {}) {
     const headers = await this._headers();
-    const params = { page, limit, ...filters };
+    const params  = { page, limit, ...filters };
     try {
       const response = await axios.get(API_URL, { params, headers, withCredentials: true });
       return response.data;
@@ -45,15 +45,12 @@ class VisitingFacultyMidTermFeedbackService {
     }
   }
 
-  // ── Admin: fetch feedback for all visiting faculty (or a specific one) ─────
-  // facultyName: string (empty = all visiting faculty rows)
-  // filters: { course_offering, department_account_name }
-  async getAdminFeedback(facultyName = '', page = 1, limit = 100, filters = {}) {
+  // ── Admin: feedback for one specific visiting faculty ──────────────────────
+  // facultyName is required – throws if empty.
+  async getAdminFeedback(facultyName, page = 1, limit = 500, filters = {}) {
+    if (!facultyName?.trim()) throw new Error('faculty_name is required for admin feedback.');
     const headers = await this._headers();
-    const params = { page, limit, ...filters };
-    if (facultyName && facultyName.trim() !== '') {
-      params.faculty_name = facultyName.trim();
-    }
+    const params  = { page, limit, faculty_name: facultyName.trim(), ...filters };
     try {
       const response = await axios.get(`${API_URL}/admin`, { params, headers, withCredentials: true });
       return response.data;
@@ -62,20 +59,25 @@ class VisitingFacultyMidTermFeedbackService {
     }
   }
 
-  // ── Get distinct filter-dropdown values ────────────────────────────────────
-  // For admin, pass facultyName to scope the values; leave empty for all.
+  // ── Admin: list of all visiting faculty names (for the selector) ───────────
+  async getVisitingFacultyList() {
+    const headers = await this._headers();
+    try {
+      const response = await axios.get(`${API_URL}/admin/faculty-list`, { headers, withCredentials: true });
+      return response.data.visitingFaculties || [];
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  // ── Filter dropdown values ─────────────────────────────────────────────────
+  // Pass facultyName for admin-scoped values; leave empty for self-scoped values.
   async getFilterValues(facultyName = '') {
     const headers = await this._headers();
-    const params = {};
-    if (facultyName && facultyName.trim() !== '') {
-      params.faculty_name = facultyName.trim();
-    }
+    const params  = {};
+    if (facultyName?.trim()) params.faculty_name = facultyName.trim();
     try {
-      const response = await axios.get(`${API_URL}/filter-values`, {
-        params,
-        headers,
-        withCredentials: true,
-      });
+      const response = await axios.get(`${API_URL}/filter-values`, { params, headers, withCredentials: true });
       return response.data;
     } catch (error) {
       this.handleError(error);
@@ -84,12 +86,11 @@ class VisitingFacultyMidTermFeedbackService {
 
   // ── Error handler ──────────────────────────────────────────────────────────
   handleError(error) {
-    const errorDetails = {
+    console.error('VisitingFacultyMidTermFeedbackService Error:', {
       message: error.message,
-      status: error.response?.status,
-      data: error.response?.data,
-    };
-    console.error('VisitingFacultyMidTermFeedbackService Error:', errorDetails);
+      status:  error.response?.status,
+      data:    error.response?.data,
+    });
     throw error;
   }
 }

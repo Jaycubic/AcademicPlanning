@@ -101,6 +101,7 @@ const generateEncryptedAccessToken = (user, roleName, req, deviceIdOverride = nu
   const fingerprintHash = getFingerprintHash(deviceId, userAgent, user.id.toString());
   const payload = {
     userId: user.id,
+    username: user.username,
     role: roleName,
     fpHash: fingerprintHash
   };

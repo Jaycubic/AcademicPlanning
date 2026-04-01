@@ -11,22 +11,26 @@ const MidTermFeedbackQuestion   = require('../models/MidTermFeedbackQuestion');
 // ── Helper: resolve faculty full name from JWT user id ───────────────────────
 async function resolveFacultyName(userId) {
   const user = await User.findByPk(userId);
-  if (!user?.email) return { error: 'User or email not found', status: 404 };
+  if (!user) return { error: 'User not found', status: 404 };
 
-  const faculty = await Faculty.findOne({ where: { email: user.email } });
-  if (!faculty)  return { error: 'No Faculty record linked to your account email', status: 404 };
+  // Prioritize username as it contains the Full Name in this system
+  if (!user.username) {
+    return { error: 'No name/username linked to your account', status: 404 };
+  }
 
-  return { name: faculty.name };
+  return { name: user.username };
 }
 
 // ── Helper: WHERE clause matching any faculty slot ───────────────────────────
 function buildNameWhere(facultyName) {
+  const trimmed = facultyName.trim();
+  const search = `%${trimmed}%`;
   return {
     [Op.or]: [
-      { primary_faculty_full_name:   { [Op.iLike]: facultyName } },
-      { secondary_faculty_full_name: { [Op.iLike]: facultyName } },
-      { third_faculty_full_name:     { [Op.iLike]: facultyName } },
-      { fourth_faculty_full_name:    { [Op.iLike]: facultyName } },
+      { primary_faculty_full_name:   { [Op.iLike]: search } },
+      { secondary_faculty_full_name: { [Op.iLike]: search } },
+      { third_faculty_full_name:     { [Op.iLike]: search } },
+      { fourth_faculty_full_name:    { [Op.iLike]: search } },
     ],
   };
 }

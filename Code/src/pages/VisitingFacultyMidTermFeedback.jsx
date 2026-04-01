@@ -86,6 +86,17 @@ function buildQualEntries(rows) {
   return result;
 }
 
+// ─── Deduplicate rows by courseCode for sidebar display ───────────────────────
+// Returns one representative row per unique course code.
+function deduplicateByCourseCode(rows) {
+  const seen = new Map();
+  rows.forEach(row => {
+    const code = courseCode(row.course_offering);
+    if (!seen.has(code)) seen.set(code, row);
+  });
+  return [...seen.values()];
+}
+
 // ─── Sidebar: "All Courses" entry ────────────────────────────────────────────
 function AllCoursesItem({ isSelected, totalCount, onClick, borderColor }) {
   const selectedBg = useColorModeValue('blue.50', 'blue.900');
@@ -116,15 +127,23 @@ function AllCoursesItem({ isSelected, totalCount, onClick, borderColor }) {
 }
 
 // ─── Sidebar: single course item ─────────────────────────────────────────────
-function CourseItem({ row, isSelected, deptColor, complianceStats, onClick }) {
+// allDataRows: the full dataset so we can compute compliance across all
+// duplicate records for the same courseCode.
+function CourseItem({ row, isSelected, deptColor, allDataRows, onClick }) {
   const selectedBg = useColorModeValue('blue.50', 'blue.900');
   const hoverBg = useColorModeValue('gray.50', 'gray.700');
   const borderColor = useColorModeValue('gray.100', 'gray.700');
   const textMuted = useColorModeValue('gray.500', 'gray.400');
 
-  // Quick compliance indicator for this single row
-  const yes = COMPLIANCE_KEYS.filter(k => row[k]?.toLowerCase() === 'yes').length;
-  const dotColor = yes === 5 ? 'green.400' : yes >= 3 ? 'yellow.400' : 'red.400';
+  // Compliance indicator aggregated across ALL rows sharing this courseCode
+  const code = courseCode(row.course_offering);
+  const codeRows = allDataRows.filter(r => courseCode(r.course_offering) === code);
+  const totalYes = COMPLIANCE_KEYS.reduce(
+    (sum, k) => sum + codeRows.filter(r => r[k]?.toLowerCase() === 'yes').length, 0
+  );
+  const totalPossible = codeRows.length * 5;
+  const yesPct = totalPossible > 0 ? (totalYes / totalPossible) * 100 : 0;
+  const dotColor = yesPct === 100 ? 'green.400' : yesPct >= 60 ? 'yellow.400' : 'red.400';
 
   return (
     <Box
@@ -141,9 +160,9 @@ function CourseItem({ row, isSelected, deptColor, complianceStats, onClick }) {
     >
       <HStack justify="space-between">
         <Text fontSize="13px" fontWeight={isSelected ? '700' : '500'} color={isSelected ? 'blue.600' : undefined} noOfLines={1}>
-          {courseCode(row.course_offering)}
+          {code}
         </Text>
-        <Tooltip label={`${yes}/5 compliance checks passed`} placement="right" hasArrow>
+        <Tooltip label={`${Math.round(yesPct)}% compliance across ${codeRows.length} record${codeRows.length !== 1 ? 's' : ''}`} placement="right" hasArrow>
           <Box w="8px" h="8px" borderRadius="full" bg={dotColor} flexShrink={0} />
         </Tooltip>
       </HStack>
@@ -151,6 +170,11 @@ function CourseItem({ row, isSelected, deptColor, complianceStats, onClick }) {
         <Badge colorScheme={deptColor} fontSize="10px" px={1.5} py={0.5} borderRadius="sm">
           {row.department_account_name ?? '—'}
         </Badge>
+        {codeRows.length > 1 && (
+          <Badge colorScheme="gray" fontSize="10px" px={1.5} py={0.5} borderRadius="sm">
+            {codeRows.length} records
+          </Badge>
+        )}
       </HStack>
       <Text fontSize="10px" color={textMuted} mt={0.5} noOfLines={1}>
         {courseSub(row.course_offering)}
@@ -234,22 +258,6 @@ function AggQualSection({ metaKey, questionText, entries, colorMode }) {
 
   return (
     <Box>
-      {/* Section header */}
-      <HStack mb={3} spacing={3} align="center">
-        <Box w="3px" h="20px" bg={border} borderRadius="full" />
-        <Text fontSize="12px" fontWeight="700" color={border} textTransform="uppercase" letterSpacing="wider">
-          {meta.label}
-        </Text>
-        {questionText && (
-          <Text fontSize="11px" color={txtClr} opacity={0.6} fontStyle="italic" noOfLines={1}>
-            — {questionText}
-          </Text>
-        )}
-        <Badge colorScheme={meta.scheme} fontSize="10px" ml="auto">
-          {entries.length} response{entries.length !== 1 ? 's' : ''}
-        </Badge>
-      </HStack>
-
       {entries.length === 0 ? (
         <Box bg={bg} borderRadius="md" px={4} py={3}>
           <Text fontSize="sm" color={txtClr} opacity={0.6} fontStyle="italic">No responses provided.</Text>
@@ -281,6 +289,86 @@ function AggQualSection({ metaKey, questionText, entries, colorMode }) {
         </VStack>
       )}
     </Box>
+  );
+}
+
+// ─── Qualitative inner tabs panel ─────────────────────────────────────────────
+// Replaces the previous scrollable VStack with tabbed KEEP / STOP / START / OTHER.
+function QualTabsPanel({ qualEntries, qualQs, colorMode }) {
+  const borderColor = useColorModeValue('gray.200', 'gray.700');
+  const textMuted = useColorModeValue('gray.500', 'gray.400');
+
+  // Map each QUAL_KEY to its question text by index
+  const qualQMap = {};
+  QUAL_KEYS.forEach((key, idx) => {
+    qualQMap[key] = qualQs[idx]?.question_text;
+  });
+
+  return (
+    <Tabs colorScheme="blue" isLazy variant="soft-rounded" size="sm">
+      <Box px={5} pt={4} pb={3} borderBottom="1px solid" borderBottomColor={borderColor}>
+        <TabList gap={2} flexWrap="wrap">
+          {QUAL_KEYS.map(key => {
+            const meta = QUAL_META[key];
+            const count = qualEntries[key]?.length ?? 0;
+            return (
+              <Tab
+                key={key}
+                fontSize="12px"
+                fontWeight="600"
+                px={3}
+                py={1.5}
+                _selected={{
+                  bg: `${meta.scheme}.100`,
+                  color: `${meta.scheme}.700`,
+                }}
+              >
+                {meta.label}
+                <Badge
+                  ml={1.5}
+                  colorScheme={meta.scheme}
+                  fontSize="10px"
+                  borderRadius="full"
+                  px={1.5}
+                  variant="solid"
+                >
+                  {count}
+                </Badge>
+              </Tab>
+            );
+          })}
+        </TabList>
+      </Box>
+
+      <TabPanels>
+        {QUAL_KEYS.map((key, idx) => {
+          const meta = QUAL_META[key];
+          const questionText = qualQMap[key];
+          return (
+            <TabPanel key={key} px={5} py={4}>
+              {/* Question label */}
+              {questionText && (
+                <HStack mb={4} spacing={3} align="center">
+                  <Box w="3px" h="20px" bg={`${meta.scheme}.400`} borderRadius="full" />
+                  <Text fontSize="12px" fontWeight="700" color={`${meta.scheme}.400`} textTransform="uppercase" letterSpacing="wider">
+                    {meta.label}
+                  </Text>
+                  <Text fontSize="11px" color={textMuted} fontStyle="italic" noOfLines={2} flex={1}>
+                    — {questionText}
+                  </Text>
+                </HStack>
+              )}
+              <AggQualSection
+                metaKey={key}
+                questionText={undefined}
+                entries={qualEntries[key] ?? []}
+                colorMode={colorMode}
+              />
+            </TabPanel>
+          );
+        })}
+      </TabPanels>
+    </Tabs>
   );
 }
 
@@ -319,7 +407,8 @@ function VisitingFacultyMidTermFeedback() {
   // ── State ─────────────────────────────────────────────────────────────────
   const [allData, setAllData] = useState({ data: [], questions: [], facultyName: '' });
   const [isLoading, setIsLoading] = useState(true);
-  const [selectedCourseId, setSelectedCourseId] = useState(null); // null = All Courses
+  // selectedCourseCode: null = All Courses, otherwise the deduplicated courseCode e.g. "CSIT244"
+  const [selectedCourseCode, setSelectedCourseCode] = useState(null);
   const [adminFacultyName, setAdminFacultyName] = useState('');
   const [facultyList, setFacultyList] = useState([]);
   const [courseSearch, setCourseSearch] = useState('');
@@ -338,12 +427,12 @@ function VisitingFacultyMidTermFeedback() {
     const load = async () => {
       if (isAdmin && !adminFacultyName) {
         setAllData({ data: [], questions: [], facultyName: '' });
-        setSelectedCourseId(null);
+        setSelectedCourseCode(null);
         setIsLoading(false);
         return;
       }
       setIsLoading(true);
-      setSelectedCourseId(null); // reset to "All Courses" on faculty change
+      setSelectedCourseCode(null); // reset to "All Courses" on faculty change
       try {
         const result = isAdmin
           ? await visitingFacultyMidTermFeedbackService.getAdminFeedback(adminFacultyName)
@@ -374,15 +463,19 @@ function VisitingFacultyMidTermFeedback() {
     }
   });
 
-  const filteredCourses = (allData.data ?? []).filter(row =>
+  // Deduplicated unique courses for the sidebar (one entry per unique courseCode)
+  const uniqueCourses = deduplicateByCourseCode(allData.data ?? []);
+
+  // Unique courses filtered by search query
+  const filteredCourses = uniqueCourses.filter(row =>
     !courseSearch ||
-    row.course_offering?.toLowerCase().includes(courseSearch.toLowerCase()) ||
+    courseCode(row.course_offering)?.toLowerCase().includes(courseSearch.toLowerCase()) ||
     row.department_account_name?.toLowerCase().includes(courseSearch.toLowerCase())
   );
 
-  // activeRows: all rows when null (All Courses), or just the selected one
-  const activeRows = selectedCourseId
-    ? (allData.data ?? []).filter(r => r.course_offering === selectedCourseId)
+  // activeRows: all rows matching the selected courseCode, or ALL rows when null
+  const activeRows = selectedCourseCode
+    ? (allData.data ?? []).filter(r => courseCode(r.course_offering) === selectedCourseCode)
     : (allData.data ?? []);
 
   // Aggregate compliance stats across activeRows
@@ -400,10 +493,15 @@ function VisitingFacultyMidTermFeedback() {
 
   const displayName = allData.facultyName || (isAdmin ? adminFacultyName : 'My Feedback');
 
-  // Header title for main panel
-  const panelTitle = selectedCourseId
-    ? activeRows[0]?.course_offering ?? selectedCourseId
-    : `All Courses (${allData.data.length})`;
+  // Header title for main panel — use deduplicated count for "All Courses"
+  const panelTitle = selectedCourseCode
+    ? selectedCourseCode
+    : `All Courses (${uniqueCourses.length})`;
+
+  // Representative row for selected course (first match)
+  const selectedRow = selectedCourseCode
+    ? (allData.data ?? []).find(r => courseCode(r.course_offering) === selectedCourseCode)
+    : null;
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
@@ -477,7 +575,7 @@ function VisitingFacultyMidTermFeedback() {
                     {displayName}
                   </Text>
                   <Text fontSize="11px" color="blue.200">
-                    {allData.data.length} course{allData.data.length !== 1 ? 's' : ''}
+                    {uniqueCourses.length} course{uniqueCourses.length !== 1 ? 's' : ''}
                   </Text>
                 </Box>
               </HStack>
@@ -501,28 +599,32 @@ function VisitingFacultyMidTermFeedback() {
 
             {/* All Courses entry — always show, not filtered by search */}
             <AllCoursesItem
-              isSelected={selectedCourseId === null}
-              totalCount={allData.data.length}
-              onClick={() => setSelectedCourseId(null)}
+              isSelected={selectedCourseCode === null}
+              totalCount={uniqueCourses.length}
+              onClick={() => setSelectedCourseCode(null)}
               borderColor={borderColor}
             />
 
-            {/* Per-course list */}
+            {/* Per-course list — deduplicated */}
             <Box maxH={isMobile ? '200px' : 'calc(100vh - 370px)'} overflowY="auto">
               {filteredCourses.length === 0 ? (
                 <Text fontSize="12px" color={textMuted} p={4} textAlign="center">
                   No courses match "{courseSearch}"
                 </Text>
               ) : (
-                filteredCourses.map(row => (
-                  <CourseItem
-                    key={row.course_offering}
-                    row={row}
-                    isSelected={row.course_offering === selectedCourseId}
-                    deptColor={deptColorMap[row.department_account_name] ?? 'gray'}
-                    onClick={() => setSelectedCourseId(row.course_offering)}
-                  />
-                ))
+                filteredCourses.map(row => {
+                  const code = courseCode(row.course_offering);
+                  return (
+                    <CourseItem
+                      key={code}
+                      row={row}
+                      isSelected={code === selectedCourseCode}
+                      deptColor={deptColorMap[row.department_account_name] ?? 'gray'}
+                      allDataRows={allData.data ?? []}
+                      onClick={() => setSelectedCourseCode(code)}
+                    />
+                  );
+                })
               )}
             </Box>
           </Box>
@@ -539,15 +641,15 @@ function VisitingFacultyMidTermFeedback() {
                       {panelTitle}
                     </Text>
                     <HStack mt={2} spacing={2} flexWrap="wrap">
-                      {selectedCourseId && activeRows[0] && (
+                      {selectedCourseCode && selectedRow && (
                         <Badge
-                          colorScheme={deptColorMap[activeRows[0].department_account_name] ?? 'gray'}
+                          colorScheme={deptColorMap[selectedRow.department_account_name] ?? 'gray'}
                           fontSize="xs" px={2} py={0.5}
                         >
-                          {activeRows[0].department_account_name ?? 'Unknown Dept'}
+                          {selectedRow.department_account_name ?? 'Unknown Dept'}
                         </Badge>
                       )}
-                      {!selectedCourseId && (
+                      {!selectedCourseCode && (
                         <>
                           {[...new Set((allData.data ?? []).map(r => r.department_account_name).filter(Boolean))].map(dept => (
                             <Badge key={dept} colorScheme={deptColorMap[dept] ?? 'gray'} fontSize="xs" px={2} py={0.5}>
@@ -561,9 +663,9 @@ function VisitingFacultyMidTermFeedback() {
                       </Badge>
                     </HStack>
                   </Box>
-                  {selectedCourseId && activeRows[0]?.course_feedback_name && (
+                  {selectedCourseCode && selectedRow?.course_feedback_name && (
                     <Badge colorScheme="purple" variant="subtle" px={3} py={1} fontSize="xs">
-                      {activeRows[0].course_feedback_name}
+                      {selectedRow.course_feedback_name}
                     </Badge>
                   )}
                 </Flex>
@@ -592,7 +694,7 @@ function VisitingFacultyMidTermFeedback() {
                     <Box>
                       <Text fontSize="22px" fontWeight="700" lineHeight="1">{totalYes} / {totalPossible}</Text>
                       <Text fontSize="11px" color={textMuted} mt={0.5}>
-                        yes across {activeRows.length} course{activeRows.length !== 1 ? 's' : ''}
+                        yes across {activeRows.length} record{activeRows.length !== 1 ? 's' : ''}
                       </Text>
                     </Box>
                   </HStack>
@@ -670,19 +772,13 @@ function VisitingFacultyMidTermFeedback() {
                       )}
                     </TabPanel>
 
-                    {/* ── Qualitative tab ── */}
-                    <TabPanel p={5}>
-                      <VStack align="stretch" spacing={6}>
-                        {QUAL_KEYS.map((key, idx) => (
-                          <AggQualSection
-                            key={key}
-                            metaKey={key}
-                            questionText={qualQs[idx]?.question_text}
-                            entries={qualEntries[key] ?? []}
-                            colorMode={colorMode}
-                          />
-                        ))}
-                      </VStack>
+                    {/* ── Qualitative tab — now with inner KEEP/STOP/START/OTHER tabs ── */}
+                    <TabPanel p={0}>
+                      <QualTabsPanel
+                        qualEntries={qualEntries}
+                        qualQs={qualQs}
+                        colorMode={colorMode}
+                      />
                     </TabPanel>
 
                   </TabPanels>

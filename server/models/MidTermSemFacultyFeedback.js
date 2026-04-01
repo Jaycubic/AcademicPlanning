@@ -88,7 +88,6 @@ const MidTermSemFacultyFeedback = sequelize.define('mid_term_sem_faculty_feedbac
   course_offering: {
     type: DataTypes.TEXT,
     allowNull: false,
-    unique: true,
   },
 }, {
   schema: 'app',

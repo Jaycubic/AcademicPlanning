@@ -19,7 +19,6 @@ const EndTermSemFacultyFeedback = sequelize.define('end_term_sem_faculty_feedbac
   course_offering: {
     type: DataTypes.TEXT,
     allowNull: false,
-    unique: true,
   },
   credits: {
     type: DataTypes.INTEGER,

@@ -253,6 +253,183 @@ const endTermSemFacultyFeedbackController = {
       res.status(500).json({ message: 'Error importing from sheet', error: error.message });
     }
   },
+
+  // ── GET /api/end-term-sem-faculty-feedback/my-feedback
+  // Faculty: all end-term feedback rows that mention their name in any slot.
+  async getFeedbackForSelf(req, res) {
+    try {
+      const resolved = await resolveFacultyName(req.user.userId);
+      if (resolved.error) return res.status(resolved.status).json({ message: resolved.error });
+
+      const where = buildNameWhere(resolved.name);
+
+      // Apply multi-value term / course_offering filters
+      if (req.query.terms) {
+        const vals = req.query.terms.split(',').filter(Boolean);
+        if (vals.length) where.term = { [Op.in]: vals };
+      }
+      if (req.query.course_offerings) {
+        const vals = req.query.course_offerings.split(',').filter(Boolean);
+        if (vals.length) where.course_offering = { [Op.in]: vals };
+      }
+
+      const { count, rows } = await EndTermSemFacultyFeedback.findAndCountAll({
+        where,
+        limit: 500,
+        offset: 0,
+        order: [['course_offering', 'ASC']],
+      });
+
+      const questions = await fetchQuestions();
+
+      return res.json({
+        data:        rows,
+        total:       count,
+        page:        1,
+        pages:       1,
+        questions,
+        facultyName: resolved.name,
+      });
+    } catch (err) {
+      console.error('getFeedbackForSelf error:', err);
+      return res.status(500).json({ message: 'Server error', error: err.message });
+    }
+  },
+
+  // ── GET /api/end-term-sem-faculty-feedback/admin
+  // Admin only: end-term feedback for ONE specific faculty.
+  async getFeedbackForFacultyAdmin(req, res) {
+    try {
+      if (req.user.role !== 'admin') {
+        return res.status(403).json({ message: 'Access denied. Admin privileges required.' });
+      }
+
+      const facultyName = req.query.faculty_name?.trim();
+      if (!facultyName) {
+        return res.status(400).json({ message: 'faculty_name query parameter is required.' });
+      }
+
+      const where = buildNameWhere(facultyName);
+
+      if (req.query.terms) {
+        const vals = req.query.terms.split(',').filter(Boolean);
+        if (vals.length) where.term = { [Op.in]: vals };
+      }
+      if (req.query.course_offerings) {
+        const vals = req.query.course_offerings.split(',').filter(Boolean);
+        if (vals.length) where.course_offering = { [Op.in]: vals };
+      }
+
+      const { count, rows } = await EndTermSemFacultyFeedback.findAndCountAll({
+        where,
+        limit: 500,
+        offset: 0,
+        order: [['course_offering', 'ASC']],
+      });
+
+      const questions = await fetchQuestions();
+
+      return res.json({
+        data:        rows,
+        total:       count,
+        page:        1,
+        pages:       1,
+        questions,
+        facultyName,
+      });
+    } catch (err) {
+      console.error('getFeedbackForFacultyAdmin error:', err);
+      return res.status(500).json({ message: 'Server error', error: err.message });
+    }
+  },
+
+  // ── GET /api/end-term-sem-faculty-feedback/admin/faculty-list
+  // Admin only: all distinct faculty names across all four slots.
+  async getFacultyList(req, res) {
+    try {
+      if (req.user.role !== 'admin') {
+        return res.status(403).json({ message: 'Access denied. Admin privileges required.' });
+      }
+
+      const [primary, secondary, tertiary, fourth] = await Promise.all([
+        EndTermSemFacultyFeedback.findAll({
+          attributes: [[fn('DISTINCT', col('primary_faculty_full_name')), 'name']],
+          where: { primary_faculty_full_name: { [Op.not]: null } },
+          raw: true,
+        }),
+        EndTermSemFacultyFeedback.findAll({
+          attributes: [[fn('DISTINCT', col('secondary_faculty_full_name')), 'name']],
+          where: { secondary_faculty_full_name: { [Op.not]: null } },
+          raw: true,
+        }),
+        EndTermSemFacultyFeedback.findAll({
+          attributes: [[fn('DISTINCT', col('third_faculty_full_name')), 'name']],
+          where: { third_faculty_full_name: { [Op.not]: null } },
+          raw: true,
+        }),
+        EndTermSemFacultyFeedback.findAll({
+          attributes: [[fn('DISTINCT', col('fourth_faculty_full_name')), 'name']],
+          where: { fourth_faculty_full_name: { [Op.not]: null } },
+          raw: true,
+        }),
+      ]);
+
+      const unique = [
+        ...new Set(
+          [...primary, ...secondary, ...tertiary, ...fourth]
+            .map(r => r.name)
+            .filter(Boolean)
+        ),
+      ].sort();
+
+      return res.json({ faculties: unique });
+    } catch (err) {
+      console.error('getFacultyList error:', err);
+      return res.status(500).json({ message: 'Server error', error: err.message });
+    }
+  },
+
+  // ── GET /api/end-term-sem-faculty-feedback/filter-values
+  // Returns distinct terms and course offerings scoped to the faculty.
+  async getFilterValues(req, res) {
+    try {
+      let where = {};
+
+      if (req.user.role === 'admin') {
+        const facultyName = req.query.faculty_name?.trim();
+        if (facultyName) {
+          where = buildNameWhere(facultyName);
+        }
+      } else {
+        const resolved = await resolveFacultyName(req.user.userId);
+        if (resolved.error) return res.status(resolved.status).json({ message: resolved.error });
+        where = buildNameWhere(resolved.name);
+      }
+
+      const [terms, courseOfferings] = await Promise.all([
+        EndTermSemFacultyFeedback.findAll({
+          attributes: [[fn('DISTINCT', col('term')), 'term']],
+          where: { ...where, term: { [Op.not]: null } },
+          order: [['term', 'ASC']],
+          raw: true,
+        }),
+        EndTermSemFacultyFeedback.findAll({
+          attributes: [[fn('DISTINCT', col('course_offering')), 'course_offering']],
+          where: { ...where, course_offering: { [Op.not]: null } },
+          order: [['course_offering', 'ASC']],
+          raw: true,
+        }),
+      ]);
+
+      return res.json({
+        terms:           terms.map(r => r.term).filter(Boolean),
+        courseOfferings: courseOfferings.map(r => r.course_offering).filter(Boolean),
+      });
+    } catch (err) {
+      console.error('getFilterValues error:', err);
+      return res.status(500).json({ message: 'Server error', error: err.message });
+    }
+  },
 };
 
 module.exports = endTermSemFacultyFeedbackController;

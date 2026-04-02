@@ -16,9 +16,18 @@ class EndTermSemFacultyFeedbackService {
     return deviceId;
   }
 
-  async getEndTermSemFacultyFeedback(page = 1, limit = 100, filters = {}, sortField = '', sortDir = '') {
+  async _headers() {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
+    const token = localStorage.getItem('token');
+    if (token && token !== 'undefined' && token !== 'null') {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+    return headers;
+  }
+
+  async getEndTermSemFacultyFeedback(page = 1, limit = 100, filters = {}, sortField = '', sortDir = '') {
+    const headers = await this._headers();
     const params = { page, limit, ...filters };
     if (sortField) {
       params.sortField = sortField;
@@ -33,8 +42,7 @@ class EndTermSemFacultyFeedbackService {
   }
 
   async getUnique(column, search = '') {
-    const deviceId = await this.getDeviceId();
-    const headers = { 'x-device-id': deviceId };
+    const headers = await this._headers();
     const searchParam = search ? `&search=${encodeURIComponent(search)}` : '';
     try {
       const response = await axios.get(`${API_URL}/unique?column=${column}${searchParam}`, { headers, withCredentials: true });
@@ -45,8 +53,7 @@ class EndTermSemFacultyFeedbackService {
   }
 
   async updateEndTermSemFacultyFeedback(id, feedbackData) {
-    const deviceId = await this.getDeviceId();
-    const headers = { 'x-device-id': deviceId };
+    const headers = await this._headers();
     try {
       const response = await axios.put(`${API_URL}/${id}`, feedbackData, { headers, withCredentials: true });
       return response.data;
@@ -56,10 +63,60 @@ class EndTermSemFacultyFeedbackService {
   }
 
   async importFromSheet() {
-    const deviceId = await this.getDeviceId();
-    const headers = { 'x-device-id': deviceId };
+    const headers = await this._headers();
     try {
       const response = await axios.post(`${API_URL}/import`, {}, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  // ── Per-faculty dashboard methods ──────────────────────────────────────────
+
+  // Faculty (self): feedback rows for the logged-in faculty, filtered by term/course_offering
+  async getMyFeedback(filters = {}) {
+    const headers = await this._headers();
+    const params = { ...filters };
+    try {
+      const response = await axios.get(`${API_URL}/my-feedback`, { params, headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  // Admin: feedback rows for a specific faculty name, filtered by term/course_offering
+  async getAdminFeedback(facultyName, filters = {}) {
+    if (!facultyName?.trim()) throw new Error('faculty_name is required for admin feedback.');
+    const headers = await this._headers();
+    const params = { faculty_name: facultyName.trim(), ...filters };
+    try {
+      const response = await axios.get(`${API_URL}/admin`, { params, headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  // Admin: list of all faculty names across all four slots
+  async getFacultyList() {
+    const headers = await this._headers();
+    try {
+      const response = await axios.get(`${API_URL}/admin/faculty-list`, { headers, withCredentials: true });
+      return response.data.faculties || [];
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  // Filter dropdown values (terms + course offerings) scoped to the faculty
+  async getFilterValues(facultyName = '') {
+    const headers = await this._headers();
+    const params = {};
+    if (facultyName?.trim()) params.faculty_name = facultyName.trim();
+    try {
+      const response = await axios.get(`${API_URL}/filter-values`, { params, headers, withCredentials: true });
       return response.data;
     } catch (error) {
       this.handleError(error);

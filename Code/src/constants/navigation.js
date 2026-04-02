@@ -26,7 +26,6 @@ import {
 export const NAVIGATION_DATA = [
   { name: 'Dashboard', href: '/', icon: HomeIcon, roles: ['admin', 'Faculty', 'user', 'SportsFaculty', 'SportsVisitingFaculty', 'Visiting Faculty'] },
   { name: 'My Profile', href: '/my-profile', icon: UserCircleIcon, roles: ['Visiting Faculty'] },
-  { name: 'My Course Feedback', href: '/my-course-feedback', icon: ClipboardDocumentCheckIcon, roles: ['Visiting Faculty', 'admin'] },
 
   // Group: Academic Planning
   {
@@ -86,8 +85,10 @@ export const NAVIGATION_DATA = [
     name: 'Course Feedback',
     icon: ClipboardDocumentIcon,
     children: [
-      { name: 'End-Term Faculty Feedback Records', href: '/faculty-feedback', icon: ClipboardDocumentIcon, roles: ['admin', 'AdminLite', 'user'] },
-      { name: 'Mid-Term Faculty Feedback Records', href: '/midterm-faculty-feedback', icon: ClipboardDocumentIcon, roles: ['admin', 'AdminLite', 'user'] },
+      { name: 'End-Term Faculty Records', href: '/faculty-feedback', icon: ClipboardDocumentIcon, roles: ['admin', 'AdminLite', 'user'] },
+      { name: 'Mid-Term Faculty Records', href: '/midterm-faculty-feedback', icon: ClipboardDocumentIcon, roles: ['admin', 'AdminLite', 'user'] },
+      { name: 'End-Term Feedback', href: '/my-end-term-feedback', icon: ClipboardDocumentCheckIcon, roles: ['admin', 'Faculty', 'Visiting Faculty'] },
+      { name: 'Mid-Term Feedback', href: '/my-course-feedback', icon: ClipboardDocumentCheckIcon, roles: ['admin', 'Faculty', 'Visiting Faculty'] },
     ],
   },
   {

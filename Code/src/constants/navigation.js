@@ -85,7 +85,7 @@ export const NAVIGATION_DATA = [
     name: 'Course Feedback',
     icon: ClipboardDocumentIcon,
     children: [
-      { name: 'End-Term Faculty Records', href: '/faculty-feedback', icon: ClipboardDocumentIcon, roles: ['admin', 'AdminLite', 'user'] },
+      { name: 'End-Term Faculty Records', href: '/faculty-feedback', icon: ClipboardDocumentIcon, roles: ['admin', 'AdminLite'] },
       { name: 'Mid-Term Faculty Records', href: '/midterm-faculty-feedback', icon: ClipboardDocumentIcon, roles: ['admin', 'AdminLite', 'user'] },
       { name: 'End-Term Feedback', href: '/my-end-term-feedback', icon: ClipboardDocumentCheckIcon, roles: ['admin', 'Faculty', 'Visiting Faculty'] },
       { name: 'Mid-Term Feedback', href: '/my-course-feedback', icon: ClipboardDocumentCheckIcon, roles: ['admin', 'Faculty', 'Visiting Faculty'] },

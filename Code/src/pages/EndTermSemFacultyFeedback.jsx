@@ -63,6 +63,8 @@ import {
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso } from 'react-virtuoso';
 import { endTermSemFacultyFeedbackService } from '../services/endTermSemFacultyFeedbackService';
+import { authService } from '../services/authService';
+import { Navigate } from 'react-router-dom';
 
 // Shimmer Animation
 const Shimmer = () => (
@@ -103,6 +105,13 @@ const SkeletonMobileCard = () => (
 );
 
 function EndTermSemFacultyFeedback() {
+  const _currentUser = authService.getCurrentUser();
+  // Faculty and Visiting Faculty must not access the all-records admin view;
+  // redirect them to their personal end-term feedback dashboard.
+  if (_currentUser?.role === 'Faculty' || _currentUser?.role === 'Visiting Faculty') {
+    return <Navigate to="/my-end-term-feedback" replace />;
+  }
+
   const columns = [
     { key: 'term', label: 'Term', filterable: true, formatter: 'text', width: '80px' },
     { key: 'course_offering', label: 'Course Offering', filterable: true, formatter: 'text', width: '130px' },

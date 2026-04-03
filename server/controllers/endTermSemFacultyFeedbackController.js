@@ -4,9 +4,39 @@ const redisClient = require('../utils/redisClient');
 const sequelize = require('../config/connection');
 const EndTermSemFacultyFeedback = require('../models/EndTermSemFacultyFeedback');
 const FeedbackQuestion = require('../models/FeedbackQuestion');
+const User = require('../models/User');
 const cacheEndTermSemFacultyFeedback = require('../service/cacheEndTermSemFacultyFeedback'); // Import to trigger refresh on writes
 require('dotenv').config();
 const { importEndTermSemFacultyFeedbackData } = require('./importEndTermSemFacultyFeedbackController');
+
+// ── Helper: resolve faculty full name from JWT user id ───────────────────────
+async function resolveFacultyName(userId) {
+  const user = await User.findByPk(userId);
+  if (!user) return { error: 'User not found', status: 404 };
+  if (!user.username) return { error: 'No name/username linked to your account', status: 404 };
+  return { name: user.username };
+}
+
+// ── Helper: WHERE clause matching any of the four faculty-name slots ──────────
+function buildNameWhere(facultyName) {
+  const search = `%${facultyName.trim()}%`;
+  return {
+    [Op.or]: [
+      { primary_faculty_full_name:   { [Op.iLike]: search } },
+      { secondary_faculty_full_name: { [Op.iLike]: search } },
+      { third_faculty_full_name:     { [Op.iLike]: search } },
+      { fourth_faculty_full_name:    { [Op.iLike]: search } },
+    ],
+  };
+}
+
+// ── Helper: fetch end-term feedback questions ordered ─────────────────────────
+async function fetchQuestions() {
+  return FeedbackQuestion.findAll({
+    order: [['question_order', 'ASC']],
+    raw:   true,
+  });
+}
 
 const endTermSemFacultyFeedbackController = {
   async getAllEndTermSemFacultyFeedback(req, res) {

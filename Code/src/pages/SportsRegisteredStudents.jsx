@@ -131,6 +131,7 @@ function SportsRegisteredStudents() {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [deleteId, setDeleteId] = useState(null);
   const [isImporting, setIsImporting] = useState(false);
+  const [isImportingRescheduled, setIsImportingRescheduled] = useState(false);
 
   // ...
 
@@ -156,6 +157,20 @@ function SportsRegisteredStudents() {
       toast({ title: 'Error', description: error.response?.data?.message || error.message, status: 'error', duration: 3000 });
     } finally {
       setIsImporting(false);
+    }
+  };
+
+  const handleImportRescheduled = async () => {
+    setIsImportingRescheduled(true);
+    try {
+      const result = await sportsRegisteredStudentsService.importRescheduledSportsData();
+      toast({ title: 'Rescheduled Classes Imported', description: result.message, status: 'success', duration: 3000 });
+      // Schedule doesn't usually need a table refresh since this page is for students registrations,
+      // but if the user wants it to trigger a refresh we can.
+    } catch (error) {
+      toast({ title: 'Error', description: error.response?.data?.message || error.message, status: 'error', duration: 3000 });
+    } finally {
+      setIsImportingRescheduled(false);
     }
   };
 
@@ -502,6 +517,16 @@ function SportsRegisteredStudents() {
             </Box>
 
             <HStack align="flex-end" spacing={2}>
+              <Button
+                leftIcon={<CalendarIcon className="h-5 w-5" />}
+                onClick={handleImportRescheduled}
+                isDisabled={isImportingRescheduled || isImporting}
+                colorScheme="orange"
+                variant="solid"
+                size="sm"
+              >
+                Rescheduled Classes
+              </Button>
               <Button
                 leftIcon={<ArrowPathRoundedSquareIcon className="h-5 w-5" />}
                 onClick={handleImportAddDrop}

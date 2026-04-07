@@ -4,7 +4,7 @@ const redisClient = require('../utils/redisClient');
 const sequelize = require('../config/connection');
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const { cacheSportsRegisteredStudents } = require('../service/cacheSportsRegisteredStudents'); // Import to trigger refresh on writes
-const { importSportsRegisteredStudentsData, importSportsCourseSetupData, importAddDropData } = require('./importSportsRegisteredStudentsController');
+const { importSportsRegisteredStudentsData, importSportsCourseSetupData, importAddDropData, importRescheduledSportsData } = require('./importSportsRegisteredStudentsController');
 require('dotenv').config();
 
 const sportsRegisteredStudentsController = {
@@ -346,6 +346,20 @@ const sportsRegisteredStudentsController = {
     } catch (error) {
       console.error('Error importing Add/Drop data:', error);
       res.status(500).json({ message: 'Error importing Add/Drop data', error: error.message });
+    }
+  },
+
+  async importRescheduledData(req, res) {
+    try {
+      const response = await importRescheduledSportsData();
+      if (response.success) {
+        res.json({ message: response.message });
+      } else {
+        res.status(400).json({ message: response.message });
+      }
+    } catch (error) {
+      console.error('Error importing rescheduled sports data:', error);
+      res.status(500).json({ message: 'Error importing rescheduled sports data', error: error.message });
     }
   },
 };

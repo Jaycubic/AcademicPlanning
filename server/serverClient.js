@@ -33,7 +33,9 @@ app.use(
           "ws://flameprogramoffice.in",
           "wss://flameprogramoffice.in",
           "https://cloudflareinsights.com",
-          "https://*.cloudflareinsights.com"
+          "https://*.cloudflareinsights.com",
+          "https://fonts.googleapis.com",
+          "https://fonts.gstatic.com"
         ],
         workerSrc: ["'self'", "blob:"],
         objectSrc: ["'none'"],

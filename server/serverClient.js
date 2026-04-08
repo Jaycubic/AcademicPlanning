@@ -17,31 +17,29 @@ const REMOTE_PHOTO_BASE = 'http://flameprogramoffice.in/api/Photos';
 app.use(
   helmet({
     contentSecurityPolicy: {
-      directives: {
-        defaultSrc: ["'self'"],
-        scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", "https://apis.google.com", "https://static.cloudflareinsights.com"],
-        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
-        styleSrcElem: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
-        fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
-        // Allow images from self, data, blob, any https host, and explicitly via.placeholder.com
-        imgSrc: ["'self'", "data:", "blob:", "https:", "http:", "https://via.placeholder.com"],
-        // Allow fetch/websocket direct to backend origin
-        connectSrc: [
-          "'self'",
-          "http://flameprogramoffice.in",
-          "https://flameprogramoffice.in",
-          "ws://flameprogramoffice.in",
-          "wss://flameprogramoffice.in",
-          "https://cloudflareinsights.com",
-          "https://*.cloudflareinsights.com",
-          "https://fonts.googleapis.com",
-          "https://fonts.gstatic.com"
-        ],
-        workerSrc: ["'self'", "blob:"],
-        objectSrc: ["'none'"],
-        baseUri: ["'self'"],
-        frameAncestors: ["'self'"],
-      },
+        directives: {
+          "default-src": ["'self'"],
+          "script-src": ["'self'", "'unsafe-inline'", "'unsafe-eval'", "https://apis.google.com", "https://static.cloudflareinsights.com"],
+          "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+          "style-src-elem": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+          "font-src": ["'self'", "https://fonts.gstatic.com", "data:"],
+          "img-src": ["'self'", "data:", "blob:", "https:", "http:", "https://via.placeholder.com"],
+          "connect-src": [
+            "'self'",
+            "http://flameprogramoffice.in",
+            "https://flameprogramoffice.in",
+            "ws://flameprogramoffice.in",
+            "wss://flameprogramoffice.in",
+            "https://cloudflareinsights.com",
+            "https://*.cloudflareinsights.com",
+            "https://fonts.googleapis.com",
+            "https://fonts.gstatic.com"
+          ],
+          "worker-src": ["'self'", "blob:"],
+          "object-src": ["'none'"],
+          "base-uri": ["'self'"],
+          "frame-ancestors": ["'self'"],
+        },
     },
   })
 );

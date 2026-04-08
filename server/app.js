@@ -118,6 +118,9 @@ app.use(helmet({
     directives: {
       ...helmet.contentSecurityPolicy.getDefaultDirectives(),
       "img-src": ["'self'", "data:", "https:", "http:", "blob:"],
+      "connect-src": ["'self'", "https://fonts.googleapis.com", "https://fonts.gstatic.com"],
+      "font-src": ["'self'", "https://fonts.gstatic.com", "data:"],
+      "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
     },
   },
 }));

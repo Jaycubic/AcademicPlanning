@@ -26,14 +26,14 @@ app.use(
           "img-src": ["'self'", "data:", "blob:", "https:", "http:", "https://via.placeholder.com"],
           "connect-src": [
             "'self'",
+            "https://fonts.googleapis.com",
+            "https://fonts.gstatic.com",
             "http://flameprogramoffice.in",
             "https://flameprogramoffice.in",
             "ws://flameprogramoffice.in",
             "wss://flameprogramoffice.in",
             "https://cloudflareinsights.com",
-            "https://*.cloudflareinsights.com",
-            "https://fonts.googleapis.com",
-            "https://fonts.gstatic.com"
+            "https://*.cloudflareinsights.com"
           ],
           "worker-src": ["'self'", "blob:"],
           "object-src": ["'none'"],

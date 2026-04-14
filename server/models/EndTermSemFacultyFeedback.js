@@ -1,3 +1,4 @@
+// server/models/EndTermSemFacultyFeedback.js
 const { DataTypes } = require('sequelize');
 const sequelize = require('../config/connection');
 
@@ -140,6 +141,18 @@ const EndTermSemFacultyFeedback = sequelize.define('end_term_sem_faculty_feedbac
     type: DataTypes.INTEGER,
     allowNull: true,
   },
+  primary_instructor_calc_1: {
+    type: DataTypes.FLOAT,
+    allowNull: true,
+  },
+  primary_instructor_calc_2: {
+    type: DataTypes.FLOAT,
+    allowNull: true,
+  },
+  primary_instructor_weighted_average: {
+    type: DataTypes.FLOAT,
+    allowNull: true,
+  },
   sf_visiting: {
     type: DataTypes.BOOLEAN,
     allowNull: true,
@@ -162,6 +175,18 @@ const EndTermSemFacultyFeedback = sequelize.define('end_term_sem_faculty_feedbac
   },
   secondary_faculty_credits: {
     type: DataTypes.INTEGER,
+    allowNull: true,
+  },
+  secondary_instructor_calc_1: {
+    type: DataTypes.FLOAT,
+    allowNull: true,
+  },
+  secondary_instructor_calc_2: {
+    type: DataTypes.FLOAT,
+    allowNull: true,
+  },
+  secondary_instructor_weighted_average: {
+    type: DataTypes.FLOAT,
     allowNull: true,
   },
   tf_visiting: {
@@ -188,6 +213,18 @@ const EndTermSemFacultyFeedback = sequelize.define('end_term_sem_faculty_feedbac
     type: DataTypes.INTEGER,
     allowNull: true,
   },
+  third_instructor_calc_1: {
+    type: DataTypes.FLOAT,
+    allowNull: true,
+  },
+  third_instructor_calc_2: {
+    type: DataTypes.FLOAT,
+    allowNull: true,
+  },
+  third_instructor_weighted_average: {
+    type: DataTypes.FLOAT,
+    allowNull: true,
+  },
   ff_visiting: {
     type: DataTypes.BOOLEAN,
     allowNull: true,
@@ -210,6 +247,18 @@ const EndTermSemFacultyFeedback = sequelize.define('end_term_sem_faculty_feedbac
   },
   fourth_faculty_credits: {
     type: DataTypes.INTEGER,
+    allowNull: true,
+  },
+  fourth_instructor_calc_1: {
+    type: DataTypes.FLOAT,
+    allowNull: true,
+  },
+  fourth_instructor_calc_2: {
+    type: DataTypes.FLOAT,
+    allowNull: true,
+  },
+  fourth_instructor_weighted_average: {
+    type: DataTypes.FLOAT,
     allowNull: true,
   },
   comments: {

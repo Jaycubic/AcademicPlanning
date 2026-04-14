@@ -15,7 +15,7 @@ const CommentAnalysis           = require('../models/CommentAnalysis');
 // ── Config ────────────────────────────────────────────────────────────────────
 const BATCH_SIZE    = 50;   // comments per Gemini call
 const BATCH_DELAY   = 1200; // ms between batches (stay inside free-tier rate limits)
-const MODEL_NAME    = 'gemini-1.5-flash';
+const MODEL_NAME    = 'gemini-2.5-flash-lite';
 const VALID_LABELS  = new Set(['positive', 'neutral', 'negative']);
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

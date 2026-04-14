@@ -136,11 +136,9 @@ const server = http.createServer(app);
 const io = setupSocket(server);
 
 // Webhook MUST be mounted BEFORE any body-parsing auth middleware that might
-// reject unsigned requests.  The webhook validates its own secret internally.
-app.use('/api/webhooks',          webhookRoutes);
- 
-// Comment-analysis endpoints (token-protected via validateToken in the router)
-app.use('/api/comment-analysis',  commentAnalysisRoutes);
+// reject unsigned requests. The webhook validates its own secret internally.
+// We explicitly add express.json() here so it can parse the Apps Script payload.
+app.use('/api/webhooks', express.json(), webhookRoutes);
 
 // Middleware
 // duplicate helmet removed
@@ -172,6 +170,8 @@ app.use((req, res, next) => {
 });
 
 // Routes
+// (Token-protected via validateToken in the router itself)
+app.use('/api/comment-analysis', commentAnalysisRoutes);
 app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/roles', roleRoutes);
 app.use('/api/users', userRoutes);

@@ -259,13 +259,15 @@ async function importEndTermSemFacultyFeedbackData() {
       }
       console.log(`Synced ${numQuestions} questions to feedback_questions table`);
 
-      // Truncate child table first (FK constraint: comment_analysis → end_term_sem_faculty_feedback)
-      await CommentAnalysis.destroy({ where: {}, transaction: t, truncate: true });
-      console.log('Table comment_analysis truncated (FK child cleared).');
-
-      // Now safe to truncate the parent table
-      await EndTermSemFacultyFeedback.destroy({ where: {}, transaction: t, truncate: true });
-      console.log('Table EndTermSemFacultyFeedback truncated.');
+      // Use raw TRUNCATE ... CASCADE so Postgres atomically clears the parent table
+      // AND all FK-referencing child tables (e.g. comment_analysis) in one statement.
+      // Sequelize's .destroy({ truncate: true }) emits a plain TRUNCATE without CASCADE
+      // which Postgres blocks whenever any child table still has rows.
+      await sequelize.query(
+        'TRUNCATE TABLE app.end_term_sem_faculty_feedback CASCADE',
+        { transaction: t }
+      );
+      console.log('Table end_term_sem_faculty_feedback (+ FK children) truncated via CASCADE.');
 
       const upsertDataList = [];
       dataRows.forEach((row) => {

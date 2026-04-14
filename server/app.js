@@ -187,6 +187,7 @@ app.use('/api/course-area-master', courseAreaMasterRoutes);
 app.use('/api/classroom-masters', classroomMasterRoutes);
 app.use('/api/studentmaster', studentMasterRoutes);
 app.use('/api/end-term-sem-faculty-feedback', endTermSemFacultyFeedbackRoutes);
+app.use('/api/comment-analysis', require('./routes/commentAnalysisRoutes'));
 app.use('/api/mid-term-faculty-feedback', midTermSemFacultyFeedbackRoutes);
 app.use('/api/visiting-faculty-feedback', visitingFacultyFeedbackRoutes);
 app.use('/api/sports-registered-students', sportsRegisteredStudentsRoutes);

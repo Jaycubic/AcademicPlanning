@@ -2,10 +2,10 @@
 const express    = require('express');
 const router     = express.Router();
 const ctrl       = require('../controllers/commentAnalysisController');
-const { authenticate } = require('../middleware/auth'); // adjust path to your auth middleware
+const { validateToken } = require('../middleware/auth'); // adjust path to your auth middleware
 
 // All routes require authentication
-router.use(authenticate);
+router.use(validateToken);
 
 // POST  /api/comment-analysis/run    – analyse new comments only (admin)
 router.post('/run',   ctrl.run);

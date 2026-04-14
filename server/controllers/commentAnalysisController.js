@@ -14,9 +14,10 @@ const EndTermSemFacultyFeedback  = require('../models/EndTermSemFacultyFeedback'
 
 // ── Shared admin guard ────────────────────────────────────────────────────────
 function requireAdmin(req, res) {
-  if (req.user?.role !== 'admin') {
-    res.status(403).json({ message: 'Admin access required.' });
-    return false;
+  const role = (req.user?.role || '').toLowerCase();
+  if (role !== 'admin') {
+    console.error(`[commentAnalysisController] Access denied. User role: ${req.user?.role}`);
+    return res.status(403).json({ message: 'Admin access required.' });
   }
   return true;
 }

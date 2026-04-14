@@ -14,7 +14,7 @@ const logger = require('./utils/logger');
 
 // Import database connection and models
 const { sequelize } = require("./models");
-
+require('./models/associations');
 
 // Import your Socket setup
 const { setupSocket } = require('./socket.js');
@@ -110,6 +110,8 @@ const pgSpecializationRoutes = require('./routes/PgMscAudit/PgSpecializationRout
 const pgExperientialLearningRoutes = require('./routes/PgMscAudit/PgExperientialLearningRoutes');
 const pgElectiveCourseRoutes = require('./routes/PgMscAudit/PgElectiveCourseRoutes');
 const pgGraduationProjectRoutes = require('./routes/PgMscAudit/PgGraduationProjectRoutes');
+const commentAnalysisRoutes = require('./routes/commentAnalysisRoutes');
+const webhookRoutes = require('./routes/webhookRoutes');
 const app = express();
 
 app.set('trust proxy', 1); // Trust the first proxy (e.g., Cloudflare)
@@ -133,6 +135,12 @@ app.use(globalLimiter);
 const server = http.createServer(app);
 const io = setupSocket(server);
 
+// Webhook MUST be mounted BEFORE any body-parsing auth middleware that might
+// reject unsigned requests.  The webhook validates its own secret internally.
+app.use('/api/webhooks',          webhookRoutes);
+ 
+// Comment-analysis endpoints (token-protected via validateToken in the router)
+app.use('/api/comment-analysis',  commentAnalysisRoutes);
 
 // Middleware
 // duplicate helmet removed
@@ -187,7 +195,6 @@ app.use('/api/course-area-master', courseAreaMasterRoutes);
 app.use('/api/classroom-masters', classroomMasterRoutes);
 app.use('/api/studentmaster', studentMasterRoutes);
 app.use('/api/end-term-sem-faculty-feedback', endTermSemFacultyFeedbackRoutes);
-app.use('/api/comment-analysis', require('./routes/commentAnalysisRoutes'));
 app.use('/api/mid-term-faculty-feedback', midTermSemFacultyFeedbackRoutes);
 app.use('/api/visiting-faculty-feedback', visitingFacultyFeedbackRoutes);
 app.use('/api/sports-registered-students', sportsRegisteredStudentsRoutes);

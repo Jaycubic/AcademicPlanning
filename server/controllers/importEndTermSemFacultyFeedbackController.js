@@ -6,6 +6,7 @@ const { Op, QueryTypes } = require('sequelize');
 const EndTermSemFacultyFeedback = require('../models/EndTermSemFacultyFeedback');
 const FeedbackQuestion = require('../models/FeedbackQuestion');
 const { Op: SequelizeOp } = require('sequelize');
+const analyzeCommentSentiments = require('../service/analyzeCommentSentiments');
 
 async function findUserRowWithRefreshToken() {
   const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
@@ -315,6 +316,16 @@ async function importEndTermSemFacultyFeedbackData() {
       console.log('Transaction successful:', message);
       return { success: true, message };
     });
+
+    // Auto-trigger sentiment analysis in background after successful import.
+    // We deliberately do NOT await — the import HTTP response returns immediately
+    // and the analysis runs asynchronously behind the scenes.
+    if (transactionResult.success) {
+      analyzeCommentSentiments({ forceRerun: true })
+        .then((r) => console.log('[auto-sentiment]', r.message))
+        .catch((e) => console.error('[auto-sentiment] failed:', e.message));
+    }
+
     return transactionResult;
   } catch (e) {
     console.error('Database transaction failed:', e);

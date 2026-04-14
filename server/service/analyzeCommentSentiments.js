@@ -132,11 +132,24 @@ async function analyzeCommentSentiments({ forceRerun = false } = {}) {
         throw new Error(`HTTP ${response.status}: ${body.slice(0, 300)}`);
       }
 
-      const respJson = await response.json().catch(() => ({}));
+      const rawBody = await response.text();
+      let respJson = {};
+      try {
+        respJson = JSON.parse(rawBody);
+      } catch (e) {
+        // Not JSON
+      }
+
       console.log(
         `${tag} Batch ${bIdx + 1}/${batches.length} dispatched` +
         ` (batchId=${batchId}, size=${batch.length}, appsScriptOk=${respJson.ok ?? '?'})`
       );
+
+      // DIAGNOSTIC LOG
+      if (!respJson.ok) {
+        console.warn(`${tag} [DIAGNOSTIC] Apps Script did not return ok=true. RAW RESPONSE:`, rawBody.slice(0, 500));
+      }
+
       dispatchedBatches++;
     } catch (err) {
       console.error(`${tag} Batch ${bIdx + 1} dispatch failed:`, err.message);

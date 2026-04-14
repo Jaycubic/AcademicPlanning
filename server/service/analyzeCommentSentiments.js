@@ -147,7 +147,18 @@ async function analyzeCommentSentiments({ forceRerun = false } = {}) {
 
       // DIAGNOSTIC LOG
       if (!respJson.ok) {
-        console.warn(`${tag} [DIAGNOSTIC] Apps Script did not return ok=true. RAW RESPONSE:`, rawBody.slice(0, 500));
+        console.warn(`${tag} [DIAGNOSTIC] Apps Script returned an error. RAW RESPONSE:`, rawBody.slice(0, 500));
+        
+        // If Gemini is rate-limiting us, we must wait and retry
+        if (rawBody.includes('429') || rawBody.includes('Quota exceeded')) {
+          console.warn(`${tag} Gemini Rate Limit hit ⚠️. Sleeping for 60 seconds and retrying this batch...`);
+          await sleep(61000); // Wait just over 1 minute to clear the limit
+          bIdx--; // Decrement index to strictly retry the SAME batch
+          continue;
+        } else {
+          // If it's not a rate limit, throw so it logs as a dispatch error
+          throw new Error('Apps Script Error: ' + rawBody.slice(0, 300));
+        }
       }
 
       dispatchedBatches++;

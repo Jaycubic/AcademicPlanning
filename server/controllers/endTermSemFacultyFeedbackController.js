@@ -460,6 +460,124 @@ const endTermSemFacultyFeedbackController = {
       return res.status(500).json({ message: 'Server error', error: err.message });
     }
   },
+
+  // ── GET /api/end-term-sem-faculty-feedback/analytics
+  // Returns per-row analytics data for a faculty member across all (or filtered) terms.
+  // Admin: requires faculty_name query param.
+  // Faculty: resolves name from their own JWT.
+  // Optional filter: ?terms=T1,T2
+  async getDashboardAnalytics(req, res) {
+    try {
+      let facultyName;
+
+      if (req.user.role === 'admin') {
+        facultyName = req.query.faculty_name?.trim();
+        if (!facultyName) {
+          return res.status(400).json({ message: 'faculty_name query parameter is required for admin.' });
+        }
+      } else {
+        const resolved = await resolveFacultyName(req.user.userId);
+        if (resolved.error) return res.status(resolved.status).json({ message: resolved.error });
+        facultyName = resolved.name;
+      }
+
+      const where = buildNameWhere(facultyName);
+
+      if (req.query.terms) {
+        const vals = req.query.terms.split(',').filter(Boolean);
+        if (vals.length) where.term = { [Op.in]: vals };
+      }
+
+      const rows = await EndTermSemFacultyFeedback.findAll({
+        where,
+        order: [['term', 'ASC'], ['course_offering', 'ASC']],
+      });
+
+      // Helper: find which slot this faculty is in for a given row
+      const detectSlot = (row) => {
+        const n = facultyName.toLowerCase().trim();
+        if ((row.primary_faculty_full_name   || '').toLowerCase().includes(n)) return 'primary';
+        if ((row.secondary_faculty_full_name || '').toLowerCase().includes(n)) return 'secondary';
+        if ((row.third_faculty_full_name     || '').toLowerCase().includes(n)) return 'third';
+        if ((row.fourth_faculty_full_name    || '').toLowerCase().includes(n)) return 'fourth';
+        return null;
+      };
+
+      // Build per-row analytics
+      const analyticsRows = [];
+      let totalResponses = 0;
+      let totalStudents = 0;
+      let instrTotal = 0, instrCount = 0;
+      let weightedTotal = 0, weightedCount = 0, weightedSum = 0;
+      let creditsSet = new Set();
+
+      for (const row of rows) {
+        const slot = detectSlot(row);
+        if (!slot) continue;
+
+        const prefix = slot === 'third' ? 'third' : slot === 'fourth' ? 'fourth' : slot === 'secondary' ? 'secondary' : 'primary';
+        const instructorAvg  = row[`${prefix}_endterm_instructor_average`];
+        const courseAvg      = row[`${prefix}_endterm_course_average`];
+        const responseCount  = row[`${prefix}_endterm_response_count`];
+        const credits        = row[`${prefix}_faculty_credits`];
+        const weightedAvg    = row[`${prefix}_instructor_weighted_average`];
+        const bookedPlaces   = row.booked_places;
+        const responsePct    = bookedPlaces && responseCount ? Math.round((Number(responseCount) / Number(bookedPlaces)) * 100) : null;
+
+        analyticsRows.push({
+          id:              row.id,
+          term:            row.term,
+          course_offering: row.course_offering,
+          slot,
+          credits:         credits != null ? credits : null,
+          instructorAvg:   instructorAvg != null ? Number(instructorAvg) : null,
+          courseAvg:       courseAvg != null ? Number(courseAvg) : null,
+          responseCount:   responseCount != null ? Number(responseCount) : null,
+          weightedAvg:     weightedAvg != null ? Number(weightedAvg) : null,
+          bookedPlaces:    bookedPlaces != null ? Number(bookedPlaces) : null,
+          responsePct,
+        });
+
+        if (responseCount != null) totalResponses += Number(responseCount);
+        if (bookedPlaces  != null) totalStudents  += Number(bookedPlaces);
+        if (instructorAvg != null) { instrTotal += Number(instructorAvg); instrCount++; }
+        if (weightedAvg   != null && !isNaN(Number(weightedAvg))) {
+          weightedTotal += Number(weightedAvg);
+          weightedSum   += Number(weightedAvg);
+          weightedCount++;
+        }
+        if (credits != null) creditsSet.add(Number(credits));
+      }
+
+      const aggregate = {
+        totalRows:       analyticsRows.length,
+        totalResponses,
+        totalStudents,
+        overallResponsePct: totalStudents > 0 ? Math.round((totalResponses / totalStudents) * 100) : null,
+        avgInstructor:   instrCount > 0 ? (instrTotal / instrCount) : null,
+        weightedAvg:     weightedCount > 0 ? (weightedTotal / weightedCount) : null,
+        weightedSum:     weightedCount > 0 ? weightedSum : null,
+        credits:         creditsSet.size > 0 ? [...creditsSet] : null,
+      };
+
+      const terms = await EndTermSemFacultyFeedback.findAll({
+        attributes: [[fn('DISTINCT', col('term')), 'term']],
+        where: buildNameWhere(facultyName),
+        order: [['term', 'ASC']],
+        raw: true,
+      });
+
+      return res.json({
+        facultyName,
+        rows: analyticsRows,
+        aggregate,
+        allTerms: terms.map(r => r.term).filter(Boolean),
+      });
+    } catch (err) {
+      console.error('getDashboardAnalytics error:', err);
+      return res.status(500).json({ message: 'Server error', error: err.message });
+    }
+  },
 };
 
 module.exports = endTermSemFacultyFeedbackController;

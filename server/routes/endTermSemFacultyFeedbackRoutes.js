@@ -14,6 +14,7 @@ router.get('/my-feedback',        validateToken, endTermSemFacultyFeedbackContro
 router.get('/filter-values',      validateToken, endTermSemFacultyFeedbackController.getFilterValues);
 router.get('/admin/faculty-list', validateToken, endTermSemFacultyFeedbackController.getFacultyList);
 router.get('/admin',              validateToken, endTermSemFacultyFeedbackController.getFeedbackForFacultyAdmin);
+router.get('/analytics',          validateToken, endTermSemFacultyFeedbackController.getDashboardAnalytics);
 
 router.post('/',       validateToken, endTermSemFacultyFeedbackController.createEndTermSemFacultyFeedback);
 router.get('/:id',    validateToken, endTermSemFacultyFeedbackController.getEndTermSemFacultyFeedbackById);

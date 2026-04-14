@@ -68,6 +68,7 @@ function getSlotMetrics(row, slot) {
       courseAvg: row.primary_endterm_course_average,
       responseCount: row.primary_endterm_response_count,
       credits: row.primary_faculty_credits,
+      weightedAvg: row.primary_instructor_weighted_average,
       slotLabel: 'Primary Faculty',
     },
     secondary: {
@@ -76,6 +77,7 @@ function getSlotMetrics(row, slot) {
       courseAvg: row.secondary_endterm_course_average,
       responseCount: row.secondary_endterm_response_count,
       credits: row.secondary_faculty_credits,
+      weightedAvg: row.secondary_instructor_weighted_average,
       slotLabel: 'Secondary Faculty',
     },
     third: {
@@ -84,6 +86,7 @@ function getSlotMetrics(row, slot) {
       courseAvg: row.third_endterm_course_average,
       responseCount: row.third_endterm_response_count,
       credits: row.third_faculty_credits,
+      weightedAvg: row.third_instructor_weighted_average,
       slotLabel: 'Third Faculty',
     },
     fourth: {
@@ -92,6 +95,7 @@ function getSlotMetrics(row, slot) {
       courseAvg: row.fourth_endterm_course_average,
       responseCount: row.fourth_endterm_response_count,
       credits: row.fourth_faculty_credits,
+      weightedAvg: row.fourth_instructor_weighted_average,
       slotLabel: 'Fourth Faculty',
     },
   };
@@ -404,6 +408,7 @@ function EndTermFacultyDashboard() {
   // Aggregate slot-specific metrics across all active rows
   const agg = (() => {
     let instrTotal = 0, courseTotal = 0, responseTotal = 0, count = 0, credits = null;
+    let weightedTotal = 0, weightedCount = 0, weightedSum = 0;
     for (const row of activeRows) {
       const slot = detectSlot(row, facultyName);
       const m = slot ? getSlotMetrics(row, slot) : null;
@@ -412,12 +417,19 @@ function EndTermFacultyDashboard() {
       if (m.courseAvg != null) courseTotal += Number(m.courseAvg);
       if (m.responseCount != null) responseTotal += Number(m.responseCount);
       if (credits == null && m.credits != null) credits = m.credits;
+      if (m.weightedAvg != null && !isNaN(Number(m.weightedAvg))) {
+        weightedTotal += Number(m.weightedAvg);
+        weightedSum += Number(m.weightedAvg);
+        weightedCount++;
+      }
     }
     return {
       avgInstructor: count > 0 ? (instrTotal / count) : null,
       avgCourse: count > 0 ? (courseTotal / count) : null,
       totalResponses: responseTotal,
       credits,
+      weightedAvg: weightedCount > 0 ? (weightedTotal / weightedCount) : null,
+      weightedSum: weightedCount > 0 ? weightedSum : null,
     };
   })();
 
@@ -534,7 +546,7 @@ function EndTermFacultyDashboard() {
           </Box>
 
           {/* Metric cards */}
-          <SimpleGrid columns={[1, 2, 4]} spacing={3}>
+          <SimpleGrid columns={[1, 2, 3, 5]} spacing={3}>
             {/* Instructor Average */}
             <Box bg={bgCard} border="1px solid" borderColor={borderColor} borderRadius="lg" p={4}>
               <Text fontSize="10px" color={textMuted} textTransform="uppercase" letterSpacing="wider" mb={3}>Instructor Average</Text>
@@ -601,18 +613,48 @@ function EndTermFacultyDashboard() {
                 </Box>
               </HStack>
             </Box>
+
+            {/* Weighted Average */}
+            <Box bg={bgCard} border="1px solid" borderColor={borderColor} borderRadius="lg" p={4}>
+              <Text fontSize="10px" color={textMuted} textTransform="uppercase" letterSpacing="wider" mb={3}>Weighted Average</Text>
+              <HStack spacing={3} align="center">
+                <CircularProgress
+                  value={agg.weightedAvg != null ? Math.min((agg.weightedAvg / 5) * 100, 100) : 0}
+                  color={agg.weightedAvg != null && agg.weightedAvg / 5 >= 0.75 ? 'teal.400' : agg.weightedAvg != null && agg.weightedAvg / 5 >= 0.55 ? 'yellow.400' : 'red.400'}
+                  trackColor={trackColor} size="60px" thickness="10px"
+                >
+                  <CircularProgressLabel fontSize="13px" fontWeight="700">
+                    {agg.weightedAvg != null ? agg.weightedAvg.toFixed(2) : '—'}
+                  </CircularProgressLabel>
+                </CircularProgress>
+                <Box>
+                  <Text fontSize="22px" fontWeight="700" lineHeight="1">{agg.weightedAvg != null ? agg.weightedAvg.toFixed(2) : '—'}</Text>
+                  <Text fontSize="11px" color={textMuted} mt={0.5}>
+                    {agg.weightedSum != null ? `Σ = ${agg.weightedSum.toFixed(2)}` : 'no data'}
+                  </Text>
+                </Box>
+              </HStack>
+            </Box>
           </SimpleGrid>
 
           {/* Faculty summary table */}
           <FacultyTable rows={activeRows} facultyName={facultyName} />
 
-          {/* Question Scores Tabs */}
+          {/* Question Scores + Comments Tabs */}
           <Box bg={bgCard} border="1px solid" borderColor={borderColor} borderRadius="xl" overflow="hidden">
             <Tabs colorScheme="blue" isLazy>
               <Box px={4} pt={4} borderBottom="1px solid" borderBottomColor={borderColor}>
                 <TabList>
                   <Tab fontSize="sm">Question Scores (Q1–Q15)</Tab>
                   <Tab fontSize="sm">Learning Outcomes (Q16–Q22)</Tab>
+                  <Tab fontSize="sm">
+                    Comments
+                    {activeRows.filter(r => r.comments?.trim()).length > 0 && (
+                      <Badge ml={2} colorScheme="blue" fontSize="10px" borderRadius="full">
+                        {activeRows.filter(r => r.comments?.trim()).length}
+                      </Badge>
+                    )}
+                  </Tab>
                 </TabList>
               </Box>
 
@@ -636,6 +678,48 @@ function EndTermFacultyDashboard() {
                       );
                     })}
                   </VStack>
+                </TabPanel>
+
+                {/* Comments */}
+                <TabPanel p={0}>
+                  {activeRows.filter(r => r.comments?.trim()).length === 0 ? (
+                    <Box px={5} py={10} textAlign="center">
+                      <Text color={textMuted} fontSize="sm" fontStyle="italic">No comments available for the selected filters.</Text>
+                    </Box>
+                  ) : (
+                    <VStack align="stretch" spacing={0}>
+                      {activeRows.filter(r => r.comments?.trim()).map((row, i) => {
+                        const slot = detectSlot(row, facultyName);
+                        const m = slot ? getSlotMetrics(row, slot) : null;
+                        const isLast = i === activeRows.filter(r => r.comments?.trim()).length - 1;
+                        return (
+                          <Box
+                            key={row.id || i}
+                            px={5} py={4}
+                            borderBottom={isLast ? 'none' : '1px solid'}
+                            borderBottomColor={useColorModeValue('gray.100','gray.700')}
+                          >
+                            <HStack spacing={2} mb={2} flexWrap="wrap">
+                              <Badge colorScheme="blue" fontSize="10px" fontFamily="mono" px={2} py={0.5}>
+                                {row.course_offering}
+                              </Badge>
+                              <Badge colorScheme="gray" fontSize="10px" px={2} py={0.5}>
+                                {row.term}
+                              </Badge>
+                              {m && (
+                                <Badge colorScheme={SLOT_COLORS[slot] || 'gray'} fontSize="10px" px={2} py={0.5}>
+                                  {m.slotLabel}
+                                </Badge>
+                              )}
+                            </HStack>
+                            <Text fontSize="sm" color={textMuted} lineHeight="1.65" whiteSpace="pre-wrap">
+                              {row.comments.trim()}
+                            </Text>
+                          </Box>
+                        );
+                      })}
+                    </VStack>
+                  )}
                 </TabPanel>
               </TabPanels>
             </Tabs>

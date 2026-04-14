@@ -42,6 +42,7 @@ const FacultyProfile = lazy(() => import('./pages/FacultyProfile'))
 const MyFacultyProfile = lazy(() => import('./pages/MyFacultyProfile'))
 const VisitingFacultyMidTermFeedback = lazy(() => import('./pages/VisitingFacultyMidTermFeedback'))
 const EndTermFacultyDashboard = lazy(() => import('./pages/EndTermFacultyDashboard'))
+const CourseFeedbackDashboard = lazy(() => import('./pages/CourseFeedbackDashboard'))
 
 // Loading fallback component (restored to Chakra for theme consistency)
 const LoadingFallback = () => (
@@ -97,6 +98,7 @@ function App() {
             <Route path="/my-profile" element={<MyFacultyProfile />} />
             <Route path="/my-course-feedback" element={<VisitingFacultyMidTermFeedback />} />
             <Route path="/my-end-term-feedback" element={<EndTermFacultyDashboard />} />
+            <Route path="/course-feedback-dashboard" element={<CourseFeedbackDashboard />} />
             <Route path="/" element={<Dashboard />} />
           </Route>
 

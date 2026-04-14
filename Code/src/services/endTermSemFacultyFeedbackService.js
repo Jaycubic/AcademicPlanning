@@ -119,6 +119,19 @@ class EndTermSemFacultyFeedbackService {
     }
   }
 
+  async getDashboardAnalytics(facultyName = '', terms = []) {
+    const headers = await this._headers();
+    const params = {};
+    if (facultyName?.trim()) params.faculty_name = facultyName.trim();
+    if (terms.length > 0) params.terms = terms.join(',');
+    try {
+      const response = await axios.get(`${API_URL}/analytics`, { params, headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
   // ── Sentiment analysis methods ─────────────────────────────────────────────
 
   /**

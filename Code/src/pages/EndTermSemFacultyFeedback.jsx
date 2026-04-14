@@ -60,6 +60,8 @@ import {
   CloudArrowDownIcon,
   XMarkIcon,
   EyeIcon,
+  SparklesIcon,
+  ArrowPathIcon,
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso } from 'react-virtuoso';
 import { endTermSemFacultyFeedbackService } from '../services/endTermSemFacultyFeedbackService';
@@ -185,6 +187,8 @@ function EndTermSemFacultyFeedback() {
   const [sortDir, setSortDir] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [isImporting, setIsImporting] = useState(false);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [sentimentStatus, setSentimentStatus] = useState(null);
   const [loadingFilters, setLoadingFilters] = useState({});
   const [searchInput, setSearchInput] = useState('');
   const [hiddenColumns, setHiddenColumns] = useState(new Set());
@@ -358,6 +362,67 @@ function EndTermSemFacultyFeedback() {
       toast({ title: 'Error', description: error.response?.data?.message || error.message, status: 'error', duration: 3000 });
     } finally {
       setIsImporting(false);
+    }
+  };
+
+  const fetchSentimentStatus = useCallback(async () => {
+    try {
+      const status = await endTermSemFacultyFeedbackService.getSentimentStatus();
+      setSentimentStatus(status);
+    } catch {
+      // status fetch is non-critical; silently ignore
+    }
+  }, []);
+
+  // Call once on mount so the tooltip shows live numbers immediately
+  useEffect(() => { fetchSentimentStatus(); }, [fetchSentimentStatus]);
+
+  const handleRunSentimentAnalysis = async ({ forceRerun = false } = {}) => {
+    setIsAnalyzing(true);
+    try {
+      const result = forceRerun
+        ? await endTermSemFacultyFeedbackService.rerunSentimentAnalysis()
+        : await endTermSemFacultyFeedbackService.runSentimentAnalysis();
+
+      toast({
+        title: forceRerun ? 'Full re-analysis started' : 'Sentiment analysis started',
+        description: result.message,
+        status: 'info',
+        duration: 5000,
+        isClosable: true,
+      });
+
+      // Poll status every 8 s until pending reaches 0
+      const poll = setInterval(async () => {
+        try {
+          const status = await endTermSemFacultyFeedbackService.getSentimentStatus();
+          setSentimentStatus(status);
+          if (status.pending === 0) {
+            clearInterval(poll);
+            setIsAnalyzing(false);
+            toast({
+              title: 'Analysis complete',
+              description: `${status.analysed.toLocaleString()} comments analysed.`,
+              status: 'success',
+              duration: 4000,
+              isClosable: true,
+            });
+          }
+        } catch {
+          clearInterval(poll);
+          setIsAnalyzing(false);
+        }
+      }, 8000);
+
+    } catch (error) {
+      toast({
+        title: 'Analysis failed',
+        description: error.response?.data?.message || error.message,
+        status: 'error',
+        duration: 4000,
+        isClosable: true,
+      });
+      setIsAnalyzing(false);
     }
   };
 
@@ -659,16 +724,86 @@ function EndTermSemFacultyFeedback() {
               )}
             </Box>
 
-            <VStack align="flex-end" spacing={2}>
+            <HStack spacing={2} align="center">
+              {/* Import from Sheet */}
               <Tooltip label="Import from Sheet" hasArrow>
                 <IconButton
                   icon={isImporting ? <Spinner size="sm" /> : <CloudArrowDownIcon className="h-5 w-5" />}
                   onClick={handleImport}
-                  isDisabled={isImporting}
+                  isDisabled={isImporting || isAnalyzing}
                   aria-label="Import from Sheet"
                 />
               </Tooltip>
-            </VStack>
+
+              {/* Run AI Sentiment Analysis */}
+              <Popover placement="bottom-end" isLazy>
+                <PopoverTrigger>
+                  <Box>
+                    <Tooltip
+                      label={
+                        sentimentStatus
+                          ? `AI Sentiment Analysis · ${sentimentStatus.percent_complete}% done (${sentimentStatus.pending.toLocaleString()} pending)`
+                          : 'AI Sentiment Analysis'
+                      }
+                      hasArrow
+                    >
+                      <IconButton
+                        icon={isAnalyzing ? <Spinner size="sm" /> : <SparklesIcon className="h-5 w-5" />}
+                        isDisabled={isImporting || isAnalyzing}
+                        aria-label="Run AI sentiment analysis"
+                        colorScheme={isAnalyzing ? 'yellow' : 'purple'}
+                        variant={isAnalyzing ? 'solid' : 'outline'}
+                      />
+                    </Tooltip>
+                  </Box>
+                </PopoverTrigger>
+                <Portal>
+                  <PopoverContent width="220px">
+                    <PopoverArrow />
+                    <PopoverBody p={3}>
+                      <VStack align="stretch" spacing={2}>
+                        {sentimentStatus && (
+                          <Box>
+                            <Text fontSize="xs" color="gray.500" mb={1}>
+                              {sentimentStatus.analysed.toLocaleString()} analysed
+                              {sentimentStatus.pending > 0 && ` · ${sentimentStatus.pending.toLocaleString()} pending`}
+                            </Text>
+                            {/* Progress bar */}
+                            <Box bg="gray.100" borderRadius="full" h="4px" overflow="hidden">
+                              <Box
+                                bg="purple.400"
+                                h="100%"
+                                width={`${sentimentStatus.percent_complete}%`}
+                                transition="width 0.4s ease"
+                              />
+                            </Box>
+                          </Box>
+                        )}
+                        <Button
+                          size="sm"
+                          leftIcon={<SparklesIcon className="h-4 w-4" />}
+                          colorScheme="purple"
+                          onClick={() => handleRunSentimentAnalysis({ forceRerun: false })}
+                          isDisabled={isAnalyzing || sentimentStatus?.pending === 0}
+                        >
+                          Analyse new
+                        </Button>
+                        <Button
+                          size="sm"
+                          leftIcon={<ArrowPathIcon className="h-4 w-4" />}
+                          variant="outline"
+                          colorScheme="red"
+                          onClick={() => handleRunSentimentAnalysis({ forceRerun: true })}
+                          isDisabled={isAnalyzing}
+                        >
+                          Re-run all
+                        </Button>
+                      </VStack>
+                    </PopoverBody>
+                  </PopoverContent>
+                </Portal>
+              </Popover>
+            </HStack>
           </Flex>
 
           {/* Controls */}

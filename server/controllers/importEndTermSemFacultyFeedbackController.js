@@ -7,6 +7,7 @@ const EndTermSemFacultyFeedback = require('../models/EndTermSemFacultyFeedback')
 const FeedbackQuestion = require('../models/FeedbackQuestion');
 const { Op: SequelizeOp } = require('sequelize');
 const analyzeCommentSentiments = require('../service/analyzeCommentSentiments');
+const CommentAnalysis = require('../models/CommentAnalysis');
 
 async function findUserRowWithRefreshToken() {
   const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
@@ -75,11 +76,11 @@ async function importEndTermSemFacultyFeedbackData() {
     return { success: false, message: `Failed to access spreadsheet: ${e.message}` };
   }
 
-  // Try multiple possible ranges
+  // Try multiple possible ranges — A:BZ covers up to 78 columns (enough for all faculty blocks)
   const possibleRanges = [
-    "End Term Sem Faculty Feedback!A:AZ",
-    "'End Term Sem Faculty Feedback'!A:AZ",
-    ...sheetInfo.map(s => `${s.title}!A:AZ`), // Try all sheet names
+    "End Term Sem Faculty Feedback!A:BZ",
+    "'End Term Sem Faculty Feedback'!A:BZ",
+    ...sheetInfo.map(s => `${s.title}!A:BZ`), // Try all sheet names
   ];
 
   let fetchSuccess = false;
@@ -258,7 +259,11 @@ async function importEndTermSemFacultyFeedbackData() {
       }
       console.log(`Synced ${numQuestions} questions to feedback_questions table`);
 
-      // Truncate the table before import
+      // Truncate child table first (FK constraint: comment_analysis → end_term_sem_faculty_feedback)
+      await CommentAnalysis.destroy({ where: {}, transaction: t, truncate: true });
+      console.log('Table comment_analysis truncated (FK child cleared).');
+
+      // Now safe to truncate the parent table
       await EndTermSemFacultyFeedback.destroy({ where: {}, transaction: t, truncate: true });
       console.log('Table EndTermSemFacultyFeedback truncated.');
 

@@ -118,6 +118,16 @@ async function importEndTermSemFacultyFeedbackData() {
   const headers = values[0].map(h => (h !== null && h !== undefined) ? String(h).trim() : '');
   console.log('Headers:', JSON.stringify(headers));
 
+  // ── Diagnostic: report the exact comments column header found in the sheet ──
+  const commentsColIndex = headers.findIndex(h =>
+    h.toLowerCase().includes('comments or suggestions')
+  );
+  if (commentsColIndex === -1) {
+    console.warn('[DIAGNOSTIC] Comments column NOT found in sheet headers! Check sheet column name.');
+  } else {
+    console.log(`[DIAGNOSTIC] Comments column found at index ${commentsColIndex}, exact header: "${headers[commentsColIndex]}"`);
+  }
+
   // Header to field mapping
   const headerToField = {
     'Term': 'term',
@@ -161,7 +171,11 @@ async function importEndTermSemFacultyFeedbackData() {
     'Fourth Instructor Calc 1': 'fourth_instructor_calc_1',
     'Fourth Instructor Calc 2': 'fourth_instructor_calc_2',
     'Fourth Instructor Weighted Average': 'fourth_instructor_weighted_average',
+    // ── Comments column ──────────────────────────────────────────────────────
+    // The sheet header has been observed both with and without a trailing "?".
+    // Register both so the normalised lookup matches either variant.
     'Do you have any comments or suggestions to improve teaching effectiveness?': 'comments',
+    'Do you have any comments or suggestions to improve teaching effectiveness':  'comments',
   };
 
   // -----------------------------------------------------------------

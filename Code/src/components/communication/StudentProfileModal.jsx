@@ -79,9 +79,9 @@ function MetricCard({ icon, label, value, max, color = '#2563EB', tooltip, sub }
 
 // ─── Pill segmented control ───────────────────────────────────────────────────
 const TABS = [
-  { label: 'Academic Details',          icon: AcademicCapIcon },
-  { label: 'Communication History',     icon: EnvelopeIcon },
-  { label: 'Shortfall Analysis',        icon: ShieldExclamationIcon },
+  { label: 'Academic Details', icon: AcademicCapIcon },
+  { label: 'Communication History', icon: EnvelopeIcon },
+  { label: 'Shortfall Analysis', icon: ShieldExclamationIcon },
 ];
 
 function SegmentedControl({ activeTab, onChange }) {
@@ -152,9 +152,9 @@ function UokRow({ icon, label, value, max = 3, color }) {
 
 // ─── Shortfall card ───────────────────────────────────────────────────────────
 // Parses lines like "For CSIT301: Failed: CSIT201 (R)" into structured cards.
-const COURSE_RE  = /([A-Z]{2,6}\d{3,4})/g;
-const FAILED_RE  = /failed|not met|prerequisite/i;
-const REPEAT_RE  = /\bR\b|\(R\)|repeat/i;
+const COURSE_RE = /([A-Z]{2,6}\d{3,4})/g;
+const FAILED_RE = /failed|not met|prerequisite/i;
+const REPEAT_RE = /\bR\b|\(R\)|repeat/i;
 const MISSING_RE = /missing|shortfall|below|insufficient/i;
 
 function parseShortfallLines(text) {
@@ -162,8 +162,8 @@ function parseShortfallLines(text) {
   const lines = text.split(/\r?\n|;|\.\s+/).map(s => s.trim()).filter(Boolean);
   return lines.map(line => {
     const courses = line.match(COURSE_RE) || [];
-    const isFailed  = FAILED_RE.test(line);
-    const isRepeat  = REPEAT_RE.test(line);
+    const isFailed = FAILED_RE.test(line);
+    const isRepeat = REPEAT_RE.test(line);
     const isMissing = MISSING_RE.test(line);
 
     let type = 'info';
@@ -187,10 +187,12 @@ function parseShortfallLines(text) {
       .replace(/\(R\)/gi, '')
       .trim();
     const primaryCourse = courses[0] || null;
-    const affectedBy    = courses.slice(1);
+    const affectedBy = courses.slice(1);
 
-    return { type, color, bg, border, statusIcon, statusLabel,
-             primaryCourse, affectedBy, detail, raw: line };
+    return {
+      type, color, bg, border, statusIcon, statusLabel,
+      primaryCourse, affectedBy, detail, raw: line
+    };
   });
 }
 
@@ -273,13 +275,13 @@ export default function StudentProfileModal({
 
   if (!selectedRow) return null;
 
-  const cgpa     = parseFloat(selectedRow.cgpa);
-  const cgpaOk   = !isNaN(cgpa) && cgpa >= 5.0;
+  const cgpa = parseFloat(selectedRow.cgpa);
+  const cgpaOk = !isNaN(cgpa) && cgpa >= 5.0;
   const cgpaColor = isNaN(cgpa) ? '#6B7280' : cgpa < 5 ? '#DC2626' : cgpa < 6.5 ? '#D97706' : '#16A34A';
-  const cgpaPct   = isNaN(cgpa) ? 0 : Math.min((cgpa / 10) * 100, 100);
-  const photoUrl  = communicationService.getStudentPhotoUrl(selectedRow.student_id);
-  const hasSF     = !!selectedRow.shortfall_comment;
-  const sfItems   = parseShortfallLines(selectedRow.shortfall_comment || '');
+  const cgpaPct = isNaN(cgpa) ? 0 : Math.min((cgpa / 10) * 100, 100);
+  const photoUrl = communicationService.getStudentPhotoUrl(selectedRow.student_id);
+  const hasSF = !!selectedRow.shortfall_comment;
+  const sfItems = parseShortfallLines(selectedRow.shortfall_comment || '');
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} size="4xl" scrollBehavior="inside"
@@ -288,7 +290,7 @@ export default function StudentProfileModal({
       <ModalContent borderRadius="16px" overflow="hidden" maxH="92vh" bg="#F8FAFC">
 
         {/* ── Hero Banner ────────────────────────────────────────────────────── */}
-        <Box bgGradient="linear(135deg, #0F172A 0%, #1E3A5F 50%, #2563EB 100%)"
+        <Box bgGradient="linear(135deg, #1E3C72 0%, #2A5298 50%, #2563EB 100%)"
           px={6} py={6} position="relative">
           <ModalCloseButton color="rgba(255,255,255,0.7)" top={4} right={4}
             _hover={{ color: 'white', bg: 'rgba(255,255,255,0.1)' }} borderRadius="6px" />
@@ -331,27 +333,6 @@ export default function StudentProfileModal({
                   {selectedRow.minor ? ` · Minor: ${selectedRow.minor}` : ''}
                 </Text>
               )}
-            </Box>
-
-            {/* CGPA hero */}
-            <Box flexShrink={0} textAlign="center">
-              <CircularProgress
-                value={cgpaPct} size="108px" thickness={8} trackColor="rgba(255,255,255,0.1)"
-                color={cgpa < 5 ? '#F87171' : cgpa < 6.5 ? '#FDE68A' : '#86EFAC'}>
-                <CircularProgressLabel>
-                  <VStack spacing={0}>
-                    <Text fontSize="22px" fontWeight={900} color="white" lineHeight={1}>
-                      {isNaN(cgpa) ? '—' : cgpa.toFixed(2)}
-                    </Text>
-                    <Text fontSize="9px" color="rgba(255,255,255,0.5)"
-                      textTransform="uppercase" letterSpacing="0.08em">CGPA</Text>
-                  </VStack>
-                </CircularProgressLabel>
-              </CircularProgress>
-              <Text fontSize="11px" color={cgpaOk ? '#86EFAC' : '#FCA5A5'}
-                fontWeight={600} mt={1}>
-                {isNaN(cgpa) ? '' : cgpaOk ? '✓ On track' : '⚠ Below 5.0'}
-              </Text>
             </Box>
           </Flex>
         </Box>
@@ -411,12 +392,12 @@ export default function StudentProfileModal({
                           {selectedRow.major_earned_credits ?? '—'}
                         </Text>
                       </Flex>
-                      <Progress value={Math.min(((parseFloat(selectedRow.major_earned_credits)||0)/30)*100,100)}
+                      <Progress value={Math.min(((parseFloat(selectedRow.major_earned_credits) || 0) / 30) * 100, 100)}
                         size="xs" colorScheme="blue" borderRadius="full" bg="#F1F5F9" />
                       <Flex justify="space-between" mt={3} mb={1}>
                         <Text fontSize="11px" color="#6B7280">Core courses completed</Text>
                         <Text fontSize="11px" fontWeight={700}
-                          color={(selectedRow.major_core_count||0) > 0 ? '#16A34A' : '#DC2626'}>
+                          color={(selectedRow.major_core_count || 0) > 0 ? '#16A34A' : '#DC2626'}>
                           {selectedRow.major_core_count ?? '—'}
                         </Text>
                       </Flex>
@@ -436,12 +417,12 @@ export default function StudentProfileModal({
                           {selectedRow.minor_earned_credits ?? '—'}
                         </Text>
                       </Flex>
-                      <Progress value={Math.min(((parseFloat(selectedRow.minor_earned_credits)||0)/18)*100,100)}
+                      <Progress value={Math.min(((parseFloat(selectedRow.minor_earned_credits) || 0) / 18) * 100, 100)}
                         size="xs" colorScheme="cyan" borderRadius="full" bg="#F1F5F9" />
                       <Flex justify="space-between" mt={3} mb={1}>
                         <Text fontSize="11px" color="#6B7280">Core courses completed</Text>
                         <Text fontSize="11px" fontWeight={700}
-                          color={(selectedRow.minor_core_count||0) > 0 ? '#16A34A' : '#9CA3AF'}>
+                          color={(selectedRow.minor_core_count || 0) > 0 ? '#16A34A' : '#9CA3AF'}>
                           {selectedRow.minor_core_count ?? '—'}
                         </Text>
                       </Flex>
@@ -455,15 +436,15 @@ export default function StudentProfileModal({
                   </Text>
                   <SimpleGrid columns={{ base: 1, sm: 2, md: 3 }} spacing={2} mb={4}>
                     <UokRow icon={MusicalNoteIcon} label="Fine & Performing Arts"
-                      value={selectedRow.uok_fine}    max={3} color="#9333EA" />
-                    <UokRow icon={GlobeAltIcon}   label="Global Studies"
-                      value={selectedRow.uok_global}  max={3} color="#2563EB" />
-                    <UokRow icon={BookOpenIcon}   label="Humanities"
-                      value={selectedRow.uok_human}   max={3} color="#0891B2" />
-                    <UokRow icon={BeakerIcon}     label="Physical & Natural Sciences"
-                      value={selectedRow.uok_phys}    max={3} color="#059669" />
-                    <UokRow icon={UserGroupIcon}  label="Social Sciences"
-                      value={selectedRow.uok_social}  max={3} color="#D97706" />
+                      value={selectedRow.uok_fine} max={3} color="#9333EA" />
+                    <UokRow icon={GlobeAltIcon} label="Global Studies"
+                      value={selectedRow.uok_global} max={3} color="#2563EB" />
+                    <UokRow icon={BookOpenIcon} label="Humanities"
+                      value={selectedRow.uok_human} max={3} color="#0891B2" />
+                    <UokRow icon={BeakerIcon} label="Physical & Natural Sciences"
+                      value={selectedRow.uok_phys} max={3} color="#059669" />
+                    <UokRow icon={UserGroupIcon} label="Social Sciences"
+                      value={selectedRow.uok_social} max={3} color="#D97706" />
                   </SimpleGrid>
 
                   {/* Shortfall full text */}
@@ -534,7 +515,7 @@ export default function StudentProfileModal({
                         const cgpaRisk = !isNaN(cgpa) && cgpa < 5.0;
                         const recommended = cgpaRisk && hasSF ? 'Academic Probation (AP)'
                           : hasSF || cgpaRisk ? 'Academic Warning (AW)'
-                          : 'Monitor — no immediate action';
+                            : 'Monitor — no immediate action';
                         const urgencyColor = (cgpaRisk && hasSF) ? '#DC2626'
                           : (hasSF || cgpaRisk) ? '#D97706' : '#16A34A';
                         return (
@@ -554,31 +535,41 @@ export default function StudentProfileModal({
                         );
                       })()}
 
-                      {/* CGPA card if risk */}
-                      {!isNaN(cgpa) && cgpa < 5.0 && (
-                        <Box>
-                          <Text fontSize="10px" fontWeight={700} textTransform="uppercase"
-                            letterSpacing="0.08em" color="#DC2626" mb={2}>CGPA Risk</Text>
-                          <Box {...CARD} p={4} bg="#FEF2F2" borderLeft="4px solid #DC2626">
-                            <HStack justify="space-between" mb={2}>
-                              <HStack>
-                                <Icon as={AcademicCapIcon} boxSize={4} color="#DC2626" />
-                                <Text fontSize="13px" fontWeight={600} color="#7F1D1D">
-                                  CGPA Below Intervention Threshold (5.0)
+                      {/* CGPA contextual insight — always shown in shortfall tab as decision support */}
+                      {!isNaN(cgpa) && (() => {
+                        const isAtRisk = cgpa < 5.0;
+                        const bgColor = isAtRisk ? '#FEF2F2' : '#F0FDF4';
+                        const bdColor = isAtRisk ? '#DC2626' : '#16A34A';
+                        const txColor = isAtRisk ? '#DC2626' : '#15803D';
+                        const status = isAtRisk ? '🔴 At Risk — Intervention Required'
+                          : cgpa < 6.5 ? '🟡 Below Standard — Monitor Closely'
+                            : '🟢 On Track';
+                        return (
+                          <Box {...CARD} p={4} bg={bgColor} borderLeft={`4px solid ${bdColor}`}>
+                            <Text fontSize="9px" fontWeight={700} textTransform="uppercase"
+                              letterSpacing="0.08em" color={txColor} mb={2}>Academic Status · CGPA</Text>
+                            <Flex align="center" justify="space-between" mb={2}>
+                              <HStack spacing={2}>
+                                <Icon as={AcademicCapIcon} boxSize={4} color={txColor} />
+                                <Text fontSize="13px" fontWeight={600} color={isAtRisk ? '#7F1D1D' : '#14532D'}>
+                                  {status}
                                 </Text>
                               </HStack>
-                              <Text fontSize="20px" fontWeight={900} color="#DC2626">
-                                {selectedRow.cgpa}
+                              <Text fontSize="24px" fontWeight={900} color={txColor} lineHeight={1}>
+                                {cgpa.toFixed(2)}
                               </Text>
-                            </HStack>
-                            <Progress value={cgpaPct} size="sm" colorScheme="red"
-                              borderRadius="full" bg="#FEE2E2" />
-                            <Text fontSize="11px" color="#B91C1C" mt={2}>
-                              {(10 - cgpa).toFixed(2)} points below the 10.0 scale · {(5.0 - cgpa).toFixed(2)} below intervention threshold
+                            </Flex>
+                            <Progress value={cgpaPct} size="sm"
+                              colorScheme={isAtRisk ? 'red' : cgpa < 6.5 ? 'yellow' : 'green'}
+                              borderRadius="full" bg={isAtRisk ? '#FEE2E2' : '#DCFCE7'} />
+                            <Text fontSize="11px" color={txColor} mt={2} opacity={0.8}>
+                              {isAtRisk
+                                ? `${(5.0 - cgpa).toFixed(2)} pts below the 5.0 intervention threshold`
+                                : `${cgpa.toFixed(2)} / 10.0 — ${cgpaOk ? 'Satisfactory standing' : 'Caution zone'}`}
                             </Text>
                           </Box>
-                        </Box>
-                      )}
+                        );
+                      })()}
 
                       {/* Parsed shortfall items */}
                       {sfItems.length > 0 && (

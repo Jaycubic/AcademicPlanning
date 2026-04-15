@@ -15,18 +15,60 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Modal, ModalOverlay, ModalContent, ModalCloseButton,
   Box, Flex, HStack, VStack, Text, Badge, Icon, Avatar, Tooltip,
-  Button, Input, Select, Spinner, Divider, Progress, CircularProgress,
-  CircularProgressLabel,
+  Button, Input, Select, Spinner,
 } from '@chakra-ui/react';
 import {
   EnvelopeIcon, PaperAirplaneIcon, ExclamationTriangleIcon,
   PaperClipIcon, XMarkIcon, UserGroupIcon, LockClosedIcon,
-  ExclamationCircleIcon, Cog6ToothIcon, CheckCircleIcon,
+  ExclamationCircleIcon, CheckCircleIcon,
 } from '@heroicons/react/24/outline';
 import StudentHistoryPanel from './StudentHistoryPanel';
 import { communicationService } from '../../services/communicationService';
 
-const GRADIENT = 'linear-gradient(135deg, #0F172A 0%, #1E3A5F 50%, #2563EB 100%)';
+// Academic Deep Blue — trustworthy, premium, institutional
+const GRADIENT = 'linear-gradient(135deg, #1E3C72 0%, #2A5298 50%, #2563EB 100%)';
+
+// ─── Plain-text → Editor HTML converter ──────────────────────────────────────
+// Templates stored in DB are plain text with \n line breaks and • bullets.
+// contentEditable innerHTML needs proper HTML for formatting to work.
+function toEditorHtml(text) {
+  if (!text) return '';
+  // Already HTML — pass through
+  if (/<[a-z][\s\S]*?>/i.test(text)) return text;
+
+  const lines = text.split('\n');
+  const result = [];
+  let bulletsBuf = [];
+
+  const flushBullets = () => {
+    if (bulletsBuf.length === 0) return;
+    result.push(`<ul style="margin:4px 0;padding-left:22px">${
+      bulletsBuf.map(b => `<li>${b}</li>`).join('')
+    }</ul>`);
+    bulletsBuf = [];
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    // Bullet lines starting with •, -, *, or ·
+    if (/^\s*[•\-\*·]\s+/.test(line)) {
+      bulletsBuf.push(line.replace(/^\s*[•\-\*·]\s+/, '').trim());
+      continue;
+    }
+    flushBullets();
+
+    if (line.trim() === '') {
+      // Empty line = paragraph break (skip consecutive empties)
+      if (result.length > 0 && result[result.length - 1] !== '<p></p>') {
+        result.push('<p></p>');
+      }
+    } else {
+      result.push(`<p>${line.trim()}</p>`);
+    }
+  }
+  flushBullets();
+  return result.join('');
+}
 
 // ─── TagInput (like NominationView) ──────────────────────────────────────────
 const isValidEmail = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((v || '').trim());
@@ -69,58 +111,176 @@ function TagInput({ tags, setTags, placeholder }) {
   );
 }
 
-// ─── Rich text editor (from NominationView) ───────────────────────────────────
-function ToolBtn({ label, onExec, title, style = {} }) {
-  return (
-    <Tooltip label={title} hasArrow openDelay={400} fontSize="11px">
-      <Button size="xs" variant="ghost" fontFamily="mono" fontSize="11px"
-        px={1.5} minW="26px" h="24px" borderRadius="sm" onClick={onExec}
-        _hover={{ bg: '#E2E8F0' }} style={style}
-        onMouseDown={e => e.preventDefault()}>
+// ─── Gmail-style Rich Text Editor ────────────────────────────────────────────
+function RichEditor({ editorRef }) {
+  const colorRef    = useRef(null);
+  const hlRef       = useRef(null);
+  const [showVars,  setShowVars]  = useState(false);
+  const varsRef     = useRef(null);
+
+  const exec = useCallback((cmd, val = null) => {
+    editorRef.current?.focus();
+    document.execCommand(cmd, false, val);
+  }, [editorRef]);
+
+  const insertVariable = useCallback((varName) => {
+    editorRef.current?.focus();
+    document.execCommand('insertText', false, `{{${varName}}}`);
+    setShowVars(false);
+  }, [editorRef]);
+
+  // Close variable dropdown when clicking outside
+  useEffect(() => {
+    if (!showVars) return;
+    const handler = (e) => {
+      if (varsRef.current && !varsRef.current.contains(e.target)) setShowVars(false);
+    };
+    const tid = setTimeout(() => document.addEventListener('mousedown', handler), 50);
+    return () => { clearTimeout(tid); document.removeEventListener('mousedown', handler); };
+  }, [showVars]);
+
+  const Sep = () => <Box w="1px" h="20px" bg="#E2E8F0" mx={0.5} flexShrink={0} alignSelf="center" />;
+
+  const Btn = ({ label, cmd, val, title, style = {}, active = false }) => (
+    <Tooltip label={title} hasArrow openDelay={400} fontSize="11px" placement="top">
+      <Box as="button" onMouseDown={e => { e.preventDefault(); exec(cmd, val); }}
+        px="7px" h="26px" borderRadius="5px" display="flex" alignItems="center"
+        justifyContent="center" fontSize="12px" fontFamily="mono" flexShrink={0}
+        bg={active ? '#EFF6FF' : 'transparent'}
+        color={active ? '#2563EB' : '#374151'}
+        style={style}
+        _hover={{ bg: '#F1F5F9' }} transition="background 0.1s">
         {label}
-      </Button>
+      </Box>
     </Tooltip>
   );
-}
 
-function RichEditor({ editorRef, initialHtml = '' }) {
-  const ToolSep = () => <Box w="1px" h="18px" bg="#E2E8F0" mx={0.5} flexShrink={0} />;
-  const exec = (cmd, val = null) => { editorRef.current?.focus(); document.execCommand(cmd, false, val); };
-
-  // Set initial content once on mount
-  useEffect(() => {
-    if (editorRef.current && initialHtml) {
-      editorRef.current.innerHTML = initialHtml;
-    }
-  }, [initialHtml]);
+  const VARS = [
+    { key: 'student_name',      label: '👤 Student Name' },
+    { key: 'batch',             label: '🎓 Batch' },
+    { key: 'shortfall_details', label: '⚠ Shortfall Details' },
+    { key: 'sender_name',       label: '✍ Sender Name' },
+  ];
 
   return (
-    <Box border="1px solid #E2E8F0" borderRadius="8px" overflow="hidden"
-      display="flex" flexDirection="column" h="full">
-      <Box bg="#F8FAFC" px={2} py={1.5} borderBottom="1px solid #E2E8F0" flexShrink={0}>
-        <HStack spacing={0.5} flexWrap="wrap" rowGap="4px">
-          <ToolBtn label="B" onExec={() => exec('bold')} title="Bold" style={{ fontWeight: 900 }} />
-          <ToolBtn label="I" onExec={() => exec('italic')} title="Italic" style={{ fontStyle: 'italic' }} />
-          <ToolBtn label="U" onExec={() => exec('underline')} title="Underline" style={{ textDecoration: 'underline' }} />
-          <ToolSep />
-          <ToolBtn label="•" onExec={() => exec('insertUnorderedList')} title="Bullet list" />
-          <ToolBtn label="1." onExec={() => exec('insertOrderedList')} title="Numbered list" />
-          <ToolSep />
-          <ToolBtn label="H" onExec={() => exec('formatBlock', 'h3')} title="Heading" style={{ fontWeight: 800, fontSize: '10px' }} />
-          <ToolBtn label="¶" onExec={() => exec('formatBlock', 'p')} title="Paragraph" style={{ fontSize: '13px' }} />
-          <ToolSep />
-          <ToolBtn label="↩" onExec={() => exec('removeFormat')} title="Clear formatting" />
+    <Box border="1px solid #E2E8F0" borderRadius="10px" overflow="hidden"
+      display="flex" flexDirection="column" h="full" bg="white">
+
+      {/* ── Toolbar ── */}
+      <Box bg="#F8FAFC" px={2} py="6px" borderBottom="1px solid #E2E8F0"
+        flexShrink={0}>
+        {/* Row 1: History + Font size + Text formatting + Color */}
+        <HStack spacing={0} flexWrap="nowrap" overflowX="auto" mb="4px"
+          sx={{ '&::-webkit-scrollbar': { display: 'none' } }}>
+          {/* Undo / Redo */}
+          <Btn label="↩" cmd="undo" title="Undo (Ctrl+Z)" />
+          <Btn label="↪" cmd="redo" title="Redo (Ctrl+Y)" />
+          <Sep />
+          {/* Font size */}
+          <Tooltip label="Font size" hasArrow fontSize="11px" placement="top">
+            <Box as="select" h="26px" fontSize="11px" borderRadius="5px" bg="transparent"
+              border="1px solid #E2E8F0" px={1} color="#374151" flexShrink={0}
+              cursor="pointer" _hover={{ borderColor: '#CBD5E1' }}
+              onMouseDown={e => e.stopPropagation()}
+              onChange={e => { editorRef.current?.focus(); document.execCommand('fontSize', false, e.target.value); }}>
+              <option value="1">10px</option>
+              <option value="2">12px</option>
+              <option value="3" selected>14px</option>
+              <option value="4">16px</option>
+              <option value="5">18px</option>
+              <option value="6">20px</option>
+            </Box>
+          </Tooltip>
+          <Sep />
+          {/* Bold / Italic / Underline / Strikethrough */}
+          <Btn label="B" cmd="bold" title="Bold" style={{ fontWeight: 900 }} />
+          <Btn label="I" cmd="italic" title="Italic" style={{ fontStyle: 'italic' }} />
+          <Btn label="U" cmd="underline" title="Underline" style={{ textDecoration: 'underline' }} />
+          <Btn label="S" cmd="strikeThrough" title="Strikethrough" style={{ textDecoration: 'line-through' }} />
+          <Sep />
+          {/* Text color */}
+          <Tooltip label="Text color" hasArrow fontSize="11px" placement="top">
+            <Box as="button" onMouseDown={e => { e.preventDefault(); colorRef.current?.click(); }}
+              px="7px" h="26px" borderRadius="5px" display="flex" alignItems="center"
+              gap="3px" flexShrink={0} _hover={{ bg: '#F1F5F9' }}>
+              <Box w="14px" h="14px" borderRadius="3px" bg="#374151" />
+              <Box as="span" fontSize="9px" color="#9CA3AF">▼</Box>
+            </Box>
+          </Tooltip>
+          <input ref={colorRef} type="color" hidden defaultValue="#111827"
+            onChange={e => { editorRef.current?.focus(); document.execCommand('foreColor', false, e.target.value); }} />
+          {/* Highlight */}
+          <Tooltip label="Highlight" hasArrow fontSize="11px" placement="top">
+            <Box as="button" onMouseDown={e => { e.preventDefault(); hlRef.current?.click(); }}
+              px="7px" h="26px" borderRadius="5px" display="flex" alignItems="center"
+              gap="3px" flexShrink={0} _hover={{ bg: '#F1F5F9' }}>
+              <Box w="14px" h="10px" borderRadius="2px" bg="#FDE68A" borderBottom="2px solid #D97706" />
+              <Box as="span" fontSize="9px" color="#9CA3AF">▼</Box>
+            </Box>
+          </Tooltip>
+          <input ref={hlRef} type="color" hidden defaultValue="#FEF08A"
+            onChange={e => { editorRef.current?.focus(); document.execCommand('hiliteColor', false, e.target.value); }} />
+          <Sep />
+          {/* Alignment */}
+          <Btn label="⇤" cmd="justifyLeft"   title="Align left" />
+          <Btn label="≡" cmd="justifyCenter" title="Align center" />
+          <Btn label="⇥" cmd="justifyRight"  title="Align right" />
+          <Sep />
+          {/* Lists */}
+          <Btn label="•" cmd="insertUnorderedList" title="Bullet list" />
+          <Btn label="1." cmd="insertOrderedList"  title="Numbered list" />
+          <Sep />
+          {/* Variable insert */}
+          <Box position="relative" flexShrink={0} ref={varsRef}>
+            <Tooltip label="Insert personalization variable" hasArrow fontSize="11px" placement="top">
+              <Box as="button"
+                onMouseDown={e => { e.preventDefault(); setShowVars(p => !p); }}
+                px={2} h="26px" borderRadius="5px" display="flex" alignItems="center"
+                gap="4px" fontSize="11px" fontWeight={600} color="#6B21A8"
+                bg={showVars ? '#F5F3FF' : 'transparent'}
+                border={`1px solid ${showVars ? '#A78BFA' : 'transparent'}`}
+                _hover={{ bg: '#F5F3FF' }}>
+                {'{}'} <Box as="span" fontSize="9px">▼</Box>
+              </Box>
+            </Tooltip>
+            {showVars && (
+              <Box position="absolute" top="30px" left={0} bg="white" border="1px solid #E2E8F0"
+                borderRadius="8px" boxShadow="0 8px 24px rgba(0,0,0,0.12)" zIndex={9999}
+                minW="180px" py={1} overflow="hidden">
+                <Text px={3} py="4px" fontSize="9px" fontWeight={700} textTransform="uppercase"
+                  letterSpacing="0.06em" color="#9CA3AF">Insert Variable</Text>
+                {VARS.map(v => (
+                  <Box key={v.key} as="button" w="full" textAlign="left" px={3} py="8px"
+                    fontSize="12px" color="#374151" _hover={{ bg: '#F5F3FF', color: '#6B21A8' }}
+                    onClick={() => insertVariable(v.key)} display="block">
+                    {v.label}
+                    <Text as="span" fontSize="10px" color="#A78BFA" ml={2}
+                      fontFamily="mono">{`{{${v.key}}}`}</Text>
+                  </Box>
+                ))}
+              </Box>
+            )}
+          </Box>
+          <Sep />
+          <Btn label="✕" cmd="removeFormat" title="Clear all formatting" style={{ color: '#9CA3AF' }} />
         </HStack>
       </Box>
+
+      {/* ── Editable body ── */}
       <Box
         ref={editorRef} contentEditable suppressContentEditableWarning
-        flex={1} p={3} outline="none" overflowY="auto"
-        fontSize="13.5px" lineHeight="1.75" minH="180px"
+        flex={1} px={4} py={3} outline="none" overflowY="auto"
+        fontSize="14px" lineHeight="1.8" minH="180px" bg="white"
         sx={{
-          '& h3': { fontSize: '16px', fontWeight: '800', mt: '8px', mb: '4px' },
-          '& ul, & ol': { pl: '22px' },
-          '& p': { my: '2px' },
+          '& h3': { fontSize: '17px', fontWeight: '700', mt: '10px', mb: '4px', color: '#111827' },
+          '& h4': { fontSize: '15px', fontWeight: '600', mt: '8px', mb: '4px' },
+          '& ul': { pl: '24px', my: '4px' },
+          '& ol': { pl: '24px', my: '4px' },
+          '& p':  { my: '3px' },
+          '& a':  { color: '#2563EB', textDecoration: 'underline' },
+          '&:empty:before': { content: 'attr(data-placeholder)', color: '#CBD5E1', pointerEvents: 'none' },
         }}
+        data-placeholder="Compose your message here…"
       />
     </Box>
   );
@@ -189,10 +349,11 @@ export default function EmailComposerModal({
 
     onFormChange({ messageTypeCode: code, subject: render(mt.default_subject) });
 
-    // Inject personalised body into contentEditable
-    const body = render(mt.default_body);
+    // Inject personalised body — convert plain-text to HTML if needed
+    const rawBody = render(mt.default_body);
+    const bodyHtml = toEditorHtml(rawBody);
     if (editorRef.current) {
-      editorRef.current.innerHTML = body || '';
+      editorRef.current.innerHTML = bodyHtml;
     }
   }, [messageTypes, selectedRow, onFormChange]);
 
@@ -231,7 +392,6 @@ export default function EmailComposerModal({
   if (!selectedRow) return null;
 
   const cgpa       = parseFloat(selectedRow.cgpa);
-  const cgpaPct    = isNaN(cgpa) ? 0 : Math.min((cgpa / 10) * 100, 100);
   const hasSF      = !!selectedRow.shortfall_comment;
   const photoUrl   = communicationService.getStudentPhotoUrl(selectedRow.student_id);
   const hasEmail   = !!selectedRow.student_email;
@@ -275,20 +435,6 @@ export default function EmailComposerModal({
                     fontSize="10px" px={2}>Has shortfall</Badge>
                 )}
               </HStack>
-            </Box>
-            <Box textAlign="center" flexShrink={0}>
-              <CircularProgress value={cgpaPct} size="72px" thickness={8}
-                trackColor="rgba(255,255,255,0.1)"
-                color={cgpa < 5 ? '#F87171' : cgpa < 6.5 ? '#FDE68A' : '#86EFAC'}>
-                <CircularProgressLabel>
-                  <VStack spacing={0}>
-                    <Text fontSize="16px" fontWeight={900} color="white" lineHeight={1}>
-                      {isNaN(cgpa) ? '—' : cgpa.toFixed(2)}
-                    </Text>
-                    <Text fontSize="8px" color="rgba(255,255,255,0.5)" textTransform="uppercase">CGPA</Text>
-                  </VStack>
-                </CircularProgressLabel>
-              </CircularProgress>
             </Box>
           </Flex>
         </Box>
@@ -344,7 +490,6 @@ export default function EmailComposerModal({
                   { label: 'Major', value: selectedRow.major },
                   { label: 'Minor', value: selectedRow.minor },
                   { label: 'Total Credits', value: selectedRow.total_earned_credits },
-                  { label: 'Sports Credits', value: selectedRow.sports },
                 ].filter(f => f.value).map(f => (
                   <Flex key={f.label} justify="space-between" align="flex-start">
                     <Text fontSize="10px" color="#9CA3AF" flexShrink={0} mr={2}>{f.label}</Text>
@@ -404,8 +549,8 @@ export default function EmailComposerModal({
 
                 {/* From */}
                 <HStack py={2.5} align="center" spacing={3}>
-                  <Text fontSize="11px" fontWeight={700} color="#9CA3AF" w="52px"
-                    flexShrink={0} textTransform="uppercase" letterSpacing="0.06em">From</Text>
+                  <Text fontSize="11px" fontWeight={700} color="#9CA3AF" w="56px"
+                    flexShrink={0} whiteSpace="nowrap" textTransform="uppercase" letterSpacing="0.06em">From</Text>
                   {!hasConfigs ? (
                     <Tooltip
                       label="No sender email configured. Click the ⚙ icon in the dashboard header to set up SMTP."
@@ -437,8 +582,8 @@ export default function EmailComposerModal({
 
                 {/* To — auto-filled, locked */}
                 <HStack py={2.5} align="center" spacing={3}>
-                  <Text fontSize="11px" fontWeight={700} color="#9CA3AF" w="52px"
-                    flexShrink={0} textTransform="uppercase" letterSpacing="0.06em">To</Text>
+                  <Text fontSize="11px" fontWeight={700} color="#9CA3AF" w="56px"
+                    flexShrink={0} whiteSpace="nowrap" textTransform="uppercase" letterSpacing="0.06em">To</Text>
                   <HStack flex={1}>
                     <HStack bg="#EFF6FF" borderRadius="full" px={3} py={1} spacing={2}>
                       <Text fontSize="12px" fontWeight={600} color="#1D4ED8">

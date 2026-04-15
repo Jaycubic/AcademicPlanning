@@ -108,6 +108,8 @@ const communicationDashboardController = {
   },
 
   // ── Below: all delegated to Rust via rustCommProxy ─────────────────────────
+  // getMessageTypes and getEmailConfigs have a Sequelize fallback so templates
+  // and email configs load even when the Rust microservice is offline.
 
   async getStudentHistory(req, res) {
     try {
@@ -116,25 +118,149 @@ const communicationDashboardController = {
     } catch (err) { forwardRustError(err, res); }
   },
 
+  // ── Message types: Rust first, Sequelize fallback ─────────────────────────
   async getMessageTypes(req, res) {
+    // 1. Try Rust (cached in Redis, fastest path)
     try {
       const data = await rustProxy.getMessageTypes();
-      res.json(data);
-    } catch (err) { forwardRustError(err, res); }
-  },
+      return res.json(data);
+    } catch (rustErr) {
+      console.warn('[CommDashboard] Rust getMessageTypes failed — falling back to Sequelize:', rustErr.message);
+    }
 
-  async sendEmail(req, res) {
+    // 2. Fallback: direct DB via Sequelize
     try {
-      const data = await rustProxy.sendEmail(req.body);
-      res.json(data);
-    } catch (err) { forwardRustError(err, res); }
+      const CommunicationMessageType = require('../models/CommunicationMessageType');
+      let types = await CommunicationMessageType.findAll({
+        where: { is_active: true },
+        order: [['sort_order', 'ASC']],
+        raw: true,
+      });
+
+      // 3. If table is empty, seed defaults so the UI always has templates
+      if (types.length === 0) {
+        console.log('[CommDashboard] No message types in DB — seeding defaults');
+        const defaults = [
+          {
+            id: require('crypto').randomUUID(),
+            code: 'AW', label: 'Academic Warning', sort_order: 1, is_active: true,
+            default_subject: 'Academic Warning Notice — {{student_name}} (Batch {{batch}})',
+            default_body: [
+              'Dear {{student_name}},',
+              '',
+              'We are writing to formally inform you that you have been issued an Academic Warning based on the results of your latest academic audit for Batch {{batch}}.',
+              '',
+              'The following shortfall(s) have been identified:',
+              '',
+              '{{shortfall_details}}',
+              '',
+              'An Academic Warning is a serious indicator that your academic progress requires immediate attention. We urge you to:',
+              '  • Meet with your academic advisor at the earliest opportunity.',
+              '  • Review your course completion requirements carefully.',
+              '  • Create a concrete remediation plan to address the identified shortfalls.',
+              '',
+              'Please be aware that continued academic shortfalls may result in further academic actions, including Academic Probation.',
+              '',
+              'This notice has been issued by: {{sender_name}}',
+              '',
+              'Regards,',
+              'Office of Academic Planning',
+            ].join('\n'),
+          },
+          {
+            id: require('crypto').randomUUID(),
+            code: 'AP', label: 'Academic Probation', sort_order: 2, is_active: true,
+            default_subject: 'Academic Probation Notice — {{student_name}} (Batch {{batch}})',
+            default_body: [
+              'Dear {{student_name}},',
+              '',
+              'This letter formally notifies you that you have been placed on Academic Probation, effective immediately, based on the academic audit conducted for Batch {{batch}}.',
+              '',
+              'The following critical shortfall(s) were identified:',
+              '',
+              '{{shortfall_details}}',
+              '',
+              'Academic Probation is a formal academic status indicating that your standing within the institution is at risk. The following conditions now apply:',
+              '  • You must attend a mandatory meeting with your Dean or Head of Department within 5 working days.',
+              '  • A written remediation plan must be submitted within 7 working days.',
+              '  • Failure to comply or show measurable improvement may result in further disciplinary action, including suspension.',
+              '',
+              'This notice has been issued by: {{sender_name}}',
+              '',
+              'Regards,',
+              'Office of Academic Planning',
+            ].join('\n'),
+          },
+          {
+            id: require('crypto').randomUUID(),
+            code: 'LOA', label: 'Leave of Absence', sort_order: 3, is_active: true,
+            default_subject: 'Leave of Absence Communication — {{student_name}} (Batch {{batch}})',
+            default_body: [
+              'Dear {{student_name}},',
+              '',
+              'We are writing regarding your Leave of Absence status and its potential impact on your academic progression for Batch {{batch}}.',
+              '',
+              '{{shortfall_details}}',
+              '',
+              'Please note that a Leave of Absence may affect your ability to complete certain academic requirements within the standard timeline. We strongly encourage you to:',
+              '  • Review your academic plan with your advisor before or upon your return.',
+              '  • Confirm reinstatement requirements with the Registrar\'s Office.',
+              '  • Ensure all outstanding shortfalls are addressed upon your return.',
+              '',
+              'This communication has been issued by: {{sender_name}}',
+              '',
+              'Regards,',
+              'Office of Academic Planning',
+            ].join('\n'),
+          },
+        ];
+
+        // Upsert into DB
+        try {
+          for (const mt of defaults) {
+            await CommunicationMessageType.upsert({
+              ...mt,
+              created_at: new Date(), updated_at: new Date(),
+            });
+          }
+          types = defaults;
+        } catch (seedErr) {
+          console.warn('[CommDashboard] Seeding failed (non-fatal):', seedErr.message);
+          types = defaults; // Return in-memory even if DB upsert fails
+        }
+      }
+
+      return res.json(types);
+    } catch (dbErr) {
+      console.error('[CommDashboard] Sequelize fallback for getMessageTypes also failed:', dbErr.message);
+      return res.status(503).json({ message: 'Message types unavailable — both Rust and DB failed', error: dbErr.message });
+    }
   },
 
+  // ── Email configs: Rust first, Sequelize fallback ─────────────────────────
   async getEmailConfigs(req, res) {
+    // 1. Try Rust
     try {
       const data = await rustProxy.getEmailConfigs();
-      res.json(data);
-    } catch (err) { forwardRustError(err, res); }
+      return res.json(data);
+    } catch (rustErr) {
+      console.warn('[CommDashboard] Rust getEmailConfigs failed — falling back to Sequelize:', rustErr.message);
+    }
+
+    // 2. Fallback: direct DB
+    try {
+      const EmailConfiguration = require('../models/EmailConfiguration');
+      const configs = await EmailConfiguration.findAll({
+        where: { is_active: true },
+        order: [['created_at', 'ASC']],
+        attributes: { exclude: ['email_pass'] }, // Never expose password
+        raw: true,
+      });
+      return res.json(configs);
+    } catch (dbErr) {
+      console.error('[CommDashboard] Sequelize fallback for getEmailConfigs also failed:', dbErr.message);
+      return res.status(503).json({ message: 'Email configs unavailable', error: dbErr.message });
+    }
   },
 
   async createEmailConfig(req, res) {
@@ -168,6 +294,13 @@ const communicationDashboardController = {
   async testEmailConfig(req, res) {
     try {
       const data = await rustProxy.testEmailConfig(req.params.id);
+      res.json(data);
+    } catch (err) { forwardRustError(err, res); }
+  },
+
+  async sendEmail(req, res) {
+    try {
+      const data = await rustProxy.sendEmail(req.body);
       res.json(data);
     } catch (err) { forwardRustError(err, res); }
   },

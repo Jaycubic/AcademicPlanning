@@ -2,6 +2,10 @@
 const express = require('express');
 const router = express.Router();
 const ctrl = require('../controllers/communicationDashboardController');
+const { validateToken } = require('../middleware/auth');
+
+// All communication routes require a valid session token
+router.use(validateToken);
 
 // Snapshot listing (reuses save-audit snapshots, but also exposed here for convenience)
 router.get('/snapshots', ctrl.getSnapshots);

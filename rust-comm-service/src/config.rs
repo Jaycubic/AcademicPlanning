@@ -25,18 +25,23 @@ impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
         dotenv::dotenv().ok();
 
-        // ── PostgreSQL ─────────────────────────────────────────────────────────
-        // Prefer DATABASE_URL if set explicitly, otherwise build from DBP_* vars
-        // (the same vars used by server/config/connection.js)
+        // Use DATABASE_URL only if it's a valid postgres connection string.
+        // The .env may contain DATABASE_URL for other services (e.g. HTTP URLs);
+        // in that case fall through to the DBP_* vars used by Node.js connection.js
         let database_url = match env::var("DATABASE_URL") {
-            Ok(url) if !url.is_empty() => url,
+            Ok(url) if url.starts_with("postgres") => {
+                tracing::info!("DB: using DATABASE_URL");
+                url
+            }
             _ => {
                 let name = env::var("DBP_NAME").unwrap_or_else(|_| "academicplanning".into());
                 let user = env::var("DBP_USER").unwrap_or_else(|_| "postgres".into());
                 let pass = env::var("DBP_PASSWORD").unwrap_or_default();
                 let host = env::var("DBP_HOST").unwrap_or_else(|_| "127.0.0.1".into());
                 let port = env::var("DBP_PORT").unwrap_or_else(|_| "5432".into());
-                format!("postgres://{}:{}@{}:{}/{}", user, pass, host, port, name)
+                let url  = format!("postgres://{}:{}@{}:{}/{}", user, pass, host, port, name);
+                tracing::info!("DB: using DBP_* vars → host={} db={}", host, name);
+                url
             }
         };
 

@@ -84,7 +84,7 @@ pub async fn send(
                     "UPDATE app.student_communication_logs
                      SET delivery_status = 'sent', sent_at = $1 WHERE id = $2"
                 )
-                .bind(Utc::now().naive_utc())
+                .bind(Utc::now())
                 .bind(log_id)
                 .execute(&db_clone)
                 .await;

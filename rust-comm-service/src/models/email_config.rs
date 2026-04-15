@@ -1,7 +1,8 @@
 // src/models/email_config.rs
 // Mirrors server/models/EmailConfiguration.js
+// TIMESTAMPTZ columns → chrono::DateTime<Utc>
 
-use chrono::NaiveDateTime;
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -19,12 +20,12 @@ pub struct EmailConfig {
     pub is_default:  bool,
     pub is_active:   bool,
     pub created_by:  Option<String>,
-    pub created_at:  Option<NaiveDateTime>,
-    pub updated_at:  Option<NaiveDateTime>,
+    pub created_at:  Option<DateTime<Utc>>,
+    pub updated_at:  Option<DateTime<Utc>>,
 }
 
 /// Public view — email_pass omitted. Sent to Node.js / admin UI.
-/// Must implement Deserialize so it can be stored and retrieved from Redis cache.
+/// Must implement Deserialize so it can be stored/retrieved from Redis cache.
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct EmailConfigPublic {
     pub id:         Uuid,
@@ -34,7 +35,7 @@ pub struct EmailConfigPublic {
     pub is_default: bool,
     pub is_active:  bool,
     pub created_by: Option<String>,
-    pub created_at: Option<NaiveDateTime>,
+    pub created_at: Option<DateTime<Utc>>,
 }
 
 /// Payload to create a new config.

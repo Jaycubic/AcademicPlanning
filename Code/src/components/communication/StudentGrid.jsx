@@ -1,13 +1,13 @@
 // components/communication/StudentGrid.jsx
 // Enterprise operations console.
-// - No inline action column (removed) — use right-click context menu instead
-// - Right-click row → context menu (View Profile | Send Comm | History | Copy ID | Column Settings)
-// - Column visibility system with ColumnSettingsModal + localStorage persistence
-// - Sticky header, sticky first 3 cols, zebra rows, priority left-borders, CSV export
+// v3: Portal-based context menu (escapes overflow clipping), flexible shortfall column,
+//     center-aligned shortfall text, column visibility system.
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
-  Box, Flex, HStack, Text, Badge, Button, Icon, IconButton,
+  Box, Flex, HStack, Text, Badge, Icon, IconButton,
   Input, InputGroup, InputLeftElement, Tooltip, useDisclosure,
+  Button,
 } from '@chakra-ui/react';
 import {
   useReactTable, getCoreRowModel, getPaginationRowModel,
@@ -24,25 +24,31 @@ import ColumnSettingsModal, { loadSavedVisibility } from './ColumnSettingsModal'
 function rowBorderColor(row) {
   const hasSF = !!row.shortfall_comment;
   const total = row.comm_total || 0;
-  if (hasSF && total === 0) return '#DC2626'; // red — unreached, needs intervention
-  if (hasSF)               return '#D97706'; // amber — shortfall, contacted
-  if (total > 0)           return '#2563EB'; // blue — contacted, no issue
+  if (hasSF && total === 0) return '#DC2626';
+  if (hasSF)               return '#D97706';
+  if (total > 0)           return '#2563EB';
   return 'transparent';
 }
 
-// ── Shortfall inline cell ─────────────────────────────────────────────────────
+// ── Shortfall cell — center-aligned, auto-expands with column ────────────────
 function ShortfallCell({ value }) {
   const [exp, setExp] = React.useState(false);
-  if (!value) return <Text fontSize="11px" color="#D1D5DB">—</Text>;
-  const short = value.length > 55 ? value.slice(0, 55) + '…' : value;
+  if (!value) return <Text fontSize="11px" color="#D1D5DB" textAlign="center">—</Text>;
+
+  const short = value.length > 70 ? value.slice(0, 70) + '…' : value;
   return (
-    <Tooltip label={exp ? 'Collapse' : value} hasArrow placement="left" fontSize="xs">
-      <Text fontSize="11px" color="#C2410C" cursor="pointer"
+    <Tooltip label={exp ? 'Click to collapse' : value} hasArrow placement="left" fontSize="xs" maxW="360px">
+      <Text
+        fontSize="11px"
+        color="#C2410C"
+        cursor="pointer"
         onClick={e => { e.stopPropagation(); setExp(p => !p); }}
-        whiteSpace={exp ? 'pre-wrap' : 'nowrap'}
-        maxW={exp ? '220px' : '180px'}
-        overflow={exp ? 'visible' : 'hidden'} textOverflow="ellipsis"
-        _hover={{ color: '#9A3412' }}>
+        whiteSpace={exp ? 'pre-wrap' : 'normal'}
+        wordBreak="break-word"
+        textAlign="center"
+        lineHeight={1.5}
+        _hover={{ color: '#9A3412' }}
+      >
         {exp ? value : short}
       </Text>
     </Tooltip>
@@ -64,37 +70,37 @@ function exportCSV(rows) {
   link.click();
 }
 
-// ── Right-click context menu ──────────────────────────────────────────────────
+// ── Right-click context menu — rendered via portal at document.body ───────────
+// This guarantees it's never clipped by any overflow or transform ancestor.
 function ContextMenu({ x, y, row, onClose, onEmail, onViewProfile, onViewHistory }) {
   const ref = useRef(null);
 
   useEffect(() => {
+    // Only mousedown closes the menu — not contextmenu (prevents race condition on re-right-click)
     const handler = (e) => {
       if (ref.current && !ref.current.contains(e.target)) onClose();
     };
-    document.addEventListener('mousedown', handler);
-    document.addEventListener('contextmenu', handler);
+    // Slight delay so the opening click itself doesn't immediately close
+    const tid = setTimeout(() => document.addEventListener('mousedown', handler), 50);
     return () => {
+      clearTimeout(tid);
       document.removeEventListener('mousedown', handler);
-      document.removeEventListener('contextmenu', handler);
     };
   }, [onClose]);
 
-  const items = [
-    { label: 'View Full Profile',         action: () => { onClose(); onViewProfile(row, 0); }, bold: true },
-    { label: 'Send Communication',         action: () => { onClose(); onEmail(row); } },
-    { label: 'View Communication History', action: () => { onClose(); onViewHistory(row); } },
-    'divider',
-    {
-      label: 'Copy Student ID',
-      action: () => {
-        navigator.clipboard.writeText(String(row.student_id)).catch(() => {});
-        onClose();
-      },
-    },
+  const menuItems = [
+    { label: 'View Full Profile',         bold: true,  dividerBefore: false,
+      action: () => { onClose(); onViewProfile(row, 0); } },
+    { label: 'Send Communication',        bold: false,
+      action: () => { onClose(); onEmail(row); } },
+    { label: 'View Communication History',bold: false,
+      action: () => { onClose(); onViewHistory(row); } },
+    { divider: true },
+    { label: 'Copy Student ID',           bold: false,
+      action: () => { navigator.clipboard.writeText(String(row.student_id)).catch(() => {}); onClose(); } },
   ];
 
-  return (
+  const menu = (
     <Box
       ref={ref}
       position="fixed"
@@ -103,20 +109,23 @@ function ContextMenu({ x, y, row, onClose, onEmail, onViewProfile, onViewHistory
       bg="white"
       border="1px solid #E2E8F0"
       borderRadius="8px"
-      boxShadow="0 4px 20px rgba(0,0,0,0.12)"
-      zIndex={9999}
+      boxShadow="0 8px 32px rgba(0,0,0,0.14), 0 2px 8px rgba(0,0,0,0.08)"
+      zIndex={99999}
       minW="220px"
       py={1}
       overflow="hidden"
     >
-      {/* Student name header */}
-      <Box px={3} py="6px" borderBottom="1px solid #F1F5F9" mb={1}>
-        <Text fontSize="11px" fontWeight={700} color="#374151" isTruncated>{row.student_name}</Text>
-        <Text fontSize="10px" color="#9CA3AF" fontFamily="mono">{row.student_id}</Text>
+      {/* Row identity header */}
+      <Box px={3} py="7px" borderBottom="1px solid #F1F5F9" mb={1} bg="#F8FAFC">
+        <Text fontSize="12px" fontWeight={700} color="#111827" isTruncated>{row.student_name}</Text>
+        <HStack spacing={2} mt="2px">
+          <Text fontSize="10px" color="#9CA3AF" fontFamily="mono">{row.student_id}</Text>
+          <Badge colorScheme="purple" variant="subtle" fontSize="9px" borderRadius="3px">{row.batch}</Badge>
+        </HStack>
       </Box>
 
-      {items.map((item, i) =>
-        item === 'divider' ? (
+      {menuItems.map((item, i) =>
+        item.divider ? (
           <Box key={i} h="1px" bg="#F1F5F9" my={1} />
         ) : (
           <Box
@@ -125,12 +134,13 @@ function ContextMenu({ x, y, row, onClose, onEmail, onViewProfile, onViewHistory
             w="full"
             textAlign="left"
             px={3}
-            py="7px"
+            py="8px"
             fontSize="13px"
             fontWeight={item.bold ? 600 : 400}
             color={item.bold ? '#1D4ED8' : '#374151'}
             bg="transparent"
-            _hover={{ bg: '#F0F9FF', color: item.bold ? '#1D4ED8' : '#111827' }}
+            transition="background 0.1s"
+            _hover={{ bg: '#F0F9FF' }}
             onClick={item.action}
             display="block"
           >
@@ -140,21 +150,19 @@ function ContextMenu({ x, y, row, onClose, onEmail, onViewProfile, onViewHistory
       )}
     </Box>
   );
+
+  return createPortal(menu, document.body);
 }
 
-// ── Sticky left offsets for first 3 columns (must match sizes below) ──────────
-const STICKY_LEFT = [0, 94, 204]; // batch=90+border, student_id=110, name=160
+// ── Sticky left offsets (must match column sizes: batch=90+4px border, id=110, name=160) ─
+const STICKY_LEFT = [0, 94, 208];
 
 // ═════════════════════════════════════════════════════════════════════════════
 export default function StudentGrid({
-  rows = [],
-  onEmail,
-  onViewProfile,
-  onViewHistory,
-  isLoading,
-  onRefresh,
+  rows = [], onEmail, onViewProfile, onViewHistory,
+  isLoading, onRefresh,
 }) {
-  const columnSettingsModal = useDisclosure();
+  const colModal = useDisclosure();
   const [globalSearch,     setGlobalSearch]     = useState('');
   const [selectedRowId,    setSelectedRowId]    = useState(null);
   const [sorting,          setSorting]          = useState([]);
@@ -170,52 +178,47 @@ export default function StudentGrid({
     }),
     columnHelper.accessor('student_id', {
       id: 'student_id', header: 'Student ID', size: 110, enableHiding: false,
-      cell: i => <Text fontSize="11px" fontWeight={600} color="#374151" fontFamily="mono">{i.getValue()}</Text>,
+      cell: i => <Text fontSize="11px" fontWeight={600} color="#374151" fontFamily="mono" whiteSpace="nowrap">{i.getValue()}</Text>,
     }),
     columnHelper.accessor('student_name', {
       id: 'student_name', header: 'Student Name', size: 160, enableHiding: false,
-      cell: i => <Text fontSize="12px" fontWeight={700} color="#111827">{i.getValue()}</Text>,
+      cell: i => <Text fontSize="12px" fontWeight={700} color="#111827" whiteSpace="nowrap">{i.getValue()}</Text>,
     }),
     columnHelper.accessor('cgpa', {
       id: 'cgpa', header: 'CGPA', size: 64,
       cell: i => {
         const v = parseFloat(i.getValue());
         const c = isNaN(v) ? '#9CA3AF' : v < 5 ? '#DC2626' : v < 6.5 ? '#D97706' : '#16A34A';
-        return <Text fontSize="12px" fontWeight={700} color={c} textAlign="center">{i.getValue() || '—'}</Text>;
+        return <Text fontSize="12px" fontWeight={700} color={c} textAlign="center" whiteSpace="nowrap">{i.getValue() || '—'}</Text>;
       },
     }),
     columnHelper.accessor('total_earned_credits', {
       id: 'total_earned_credits', header: 'Credits', size: 68,
-      cell: i => <Text fontSize="11px" textAlign="center" color="#4B5563">{i.getValue() || '—'}</Text>,
+      cell: i => <Text fontSize="11px" textAlign="center" color="#4B5563" whiteSpace="nowrap">{i.getValue() || '—'}</Text>,
     }),
-    columnHelper.accessor('foundation_core', {
-      id: 'foundation_core', header: 'Fn. Core', size: 72,
-      cell: i => <Text fontSize="11px" textAlign="center" color="#4B5563">{i.getValue() || '—'}</Text>,
-    }),
-    columnHelper.accessor('experiential_learning', {
-      id: 'experiential_learning', header: 'Exp. Learn', size: 80,
-      cell: i => <Text fontSize="11px" textAlign="center" color="#4B5563">{i.getValue() || '—'}</Text>,
-    }),
-    columnHelper.accessor('uok_fine',   { id: 'uok_fine',   header: 'UoK Fine',   size: 68, cell: i => <Text fontSize="11px" textAlign="center" color="#4B5563">{i.getValue() || '—'}</Text> }),
-    columnHelper.accessor('uok_global', { id: 'uok_global', header: 'UoK Global', size: 78, cell: i => <Text fontSize="11px" textAlign="center" color="#4B5563">{i.getValue() || '—'}</Text> }),
-    columnHelper.accessor('uok_human',  { id: 'uok_human',  header: 'UoK Hum',   size: 68, cell: i => <Text fontSize="11px" textAlign="center" color="#4B5563">{i.getValue() || '—'}</Text> }),
-    columnHelper.accessor('uok_phys',   { id: 'uok_phys',   header: 'UoK Phys',  size: 68, cell: i => <Text fontSize="11px" textAlign="center" color="#4B5563">{i.getValue() || '—'}</Text> }),
-    columnHelper.accessor('uok_social', { id: 'uok_social', header: 'UoK Soc',   size: 68, cell: i => <Text fontSize="11px" textAlign="center" color="#4B5563">{i.getValue() || '—'}</Text> }),
-    columnHelper.accessor('sports', { id: 'sports', header: 'Sports', size: 62, cell: i => <Text fontSize="11px" textAlign="center" color="#4B5563">{i.getValue() || '—'}</Text> }),
+    columnHelper.accessor('foundation_core',       { id: 'foundation_core',       header: 'Fn. Core',   size: 72, cell: i => <Text fontSize="11px" textAlign="center" color="#4B5563" whiteSpace="nowrap">{i.getValue() || '—'}</Text> }),
+    columnHelper.accessor('experiential_learning', { id: 'experiential_learning', header: 'Exp. Learn', size: 80, cell: i => <Text fontSize="11px" textAlign="center" color="#4B5563" whiteSpace="nowrap">{i.getValue() || '—'}</Text> }),
+    columnHelper.accessor('uok_fine',   { id: 'uok_fine',   header: 'UoK Fine',   size: 68, cell: i => <Text fontSize="11px" textAlign="center" color="#4B5563" whiteSpace="nowrap">{i.getValue() || '—'}</Text> }),
+    columnHelper.accessor('uok_global', { id: 'uok_global', header: 'UoK Global', size: 78, cell: i => <Text fontSize="11px" textAlign="center" color="#4B5563" whiteSpace="nowrap">{i.getValue() || '—'}</Text> }),
+    columnHelper.accessor('uok_human',  { id: 'uok_human',  header: 'UoK Hum',    size: 68, cell: i => <Text fontSize="11px" textAlign="center" color="#4B5563" whiteSpace="nowrap">{i.getValue() || '—'}</Text> }),
+    columnHelper.accessor('uok_phys',   { id: 'uok_phys',   header: 'UoK Phys',   size: 68, cell: i => <Text fontSize="11px" textAlign="center" color="#4B5563" whiteSpace="nowrap">{i.getValue() || '—'}</Text> }),
+    columnHelper.accessor('uok_social', { id: 'uok_social', header: 'UoK Soc',    size: 68, cell: i => <Text fontSize="11px" textAlign="center" color="#4B5563" whiteSpace="nowrap">{i.getValue() || '—'}</Text> }),
+    columnHelper.accessor('sports',     { id: 'sports',     header: 'Sports',      size: 62, cell: i => <Text fontSize="11px" textAlign="center" color="#4B5563" whiteSpace="nowrap">{i.getValue() || '—'}</Text> }),
     columnHelper.accessor('major', {
       id: 'major', header: 'Major', size: 140,
-      cell: i => <Text fontSize="11px" isTruncated maxW="130px" title={i.getValue()} color="#4B5563">{i.getValue() || '—'}</Text>,
+      cell: i => <Text fontSize="11px" color="#4B5563" whiteSpace="nowrap" title={i.getValue()}>{i.getValue() || '—'}</Text>,
     }),
     columnHelper.accessor('major_earned_credits', { id: 'major_earned_credits', header: 'Maj. Cred', size: 80, cell: i => <Text fontSize="11px" textAlign="center" color="#4B5563">{i.getValue() ?? '—'}</Text> }),
     columnHelper.accessor('major_core_count',      { id: 'major_core_count',    header: 'Maj. Core', size: 78, cell: i => <Text fontSize="11px" textAlign="center" fontFamily="mono" color="#4B5563">{i.getValue() || '—'}</Text> }),
     columnHelper.accessor('minor', {
       id: 'minor', header: 'Minor', size: 140,
-      cell: i => <Text fontSize="11px" isTruncated maxW="130px" title={i.getValue()} color="#4B5563">{i.getValue() || '—'}</Text>,
+      cell: i => <Text fontSize="11px" color="#4B5563" whiteSpace="nowrap" title={i.getValue()}>{i.getValue() || '—'}</Text>,
     }),
     columnHelper.accessor('minor_earned_credits', { id: 'minor_earned_credits', header: 'Min. Cred', size: 80, cell: i => <Text fontSize="11px" textAlign="center" color="#4B5563">{i.getValue() ?? '—'}</Text> }),
     columnHelper.accessor('minor_core_count',      { id: 'minor_core_count',    header: 'Min. Core', size: 78, cell: i => <Text fontSize="11px" textAlign="center" fontFamily="mono" color="#4B5563">{i.getValue() || '—'}</Text> }),
+    // FLEXIBLE column — absorbs remaining horizontal space
     columnHelper.accessor('shortfall_comment', {
-      id: 'shortfall_comment', header: 'Shortfall', size: 200,
+      id: 'shortfall_comment', header: 'Shortfall', size: 180, // minWidth only
       cell: i => <ShortfallCell value={i.getValue()} />,
     }),
     columnHelper.display({
@@ -237,8 +240,7 @@ export default function StudentGrid({
   }, [rows, globalSearch]);
 
   const table = useReactTable({
-    data: filtered,
-    columns,
+    data: filtered, columns,
     state: { sorting, columnVisibility },
     onSortingChange: setSorting,
     onColumnVisibilityChange: setColumnVisibility,
@@ -248,45 +250,39 @@ export default function StudentGrid({
     initialState: { pagination: { pageSize: 30 } },
   });
 
-  // Right-click handler
+  // Right-click: store mouse position and target row; stopPropagation prevents
+  // the event reaching document before the menu mounts
   const handleContextMenu = useCallback((e, row) => {
     e.preventDefault();
-    // Keep menu inside viewport
-    const menuW = 230, menuH = 200;
-    const x = Math.min(e.clientX, window.innerWidth  - menuW - 8);
-    const y = Math.min(e.clientY, window.innerHeight - menuH - 8);
+    e.stopPropagation();
+    const menuW = 230, menuH = 220;
+    const x = Math.min(e.clientX + 2, window.innerWidth  - menuW - 8);
+    const y = Math.min(e.clientY + 2, window.innerHeight - menuH - 8);
     setCtxMenu({ visible: true, x, y, row: row.original });
   }, []);
 
   const closeCtxMenu = useCallback(() => setCtxMenu(p => ({ ...p, visible: false })), []);
 
-  // Determine visible cols — first 3 are always sticky
-  const visibleHeaders = table.getHeaderGroups()[0]?.headers ?? [];
-
   return (
     <Box bg="white" border="1px solid #E2E8F0" borderRadius="8px" overflow="hidden">
 
-      {/* ── Operations toolbar ─────────────────────────────────────────────── */}
+      {/* ── Toolbar ────────────────────────────────────────────────────────── */}
       <Flex px={4} py="10px" align="center" gap={2} flexWrap="wrap"
         borderBottom="1px solid #E2E8F0" bg="#FAFAFA">
         <InputGroup size="sm" maxW="240px">
           <InputLeftElement>
             <Icon as={MagnifyingGlassIcon} boxSize={4} color="#9CA3AF" />
           </InputLeftElement>
-          <Input
-            borderRadius="6px" placeholder="Search ID, name, major…"
+          <Input borderRadius="6px" placeholder="Search ID, name, major…"
             value={globalSearch} onChange={e => setGlobalSearch(e.target.value)}
             bg="white" fontSize="13px" border="1px solid #CBD5E1"
             _focus={{ borderColor: '#3B82F6', boxShadow: '0 0 0 2px #BFDBFE' }}
           />
         </InputGroup>
-
         <Text fontSize="12px" color="#9CA3AF">
           {filtered.length} student{filtered.length !== 1 ? 's' : ''}
         </Text>
-
         <Box flex={1} />
-
         <Tooltip label="Export current view as CSV" hasArrow>
           <Button size="sm" leftIcon={<Icon as={ArrowDownTrayIcon} boxSize={4} />}
             variant="outline" borderRadius="6px" fontSize="12px" borderColor="#CBD5E1"
@@ -294,45 +290,40 @@ export default function StudentGrid({
             Export CSV
           </Button>
         </Tooltip>
-
-        <Tooltip label="Column settings" hasArrow>
-          <IconButton
-            icon={<Icon as={Cog8ToothIcon} boxSize={4} />}
+        <Tooltip label="Personalise columns" hasArrow>
+          <IconButton icon={<Icon as={Cog8ToothIcon} boxSize={4} />}
             size="sm" variant="outline" borderRadius="6px" borderColor="#CBD5E1"
-            onClick={columnSettingsModal.onOpen} aria-label="Column settings"
-          />
+            onClick={colModal.onOpen} aria-label="Column settings" />
         </Tooltip>
-
         <Tooltip label="Refresh data" hasArrow>
-          <IconButton
-            icon={<Icon as={ArrowPathIcon} boxSize={4} />}
+          <IconButton icon={<Icon as={ArrowPathIcon} boxSize={4} />}
             size="sm" variant="outline" borderRadius="6px" borderColor="#CBD5E1"
-            onClick={onRefresh} aria-label="Refresh"
-          />
+            onClick={onRefresh} aria-label="Refresh" />
         </Tooltip>
       </Flex>
 
       {/* ── Table ─────────────────────────────────────────────────────────── */}
-      <Box
-        overflowX="auto" overflowY="auto" maxH="calc(100vh - 260px)"
+      <Box overflowX="auto" overflowY="auto" maxH="calc(100vh - 260px)"
         css={{
           '&::-webkit-scrollbar': { height: '6px', width: '5px' },
           '&::-webkit-scrollbar-thumb': { background: '#CBD5E1', borderRadius: '4px' },
           '&::-webkit-scrollbar-track': { background: '#F1F5F9' },
         }}
       >
+        {/* tableLayout:auto + width:100% lets the browser distribute remaining space */}
         <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'auto' }}>
           <thead>
             {table.getHeaderGroups().map(hg => (
               <tr key={hg.id}>
                 {hg.headers.map((header, ci) => {
-                  const isSticky = ci < 3;
+                  const isSticky  = ci < 3;
+                  const isFlexCol = header.id === 'shortfall_comment';
                   return (
                     <th key={header.id}
                       onClick={header.column.getToggleSortingHandler()}
                       style={{
                         padding: '9px 10px',
-                        textAlign: ci > 2 ? 'center' : 'left',
+                        textAlign: (ci > 2 || isFlexCol) ? 'center' : 'left',
                         fontSize: '10px', fontWeight: 700,
                         color: '#64748B', textTransform: 'uppercase',
                         letterSpacing: '0.05em', whiteSpace: 'nowrap',
@@ -342,6 +333,8 @@ export default function StudentGrid({
                         position: 'sticky', top: 0,
                         left: isSticky ? `${STICKY_LEFT[ci]}px` : undefined,
                         zIndex: isSticky ? 6 : 5,
+                        // Flexible column absorbs leftover space
+                        width: isFlexCol ? '100%' : undefined,
                         minWidth: header.column.columnDef.size,
                       }}
                     >
@@ -358,12 +351,12 @@ export default function StudentGrid({
             {table.getRowModel().rows.length === 0 ? (
               <tr>
                 <td colSpan={columns.length}
-                  style={{ textAlign: 'center', padding: '40px', color: '#9CA3AF', fontSize: '13px' }}>
+                  style={{ textAlign: 'center', padding: '48px', color: '#9CA3AF', fontSize: '13px' }}>
                   No students match the current filters.{' '}
-                  <span style={{ color: '#3B82F6', cursor: 'pointer' }}
-                    onClick={() => setGlobalSearch('')}>
-                    Clear search
-                  </span>
+                  {globalSearch && (
+                    <span style={{ color: '#3B82F6', cursor: 'pointer' }}
+                      onClick={() => setGlobalSearch('')}>Clear search</span>
+                  )}
                 </td>
               </tr>
             ) : table.getRowModel().rows.map((row, idx) => {
@@ -387,7 +380,8 @@ export default function StudentGrid({
                   onMouseLeave={e => { if (!isSelected) e.currentTarget.style.background = rowBg; }}
                 >
                   {row.getVisibleCells().map((cell, ci) => {
-                    const isSticky = ci < 3;
+                    const isSticky  = ci < 3;
+                    const isFlexCol = cell.column.id === 'shortfall_comment';
                     return (
                       <td key={cell.id}
                         style={{
@@ -397,6 +391,8 @@ export default function StudentGrid({
                           left: isSticky ? `${STICKY_LEFT[ci] + 4}px` : undefined,
                           zIndex: isSticky ? 2 : undefined,
                           background: rowBg,
+                          // Allow flex col to use all available space
+                          width: isFlexCol ? '100%' : undefined,
                         }}
                       >
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -418,8 +414,7 @@ export default function StudentGrid({
             Page {table.getState().pagination.pageIndex + 1} of {table.getPageCount() || 1}
             {' · '}<strong>{filtered.length}</strong> students
           </Text>
-          {/* Legend */}
-          <HStack spacing={3} display={{ base: 'none', lg: 'flex' }}>
+          <HStack spacing={3} display={{ base: 'none', xl: 'flex' }}>
             {[['#DC2626','Unreached shortfall'],['#D97706','Shortfall, contacted'],['#2563EB','Contacted']].map(([c,l]) => (
               <HStack key={l} spacing={1}>
                 <Box w="8px" h="8px" borderRadius="2px" bg={c} />
@@ -429,10 +424,7 @@ export default function StudentGrid({
           </HStack>
         </HStack>
         <HStack spacing={1}>
-          <Text fontSize="11px" color="#9CA3AF">
-            Right-click any row for actions
-          </Text>
-          <Box w="1px" h="14px" bg="#E2E8F0" mx={1} />
+          <Text fontSize="11px" color="#9CA3AF" mr={2}>Right-click row for actions</Text>
           <IconButton icon={<Icon as={ChevronLeftIcon} boxSize={4} />}
             size="xs" variant="outline" borderRadius="5px"
             onClick={() => table.previousPage()} isDisabled={!table.getCanPreviousPage()}
@@ -447,22 +439,22 @@ export default function StudentGrid({
         </HStack>
       </Flex>
 
-      {/* ── Column settings modal ───────────────────────────────────────────── */}
+      {/* Column settings modal */}
       <ColumnSettingsModal
-        isOpen={columnSettingsModal.isOpen}
-        onClose={columnSettingsModal.onClose}
+        isOpen={colModal.isOpen}
+        onClose={colModal.onClose}
         visibility={columnVisibility}
         onApply={setColumnVisibility}
       />
 
-      {/* ── Right-click context menu ────────────────────────────────────────── */}
+      {/* Portal context menu — renders at document.body, never clipped */}
       {ctxMenu.visible && ctxMenu.row && (
         <ContextMenu
           x={ctxMenu.x} y={ctxMenu.y} row={ctxMenu.row}
           onClose={closeCtxMenu}
           onEmail={onEmail}
-          onViewProfile={(row, tab) => onViewProfile(row, tab)}
-          onViewHistory={(row) => onViewHistory(row)}
+          onViewProfile={onViewProfile}
+          onViewHistory={onViewHistory}
         />
       )}
     </Box>

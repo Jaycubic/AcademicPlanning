@@ -82,6 +82,8 @@ pub async fn invalidate(pool: &RedisPool, keys: &[&str]) -> anyhow::Result<()> {
 
 // ─── invalidate_prefix ───────────────────────────────────────────────────────
 /// Scan-and-delete all keys that start with `prefix` (safe on large Redis).
+/// Public API for future use — e.g. bulk-purge all `comm:history:*` on data reset.
+#[allow(dead_code)]
 pub async fn invalidate_prefix(pool: &RedisPool, prefix: &str) -> anyhow::Result<()> {
     let mut conn = pool.get().await
         .map_err(|e| anyhow::anyhow!("Redis pool error: {}", e))?;

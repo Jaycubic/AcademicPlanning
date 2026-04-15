@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 /// Full row (includes email_pass) — only used internally, NEVER sent to client.
+/// Kept for future direct DB usage; suppressed dead_code since EmailAuth is
+/// currently preferred for credential fetches.
+#[allow(dead_code)]
 #[derive(Debug, sqlx::FromRow)]
 pub struct EmailConfig {
     pub id:          Uuid,

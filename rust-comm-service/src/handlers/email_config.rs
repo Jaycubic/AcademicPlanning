@@ -4,7 +4,7 @@
 use actix_web::{web, HttpResponse};
 use lettre::{
     transport::smtp::authentication::Credentials,
-    AsyncSmtpTransport, AsyncTransport, Tokio1Executor,
+    AsyncSmtpTransport, Tokio1Executor,
 };
 use uuid::Uuid;
 

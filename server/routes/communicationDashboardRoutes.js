@@ -27,4 +27,7 @@ router.delete('/email-configs/:id', ctrl.deleteEmailConfig);
 router.post('/email-configs/:id/test', ctrl.testEmailConfig);
 router.get('/rust-health', ctrl.rustHealth);
 
+// Full XLSX grid export (all columns, styled, uses ExcelJS)
+router.get('/export', ctrl.exportCommGrid);
+
 module.exports = router;

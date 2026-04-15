@@ -1,4 +1,4 @@
-// src/models/email_config.rs
+// rust-comm-service/src/models/email_config.rs
 // Mirrors server/models/EmailConfiguration.js
 // TIMESTAMPTZ columns → chrono::DateTime<Utc>
 

@@ -241,6 +241,28 @@ app.use('/api/pg-value-added-auditing', pgValueAddedRoutes);
 app.use('/api/students', studentRoutes);
 app.use('/api/communication', communicationDashboardRoutes);
 app.use('/generated_pdfs', express.static('/opt/View/AcademicPlanning/server/generated_pdfs'));
+// Student photos: authenticated endpoint that probes for .jpg / .jpeg / .png
+// Front-end calls GET /api/student-photos/:studentId — protected by cookie auth via auto-header middleware above
+app.get('/api/student-photos/:studentId', (req, res) => {
+  const { studentId } = req.params;
+  if (!studentId || studentId.includes('..') || !/^[\w-]+$/.test(studentId)) {
+    return res.status(400).json({ error: 'Invalid student ID' });
+  }
+  const photoDir = '/opt/View/StudentTrackingSystem/server/Photos';
+  const extensions = ['.jpg', '.jpeg', '.png'];
+  const fsNode = require('fs');
+  const pathNode = require('path');
+  for (const ext of extensions) {
+    const file = pathNode.join(photoDir, `${studentId}${ext}`);
+    if (fsNode.existsSync(file)) {
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      return res.sendFile(file);
+    }
+  }
+  return res.status(404).json({ error: 'Photo not found' });
+});
+
+// Legacy unauthenticated static photo mount (kept for backward compat)
 app.use('/api/Photos', express.static('/opt/View/StudentTrackingSystem/server/Photos'));
 // Error handling middleware
 app.use((err, req, res, next) => {

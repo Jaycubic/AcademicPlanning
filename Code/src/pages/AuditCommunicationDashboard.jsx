@@ -1,35 +1,32 @@
 // src/pages/AuditCommunicationDashboard.jsx
 // Enterprise Academic Intervention CRM — thin orchestrator.
-// Updated: StudentProfileDrawer wired, onViewProfile/onViewHistory handlers,
-//          AWAITING_ACTION filter logic, Compare button removed.
+// v4: Drawers replaced with Modals, XLSX export wired, student photos.
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
-  Box, Flex, HStack, Text, Icon, IconButton, Tooltip, useDisclosure, useToast,
+  Box, Flex, HStack, Text, Icon, IconButton, Button, Tooltip,
+  useDisclosure, useToast,
 } from '@chakra-ui/react';
-import { Cog6ToothIcon } from '@heroicons/react/24/outline';
+import { Cog6ToothIcon, ArrowDownTrayIcon } from '@heroicons/react/24/outline';
 
 import { communicationService } from '../services/communicationService';
 
-import SnapshotToolbar      from '../components/communication/SnapshotToolbar';
-import KPIBar               from '../components/communication/KPIBar';
-import FilterSidebar        from '../components/communication/FilterSidebar';
-import StudentGrid          from '../components/communication/StudentGrid';
-import EmailComposerDrawer  from '../components/communication/EmailComposerDrawer';
-import EmailConfigModal     from '../components/communication/EmailConfigModal';
-import StudentProfileDrawer from '../components/communication/StudentProfileDrawer';
+import SnapshotToolbar    from '../components/communication/SnapshotToolbar';
+import KPIBar             from '../components/communication/KPIBar';
+import FilterSidebar      from '../components/communication/FilterSidebar';
+import StudentGrid        from '../components/communication/StudentGrid';
+import EmailComposerModal from '../components/communication/EmailComposerModal';
+import EmailConfigModal   from '../components/communication/EmailConfigModal';
+import StudentProfileModal from '../components/communication/StudentProfileModal';
 
 // ─── Default filter state ─────────────────────────────────────────────────────
 const DEFAULT_FILTERS = { batch: 'ALL', commStatus: 'ALL', risk: 'ALL' };
 
-// ─── Apply sidebar filters to raw rows ────────────────────────────────────────
+// ─── Apply sidebar filters ───────────────────────────────────────────────────
 function applyFilters(rows, filters) {
   let out = rows;
-
   if (filters.batch !== 'ALL') {
     out = out.filter(r => r.batch === filters.batch);
   }
-
-  // AWAITING_ACTION = has an intervention trigger AND never contacted
   if (filters.commStatus === 'CONTACTED') {
     out = out.filter(r => (r.comm_total || 0) > 0);
   } else if (filters.commStatus === 'AWAITING_ACTION') {
@@ -40,42 +37,39 @@ function applyFilters(rows, filters) {
   } else if (filters.commStatus === 'MULTIPLE') {
     out = out.filter(r => (r.comm_total || 0) > 1);
   }
-
-  // Academic risk — CGPA_WARNING (< 6.5) removed
   if (filters.risk === 'HAS_SHORTFALL') out = out.filter(r => !!r.shortfall_comment);
   if (filters.risk === 'CGPA_SEVERE')   out = out.filter(r => parseFloat(r.cgpa) < 5.0);
   if (filters.risk === 'NO_MAJOR')      out = out.filter(r => r.major && (!r.major_core_count || r.major_core_count === 0));
-
   return out;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
 export default function AuditCommunicationDashboard() {
-  const toast          = useToast();
-  const emailDrawer    = useDisclosure();
-  const configModal    = useDisclosure();
-  const profileDrawer  = useDisclosure();
+  const toast         = useToast();
+  const emailModal    = useDisclosure();
+  const configModal   = useDisclosure();
+  const profileModal  = useDisclosure();
 
   // ── Snapshot selection ──────────────────────────────────────────────────────
-  const [allSnapshots,        setAllSnapshots]       = useState([]);
-  const [selectedSnapshots,   setSelectedSnapshots]  = useState([]);
-  const [pickValue,           setPickValue]          = useState('');
-  const [isLoading,           setIsLoading]          = useState(false);
+  const [allSnapshots,      setAllSnapshots]     = useState([]);
+  const [selectedSnapshots, setSelectedSnapshots] = useState([]);
+  const [pickValue,         setPickValue]        = useState('');
+  const [isLoading,         setIsLoading]        = useState(false);
 
   // ── Table data ──────────────────────────────────────────────────────────────
-  const [tableRows,  setTableRows]  = useState([]);
-  const [loadedSnaps,setLoadedSnaps]= useState([]);
+  const [tableRows,  setTableRows]   = useState([]);
+  const [loadedSnaps,setLoadedSnaps] = useState([]);
 
   // ── Sidebar filters ─────────────────────────────────────────────────────────
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
 
-  // ── Shared student state (used by both email drawer and profile drawer) ──────
-  const [selectedRow,    setSelectedRow]    = useState(null);
-  const [studentHistory, setStudentHistory] = useState(null);
-  const [historyLoading, setHistoryLoading] = useState(false);
+  // ── Shared student state ─────────────────────────────────────────────────────
+  const [selectedRow,      setSelectedRow]      = useState(null);
+  const [studentHistory,   setStudentHistory]   = useState(null);
+  const [historyLoading,   setHistoryLoading]   = useState(false);
   const [profileDefaultTab, setProfileDefaultTab] = useState(0);
 
-  // ── Email form state ─────────────────────────────────────────────────────────
+  // ── Email form ────────────────────────────────────────────────────────────────
   const [messageTypes, setMessageTypes] = useState([]);
   const [emailConfigs, setEmailConfigs] = useState([]);
   const [emailForm,    setEmailForm]    = useState({
@@ -83,7 +77,7 @@ export default function AuditCommunicationDashboard() {
   });
   const [sending, setSending] = useState(false);
 
-  // ── Load reference data on mount ────────────────────────────────────────────
+  // ── Load reference data ─────────────────────────────────────────────────────
   useEffect(() => {
     communicationService.getAllSnapshots()
       .then(setAllSnapshots)
@@ -92,7 +86,7 @@ export default function AuditCommunicationDashboard() {
     communicationService.getEmailConfigs().then(setEmailConfigs).catch(console.error);
   }, []);
 
-  // ── Shared: load student history ────────────────────────────────────────────
+  // ── Shared history loader ───────────────────────────────────────────────────
   const loadHistory = useCallback(async (studentId) => {
     setStudentHistory(null);
     setHistoryLoading(true);
@@ -103,7 +97,7 @@ export default function AuditCommunicationDashboard() {
     finally { setHistoryLoading(false); }
   }, []);
 
-  // ── Snapshot handlers ───────────────────────────────────────────────────────
+  // ── Snapshot handlers ────────────────────────────────────────────────────────
   const handleAddSnapshot = useCallback(() => {
     if (!pickValue) return;
     const snap = allSnapshots.find(s => s.id === pickValue);
@@ -141,50 +135,42 @@ export default function AuditCommunicationDashboard() {
 
   // ── Derived data ─────────────────────────────────────────────────────────────
   const batchTabs = useMemo(() => {
-    const batches = [...new Set(tableRows.map(r => r.batch))].sort();
-    return ['ALL', ...batches];
+    const b = [...new Set(tableRows.map(r => r.batch))].sort();
+    return ['ALL', ...b];
   }, [tableRows]);
-
   const batchCounts = useMemo(() => {
-    const counts = { ALL: tableRows.length };
-    tableRows.forEach(r => { counts[r.batch] = (counts[r.batch] || 0) + 1; });
-    return counts;
+    const c = { ALL: tableRows.length };
+    tableRows.forEach(r => { c[r.batch] = (c[r.batch] || 0) + 1; });
+    return c;
   }, [tableRows]);
-
   const filteredRows = useMemo(() => applyFilters(tableRows, filters), [tableRows, filters]);
 
-  // ── Open email drawer ────────────────────────────────────────────────────────
+  // ── Open email modal ─────────────────────────────────────────────────────────
   const handleOpenEmail = useCallback(async (row) => {
     setSelectedRow(row);
     setEmailForm({
-      messageTypeCode: '',
-      recipientEmail:  '',
-      emailConfigId:   emailConfigs.find(c => c.is_default)?.id || '',
-      subject: '',
-      body: '',
+      messageTypeCode: '', recipientEmail: '',
+      emailConfigId: emailConfigs.find(c => c.is_default)?.id || '',
+      subject: '', body: '',
     });
-    emailDrawer.onOpen();
+    emailModal.onOpen();
     loadHistory(row.student_id);
-  }, [emailConfigs, emailDrawer, loadHistory]);
+  }, [emailConfigs, emailModal, loadHistory]);
 
-  // ── Open profile drawer ──────────────────────────────────────────────────────
+  // ── Open profile modal ───────────────────────────────────────────────────────
   const handleViewProfile = useCallback((row, tab = 0) => {
     setSelectedRow(row);
     setProfileDefaultTab(tab);
-    profileDrawer.onOpen();
+    profileModal.onOpen();
     loadHistory(row.student_id);
-  }, [profileDrawer, loadHistory]);
+  }, [profileModal, loadHistory]);
 
-  // "View History" — same as profile but lands on History tab (index 1)
-  const handleViewHistory = useCallback((row) => {
-    handleViewProfile(row, 1);
-  }, [handleViewProfile]);
+  const handleViewHistory = useCallback(row => handleViewProfile(row, 1), [handleViewProfile]);
 
-  // ── Template auto-fill ───────────────────────────────────────────────────────
+  // ── Template auto-fill ────────────────────────────────────────────────────────
   const handleMessageTypeChange = useCallback((code) => {
     const mt = messageTypes.find(m => m.code === code);
     if (!mt || !selectedRow) { setEmailForm(p => ({ ...p, messageTypeCode: code })); return; }
-
     const user = JSON.parse(localStorage.getItem('user') || '{}');
     const vars = {
       student_name:      selectedRow.student_name || '',
@@ -199,10 +185,8 @@ export default function AuditCommunicationDashboard() {
         .replace(/\{\{shortfall_details\}\}/g, vars.shortfall_details)
         .replace(/\{\{sender_name\}\}/g,       vars.sender_name)
       : '';
-
     setEmailForm(p => ({
-      ...p,
-      messageTypeCode: code,
+      ...p, messageTypeCode: code,
       subject: render(mt.default_subject),
       body:    render(mt.default_body),
     }));
@@ -210,7 +194,7 @@ export default function AuditCommunicationDashboard() {
 
   const handleFormChange = useCallback(patch => setEmailForm(p => ({ ...p, ...patch })), []);
 
-  // ── Send email ───────────────────────────────────────────────────────────────
+  // ── Send email ────────────────────────────────────────────────────────────────
   const handleSendEmail = useCallback(async () => {
     if (!emailForm.recipientEmail || !emailForm.subject || !emailForm.body || !emailForm.messageTypeCode) {
       toast({ title: 'Please fill all required fields', status: 'warning', duration: 3000 }); return;
@@ -219,7 +203,6 @@ export default function AuditCommunicationDashboard() {
     const mt   = messageTypes.find(m => m.code === emailForm.messageTypeCode);
     const user = JSON.parse(localStorage.getItem('user') || '{}');
     const snap = selectedRow?._snapshot_id || loadedSnaps[0]?.id;
-
     try {
       const result = await communicationService.sendEmail({
         studentId:        String(selectedRow.student_id),
@@ -236,38 +219,37 @@ export default function AuditCommunicationDashboard() {
         emailConfigId:    emailForm.emailConfigId || undefined,
         sender:           user?.username || 'System',
       });
-
       if (result.delivery_status === 'sent') {
         toast({ title: '✅ Email sent successfully', status: 'success', duration: 4000 });
-        // Optimistic row update
         setTableRows(prev => prev.map(r =>
           String(r.student_id) === String(selectedRow.student_id)
-            ? {
-                ...r,
-                comm_total: (r.comm_total || 0) + 1,
-                comm_history: {
-                  ...r.comm_history,
-                  [emailForm.messageTypeCode]: {
-                    count: ((r.comm_history?.[emailForm.messageTypeCode]?.count) || 0) + 1,
-                    label: mt?.label || emailForm.messageTypeCode,
-                    dates: [new Date().toISOString(), ...(r.comm_history?.[emailForm.messageTypeCode]?.dates || [])],
-                  },
-                },
-              }
+            ? { ...r, comm_total: (r.comm_total || 0) + 1,
+                comm_history: { ...r.comm_history, [emailForm.messageTypeCode]: {
+                  count: ((r.comm_history?.[emailForm.messageTypeCode]?.count) || 0) + 1,
+                  label: mt?.label || emailForm.messageTypeCode,
+                  dates: [new Date().toISOString(), ...(r.comm_history?.[emailForm.messageTypeCode]?.dates || [])],
+                }}}
             : r
         ));
-        emailDrawer.onClose();
+        emailModal.onClose();
       } else {
         toast({ title: '⚠️ Delivery failed', description: result.error, status: 'error', duration: 6000 });
       }
     } catch (err) {
       toast({ title: 'Send error', description: err.response?.data?.error || err.message, status: 'error', duration: 6000 });
     } finally { setSending(false); }
-  }, [emailForm, messageTypes, selectedRow, loadedSnaps, emailDrawer, toast]);
+  }, [emailForm, messageTypes, selectedRow, loadedSnaps, emailModal, toast]);
+
+  // ── Export ────────────────────────────────────────────────────────────────────
+  const handleExport = useCallback(() => {
+    if (loadedSnaps.length === 0) {
+      toast({ title: 'Load a workspace first', status: 'warning', duration: 3000 }); return;
+    }
+    communicationService.exportGrid(loadedSnaps.map(s => s.id));
+  }, [loadedSnaps, toast]);
 
   const hasData = tableRows.length > 0;
 
-  // ─── RENDER ──────────────────────────────────────────────────────────────────
   return (
     <Box minH="100vh" bg="#F1F5F9" px={[3, 4, 5]} pt={[3, 4]} pb={6}>
 
@@ -281,15 +263,25 @@ export default function AuditCommunicationDashboard() {
             Load audit snapshots · right-click any student row for actions
           </Text>
         </Box>
-        <Tooltip label="Configure SMTP sender accounts" hasArrow>
-          <IconButton
-            icon={<Icon as={Cog6ToothIcon} boxSize={5} />}
-            variant="outline" size="sm" borderRadius="6px"
-            borderColor="#CBD5E1" color="#64748B" bg="white"
-            onClick={configModal.onOpen} aria-label="Email Settings"
-            _hover={{ bg: '#F8FAFC' }}
-          />
-        </Tooltip>
+        <HStack spacing={2}>
+          {hasData && (
+            <Tooltip label="Export full grid as XLSX" hasArrow>
+              <Button size="sm" leftIcon={<Icon as={ArrowDownTrayIcon} boxSize={4} />}
+                variant="outline" borderRadius="6px" borderColor="#CBD5E1"
+                bg="white" color="#374151" fontSize="12px"
+                onClick={handleExport} _hover={{ bg: '#F1F5F9' }}>
+                Export XLSX
+              </Button>
+            </Tooltip>
+          )}
+          <Tooltip label="Configure SMTP sender accounts" hasArrow>
+            <IconButton icon={<Icon as={Cog6ToothIcon} boxSize={5} />}
+              variant="outline" size="sm" borderRadius="6px"
+              borderColor="#CBD5E1" color="#64748B" bg="white"
+              onClick={configModal.onOpen} aria-label="Email Settings"
+              _hover={{ bg: '#F8FAFC' }} />
+          </Tooltip>
+        </HStack>
       </Flex>
 
       {/* Zone 2: Snapshot toolbar */}
@@ -308,7 +300,6 @@ export default function AuditCommunicationDashboard() {
       {hasData && (
         <>
           <KPIBar rows={tableRows} batchCount={batchTabs.length - 1} />
-
           <Flex gap={3} align="flex-start">
             <FilterSidebar
               batches={batchTabs}
@@ -325,17 +316,16 @@ export default function AuditCommunicationDashboard() {
                 onViewHistory={handleViewHistory}
                 isLoading={isLoading}
                 onRefresh={handleLoadDashboard}
-                loadedSnaps={loadedSnaps}
               />
             </Box>
           </Flex>
         </>
       )}
 
-      {/* Email composer drawer */}
-      <EmailComposerDrawer
-        isOpen={emailDrawer.isOpen}
-        onClose={emailDrawer.onClose}
+      {/* Email composer modal */}
+      <EmailComposerModal
+        isOpen={emailModal.isOpen}
+        onClose={emailModal.onClose}
         selectedRow={selectedRow}
         studentHistory={studentHistory}
         historyLoading={historyLoading}
@@ -348,10 +338,10 @@ export default function AuditCommunicationDashboard() {
         onSend={handleSendEmail}
       />
 
-      {/* Student profile drawer */}
-      <StudentProfileDrawer
-        isOpen={profileDrawer.isOpen}
-        onClose={profileDrawer.onClose}
+      {/* Student profile modal */}
+      <StudentProfileModal
+        isOpen={profileModal.isOpen}
+        onClose={profileModal.onClose}
         selectedRow={selectedRow}
         studentHistory={studentHistory}
         historyLoading={historyLoading}

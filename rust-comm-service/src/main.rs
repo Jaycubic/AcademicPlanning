@@ -1,4 +1,4 @@
-// src/main.rs
+// rust-comm-service/src/main.rs
 // Entry point — wires up actix-web with all routes, middleware,
 // DB pool, Redis pool, and startup seed tasks.
 // Uses sqlx runtime API everywhere — no compile-time DB access needed.

@@ -1,8 +1,8 @@
 // src/models/comm_log.rs
 // Mirrors server/models/StudentCommunicationLog.js
-// TIMESTAMPTZ columns → chrono::DateTime<Utc>
+// Timestamp columns are plain TIMESTAMP (no TZ) — use NaiveDateTime.
 
-use chrono::{DateTime, Utc};
+use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -26,8 +26,8 @@ pub struct CommLog {
     pub recipient_email:     String,
     pub delivery_status:     String,
     pub delivery_error:      Option<String>,
-    pub sent_at:             Option<DateTime<Utc>>,
-    pub created_at:          Option<DateTime<Utc>>,
+    pub sent_at:             Option<NaiveDateTime>,
+    pub created_at:          Option<NaiveDateTime>,
 }
 
 /// Request body sent by Node.js when requesting an email send.

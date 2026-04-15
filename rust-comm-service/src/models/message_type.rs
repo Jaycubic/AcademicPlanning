@@ -1,8 +1,8 @@
-// src/models/message_type.rs
+// rust-comm-service/src/models/message_type.rs
 // Mirrors server/models/CommunicationMessageType.js
-// TIMESTAMPTZ columns → chrono::DateTime<Utc>
+// Timestamp columns are plain TIMESTAMP (no TZ) — use NaiveDateTime, not DateTime<Utc>.
 
-use chrono::{DateTime, Utc};
+use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -15,6 +15,6 @@ pub struct MessageType {
     pub default_body:    Option<String>,
     pub is_active:       bool,
     pub sort_order:      i32,
-    pub created_at:      Option<DateTime<Utc>>,
-    pub updated_at:      Option<DateTime<Utc>>,
+    pub created_at:      Option<NaiveDateTime>,
+    pub updated_at:      Option<NaiveDateTime>,
 }

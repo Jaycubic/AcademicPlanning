@@ -1,8 +1,8 @@
 // rust-comm-service/src/models/email_config.rs
 // Mirrors server/models/EmailConfiguration.js
-// TIMESTAMPTZ columns → chrono::DateTime<Utc>
+// Timestamp columns are plain TIMESTAMP (no TZ) — use NaiveDateTime.
 
-use chrono::{DateTime, Utc};
+use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -20,8 +20,8 @@ pub struct EmailConfig {
     pub is_default:  bool,
     pub is_active:   bool,
     pub created_by:  Option<String>,
-    pub created_at:  Option<DateTime<Utc>>,
-    pub updated_at:  Option<DateTime<Utc>>,
+    pub created_at:  Option<NaiveDateTime>,
+    pub updated_at:  Option<NaiveDateTime>,
 }
 
 /// Public view — email_pass omitted. Sent to Node.js / admin UI.
@@ -35,7 +35,7 @@ pub struct EmailConfigPublic {
     pub is_default: bool,
     pub is_active:  bool,
     pub created_by: Option<String>,
-    pub created_at: Option<DateTime<Utc>>,
+    pub created_at: Option<NaiveDateTime>,
 }
 
 /// Payload to create a new config.

@@ -1,0 +1,15 @@
+Dear {{student_name}},
+
+We are writing regarding your Leave of Absence status and its potential impact on your academic progression for Batch {{batch}}.
+
+{{shortfall_details}}
+
+Please note that a Leave of Absence may affect your ability to complete certain academic requirements within the standard timeline. We strongly encourage you to:
+  • Review your academic plan with your advisor before or upon your return.
+  • Confirm reinstatement requirements with the Registrar's Office.
+  • Ensure all outstanding shortfalls are addressed upon your return.
+
+This communication has been issued by: {{sender_name}}
+
+Regards,
+Office of Academic Planning

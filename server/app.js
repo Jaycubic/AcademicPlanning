@@ -112,6 +112,13 @@ const pgElectiveCourseRoutes = require('./routes/PgMscAudit/PgElectiveCourseRout
 const pgGraduationProjectRoutes = require('./routes/PgMscAudit/PgGraduationProjectRoutes');
 const commentAnalysisRoutes = require('./routes/commentAnalysisRoutes');
 const webhookRoutes = require('./routes/webhookRoutes');
+const communicationDashboardRoutes = require('./routes/communicationDashboardRoutes');
+
+// Ensure new communication models are registered with Sequelize before sync()
+require('./models/EmailConfiguration');
+require('./models/CommunicationMessageType');
+require('./models/StudentCommunicationLog');
+
 const app = express();
 
 app.set('trust proxy', 1); // Trust the first proxy (e.g., Cloudflare)
@@ -232,6 +239,7 @@ app.use('/api/pg-elective-auditing', pgElectiveCourseRoutes);
 app.use('/api/pg-graduation-project-auditing', pgGraduationProjectRoutes);
 app.use('/api/pg-value-added-auditing', pgValueAddedRoutes);
 app.use('/api/students', studentRoutes);
+app.use('/api/communication', communicationDashboardRoutes);
 app.use('/generated_pdfs', express.static('/opt/View/AcademicPlanning/server/generated_pdfs'));
 app.use('/api/Photos', express.static('/opt/View/StudentTrackingSystem/server/Photos'));
 // Error handling middleware

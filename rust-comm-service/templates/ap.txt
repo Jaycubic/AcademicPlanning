@@ -1,0 +1,17 @@
+Dear {{student_name}},
+
+This letter formally notifies you that you have been placed on Academic Probation, effective immediately, based on the academic audit conducted for Batch {{batch}}.
+
+The following critical shortfall(s) were identified:
+
+{{shortfall_details}}
+
+Academic Probation is a formal academic status indicating that your standing within the institution is at risk. The following conditions now apply:
+  • You must attend a mandatory meeting with your Dean or Head of Department within 5 working days.
+  • A written remediation plan must be submitted within 7 working days.
+  • Failure to comply or show measurable improvement may result in further disciplinary action, including suspension.
+
+This notice has been issued by: {{sender_name}}
+
+Regards,
+Office of Academic Planning

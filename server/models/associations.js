@@ -8,6 +8,9 @@
 
 const CommentAnalysis           = require('./CommentAnalysis');
 const EndTermSemFacultyFeedback = require('./EndTermSemFacultyFeedback');
+const AuditSnapshot             = require('./AuditSnapshot');
+const EmailConfiguration        = require('./EmailConfiguration');
+const StudentCommunicationLog   = require('./StudentCommunicationLog');
 
 // One feedback row → one analysis row
 EndTermSemFacultyFeedback.hasOne(CommentAnalysis, {
@@ -16,8 +19,27 @@ EndTermSemFacultyFeedback.hasOne(CommentAnalysis, {
 });
 
 // The analysis belongs to a feedback row
-// (used by commentAnalysisController.stats for filtered JOIN queries)
 CommentAnalysis.belongsTo(EndTermSemFacultyFeedback, {
   foreignKey: 'feedback_id',
   as:         'feedback',
+});
+
+// AuditSnapshot → many communication logs
+AuditSnapshot.hasMany(StudentCommunicationLog, {
+  foreignKey: 'snapshot_id',
+  as:         'communicationLogs',
+});
+StudentCommunicationLog.belongsTo(AuditSnapshot, {
+  foreignKey: 'snapshot_id',
+  as:         'snapshot',
+});
+
+// EmailConfiguration → many communication logs
+EmailConfiguration.hasMany(StudentCommunicationLog, {
+  foreignKey: 'email_config_id',
+  as:         'communicationLogs',
+});
+StudentCommunicationLog.belongsTo(EmailConfiguration, {
+  foreignKey: 'email_config_id',
+  as:         'emailConfiguration',
 });

@@ -1,0 +1,45 @@
+[package]
+name    = "rust-comm-service"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "rust-comm-service"
+path = "src/main.rs"
+
+[dependencies]
+# ── Web framework ─────────────────────────────────────────────────────────────
+actix-web       = "4"
+actix-rt        = "2"
+
+# ── Async runtime ─────────────────────────────────────────────────────────────
+tokio           = { version = "1", features = ["full"] }
+
+# ── DB: PostgreSQL async ──────────────────────────────────────────────────────
+sqlx = { version = "0.7", features = ["runtime-tokio-rustls", "postgres", "uuid", "chrono", "json"] }
+
+# ── Redis connection pool ─────────────────────────────────────────────────────
+deadpool-redis  = { version = "0.14", features = ["rt_tokio_1"] }
+redis           = { version = "0.24", features = ["aio", "tokio-comp"] }
+
+# ── Email ─────────────────────────────────────────────────────────────────────
+lettre = { version = "0.11", features = ["tokio1", "tokio1-native-tls", "smtp-transport", "builder"] }
+
+# ── Serialization ─────────────────────────────────────────────────────────────
+serde      = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# ── Utilities ─────────────────────────────────────────────────────────────────
+uuid   = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+dotenv = "0.15"
+tracing             = "0.1"
+tracing-subscriber  = { version = "0.3", features = ["env-filter", "json"] }
+thiserror = "1"
+anyhow    = "1"
+num_cpus  = "1"
+
+[profile.release]
+opt-level = 3
+lto       = true
+codegen-units = 1

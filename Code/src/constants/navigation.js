@@ -21,6 +21,7 @@ import {
   FolderOpenIcon,
   KeyIcon,
   UserCircleIcon,
+  EnvelopeIcon,
 } from '@heroicons/react/24/outline'
 
 export const NAVIGATION_DATA = [
@@ -49,6 +50,7 @@ export const NAVIGATION_DATA = [
     children: [
       { name: 'Undergraduate Audit', href: '/auditing-console', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user'] },
       { name: 'Postgraduate & Masters Audit', href: '/pg-auditing-console', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user'] },
+      { name: 'Communication Dashboard', href: '/audit-communication', icon: EnvelopeIcon, roles: ['admin', 'Faculty', 'user'] },
       { name: 'UG Data Upload', href: '/degree-progress-audit', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
       { name: 'PG Data Upload', href: '/pg-degree-progress-audit', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
       { name: 'Study Abroad Data Upload', href: '/study-abroad', icon: MapPinIcon, roles: ['admin', 'Faculty', 'user'] },

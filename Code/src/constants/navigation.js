@@ -22,6 +22,7 @@ import {
   KeyIcon,
   UserCircleIcon,
   EnvelopeIcon,
+  ChartBarIcon,
 } from '@heroicons/react/24/outline'
 
 export const NAVIGATION_DATA = [
@@ -87,6 +88,7 @@ export const NAVIGATION_DATA = [
     name: 'Course Feedback',
     icon: ClipboardDocumentIcon,
     children: [
+      { name: 'Dashboard', href: '/faculty-feedback-dashboard', icon: ChartBarIcon, roles: ['admin'] },
       { name: 'End-Term Faculty Records', href: '/faculty-feedback', icon: ClipboardDocumentIcon, roles: ['admin', 'AdminLite'] },
       { name: 'Mid-Term Faculty Records', href: '/midterm-faculty-feedback', icon: ClipboardDocumentIcon, roles: ['admin', 'AdminLite', 'user'] },
       { name: 'End-Term Feedback', href: '/my-end-term-feedback', icon: ClipboardDocumentCheckIcon, roles: ['admin', 'Faculty', 'Visiting Faculty'] },

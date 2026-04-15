@@ -154,6 +154,7 @@ function makeBarOptions({ horizontal = false, max = 5 } = {}) {
     indexAxis: horizontal ? 'y' : 'x',
     responsive: true,
     maintainAspectRatio: false,
+    animation: false,          // ← no chart animations
     plugins: {
       legend: { display: false },
       tooltip: {
@@ -183,6 +184,7 @@ function makeBarOptions({ horizontal = false, max = 5 } = {}) {
 const radarOptions = {
   responsive: true,
   maintainAspectRatio: false,
+  animation: false,            // ← no chart animations
   plugins: {
     legend: { display: false },
     tooltip: {
@@ -209,14 +211,17 @@ const radarOptions = {
 // ── Main Component ────────────────────────────────────────────────────────────
 function EndTermFeedbackAdminDashboard() {
   const user = authService.getCurrentUser();
-  if (user?.role !== 'admin') return <Navigate to="/" replace />;
 
-  const toast   = useToast();
-  const bgColor = useColorModeValue('white', 'gray.800');
-  const textColor      = useColorModeValue('gray.600', 'gray.300');
-  const borderColor    = useColorModeValue('gray.200', 'gray.600');
-  const titleColor     = useColorModeValue('gray.700', 'white');
-  const subTextColor   = useColorModeValue('gray.500', 'gray.400');
+  const toast        = useToast();
+  const bgColor      = useColorModeValue('white', 'gray.800');
+  const textColor    = useColorModeValue('gray.600', 'gray.300');
+  const borderColor  = useColorModeValue('gray.200', 'gray.600');
+  const titleColor   = useColorModeValue('gray.700', 'white');
+  const subTextColor = useColorModeValue('gray.500', 'gray.400');
+  const rowHoverBg   = useColorModeValue('gray.50', 'gray.700');
+
+  // Admin guard – must come after all hooks
+  if (user?.role !== 'admin') return <Navigate to="/" replace />;
 
   // ── Filter state ──────────────────────────────────────────────────────────
   const [terms, setTerms]           = useState([]);
@@ -599,7 +604,7 @@ function EndTermFeedbackAdminDashboard() {
                 </Thead>
                 <Tbody>
                   {courses.map((c, i) => (
-                    <Tr key={c.courseId + i} _hover={{ bg: useColorModeValue('gray.50', 'gray.700') }}>
+                    <Tr key={c.courseId + i} _hover={{ bg: rowHoverBg }}>
                       <Td fontWeight="700" fontSize="sm" fontFamily="mono" color={titleColor}>
                         {c.courseId}
                       </Td>

@@ -6,7 +6,7 @@ import {
   Box, Flex, HStack, Text, Icon, IconButton, Button, Tooltip,
   useDisclosure, useToast,
 } from '@chakra-ui/react';
-import { Cog6ToothIcon, ArrowDownTrayIcon } from '@heroicons/react/24/outline';
+import { Cog6ToothIcon } from '@heroicons/react/24/outline';
 
 import { communicationService } from '../services/communicationService';
 
@@ -149,7 +149,8 @@ export default function AuditCommunicationDashboard() {
   const handleOpenEmail = useCallback(async (row) => {
     setSelectedRow(row);
     setEmailForm({
-      messageTypeCode: '', recipientEmail: '',
+      messageTypeCode: '',
+      recipientEmail: row.student_email || '',  // auto-fill from DB snapshot
       emailConfigId: emailConfigs.find(c => c.is_default)?.id || '',
       subject: '', body: '',
     });
@@ -194,16 +195,33 @@ export default function AuditCommunicationDashboard() {
 
   const handleFormChange = useCallback(patch => setEmailForm(p => ({ ...p, ...patch })), []);
 
-  // ── Send email ────────────────────────────────────────────────────────────────
-  const handleSendEmail = useCallback(async () => {
-    if (!emailForm.recipientEmail || !emailForm.subject || !emailForm.body || !emailForm.messageTypeCode) {
-      toast({ title: 'Please fill all required fields', status: 'warning', duration: 3000 }); return;
+  // ── Send email (accepts payload from EmailComposerModal) ────────────────────
+  const handleSendEmail = useCallback(async ({ ccList = [], attachments = [], body = '' } = {}) => {
+    if (!emailForm.subject) {
+      toast({ title: 'Please enter a subject', status: 'warning', duration: 3000 }); return;
+    }
+    if (!selectedRow?.student_email && !emailForm.recipientEmail) {
+      toast({ title: 'No recipient email on record', description: 'Re-save the snapshot to include student emails', status: 'warning', duration: 5000 }); return;
     }
     setSending(true);
     const mt   = messageTypes.find(m => m.code === emailForm.messageTypeCode);
     const user = JSON.parse(localStorage.getItem('user') || '{}');
     const snap = selectedRow?._snapshot_id || loadedSnaps[0]?.id;
+
     try {
+      // Convert attachments (File objects) to base64
+      const attachmentData = await Promise.all(
+        attachments.map(file => new Promise(resolve => {
+          const reader = new FileReader();
+          reader.onload = () => resolve({
+            filename:     file.name,
+            content_type: file.type || 'application/octet-stream',
+            data:         reader.result.split(',')[1], // base64
+          });
+          reader.readAsDataURL(file);
+        }))
+      );
+
       const result = await communicationService.sendEmail({
         studentId:        String(selectedRow.student_id),
         studentName:      selectedRow.student_name,
@@ -212,23 +230,22 @@ export default function AuditCommunicationDashboard() {
         messageTypeCode:  emailForm.messageTypeCode,
         messageTypeLabel: mt?.label || emailForm.messageTypeCode,
         emailSubject:     emailForm.subject,
-        emailBody:        emailForm.body,
+        emailBody:        body,
+        emailBodyHtml:    body,  // rich HTML from contentEditable
         shortfallIncluded: !!(selectedRow.shortfall_comment),
         shortfallText:    selectedRow.shortfall_comment || '',
-        recipientEmail:   emailForm.recipientEmail,
+        recipientEmail:   selectedRow.student_email || emailForm.recipientEmail,
+        cc:               ccList,
         emailConfigId:    emailForm.emailConfigId || undefined,
         sender:           user?.username || 'System',
+        attachments:      attachmentData.length > 0 ? attachmentData : undefined,
       });
+
       if (result.delivery_status === 'sent') {
         toast({ title: '✅ Email sent successfully', status: 'success', duration: 4000 });
         setTableRows(prev => prev.map(r =>
           String(r.student_id) === String(selectedRow.student_id)
-            ? { ...r, comm_total: (r.comm_total || 0) + 1,
-                comm_history: { ...r.comm_history, [emailForm.messageTypeCode]: {
-                  count: ((r.comm_history?.[emailForm.messageTypeCode]?.count) || 0) + 1,
-                  label: mt?.label || emailForm.messageTypeCode,
-                  dates: [new Date().toISOString(), ...(r.comm_history?.[emailForm.messageTypeCode]?.dates || [])],
-                }}}
+            ? { ...r, comm_total: (r.comm_total || 0) + 1 }
             : r
         ));
         emailModal.onClose();
@@ -264,16 +281,6 @@ export default function AuditCommunicationDashboard() {
           </Text>
         </Box>
         <HStack spacing={2}>
-          {hasData && (
-            <Tooltip label="Export full grid as XLSX" hasArrow>
-              <Button size="sm" leftIcon={<Icon as={ArrowDownTrayIcon} boxSize={4} />}
-                variant="outline" borderRadius="6px" borderColor="#CBD5E1"
-                bg="white" color="#374151" fontSize="12px"
-                onClick={handleExport} _hover={{ bg: '#F1F5F9' }}>
-                Export XLSX
-              </Button>
-            </Tooltip>
-          )}
           <Tooltip label="Configure SMTP sender accounts" hasArrow>
             <IconButton icon={<Icon as={Cog6ToothIcon} boxSize={5} />}
               variant="outline" size="sm" borderRadius="6px"
@@ -316,13 +323,14 @@ export default function AuditCommunicationDashboard() {
                 onViewHistory={handleViewHistory}
                 isLoading={isLoading}
                 onRefresh={handleLoadDashboard}
+                onExportXlsx={handleExport}
               />
             </Box>
           </Flex>
         </>
       )}
 
-      {/* Email composer modal */}
+      {/* Email composer modal — v2 Gmail-style */}
       <EmailComposerModal
         isOpen={emailModal.isOpen}
         onClose={emailModal.onClose}
@@ -333,7 +341,6 @@ export default function AuditCommunicationDashboard() {
         emailConfigs={emailConfigs}
         emailForm={emailForm}
         onFormChange={handleFormChange}
-        onMessageTypeChange={handleMessageTypeChange}
         sending={sending}
         onSend={handleSendEmail}
       />

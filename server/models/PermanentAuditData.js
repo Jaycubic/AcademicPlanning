@@ -28,6 +28,18 @@ const PermanentAuditData = sequelize.define('permanent_audit_data', {
     type: DataTypes.TEXT,
     allowNull: false,
   },
+  student_email: {
+    type: DataTypes.TEXT,
+    allowNull: true,  // always populated if student exists in StudentData
+  },
+  father_email: {
+    type: DataTypes.TEXT,
+    allowNull: true,  // may be null if not in StudentData
+  },
+  mother_email: {
+    type: DataTypes.TEXT,
+    allowNull: true,  // may be null if not in StudentData
+  },
   foundation_core_shortfall: {
     type: DataTypes.JSONB,
     allowNull: true,

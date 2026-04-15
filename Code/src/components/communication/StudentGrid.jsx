@@ -55,20 +55,7 @@ function ShortfallCell({ value }) {
   );
 }
 
-// ── CSV export ────────────────────────────────────────────────────────────────
-function exportCSV(rows) {
-  const headers = ['Batch','Student ID','Student Name','CGPA','Total Credits','Major','Minor','Shortfall','Emails Sent'];
-  const data = rows.map(r => [
-    r.batch, r.student_id, r.student_name, r.cgpa, r.total_earned_credits,
-    r.major, r.minor, (r.shortfall_comment || '').replace(/,/g, ';'), r.comm_total || 0,
-  ]);
-  const csv = [headers, ...data].map(row => row.join(',')).join('\n');
-  const blob = new Blob([csv], { type: 'text/csv' });
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.download = `comm-dashboard-${Date.now()}.csv`;
-  link.click();
-}
+// CSV export removed — use server-side XLSX export instead
 
 // ── Right-click context menu — rendered via portal at document.body ───────────
 // This guarantees it's never clipped by any overflow or transform ancestor.
@@ -160,7 +147,7 @@ const STICKY_LEFT = [0, 94, 208];
 // ═════════════════════════════════════════════════════════════════════════════
 export default function StudentGrid({
   rows = [], onEmail, onViewProfile, onViewHistory,
-  isLoading, onRefresh,
+  isLoading, onRefresh, onExportXlsx,
 }) {
   const colModal = useDisclosure();
   const [globalSearch,     setGlobalSearch]     = useState('');
@@ -283,11 +270,11 @@ export default function StudentGrid({
           {filtered.length} student{filtered.length !== 1 ? 's' : ''}
         </Text>
         <Box flex={1} />
-        <Tooltip label="Export current view as CSV" hasArrow>
+        <Tooltip label="Export full grid as XLSX (all columns)" hasArrow>
           <Button size="sm" leftIcon={<Icon as={ArrowDownTrayIcon} boxSize={4} />}
             variant="outline" borderRadius="6px" fontSize="12px" borderColor="#CBD5E1"
-            onClick={() => exportCSV(filtered)}>
-            Export CSV
+            onClick={onExportXlsx} isDisabled={!onExportXlsx}>
+            Export XLSX
           </Button>
         </Tooltip>
         <Tooltip label="Personalise columns" hasArrow>

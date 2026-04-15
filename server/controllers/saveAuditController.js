@@ -3,6 +3,7 @@ const { Op } = require('sequelize');
 const sequelize = require('../config/connection');
 const AuditSnapshot = require('../models/AuditSnapshot');
 const PermanentAuditData = require('../models/PermanentAuditData');
+const StudentData = require('../models/StudentData');
 
 // Import all shortfall models
 const FoundationCoreShortfall = require('../models/FoundationCoreShortfall');
@@ -134,7 +135,31 @@ const saveAuditController = {
       addUok(uokGlobal, 'Global Studies');
       addUok(uokSocial, 'Social Sciences');
 
-      // 4. Transform Map to Array for Bulk Create
+      // 4. Enrich with student email addresses from StudentData
+      //    StudentCvueNo in StudentData matches student_id in our shortfall data.
+      const studentIds = Object.keys(studentMap).map(id => parseInt(id, 10)).filter(n => !isNaN(n));
+      if (studentIds.length > 0) {
+        try {
+          const studentEmails = await StudentData.findAll({
+            where: { StudentCvueNo: { [Op.in]: studentIds } },
+            attributes: ['StudentCvueNo', 'EmailID', 'FatherEmailID', 'MotherEmailID'],
+            raw: true,
+          });
+          studentEmails.forEach(sd => {
+            const sid = String(sd.StudentCvueNo);
+            if (studentMap[sid]) {
+              studentMap[sid].student_email = sd['Email ID'] || sd.EmailID || null;
+              studentMap[sid].father_email  = sd['Father Email ID'] || sd.FatherEmailID || null;
+              studentMap[sid].mother_email  = sd['Mother Email ID'] || sd.MotherEmailID || null;
+            }
+          });
+        } catch (emailErr) {
+          // Non-fatal: emails missing but snapshot still saves
+          console.warn('[SaveAudit] Email lookup failed (non-fatal):', emailErr.message);
+        }
+      }
+
+      // 5. Transform Map to Array for Bulk Create
       const dataToInsert = Object.values(studentMap);
 
       if (dataToInsert.length > 0) {

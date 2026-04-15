@@ -1,7 +1,6 @@
 # Rust-specific ignores
 /target/
 **/*.rs.bk
-Cargo.lock        # keep for binary crates; remove this line if you want to commit it
 
 # Secrets
 .env

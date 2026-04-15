@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 /// Full row from app.student_communication_logs
-#[derive(Debug, Serialize, sqlx::FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct CommLog {
     pub id:                  Uuid,
     pub student_id:          String,
@@ -49,7 +49,7 @@ pub struct SendEmailRequest {
 }
 
 /// Response from the send endpoint.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct SendEmailResponse {
     pub success:         bool,
     pub log_id:          Uuid,
@@ -58,17 +58,16 @@ pub struct SendEmailResponse {
     pub error:           Option<String>,
 }
 
-/// Per-type history summary (used in student history response).
-#[derive(Debug, Serialize)]
+/// Per-type summary (count only — detailed logs are in the top-level `logs` array)
+#[derive(Debug, Serialize, Deserialize)]
 pub struct TypeSummary {
     pub code:  String,
     pub label: Option<String>,
     pub count: i64,
-    pub logs:  Vec<CommLog>,
 }
 
 /// Full response for GET /history/:student_id
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct StudentHistoryResponse {
     pub student_id:   String,
     pub total_emails: usize,

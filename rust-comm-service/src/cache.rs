@@ -1,36 +1,43 @@
 // src/cache.rs
-// Redis caching layer — mirrors the pattern from cacheAnnexure.js but fully async.
+// Async Redis caching — mirrors the cacheAnnexure.js pattern.
 //
-// Pattern:
-//   cache::get_or_set(&pool, key, ttl_secs, || async { ... }).await
+// Uses explicit redis::cmd() builder everywhere instead of AsyncCommands
+// trait methods, which avoids type-inference and deref issues across
+// different deadpool-redis / redis-rs minor versions.
 //
 // Keys used by this service:
-//   comm:message_types           → Vec<MessageType>         TTL: 1h
-//   comm:email_configs           → Vec<EmailConfigPublic>   TTL: 5m
-//   comm:history:{student_id}    → StudentHistory           TTL: 10m
+//   comm:message_types        → Vec<MessageType>          TTL: 1h (config)
+//   comm:email_configs        → Vec<EmailConfigPublic>    TTL: 5m
+//   comm:history:{student_id} → StudentHistoryResponse    TTL: 10m
 
 use deadpool_redis::Pool as RedisPool;
-use redis::AsyncCommands;
 use serde::{de::DeserializeOwned, Serialize};
 use std::future::Future;
 
-/// Fetch `key` from Redis as JSON.  On miss, calls `loader()`, stores the
-/// result, and returns it. TTL is in seconds.
+// ─── get_or_set ───────────────────────────────────────────────────────────────
+/// Fetch `key` from Redis as JSON. On a miss, call `loader()`, store the
+/// result with `ttl_secs` expiry, then return it.
 pub async fn get_or_set<T, Fut, F>(
-    pool: &RedisPool,
-    key: &str,
+    pool:     &RedisPool,
+    key:      &str,
     ttl_secs: u64,
-    loader: F,
+    loader:   F,
 ) -> anyhow::Result<T>
 where
     T: Serialize + DeserializeOwned,
     F: FnOnce() -> Fut,
     Fut: Future<Output = anyhow::Result<T>>,
 {
-    let mut conn = pool.get().await?;
+    let mut conn = pool.get().await
+        .map_err(|e| anyhow::anyhow!("Redis pool error: {}", e))?;
 
-    // Try cache first
-    let cached: Option<String> = conn.get(key).await.unwrap_or(None);
+    // ── Cache lookup ──────────────────────────────────────────────────────────
+    let cached: Option<String> = redis::cmd("GET")
+        .arg(key)
+        .query_async::<_, Option<String>>(&mut *conn)
+        .await
+        .unwrap_or(None);
+
     if let Some(json) = cached {
         if let Ok(val) = serde_json::from_str::<T>(&json) {
             tracing::debug!(key, "Cache HIT");
@@ -38,30 +45,50 @@ where
         }
     }
 
-    // Cache miss — run the loader
+    // ── Cache miss ────────────────────────────────────────────────────────────
     tracing::debug!(key, "Cache MISS — loading from DB");
     let value = loader().await?;
-    let json = serde_json::to_string(&value)?;
-    let _: () = conn.set_ex(key, json, ttl_secs).await?;
+    let json  = serde_json::to_string(&value)?;
+
+    redis::cmd("SET")
+        .arg(key)
+        .arg(json)
+        .arg("EX")
+        .arg(ttl_secs)
+        .query_async::<_, ()>(&mut *conn)
+        .await
+        .map_err(|e| anyhow::anyhow!("Redis SET error: {}", e))?;
 
     Ok(value)
 }
 
-/// Invalidate one or more cache keys.
+// ─── invalidate ───────────────────────────────────────────────────────────────
+/// Delete one or more exact cache keys.
 pub async fn invalidate(pool: &RedisPool, keys: &[&str]) -> anyhow::Result<()> {
-    let mut conn = pool.get().await?;
+    if keys.is_empty() { return Ok(()); }
+    let mut conn = pool.get().await
+        .map_err(|e| anyhow::anyhow!("Redis pool error: {}", e))?;
+
     for key in keys {
-        tracing::debug!(key, "Cache INVALIDATE");
-        let _: () = conn.del(*key).await.unwrap_or(());
+        redis::cmd("DEL")
+            .arg(*key)
+            .query_async::<_, ()>(&mut *conn)
+            .await
+            .unwrap_or(()); // non-fatal
+        tracing::debug!(key, "Cache DEL");
     }
     Ok(())
 }
 
-/// Invalidate all keys matching a prefix (uses SCAN — safe on large Redis).
+// ─── invalidate_prefix ───────────────────────────────────────────────────────
+/// Scan-and-delete all keys that start with `prefix` (safe on large Redis).
 pub async fn invalidate_prefix(pool: &RedisPool, prefix: &str) -> anyhow::Result<()> {
-    let mut conn = pool.get().await?;
-    let mut cursor: u64 = 0;
+    let mut conn = pool.get().await
+        .map_err(|e| anyhow::anyhow!("Redis pool error: {}", e))?;
+
     let pattern = format!("{}*", prefix);
+    let mut cursor: u64 = 0;
+
     loop {
         let (next_cursor, keys): (u64, Vec<String>) = redis::cmd("SCAN")
             .arg(cursor)
@@ -69,22 +96,20 @@ pub async fn invalidate_prefix(pool: &RedisPool, prefix: &str) -> anyhow::Result
             .arg(&pattern)
             .arg("COUNT")
             .arg(100u64)
-            .query_async(&mut *conn)
-            .await?;
-        for key in &keys {
-            let _: () = conn.del(key.as_str()).await.unwrap_or(());
-        }
-        cursor = next_cursor;
-        if cursor == 0 {
-            break;
-        }
-    }
-    Ok(())
-}
+            .query_async::<_, (u64, Vec<String>)>(&mut *conn)
+            .await
+            .map_err(|e| anyhow::anyhow!("Redis SCAN error: {}", e))?;
 
-/// Store a raw JSON string under a key with a TTL.
-pub async fn set_raw(pool: &RedisPool, key: &str, json: &str, ttl_secs: u64) -> anyhow::Result<()> {
-    let mut conn = pool.get().await?;
-    let _: () = conn.set_ex(key, json, ttl_secs).await?;
+        for key in &keys {
+            redis::cmd("DEL")
+                .arg(key.as_str())
+                .query_async::<_, ()>(&mut *conn)
+                .await
+                .unwrap_or(());
+        }
+
+        cursor = next_cursor;
+        if cursor == 0 { break; }
+    }
     Ok(())
 }

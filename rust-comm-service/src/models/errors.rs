@@ -1,5 +1,7 @@
 // src/models/errors.rs
 // Centralised error type that converts into HTTP responses.
+// Redis pool errors go through anyhow::Error (via the Internal variant)
+// since deadpool's error type paths differ across versions.
 
 use actix_web::HttpResponse;
 use thiserror::Error;
@@ -8,9 +10,6 @@ use thiserror::Error;
 pub enum AppError {
     #[error("Database error: {0}")]
     Db(#[from] sqlx::Error),
-
-    #[error("Redis error: {0}")]
-    Cache(#[from] deadpool_redis::PoolError),
 
     #[error("Email send error: {0}")]
     Email(String),
@@ -32,9 +31,10 @@ impl actix_web::ResponseError for AppError {
     fn error_response(&self) -> HttpResponse {
         use AppError::*;
         let (status, msg) = match self {
-            NotFound(m)   => (actix_web::http::StatusCode::NOT_FOUND, m.clone()),
-            BadRequest(m) => (actix_web::http::StatusCode::BAD_REQUEST, m.clone()),
-            Email(m)      => (actix_web::http::StatusCode::BAD_GATEWAY, format!("Email delivery failed: {m}")),
+            NotFound(m)   => (actix_web::http::StatusCode::NOT_FOUND,                    m.clone()),
+            BadRequest(m) => (actix_web::http::StatusCode::BAD_REQUEST,                  m.clone()),
+            Email(m)      => (actix_web::http::StatusCode::BAD_GATEWAY,
+                              format!("Email delivery failed: {m}")),
             _             => (actix_web::http::StatusCode::INTERNAL_SERVER_ERROR, self.to_string()),
         };
         HttpResponse::build(status).json(serde_json::json!({ "error": msg }))

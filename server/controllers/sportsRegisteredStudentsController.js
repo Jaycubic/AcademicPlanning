@@ -192,15 +192,27 @@ const sportsRegisteredStudentsController = {
       }
 
 
-      // Create new enrollment record
-      const newRecord = await SportsRegisteredStudents.create({
-        sports_course,
-        stu_num,
-        student_name,
-        coach_name: finalCoachName,
-        term,
-        add_drop_date: `${formattedDate} - ENROLLED`,
+      // Create new enrollment record.
+      // Guard against the unique constraint (stu_num, sports_course, term):
+      // if the student was previously dropped from the same course in the same term,
+      // re-activate that existing row instead of crashing with a duplicate-key error.
+      const enrolledValue = `${formattedDate} - ENROLLED`;
+      const [newRecord, created] = await SportsRegisteredStudents.findOrCreate({
+        where: { stu_num, sports_course, term },
+        defaults: {
+          student_name,
+          coach_name: finalCoachName,
+          add_drop_date: enrolledValue,
+        },
       });
+      if (!created) {
+        // Row already exists (likely in DROPPED state) — re-activate it.
+        await newRecord.update({
+          student_name,
+          coach_name: finalCoachName,
+          add_drop_date: enrolledValue,
+        });
+      }
 
       // Refresh cache after write
       cacheSportsRegisteredStudents();

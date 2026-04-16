@@ -7,6 +7,9 @@ const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const BatchAcademicYears = require('../models/BatchAcademicYears');
 const CgpaShortfall = require('../models/CgpaShortfall');
 const { getAuditManager } = require('../utils/AuditManager');
+// Rust native addon — CPU-heavy student audit loop runs in parallel via Rayon.
+// Build on Linux server: cd server/audit-engine-native && npm install && npm run build
+const auditEngine = require('../audit-engine-native');
 
 const cgpaAuditingController = {
   async getUniqueBatches(req, res) {
@@ -132,140 +135,31 @@ const cgpaAuditingController = {
         return res.json({ message: 'CGPA audit completed', flaggedCount: 0, flaggedStudents: [] });
       }
 
-      // Regex to parse period from course_offering_id
-      const periodRegex = /(TERM|SEM)(\d+)/i;
-
-      // Helper to parse a record's period
-      const getRecordPeriod = (r) => {
-        if (!r.course_offering_id) return null;
-        if (r.course_offering_id.startsWith('PUTERM') || r.course_offering_id.startsWith('PUSEM')) return null;
-
-        const match = r.course_offering_id.match(periodRegex);
-        if (match) {
-          const pType = match[1].toUpperCase().startsWith('SEM') ? 'Sem' : 'Term';
-          const pNum = parseInt(match[2]);
-          return `${pType}-${pNum}`;
-        }
-        return null;
-      };
-
-      // Step 2: Group by student & Find Current Status
-      const studentMap = {};
-      for (const record of audits) {
-        if (!studentMap[record.student_id]) {
-          studentMap[record.student_id] = {
-            student_name: record.student_name,
-            records: [],
-            maxMyTerm: 0,
-            latestRecord: null // To hold the record corresponding to maxMyTerm
-          };
-        }
-
-        const termVal = parseInt(record.my_term ? record.my_term.toString().replace(/\D/g, '') : '0');
-
-        studentMap[record.student_id].records.push(record);
-
-        if (!isNaN(termVal)) {
-          if (termVal > studentMap[record.student_id].maxMyTerm) {
-            studentMap[record.student_id].maxMyTerm = termVal;
-            studentMap[record.student_id].latestRecord = record; // Tentative latest
-          }
-        }
-      }
+      // Steps 2-3: Run parallel Rust audit engine ─────────────────────────────
+      // Rust groups students, walks the priority GPA chain, and returns only
+      // the flagged entries.  Node.js upserts results back to Sequelize.
+      auditManager.updateProgress('CGPA', batch, 10);
+      const rustResult = JSON.parse(
+        auditEngine.runCgpaAudit(
+          JSON.stringify(audits),
+          JSON.stringify({ batch })
+        )
+      );
+      auditManager.updateProgress('CGPA', batch, 85);
 
       let flaggedCount = 0;
       const results = [];
-      const studentEntries = Object.entries(studentMap);
-      const totalStudents = studentEntries.length;
-
-      // Step 3: Process each student
-      for (let i = 0; i < totalStudents; i++) {
-        const [studentId, data] = studentEntries[i];
-        
-        // Update progress every 10 students or at the end
-        if (i % 10 === 0 || i === totalStudents - 1) {
-          auditManager.updateProgress('CGPA', batch, (i / totalStudents) * 100);
-        }
-
-        const { maxMyTerm, records, student_name, latestRecord } = data;
-
-        if (maxMyTerm === 0) continue;
-
-        // Auto-Detect Academic Year from latest record's term_name (e.g., '2024/25S1')
-        let detectedYear = 'N/A';
-        if (latestRecord && latestRecord.term_name) {
-          const yearMatch = latestRecord.term_name.match(/^(\d{4}\/\d{2})/);
-          if (yearMatch) {
-            detectedYear = yearMatch[1].replace('/', '-');
-          } else {
-            detectedYear = latestRecord.term_name;
-          }
-        }
-
-        let chain = [];
-        switch (maxMyTerm) {
-          case 1: chain = ['Term-2', 'Term-1']; break;
-          case 2: chain = ['Term-4', 'Term-3']; break;
-          case 3: chain = ['Internship-1', 'Term-4']; break;
-          case 4: chain = ['Sem-3', 'Internship-1', 'Term-4']; break;
-          case 5: chain = ['Sem-4', 'Sem-3']; break;
-          case 6: chain = ['Internship-2', 'Sem-4']; break;
-          case 7: chain = ['Sem-5', 'Internship-2']; break;
-          case 8: chain = ['Sem-6', 'Sem-5']; break;
-          case 9: chain = ['Sem-7', 'Sem-6']; break;
-          case 10: chain = ['Sem-8', 'Sem-7']; break;
-          default:
-            chain = [`Sem-${maxMyTerm}`, `Sem-${maxMyTerm - 1}`];
-            break;
-        }
-
-        let foundGpa = null;
-        let foundPeriod = null;
-
-        for (const targetPeriod of chain) {
-          let relevantRecord = null;
-          if (targetPeriod.startsWith('Internship')) {
-            const targetMyTerm = targetPeriod === 'Internship-1' ? '3' : '6';
-            relevantRecord = records.find(r => r.my_term === targetMyTerm && r.cumulative_gpa != null);
-          } else {
-            relevantRecord = records.find(r => {
-              const parsed = getRecordPeriod(r);
-              return parsed === targetPeriod && r.cumulative_gpa != null;
-            });
-          }
-
-          if (relevantRecord) {
-            foundGpa = parseFloat(relevantRecord.cumulative_gpa);
-            foundPeriod = targetPeriod;
-            break;
-          }
-        }
-
-        if (foundGpa === null) {
-          const sortedByTerm = records
-            .filter(r => r.cumulative_gpa != null)
-            .sort((a, b) => parseInt(b.my_term) - parseInt(a.my_term));
-
-          if (sortedByTerm.length > 0) {
-            foundGpa = parseFloat(sortedByTerm[0].cumulative_gpa);
-            foundPeriod = getRecordPeriod(sortedByTerm[0]) || `Term-${sortedByTerm[0].my_term}`;
-          }
-        }
-
-        if (foundGpa !== null && !isNaN(foundGpa)) {
-          if (foundGpa < 5.00) {
-            await CgpaShortfall.upsert({
-              student_id: studentId,
-              student_name: student_name,
-              batch,
-              academic_year: detectedYear,
-              period: foundPeriod || 'Unknown',
-              cumulative_gpa: foundGpa,
-            });
-            flaggedCount++;
-            results.push({ student_id: studentId, student_name, gpa: foundGpa, period: foundPeriod });
-          }
-        }
+      for (const f of rustResult) {
+        await CgpaShortfall.upsert({
+          student_id:     f.student_id,
+          student_name:   f.student_name,
+          batch,
+          academic_year:  f.academic_year,
+          period:         f.period,
+          cumulative_gpa: f.gpa,
+        });
+        flaggedCount++;
+        results.push({ student_id: f.student_id, student_name: f.student_name, gpa: f.gpa, period: f.period });
       }
 
       console.log(`[CGPA Audit] Finished. Flagged: ${flaggedCount}`);

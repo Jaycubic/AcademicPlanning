@@ -7,6 +7,9 @@ const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const BatchAcademicYears = require('../models/BatchAcademicYears');
 const SportsShortfall = require('../models/SportsShortfall');
 const { getAuditManager } = require('../utils/AuditManager');
+// Rust native addon — CPU-heavy student audit loop runs in parallel via Rayon.
+// Build on Linux server: cd server/audit-engine-native && npm install && npm run build
+const auditEngine = require('../audit-engine-native');
 
 const sportsAuditingController = {
    // Reuse getUniqueBatches, getValidAcademicYears, getValidPeriods from previous controllers
@@ -175,69 +178,32 @@ const sportsAuditingController = {
                maxMyTerm = 2;
             }
 
-            // Group by Student -> Course -> Grades
-            const studentMap = {};
-            for (const record of audits) {
-               if (!studentMap[record.student_id]) {
-                  studentMap[record.student_id] = { name: record.student_name, courses: {}, maxTermInRecords: 0 };
-               }
-               const student = studentMap[record.student_id];
-               const termVal = parseInt(record.my_term) || 0;
-               if (termVal > student.maxTermInRecords) student.maxTermInRecords = termVal;
-
-               const code = cleanStr(record.course_code);
-               if (!student.courses[code]) {
-                  student.courses[code] = { allGrades: new Set(), gradesInRange: new Set(), letterGrade: '' };
-               }
-               
-               student.courses[code].allGrades.add(record.grade_result);
-               if (termVal <= maxMyTerm) {
-                  student.courses[code].gradesInRange.add(record.grade_result);
-               }
-               if (record.grade_result === 'Fail') {
-                  student.courses[code].letterGrade = record.grade || 'F';
-               }
-            }
-
-            const studentEntries = Object.entries(studentMap);
-            for (let i = 0; i < studentEntries.length; i++) {
-               const [studentId, data] = studentEntries[i];
-               if (i % 50 === 0) auditManager.updateProgress('SPORTS', batch, 10 + (i / studentEntries.length) * 85);
-
-               const failedCourses = [];
-               
-               // Repeater check: if student has terms > 2, treat them as special case and look at ALL terms
-               const isRepeater = data.maxTermInRecords > 2;
-
-               for (const [code, info] of Object.entries(data.courses)) {
-                  // Determine scope
-                  const gradesToConsider = isRepeater ? info.allGrades : info.gradesInRange;
-                  
-                  // A course is only a failure flag if it has 'Fail' AND NOT ('Pass' or Enrolled/null)
-                  // We look across ALL terms to see if they've cleared/enrolled in it later
-                  const hasPass = info.allGrades.has('Pass') || info.allGrades.has(null);
-                  const hasFailInRange = gradesToConsider.has('Fail');
-
-                  // If they have a fail in scope and haven't passed/enrolled in it anywhere
-                  if (hasFailInRange && !hasPass) {
-                     failedCourses.push(`${code} (${info.letterGrade || 'F'})`);
-                  }
-               }
-
-               if (failedCourses.length > 0) {
-                  const details = `Failed: ${failedCourses.join(', ')}`;
-                  await SportsShortfall.upsert({
-                     student_id: studentId,
-                     student_name: data.name,
-                     batch,
-                     academic_year: normalizedYear,
-                     period: req.body.period || 'In-Progress',
-                     shortfall_details: details,
-                     count_passed: 0,
-                  });
-                  flaggedCount++;
-                  results.push({ student_id: studentId, student_name: data.name, details });
-               }
+            // Run Rust parallel Year-1 fail-only scan ────────────────────────
+            auditManager.updateProgress('SPORTS', batch, 10);
+            const year1Result = JSON.parse(
+               auditEngine.runSportsAudit(
+                  JSON.stringify(audits),
+                  '[]',
+                  JSON.stringify({
+                     year_context: 'year1',
+                     max_my_term:  maxMyTerm,
+                     normalized_year: normalizedYear,
+                  })
+               )
+            );
+            auditManager.updateProgress('SPORTS', batch, 85);
+            for (const f of year1Result) {
+               await SportsShortfall.upsert({
+                  student_id:       f.student_id,
+                  student_name:     f.student_name,
+                  batch,
+                  academic_year:    normalizedYear,
+                  period:           req.body.period || 'In-Progress',
+                  shortfall_details: f.shortfall_details,
+                  count_passed:     0,
+               });
+               flaggedCount++;
+               results.push({ student_id: f.student_id, student_name: f.student_name, details: f.shortfall_details });
             }
             // console.log(`[Sports Audit] Year 1 Scan Done. Flagged: ${flaggedCount}`);
 
@@ -267,44 +233,36 @@ const sportsAuditingController = {
                raw: true
             });
 
-            const studentMap = {};
-            allStudents.forEach(s => {
-               studentMap[s.student_id] = { student_name: s.student_name, passedCount: 0 };
-            });
+            // required_passes: 4 for PGB/PGD, 2 for MSC (same logic as PG Sports controller)
+            const requiredPasses = batch.startsWith('MSC') ? 2 : 4;
 
-            for (const record of audits) {
-               if (studentMap[record.student_id]) {
-                  const grade = record.grade_result;
-                  const isPass = grade && grade.trim().toLowerCase() === 'pass';
-                  const isInProgress = (grade === null || grade === undefined) && !isYear1Completed;
-
-                  if (isPass || isInProgress) {
-                     studentMap[record.student_id].passedCount++;
-                  }
-               }
-            }
-
-            const summaryEntries = Object.entries(studentMap);
-            for (let i = 0; i < summaryEntries.length; i++) {
-               const [studentId, data] = summaryEntries[i];
-               if (i % 50 === 0) auditManager.updateProgress('SPORTS', batch, 10 + (i / summaryEntries.length) * 85);
-
-               const passedCount = data.passedCount;
-               if (passedCount < 4) {
-                  const shortfallDetail = `Shortfall: ${passedCount}/4 Sports Completed`;
-
-                  await SportsShortfall.upsert({
-                     student_id: studentId,
-                     student_name: data.student_name,
-                     batch,
-                     academic_year: normalizedYear,
-                     period: isYear1Completed ? 'Year-1' : (req.body.period || 'In-Progress'),
-                     shortfall_details: shortfallDetail,
-                     count_passed: passedCount,
-                  });
-                  flaggedCount++;
-                  results.push({ student_id: studentId, student_name: data.student_name, details: shortfallDetail });
-               }
+            // Run Rust parallel cumulative pass-count check ─────────────────────
+            auditManager.updateProgress('SPORTS', batch, 10);
+            const standardResult = JSON.parse(
+               auditEngine.runSportsAudit(
+                  JSON.stringify(audits),
+                  JSON.stringify(allStudents),
+                  JSON.stringify({
+                     year_context:       'standard',
+                     normalized_year:    normalizedYear,
+                     is_year1_completed: isYear1Completed,
+                     required_passes:    requiredPasses,
+                  })
+               )
+            );
+            auditManager.updateProgress('SPORTS', batch, 85);
+            for (const f of standardResult) {
+               await SportsShortfall.upsert({
+                  student_id:       f.student_id,
+                  student_name:     f.student_name,
+                  batch,
+                  academic_year:    normalizedYear,
+                  period:           isYear1Completed ? 'Year-1' : (req.body.period || 'In-Progress'),
+                  shortfall_details: f.shortfall_details,
+                  count_passed:     f.count_passed,
+               });
+               flaggedCount++;
+               results.push({ student_id: f.student_id, student_name: f.student_name, details: f.shortfall_details });
             }
          }
 

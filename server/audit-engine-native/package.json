@@ -1,0 +1,26 @@
+{
+  "name": "audit-engine-native",
+  "version": "0.1.0",
+  "description": "Rust native addon — CPU-heavy student audit loops with Rayon parallelism",
+  "main": "index.js",
+  "scripts": {
+    "build": "napi build --platform --release",
+    "build:debug": "napi build --platform",
+    "prepublishOnly": "napi prepublish -t npm"
+  },
+  "napi": {
+    "name": "audit-engine-native",
+    "triples": {
+      "defaults": false,
+      "additional": [
+        "x86_64-unknown-linux-gnu"
+      ]
+    }
+  },
+  "devDependencies": {
+    "@napi-rs/cli": "^2.18.4"
+  },
+  "engines": {
+    "node": ">= 12"
+  }
+}

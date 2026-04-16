@@ -1,3 +1,4 @@
+// server/models/SportsAddDropStaging.js
 const { DataTypes } = require('sequelize');
 const sequelize = require('../config/connection');
 

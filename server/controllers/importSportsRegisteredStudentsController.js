@@ -519,7 +519,7 @@ async function processAddDropLogic() {
           [Op.or]: [
             { add_drop_date: { [Op.is]: null } },
             { add_drop_date: '' },
-            { add_drop_date: { [Op.notLike]: '%- DROPPED' } }
+            { add_drop_date: { [Op.notLike]: '% - DROPPED' } }
           ]
         },
         raw: true
@@ -706,15 +706,27 @@ async function processAddDropLogic() {
           term = existingStudent.term;
         }
 
-        await SportsRegisteredStudents.create({
-          stu_num,
-          student_name: studentName,
-          sports_course: courseToAdd,
-          coach_name: coachName,
-          term,
-          add_drop_date: addString
-        });
-        addedCount++;
+        // Guard against unique constraint (stu_num, sports_course, term):
+        // A previously-dropped record for the same combo already exists → update it instead.
+        try {
+          const [newRec, created] = await SportsRegisteredStudents.findOrCreate({
+            where: { stu_num, sports_course: courseToAdd, term },
+            defaults: {
+              student_name: studentName,
+              coach_name: coachName,
+              add_drop_date: addString,
+            },
+          });
+          if (!created) {
+            // Record already exists (possibly dropped before) — re-activate it.
+            await newRec.update({ add_drop_date: addString, coach_name: coachName, student_name: studentName });
+            console.log(`[ProcessAddDrop] Re-activated existing record for ${stu_num} in ${courseToAdd} (ID: ${newRec.id})`);
+          }
+          addedCount++;
+        } catch (createErr) {
+          console.error(`[ProcessAddDrop] Failed to add ${stu_num} to ${courseToAdd}: ${createErr.message}`);
+          errors.push(`Add error for ${stu_num} (${courseToAdd}): ${createErr.message}`);
+        }
       }
     }
 

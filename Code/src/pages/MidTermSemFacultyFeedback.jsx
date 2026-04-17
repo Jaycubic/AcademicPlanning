@@ -85,7 +85,7 @@ function MidTermSemFacultyFeedback() {
   const columns = [
     { key: 'course_offering', label: 'Course Offering', filterable: true, formatter: 'text', width: '130px' },
     { key: 'department_account_name', label: 'Department', filterable: true, formatter: 'text', width: '120px' },
-    { key: 'avg_rating', label: 'Avg Rating (M1-9)', filterable: false, formatter: 'average', computed: true, width: '100px' },
+    { key: 'compliance_rate', label: 'Compliance Rate (M1-5)', filterable: false, formatter: 'text', computed: true, width: '130px' },
     { key: 'primary_faculty_full_name', label: 'Primary Faculty', filterable: true, formatter: 'text', width: '140px' },
     { key: 'pf_visiting', label: 'Primary Visiting', filterable: true, formatter: 'bool', width: '90px' },
     { key: 'secondary_faculty_full_name', label: 'Secondary Faculty', filterable: false, formatter: 'text', width: '140px' },
@@ -191,9 +191,18 @@ function MidTermSemFacultyFeedback() {
     fetchData();
   }, [currentPage, globalFilters, columnFilters, sortField, sortDir, toast]);
 
-  const computeAvgRating = (record) => {
-    const qs = [record.m1, record.m2, record.m3, record.m4, record.m5, record.m6, record.m7, record.m8, record.m9].map(q => Number(q)).filter(q => !isNaN(q));
-    return qs.length > 0 ? (qs.reduce((a, b) => a + b, 0) / qs.length).toFixed(2) : 'N/A';
+  const computeComplianceRate = (record) => {
+    const complianceKeys = ['m1', 'm2', 'm3', 'm4', 'm5'];
+    let yes = 0, no = 0, na = 0;
+    complianceKeys.forEach(k => {
+      if (!record[k]) return;
+      const val = record[k].toString().toLowerCase().trim();
+      if (val === 'yes') yes++;
+      else if (val === 'no') no++;
+      else if (val === 'n/a' || val === 'na') na++;
+    });
+    const total = yes + no + na;
+    return total > 0 ? `${Math.round((yes / total) * 100)}%` : 'N/A';
   };
 
   const handleRowDoubleClick = useCallback((record) => {
@@ -489,7 +498,7 @@ function MidTermSemFacultyFeedback() {
         );
         hiddenCount = 0;
       }
-      const value = col.computed ? computeAvgRating(record) : (record[col.key] || 'N/A');
+      const value = col.computed ? computeComplianceRate(record) : (record[col.key] || 'N/A');
       let displayValue = value;
       if (col.formatter === 'bool') {
         displayValue = boolDisplay(value);
@@ -698,7 +707,7 @@ function MidTermSemFacultyFeedback() {
                         {record.course_offering || 'N/A'}
                       </Text>
                       <Text fontSize="sm">Department: {record.department_account_name || 'N/A'}</Text>
-                      <Text fontSize="sm">Avg Rating: {computeAvgRating(record)}</Text>
+                      <Text fontSize="sm">Compliance Rate: {computeComplianceRate(record)}</Text>
                       <Text fontSize="sm">Primary Faculty: {record.primary_faculty_full_name || 'N/A'} ({boolDisplay(record.pf_visiting)})</Text>
                     </Stack>
                   </Card>

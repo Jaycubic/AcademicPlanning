@@ -66,8 +66,9 @@ function buildComplianceStats(rows) {
   return COMPLIANCE_KEYS.map(key => {
     const yes = rows.filter(r => r[key]?.toLowerCase() === 'yes').length;
     const no = rows.filter(r => r[key]?.toLowerCase() === 'no').length;
-    const na = rows.filter(r => !r[key] || (r[key].toLowerCase() !== 'yes' && r[key].toLowerCase() !== 'no')).length;
-    return { yes, no, na, total: rows.length };
+    const na = rows.filter(r => r[key] && (r[key].toString().toLowerCase() === 'n/a' || r[key].toString().toLowerCase() === 'na')).length;
+    const answeredTotal = yes + no + na;
+    return { yes, no, na, total: answeredTotal };
   });
 }
 
@@ -193,7 +194,7 @@ function ComplianceAggRow({ questionText, stats, isLast }) {
   const { yes, no, na, total } = stats;
   const yesPct = total > 0 ? Math.round((yes / total) * 100) : 0;
   const noPct = total > 0 ? Math.round((no / total) * 100) : 0;
-  const naPct = 100 - yesPct - noPct;
+  const naPct = total > 0 ? Math.round((na / total) * 100) : 0;
 
   return (
     <Box

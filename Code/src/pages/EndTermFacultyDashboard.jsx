@@ -68,6 +68,7 @@ function getSlotMetrics(row, slot) {
       courseAvg: row.primary_endterm_course_average,
       responseCount: row.primary_endterm_response_count,
       credits: row.primary_faculty_credits,
+      weightedAvg: row.primary_instructor_weighted_average,
       slotLabel: 'Primary Faculty',
     },
     secondary: {
@@ -76,6 +77,7 @@ function getSlotMetrics(row, slot) {
       courseAvg: row.secondary_endterm_course_average,
       responseCount: row.secondary_endterm_response_count,
       credits: row.secondary_faculty_credits,
+      weightedAvg: row.secondary_instructor_weighted_average,
       slotLabel: 'Secondary Faculty',
     },
     third: {
@@ -84,6 +86,7 @@ function getSlotMetrics(row, slot) {
       courseAvg: row.third_endterm_course_average,
       responseCount: row.third_endterm_response_count,
       credits: row.third_faculty_credits,
+      weightedAvg: row.third_instructor_weighted_average,
       slotLabel: 'Third Faculty',
     },
     fourth: {
@@ -92,6 +95,7 @@ function getSlotMetrics(row, slot) {
       courseAvg: row.fourth_endterm_course_average,
       responseCount: row.fourth_endterm_response_count,
       credits: row.fourth_faculty_credits,
+      weightedAvg: row.fourth_instructor_weighted_average,
       slotLabel: 'Fourth Faculty',
     },
   };
@@ -178,10 +182,11 @@ function FilterPanel({ terms, courseOfferings, selectedTerms, setSelectedTerms, 
         </Box>
 
         {/* Course Offering */}
-        <Box flex="3" minW="260px">
-          <Text fontSize="11px" fontWeight="700" textTransform="uppercase" letterSpacing="wider" color={textMuted} mb={3}>
-            Course Offering ID
-          </Text>
+        {selectedTerms.length > 0 && (
+          <Box flex="3" minW="260px">
+            <Text fontSize="11px" fontWeight="700" textTransform="uppercase" letterSpacing="wider" color={textMuted} mb={3}>
+              Course Offering ID
+            </Text>
           {isLoadingFilters ? (
             <VStack align="start" spacing={2}>{[...Array(5)].map((_, i) => <Skeleton key={i} h="18px" w="260px" />)}</VStack>
           ) : courseOfferings.length === 0 ? (
@@ -196,6 +201,7 @@ function FilterPanel({ terms, courseOfferings, selectedTerms, setSelectedTerms, 
             </SimpleGrid>
           )}
         </Box>
+        )}
 
         {/* Selection badges */}
         <Box flexShrink={0} alignSelf="flex-end">
@@ -404,19 +410,37 @@ function EndTermFacultyDashboard() {
   // Aggregate slot-specific metrics across all active rows
   const agg = (() => {
     let instrTotal = 0, courseTotal = 0, responseTotal = 0, count = 0, credits = null;
+    let bookedTotal = 0, weightedTotal = 0, weightedCount = 0;
     for (const row of activeRows) {
       const slot = detectSlot(row, facultyName);
       const m = slot ? getSlotMetrics(row, slot) : null;
       if (!m) continue;
       if (m.instructorAvg != null) { instrTotal += Number(m.instructorAvg); count++; }
       if (m.courseAvg != null) courseTotal += Number(m.courseAvg);
-      if (m.responseCount != null) responseTotal += Number(m.responseCount);
+      
+      let bookedAdded = false;
+      if (m.responseCount != null) { 
+        responseTotal += Number(m.responseCount); 
+        bookedTotal += Number(row.booked_places || 0);
+        bookedAdded = true;
+      }
+      // If we don't have responseCount but we have an active record, we might still want to count booked_places
+      if (!bookedAdded && row.booked_places) {
+        bookedTotal += Number(row.booked_places);
+      }
+
+      if (m.weightedAvg != null && !isNaN(Number(m.weightedAvg))) {
+        weightedTotal += Number(m.weightedAvg);
+        weightedCount++;
+      }
       if (credits == null && m.credits != null) credits = m.credits;
     }
     return {
       avgInstructor: count > 0 ? (instrTotal / count) : null,
       avgCourse: count > 0 ? (courseTotal / count) : null,
       totalResponses: responseTotal,
+      totalBooked: bookedTotal,
+      weightedAvg: weightedCount > 0 ? (weightedTotal / weightedCount) : null,
       credits,
     };
   })();
@@ -534,7 +558,7 @@ function EndTermFacultyDashboard() {
           </Box>
 
           {/* Metric cards */}
-          <SimpleGrid columns={[1, 2, 4]} spacing={3}>
+          <SimpleGrid columns={{ base: 1, md: 2, xl: 5 }} spacing={3}>
             {/* Instructor Average */}
             <Box bg={bgCard} border="1px solid" borderColor={borderColor} borderRadius="lg" p={4}>
               <Text fontSize="10px" color={textMuted} textTransform="uppercase" letterSpacing="wider" mb={3}>Instructor Average</Text>
@@ -550,6 +574,26 @@ function EndTermFacultyDashboard() {
                 </CircularProgress>
                 <Box>
                   <Text fontSize="22px" fontWeight="700" lineHeight="1">{fmt(agg.avgInstructor)}</Text>
+                  <Text fontSize="11px" color={textMuted} mt={0.5}>out of 5.00</Text>
+                </Box>
+              </HStack>
+            </Box>
+
+            {/* Weighted Average */}
+            <Box bg={bgCard} border="1px solid" borderColor={borderColor} borderRadius="lg" p={4}>
+              <Text fontSize="10px" color={textMuted} textTransform="uppercase" letterSpacing="wider" mb={3}>Weighted Average</Text>
+              <HStack spacing={3} align="center">
+                <CircularProgress
+                  value={agg.weightedAvg != null ? Math.min((agg.weightedAvg / 5) * 100, 100) : 0}
+                  color={agg.weightedAvg != null && agg.weightedAvg / 5 >= 0.75 ? 'green.400' : agg.weightedAvg != null && agg.weightedAvg / 5 >= 0.55 ? 'yellow.400' : 'red.400'}
+                  trackColor={trackColor} size="60px" thickness="10px"
+                >
+                  <CircularProgressLabel fontSize="13px" fontWeight="700">
+                    {agg.weightedAvg != null ? agg.weightedAvg.toFixed(2) : '—'}
+                  </CircularProgressLabel>
+                </CircularProgress>
+                <Box>
+                  <Text fontSize="22px" fontWeight="700" lineHeight="1">{fmt(agg.weightedAvg)}</Text>
                   <Text fontSize="11px" color={textMuted} mt={0.5}>out of 5.00</Text>
                 </Box>
               </HStack>
@@ -579,7 +623,9 @@ function EndTermFacultyDashboard() {
             <Box bg={bgCard} border="1px solid" borderColor={borderColor} borderRadius="lg" p={4}>
               <Text fontSize="10px" color={textMuted} textTransform="uppercase" letterSpacing="wider" mb={3}>Total Responses</Text>
               <Text fontSize="36px" fontWeight="700" lineHeight="1">{agg.totalResponses || '—'}</Text>
-              <Text fontSize="11px" color={textMuted} mt={1}>student response{agg.totalResponses !== 1 ? 's' : ''}</Text>
+              <Text fontSize="11px" color={textMuted} mt={1}>
+                {agg.totalResponses || 0} student response{(agg.totalResponses || 0) !== 1 ? 's' : ''} out of {agg.totalBooked || 0} booked
+              </Text>
             </Box>
 
             {/* Overall Question Score */}
@@ -608,11 +654,17 @@ function EndTermFacultyDashboard() {
 
           {/* Question Scores Tabs */}
           <Box bg={bgCard} border="1px solid" borderColor={borderColor} borderRadius="xl" overflow="hidden">
+            <Box px={5} py={2} bg={useColorModeValue('gray.50', 'gray.700')} borderBottom="1px solid" borderBottomColor={borderColor}>
+              <Text fontSize="10px" color={textMuted} fontWeight="bold">
+                RATING KEY: 1 = Poor, 2 = Fair, 3 = Good, 4 = Very Good, 5 = Excellent
+              </Text>
+            </Box>
             <Tabs colorScheme="blue" isLazy>
               <Box px={4} pt={4} borderBottom="1px solid" borderBottomColor={borderColor}>
                 <TabList>
                   <Tab fontSize="sm">Question Scores (Q1–Q15)</Tab>
                   <Tab fontSize="sm">Learning Outcomes (Q16–Q22)</Tab>
+                  <Tab fontSize="sm">Comments</Tab>
                 </TabList>
               </Box>
 
@@ -636,6 +688,22 @@ function EndTermFacultyDashboard() {
                       );
                     })}
                   </VStack>
+                </TabPanel>
+
+                {/* Comments */}
+                <TabPanel p={5}>
+                  {activeRows.filter(r => r.comments && r.comments.trim().length > 0).length === 0 ? (
+                    <Text fontSize="sm" color={textMuted} fontStyle="italic">No comments available.</Text>
+                  ) : (
+                    <VStack align="stretch" spacing={3}>
+                      {activeRows.filter(r => r.comments && r.comments.trim().length > 0).map((r, i) => (
+                        <Box key={i} p={3} bg={useColorModeValue('gray.50', 'gray.750')} borderRadius="md" borderLeft="3px solid" borderLeftColor="blue.400">
+                          <Text fontSize="sm" color={useColorModeValue('gray.700', 'gray.200')}>{r.comments}</Text>
+                          <Text fontSize="10px" color={textMuted} mt={2}>Course: {r.course_offering}</Text>
+                        </Box>
+                      ))}
+                    </VStack>
+                  )}
                 </TabPanel>
               </TabPanels>
             </Tabs>

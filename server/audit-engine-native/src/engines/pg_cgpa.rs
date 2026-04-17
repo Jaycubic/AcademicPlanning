@@ -11,7 +11,6 @@ pub struct PgCgpaRecord {
     pub student_name: Option<String>,
     pub cumulative_gpa: Option<String>,
     pub my_term: Option<serde_json::Value>,
-    #[allow(dead_code)]
     pub term_name: Option<String>,
 }
 
@@ -71,7 +70,7 @@ pub fn run(
                             if gpa_val < 5.00 {
                                 // Determine period
                                 let mut period = format!("Term-{}", pr.term_num);
-                                if let Some(off_id) = &pr.record.course_offering_id {
+                                if let Some(off_id) = &pr.record.term_name {
                                     if let Some(caps) = re_period.captures(off_id) {
                                         let p_type = if caps[1].to_uppercase().starts_with("SEM") {
                                             "Sem"

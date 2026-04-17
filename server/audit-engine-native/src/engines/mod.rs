@@ -8,3 +8,10 @@ pub mod common;
 pub mod foundation_core;
 pub mod experiential_learning;
 pub mod specialization;
+
+// Wave 3 engines
+pub mod uok;
+pub mod others_shortfall;
+
+// Wave 4 PG engines
+pub mod pg_cgpa;

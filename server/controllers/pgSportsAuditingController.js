@@ -5,6 +5,7 @@ const PgDegreeProgressAudit = require('../models/PgDegreeProgressAudit');
 const PgAcademicYears = require('../models/PgAcademicYears');
 const PgSportsShortfall = require('../models/PgSportsShortfall');
 const { getAuditManager } = require('../utils/AuditManager');
+const auditEngine = require('../audit-engine-native');
 
 const pgSportsAuditingController = {
    async getUniqueBatches(req, res) {
@@ -151,59 +152,25 @@ const pgSportsAuditingController = {
             if (periodStr.includes('Term-3') || periodStr.includes('Term-4')) maxMyTerm = 2;
             console.log(`[PG Sports Audit] Year 1 maxMyTerm window: ${maxMyTerm}`);
 
-            // Group by student → course → grades
-            const studentMap = {};
-            for (const record of audits) {
-               const sid = record.student_id;
-               if (!studentMap[sid]) {
-                  studentMap[sid] = { name: record.student_name, courses: {}, maxTermInRecords: 0 };
-               }
-               const student = studentMap[sid];
-               const termVal = parseInt(record.my_term) || 0;
-               if (termVal > student.maxTermInRecords) student.maxTermInRecords = termVal;
+            const params = {
+               year_context: 'year1',
+               max_my_term: maxMyTerm,
+            };
+            const flaggedStr = auditEngine.runSportsAudit(JSON.stringify(audits), JSON.stringify([]), JSON.stringify(params));
+            const flaggedStudents = JSON.parse(flaggedStr);
 
-               const code = cleanStr(record.course_code);
-               if (!student.courses[code]) {
-                  student.courses[code] = { allGrades: new Set(), gradesInRange: new Set(), letterGrade: '' };
-               }
-               student.courses[code].allGrades.add(record.grade_result);
-               if (termVal <= maxMyTerm) student.courses[code].gradesInRange.add(record.grade_result);
-               if (record.grade_result === 'Fail') student.courses[code].letterGrade = record.grade || 'F';
-            }
-
-            const studentEntries = Object.entries(studentMap);
-            for (let i = 0; i < studentEntries.length; i++) {
-               const [studentId, data] = studentEntries[i];
-               if (i % 50 === 0 || i === studentEntries.length - 1) {
-                  auditManager.updateProgress('PG_SPORTS', batch, 10 + (i / studentEntries.length) * 90);
-               }
-
-               const failedCourses = [];
-               // Repeater: student has records beyond the expected term window
-               const isRepeater = data.maxTermInRecords > maxMyTerm * 2;
-
-               for (const [code, info] of Object.entries(data.courses)) {
-                  const gradesToConsider = isRepeater ? info.allGrades : info.gradesInRange;
-                  // Active fail = has Fail in scope AND no clearing Pass/In-Progress anywhere
-                  const hasPass = info.allGrades.has('Pass') || info.allGrades.has(null);
-                  const hasFailInRange = gradesToConsider.has('Fail');
-                  if (hasFailInRange && !hasPass) failedCourses.push(`${code} (${info.letterGrade || 'F'})`);
-               }
-
-               if (failedCourses.length > 0) {
-                  const details = `Failed: ${failedCourses.join(', ')}`;
-                  await PgSportsShortfall.upsert({
-                     student_id: studentId,
-                     student_name: data.name,
-                     batch,
-                     academic_year: normalizedYear,
-                     period: req.body.period || 'In-Progress',
-                     shortfall_details: details,
-                     count_passed: 0,
-                  });
-                  flaggedCount++;
-                  results.push({ student_id: studentId, student_name: data.name, details });
-               }
+            for (const f of flaggedStudents) {
+               await PgSportsShortfall.upsert({
+                  student_id: f.student_id,
+                  student_name: f.student_name,
+                  batch,
+                  academic_year: normalizedYear,
+                  period: req.body.period || 'In-Progress',
+                  shortfall_details: f.shortfall_details,
+                  count_passed: f.count_passed,
+               });
+               flaggedCount++;
+               results.push({ student_id: f.student_id, student_name: f.student_name, details: f.shortfall_details });
             }
 
          } else {
@@ -238,53 +205,26 @@ const pgSportsAuditingController = {
             console.log(`[PG Sports Audit] Found ${allStudents.length} students, ${audits.length} sports records.`);
 
             // DEBUG
-            DEBUG_STUDENTS.forEach(id => {
-               const found = allStudents.find(s => String(s.student_id) === id);
-               if (!found) console.log(`[DEBUG ${id}] ❌ NOT in allStudents`);
-               else console.log(`[DEBUG ${id}] ✅ Found: name=${found.student_name}`);
-               audits.filter(r => String(r.student_id) === id)
-                  .forEach(r => console.log(`  course=${r.course_code}  my_term=${r.my_term}  grade_result=${r.grade_result}`));
-            });
+            const params = {
+               year_context: 'standard',
+               is_year1_completed: isYear1Completed,
+               required_passes: requiredPasses,
+            };
+            const flaggedStr = auditEngine.runSportsAudit(JSON.stringify(audits), JSON.stringify(allStudents), JSON.stringify(params));
+            const flaggedStudents = JSON.parse(flaggedStr);
 
-            const studentMap = {};
-            allStudents.forEach(s => {
-               studentMap[s.student_id] = { student_name: s.student_name, passedCount: 0 };
-            });
-
-            for (const record of audits) {
-               if (!studentMap[record.student_id]) continue;
-               const grade = record.grade_result ? record.grade_result.replace(/#/g, '').trim() : record.grade_result;
-               const isPass = grade && grade.toLowerCase() === 'pass';
-               if (DEBUG_STUDENTS.has(String(record.student_id))) {
-                  console.log(`[DEBUG ${record.student_id}] course=${cleanStr(record.course_code)}  grade="${grade}"  isPass=${isPass}`);
-               }
-               if (isPass) studentMap[record.student_id].passedCount++;
-            }
-
-            const summaryEntries = Object.entries(studentMap);
-            for (let i = 0; i < summaryEntries.length; i++) {
-               const [studentId, data] = summaryEntries[i];
-               if (i % 50 === 0 || i === summaryEntries.length - 1) {
-                  auditManager.updateProgress('PG_SPORTS', batch, 10 + (i / summaryEntries.length) * 90);
-               }
-               const passedCount = data.passedCount;
-               if (DEBUG_STUDENTS.has(String(studentId))) {
-                  console.log(`[DEBUG ${studentId}] → passedCount=${passedCount}  required=${requiredPasses}  flag=${passedCount < requiredPasses}`);
-               }
-               if (passedCount < requiredPasses) {
-                  const shortfallDetail = `Shortfall: ${passedCount}/${requiredPasses} Sports Completed`;
-                  await PgSportsShortfall.upsert({
-                     student_id: studentId,
-                     student_name: data.student_name,
-                     batch,
-                     academic_year: normalizedYear,
-                     period: isYear1Completed ? 'Year-1' : (req.body.period || 'In-Progress'),
-                     shortfall_details: shortfallDetail,
-                     count_passed: passedCount,
-                  });
-                  flaggedCount++;
-                  results.push({ student_id: studentId, student_name: data.student_name, details: shortfallDetail });
-               }
+            for (const f of flaggedStudents) {
+               await PgSportsShortfall.upsert({
+                  student_id: f.student_id,
+                  student_name: f.student_name,
+                  batch,
+                  academic_year: normalizedYear,
+                  period: `Count: ${f.count_passed}`,
+                  shortfall_details: f.shortfall_details,
+                  count_passed: f.count_passed,
+               });
+               flaggedCount++;
+               results.push({ student_id: f.student_id, student_name: f.student_name, details: f.shortfall_details });
             }
          }
 

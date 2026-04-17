@@ -7,6 +7,7 @@ const PgDegreeProgressAudit = require('../models/PgDegreeProgressAudit');
 const PgAcademicYears = require('../models/PgAcademicYears');
 const PgCgpaShortfall = require('../models/PgCgpaShortfall');
 const { getAuditManager } = require('../utils/AuditManager');
+const auditEngine = require('../audit-engine-native');
 
 const pgCgpaAuditingController = {
   async getUniqueBatches(req, res) {
@@ -138,68 +139,38 @@ const pgCgpaAuditingController = {
         return null;
       };
 
-      const studentMap = {};
-      for (const record of audits) {
-        if (!studentMap[record.student_id]) {
-          studentMap[record.student_id] = {
-            student_name: record.student_name,
-            records: [],
-          };
-        }
-        studentMap[record.student_id].records.push(record);
-      }
-      console.log(`[PG CGPA Audit] Grouped into ${Object.keys(studentMap).length} students.`);
+      const params = { batch };
+      const flaggedStr = auditEngine.runPgCgpaAudit(JSON.stringify(audits), JSON.stringify(params));
+      const flaggedStudents = JSON.parse(flaggedStr);
 
       let flaggedCount = 0;
       const results = [];
-      const studentEntries = Object.entries(studentMap);
-      const totalStudents = studentEntries.length;
 
-      for (let i = 0; i < totalStudents; i++) {
-        const [studentId, data] = studentEntries[i];
-        if (i % 50 === 0 || i === totalStudents - 1) {
-          auditManager.updateProgress('PG_CGPA', batch, (i / totalStudents) * 100);
-        }
-
-        const { records, student_name } = data;
+      for (let i = 0; i < flaggedStudents.length; i++) {
+        const f = flaggedStudents[i];
         
-        // Sort records by my_term DESC to find THE latest
-        const sortedRecords = records
-          .map(r => ({
-            ...r,
-            termNum: parseInt(r.my_term ? r.my_term.toString().replace(/\D/g, '') : '0')
-          }))
-          .sort((a, b) => b.termNum - a.termNum);
-
-        // Find the LATEST record with a valid GPA
-        const latestGpaRecord = sortedRecords.find(r => r.cumulative_gpa != null && r.cumulative_gpa !== '' && !isNaN(parseFloat(r.cumulative_gpa)));
-
-        if (latestGpaRecord) {
-          const foundGpa = parseFloat(latestGpaRecord.cumulative_gpa);
-          
-          // Determine period label from the record itself or falls back to term number
-          const match = latestGpaRecord.course_offering_id ? latestGpaRecord.course_offering_id.match(/(TERM|SEM)(\d+)/i) : null;
-          const foundPeriod = match ? `${match[1].charAt(0).toUpperCase()}${match[1].slice(1).toLowerCase()}-${match[2]}` : `Term-${latestGpaRecord.my_term}`;
-          
-          let detectedYear = 'N/A';
-          if (latestGpaRecord.term_name) {
-            const yearMatch = latestGpaRecord.term_name.match(/^(\d{4}\/\d{2})/);
-            detectedYear = yearMatch ? yearMatch[1].replace('/', '-') : latestGpaRecord.term_name;
-          }
-
-          if (foundGpa < 5.00) {
-            await PgCgpaShortfall.upsert({
-              student_id: studentId,
-              student_name: student_name,
-              batch,
-              academic_year: detectedYear,
-              period: foundPeriod,
-              cumulative_gpa: foundGpa,
-            });
-            flaggedCount++;
-            results.push({ student_id: studentId, student_name, gpa: foundGpa, period: foundPeriod });
-          }
+        // Match the original logic for year detection from the last processed record if possible,
+        // or just use batch as fallback:
+        // Actually, since Rust handles it and doesn't readily have the exact detectedYear String,
+        // we can find the student's record matching the period to pluck term_name.
+        let detectedYear = 'N/A';
+        const stRecords = audits.filter(r => r.student_id === f.student_id);
+        const refRecord = stRecords.find(r => r.term_name && r.term_name.includes('/'));
+        if (refRecord && refRecord.term_name) {
+             const yearMatch = refRecord.term_name.match(/^(\d{4}\/\d{2})/);
+             detectedYear = yearMatch ? yearMatch[1].replace('/', '-') : refRecord.term_name;
         }
+
+        await PgCgpaShortfall.upsert({
+          student_id: f.student_id,
+          student_name: f.student_name,
+          batch,
+          academic_year: detectedYear,
+          period: f.period,
+          cumulative_gpa: f.gpa,
+        });
+        flaggedCount++;
+        results.push({ student_id: f.student_id, student_name: f.student_name, gpa: f.gpa, period: f.period });
       }
 
       auditManager.updateProgress('PG_CGPA', batch, 100);

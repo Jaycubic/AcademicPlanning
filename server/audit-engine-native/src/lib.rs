@@ -156,3 +156,36 @@ pub fn run_specialization_audit(
     POOL.install(|| engines::specialization::run(&records_json, &params_json))
         .map_err(|e| napi::Error::from_reason(e.to_string()))
 }
+
+// ── Wave 3: UoK ───────────────────────────────────────────────────────────────
+
+#[napi]
+pub fn run_uok_audit(
+    records_json: String,
+    params_json: String,
+) -> napi::Result<String> {
+    POOL.install(|| engines::uok::run(&records_json, &params_json))
+        .map_err(|e| napi::Error::from_reason(e.to_string()))
+}
+
+// ── Wave 3: Others Shortfall ──────────────────────────────────────────────────
+
+#[napi]
+pub fn run_others_shortfall_audit(
+    records_json: String,
+    params_json: String,
+) -> napi::Result<String> {
+    POOL.install(|| engines::others_shortfall::run(&records_json, &params_json))
+        .map_err(|e| napi::Error::from_reason(e.to_string()))
+}
+
+// ── Wave 4: PG Controllers ────────────────────────────────────────────────────
+
+#[napi]
+pub fn run_pg_cgpa_audit(
+    records_json: String,
+    params_json: String,
+) -> napi::Result<String> {
+    POOL.install(|| engines::pg_cgpa::run(&records_json, &params_json))
+        .map_err(|e| napi::Error::from_reason(e.to_string()))
+}

@@ -9,8 +9,9 @@ const OthersShortfall = require('../models/OthersShortfall');
 const NegativePrerequisite = require('../models/NegativePrerequisite');
 const { Worker } = require('worker_threads');
 const path = require('path');
+const auditEngine = require('../audit-engine-native');
 
-// Helper to evaluate prerequisite strings intelligently
+// The evaluatePrereqString helper is now offloaded to the native Rust addon Engine.
 function evaluatePrereqString(prereqStr, studentCourses, studentCourseLetters, studentMajor, studentMinor, majorNegMap, minorNegMap) {
     if (!prereqStr) return [];
     
@@ -145,154 +146,40 @@ const othersShortfallAuditController = {
                 raw: true,
             });
 
-            // 3. Build Student Maps
-            const studentMap = {};
-            const cleanStr = (val) => {
-                if (!val) return '';
-                return val.toString().replace(/Undeclared Major/gi, '').replace(/Undeclared Minor/gi, '').replace(/[\r\n]+/g, ' ').trim();
+            // 5. Evaluate each student (For Prerequisites) via Rust Addon
+            const params = {
+                prereq_map: prereqMap,
+                major_neg_map: majorNegMap,
+                minor_neg_map: minorNegMap,
             };
 
-            allStudentRecords.forEach(r => {
-                const courseCodeUpper = r.course_code ? r.course_code.toUpperCase() : '';
-                if (!courseCodeUpper) return;
+            const flaggedStudentsStr = auditEngine.runOthersShortfallAudit(
+                JSON.stringify(allStudentRecords),
+                JSON.stringify(params)
+            );
+            const flaggedStudents = JSON.parse(flaggedStudentsStr);
 
-                if (!studentMap[r.student_id]) {
-                    studentMap[r.student_id] = {
-                        student_name: r.student_name,
-                        major: cleanStr(r.major),
-                        minor: cleanStr(r.minor),
-                        courses: {}, // store grade_result by course_code
-                        courseLetters: {}, // store grade (A, B, F) by course_code
-                        allAttempts: {} // track all repeated entries for duplicates
-                    };
-                }
+            for (const f of flaggedStudents) {
+                const studentId = f.student_id;
+                const data = studentMap[studentId]; // safe to reference local data for extra fields if needed
 
-                // Compile hierarchy: Pass > Enrolled (null) > Fail
-                const currentGrade = studentMap[r.student_id].courses[courseCodeUpper];
-                const newGrade = r.grade_result;
-                const isPass = (val) => typeof val === 'string' && val.trim().toLowerCase() === 'pass';
-                const isEnrolled = (val) => val === null || val === '' || (typeof val === 'string' && val.trim().toLowerCase() === 'enrolled');
+                await OthersShortfall.create({
+                    student_id: studentId,
+                    student_name: f.student_name,
+                    batch: batch,
+                    academic_year: academicYear,
+                    semester: semester,
+                    major: data ? data.major : '',
+                    minor: data ? data.minor : '',
+                    shortfall_detail: f.shortfall_detail
+                });
 
-                let shouldUpdate = false;
-                if (currentGrade === undefined) {
-                    shouldUpdate = true;
-                } else if (!isPass(currentGrade)) {
-                    if (isPass(newGrade)) {
-                        shouldUpdate = true;
-                    } else if (isEnrolled(newGrade) && !isEnrolled(currentGrade)) {
-                        shouldUpdate = true;
-                    }
-                }
-
-                if (shouldUpdate) {
-                    studentMap[r.student_id].courses[courseCodeUpper] = newGrade;
-                    studentMap[r.student_id].courseLetters[courseCodeUpper] = r.grade;
-                }
-            });
-
-            // 4. Fetch the prereq rules for this batch
-            const prereqRules = await SpecilizationCoursesPrereq.findAll({
-                where: { batch },
-                raw: true
-            });
-
-            // Map prereq rules by course_code
-            const prereqMap = {};
-            prereqRules.forEach(p => {
-                if (p.course_code && p.pre_req_course_code) {
-                    prereqMap[p.course_code.toUpperCase()] = p.pre_req_course_code;
-                }
-            });
-
-            // 4.1 Fetch Negative Prerequisite rules for this Batch
-            const negRuleData = await NegativePrerequisite.findAll({
-                where: { batch },
-                raw: true
-            });
-
-            const majorNegMap = {};
-            const minorNegMap = {};
-
-            negRuleData.forEach(rule => {
-                const replacements = rule.negative_prerequisites ? rule.negative_prerequisites.split(',').map(s => s.trim().toUpperCase()) : [];
-                const mainCourse = rule.course_code ? rule.course_code.toUpperCase() : null;
-
-                if (!replacements.length || !mainCourse) return;
-
-                if (rule.major) {
-                    if (!majorNegMap[rule.major]) majorNegMap[rule.major] = {};
-                    if (!majorNegMap[rule.major][mainCourse]) majorNegMap[rule.major][mainCourse] = [];
-                    majorNegMap[rule.major][mainCourse].push({ minor: rule.minor, replacements });
-                    
-                    // Bidirectional for replacements
-                    replacements.forEach(rep => {
-                        if (!majorNegMap[rule.major][rep]) majorNegMap[rule.major][rep] = [];
-                        majorNegMap[rule.major][rep].push({ minor: rule.minor, replacements: [mainCourse] });
-                    });
-                }
-
-                if (rule.minor) {
-                    if (!minorNegMap[rule.minor]) minorNegMap[rule.minor] = {};
-                    if (!minorNegMap[rule.minor][mainCourse]) minorNegMap[rule.minor][mainCourse] = [];
-                    minorNegMap[rule.minor][mainCourse].push({ major: rule.major, replacements });
-
-                    replacements.forEach(rep => {
-                        if (!minorNegMap[rule.minor][rep]) minorNegMap[rule.minor][rep] = [];
-                        minorNegMap[rule.minor][rep].push({ major: rule.major, replacements: [mainCourse] });
-                    });
-                }
-            });
-
-            let flaggedCount = 0;
-            const results = [];
-
-            console.log(`[OthersShortfall] Main Thread: Executing Prerequisite Pattern Evaluator`);
-            // 5. Evaluate each student (For Prerequisites)
-            for (const [studentId, data] of Object.entries(studentMap)) {
-                let studentShortfalls = [];
-
-                // Prerequisite checks
-                for (const courseCode of Object.keys(data.courses)) {
-                    const reqString = prereqMap[courseCode.toUpperCase()];
-                    if (!reqString) continue; // No prerequisite defined for this course in this batch
-
-                    const missingLog = evaluatePrereqString(
-                        reqString, 
-                        data.courses, 
-                        data.courseLetters, 
-                        data.major, 
-                        data.minor, 
-                        majorNegMap, 
-                        minorNegMap
-                    );
-
-                    if (missingLog.length > 0) {
-                        // Aggregate string for DB
-                        studentShortfalls.push(`For ${courseCode}: [${missingLog.join(' | ')}]`);
-                    }
-                }
-
-                if (studentShortfalls.length > 0) {
-                    const detailString = studentShortfalls.join('\n');
-                    
-                    await OthersShortfall.create({
-                        student_id: studentId,
-                        student_name: data.student_name,
-                        batch: batch,
-                        academic_year: academicYear,
-                        semester: semester,
-                        major: data.major,
-                        minor: data.minor,
-                        shortfall_detail: detailString
-                    });
-
-                    flaggedCount++;
-                    results.push({
-                        studentId,
-                        studentName: data.student_name,
-                        shortfall_detail: detailString
-                    });
-                }
+                flaggedCount++;
+                results.push({
+                    studentId,
+                    studentName: f.student_name,
+                    shortfall_detail: f.shortfall_detail
+                });
             }
 
             console.log(`[OthersShortfall] Main Thread: Prerequisite checks complete. Awaiting Workers...`);

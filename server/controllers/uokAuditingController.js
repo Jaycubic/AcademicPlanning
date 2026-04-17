@@ -12,6 +12,7 @@ const UokPhysicalNaturalSciences = require('../models/UokPhysicalNaturalSciences
 const UokGlobalStudies = require('../models/UokGlobalStudies');
 const UokSocialSciences = require('../models/UokSocialSciences');
 const { getAuditManager } = require('../utils/AuditManager');
+const auditEngine = require('../audit-engine-native');
 
 const UOKS = [
   { name: 'UoK - Fine & Performing Arts', model: UokFinePerformingArts },
@@ -165,86 +166,31 @@ const uokAuditingController = {
           maxMyTerm = 2;
         }
 
-        const studentMap = {};
-        allStudents.forEach(s => {
-          studentMap[s.student_id] = {
-            name: s.student_name,
-            uokData: {}, 
-            maxTermInRecords: 0
-          };
-          UOKS.forEach(u => {
-            studentMap[s.student_id].uokData[u.name] = {}; 
-          });
-        });
+        const params = {
+          year_context: 'year1',
+          max_my_term: maxMyTerm,
+        };
 
-        for (const record of audits) {
-          if (!record.pe_group_name || !studentMap[record.student_id]) continue;
-          
-          const uokName = record.pe_group_name.trim();
-          const student = studentMap[record.student_id];
-          const termVal = parseInt(record.my_term) || 0;
-          if (termVal > student.maxTermInRecords) student.maxTermInRecords = termVal;
+        const flaggedStudentsStr = auditEngine.runUokAudit(JSON.stringify(audits), JSON.stringify(params));
+        const flaggedStudents = JSON.parse(flaggedStudentsStr);
 
-          const code = record.course_code;
-          const grade = record.grade_result;
-
-          if (student.uokData[uokName]) {
-            if (!student.uokData[uokName][code]) {
-              student.uokData[uokName][code] = { allGrades: new Set(), gradesInRange: new Set(), letterGrade: '' };
-            }
-            student.uokData[uokName][code].allGrades.add(grade);
-            if (termVal <= maxMyTerm) {
-              student.uokData[uokName][code].gradesInRange.add(grade);
-            }
-            if (grade === 'Fail') {
-              student.uokData[uokName][code].letterGrade = record.grade || 'F';
-            }
+        for (const f of flaggedStudents) {
+          const uok = UOKS.find(u => u.name === f.uok);
+          if (uok) {
+            await uok.model.upsert({
+              student_id: f.student_id,
+              student_name: f.student_name,
+              batch,
+              academic_year: normalizedYear,
+              count_met: f.count,
+              shortfall_detail: f.shortfall_detail,
+              audit_date: new Date()
+            });
+            totalFlagged++;
+            results.push({ studentId: f.student_id, studentName: f.student_name, uok: f.uok, count: f.count, shortfallDetail: f.shortfall_detail });
           }
         }
-
-        const studentEntries = Object.entries(studentMap);
-        for (let i = 0; i < studentEntries.length; i++) {
-          const [studentId, data] = studentEntries[i];
-          if (i % 50 === 0) auditManager.updateProgress('UOK', batch, 10 + (i / studentEntries.length) * 80);
-          
-          const isRepeater = data.maxTermInRecords > 2;
-
-          for (const uok of UOKS) {
-            const courses = data.uokData[uok.name];
-            const failed = [];
-            let clearedCount = 0;
-
-            for (const [code, info] of Object.entries(courses)) {
-               const gradesToConsider = isRepeater ? info.allGrades : info.gradesInRange;
-               const isCleared = info.allGrades.has('Pass') || info.allGrades.has(null);
-               
-               if (isCleared) {
-                  clearedCount++;
-               } else {
-                  if (gradesToConsider.has('Fail')) {
-                    failed.push(`${code} (${info.letterGrade || 'F'})`);
-                  }
-               }
-            }
-
-            if (failed.length > 0) {
-              const shortfallDetail = `Failed: ${failed.join(', ')}`;
-              await uok.model.upsert({
-                student_id: studentId,
-                student_name: data.name,
-                batch,
-                academic_year: normalizedYear,
-                count_met: clearedCount,
-                shortfall_detail: shortfallDetail,
-                audit_date: new Date()
-              });
-              totalFlagged++;
-              results.push({ studentId, studentName: data.name, uok: uok.name, count: clearedCount, shortfallDetail });
-            }
-          }
-        }
-        // console.log(`[UoK Audit] Year 1 Fail-Only Scan Done. Flagged: ${totalFlagged} issues.`);
-
+        
       } else {
         for (let y = batchStartYear; y <= selectedYearStart; y++) {
           const loopYearStr = `${y}-${y + 1}`;
@@ -256,16 +202,6 @@ const uokAuditingController = {
              if (currentDate > endOfYear1) {
                console.log(`[UoK Audit] Year 1 (${loopYearStr}) is COMPLETED. Running Global UoK Check...`);
                
-               const allStudents = await DegreeProgressAudit.findAll({
-                 where: {
-                   class_year: batch,
-                   enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] }
-                 },
-                 attributes: ['student_id', 'student_name'],
-                 group: ['student_id', 'student_name'],
-                 raw: true
-               });
-
                const audits = await DegreeProgressAudit.findAll({
                  where: {
                    class_year: batch,
@@ -275,69 +211,30 @@ const uokAuditingController = {
                  raw: true
                });
 
-               const studentMap = {};
-                allStudents.forEach(s => {
-                  studentMap[s.student_id] = {
-                    student_name: s.student_name,
-                    uokPassed: {},
-                    uokAttempted: {}
-                  };
-                  UOKS.forEach(u => {
-                    studentMap[s.student_id].uokPassed[u.name] = new Set();
-                    studentMap[s.student_id].uokAttempted[u.name] = {}; // Map code -> letter grade
-                  });
-                });
+               const params = {
+                 year_context: 'global',
+                 max_my_term: 0,
+               };
 
-                for (const record of audits) {
-                  if (!record.pe_group_name || !studentMap[record.student_id]) continue;
-                  
-                  const uokName = record.pe_group_name.trim();
-                  const student = studentMap[record.student_id];
-                  if (student.uokPassed[uokName]) {
-                    student.uokAttempted[uokName][record.course_code] = record.grade || 'F';
-                    const grade = record.grade_result;
-                    if (grade === 'Pass' || grade === null) {
-                      student.uokPassed[uokName].add(record.course_code);
-                    }
-                  }
-                }
+               const flaggedStudentsStr = auditEngine.runUokAudit(JSON.stringify(audits), JSON.stringify(params));
+               const flaggedStudents = JSON.parse(flaggedStudentsStr);
 
-                let insertedCount = 0;
-                const studentEntries = Object.entries(studentMap);
-                for (let i = 0; i < studentEntries.length; i++) {
-                  const [studentId, data] = studentEntries[i];
-                  if (i % 50 === 0) auditManager.updateProgress('UOK', batch, 10 + (i / studentEntries.length) * 80);
-
-                  for (const uok of UOKS) {
-                    const passedSet = data.uokPassed[uok.name];
-                    const count = passedSet.size;
-                    if (count < 2) {
-                      const attemptedMap = data.uokAttempted[uok.name];
-                      const failed = Object.entries(attemptedMap)
-                        .filter(([code]) => !passedSet.has(code))
-                        .map(([code, g]) => `${code} (${g})`);
-                      
-                      let shortfallDetail = 'NOT COMPLETED';
-                      if (failed.length > 0) {
-                        shortfallDetail = `Failed: ${failed.join(', ')}`;
-                      }
-
-                      await uok.model.upsert({
-                        student_id: studentId,
-                        student_name: data.student_name,
-                        batch,
-                        academic_year: normalizedYear, 
-                        count_met: count,
-                        shortfall_detail: shortfallDetail,
-                        audit_date: new Date()
-                      });
-                      insertedCount++;
-                      results.push({ studentId, studentName: data.student_name, uok: uok.name, count, shortfallDetail });
-                    }
-                  }
-                }
-               totalFlagged += insertedCount;
-               console.log(`[UoK Audit] Global Check Done. Flagged: ${insertedCount} issues.`);
+               for (const f of flaggedStudents) {
+                 const uok = UOKS.find(u => u.name === f.uok);
+                 if (uok) {
+                   await uok.model.upsert({
+                     student_id: f.student_id,
+                     student_name: f.student_name,
+                     batch,
+                     academic_year: normalizedYear, 
+                     count_met: f.count,
+                     shortfall_detail: f.shortfall_detail,
+                     audit_date: new Date()
+                   });
+                   totalFlagged++;
+                   results.push({ studentId: f.student_id, studentName: f.student_name, uok: f.uok, count: f.count, shortfallDetail: f.shortfall_detail });
+                 }
+               }
              }
           }
         }

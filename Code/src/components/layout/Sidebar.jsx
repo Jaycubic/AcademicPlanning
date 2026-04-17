@@ -277,8 +277,10 @@ function Sidebar() {
       return location.pathname === item.href
     }, [item, location.pathname])
 
-    // Target href: for groups, take first child
-    const targetHref = item.type === 'group' ? item.children[0].href : item.href
+    // Target href: for groups, take first child the current user can access
+    const targetHref = item.type === 'group'
+      ? (item.children.find(child => child.roles.includes(user?.role))?.href ?? item.children[0].href)
+      : item.href
 
     const handleAction = () => {
       if (item.name === 'Logout') {

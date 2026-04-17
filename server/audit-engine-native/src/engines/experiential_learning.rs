@@ -27,6 +27,7 @@ use std::collections::{HashMap, HashSet};
 #[derive(Deserialize)]
 pub struct ElAuditRecord {
     pub student_id: String,
+    #[allow(dead_code)]
     pub student_name: Option<String>,
     pub course_code: Option<String>,
     pub grade_result: Option<serde_json::Value>, // may be null or string

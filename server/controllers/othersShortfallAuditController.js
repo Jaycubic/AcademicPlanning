@@ -222,6 +222,9 @@ const othersShortfallAuditController = {
             );
             const flaggedStudents = JSON.parse(flaggedStudentsStr);
 
+            let flaggedCount = 0;
+            const results = [];
+
             for (const f of flaggedStudents) {
                 const studentId = f.student_id;
                 const data = studentMap[studentId]; // safe to reference local data for extra fields if needed

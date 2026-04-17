@@ -1,7 +1,7 @@
 // audit-engine-native/src/lib.rs
 // NAPI-RS entry point.
 // Exports one function per audit engine trigger.
-// Wave 1: CGPA + Sports.  Remaining engines added in subsequent waves.
+// Wave 1: CGPA + Sports.  Wave 2: Foundation Core, Experiential Learning, Specialization.
 //
 // THREAD MODEL:
 //   Each exported function is synchronous from Node.js perspective.
@@ -52,8 +52,9 @@ pub fn run_cgpa_audit(records_json: String, params_json: String) -> napi::Result
 /// * `all_students_json` – all active students for this batch (year2+ only;
 ///                         pass `"[]"` for the year-1 fail-only scan)
 /// * `params_json`       – `JSON.stringify({ year_context, ... })`
-///   - year1:    `{ year_context:"year1", max_my_term:1|2, normalized_year, period }`
-///   - standard: `{ year_context:"standard", normalized_year, is_year1_completed }`
+///   - year1:    `{ year_context:"year1", max_my_term:1|2, normalized_year }`
+///   - standard: `{ year_context:"standard", normalized_year, is_year1_completed,
+///                  required_passes }`
 ///
 /// # Returns
 /// JSON string: `[{ student_id, student_name, shortfall_details, count_passed }]`
@@ -64,5 +65,94 @@ pub fn run_sports_audit(
     params_json: String,
 ) -> napi::Result<String> {
     POOL.install(|| engines::sports::run(&audits_json, &all_students_json, &params_json))
+        .map_err(|e| napi::Error::from_reason(e.to_string()))
+}
+
+// ── Wave 2: Foundation Core ───────────────────────────────────────────────────
+
+/// Run the Foundation Core shortfall audit entirely in Rust.
+///
+/// # Arguments
+/// * `records_json` – `JSON.stringify(audits)` — all batch records
+///                    Fields: student_id, student_name, course_code,
+///                            course_offering_id, grade_result, grade,
+///                            my_term, pe_group_name
+/// * `params_json`  – `JSON.stringify({ m1_courses, m2_courses,
+///                    target_my_term, user_period, batch })`
+///
+/// # Returns
+/// JSON string: `[{ student_id, student_name, period,
+///                  missing_courses, failed_courses }]`
+#[napi]
+pub fn run_foundation_core_audit(
+    records_json: String,
+    params_json: String,
+) -> napi::Result<String> {
+    POOL.install(|| engines::foundation_core::run(&records_json, &params_json))
+        .map_err(|e| napi::Error::from_reason(e.to_string()))
+}
+
+// ── Wave 2: Experiential Learning ─────────────────────────────────────────────
+
+/// Run the Experiential Learning shortfall audit entirely in Rust.
+///
+/// # Arguments
+/// * `audit_records_json`  – EL-filtered DegreeProgressAudit rows
+///                           (pe_group_name ILIKE '%Experiential Learning%')
+/// * `students_json`       – all active students roster for this batch
+/// * `progress_map_json`   – `JSON.stringify({ [studentId]: maxTerm })`
+/// * `params_json`         – `JSON.stringify({ is_ug, all_mandatory,
+///                           ug_programs, normalized_year, batch, batch_type })`
+///
+/// # Returns
+/// JSON string: `[{ student_id, student_name, year_level, batch_type,
+///                  missing_programs, failed_programs }]`
+#[napi]
+pub fn run_experiential_learning_audit(
+    audit_records_json: String,
+    students_json: String,
+    progress_map_json: String,
+    params_json: String,
+) -> napi::Result<String> {
+    POOL.install(|| {
+        engines::experiential_learning::run(
+            &audit_records_json,
+            &students_json,
+            &progress_map_json,
+            &params_json,
+        )
+    })
+    .map_err(|e| napi::Error::from_reason(e.to_string()))
+}
+
+// ── Wave 2: Specialization ────────────────────────────────────────────────────
+
+/// Run the Specialization shortfall audit for ONE semester in Rust.
+///
+/// Called once per semester inside the existing outer mandate-accumulation
+/// loop in Node.js.  Each call receives the pre-accumulated mandate snapshot
+/// for that semester, so mandate DB fetches stay entirely in Node.js.
+///
+/// # Arguments
+/// * `records_json` – all DegreeProgressAudit rows for the batch
+///                    Fields: student_id, student_name, major, minor,
+///                            course_code, grade_result, grade
+/// * `params_json`  – `JSON.stringify({
+///                    study_abroad_map,   // { studentId: [cleared_codes] }
+///                    major_neg_map,      // { major: { code: [replacements] } }
+///                    minor_neg_map,      // { minor: { code: [replacements] } }
+///                    core_prereq_map,    // { "spec|cat": [MjCo/MnCo codes] }
+///                    mandate_map,        // accumulated { "spec|cat": [codes] }
+///                    current_sem         // e.g. "Sem 3"
+///                    })`
+///
+/// # Returns
+/// JSON string: `{ major_shortfalls: [...], minor_shortfalls: [...] }`
+#[napi]
+pub fn run_specialization_audit(
+    records_json: String,
+    params_json: String,
+) -> napi::Result<String> {
+    POOL.install(|| engines::specialization::run(&records_json, &params_json))
         .map_err(|e| napi::Error::from_reason(e.to_string()))
 }

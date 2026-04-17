@@ -50,6 +50,7 @@ pub struct StudentRow {
 
 /// Params JSON from Node.js controller.
 #[derive(Deserialize)]
+#[allow(dead_code)] // `normalized_year` is part of the JSON contract; used by JS for DB writes
 struct SportsParams {
     year_context: String,
     /// Year-1 path: 1 = first half of year, 2 = second half

@@ -8,6 +8,7 @@ const BatchAcademicYears = require('../models/BatchAcademicYears');
 const FoundationCoursesCache = require('../models/FoundationCoursesCache');
 const FoundationCoreShortfall = require('../models/FoundationCoreShortfall');
 const { getAuditManager } = require('../utils/AuditManager');
+const { runFoundationCoreAudit } = require('../audit-engine-native');
 
 // Regex to parse period from course_offering_id (e.g., UGSEM4C -> SEM 4, UGTERM2AA -> TERM 2)
 const periodRegex = /(TERM|SEM)(\d+)/i;
@@ -221,24 +222,7 @@ const foundationCoreAuditingController = {
         return res.json({ message: 'Foundation Core audit completed', flaggedCount: 0 });
       }
 
-      // 2. Group by student & find current status
-      const studentMap = {};
-      for (const record of audits) {
-        if (!studentMap[record.student_id]) {
-          studentMap[record.student_id] = {
-            student_name: record.student_name,
-            records: [],
-            maxMyTerm: 0,
-          };
-        }
-        studentMap[record.student_id].records.push(record);
-        const termVal = parseInt(record.my_term ? record.my_term.toString().replace(/\D/g, '') : '0');
-        if (!isNaN(termVal) && termVal > studentMap[record.student_id].maxMyTerm) {
-          studentMap[record.student_id].maxMyTerm = termVal;
-        }
-      }
-
-      // 3. Preparation: Mandatory course cache lookups
+      // 2. Preparation: Mandatory course cache lookups
       const batchMatch = batch.match(/(20\d{2})/);
       const batchStartYear = parseInt(batchMatch[1], 10);
       const year1Acad = `${batchStartYear}-${batchStartYear + 1}`;
@@ -247,121 +231,40 @@ const foundationCoreAuditingController = {
       const m1Courses = await findMandatoryCourses(batch, year1Acad, 1);
       const m2Courses = await findMandatoryCourses(batch, year2Acad, 2);
 
-      // console.log(`[Foundation Core Audit] Loaded mandatory - Y1: ${m1Courses.length}, Y2: ${m2Courses.length} for batch ${batch}`);
-
-      // 4. Target my_term from user selection (Inclusive Audit)
+      // 3. Target my_term from user selection (Inclusive Audit)
       const targetMyTerm = period ? periodToMyTerm(period) : 999;
 
+      // 4. Offload to Rust NAPI
+      const params = {
+        m1_courses: m1Courses,
+        m2_courses: m2Courses,
+        target_my_term: targetMyTerm,
+        user_period: period || '',
+        batch
+      };
+
+      const resultsStr = runFoundationCoreAudit(JSON.stringify(audits), JSON.stringify(params));
+      const results = JSON.parse(resultsStr);
+
       let flaggedCount = 0;
-      const results = [];
 
-      const studentEntries = Object.entries(studentMap);
-      const totalStudents = studentEntries.length;
-
-      // 5. Audit Process
-      for (let i = 0; i < totalStudents; i++) {
-        const [studentId, data] = studentEntries[i];
-        if (i % 50 === 0 || i === totalStudents - 1) {
-          auditManager.updateProgress('FOUNDATION', batch, 10 + (i / totalStudents) * 90);
-        }
-        const { student_name, records, maxMyTerm } = data;
-
-        // Current status chain for labeling
-        let chain = [];
-        switch (maxMyTerm) {
-          case 1: chain = ['Term-2', 'Term-1']; break;
-          case 2: chain = ['Term-4', 'Term-3']; break;
-          case 3: chain = ['Internship-1', 'Term-4']; break;
-          case 4: chain = ['Sem-3', 'Internship-1', 'Term-4']; break;
-          case 5: chain = ['Sem-4', 'Sem-3']; break;
-          case 6: chain = ['Internship-2', 'Sem-4']; break;
-          case 7: chain = ['Sem-5', 'Internship-2']; break;
-          case 8: chain = ['Sem-6', 'Sem-5']; break;
-          case 9: chain = ['Sem-7', 'Sem-6']; break;
-          case 10: chain = ['Sem-8', 'Sem-7']; break;
-          default:
-            chain = [`Sem-${maxMyTerm}`, `Sem-${maxMyTerm - 1}`];
-            break;
-        }
-
-        // Determine current standing period label
-        let foundPeriod = period || null;
-        if (!foundPeriod) {
-          for (const targetPeriod of chain) {
-            const found = records.some(r => getRecordPeriod(r.course_offering_id) === targetPeriod);
-            if (found) { foundPeriod = targetPeriod; break; }
+      // 5. Upsert results
+      if (results.length > 0) {
+        for (let i = 0; i < results.length; i++) {
+          const r = results[i];
+          if (i % 50 === 0 || i === results.length - 1) {
+            auditManager.updateProgress('FOUNDATION', batch, 10 + (i / results.length) * 90);
           }
-        }
-        if (!foundPeriod) foundPeriod = `Term-${maxMyTerm}`;
-
-        // Audit up to MIN of (Selected Target, Student's Current standing)
-        const checkUptoMyTerm = Math.min(maxMyTerm, targetMyTerm);
-
-        const shortfalls = { missing: [], failed: [] };
-
-        // --- STEP 1: MANDATORY CURRICULUM CHECK (Existence) ---
-        // Check for courses that MUST exist based on batch curriculum
-        if (checkUptoMyTerm >= 1 && m1Courses.length > 0) {
-          const resMap = checkRequirements(m1Courses, records);
-          shortfalls.missing.push(...resMap.missing);
-          shortfalls.failed.push(...resMap.failed);
-        }
-
-        if (checkUptoMyTerm >= 4 && m2Courses.length > 0) {
-          const resMap = checkRequirements(m2Courses, records);
-          shortfalls.missing.push(...resMap.missing);
-          shortfalls.failed.push(...resMap.failed);
-        }
-
-        // --- STEP 2: GLOBAL 'FOUNDATION CORE' FAIL CHECK (Precision) ---
-        // Scans ALL records tagged as 'Foundation Core' for this student.
-        // Flags ANY course code that was attempted but never passed.
-        const foundationRecords = records.filter(r =>
-          r.pe_group_name &&
-          r.pe_group_name.trim().toLowerCase() === 'foundation core'
-        );
-
-        const courseByCode = {}; // { code: { passed: bool, failed: bool, grade: string } }
-        for (const r of foundationRecords) {
-          const code = r.course_code;
-          const gradeRes = (r.grade_result || '').trim().toLowerCase();
-          const isPass = gradeRes === 'pass';
-          const isFail = gradeRes === 'fail';
-
-          if (!courseByCode[code]) {
-            courseByCode[code] = { passed: false, failed: false, grade: '' };
-          }
-          if (isPass) courseByCode[code].passed = true;
-          if (isFail) {
-            courseByCode[code].failed = true;
-            courseByCode[code].grade = r.grade || 'F';
-          }
-        }
-
-        for (const [code, status] of Object.entries(courseByCode)) {
-          // Only flag as failed if they have an explicit 'Fail' AND never passed it.
-          // This excludes currently enrolled (null/undefined) and in-progress.
-          if (status.failed && !status.passed) {
-            shortfalls.failed.push(`${code} (${status.grade})`);
-          }
-        }
-
-        // Deduplicate and cleanup
-        const uniqueMissing = [...new Set(shortfalls.missing)];
-        const uniqueFailed = [...new Set(shortfalls.failed)];
-
-        if (uniqueMissing.length > 0 || uniqueFailed.length > 0) {
           await FoundationCoreShortfall.upsert({
-            student_id: studentId,
-            student_name,
+            student_id: r.student_id,
+            student_name: r.student_name,
             batch,
             academic_year: academicYear,
-            period: foundPeriod,
-            missing_courses: uniqueMissing,
-            failed_courses: uniqueFailed
+            period: r.period,
+            missing_courses: r.missing_courses,
+            failed_courses: r.failed_courses
           });
           flaggedCount++;
-          results.push({ student_id: studentId, student_name, details: `Missing: ${uniqueMissing.join(', ')}. Failed: ${uniqueFailed.join(', ')}` });
         }
       }
 

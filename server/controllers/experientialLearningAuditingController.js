@@ -8,6 +8,7 @@ const BatchAcademicYears = require('../models/BatchAcademicYears');
 const PgExperientialCoursesCache = require('../models/PgExperientialCoursesCache');
 const { getAuditManager } = require('../utils/AuditManager');
 const ExperientialLearningShortfall = require('../models/ExperientialLearningShortfall');
+const { runExperientialLearningAudit } = require('../audit-engine-native');
 
 // Fixed UG programs per year
 const UG_PROGRAMS = {
@@ -189,109 +190,44 @@ const experientialLearningAuditingController = {
         raw: true
       });
 
-      // 6. Map students to their history
-      const studentHistories = {};
-      students.forEach(s => {
-        studentHistories[s.student_id] = {
-          name: s.student_name,
-          passes: new Set(),
-          enrolled: new Set(),
-          attempted: new Set()
-        };
-      });
+      // 6. Native Offload
+      const params = {
+        is_ug: isUg,
+        all_mandatory: allMandatory,
+        ug_programs: isUg ? UG_PROGRAMS : {},
+        normalized_year: normalizedYear,
+        batch,
+        batch_type: isUg ? 'UG' : 'PG'
+      };
 
-      auditRecords.forEach(r => {
-        if (studentHistories[r.student_id]) {
-          const isPass = r.grade_result && r.grade_result.trim().toLowerCase() === 'pass';
-          const isInProgress = (r.grade_result === null || r.grade_result === undefined || r.grade_result === '');
-          const code = r.course_code;
-
-          studentHistories[r.student_id].attempted.add(code);
-
-          if (isPass) studentHistories[r.student_id].passes.add(code);
-          else if (isInProgress) studentHistories[r.student_id].enrolled.add(code);
-        }
-      });
-
-      // 7. Perform Analysis
+      const resultsStr = runExperientialLearningAudit(
+        JSON.stringify(auditRecords),
+        JSON.stringify(students),
+        JSON.stringify(progressMap),
+        JSON.stringify(params)
+      );
+      
+      const results = JSON.parse(resultsStr);
       let flaggedCount = 0;
       const flaggedResults = [];
 
-      const studentEntries = Object.entries(studentHistories);
-      const totalStudents = studentEntries.length;
-
-      for (let i = 0; i < totalStudents; i++) {
-        const [studentId, history] = studentEntries[i];
-        if (i % 20 === 0) auditManager.updateProgress('EXPERIENTIAL', batch, 10 + (i / totalStudents) * 85);
+      for (let i = 0; i < results.length; i++) {
+        const r = results[i];
+        if (i % 20 === 0) auditManager.updateProgress('EXPERIENTIAL', batch, 10 + (i / results.length) * 85);
         
-        const missing = [];
-        const failed = [];
-
-        // --- Logic A: Mandatory Course Thresholds (Priority Chain) ---
-        const maxMyTerm = progressMap[studentId] || 0;
-        let chain = [];
-
-        switch (maxMyTerm) {
-          case 1: chain = ['Term-2', 'Term-1']; break;
-          case 2: chain = ['Term-4', 'Term-3']; break;
-          case 3: chain = ['Internship-1', 'Term-4']; break;
-          case 4: chain = ['Sem-3', 'Internship-1', 'Term-4']; break;
-          case 5: chain = ['Sem-4', 'Sem-3']; break;
-          case 6: chain = ['Internship-2', 'Sem-4']; break;
-          case 7: chain = ['Sem-5', 'Internship-2']; break;
-          case 8: chain = ['Sem-6', 'Sem-5']; break;
-          case 9: chain = ['Sem-7', 'Sem-6']; break;
-          case 10: chain = ['Sem-8', 'Sem-7']; break;
-          default:
-            if (maxMyTerm > 0) chain = [`Sem-${maxMyTerm}`, `Sem-${maxMyTerm - 1}`];
-            break;
-        }
-
-        let studentMandatory = [];
-        if (isUg) {
-          if (maxMyTerm >= 3) studentMandatory.push({ code: UG_PROGRAMS[1], level: 1 });
-          if (maxMyTerm >= 6) studentMandatory.push({ code: UG_PROGRAMS[2], level: 2 });
-          if (maxMyTerm >= 9) studentMandatory.push({ code: UG_PROGRAMS[3], level: 3 });
-        } else {
-          studentMandatory = allMandatory;
-        }
-
-        for (const req of studentMandatory) {
-          if (!req.code) continue;
-          if (!history.passes.has(req.code)) {
-            if (history.enrolled.has(req.code)) {
-              failed.push(req.code);
-            } else {
-              missing.push(req.code);
-            }
-          }
-        }
-
-        // --- Logic B: General Failure Check (Historical Audit) ---
-        // Check ALL Experiential Learning courses the student has attempted up to their current max term
-        for (const attemptedCode of history.attempted) {
-          if (!history.passes.has(attemptedCode) && !history.enrolled.has(attemptedCode)) {
-            // This is an EL course they attempted but haven't passed or currently enrolling (In-Progress)
-            // It means they have a grade that is NOT 'Pass' (e.g., 'Fail', 'D', 'W')
-            failed.push(attemptedCode);
-          }
-        }
-
-        if (missing.length > 0 || failed.length > 0) {
-          await ExperientialLearningShortfall.upsert({
-            student_id: studentId,
-            student_name: history.name,
-            batch,
-            academic_year: normalizedYear,
-            year_level: maxMyTerm,
-            batch_type: isUg ? 'UG' : 'PG',
-            missing_programs: [...new Set(missing)],
-            failed_programs: [...new Set(failed)],
-            audit_date: new Date()
-          });
-          flaggedCount++;
-          flaggedResults.push({ student_id: studentId, name: history.name });
-        }
+        await ExperientialLearningShortfall.upsert({
+          student_id: r.student_id,
+          student_name: r.student_name,
+          batch,
+          academic_year: normalizedYear,
+          year_level: r.year_level,
+          batch_type: r.batch_type,
+          missing_programs: r.missing_programs,
+          failed_programs: r.failed_programs,
+          audit_date: new Date()
+        });
+        flaggedCount++;
+        flaggedResults.push({ student_id: r.student_id, name: r.student_name });
       }
 
       // 8. Output

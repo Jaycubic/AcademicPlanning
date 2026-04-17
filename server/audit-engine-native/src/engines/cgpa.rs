@@ -51,6 +51,7 @@ pub struct CgpaRecord {
 }
 
 #[derive(Deserialize)]
+#[allow(dead_code)] // `batch` is part of the incoming JSON contract; not used in compute loop
 struct Params {
     batch: String,
 }

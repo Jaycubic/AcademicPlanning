@@ -12,6 +12,7 @@ const PrerequisitesCoursesCache = require('../../models/PrerequisitesCoursesCach
 const StudyAbroad = require('../../models/StudyAbroad');
 const Annexure = require('../../models/Annexure');
 const { getAuditManager } = require('../../utils/AuditManager');
+const auditEngine = require('../../audit-engine-native');
 
 // Helper Methods
 function normalizeTerm(rawPeriod) {
@@ -135,22 +136,6 @@ exports.triggerSpecializationAudit = async (req, res) => {
             const newGrade = r.grade_result;
 
             const isEnrolled = (val) => val === null || val === '';
-
-            let shouldUpdate = false;
-            if (currentGrade === undefined) {
-                shouldUpdate = true;
-            } else if (!isPass(currentGrade)) {
-                if (isPass(newGrade)) {
-                    shouldUpdate = true;
-                } else if (isEnrolled(newGrade) && !isEnrolled(currentGrade)) {
-                    shouldUpdate = true;
-                }
-            }
-
-            if (shouldUpdate) {
-                studentMap[sid].courses[r.course_code] = newGrade;
-                studentMap[sid].courseLetters[r.course_code] = r.grade;
-            }
         });
 
         const studentIds = Object.keys(studentMap);
@@ -251,170 +236,57 @@ exports.triggerSpecializationAudit = async (req, res) => {
             courses.forEach(c => accumulatedMandateMap[key].add(c));
         });
 
-        // 5. EVALUATE EACH STUDENT
-        const majorShortfallsToSave = [];
-        const minorShortfallsToSave = [];
+        // Convert Sets to Arrays for passing to Rust
+        const plainStudyAbroadMap = {};
+        for (const [k, v] of Object.entries(studyAbroadMap)) {
+            plainStudyAbroadMap[k] = Array.from(v);
+        }
 
-        studentIds.forEach((studentId, idx) => {
-            if (idx % 50 === 0) auditManager.updateProgress(lockKey, (idx / studentIds.length) * 100);
+        const plainAccumulatedMandateMap = {};
+        for (const [k, v] of Object.entries(accumulatedMandateMap)) {
+            plainAccumulatedMandateMap[k] = Array.from(v);
+        }
 
-            const data = studentMap[studentId];
+        // 5. EVALUATE EACH STUDENT via Rust Engine
+        const specParams = {
+            study_abroad_map: plainStudyAbroadMap,
+            prereq_cache_map: prereqCacheMap,
+            short_name_context_map: shortNameContextMap,
+            major_neg_map: majorNegMap,
+            minor_neg_map: minorNegMap,
+            accumulated_mandate_map: plainAccumulatedMandateMap
+        };
 
-            // ------------------
-            // A) MAJOR AUDIT
-            // ------------------
-            if (data.major && data.major !== 'Undeclared Major') {
-                const missing = [];
-                const failed = [];
-                const requirements = Array.from(accumulatedMandateMap[`${data.major}|Major`] || []);
+        const flaggedStr = auditEngine.runSpecializationAudit(
+            JSON.stringify(allStudentRecords),
+            JSON.stringify(specParams)
+        );
 
-                requirements.forEach(reqCode => {
-                    const grade = data.courses[reqCode];
+        const flaggedResults = JSON.parse(flaggedStr);
 
-                    // 1. Is it Passed or Enrolled?
-                    if (isPass(grade) || grade === null || grade === '') return;
+        const majorShortfallsToSave = flaggedResults.major_shortfalls.map(f => ({
+            student_id: f.student_id,
+            student_name: f.student_name,
+            batch: batch,
+            academic_year: academicYear,
+            period: normalizedPeriod,
+            major: f.major,
+            missing_courses: f.missing_courses,
+            failed_courses: f.failed_courses,
+            audit_date: new Date()
+        }));
 
-                    // 2. Study Abroad
-                    const saMap = studyAbroadMap[studentId];
-                    if (saMap && saMap.has(reqCode)) return;
-
-                    // 3. Negative Prerequisites Substitution
-                    const rules = (majorNegMap[data.major] || {})[reqCode] || [];
-                    
-                    const applicableRules = rules.filter(r => {
-                        // Independent major logic, ignore minor constraint or strictly enforce if needed
-                        // For flexibility, we allow all major rules
-                        return true;
-                    });
-                    
-                    const allReplacements = applicableRules.flatMap(r => r.replacements);
-                    const uniqueReplacements = [...new Set(allReplacements)];
-
-                    const hasPassedReplacement = uniqueReplacements.some(repCode => {
-                        const repGrade = data.courses[repCode];
-                        return isPass(repGrade) || repGrade === null || repGrade === '';
-                    });
-
-                    if (hasPassedReplacement) return; // Substitition passed
-
-                    // Genuine Shortfall
-                    if (grade === undefined) {
-                        missing.push(reqCode);
-                    } else {
-                        const letter = data.courseLetters[reqCode] || 'F';
-                        failed.push(`${reqCode} (${letter})`);
-                    }
-                });
-
-                // MAJOR Prerequisites verification
-                const prereqs = prereqCacheMap[`${data.major}|Major`] || [];
-                if (prereqs.length > 0) {
-                    const corePrereqs = prereqs.filter(p => {
-                        const sn = (shortNameContextMap[data.major] && shortNameContextMap[data.major]['Major']) ? shortNameContextMap[data.major]['Major'][p] : null;
-                        return sn === 'MjCo';
-                    });
-
-                    corePrereqs.forEach(p => {
-                        const status = data.courses[p];
-                        const isSatisfied = isPass(status) || status === null || status === '';
-                        if (!isSatisfied) {
-                            const letter = data.courseLetters[p] || 'F';
-                            const isFail = typeof status === 'string' && !isPass(status);
-                            const label = isFail ? `(Missing Core: ${p} (${letter}))` : `(Missing Core: ${p})`;
-                            
-                            if (isFail) failed.push(label);
-                            else missing.push(label);
-                        }
-                    });
-                }
-
-                if (missing.length > 0 || failed.length > 0) {
-                    majorShortfallsToSave.push({
-                        student_id: studentId,
-                        student_name: data.student_name,
-                        batch,
-                        academic_year: academicYear,
-                        period: normalizedPeriod,
-                        major: data.major,
-                        missing_courses: missing,
-                        failed_courses: failed,
-                        audit_date: new Date()
-                    });
-                }
-            }
-
-            // ------------------
-            // B) MINOR AUDIT
-            // ------------------
-            if (data.minor && data.minor !== 'Undeclared Minor') {
-                const missing = [];
-                const failed = [];
-                const requirements = Array.from(accumulatedMandateMap[`${data.minor}|Minor`] || []);
-
-                requirements.forEach(reqCode => {
-                    const grade = data.courses[reqCode];
-
-                    if (isPass(grade) || grade === null || grade === '') return;
-
-                    const saMap = studyAbroadMap[studentId];
-                    if (saMap && saMap.has(reqCode)) return;
-
-                    const rules = (minorNegMap[data.minor] || {})[reqCode] || [];
-                    const allReplacements = rules.flatMap(r => r.replacements);
-                    const uniqueReplacements = [...new Set(allReplacements)];
-
-                    const hasPassedReplacement = uniqueReplacements.some(repCode => {
-                        const repGrade = data.courses[repCode];
-                        return isPass(repGrade) || repGrade === null || repGrade === '';
-                    });
-
-                    if (hasPassedReplacement) return;
-
-                    if (grade === undefined) {
-                        missing.push(reqCode);
-                    } else {
-                        const letter = data.courseLetters[reqCode] || 'F';
-                        failed.push(`${reqCode} (${letter})`);
-                    }
-                });
-
-                // MINOR Prerequisites verification
-                const prereqs = prereqCacheMap[`${data.minor}|Minor`] || [];
-                if (prereqs.length > 0) {
-                    const corePrereqs = prereqs.filter(p => {
-                        const sn = (shortNameContextMap[data.minor] && shortNameContextMap[data.minor]['Minor']) ? shortNameContextMap[data.minor]['Minor'][p] : null;
-                        return sn === 'MiCo';
-                    });
-
-                    corePrereqs.forEach(p => {
-                        const status = data.courses[p];
-                        const isSatisfied = isPass(status) || status === null || status === '';
-                        if (!isSatisfied) {
-                            const letter = data.courseLetters[p] || 'F';
-                            const isFail = typeof status === 'string' && !isPass(status);
-                            const label = isFail ? `(Missing Core: ${p} (${letter}))` : `(Missing Core: ${p})`;
-                            
-                            if (isFail) failed.push(label);
-                            else missing.push(label);
-                        }
-                    });
-                }
-
-                if (missing.length > 0 || failed.length > 0) {
-                    minorShortfallsToSave.push({
-                        student_id: studentId,
-                        student_name: data.student_name,
-                        batch,
-                        academic_year: academicYear,
-                        period: normalizedPeriod,
-                        minor: data.minor,
-                        missing_courses: missing,
-                        failed_courses: failed,
-                        audit_date: new Date()
-                    });
-                }
-            }
-        });
+        const minorShortfallsToSave = flaggedResults.minor_shortfalls.map(f => ({
+            student_id: f.student_id,
+            student_name: f.student_name,
+            batch: batch,
+            academic_year: academicYear,
+            period: normalizedPeriod,
+            minor: f.minor,
+            missing_courses: f.missing_courses,
+            failed_courses: f.failed_courses,
+            audit_date: new Date()
+        }));
 
         // 6. SAVE SHORTFALLS
         if (majorShortfallsToSave.length > 0) {

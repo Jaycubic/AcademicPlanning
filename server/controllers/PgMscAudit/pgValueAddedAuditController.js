@@ -3,6 +3,7 @@ const { Op } = require('sequelize');
 const PgDegreeProgressAudit = require('../../models/PgDegreeProgressAudit');
 const PgValueAddedCache = require('../../models/PgMscAudit/PgValueAddedCache');
 const PgValueAddedShortfall = require('../../models/PgMscAudit/PgValueAddedShortfall');
+const auditEngine = require('../../audit-engine-native');
 
 const pgValueAddedAuditController = {
     async triggerValueAddedAudit(req, res) {
@@ -74,68 +75,39 @@ const pgValueAddedAuditController = {
 
             console.log(`[PG Value Added Audit] Fetched ${studentRecords.length} student records representing Value Added completed/enrolled courses.`);
 
-            // Group by student
+            // Extract unique students and their info
             const studentMap = {};
-            for (const record of studentRecords) {
-                const sid = record.student_id;
-                if (!studentMap[sid]) {
-                    studentMap[sid] = {
-                        student_id: sid,
-                        student_name: record.student_name,
-                        completed: new Set(),
-                        enrolled: new Set(),
-                        failed: new Set()
+            studentRecords.forEach(rec => {
+                if (!studentMap[rec.student_id]) {
+                    studentMap[rec.student_id] = {
+                        student_id: rec.student_id,
+                        student_name: rec.student_name,
+                        major: '',
+                        minor: ''
                     };
                 }
+            });
+            const uniqueStudents = Object.values(studentMap);
 
-                const cCode = record.course_code ? record.course_code.trim().toUpperCase() : null;
-                if (!cCode) continue;
+            // 3. Evaluate Shortfalls via Rust Engine
+            const params = { global_mandates: requiredCourses };
+            const flaggedStr = auditEngine.runPgGlobalMandateAudit(
+                JSON.stringify(studentRecords),
+                JSON.stringify(uniqueStudents),
+                JSON.stringify(params)
+            );
+            const flaggedStudents = JSON.parse(flaggedStr);
 
-                const grade = record.grade_result ? record.grade_result.trim().toUpperCase() : null;
-
-                if (!grade) {
-                    // NULL grade means currently enrolled, not a failure
-                    studentMap[sid].enrolled.add(cCode);
-                } else if (grade === 'PASS' || grade === 'P') {
-                    studentMap[sid].completed.add(cCode);
-                } else {
-                    studentMap[sid].failed.add(cCode);
-                }
-            }
-
-            // 3. Evaluate Shortfalls
-            const shortfallsToInsert = [];
-
-            for (const sid in studentMap) {
-                const student = studentMap[sid];
-                const missing = [];
-                const failed = [];
-
-                for (const reqCourse of requiredCourses) {
-                    if (student.completed.has(reqCourse)) {
-                        continue; // Satisfied
-                    } else if (student.enrolled.has(reqCourse)) {
-                        continue; // Currently enrolled, no shortfall
-                    } else if (student.failed.has(reqCourse)) {
-                        failed.push(reqCourse); // Explicit failure
-                    } else {
-                        missing.push(reqCourse); // Missing entirely
-                    }
-                }
-
-                if (missing.length > 0 || failed.length > 0) {
-                    shortfallsToInsert.push({
-                        student_id: student.student_id,
-                        student_name: student.student_name,
-                        batch,
-                        academic_year: academicYear,
-                        period,
-                        missing_courses: missing,
-                        failed_courses: failed,
-                        audit_date: new Date()
-                    });
-                }
-            }
+            const shortfallsToInsert = flaggedStudents.map(f => ({
+                student_id: f.student_id,
+                student_name: f.student_name,
+                batch: batch,
+                academic_year: academicYear,
+                period: period,
+                missing_courses: f.missing_courses,
+                failed_courses: f.failed_courses,
+                audit_date: new Date()
+            }));
 
             console.log(`[PG Value Added Audit] Found ${shortfallsToInsert.length} flagged students.`);
 

@@ -1,5 +1,3 @@
-// server/controllers/othersShortfallAuditController.js
-
 const { Op, fn, col } = require('sequelize');
 const sequelize = require('../config/connection');
 const DegreeProgressAudit = require('../models/DegreeProgressAudit');
@@ -144,6 +142,71 @@ const othersShortfallAuditController = {
                 },
                 attributes: ['student_id', 'student_name', 'major', 'minor', 'course_code', 'grade_result', 'grade', 'pe_group_name', 'admission_date'],
                 raw: true,
+            });
+
+            // 3. Build Student Minor/Major map for extra fields
+            const studentMap = {};
+            const cleanStr = (val) => val ? val.toString().replace(/Undeclared Major/gi, '').replace(/Undeclared Minor/gi, '').replace(/[\r\n]+/g, ' ').trim() : '';
+            
+            allStudentRecords.forEach(r => {
+                if (!studentMap[r.student_id]) {
+                    studentMap[r.student_id] = {
+                        major: cleanStr(r.major),
+                        minor: cleanStr(r.minor)
+                    };
+                }
+            });
+
+            // 4. Fetch the prereq rules for this batch
+            const SpecilizationCoursesPrereq = require('../models/SpecilizationCoursesPrereq');
+            const prereqRules = await SpecilizationCoursesPrereq.findAll({
+                where: { batch },
+                raw: true
+            });
+
+            const prereqMap = {};
+            prereqRules.forEach(p => {
+                if (p.course_code && p.pre_req_course_code) {
+                    prereqMap[p.course_code.toUpperCase()] = p.pre_req_course_code;
+                }
+            });
+
+            // 4.1 Fetch Negative Prerequisite rules
+            const negRuleData = await NegativePrerequisite.findAll({
+                where: { batch },
+                raw: true
+            });
+
+            const majorNegMap = {};
+            const minorNegMap = {};
+
+            negRuleData.forEach(rule => {
+                const replacements = rule.negative_prerequisites ? rule.negative_prerequisites.split(',').map(s => s.trim().toUpperCase()) : [];
+                const mainCourse = rule.course_code ? rule.course_code.toUpperCase() : null;
+
+                if (!replacements.length || !mainCourse) return;
+
+                if (rule.major) {
+                    if (!majorNegMap[rule.major]) majorNegMap[rule.major] = {};
+                    if (!majorNegMap[rule.major][mainCourse]) majorNegMap[rule.major][mainCourse] = [];
+                    majorNegMap[rule.major][mainCourse].push({ minor: rule.minor, replacements });
+                    
+                    replacements.forEach(rep => {
+                        if (!majorNegMap[rule.major][rep]) majorNegMap[rule.major][rep] = [];
+                        majorNegMap[rule.major][rep].push({ minor: rule.minor, replacements: [mainCourse] });
+                    });
+                }
+
+                if (rule.minor) {
+                    if (!minorNegMap[rule.minor]) minorNegMap[rule.minor] = {};
+                    if (!minorNegMap[rule.minor][mainCourse]) minorNegMap[rule.minor][mainCourse] = [];
+                    minorNegMap[rule.minor][mainCourse].push({ major: rule.major, replacements });
+
+                    replacements.forEach(rep => {
+                        if (!minorNegMap[rule.minor][rep]) minorNegMap[rule.minor][rep] = [];
+                        minorNegMap[rule.minor][rep].push({ major: rule.major, replacements: [mainCourse] });
+                    });
+                }
             });
 
             // 5. Evaluate each student (For Prerequisites) via Rust Addon

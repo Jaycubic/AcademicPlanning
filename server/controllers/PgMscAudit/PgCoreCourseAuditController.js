@@ -6,6 +6,7 @@ const PgAcademicYears = require('../../models/PgAcademicYears');
 const PgCoreCourseMandatoryCache = require('../../models/PgMscAudit/PgCoreCourseMandatoryCache');
 const PgCoreCourseShortfall = require('../../models/PgMscAudit/PgCoreCourseShortfall');
 const { getAuditManager } = require('../../utils/AuditManager');
+const auditEngine = require('../../audit-engine-native');
 
 /**
  * Normalizes term/sem strings for logic filtering.
@@ -168,136 +169,30 @@ const PgCoreCourseAuditController = {
         debugRaw.forEach(r => console.log(`  course=${r.course_code}  grade_result=${r.grade_result}  grade=${r.grade}  enrollment_status=${r.enrollment_status}`));
       }
 
-      // Group student records & identify their Major/Minor
-      const studentMap = {};
-      allStudentRecords.forEach(r => {
-        if (!studentMap[r.student_id]) {
-          studentMap[r.student_id] = {
-            student_name: r.student_name,
-            major: (r.major || '').trim(),
-            minor: (r.minor || '').trim(),
-            courses: {}
-          };
-        }
-        // Hierarchy: Pass > Enrolled (null) > Fail
-        const currentGrade = studentMap[r.student_id].courses[r.course_code];
-        const newGrade = r.grade_result;
-        
-        const isPass = (g) => g && g.toString().trim().toLowerCase() === 'pass';
-        const isEnrolled = (g) => g === null || g === '';
-
-        let shouldUpdate = false;
-        if (currentGrade === undefined) shouldUpdate = true;
-        else if (!isPass(currentGrade.result)) {
-          if (isPass(newGrade)) shouldUpdate = true;
-          else if (isEnrolled(newGrade) && !isEnrolled(currentGrade.result)) shouldUpdate = true;
-        }
-
-        if (shouldUpdate) {
-           studentMap[r.student_id].courses[r.course_code] = { 
-             result: newGrade, 
-             letter: r.grade || 'F' 
-           };
-        }
-      });
-
-      // DEBUG: dump final course map for the target student
-      if (studentMap[DEBUG_STUDENT]) {
-        const d = studentMap[DEBUG_STUDENT];
-        console.log(`[DEBUG ${DEBUG_STUDENT}] Course map after merge — major=${d.major}, minor=${d.minor}`);
-        Object.entries(d.courses).forEach(([code, g]) =>
-          console.log(`  ${code}: result=${g.result}  letter=${g.letter}`)
-        );
-      } else {
-        console.log(`[DEBUG ${DEBUG_STUDENT}] ⚠️  Student not in studentMap after grouping (filtered out during enrollment_status check or not in allStudentRecords).`);
-      }
-
-      const studentIds = Object.keys(studentMap);
-      const totalStudents = studentIds.length;
-      console.log(`[PG Core Audit] Auditing ${totalStudents} students (Major & Minor separation).`);
-
-      // 4. Precompute Universal Mandatory Course Set for the Batch
-      const caches = await PgCoreCourseMandatoryCache.findAll({
-        where: {
-          batch,
-          period: { [Op.in]: targetPeriods }
-        },
-        raw: true
-      });
+      const params = {
+        global_mandates: globalMandates
+      };
       
-      const globalMandatesSet = new Set();
-      caches.forEach(c => {
-        if (Array.isArray(c.mandatory_courses)) {
-          c.mandatory_courses.forEach(code => globalMandatesSet.add(code.trim().toUpperCase()));
-        }
-      });
-      
-      const globalMandates = Array.from(globalMandatesSet);
-      console.log(`[PG Core Audit] Loaded ${globalMandates.length} universal mandates for batch ${batch}`);
-
-      // DEBUG: show exactly which mandates were loaded (and warn if none)
-      if (globalMandates.length === 0) {
-        console.log(`[DEBUG ${DEBUG_STUDENT}] ❌ No mandatory courses found in PgCoreCourseMandatoryCache for batch=${batch}, periods=${targetPeriods.join(',')}. Student can never be flagged.`);
-      } else {
-        console.log(`[DEBUG ${DEBUG_STUDENT}] Mandatory courses: ${globalMandates.join(', ')}`);
-      }
+      const flaggedStr = auditEngine.runPgGlobalMandateAudit(JSON.stringify(allStudentRecords), JSON.stringify(params));
+      const flaggedStudents = JSON.parse(flaggedStr);
 
       let flaggedCount = 0;
       const results = [];
 
-      for (let i = 0; i < totalStudents; i++) {
-        const studentId = studentIds[i];
-        const data = studentMap[studentId];
-        const { major, minor, courses, student_name } = data;
-
-        if (i % 50 === 0 || i === totalStudents - 1) {
-          auditManager.updateProgress('PG_CORE', batch, (i / totalStudents) * 100);
-        }
-
-        const missing = [];
-        const failed = [];
-        const isDebugStudent = String(studentId) === DEBUG_STUDENT;
-
-        globalMandates.forEach(reqCode => {
-          const reqCodeUpper = reqCode.toUpperCase();
-          const foundKey = Object.keys(courses).find(k => k.toUpperCase() === reqCodeUpper);
-          
-          if (!foundKey) {
-            missing.push(reqCode);
-            if (isDebugStudent) console.log(`[DEBUG ${DEBUG_STUDENT}]   MISSING: ${reqCode} — not in student course map.`);
-          } else {
-            const gradeInfo = courses[foundKey];
-            const { result, letter } = gradeInfo;
-            const isPassing = result && result.toString().trim().toLowerCase() === 'pass';
-            const isEnrolledOrBlank = result === null || result === '';
-            if (isDebugStudent) {
-              console.log(`[DEBUG ${DEBUG_STUDENT}]   ${reqCode}: result=${result}  letter=${letter}  isPassing=${isPassing}  isEnrolledOrBlank=${isEnrolledOrBlank}`);
-            }
-            if (!isPassing && !isEnrolledOrBlank) {
-               failed.push(`${reqCode} (${letter})`);
-            }
-          }
+      for (const f of flaggedStudents) {
+        await PgCoreCourseShortfall.upsert({
+          student_id: f.student_id,
+          student_name: f.student_name,
+          batch,
+          academic_year: academicYear,
+          period: period,
+          major: f.major,
+          minor: f.minor,
+          missing_courses: f.missing_courses,
+          failed_courses: f.failed_courses
         });
-
-        if (isDebugStudent) {
-          console.log(`[DEBUG ${DEBUG_STUDENT}] → missing=[${missing.join(', ')}]  failed=[${failed.join(', ')}]  willFlag=${missing.length > 0 || failed.length > 0}`);
-        }
-
-        if (missing.length > 0 || failed.length > 0) {
-          await PgCoreCourseShortfall.upsert({
-            student_id: studentId,
-            student_name: student_name,
-            batch,
-            academic_year: academicYear,
-            period: period,
-            major,
-            minor,
-            missing_courses: missing,
-            failed_courses: failed
-          });
-          flaggedCount++;
-          results.push({ student_id: studentId, student_name, missing, failed });
-        }
+        flaggedCount++;
+        results.push({ student_id: f.student_id, student_name: f.student_name, missing: f.missing_courses, failed: f.failed_courses });
       }
 
       auditManager.updateProgress('PG_CORE', batch, 100);

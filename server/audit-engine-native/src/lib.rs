@@ -189,3 +189,12 @@ pub fn run_pg_cgpa_audit(
     POOL.install(|| engines::pg_cgpa::run(&records_json, &params_json))
         .map_err(|e| napi::Error::from_reason(e.to_string()))
 }
+
+#[napi]
+pub fn run_pg_global_mandate_audit(
+    records_json: String,
+    params_json: String,
+) -> napi::Result<String> {
+    POOL.install(|| engines::pg_global_mandate::run(&records_json, &params_json))
+        .map_err(|e| napi::Error::from_reason(e.to_string()))
+}

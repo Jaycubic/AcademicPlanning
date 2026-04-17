@@ -5,6 +5,7 @@ const PgDegreeProgressAudit = require('../../models/PgDegreeProgressAudit');
 const PgCapstoneCourseCache = require('../../models/PgMscAudit/PgCapstoneCourseCache');
 const PgCapstoneCourseShortfall = require('../../models/PgMscAudit/PgCapstoneCourseShortfall');
 const { getAuditManager } = require('../../utils/AuditManager');
+const auditEngine = require('../../audit-engine-native');
 
 /**
  * Standardizes term inputs like "Term - 1", "Term- 1", "Term -1" -> "Term-1"
@@ -96,86 +97,46 @@ exports.triggerCapstoneCourseAudit = async (req, res) => {
                 raw: true
             });
 
-            // 4. Group by student_id
-            const studentGroups = {};
+            // 4. Extract unique students and capstone records
+            const studentMap = {};
+            const capstoneRecords = [];
             studentRecords.forEach(record => {
                 const sid = record.student_id;
-                if (!studentGroups[sid]) {
-                    studentGroups[sid] = {
+                if (!studentMap[sid]) {
+                    studentMap[sid] = {
+                        student_id: sid,
                         student_name: record.student_name,
-                        capstoneRecords: []
+                        major: '',
+                        minor: ''
                     };
                 }
-                // Filter only 'Capstone Courses'
                 if (record.pe_group_name && record.pe_group_name.trim() === 'Capstone Courses') {
-                    studentGroups[sid].capstoneRecords.push(record);
+                    capstoneRecords.push(record);
                 }
             });
 
-            const studentIds = Object.keys(studentGroups);
-            console.log(`[PG Capstone Audit] Auditing ${studentIds.length} students.`);
+            const uniqueStudents = Object.values(studentMap);
+            console.log(`[PG Capstone Audit] Auditing ${uniqueStudents.length} students with ${capstoneRecords.length} capstone records.`);
 
-            const shortfallsToSave = [];
+            // 5. Evaluate Logic Per Student via Rust Engine
+            const params = { global_mandates: Array.from(allMandatoryCourses) };
+            const flaggedStr = auditEngine.runPgGlobalMandateAudit(
+                JSON.stringify(capstoneRecords),
+                JSON.stringify(uniqueStudents),
+                JSON.stringify(params)
+            );
+            const flaggedStudents = JSON.parse(flaggedStr);
 
-            // 5. Evaluate Logic Per Student
-            studentIds.forEach(sid => {
-                const group = studentGroups[sid];
-                const studentName = group.student_name;
-                const capstoneTaken = group.capstoneRecords;
-
-                const missingCourses = [];
-                const failedCourses = [];
-
-                // Convert taken courses into a readily query-able map
-                const takingMap = {};
-                capstoneTaken.forEach(r => {
-                    const ccode = r.course_code ? r.course_code.trim().toUpperCase() : '';
-                    if (!takingMap[ccode]) {
-                        takingMap[ccode] = [];
-                    }
-                    takingMap[ccode].push(r);
-                });
-
-                allMandatoryCourses.forEach(mandatoryCourse => {
-                    const recordsForCourse = takingMap[mandatoryCourse];
-
-                    // 1. Missing Course Check
-                    if (!recordsForCourse || recordsForCourse.length === 0) {
-                        missingCourses.push(mandatoryCourse);
-                    } else {
-                        // 2. Grade Validation Check
-                        let hasPassedOrEnrolled = false;
-                        
-                        for (const rec of recordsForCourse) {
-                            if (!rec.grade_result) {
-                                // is NULL or empty -> currently enrolled -> NOT flagged
-                                hasPassedOrEnrolled = true;
-                                break;
-                            } else if (isPass(rec.grade_result)) {
-                                hasPassedOrEnrolled = true;
-                                break;
-                            }
-                        }
-
-                        if (!hasPassedOrEnrolled) {
-                            failedCourses.push(mandatoryCourse);
-                        }
-                    }
-                });
-
-                if (missingCourses.length > 0 || failedCourses.length > 0) {
-                    shortfallsToSave.push({
-                        student_id: sid,
-                        student_name: studentName,
-                        batch,
-                        academic_year: academicYear,
-                        period: normalizedPeriod,
-                        missing_courses: missingCourses,
-                        failed_courses: failedCourses,
-                        audit_date: new Date()
-                    });
-                }
-            });
+            const shortfallsToSave = flaggedStudents.map(f => ({
+                student_id: f.student_id,
+                student_name: f.student_name,
+                batch,
+                academic_year: academicYear,
+                period: normalizedPeriod,
+                missing_courses: f.missing_courses,
+                failed_courses: f.failed_courses,
+                audit_date: new Date()
+            }));
 
             // 6. Bulk Save the Shortfalls
             await sequelize.transaction(async (t) => {

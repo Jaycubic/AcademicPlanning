@@ -11,7 +11,7 @@ pub struct PgCgpaRecord {
     pub student_name: Option<String>,
     pub cumulative_gpa: Option<String>,
     pub my_term: Option<serde_json::Value>,
-    pub course_offering_id: Option<String>,
+    #[allow(dead_code)]
     pub term_name: Option<String>,
 }
 

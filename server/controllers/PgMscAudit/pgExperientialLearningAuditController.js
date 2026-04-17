@@ -5,6 +5,7 @@ const PgAcademicYears = require('../../models/PgAcademicYears');
 const PgExperientialLearningCache = require('../../models/PgMscAudit/PgExperientialLearningCache');
 const PgExperientialLearningShortfall = require('../../models/PgMscAudit/PgExperientialLearningShortfall');
 const { getAuditManager } = require('../../utils/AuditManager');
+const auditEngine = require('../../audit-engine-native');
 
 function normalizePeriod(s) {
     if (!s) return '';
@@ -96,55 +97,38 @@ const pgExperientialLearningAuditController = {
                 raw: true,
             });
 
-            // Group by student_id
-            const studentMap = {}; // id -> { name, courses: [{ code, grade, result }] }
-            for (const rec of allStudentRecords) {
+            // Extract unique students and their info
+            const studentMap = {};
+            allStudentRecords.forEach(rec => {
                 if (!studentMap[rec.student_id]) {
                     studentMap[rec.student_id] = {
-                        name: rec.student_name,
-                        courses: []
+                        student_id: rec.student_id,
+                        student_name: rec.student_name,
+                        major: '',
+                        minor: ''
                     };
                 }
-                studentMap[rec.student_id].courses.push({
-                    code: rec.course_code ? rec.course_code.trim().toUpperCase() : '',
-                    grade: rec.grade,
-                    result: rec.grade_result
-                });
-            }
+            });
+            const uniqueStudents = Object.values(studentMap);
 
-            // 5. Audit Logic
-            const shortfallRecords = [];
-            for (const [studentId, data] of Object.entries(studentMap)) {
-                const missing = [];
-                const failed = [];
+            // 5. Audit Logic via Rust Engine
+            const params = { global_mandates: Array.from(targetCourses) };
+            const flaggedStr = auditEngine.runPgGlobalMandateAudit(
+                JSON.stringify(allStudentRecords),
+                JSON.stringify(uniqueStudents),
+                JSON.stringify(params)
+            );
+            const flaggedStudents = JSON.parse(flaggedStr);
 
-                // We need to check if they have satisfied each target course
-                targetCourses.forEach(reqCourse => {
-                    const matchedCourse = data.courses.find(c => c.code === reqCourse);
-                    
-                    if (!matchedCourse) {
-                        missing.push(reqCourse); // 1.1 Missing Course Check
-                    } else {
-                        // 1.2 Grade Validation Check
-                        // NULL grade_result means currently enrolled -> NOT flagged
-                        if (matchedCourse.result !== null && matchedCourse.result !== 'Pass') {
-                            failed.push(reqCourse);
-                        }
-                    }
-                });
-
-                if (missing.length > 0 || failed.length > 0) {
-                    shortfallRecords.push({
-                        student_id: studentId,
-                        student_name: data.name,
-                        batch: batch,
-                        academic_year: academicYear,
-                        period: period,
-                        missing_courses: missing,
-                        failed_courses: failed
-                    });
-                }
-            }
+            const shortfallRecords = flaggedStudents.map(f => ({
+                student_id: f.student_id,
+                student_name: f.student_name,
+                batch: batch,
+                academic_year: academicYear,
+                period: period,
+                missing_courses: f.missing_courses,
+                failed_courses: f.failed_courses
+            }));
 
             // 6. Bulk Insert Shortfalls
             if (shortfallRecords.length > 0) {

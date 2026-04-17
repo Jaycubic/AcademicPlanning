@@ -15,3 +15,4 @@ pub mod others_shortfall;
 
 // Wave 4 PG engines
 pub mod pg_cgpa;
+pub mod pg_global_mandate;

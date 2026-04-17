@@ -77,14 +77,28 @@ pub struct SpecRecord {
 }
 
 #[derive(Deserialize)]
+struct MajorNegRule {
+    #[allow(dead_code)]
+    minor: Option<String>,
+    replacements: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct MinorNegRule {
+    #[allow(dead_code)]
+    major: Option<String>,
+    replacements: Vec<String>,
+}
+
+#[derive(Deserialize)]
 #[allow(dead_code)]
 struct SpecParams {
     /// { studentId: [cleared_course_codes] }
     study_abroad_map: HashMap<String, Vec<String>>,
-    /// { major: { courseCode: [replacement_codes] } }  — filtered/flattened by JS
-    major_neg_map: HashMap<String, HashMap<String, Vec<String>>>,
-    /// { minor: { courseCode: [replacement_codes] } }  — filtered/flattened by JS
-    minor_neg_map: HashMap<String, HashMap<String, Vec<String>>>,
+    /// { major: { courseCode: [{ minor, replacements }] } }
+    major_neg_map: HashMap<String, HashMap<String, Vec<MajorNegRule>>>,
+    /// { minor: { courseCode: [{ major, replacements }] } }
+    minor_neg_map: HashMap<String, HashMap<String, Vec<MinorNegRule>>>,
     /// { "spec|cat": [MjCo or MnCo prereq codes only] }  — pre-filtered by JS
     core_prereq_map: HashMap<String, Vec<String>>,
     /// Accumulated mandate snapshot for this semester: { "spec|cat": [course_codes] }
@@ -240,18 +254,21 @@ fn check_major(
         }
 
         // Negative prerequisite replacement check (all rules apply — independent logic)
-        if let Some(replacements) = params
+        if let Some(rules) = params
             .major_neg_map
             .get(data.major.as_str())
             .and_then(|m| m.get(req_code.as_str()))
         {
-            if replacements.iter().any(|rep| {
-                is_satisfied(
-                    data.courses
-                        .get(rep.as_str())
-                        .unwrap_or(&Grade::Missing),
-                )
-            }) {
+            if rules.iter()
+                .flat_map(|r| &r.replacements)
+                .any(|rep| {
+                    is_satisfied(
+                        data.courses
+                            .get(rep.as_str())
+                            .unwrap_or(&Grade::Missing),
+                    )
+                })
+            {
                 continue 'req_major;
             }
         }
@@ -356,18 +373,21 @@ fn check_minor(
         }
 
         // Negative prerequisite replacement check
-        if let Some(replacements) = params
+        if let Some(rules) = params
             .minor_neg_map
             .get(data.minor.as_str())
             .and_then(|m| m.get(req_code.as_str()))
         {
-            if replacements.iter().any(|rep| {
-                is_satisfied(
-                    data.courses
-                        .get(rep.as_str())
-                        .unwrap_or(&Grade::Missing),
-                )
-            }) {
+            if rules.iter()
+                .flat_map(|r| &r.replacements)
+                .any(|rep| {
+                    is_satisfied(
+                        data.courses
+                            .get(rep.as_str())
+                            .unwrap_or(&Grade::Missing),
+                    )
+                })
+            {
                 continue 'req_minor;
             }
         }

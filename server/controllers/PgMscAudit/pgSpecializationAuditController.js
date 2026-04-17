@@ -247,14 +247,34 @@ exports.triggerSpecializationAudit = async (req, res) => {
             plainAccumulatedMandateMap[k] = Array.from(v);
         }
 
+        // Build explicitly filtered core_prereq_map expected by Rust NAPI
+        const corePrereqMap = {};
+        for (const [key, courses] of Object.entries(prereqCacheMap)) {
+            const parts = key.split('|');
+            if (parts.length !== 2) continue;
+            const spec = parts[0];
+            const category = parts[1];
+            const targetType = category === 'Major' ? 'MjCo' : 'MiCo';
+            
+            const filtered = courses.filter(code => {
+                const sn = (shortNameContextMap[spec] && shortNameContextMap[spec][category]) 
+                            ? shortNameContextMap[spec][category][code] 
+                            : null;
+                return sn === targetType;
+            });
+            if (filtered.length > 0) {
+                corePrereqMap[key] = filtered;
+            }
+        }
+
         // 5. EVALUATE EACH STUDENT via Rust Engine
         const specParams = {
             study_abroad_map: plainStudyAbroadMap,
-            prereq_cache_map: prereqCacheMap,
-            short_name_context_map: shortNameContextMap,
             major_neg_map: majorNegMap,
             minor_neg_map: minorNegMap,
-            accumulated_mandate_map: plainAccumulatedMandateMap
+            core_prereq_map: corePrereqMap,
+            mandate_map: plainAccumulatedMandateMap,
+            current_sem: normalizedPeriod
         };
 
         const flaggedStr = auditEngine.runSpecializationAudit(

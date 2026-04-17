@@ -169,6 +169,32 @@ const PgCoreCourseAuditController = {
         debugRaw.forEach(r => console.log(`  course=${r.course_code}  grade_result=${r.grade_result}  grade=${r.grade}  enrollment_status=${r.enrollment_status}`));
       }
 
+      // 4. Fetch the mandates from cache
+      const globalMandates = [];
+      const cacheData = await PgCoreCourseMandatoryCache.findAll({
+        where: {
+          batch,
+          academic_year: academicYear,
+          period: { [Op.in]: targetPeriods }
+        },
+        raw: true
+      });
+
+      cacheData.forEach(c => {
+        if (!c.mandatory_courses) return;
+        const courses = c.mandatory_courses.split(',').map(s => s.trim().toUpperCase());
+        globalMandates.push({
+          batch: c.batch,
+          academic_year: c.academic_year,
+          period: c.period,
+          major: c.major,
+          minor: '', // PG Cores are evaluated at major-level
+          rule: 'All', // Enforce all courses
+          mapped_courses: courses,
+          short_name: c.short_name || 'Core'
+        });
+      });
+
       const params = {
         global_mandates: globalMandates
       };

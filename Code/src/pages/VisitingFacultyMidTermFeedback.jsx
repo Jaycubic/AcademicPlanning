@@ -475,9 +475,21 @@ function VisitingFacultyMidTermFeedback() {
   );
 
   // activeRows: all rows matching the selected courseCode, or ALL rows when null
-  const activeRows = selectedCourseCode
-    ? (allData.data ?? []).filter(r => courseCode(r.course_offering) === selectedCourseCode)
-    : (allData.data ?? []);
+  const activeRows = (() => {
+    const rawFiltered = selectedCourseCode
+      ? (allData.data ?? []).filter(r => courseCode(r.course_offering) === selectedCourseCode)
+      : (allData.data ?? []);
+      
+    const seen = new Set();
+    const unique = [];
+    for (const r of rawFiltered) {
+      if (!seen.has(r.course_offering)) {
+        seen.add(r.course_offering);
+        unique.push(r);
+      }
+    }
+    return unique;
+  })();
 
   // Aggregate compliance stats across activeRows
   const complianceStats = buildComplianceStats(activeRows);

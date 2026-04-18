@@ -403,7 +403,18 @@ function EndTermFacultyDashboard() {
   }, [isAdmin, adminFacultyName, selectedTerms, selectedCourseOfferings]);
 
   // Derived values
-  const activeRows = allData.data ?? [];
+  const activeRows = (() => {
+    const raw = allData.data ?? [];
+    const seen = new Set();
+    const unique = [];
+    for (const r of raw) {
+      if (!seen.has(r.course_offering)) {
+        seen.add(r.course_offering);
+        unique.push(r);
+      }
+    }
+    return unique;
+  })();
   const facultyName = allData.facultyName || (isAdmin ? adminFacultyName : user?.username || '');
   const avgScores = computeAvgScores(activeRows);
 

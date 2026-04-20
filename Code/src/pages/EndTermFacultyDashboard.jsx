@@ -187,20 +187,20 @@ function FilterPanel({ terms, courseOfferings, selectedTerms, setSelectedTerms, 
             <Text fontSize="11px" fontWeight="700" textTransform="uppercase" letterSpacing="wider" color={textMuted} mb={3}>
               Course Offering ID
             </Text>
-          {isLoadingFilters ? (
-            <VStack align="start" spacing={2}>{[...Array(5)].map((_, i) => <Skeleton key={i} h="18px" w="260px" />)}</VStack>
-          ) : courseOfferings.length === 0 ? (
-            <Text color={textMuted} fontSize="sm" fontStyle="italic">No course offerings available</Text>
-          ) : (
-            <SimpleGrid columns={[1, 2, 3]} spacing={1.5} maxH="180px" overflowY="auto">
-              {courseOfferings.map(co => (
-                <Checkbox key={co} isChecked={selectedCourseOfferings.includes(co)} onChange={() => toggleCourse(co)} colorScheme="blue" size="sm">
-                  <Text fontSize="12px" fontFamily="mono">{co}</Text>
-                </Checkbox>
-              ))}
-            </SimpleGrid>
-          )}
-        </Box>
+            {isLoadingFilters ? (
+              <VStack align="start" spacing={2}>{[...Array(5)].map((_, i) => <Skeleton key={i} h="18px" w="260px" />)}</VStack>
+            ) : courseOfferings.length === 0 ? (
+              <Text color={textMuted} fontSize="sm" fontStyle="italic">No course offerings available</Text>
+            ) : (
+              <SimpleGrid columns={[1, 2, 3]} spacing={1.5} maxH="180px" overflowY="auto">
+                {courseOfferings.map(co => (
+                  <Checkbox key={co} isChecked={selectedCourseOfferings.includes(co)} onChange={() => toggleCourse(co)} colorScheme="blue" size="sm">
+                    <Text fontSize="12px" fontFamily="mono">{co}</Text>
+                  </Checkbox>
+                ))}
+              </SimpleGrid>
+            )}
+          </Box>
         )}
 
         {/* Selection badges */}
@@ -428,10 +428,10 @@ function EndTermFacultyDashboard() {
       if (!m) continue;
       if (m.instructorAvg != null) { instrTotal += Number(m.instructorAvg); count++; }
       if (m.courseAvg != null) courseTotal += Number(m.courseAvg);
-      
+
       let bookedAdded = false;
-      if (m.responseCount != null) { 
-        responseTotal += Number(m.responseCount); 
+      if (m.responseCount != null) {
+        responseTotal += Number(m.responseCount);
         bookedTotal += Number(row.booked_places || 0);
         bookedAdded = true;
       }
@@ -667,7 +667,7 @@ function EndTermFacultyDashboard() {
           <Box bg={bgCard} border="1px solid" borderColor={borderColor} borderRadius="xl" overflow="hidden">
             <Box px={5} py={2} bg={useColorModeValue('gray.50', 'gray.700')} borderBottom="1px solid" borderBottomColor={borderColor}>
               <Text fontSize="10px" color={textMuted} fontWeight="bold">
-                RATING KEY: 1 = Poor, 2 = Fair, 3 = Good, 4 = Very Good, 5 = Excellent
+                RATING KEY: 1 = Strongly disagree, 2 = Disagree, 3 = Neither disagree nor agree, 4 = Agree, 5 = Strongly agree
               </Text>
             </Box>
             <Tabs colorScheme="blue" isLazy>

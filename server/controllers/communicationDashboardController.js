@@ -61,6 +61,8 @@ const communicationDashboardController = {
       // For large datasets we attach history via a direct DB query here.
       // Direct DB query for all students at once (no N+1 to Rust)
       const StudentCommunicationLog = require('../models/StudentCommunicationLog');
+      const PermanentAuditData = require('../models/PermanentAuditData');
+      
       const studentIds = [...new Set(allRows.map(r => String(r.student_id)))];
 
       let logsMap = {};
@@ -80,6 +82,18 @@ const communicationDashboardController = {
         // Non-fatal — dashboard still shows without history
       }
 
+      // Fetch saved emails from PermanentAuditData for these snapshots
+      const savedAuditRecords = await PermanentAuditData.findAll({
+        where: { snapshot_id: { [Op.in]: ids } },
+        attributes: ['snapshot_id', 'student_id', 'student_email', 'father_email', 'mother_email'],
+        raw: true
+      });
+      const emailMap = {};
+      savedAuditRecords.forEach(record => {
+        const key = `${record.snapshot_id}_${record.student_id}`;
+        emailMap[key] = record;
+      });
+
       const rowsWithHistory = allRows.map(row => {
         const sid = String(row.student_id);
         const studentLogs = logsMap[sid] || [];
@@ -91,7 +105,17 @@ const communicationDashboardController = {
           summary[log.message_type_code].count += 1;
           if (log.sent_at) summary[log.message_type_code].dates.push(log.sent_at);
         });
-        return { ...row, comm_history: summary, comm_total: studentLogs.length };
+        
+        const emailInfo = emailMap[`${row._snapshot_id}_${sid}`] || {};
+
+        return { 
+          ...row, 
+          student_email: emailInfo.student_email || null,
+          father_email: emailInfo.father_email || null,
+          mother_email: emailInfo.mother_email || null,
+          comm_history: summary, 
+          comm_total: studentLogs.length 
+        };
       });
 
       res.json({

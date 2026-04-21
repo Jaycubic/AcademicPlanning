@@ -317,63 +317,120 @@ function FacultyTable({ rows, facultyName }) {
   );
 }
 
-// ─── Question Scores Table (Q1–Q15) ──────────────────────────────────────────
-function QuestionScoresTable({ rows, questionRange = [0, 15], title = 'Question Scores' }) {
-  const bgCard = useColorModeValue('white', 'gray.800');
-  const borderColor = useColorModeValue('gray.200', 'gray.700');
-  const headBg = useColorModeValue('gray.50', 'gray.700');
-  const hoverBg = useColorModeValue('blue.50', 'gray.700');
-  const textColor = useColorModeValue('gray.700', 'gray.200');
-  const textMuted = useColorModeValue('gray.500', 'gray.400');
-  const gradBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
+// ─── Short column labels for the transposed question table ───────────────────
+const Q_SHORT = [
+  'Diverse perspectives',      // Q1
+  'Subject significance',      // Q2
+  'Timely feedback',           // Q3
+  'Intellectual stimulation',  // Q4
+  'Clear explanation',         // Q5
+  'Motivating ideas',          // Q6
+  'Real-world examples',       // Q7
+  'Goal inspiration',          // Q8
+  'Creative assignments',      // Q9
+  'Out-of-class interaction',  // Q10
+  'Coursework amount',         // Q11
+  'Subject difficulty',        // Q12
+  'Academic effort',           // Q13
+  'Overall instructor',        // Q14
+  'Overall course',            // Q15
+  'Critical evaluation',       // Q16
+  'Subject understanding',     // Q17
+  'Communication skills',      // Q18
+  'Resource use',              // Q19
+  'Real-life application',     // Q20
+  'Creative capacities',       // Q21
+  'Professional skills',       // Q22
+];
 
-  const [search, setSearch] = useState('');
-  const [scoreFilter, setScoreFilter] = useState('all'); // all | high | mid | low | na
+// Dividers between sections in the combined table
+const Q_SECTIONS = [
+  { start: 0,  end: 15, label: 'Teaching Effectiveness (Q1–Q15)', color: 'blue' },
+  { start: 15, end: 22, label: 'Learning Outcomes (Q16–Q22)',      color: 'purple' },
+];
 
-  const [start, end] = questionRange;
-  const qLabels = Q_LABELS.slice(start, end);
+// ─── All Questions Table (transposed: rows = courses, cols = Q1–Q22) ──────────
+function AllQuestionsTable({ rows }) {
+  const headBg      = useColorModeValue('gray.50',  'gray.700');
+  const hoverBg     = useColorModeValue('blue.50',  'gray.750');
+  const textColor   = useColorModeValue('gray.700', 'gray.200');
+  const textMuted   = useColorModeValue('gray.500', 'gray.400');
+  const borderColor = useColorModeValue('gray.200', 'gray.600');
+  const sectionBorderTE  = useColorModeValue('blue.200',   'blue.600');
+  const sectionBorderLO  = useColorModeValue('purple.200', 'purple.600');
+  const sectionHeadTE    = useColorModeValue('blue.50',    'blue.900');
+  const sectionHeadLO    = useColorModeValue('purple.50',  'purple.900');
+  const avgColBg         = useColorModeValue('gray.100',   'gray.750');
 
-  // Build table data: one row per question
-  const tableData = useMemo(() => {
-    return qLabels.map((label, i) => {
-      const qIdx = start + i;
-      const key = `q${qIdx + 1}`;
-      // Collect per-course scores
-      const courseScores = rows.map(r => {
-        const val = r[key];
-        return { course: r.course_offering, score: (val != null && val !== '' && !isNaN(Number(val))) ? Number(val) : null };
-      });
-      const validScores = courseScores.map(c => c.score).filter(s => s != null);
-      const avg = validScores.length > 0 ? validScores.reduce((a, b) => a + b, 0) / validScores.length : null;
-      return { qNum: qIdx + 1, label, courseScores, avg };
+  // Filters — filter which COLUMNS (questions) to show
+  const [search,      setSearch]      = useState('');
+  const [qSection,    setQSection]    = useState('all'); // all | teaching | learning
+  const [scoreFilter, setScoreFilter] = useState('all'); // all | high | mid | low | na  (per col avg)
+
+  // Visible column indices based on section filter
+  const ALL_Q_INDICES = useMemo(() => Array.from({ length: 22 }, (_, i) => i), []);
+
+  // Compute per-column (per-question) averages across all rows for filter use
+  const colAvgs = useMemo(() => {
+    return ALL_Q_INDICES.map(qi => {
+      const key = `q${qi + 1}`;
+      const vals = rows
+        .map(r => r[key])
+        .filter(v => v != null && v !== '' && !isNaN(Number(v)))
+        .map(Number);
+      return vals.length > 0 ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
     });
-  }, [rows, start, end]);
+  }, [rows]);
 
-  const filtered = useMemo(() => {
-    return tableData.filter(row => {
-      const matchSearch = search === '' || row.label.toLowerCase().includes(search.toLowerCase()) || `Q${row.qNum}`.toLowerCase().includes(search.toLowerCase());
-      const matchScore = (() => {
-        if (scoreFilter === 'all') return true;
-        if (scoreFilter === 'na') return row.avg == null;
-        if (row.avg == null) return false;
-        const pct = (row.avg / 5) * 100;
+  // Which Q indices are visible after applying filters
+  const visibleQIndices = useMemo(() => {
+    return ALL_Q_INDICES.filter(qi => {
+      // Section filter
+      if (qSection === 'teaching' && qi >= 15) return false;
+      if (qSection === 'learning' && qi <  15) return false;
+
+      // Search filter (matches short label or full label or Q#)
+      if (search) {
+        const q = search.toLowerCase();
+        const matchShort = Q_SHORT[qi].toLowerCase().includes(q);
+        const matchFull  = Q_LABELS[qi].toLowerCase().includes(q);
+        const matchNum   = `q${qi + 1}`.includes(q);
+        if (!matchShort && !matchFull && !matchNum) return false;
+      }
+
+      // Score filter — based on column average
+      if (scoreFilter !== 'all') {
+        const avg = colAvgs[qi];
+        if (scoreFilter === 'na')  return avg == null;
+        if (avg == null)           return false;
+        const pct = (avg / 5) * 100;
         if (scoreFilter === 'high') return pct >= 75;
-        if (scoreFilter === 'mid') return pct >= 55 && pct < 75;
-        if (scoreFilter === 'low') return pct < 55;
-        return true;
-      })();
-      return matchSearch && matchScore;
-    });
-  }, [tableData, search, scoreFilter]);
+        if (scoreFilter === 'mid')  return pct >= 55 && pct < 75;
+        if (scoreFilter === 'low')  return pct < 55;
+      }
 
-  // Column headers: Q# | Question | [course columns...] | Avg Score
-  const courseHeaders = rows.map(r => r.course_offering);
+      return true;
+    });
+  }, [ALL_Q_INDICES, qSection, search, scoreFilter, colAvgs]);
+
+  // Row avg per course row (only over visible columns)
+  const rowAvg = (row) => {
+    const vals = visibleQIndices
+      .map(qi => { const v = row[`q${qi + 1}`]; return v != null && v !== '' && !isNaN(Number(v)) ? Number(v) : null; })
+      .filter(v => v != null);
+    return vals.length > 0 ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+  };
+
+  // Section type helper (teaching vs learning)
+  const sectionForQ = qi => qi < 15 ? 'teaching' : 'learning';
+
+  const colCount = visibleQIndices.length;
 
   return (
     <Box>
-      {/* Filters */}
+      {/* ── Filters ── */}
       <Flex gap={3} mb={4} flexWrap="wrap" align="center">
-        <InputGroup size="sm" maxW="260px">
+        <InputGroup size="sm" maxW="240px">
           <InputLeftElement pointerEvents="none">
             <MagnifyingGlassIcon style={{ width: 13, height: 13, color: '#9ca3af' }} />
           </InputLeftElement>
@@ -386,75 +443,210 @@ function QuestionScoresTable({ rows, questionRange = [0, 15], title = 'Question 
             borderRadius="lg"
           />
         </InputGroup>
+
         <Select
-          size="sm"
-          maxW="170px"
-          value={scoreFilter}
-          onChange={e => setScoreFilter(e.target.value)}
-          fontSize="12px"
-          borderRadius="lg"
-          variant="filled"
+          size="sm" maxW="200px" value={qSection}
+          onChange={e => setQSection(e.target.value)}
+          fontSize="12px" borderRadius="lg" variant="filled"
         >
-          <option value="all">All Scores</option>
-          <option value="high">High (≥ 75%)</option>
-          <option value="mid">Mid (55–74%)</option>
-          <option value="low">Low (&lt; 55%)</option>
-          <option value="na">N/A Only</option>
+          <option value="all">All Questions (Q1–Q22)</option>
+          <option value="teaching">Teaching Effectiveness (Q1–Q15)</option>
+          <option value="learning">Learning Outcomes (Q16–Q22)</option>
         </Select>
+
+        <Select
+          size="sm" maxW="160px" value={scoreFilter}
+          onChange={e => setScoreFilter(e.target.value)}
+          fontSize="12px" borderRadius="lg" variant="filled"
+        >
+          <option value="all">All Avg Scores</option>
+          <option value="high">High avg (≥ 75%)</option>
+          <option value="mid">Mid avg (55–74%)</option>
+          <option value="low">Low avg (&lt; 55%)</option>
+          <option value="na">No data (N/A)</option>
+        </Select>
+
         <Text fontSize="11px" color={textMuted} ml="auto">
-          {filtered.length} of {tableData.length} questions
+          Showing <strong>{colCount}</strong> of 22 questions · {rows.length} course{rows.length !== 1 ? 's' : ''}
         </Text>
       </Flex>
 
-      {/* Table */}
-      <Box overflowX="auto">
-        <Table size="sm" variant="simple">
-          <Thead bg={headBg}>
-            <Tr>
-              <Th fontSize="10px" py={3} color="gray.500" whiteSpace="nowrap" w="40px">#</Th>
-              <Th fontSize="10px" py={3} color="gray.500" minW="300px">Question</Th>
-              {courseHeaders.map(co => (
-                <Th key={co} fontSize="10px" py={3} color="gray.500" textAlign="center" whiteSpace="nowrap" minW="90px">
-                  {co}
-                </Th>
-              ))}
-              <Th fontSize="10px" py={3} color="gray.500" textAlign="center" whiteSpace="nowrap" minW="90px">
-                Avg Score
-              </Th>
-            </Tr>
-          </Thead>
-          <Tbody>
-            {filtered.length === 0 ? (
+      {colCount === 0 ? (
+        <Text fontSize="sm" color={textMuted} fontStyle="italic" py={6} textAlign="center">
+          No questions match the current filters.
+        </Text>
+      ) : (
+        <Box overflowX="auto">
+          <Table size="sm" variant="simple" style={{ borderCollapse: 'separate', borderSpacing: 0 }}>
+            <Thead>
+              {/* ── Section header row ── */}
               <Tr>
-                <Td colSpan={3 + courseHeaders.length} textAlign="center" py={8} color={textMuted} fontSize="sm" fontStyle="italic">
-                  No questions match the current filters.
+                <Th
+                  rowSpan={2}
+                  fontSize="10px" py={3} color="gray.500"
+                  bg={headBg} whiteSpace="nowrap"
+                  borderBottom="1px solid" borderColor={borderColor}
+                  position="sticky" left={0} zIndex={2}
+                  minW="130px"
+                >
+                  Course
+                </Th>
+                {/* Render section group cells */}
+                {(() => {
+                  const segments = [];
+                  let prev = null;
+                  let span = 0;
+                  for (const qi of visibleQIndices) {
+                    const sec = sectionForQ(qi);
+                    if (sec !== prev) {
+                      if (prev !== null) segments.push({ sec: prev, span });
+                      prev = sec; span = 1;
+                    } else { span++; }
+                  }
+                  if (prev) segments.push({ sec: prev, span });
+                  return segments.map(({ sec, span: s }, idx) => (
+                    <Th
+                      key={idx}
+                      colSpan={s}
+                      fontSize="9px"
+                      textTransform="uppercase"
+                      letterSpacing="wider"
+                      textAlign="center"
+                      py={1.5}
+                      bg={sec === 'teaching' ? sectionHeadTE : sectionHeadLO}
+                      color={sec === 'teaching' ? 'blue.600' : 'purple.600'}
+                      borderLeft="3px solid"
+                      borderColor={sec === 'teaching' ? sectionBorderTE : sectionBorderLO}
+                    >
+                      {sec === 'teaching' ? 'Teaching Effectiveness (Q1–Q15)' : 'Learning Outcomes (Q16–Q22)'}
+                    </Th>
+                  ));
+                })()}
+                {/* Avg col */}
+                <Th
+                  rowSpan={2}
+                  fontSize="10px" py={3} color="gray.500"
+                  bg={avgColBg} textAlign="center"
+                  whiteSpace="nowrap" minW="72px"
+                  borderBottom="1px solid" borderColor={borderColor}
+                >
+                  Avg Score
+                </Th>
+              </Tr>
+
+              {/* ── Per-question column headers ── */}
+              <Tr bg={headBg}>
+                {visibleQIndices.map(qi => (
+                  <Th
+                    key={qi}
+                    fontSize="9px"
+                    py={2} px={1.5}
+                    color="gray.500"
+                    textAlign="center"
+                    whiteSpace="nowrap"
+                    minW="68px"
+                    borderLeft={qi === 15 ? '3px solid' : '1px solid'}
+                    borderColor={qi === 15 ? sectionBorderLO : borderColor}
+                  >
+                    <Tooltip
+                      label={Q_LABELS[qi]}
+                      hasArrow placement="top"
+                      bg="gray.700" color="white"
+                      fontSize="xs" borderRadius="md"
+                      px={3} py={2} maxW="260px"
+                    >
+                      <Box cursor="help" userSelect="none">
+                        <Badge
+                          colorScheme={qi < 15 ? 'blue' : 'purple'}
+                          fontSize="8px" px={1} py={0} borderRadius="sm" display="block" mb={0.5}
+                        >
+                          Q{qi + 1}
+                        </Badge>
+                        <Text fontSize="8px" lineHeight="1.3" whiteSpace="normal" maxW="60px" mx="auto">
+                          {Q_SHORT[qi]}
+                        </Text>
+                      </Box>
+                    </Tooltip>
+                  </Th>
+                ))}
+              </Tr>
+
+              {/* ── Column average row ── */}
+              <Tr bg={headBg} borderTop="2px solid" borderTopColor={borderColor}>
+                <Td
+                  fontSize="10px" fontWeight="700" color={textMuted}
+                  py={2} px={3}
+                  bg={headBg}
+                  position="sticky" left={0} zIndex={1}
+                  borderBottom="2px solid" borderColor={borderColor}
+                  whiteSpace="nowrap"
+                >
+                  Column Avg
+                </Td>
+                {visibleQIndices.map(qi => (
+                  <Td
+                    key={qi} py={2} textAlign="center"
+                    bg={headBg}
+                    borderBottom="2px solid" borderColor={borderColor}
+                    borderLeft={qi === 15 ? '3px solid' : '1px solid'}
+                    borderLeftColor={qi === 15 ? sectionBorderLO : borderColor}
+                  >
+                    <ScoreBadge score={colAvgs[qi]} />
+                  </Td>
+                ))}
+                <Td py={2} textAlign="center" bg={avgColBg}
+                  borderBottom="2px solid" borderColor={borderColor}>
+                  <ScoreBadge
+                    score={(() => {
+                      const all = visibleQIndices.map(qi => colAvgs[qi]).filter(v => v != null);
+                      return all.length > 0 ? all.reduce((a, b) => a + b, 0) / all.length : null;
+                    })()}
+                  />
                 </Td>
               </Tr>
-            ) : (
-              filtered.map(row => (
-                <Tr key={row.qNum} _hover={{ bg: hoverBg }} transition="background 0.12s">
-                  <Td py={2.5}>
-                    <Badge colorScheme="blue" fontSize="10px" px={1.5} py={0.5} borderRadius="sm">
-                      Q{row.qNum}
-                    </Badge>
+            </Thead>
+
+            <Tbody>
+              {rows.map((row, ri) => (
+                <Tr key={row.id || row.course_offering || ri} _hover={{ bg: hoverBg }} transition="background 0.1s">
+                  {/* Course label */}
+                  <Td
+                    py={2} px={3} fontSize="11px"
+                    fontFamily="mono" fontWeight="600" color={textColor}
+                    whiteSpace="nowrap"
+                    position="sticky" left={0} zIndex={1}
+                    bg={useColorModeValue('white', 'gray.800')}
+                    borderRight="1px solid" borderRightColor={borderColor}
+                  >
+                    {row.course_offering}
                   </Td>
-                  <Td py={2.5} fontSize="12px" color={textColor} lineHeight="1.5">
-                    {row.label}
-                  </Td>
-                  {row.courseScores.map((cs, i) => (
-                    <Td key={i} py={2.5} textAlign="center">
-                      <ScoreBadge score={cs.score} />
-                    </Td>
-                  ))}
-                  <Td py={2.5} textAlign="center">
-                    <ScoreBadge score={row.avg} />
+
+                  {/* Per-question score cells */}
+                  {visibleQIndices.map(qi => {
+                    const key  = `q${qi + 1}`;
+                    const raw  = row[key];
+                    const val  = (raw != null && raw !== '' && !isNaN(Number(raw))) ? Number(raw) : null;
+                    return (
+                      <Td
+                        key={qi} py={2} textAlign="center"
+                        borderLeft={qi === 15 ? '3px solid' : '1px solid'}
+                        borderLeftColor={qi === 15 ? sectionBorderLO : borderColor}
+                      >
+                        <ScoreBadge score={val} />
+                      </Td>
+                    );
+                  })}
+
+                  {/* Row average */}
+                  <Td py={2} textAlign="center" bg={avgColBg}>
+                    <ScoreBadge score={rowAvg(row)} />
                   </Td>
                 </Tr>
-              ))
-            )}
-          </Tbody>
-        </Table>
-      </Box>
+              ))}
+            </Tbody>
+          </Table>
+        </Box>
+      )}
     </Box>
   );
 }
@@ -618,7 +810,7 @@ function EndTermFacultyDashboard() {
   const overallScore = nonNullAvgScores.length > 0 ? nonNullAvgScores.reduce((a, b) => a + b, 0) / nonNullAvgScores.length : null;
   const overallPct = overallScore != null ? Math.min((overallScore / 5) * 100, 100) : 0;
   const overallStatus = overallPct >= 75 ? 'green' : overallPct >= 55 ? 'yellow' : 'red';
-  const overallLabel = overallPct >= 75 ? 'Excellent' : overallPct >= 55 ? 'Good' : 'Needs Improvement';
+  const overallLabel = overallPct >= 75 ? 'Excellent' : overallPct >= 55 ? 'Good' : 'Below Average';
 
   const filteredFacultyList = adminSearch
     ? facultyList.filter(n => n.toLowerCase().includes(adminSearch.toLowerCase()))
@@ -827,29 +1019,15 @@ function EndTermFacultyDashboard() {
             <Tabs colorScheme="blue" isLazy>
               <Box px={4} pt={4} borderBottom="1px solid" borderBottomColor={borderColor}>
                 <TabList>
-                  <Tab fontSize="sm">Question Scores (Q1–Q15)</Tab>
-                  <Tab fontSize="sm">Learning Outcomes (Q16–Q22)</Tab>
+                  <Tab fontSize="sm">Question Scores (Q1–Q22)</Tab>
                   <Tab fontSize="sm">Comments {commentsRows.length > 0 && <Badge ml={1} colorScheme="blue" borderRadius="full" fontSize="10px">{commentsRows.length}</Badge>}</Tab>
                 </TabList>
               </Box>
 
               <TabPanels>
-                {/* Q1–Q15 */}
+                {/* Combined Q1–Q22 transposed table */}
                 <TabPanel p={5}>
-                  <QuestionScoresTable
-                    rows={activeRows}
-                    questionRange={[0, 15]}
-                    title="Question Scores (Q1–Q15)"
-                  />
-                </TabPanel>
-
-                {/* Q16–Q22 Learning Outcomes */}
-                <TabPanel p={5}>
-                  <QuestionScoresTable
-                    rows={activeRows}
-                    questionRange={[15, 22]}
-                    title="Learning Outcomes (Q16–Q22)"
-                  />
+                  <AllQuestionsTable rows={activeRows} />
                 </TabPanel>
 
                 {/* Comments */}

@@ -539,71 +539,31 @@ function AllQuestionsTable({ rows }) {
                 {visibleQIndices.map(qi => (
                   <Th
                     key={qi}
-                    fontSize="9px"
-                    py={2} px={1.5}
-                    color="gray.500"
+                    fontSize="11px"
+                    py={2} px={2}
+                    color="gray.600"
                     textAlign="center"
-                    whiteSpace="nowrap"
-                    minW="68px"
+                    whiteSpace="normal"
+                    minW="160px"
+                    maxW="250px"
                     borderLeft={qi === 15 ? '3px solid' : '1px solid'}
                     borderColor={qi === 15 ? sectionBorderLO : borderColor}
                   >
-                    <Tooltip
-                      label={Q_LABELS[qi]}
-                      hasArrow placement="top"
-                      bg="gray.700" color="white"
-                      fontSize="xs" borderRadius="md"
-                      px={3} py={2} maxW="260px"
-                    >
-                      <Box cursor="help" userSelect="none">
-                        <Badge
-                          colorScheme={qi < 15 ? 'blue' : 'purple'}
-                          fontSize="8px" px={1} py={0} borderRadius="sm" display="block" mb={0.5}
-                        >
-                          Q{qi + 1}
-                        </Badge>
-                        <Text fontSize="8px" lineHeight="1.3" whiteSpace="normal" maxW="60px" mx="auto">
-                          {Q_SHORT[qi]}
-                        </Text>
-                      </Box>
-                    </Tooltip>
+                    <Box userSelect="none">
+                      <Badge
+                        colorScheme={qi < 15 ? 'blue' : 'purple'}
+                        fontSize="9px" px={1} py={0} borderRadius="sm" display="block" mb={2}
+                      >
+                        Q{qi + 1}
+                      </Badge>
+                      <Text fontSize="11px" lineHeight="1.4" fontWeight="600">
+                        {Q_LABELS[qi]}
+                      </Text>
+                    </Box>
                   </Th>
                 ))}
               </Tr>
 
-              {/* ── Column average row ── */}
-              <Tr bg={headBg} borderTop="2px solid" borderTopColor={borderColor}>
-                <Td
-                  fontSize="10px" fontWeight="700" color={textMuted}
-                  py={2} px={3}
-                  bg={headBg}
-                  position="sticky" left={0} zIndex={1}
-                  borderBottom="2px solid" borderColor={borderColor}
-                  whiteSpace="nowrap"
-                >
-                  Column Avg
-                </Td>
-                {visibleQIndices.map(qi => (
-                  <Td
-                    key={qi} py={2} textAlign="center"
-                    bg={headBg}
-                    borderBottom="2px solid" borderColor={borderColor}
-                    borderLeft={qi === 15 ? '3px solid' : '1px solid'}
-                    borderLeftColor={qi === 15 ? sectionBorderLO : borderColor}
-                  >
-                    <ScoreBadge score={colAvgs[qi]} />
-                  </Td>
-                ))}
-                <Td py={2} textAlign="center" bg={avgColBg}
-                  borderBottom="2px solid" borderColor={borderColor}>
-                  <ScoreBadge
-                    score={(() => {
-                      const all = visibleQIndices.map(qi => colAvgs[qi]).filter(v => v != null);
-                      return all.length > 0 ? all.reduce((a, b) => a + b, 0) / all.length : null;
-                    })()}
-                  />
-                </Td>
-              </Tr>
             </Thead>
 
             <Tbody>
@@ -625,21 +585,24 @@ function AllQuestionsTable({ rows }) {
                   {visibleQIndices.map(qi => {
                     const key  = `q${qi + 1}`;
                     const raw  = row[key];
-                    const val  = (raw != null && raw !== '' && !isNaN(Number(raw))) ? Number(raw) : null;
+                    const val  = (raw != null && raw !== '') ? raw : null;
                     return (
                       <Td
-                        key={qi} py={2} textAlign="center"
+                        key={qi} py={2} textAlign="center" fontSize="12px" color={textColor}
                         borderLeft={qi === 15 ? '3px solid' : '1px solid'}
                         borderLeftColor={qi === 15 ? sectionBorderLO : borderColor}
                       >
-                        <ScoreBadge score={val} />
+                        {val != null ? val : 'N/A'}
                       </Td>
                     );
                   })}
 
                   {/* Row average */}
-                  <Td py={2} textAlign="center" bg={avgColBg}>
-                    <ScoreBadge score={rowAvg(row)} />
+                  <Td py={2} textAlign="center" bg={avgColBg} fontSize="12px" fontWeight="bold" color={textColor}>
+                    {(() => {
+                      const avg = rowAvg(row);
+                      return avg != null ? avg.toFixed(2) : 'N/A';
+                    })()}
                   </Td>
                 </Tr>
               ))}
@@ -912,7 +875,9 @@ function EndTermFacultyDashboard() {
                     {selectedTerms.map(t => (
                       <Badge key={t} colorScheme="blue" fontSize="xs" px={2} py={0.5}>{t}</Badge>
                     ))}
-                    <Badge colorScheme={overallStatus} fontSize="xs" px={2} py={0.5}>{overallLabel}</Badge>
+                    {overallPct >= 55 && (
+                      <Badge colorScheme={overallStatus} fontSize="xs" px={2} py={0.5}>{overallLabel}</Badge>
+                    )}
                     <Badge colorScheme="gray" fontSize="xs" px={2} py={0.5}>{activeRows.length} record{activeRows.length !== 1 ? 's' : ''}</Badge>
                   </HStack>
                 </Box>
@@ -1027,7 +992,7 @@ function EndTermFacultyDashboard() {
               <TabPanels>
                 {/* Combined Q1–Q22 transposed table */}
                 <TabPanel p={5}>
-                  <AllQuestionsTable rows={activeRows} />
+                  <AllQuestionsTable rows={allRows} />
                 </TabPanel>
 
                 {/* Comments */}

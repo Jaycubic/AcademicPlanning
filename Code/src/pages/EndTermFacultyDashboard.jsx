@@ -4,16 +4,15 @@
 // Admin: faculty selector first, then same filter panel.
 // NO DATA is shown until at least one term AND one course offering are both selected.
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Box, Flex, Text, VStack, HStack, Badge, Avatar, Card,
+  Box, Flex, Text, VStack, HStack, Badge, Avatar,
   Tabs, TabList, Tab, TabPanels, TabPanel,
   CircularProgress, CircularProgressLabel,
   Skeleton, Select, Input, InputGroup, InputLeftElement,
   Button, SimpleGrid, Tooltip, useColorModeValue,
-  useColorMode, useToast, useBreakpointValue,
+  useToast,
   Checkbox, Table, Thead, Tbody, Tr, Th, Td,
-  Divider, Progress, Tag,
 } from '@chakra-ui/react';
 import {
   MagnifyingGlassIcon, UserCircleIcon, FunnelIcon, XMarkIcon,
@@ -46,6 +45,15 @@ const Q_LABELS = [
   'Develop creative capacities (inventing, designing, writing, performing in art, music, drama, etc.,).',
   'Develop specific skills, competencies, and points of view needed by professionals working in the field most closely related to this course.',
 ];
+
+// Scale key for tooltip
+const SCALE_KEY = {
+  1: 'Strongly Disagree',
+  2: 'Disagree',
+  3: 'Neither Disagree nor Agree',
+  4: 'Agree',
+  5: 'Strongly Agree',
+};
 
 const SLOT_COLORS = { primary: 'blue', secondary: 'purple', third: 'teal', fourth: 'orange' };
 
@@ -102,16 +110,47 @@ function getSlotMetrics(row, slot) {
   return slotMap[slot] || null;
 }
 
-function computeAvgScores(rows) {
-  return Q_LABELS.map((_, i) => {
-    const key = `q${i + 1}`;
-    const vals = rows.map(r => Number(r[key])).filter(v => !isNaN(v) && v > 0);
-    return vals.length > 0 ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
-  });
-}
-
 function fmt(val) {
   return val != null && !isNaN(Number(val)) ? Number(val).toFixed(2) : '—';
+}
+
+// Score badge + tooltip helper
+function ScoreBadge({ score }) {
+  const MAX = 5;
+  if (score == null || isNaN(Number(score))) {
+    return <Badge colorScheme="gray" fontSize="11px" px={2} py={0.5} borderRadius="full">N/A</Badge>;
+  }
+  const v = Number(score);
+  const pct = Math.min((v / MAX) * 100, 100);
+  const scheme = pct >= 75 ? 'green' : pct >= 55 ? 'yellow' : 'red';
+  const rounded = Math.round(v);
+  const keyLabel = SCALE_KEY[rounded] || '';
+
+  return (
+    <Tooltip
+      label={`${v.toFixed(2)} / ${MAX}${keyLabel ? ` — ${rounded} = ${keyLabel}` : ''}`}
+      hasArrow
+      placement="top"
+      bg="gray.700"
+      color="white"
+      fontSize="xs"
+      borderRadius="md"
+      px={3}
+      py={2}
+    >
+      <Badge
+        colorScheme={scheme}
+        fontSize="11px"
+        px={2}
+        py={0.5}
+        borderRadius="full"
+        cursor="help"
+        userSelect="none"
+      >
+        {v.toFixed(2)}
+      </Badge>
+    </Tooltip>
+  );
 }
 
 // ─── Empty / Prompt State ─────────────────────────────────────────────────────
@@ -245,10 +284,10 @@ function FacultyTable({ rows, facultyName }) {
               <Th fontSize="10px" py={3} color="gray.500">Term</Th>
               <Th fontSize="10px" py={3} color="gray.500">Role</Th>
               <Th fontSize="10px" py={3} color="gray.500">Full Name</Th>
-              <Th fontSize="10px" py={3} color="gray.500" isNumeric>Instructor Avg</Th>
-              <Th fontSize="10px" py={3} color="gray.500" isNumeric>Course Avg</Th>
-              <Th fontSize="10px" py={3} color="gray.500" isNumeric>Responses</Th>
-              <Th fontSize="10px" py={3} color="gray.500" isNumeric>Credits</Th>
+              <Th fontSize="10px" py={3} color="gray.500" textAlign="center">Instructor Avg</Th>
+              <Th fontSize="10px" py={3} color="gray.500" textAlign="center">Course Avg</Th>
+              <Th fontSize="10px" py={3} color="gray.500" textAlign="center">Responses</Th>
+              <Th fontSize="10px" py={3} color="gray.500" textAlign="center">Credits</Th>
             </Tr>
           </Thead>
           <Tbody>
@@ -264,10 +303,10 @@ function FacultyTable({ rows, facultyName }) {
                     <Badge colorScheme={SLOT_COLORS[slot] || 'gray'} fontSize="10px" px={2} py={0.5}>{m.slotLabel}</Badge>
                   </Td>
                   <Td py={2} fontSize="12px" color={textColor}>{m.fullName || '—'}</Td>
-                  <Td py={2} fontSize="12px" color={textColor} isNumeric fontWeight="700">{fmt(m.instructorAvg)}</Td>
-                  <Td py={2} fontSize="12px" color={textColor} isNumeric fontWeight="700">{fmt(m.courseAvg)}</Td>
-                  <Td py={2} fontSize="12px" color={textColor} isNumeric>{m.responseCount ?? '—'}</Td>
-                  <Td py={2} fontSize="12px" color={textColor} isNumeric>{m.credits ?? '—'}</Td>
+                  <Td py={2} fontSize="12px" color={textColor} textAlign="center" fontWeight="700">{fmt(m.instructorAvg)}</Td>
+                  <Td py={2} fontSize="12px" color={textColor} textAlign="center" fontWeight="700">{fmt(m.courseAvg)}</Td>
+                  <Td py={2} fontSize="12px" color={textColor} textAlign="center">{m.responseCount ?? '—'}</Td>
+                  <Td py={2} fontSize="12px" color={textColor} textAlign="center">{m.credits ?? '—'}</Td>
                 </Tr>
               );
             })}
@@ -278,41 +317,144 @@ function FacultyTable({ rows, facultyName }) {
   );
 }
 
-// ─── Single question score row ────────────────────────────────────────────────
-function QuestionScoreRow({ idx, question, avgScore, isLast }) {
-  const borderColor = useColorModeValue('gray.100', 'gray.700');
+// ─── Question Scores Table (Q1–Q15) ──────────────────────────────────────────
+function QuestionScoresTable({ rows, questionRange = [0, 15], title = 'Question Scores' }) {
+  const bgCard = useColorModeValue('white', 'gray.800');
+  const borderColor = useColorModeValue('gray.200', 'gray.700');
+  const headBg = useColorModeValue('gray.50', 'gray.700');
+  const hoverBg = useColorModeValue('blue.50', 'gray.700');
+  const textColor = useColorModeValue('gray.700', 'gray.200');
   const textMuted = useColorModeValue('gray.500', 'gray.400');
-  const trackBg = useColorModeValue('gray.100', 'gray.700');
-  const MAX = 5;
-  const pct = avgScore != null ? Math.min((avgScore / MAX) * 100, 100) : 0;
-  const scheme = pct >= 75 ? 'green' : pct >= 55 ? 'yellow' : 'red';
-  const barColor = pct >= 75 ? 'green.400' : pct >= 55 ? 'yellow.400' : 'red.400';
+  const gradBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
+
+  const [search, setSearch] = useState('');
+  const [scoreFilter, setScoreFilter] = useState('all'); // all | high | mid | low | na
+
+  const [start, end] = questionRange;
+  const qLabels = Q_LABELS.slice(start, end);
+
+  // Build table data: one row per question
+  const tableData = useMemo(() => {
+    return qLabels.map((label, i) => {
+      const qIdx = start + i;
+      const key = `q${qIdx + 1}`;
+      // Collect per-course scores
+      const courseScores = rows.map(r => {
+        const val = r[key];
+        return { course: r.course_offering, score: (val != null && val !== '' && !isNaN(Number(val))) ? Number(val) : null };
+      });
+      const validScores = courseScores.map(c => c.score).filter(s => s != null);
+      const avg = validScores.length > 0 ? validScores.reduce((a, b) => a + b, 0) / validScores.length : null;
+      return { qNum: qIdx + 1, label, courseScores, avg };
+    });
+  }, [rows, start, end]);
+
+  const filtered = useMemo(() => {
+    return tableData.filter(row => {
+      const matchSearch = search === '' || row.label.toLowerCase().includes(search.toLowerCase()) || `Q${row.qNum}`.toLowerCase().includes(search.toLowerCase());
+      const matchScore = (() => {
+        if (scoreFilter === 'all') return true;
+        if (scoreFilter === 'na') return row.avg == null;
+        if (row.avg == null) return false;
+        const pct = (row.avg / 5) * 100;
+        if (scoreFilter === 'high') return pct >= 75;
+        if (scoreFilter === 'mid') return pct >= 55 && pct < 75;
+        if (scoreFilter === 'low') return pct < 55;
+        return true;
+      })();
+      return matchSearch && matchScore;
+    });
+  }, [tableData, search, scoreFilter]);
+
+  // Column headers: Q# | Question | [course columns...] | Avg Score
+  const courseHeaders = rows.map(r => r.course_offering);
 
   return (
-    <Box px={5} py={4} borderBottom={isLast ? 'none' : '1px solid'} borderBottomColor={borderColor}>
-      <Flex justify="space-between" align="flex-start" gap={4} mb={2}>
-        <HStack align="flex-start" spacing={2} flex={1}>
-          <Badge colorScheme="blue" fontSize="10px" px={1.5} py={0.5} flexShrink={0} borderRadius="sm" mt={0.5}>
-            Q{idx + 1}
-          </Badge>
-          <Text fontSize="sm" color={textMuted} lineHeight="1.55">{question}</Text>
-        </HStack>
-        <HStack spacing={2} flexShrink={0}>
-          {avgScore != null ? (
-            <Badge colorScheme={scheme} fontSize="11px" px={2} py={0.5} borderRadius="full">
-              {avgScore.toFixed(2)} / {MAX}
-            </Badge>
-          ) : (
-            <Badge colorScheme="gray" fontSize="11px" px={2} py={0.5} borderRadius="full">N/A</Badge>
-          )}
-        </HStack>
+    <Box>
+      {/* Filters */}
+      <Flex gap={3} mb={4} flexWrap="wrap" align="center">
+        <InputGroup size="sm" maxW="260px">
+          <InputLeftElement pointerEvents="none">
+            <MagnifyingGlassIcon style={{ width: 13, height: 13, color: '#9ca3af' }} />
+          </InputLeftElement>
+          <Input
+            placeholder="Search question…"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            variant="filled"
+            fontSize="12px"
+            borderRadius="lg"
+          />
+        </InputGroup>
+        <Select
+          size="sm"
+          maxW="170px"
+          value={scoreFilter}
+          onChange={e => setScoreFilter(e.target.value)}
+          fontSize="12px"
+          borderRadius="lg"
+          variant="filled"
+        >
+          <option value="all">All Scores</option>
+          <option value="high">High (≥ 75%)</option>
+          <option value="mid">Mid (55–74%)</option>
+          <option value="low">Low (&lt; 55%)</option>
+          <option value="na">N/A Only</option>
+        </Select>
+        <Text fontSize="11px" color={textMuted} ml="auto">
+          {filtered.length} of {tableData.length} questions
+        </Text>
       </Flex>
-      <Box h="6px" borderRadius="full" bg={trackBg} overflow="hidden">
-        <Box w={`${pct}%`} h="100%" bg={barColor} transition="width 0.4s ease" />
+
+      {/* Table */}
+      <Box overflowX="auto">
+        <Table size="sm" variant="simple">
+          <Thead bg={headBg}>
+            <Tr>
+              <Th fontSize="10px" py={3} color="gray.500" whiteSpace="nowrap" w="40px">#</Th>
+              <Th fontSize="10px" py={3} color="gray.500" minW="300px">Question</Th>
+              {courseHeaders.map(co => (
+                <Th key={co} fontSize="10px" py={3} color="gray.500" textAlign="center" whiteSpace="nowrap" minW="90px">
+                  {co}
+                </Th>
+              ))}
+              <Th fontSize="10px" py={3} color="gray.500" textAlign="center" whiteSpace="nowrap" minW="90px">
+                Avg Score
+              </Th>
+            </Tr>
+          </Thead>
+          <Tbody>
+            {filtered.length === 0 ? (
+              <Tr>
+                <Td colSpan={3 + courseHeaders.length} textAlign="center" py={8} color={textMuted} fontSize="sm" fontStyle="italic">
+                  No questions match the current filters.
+                </Td>
+              </Tr>
+            ) : (
+              filtered.map(row => (
+                <Tr key={row.qNum} _hover={{ bg: hoverBg }} transition="background 0.12s">
+                  <Td py={2.5}>
+                    <Badge colorScheme="blue" fontSize="10px" px={1.5} py={0.5} borderRadius="sm">
+                      Q{row.qNum}
+                    </Badge>
+                  </Td>
+                  <Td py={2.5} fontSize="12px" color={textColor} lineHeight="1.5">
+                    {row.label}
+                  </Td>
+                  {row.courseScores.map((cs, i) => (
+                    <Td key={i} py={2.5} textAlign="center">
+                      <ScoreBadge score={cs.score} />
+                    </Td>
+                  ))}
+                  <Td py={2.5} textAlign="center">
+                    <ScoreBadge score={row.avg} />
+                  </Td>
+                </Tr>
+              ))
+            )}
+          </Tbody>
+        </Table>
       </Box>
-      {avgScore != null && (
-        <Text fontSize="10px" color={textMuted} mt={1}>{Math.round(pct)}% of max score</Text>
-      )}
     </Box>
   );
 }
@@ -330,6 +472,11 @@ function EndTermFacultyDashboard() {
   const textMuted = useColorModeValue('gray.500', 'gray.400');
   const trackColor = useColorModeValue('gray.100', 'gray.700');
   const gradBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
+  const headBg = useColorModeValue('gray.50', 'gray.700');
+  const hoverBg = useColorModeValue('blue.50', 'gray.700');
+  // Comment card colors (must be outside map)
+  const commentCardBg = useColorModeValue('blue.50', 'gray.750');
+  const commentTextColor = useColorModeValue('gray.700', 'gray.200');
 
   // Admin: faculty selector
   const [adminFacultyName, setAdminFacultyName] = useState('');
@@ -403,7 +550,8 @@ function EndTermFacultyDashboard() {
   }, [isAdmin, adminFacultyName, selectedTerms, selectedCourseOfferings]);
 
   // Derived values
-  const activeRows = (() => {
+  // De-duplicate by course_offering for the summary table and metrics
+  const activeRows = useMemo(() => {
     const raw = allData.data ?? [];
     const seen = new Set();
     const unique = [];
@@ -414,12 +562,15 @@ function EndTermFacultyDashboard() {
       }
     }
     return unique;
-  })();
+  }, [allData.data]);
+
+  // ALL rows (not de-duplicated) for comments — to catch all comment entries
+  const allRows = allData.data ?? [];
+
   const facultyName = allData.facultyName || (isAdmin ? adminFacultyName : user?.username || '');
-  const avgScores = computeAvgScores(activeRows);
 
   // Aggregate slot-specific metrics across all active rows
-  const agg = (() => {
+  const agg = useMemo(() => {
     let instrTotal = 0, courseTotal = 0, responseTotal = 0, count = 0, credits = null;
     let bookedTotal = 0, weightedTotal = 0, weightedCount = 0;
     for (const row of activeRows) {
@@ -435,7 +586,6 @@ function EndTermFacultyDashboard() {
         bookedTotal += Number(row.booked_places || 0);
         bookedAdded = true;
       }
-      // If we don't have responseCount but we have an active record, we might still want to count booked_places
       if (!bookedAdded && row.booked_places) {
         bookedTotal += Number(row.booked_places);
       }
@@ -454,11 +604,18 @@ function EndTermFacultyDashboard() {
       weightedAvg: weightedCount > 0 ? (weightedTotal / weightedCount) : null,
       credits,
     };
-  })();
+  }, [activeRows, facultyName]);
 
-  // Overall question score
-  const nonNull = avgScores.filter(s => s != null);
-  const overallScore = nonNull.length > 0 ? nonNull.reduce((a, b) => a + b, 0) / nonNull.length : null;
+  // Overall label (for header badge)
+  const nonNullAvgScores = useMemo(() => {
+    return Q_LABELS.slice(0, 15).map((_, i) => {
+      const key = `q${i + 1}`;
+      const vals = activeRows.map(r => Number(r[key])).filter(v => !isNaN(v) && v > 0);
+      return vals.length > 0 ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+    }).filter(s => s != null);
+  }, [activeRows]);
+
+  const overallScore = nonNullAvgScores.length > 0 ? nonNullAvgScores.reduce((a, b) => a + b, 0) / nonNullAvgScores.length : null;
   const overallPct = overallScore != null ? Math.min((overallScore / 5) * 100, 100) : 0;
   const overallStatus = overallPct >= 75 ? 'green' : overallPct >= 55 ? 'yellow' : 'red';
   const overallLabel = overallPct >= 75 ? 'Excellent' : overallPct >= 55 ? 'Good' : 'Needs Improvement';
@@ -468,6 +625,9 @@ function EndTermFacultyDashboard() {
     : facultyList;
 
   const showFilters = !isAdmin || !!adminFacultyName;
+
+  // Comments: collect from ALL rows (not de-duplicated)
+  const commentsRows = allRows.filter(r => r.comments && r.comments.trim().length > 0);
 
   return (
     <Box minH="100vh" bg={bgPage} p={[3, 4, 6]}>
@@ -568,8 +728,8 @@ function EndTermFacultyDashboard() {
             </Flex>
           </Box>
 
-          {/* Metric cards */}
-          <SimpleGrid columns={{ base: 1, md: 2, xl: 5 }} spacing={3}>
+          {/* Metric cards — 4 cards (Avg Question Score REMOVED) */}
+          <SimpleGrid columns={{ base: 1, md: 2, xl: 4 }} spacing={3}>
             {/* Instructor Average */}
             <Box bg={bgCard} border="1px solid" borderColor={borderColor} borderRadius="lg" p={4}>
               <Text fontSize="10px" color={textMuted} textTransform="uppercase" letterSpacing="wider" mb={3}>Instructor Average</Text>
@@ -638,79 +798,92 @@ function EndTermFacultyDashboard() {
                 {agg.totalResponses || 0} student response{(agg.totalResponses || 0) !== 1 ? 's' : ''} out of {agg.totalBooked || 0} booked
               </Text>
             </Box>
-
-            {/* Overall Question Score */}
-            <Box bg={bgCard} border="1px solid" borderColor={borderColor} borderRadius="lg" p={4}>
-              <Text fontSize="10px" color={textMuted} textTransform="uppercase" letterSpacing="wider" mb={3}>Avg Question Score</Text>
-              <HStack spacing={3} align="center">
-                <CircularProgress
-                  value={overallPct}
-                  color={overallPct >= 75 ? 'green.400' : overallPct >= 55 ? 'yellow.400' : 'red.400'}
-                  trackColor={trackColor} size="60px" thickness="10px"
-                >
-                  <CircularProgressLabel fontSize="13px" fontWeight="700">
-                    {overallScore != null ? overallScore.toFixed(2) : '—'}
-                  </CircularProgressLabel>
-                </CircularProgress>
-                <Box>
-                  <Badge colorScheme={overallStatus} fontSize="sm" px={3} py={1} borderRadius="lg">{overallLabel}</Badge>
-                  <Text fontSize="11px" color={textMuted} mt={1}>across {nonNull.length} questions</Text>
-                </Box>
-              </HStack>
-            </Box>
           </SimpleGrid>
 
           {/* Faculty summary table */}
           <FacultyTable rows={activeRows} facultyName={facultyName} />
 
-          {/* Question Scores Tabs */}
+          {/* Question Scores & Learning Outcomes Tabs */}
           <Box bg={bgCard} border="1px solid" borderColor={borderColor} borderRadius="xl" overflow="hidden">
-            <Box px={5} py={2} bg={useColorModeValue('gray.50', 'gray.700')} borderBottom="1px solid" borderBottomColor={borderColor}>
-              <Text fontSize="10px" color={textMuted} fontWeight="bold">
-                RATING KEY: 1 = Strongly disagree, 2 = Disagree, 3 = Neither disagree nor agree, 4 = Agree, 5 = Strongly agree
-              </Text>
+            {/* Rating key banner */}
+            <Box px={5} py={2} bg={headBg} borderBottom="1px solid" borderBottomColor={borderColor}>
+              <HStack spacing={4} flexWrap="wrap">
+                <Text fontSize="10px" color={textMuted} fontWeight="bold" whiteSpace="nowrap">
+                  RATING KEY:
+                </Text>
+                {Object.entries(SCALE_KEY).map(([num, label]) => {
+                  const pct = (Number(num) / 5) * 100;
+                  const scheme = pct >= 75 ? 'green' : pct >= 55 ? 'yellow' : 'red';
+                  return (
+                    <HStack key={num} spacing={1}>
+                      <Badge colorScheme={scheme} fontSize="9px" px={1.5} py={0.5} borderRadius="full">{num}</Badge>
+                      <Text fontSize="10px" color={textMuted}>{label}</Text>
+                    </HStack>
+                  );
+                })}
+              </HStack>
             </Box>
+
             <Tabs colorScheme="blue" isLazy>
               <Box px={4} pt={4} borderBottom="1px solid" borderBottomColor={borderColor}>
                 <TabList>
                   <Tab fontSize="sm">Question Scores (Q1–Q15)</Tab>
                   <Tab fontSize="sm">Learning Outcomes (Q16–Q22)</Tab>
-                  <Tab fontSize="sm">Comments</Tab>
+                  <Tab fontSize="sm">Comments {commentsRows.length > 0 && <Badge ml={1} colorScheme="blue" borderRadius="full" fontSize="10px">{commentsRows.length}</Badge>}</Tab>
                 </TabList>
               </Box>
 
               <TabPanels>
                 {/* Q1–Q15 */}
-                <TabPanel p={0}>
-                  <VStack align="stretch" spacing={0}>
-                    {Q_LABELS.slice(0, 15).map((q, idx) => (
-                      <QuestionScoreRow key={idx} idx={idx} question={q} avgScore={avgScores[idx]} isLast={idx === 14} />
-                    ))}
-                  </VStack>
+                <TabPanel p={5}>
+                  <QuestionScoresTable
+                    rows={activeRows}
+                    questionRange={[0, 15]}
+                    title="Question Scores (Q1–Q15)"
+                  />
                 </TabPanel>
 
-                {/* Q16–Q22 */}
-                <TabPanel p={0}>
-                  <VStack align="stretch" spacing={0}>
-                    {Q_LABELS.slice(15).map((q, i) => {
-                      const idx = i + 15;
-                      return (
-                        <QuestionScoreRow key={idx} idx={idx} question={q} avgScore={avgScores[idx]} isLast={i === Q_LABELS.slice(15).length - 1} />
-                      );
-                    })}
-                  </VStack>
+                {/* Q16–Q22 Learning Outcomes */}
+                <TabPanel p={5}>
+                  <QuestionScoresTable
+                    rows={activeRows}
+                    questionRange={[15, 22]}
+                    title="Learning Outcomes (Q16–Q22)"
+                  />
                 </TabPanel>
 
                 {/* Comments */}
                 <TabPanel p={5}>
-                  {activeRows.filter(r => r.comments && r.comments.trim().length > 0).length === 0 ? (
-                    <Text fontSize="sm" color={textMuted} fontStyle="italic">No comments available.</Text>
+                  {commentsRows.length === 0 ? (
+                    <Text fontSize="sm" color={textMuted} fontStyle="italic">No comments available for the selected filters.</Text>
                   ) : (
                     <VStack align="stretch" spacing={3}>
-                      {activeRows.filter(r => r.comments && r.comments.trim().length > 0).map((r, i) => (
-                        <Box key={i} p={3} bg={useColorModeValue('gray.50', 'gray.750')} borderRadius="md" borderLeft="3px solid" borderLeftColor="blue.400">
-                          <Text fontSize="sm" color={useColorModeValue('gray.700', 'gray.200')}>{r.comments}</Text>
-                          <Text fontSize="10px" color={textMuted} mt={2}>Course: {r.course_offering}</Text>
+                      <Text fontSize="11px" color={textMuted} fontWeight="700" textTransform="uppercase" letterSpacing="wider">
+                        {commentsRows.length} comment{commentsRows.length !== 1 ? 's' : ''} found
+                      </Text>
+                      {commentsRows.map((r, i) => (
+                        <Box
+                          key={`${r.id || i}-${r.course_offering}`}
+                          p={4}
+                          bg={commentCardBg}
+                          borderRadius="lg"
+                          borderLeft="4px solid"
+                          borderLeftColor="blue.400"
+                          position="relative"
+                        >
+                          <Text fontSize="sm" color={commentTextColor} lineHeight="1.7">
+                            {r.comments}
+                          </Text>
+                          <HStack mt={2} spacing={3}>
+                            <Badge colorScheme="blue" fontSize="10px" px={2} py={0.5} borderRadius="full" fontFamily="mono">
+                              {r.course_offering}
+                            </Badge>
+                            {r.term && (
+                              <Badge colorScheme="gray" fontSize="10px" px={2} py={0.5} borderRadius="full">
+                                {r.term}
+                              </Badge>
+                            )}
+                          </HStack>
                         </Box>
                       ))}
                     </VStack>

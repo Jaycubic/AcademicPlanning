@@ -159,12 +159,12 @@ function EmptyState({ message, icon }) {
   const bgCard = useColorModeValue('white', 'gray.800');
   const borderColor = useColorModeValue('gray.200', 'gray.700');
   return (
-    <Card bg={bgCard} border="1px solid" borderColor={borderColor} p={12} textAlign="center" borderRadius="xl">
+    <Box bg={bgCard} border="1px solid" borderColor={borderColor} p={12} textAlign="center" borderRadius="xl">
       <VStack spacing={3}>
         {icon || <FunnelIcon style={{ width: 48, height: 48, color: '#9ca3af' }} />}
         <Text color={textMuted} fontSize="md">{message}</Text>
       </VStack>
-    </Card>
+    </Box>
   );
 }
 

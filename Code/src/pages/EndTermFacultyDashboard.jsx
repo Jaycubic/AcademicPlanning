@@ -11,7 +11,7 @@ import {
   CircularProgress, CircularProgressLabel,
   Skeleton, Select, Input, InputGroup, InputLeftElement,
   Button, SimpleGrid, Tooltip, useColorModeValue,
-  useToast,
+  useBreakpointValue, useToast,
   Checkbox, Table, Thead, Tbody, Tr, Th, Td,
 } from '@chakra-ui/react';
 import {

@@ -118,7 +118,7 @@ function fmt(val) {
 function ScoreBadge({ score }) {
   const MAX = 5;
   if (score == null || isNaN(Number(score))) {
-    return <Badge colorScheme="gray" fontSize="11px" px={2} py={0.5} borderRadius="full">N/A</Badge>;
+    return null;
   }
   const v = Number(score);
   const pct = Math.min((v / MAX) * 100, 100);
@@ -467,7 +467,7 @@ function AllQuestionsTable({ rows }) {
         </Select>
 
         <Text fontSize="11px" color={textMuted} ml="auto">
-          Showing <strong>{colCount}</strong> of 22 questions · {rows.length} course{rows.length !== 1 ? 's' : ''}
+          Showing <strong>{colCount}</strong> of 22 questions
         </Text>
       </Flex>
 
@@ -592,7 +592,7 @@ function AllQuestionsTable({ rows }) {
                         borderLeft={qi === 15 ? '3px solid' : '1px solid'}
                         borderLeftColor={qi === 15 ? sectionBorderLO : borderColor}
                       >
-                        {val != null ? val : 'N/A'}
+                        <ScoreBadge score={val} />
                       </Td>
                     );
                   })}
@@ -601,7 +601,7 @@ function AllQuestionsTable({ rows }) {
                   <Td py={2} textAlign="center" bg={avgColBg} fontSize="12px" fontWeight="bold" color={textColor}>
                     {(() => {
                       const avg = rowAvg(row);
-                      return avg != null ? avg.toFixed(2) : 'N/A';
+                      return <ScoreBadge score={avg} />;
                     })()}
                   </Td>
                 </Tr>
@@ -879,6 +879,11 @@ function EndTermFacultyDashboard() {
                       <Badge colorScheme={overallStatus} fontSize="xs" px={2} py={0.5}>{overallLabel}</Badge>
                     )}
                     <Badge colorScheme="gray" fontSize="xs" px={2} py={0.5}>{activeRows.length} record{activeRows.length !== 1 ? 's' : ''}</Badge>
+                    {agg.weightedAvg != null && (
+                      <Badge colorScheme="purple" fontSize="xs" px={2} py={0.5}>
+                        Weighted Avg: {fmt(agg.weightedAvg)}
+                      </Badge>
+                    )}
                   </HStack>
                 </Box>
               </HStack>

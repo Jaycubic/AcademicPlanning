@@ -286,6 +286,7 @@ function FacultyTable({ rows, facultyName }) {
               <Th fontSize="10px" py={3} color="gray.500">Full Name</Th>
               <Th fontSize="10px" py={3} color="gray.500" textAlign="center">Instructor Avg</Th>
               <Th fontSize="10px" py={3} color="gray.500" textAlign="center">Course Avg</Th>
+              <Th fontSize="10px" py={3} color="gray.500" textAlign="center">Weighted Avg</Th>
               <Th fontSize="10px" py={3} color="gray.500" textAlign="center">Responses</Th>
               <Th fontSize="10px" py={3} color="gray.500" textAlign="center">Credits</Th>
             </Tr>
@@ -305,6 +306,7 @@ function FacultyTable({ rows, facultyName }) {
                   <Td py={2} fontSize="12px" color={textColor}>{m.fullName || '—'}</Td>
                   <Td py={2} fontSize="12px" color={textColor} textAlign="center" fontWeight="700">{fmt(m.instructorAvg)}</Td>
                   <Td py={2} fontSize="12px" color={textColor} textAlign="center" fontWeight="700">{fmt(m.courseAvg)}</Td>
+                  <Td py={2} fontSize="12px" color={textColor} textAlign="center" fontWeight="700">{fmt(m.weightedAvg)}</Td>
                   <Td py={2} fontSize="12px" color={textColor} textAlign="center">{m.responseCount ?? '—'}</Td>
                   <Td py={2} fontSize="12px" color={textColor} textAlign="center">{m.credits ?? '—'}</Td>
                 </Tr>
@@ -879,11 +881,6 @@ function EndTermFacultyDashboard() {
                       <Badge colorScheme={overallStatus} fontSize="xs" px={2} py={0.5}>{overallLabel}</Badge>
                     )}
                     <Badge colorScheme="gray" fontSize="xs" px={2} py={0.5}>{activeRows.length} record{activeRows.length !== 1 ? 's' : ''}</Badge>
-                    {agg.weightedAvg != null && (
-                      <Badge colorScheme="purple" fontSize="xs" px={2} py={0.5}>
-                        Weighted Avg: {fmt(agg.weightedAvg)}
-                      </Badge>
-                    )}
                   </HStack>
                 </Box>
               </HStack>

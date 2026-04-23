@@ -244,8 +244,14 @@ export default function AuditCommunicationDashboard() {
         attachments:      attachmentData.length > 0 ? attachmentData : undefined,
       });
 
-      if (result.delivery_status === 'sent') {
-        toast({ title: '✅ Email sent successfully', status: 'success', duration: 4000 });
+      // Rust returns delivery_status:"pending" + success:true immediately —
+      // SMTP is spawned async (fire-and-forget). Treat pending/sent + success
+      // as a successful dispatch; only show error if success is explicitly false.
+      const dispatched = result.success === true ||
+                         result.delivery_status === 'sent' ||
+                         result.delivery_status === 'pending';
+      if (dispatched) {
+        toast({ title: '✅ Email dispatched successfully', status: 'success', duration: 4000 });
         setTableRows(prev => prev.map(r =>
           String(r.student_id) === String(selectedRow.student_id)
             ? { ...r, comm_total: (r.comm_total || 0) + 1 }
@@ -253,7 +259,7 @@ export default function AuditCommunicationDashboard() {
         ));
         emailModal.onClose();
       } else {
-        toast({ title: '⚠️ Delivery failed', description: result.error, status: 'error', duration: 6000 });
+        toast({ title: '⚠️ Delivery failed', description: result.error || 'Unknown error from mail service', status: 'error', duration: 6000 });
       }
     } catch (err) {
       toast({ title: 'Send error', description: err.response?.data?.error || err.message, status: 'error', duration: 6000 });

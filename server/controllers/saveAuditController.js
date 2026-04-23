@@ -135,28 +135,50 @@ const saveAuditController = {
       addUok(uokGlobal, 'Global Studies');
       addUok(uokSocial, 'Social Sciences');
 
-      // 4. Enrich with student email addresses from StudentData
-      //    StudentCvueNo in StudentData matches student_id in our shortfall data.
-      const studentIds = Object.keys(studentMap).map(id => parseInt(id, 10)).filter(n => !isNaN(n));
-      if (studentIds.length > 0) {
-        try {
-          const studentEmails = await StudentData.findAll({
-            where: { StudentCvueNo: { [Op.in]: studentIds } },
-            attributes: ['StudentCvueNo', 'EmailID', 'FatherEmailID', 'MotherEmailID'],
-            raw: true,
-          });
-          studentEmails.forEach(sd => {
-            const sid = String(sd.StudentCvueNo);
-            if (studentMap[sid]) {
-              studentMap[sid].student_email = sd['Email ID'] || sd.EmailID || null;
-              studentMap[sid].father_email  = sd['Father Email ID'] || sd.FatherEmailID || null;
-              studentMap[sid].mother_email  = sd['Mother Email ID'] || sd.MotherEmailID || null;
-            }
-          });
-        } catch (emailErr) {
-          // Non-fatal: emails missing but snapshot still saves
-          console.warn('[SaveAudit] Email lookup failed (non-fatal):', emailErr.message);
-        }
+      // 4. Enrich with student email addresses from StudentData.
+      //    IMPORTANT: Do NOT use raw:true here — Sequelize returns DB column names
+      //    with spaces (e.g. "Email ID") in raw mode, making JS property access
+      //    (sd.EmailID) undefined. Without raw:true the model alias is used.
+      //
+      //    We also fetch ALL students for the batch (not just shortfall students)
+      //    so that every student gets an email row in permanent_audit_data.
+      try {
+        const allBatchStudents = await StudentData.findAll({
+          where: { Batch: batch },
+          attributes: ['StudentCvueNo', 'EmailID', 'FatherEmailID', 'MotherEmailID'],
+          // raw: false intentionally — aliases (EmailID, FatherEmailID, MotherEmailID) work correctly
+        });
+
+        allBatchStudents.forEach(sd => {
+          const cvueNo = sd.StudentCvueNo;
+          if (!cvueNo) return;
+          const sid = String(cvueNo);
+
+          // Ensure every student has a slot in studentMap (even with no shortfalls)
+          if (!studentMap[sid]) {
+            studentMap[sid] = {
+              snapshot_id: snapshot.id,
+              student_id: sid,
+              student_name: sd.StudentName || sid,
+              batch,
+              foundation_core_shortfall: null,
+              experiential_learning_shortfall: null,
+              cumulative_gpa: null,
+              specialization_major_shortfall: null,
+              specialization_minor_shortfall: null,
+              sports_shortfall: null,
+              uok_shortfall_combined_detail: {}
+            };
+          }
+
+          // Sequelize model alias (no raw:true) → sd.EmailID is the correct JS key
+          studentMap[sid].student_email = sd.EmailID     || null;
+          studentMap[sid].father_email  = sd.FatherEmailID || null;
+          studentMap[sid].mother_email  = sd.MotherEmailID || null;
+        });
+      } catch (emailErr) {
+        // Non-fatal: emails missing but snapshot still saves
+        console.warn('[SaveAudit] Email lookup failed (non-fatal):', emailErr.message);
       }
 
       // 5. Transform Map to Array for Bulk Create

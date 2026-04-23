@@ -13,6 +13,7 @@ const ExcelJS = require('exceljs');
 const AuditSnapshot = require('../models/AuditSnapshot');
 const { buildGeneralReportRows } = require('../utils/generalReportBuilder');
 const rustProxy = require('../service/rustCommProxy');
+const StudentData = require('../models/StudentData'); // MySQL — live email fallback for old snapshots
 
 // ─── Helper: forward Rust errors to the Express response ─────────────────────
 function forwardRustError(err, res) {
@@ -88,14 +89,48 @@ const communicationDashboardController = {
         attributes: ['snapshot_id', 'student_id', 'student_email', 'father_email', 'mother_email'],
         raw: true
       });
+      // Key: "<snapshot_id>_<student_id>" — both sides normalised to string
       const emailMap = {};
       savedAuditRecords.forEach(record => {
-        const key = `${record.snapshot_id}_${record.student_id}`;
+        const key = `${record.snapshot_id}_${String(record.student_id).trim()}`;
         emailMap[key] = record;
       });
 
+      // ── Live fallback: for students whose email is missing from permanent_audit_data
+      //    (snapshots saved before the email-persistence bug was fixed), query
+      //    StudentData (MySQL) directly using the numeric student IDs.
+      const studentIdsMissingEmail = [...new Set(
+        allRows
+          .filter(r => !emailMap[`${r._snapshot_id}_${String(r.student_id).trim()}`]?.student_email)
+          .map(r => parseInt(r.student_id, 10))
+          .filter(n => !isNaN(n))
+      )];
+
+      // liveEmailMap keyed by student_id string
+      const liveEmailMap = {};
+      if (studentIdsMissingEmail.length > 0) {
+        try {
+          const liveStudents = await StudentData.findAll({
+            where: { StudentCvueNo: { [Op.in]: studentIdsMissingEmail } },
+            attributes: ['StudentCvueNo', 'EmailID', 'FatherEmailID', 'MotherEmailID'],
+            // raw: false intentionally — raw:true returns DB col names with spaces
+          });
+          liveStudents.forEach(sd => {
+            if (sd.StudentCvueNo) {
+              liveEmailMap[String(sd.StudentCvueNo)] = {
+                student_email: sd.EmailID     || null,
+                father_email:  sd.FatherEmailID || null,
+                mother_email:  sd.MotherEmailID || null,
+              };
+            }
+          });
+        } catch (liveErr) {
+          console.warn('[CommDashboard] Live StudentData email fallback failed (non-fatal):', liveErr.message);
+        }
+      }
+
       const rowsWithHistory = allRows.map(row => {
-        const sid = String(row.student_id);
+        const sid = String(row.student_id).trim();
         const studentLogs = logsMap[sid] || [];
         const summary = {};
         studentLogs.forEach(log => {
@@ -105,14 +140,17 @@ const communicationDashboardController = {
           summary[log.message_type_code].count += 1;
           if (log.sent_at) summary[log.message_type_code].dates.push(log.sent_at);
         });
-        
+
+        // Primary source: permanent_audit_data (snapshot-specific)
         const emailInfo = emailMap[`${row._snapshot_id}_${sid}`] || {};
+        // Fallback: live StudentData query (covers old/unpatched snapshots)
+        const liveInfo  = liveEmailMap[sid] || {};
 
         return { 
           ...row, 
-          student_email: emailInfo.student_email || null,
-          father_email: emailInfo.father_email || null,
-          mother_email: emailInfo.mother_email || null,
+          student_email: emailInfo.student_email || liveInfo.student_email || null,
+          father_email:  emailInfo.father_email  || liveInfo.father_email  || null,
+          mother_email:  emailInfo.mother_email  || liveInfo.mother_email  || null,
           comm_history: summary, 
           comm_total: studentLogs.length 
         };

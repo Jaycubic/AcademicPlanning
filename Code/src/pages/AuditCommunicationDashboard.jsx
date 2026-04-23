@@ -148,10 +148,13 @@ export default function AuditCommunicationDashboard() {
   // ── Open email modal ─────────────────────────────────────────────────────────
   const handleOpenEmail = useCallback(async (row) => {
     setSelectedRow(row);
+    // Pick config: prefer is_default, fall back to first active — never leave empty
+    const activeConfigs = emailConfigs.filter(c => c.is_active !== false);
+    const defaultConfig = activeConfigs.find(c => c.is_default) || activeConfigs[0];
     setEmailForm({
       messageTypeCode: '',
       recipientEmail: row.student_email || '',  // auto-fill from DB snapshot
-      emailConfigId: emailConfigs.find(c => c.is_default)?.id || '',
+      emailConfigId: defaultConfig?.id || '',
       subject: '', body: '',
     });
     emailModal.onOpen();

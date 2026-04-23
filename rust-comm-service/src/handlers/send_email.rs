@@ -118,29 +118,46 @@ pub async fn send(
     }))
 }
 
-// ─── Resolve email config (by ID or pick the default) ────────────────────────
+// ─── Resolve email config (by ID → default → any active) ─────────────────────
 async fn resolve_email_config(db: &PgPool, config_id: Option<Uuid>) -> AppResult<EmailAuth> {
-    let row: Option<EmailAuth> = if let Some(id) = config_id {
-        sqlx::query_as::<_, EmailAuth>(
+    // 1. Specific config requested by the caller
+    if let Some(id) = config_id {
+        let row = sqlx::query_as::<_, EmailAuth>(
             "SELECT id, email_user, email_pass, from_name
              FROM app.email_configurations
              WHERE id = $1 AND is_active = true"
         )
         .bind(id)
         .fetch_optional(db)
-        .await?
-    } else {
-        sqlx::query_as::<_, EmailAuth>(
-            "SELECT id, email_user, email_pass, from_name
-             FROM app.email_configurations
-             WHERE is_default = true AND is_active = true
-             LIMIT 1"
-        )
-        .fetch_optional(db)
-        .await?
-    };
+        .await?;
+        if let Some(cfg) = row { return Ok(cfg); }
+        // Specific ID not found / inactive — fall through to defaults below
+        tracing::warn!(%id, "Requested email_config_id not found or inactive — falling back to default");
+    }
 
-    row.ok_or_else(|| AppError::BadRequest(
+    // 2. Admin-designated default
+    let default_row = sqlx::query_as::<_, EmailAuth>(
+        "SELECT id, email_user, email_pass, from_name
+         FROM app.email_configurations
+         WHERE is_default = true AND is_active = true
+         LIMIT 1"
+    )
+    .fetch_optional(db)
+    .await?;
+    if let Some(cfg) = default_row { return Ok(cfg); }
+
+    // 3. Any active config (no default set yet — pick the oldest/first created)
+    let any_row = sqlx::query_as::<_, EmailAuth>(
+        "SELECT id, email_user, email_pass, from_name
+         FROM app.email_configurations
+         WHERE is_active = true
+         ORDER BY created_at ASC
+         LIMIT 1"
+    )
+    .fetch_optional(db)
+    .await?;
+
+    any_row.ok_or_else(|| AppError::BadRequest(
         "No active email configuration found. Please configure a sender account first.".into()
     ))
 }

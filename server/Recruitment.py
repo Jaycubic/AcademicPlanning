@@ -56,6 +56,8 @@ GOOGLE_CLIENT_ID     = os.getenv("GOOGLE_CLIENT_ID")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET")
 
 GMAIL_USER_EMAIL = os.getenv("GMAIL_USER_EMAIL", "recruitments@flame.edu.in")
+# Subject prefix — Gmail will match any email whose subject STARTS WITH this string,
+# so "New application: Head of Branding & Communications from James Smith" is matched.
 SEARCH_SUBJECT   = os.getenv(
     "SEARCH_SUBJECT",
     "New application: Head of Branding & Communications from"
@@ -65,13 +67,11 @@ MAX_RESULTS      = int(os.getenv("MAX_RESULTS", "500"))
 SKIP_DUPLICATES  = os.getenv("SKIP_DUPLICATES", "1") == "1"
 DEBUG            = os.getenv("DEBUG", "0") == "1"
 
-# Required OAuth scopes — if you get a scope error the refresh token was
-# granted without one of these; re-authorise the account with all scopes.
-REQUIRED_SCOPES = [
-    "https://www.googleapis.com/auth/gmail.readonly",
-    "https://www.googleapis.com/auth/drive.file",        # upload/create files
-    "https://www.googleapis.com/auth/drive",             # full Drive (fallback)
-]
+# No scopes are declared here — the token already carries whatever scopes
+# were granted when recruitments@flame.edu.in authorised through the app's
+# Google OAuth flow (googleSignIn in authController.js).
+# If a scope is missing in Google Cloud Console the API will return a 403
+# and the error handler below will surface it with a clear message.
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -146,50 +146,58 @@ def get_refresh_token_from_db() -> str:
 # ── Google OAuth credentials ──────────────────────────────────────────────────
 def build_credentials(refresh_token: str):
     """
-    Build a google.oauth2.credentials.Credentials object and force-refresh it.
-    Raises a clear ScopeError message if the token lacks required scopes.
+    Use the refresh_token stored in app.users to obtain a live access token.
+
+    Scopes are NOT declared here — they were already baked into the token when
+    the account authorised through the app's Google OAuth consent screen.
+    If a required scope is missing in Google Cloud Console the API call will
+    return a 403 and _handle_api_error() will surface it with a clear message.
     """
     if not GOOGLE_CLIENT_ID or not GOOGLE_CLIENT_SECRET:
         die(
             "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set in .env. "
-            "Create them in Google Cloud Console → APIs & Services → Credentials."
+            "These must match the OAuth client used when recruitments@flame.edu.in "
+            "originally authorised the app."
         )
 
     try:
         from google.oauth2.credentials import Credentials
         from google.auth.transport.requests import Request
-        from google.auth.exceptions import RefreshError
+        from google.auth.exceptions import RefreshError, TransportError
     except ImportError:
         die("google-auth not installed. Run: pip install google-auth google-auth-httplib2")
 
+    # No scopes= here — pass None so the library does not override what was
+    # originally consented to. The token is used as-is.
     creds = Credentials(
         token=None,
         refresh_token=refresh_token,
         token_uri="https://oauth2.googleapis.com/token",
         client_id=GOOGLE_CLIENT_ID,
         client_secret=GOOGLE_CLIENT_SECRET,
-        scopes=REQUIRED_SCOPES,
     )
 
     try:
         creds.refresh(Request())
     except RefreshError as e:
-        err = str(e).lower()
-        if "scope" in err or "insufficient" in err:
+        err_lower = str(e).lower()
+        # Token revoked or expired beyond refresh — user must re-auth via the app
+        if "token has been expired or revoked" in err_lower or "invalid_grant" in err_lower:
             die(
-                f"SCOPE ERROR: The refresh token for '{GMAIL_USER_EMAIL}' was not "
-                "granted the required scopes.\n"
-                "Required scopes:\n"
-                f"  • {chr(10).join('  • ' + s for s in REQUIRED_SCOPES)}\n"
-                "Fix: Re-authorise the account through your OAuth consent flow "
-                "and request all the scopes listed above."
+                f"REFRESH TOKEN INVALID for '{GMAIL_USER_EMAIL}':\n"
+                f"  Error: {e}\n"
+                "  The stored refresh_token has been revoked or expired.\n"
+                "  Fix: Log in again as recruitments@flame.edu.in through the app "
+                "  so a fresh token is saved to app.users."
             )
         die(f"Failed to refresh OAuth token: {e}")
+    except TransportError as e:
+        die(f"Network error while refreshing token: {e}")
     except Exception as e:
         die(f"Unexpected error refreshing credentials: {e}")
 
     if DEBUG:
-        log(f"Credentials refreshed successfully. Token valid until: {creds.expiry}")
+        log(f"Token refreshed successfully. Valid until: {creds.expiry}")
 
     return creds
 
@@ -201,8 +209,13 @@ def fetch_all_matching_messages(gmail_service) -> list[dict]:
     SEARCH_SUBJECT and have at least one attachment, for GMAIL_USER_EMAIL.
     Handles Gmail pagination automatically.
     """
-    query = f'has:attachment subject:"{SEARCH_SUBJECT}"'
-    log(f"Gmail search query: {query}")
+    # Gmail subject: search does keyword matching, NOT exact/full-string matching.
+    # "New application: Head of Branding & Communications from James Smith" is
+    # matched by searching the fixed prefix before the applicant name.
+    # We strip " from" and everything after it so the variable name never breaks the query.
+    subject_prefix = SEARCH_SUBJECT.split(" from")[0].strip()
+    query = f'has:attachment subject:"{subject_prefix}"'
+    log(f"Gmail search query: {query} (full subject prefix: {SEARCH_SUBJECT!r})")
 
     messages = []
     page_token = None
@@ -382,10 +395,15 @@ def _handle_api_error(exc, context: str = ""):
                 if "insufficientPermissions" in msg or "scope" in msg.lower():
                     die(
                         f"SCOPE ERROR ({context}): 403 Forbidden — insufficient permissions.\n"
-                        "The OAuth token for this account does not include the required scopes.\n"
-                        "Required scopes:\n"
-                        + "\n".join(f"  • {s}" for s in REQUIRED_SCOPES)
-                        + "\nFix: Re-authorise the account and request all scopes above."
+                        "The refresh token does not have the scope needed for this operation.\n"
+                        "Fix:\n"
+                        "  1. Go to Google Cloud Console → APIs & Services → OAuth consent screen\n"
+                        "  2. Ensure the following scopes are added and the app is published\n"
+                        "     (or the account is a test user if the app is in test mode):\n"
+                        "       • https://www.googleapis.com/auth/gmail.readonly\n"
+                        "       • https://www.googleapis.com/auth/drive\n"
+                        "  3. Log in again as recruitments@flame.edu.in through the app\n"
+                        "     so a fresh token with the correct scopes is stored in app.users."
                     )
                 die(f"PERMISSION ERROR ({context}): 403 {reason}")
             if status == 404:

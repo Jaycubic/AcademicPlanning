@@ -36,6 +36,23 @@ class IdCardService {
     }
   }
 
+  async generateFourthYearPDF(studentIds) {
+    const deviceId = await this.getDeviceId();
+    const parsedStudentIds = studentIds.map(id => parseInt(id, 10)).filter(id => !isNaN(id));
+    if (parsedStudentIds.length === 0) {
+      throw new Error('No valid 4th Year student IDs provided');
+    }
+    try {
+      const response = await axios.post(`${API_URL}/generate-fourth-year`, { studentIds: parsedStudentIds }, {
+        headers: { 'x-device-id': deviceId },
+        withCredentials: true,
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
   handleError(error) {
     const errorDetails = {
       message: error.message,

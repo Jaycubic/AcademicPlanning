@@ -3,6 +3,8 @@ const { PDFDocument, StandardFonts, PDFName, PDFNumber, rgb } = require('pdf-lib
 const path = require('path');
 const fs = require('fs');
 const { getStudentsByIdsForPDF } = require('../service/studentService');
+const FourthYearStudentData = require('../models/FourthYearStudentData');
+const { Op } = require('sequelize');
 const { User } = require('../models');
 const nodemailer = require('nodemailer');
 
@@ -239,4 +241,175 @@ const triggerPDFGeneration = async (req, res) => {
     }
 };
 
-module.exports = { triggerPDFGeneration };
+const triggerFourthYearPDFGeneration = async (req, res) => {
+    try {
+        const { studentIds } = req.body;
+        if (!Array.isArray(studentIds) || studentIds.length === 0) {
+            return res.status(400).json({ message: 'Student IDs are required and must be an array' });
+        }
+
+        const ids = studentIds.map(Number).filter(n => !isNaN(n));
+        if (ids.length === 0) {
+            return res.status(400).json({ message: 'All student IDs must be valid numbers' });
+        }
+
+        // Fetch from PSQL fourth_year_student_data
+        const rawStudents = await FourthYearStudentData.findAll({
+            attributes: ['StudentCvueNo', 'StudentName', 'Batch', 'DOB', 'Photo', 'BloodGroup', 'Validity'],
+            where: { StudentCvueNo: { [Op.in]: ids } },
+            raw: true,
+        });
+
+        if (!rawStudents.length) {
+            return res.status(404).json({ message: 'No 4th Year students found for those IDs' });
+        }
+
+        // Prepare student data — same shape as regular ID card generation
+        const studentsForPDF = rawStudents.map(s => {
+            const photoPath = getPhotoPath(s.Photo);
+            let photoBase64 = null;
+            if (photoPath) {
+                try {
+                    photoBase64 = fs.readFileSync(photoPath).toString('base64');
+                } catch (e) {
+                    console.error('Photo encode error:', e);
+                }
+            }
+            // Batch: slice to 2 chars max (e.g. "UG") — same logic as regular IDs
+            let batch = s.Batch || 'NA';
+            if (typeof batch === 'string' && batch.startsWith('PH') && batch.length > 3) {
+                batch = batch.slice(0, 3);
+            } else {
+                batch = batch.slice(0, 2);
+            }
+            return {
+                StudentName   : s.StudentName || 'N/A',
+                StudentCvueNo : s.StudentCvueNo?.toString() || 'N/A',
+                DOB           : formatDate(s.DOB),
+                Validity      : formatDate(s.Validity),
+                Blood         : s.BloodGroup  || 'N/A',
+                Batch         : batch,
+                Photo         : photoBase64,
+            };
+        });
+
+        // Paths — same template as regular ID cards
+        const templatePath = '/opt/View/AcademicPlanning/server/controllers/IDtemplate.pdf';
+        const outputDir    = '/opt/View/AcademicPlanning/server/generated_pdfs';
+        if (!fs.existsSync(outputDir)) fs.mkdirSync(outputDir, { recursive: true });
+        const outputPath = path.join(outputDir, `fourth_year_ids_${Date.now()}.pdf`);
+
+        // Load template and build final PDF — identical rendering pipeline
+        const templateBytes    = fs.readFileSync(templatePath);
+        const finalDoc         = await PDFDocument.create();
+        const studentsPerPage  = 5;
+        const pagesNeeded      = Math.ceil(studentsForPDF.length / studentsPerPage);
+        const nameFont         = StandardFonts.HelveticaBold;
+
+        for (let p = 0; p < pagesNeeded; p++) {
+            const pdf      = await PDFDocument.load(templateBytes);
+            const form     = pdf.getForm();
+            const boldFont = await pdf.embedFont(nameFont);
+            const page     = pdf.getPages()[0];
+            const slice    = studentsForPDF.slice(p * studentsPerPage, (p + 1) * studentsPerPage);
+
+            // 1) Fill text fields
+            for (let i = 0; i < slice.length; i++) {
+                const student = slice[i];
+                const slot    = i + 1;
+                for (const label of ['Name', 'StudentID', 'DOB', 'Validity', 'Blood']) {
+                    const fieldName = label + (slot > 1 ? ` ${slot}` : '');
+                    try {
+                        const field = form.getTextField(fieldName);
+                        let txt;
+                        if (label === 'Name')      txt = student.StudentName;
+                        else if (label === 'StudentID') txt = student.StudentCvueNo;
+                        else {
+                            const key = label === 'DOB' ? 'DOB' : label === 'Validity' ? 'Validity' : 'Blood';
+                            txt = `: ${student[key]}`;
+                        }
+                        field.setText(txt);
+                        const size = (label === 'Name' || label === 'StudentID') ? 10 : 8;
+                        field.setFontSize(size);
+                        field.updateAppearances(boldFont);
+                    } catch (_) { /* field absent on template — ignore */ }
+                }
+            }
+
+            // 2) Draw Batch in white
+            for (let i = 0; i < slice.length; i++) {
+                const student   = slice[i];
+                const fieldName = 'Batch' + (i > 0 ? ` ${i + 1}` : '');
+                try {
+                    const acroField = form.getTextField(fieldName).acroField;
+                    acroField.dict.set(PDFName.of('MaxLen'), PDFNumber.of(3));
+                    const widget     = acroField.getWidgets()[0];
+                    const { x, y, width, height } = widget.getRectangle();
+                    const fontSize   = 8;
+                    const textWidth  = boldFont.widthOfTextAtSize(student.Batch, fontSize);
+                    const textHeight = boldFont.heightAtSize(fontSize);
+                    page.drawText(student.Batch, {
+                        x    : x + (width  - textWidth)  / 2,
+                        y    : y + (height - textHeight) / 2,
+                        size : fontSize,
+                        font : boldFont,
+                        color: rgb(1, 1, 1),
+                    });
+                } catch (e) {
+                    console.warn(`[4thYear PDF] Batch draw failed for ${fieldName}:`, e);
+                }
+            }
+
+            // 3) Place photos
+            for (let i = 0; i < slice.length; i++) {
+                const student       = slice[i];
+                if (!student.Photo) continue;
+                const slotIndex     = i + 1;
+                const photoFieldName = slotIndex === 1 ? 'Photo' : `Photo ${slotIndex}`;
+                try {
+                    const photoField = form.getTextField(photoFieldName);
+                    const widgets    = photoField.acroField.getWidgets();
+                    if (widgets.length) {
+                        const widget     = widgets[0];
+                        const rect       = widget.getRectangle();
+                        const imageBytes = Buffer.from(student.Photo, 'base64');
+                        let embeddedImage;
+                        try {
+                            embeddedImage = await pdf.embedJpg(imageBytes);
+                        } catch {
+                            embeddedImage = await pdf.embedPng(imageBytes);
+                        }
+                        const scale = Math.min(rect.width / embeddedImage.width, rect.height / embeddedImage.height);
+                        const w     = embeddedImage.width  * scale;
+                        const h     = embeddedImage.height * scale;
+                        const x     = rect.x + (rect.width  - w) / 2;
+                        const y     = rect.y + (rect.height - h) / 2;
+                        page.drawImage(embeddedImage, { x, y, width: w, height: h });
+                    }
+                } catch (err) {
+                    console.warn(`[4thYear PDF] Photo error for ${photoFieldName}:`, err);
+                }
+            }
+
+            form.flatten();
+            const [copiedPage] = await finalDoc.copyPages(pdf, [0]);
+            finalDoc.addPage(copiedPage);
+        }
+
+        const pdfBytes = await finalDoc.save();
+        fs.writeFileSync(outputPath, pdfBytes);
+        console.log(`[4thYear PDF] Saved to ${outputPath}`);
+
+        const pdfUrl = `/generated_pdfs/${path.basename(outputPath)}`;
+        res.json({ message: '4th Year PDF generated successfully', path: pdfUrl });
+
+        if (req.user?.userId) {
+            sendGenerationReportEmail(req.user.userId, studentIds.length);
+        }
+    } catch (error) {
+        console.error('[4thYear PDF] Error:', error);
+        res.status(500).json({ message: 'Failed to generate 4th Year PDF', error: error.message });
+    }
+};
+
+module.exports = { triggerPDFGeneration, triggerFourthYearPDFGeneration };

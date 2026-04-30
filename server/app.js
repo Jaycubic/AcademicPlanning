@@ -90,6 +90,7 @@ const foundationCoreAuditingRoutes = require('./routes/foundationCoreAuditingRou
 const experientialLearningAuditingRoutes = require('./routes/experientialLearningAuditingRoutes');
 const pdfRoute = require("./routes/pdfRoutes.js");
 const studentRoutes = require("./routes/studentRoutes.js");
+const fourthYearRoutes = require('./routes/fourthYearRoutes.js');
 const exportRoutes = require('./routes/exportRoutes.js');
 const negativeCourseRoutes = require('./routes/negativeCourseRoutes.js');
 const calendarRoutes = require('./routes/calendarRoutes.js');
@@ -240,6 +241,7 @@ app.use('/api/pg-elective-auditing', pgElectiveCourseRoutes);
 app.use('/api/pg-graduation-project-auditing', pgGraduationProjectRoutes);
 app.use('/api/pg-value-added-auditing', pgValueAddedRoutes);
 app.use('/api/students', studentRoutes);
+app.use('/api/fourth-year', fourthYearRoutes);
 app.use('/api/communication', communicationDashboardRoutes);
 app.use('/api/end-term-feedback-dashboard', endTermFeedbackDashboardRoutes);
 app.use('/generated_pdfs', express.static('/opt/View/AcademicPlanning/server/generated_pdfs'));

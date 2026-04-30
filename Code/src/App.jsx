@@ -32,6 +32,7 @@ const DegreeProgressAudit = lazy(() => import('./pages/DegreeProgressAudit'))
 const AuditingConsole = lazy(() => import('./pages/AuditingConsole'))
 const FoundationCorePlanning = lazy(() => import('./pages/FoundationCorePlanning'))
 const IDcards = lazy(() => import('./pages/IDcards'))
+const FourthYearIDCards = lazy(() => import('./pages/FourthYearIDCards'))
 const NegativeCourses = lazy(() => import('./pages/NegativeCourses'))
 const Calendar = lazy(() => import('./pages/Calendar'))
 const StudyAbroadData = lazy(() => import('./pages/StudyAbroadData'))
@@ -89,6 +90,7 @@ function App() {
             <Route path="/auditing-console" element={<AuditingConsole />} />
             <Route path="/foundation-core-planning" element={<FoundationCorePlanning />} />
             <Route path="/id-cards" element={<IDcards />} />
+            <Route path="/fourth-year-id-cards" element={<FourthYearIDCards />} />
             <Route path="/negative-courses" element={<NegativeCourses />} />
             <Route path="/calendar" element={<Calendar />} />
             <Route path="/study-abroad" element={<StudyAbroadData />} />

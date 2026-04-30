@@ -1,3 +1,4 @@
+// server/models/StudentData.js
 const { DataTypes } = require("sequelize");
 const sequelize = require("../config/database");
 const ActivityTracker = require('./ActivityTracker');
@@ -25,6 +26,15 @@ const StudentData = sequelize.define(
       allowNull: true,
     },
     Photo: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    Validity: {
+      type: DataTypes.DATEONLY,
+      field: "Validity",
+      allowNull: true,
+    },
+    BloodGroup: {
       type: DataTypes.STRING,
       allowNull: true,
     },
@@ -81,6 +91,11 @@ const StudentData = sequelize.define(
     HousingBlock: {
       type: DataTypes.STRING,
       field: "Housing Block",
+      allowNull: true,
+    },
+    HouseCategory: {
+      type: DataTypes.STRING,
+      field: "House Category",
       allowNull: true,
     },
     FatherName: {

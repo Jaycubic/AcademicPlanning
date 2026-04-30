@@ -71,10 +71,10 @@ function FourthYearIDCards() {
     const toast = useToast();
     const fileInputRef = useRef(null);
 
-    const bgColor      = useColorModeValue('white', 'gray.800');
-    const textColor    = useColorModeValue('gray.600', 'gray.300');
-    const borderColor  = useColorModeValue('gray.200', 'gray.600');
-    const gradientBg   = 'linear-gradient(135deg, #7c3aed 0%, #a855f7 100%)';
+    const bgColor = useColorModeValue('white', 'gray.800');
+    const textColor = useColorModeValue('gray.600', 'gray.300');
+    const borderColor = useColorModeValue('gray.200', 'gray.600');
+    const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
 
     // Load completed students from local storage (separate key from regular IDs)
     useEffect(() => {

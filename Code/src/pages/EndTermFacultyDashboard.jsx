@@ -478,9 +478,9 @@ function AllQuestionsTable({ rows }) {
           No questions match the current filters.
         </Text>
       ) : (
-        <Box overflowX="auto">
+        <Box overflow="auto" maxH="70vh">
           <Table size="sm" variant="simple" style={{ borderCollapse: 'separate', borderSpacing: 0 }}>
-            <Thead>
+            <Thead position="sticky" top={0} zIndex={3}>
               {/* ── Section header row ── */}
               <Tr>
                 <Th

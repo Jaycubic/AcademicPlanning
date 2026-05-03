@@ -238,8 +238,34 @@ function ProfileView({ profile, onEdit, isAdmin }) {
             {[
               ['Address', profile?.address],
               ['Company Name', profile?.company_name],
+              ['GST Applicable', profile?.gst_applicable],
+              ['Name as per GST', profile?.name_as_per_gst],
               ['GST Number', profile?.gst_number],
+              ['Own Vehicle', profile?.own_vehicle],
               ['Workload', profile?.workload],
+            ].map(([lbl, val]) => (
+              <Box key={lbl} w="full">
+                <Text fontSize="xs" color="gray.400" fontWeight="600" textTransform="uppercase" mb={0.5}>{lbl}</Text>
+                <Text fontSize="sm" fontWeight="500" color="gray.700">{val || <Text as="span" color="gray.300">—</Text>}</Text>
+              </Box>
+            ))}
+          </VStack>
+        </Box>
+
+        {/* Bank Details */}
+        <Box {...sectionCard(null)}>
+          <HStack mb={4}>
+            <Icon as={BanknotesIcon} boxSize={5} color="vrv.500" />
+            <Heading size="sm" color="vrv.700">Bank Details</Heading>
+          </HStack>
+          <VStack align="start" spacing={3}>
+            {[
+              ['Account Holder Name', profile?.account_holder_name],
+              ['Bank Name', profile?.bank_name],
+              ['Type of Account', profile?.account_type],
+              ['Account Number', profile?.account_number],
+              ['IFSC Code', profile?.ifsc_code],
+              ['Branch Name & Address', profile?.branch_name_address],
             ].map(([lbl, val]) => (
               <Box key={lbl} w="full">
                 <Text fontSize="xs" color="gray.400" fontWeight="600" textTransform="uppercase" mb={0.5}>{lbl}</Text>
@@ -400,6 +426,15 @@ function EditModal({ isOpen, onClose, profile, onSaved }) {
         address: profile.address || '',
         workload: profile.workload || '',
         driving_license_number: profile.driving_license_number || '',
+        account_holder_name: profile.account_holder_name || '',
+        bank_name: profile.bank_name || '',
+        account_type: profile.account_type || '',
+        account_number: profile.account_number || '',
+        ifsc_code: profile.ifsc_code || '',
+        branch_name_address: profile.branch_name_address || '',
+        gst_applicable: profile.gst_applicable || '',
+        name_as_per_gst: profile.name_as_per_gst || '',
+        own_vehicle: profile.own_vehicle || '',
       })
     }
   }, [profile, isOpen])
@@ -540,17 +575,39 @@ function EditModal({ isOpen, onClose, profile, onSaved }) {
                   ['gst_number', 'GST Number', 'text'],
                   ['workload', 'Workload', 'number'],
                   ['driving_license_number', 'Driving License Number', 'text'],
-                ].map(([field, label, type]) => (
+                  ['account_holder_name', 'Account Holder Name', 'text'],
+                  ['bank_name', 'Bank Name', 'text'],
+                  ['account_type', 'Type of Account', 'select', ['Saving', 'Current']],
+                  ['account_number', 'Account Number', 'text'],
+                  ['ifsc_code', 'IFSC Code', 'text'],
+                  ['branch_name_address', 'Branch Name & Address', 'text'],
+                  ['gst_applicable', 'GST Applicable', 'select', ['Yes', 'No']],
+                  ['name_as_per_gst', 'Name as per GST', 'text'],
+                  ['own_vehicle', 'Own Vehicle', 'select', ['Yes', 'No']],
+                ].map(([field, label, type, options]) => (
                   <FormControl key={field}>
                     <FormLabel fontSize="xs" color="gray.500" mb={1}>{label}</FormLabel>
-                    <Input
-                      size="sm"
-                      type={type}
-                      value={form[field] || ''}
-                      onChange={handleChange(field)}
-                      borderRadius="lg"
-                      focusBorderColor="vrv.400"
-                    />
+                    {type === 'select' ? (
+                      <Select
+                        size="sm"
+                        value={form[field] || ''}
+                        onChange={handleChange(field)}
+                        borderRadius="lg"
+                        focusBorderColor="vrv.400"
+                        placeholder="Select option"
+                      >
+                        {options.map(o => <option key={o} value={o}>{o}</option>)}
+                      </Select>
+                    ) : (
+                      <Input
+                        size="sm"
+                        type={type}
+                        value={form[field] || ''}
+                        onChange={handleChange(field)}
+                        borderRadius="lg"
+                        focusBorderColor="vrv.400"
+                      />
+                    )}
                   </FormControl>
                 ))}
               </SimpleGrid>

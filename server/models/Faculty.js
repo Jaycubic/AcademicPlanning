@@ -129,6 +129,45 @@ const Faculty = sequelize.define('faculty', {
     type: DataTypes.TEXT,   // 'draft' | 'submitted' | null
     allowNull: true,
   },
+  // Bank Details
+  account_holder_name: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  bank_name: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  account_type: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  account_number: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  ifsc_code: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  branch_name_address: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  // GST Details
+  gst_applicable: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  name_as_per_gst: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  // Vehicle Details
+  own_vehicle: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
 }, {
   schema: 'app',
   tableName: 'faculty',

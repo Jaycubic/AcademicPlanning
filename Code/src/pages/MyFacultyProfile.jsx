@@ -4,6 +4,7 @@ import {
   Box, Flex, VStack, HStack, Text, Heading, Avatar, Badge, Button,
   Input, FormControl, FormLabel, Divider, useToast,
   Spinner, Center, Icon, Tag, IconButton, Tooltip, SimpleGrid, useColorModeValue,
+  Select,
 } from '@chakra-ui/react'
 import {
   IdentificationIcon, BuildingOfficeIcon,
@@ -289,6 +290,111 @@ function EmploymentCard({ profile, onUpdate }) {
   )
 }
 
+// ─── Bank Details Card ──────────────────────────────────────────────────────
+function BankDetailsCard({ profile, onUpdate }) {
+  const cardStyle = useCardStyle()
+  const labelColor = useColorModeValue("gray.400", "gray.500")
+  const valueColor = useColorModeValue("gray.700", "gray.200")
+  const toast = useToast()
+  const [isEditing, setIsEditing] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [savingDraft, setSavingDraft] = useState(false)
+  const [form, setForm] = useState({})
+
+  useEffect(() => {
+    if (profile) setForm({
+      account_holder_name: profile.account_holder_name || '',
+      bank_name: profile.bank_name || '',
+      account_type: profile.account_type || '',
+      account_number: profile.account_number || '',
+      ifsc_code: profile.ifsc_code || '',
+      branch_name_address: profile.branch_name_address || '',
+    })
+  }, [profile, isEditing])
+
+  const handleSave = async () => {
+    setLoading(true)
+    try {
+      const result = await facultyProfileService.updateOwnProfile({ ...form, profile_draft_status: 'submitted' })
+      toast({ title: 'Bank details updated', status: 'success' })
+      onUpdate(result.faculty)
+      setIsEditing(false)
+    } catch (err) {
+      toast({ title: 'Update failed', status: 'error' })
+    } finally { setLoading(false) }
+  }
+
+  const handleSaveDraft = async () => {
+    setSavingDraft(true)
+    try {
+      const result = await facultyProfileService.updateOwnProfile({ ...form, profile_draft_status: 'draft' })
+      toast({ title: 'Saved as Draft', status: 'info' })
+      onUpdate(result.faculty)
+      setIsEditing(false)
+    } catch (err) {
+      toast({ title: 'Draft save failed', status: 'error' })
+    } finally { setSavingDraft(false) }
+  }
+
+  const fields = [
+    { label: 'Account Holder Name', value: profile?.account_holder_name, key: 'account_holder_name', type: 'text' },
+    { label: 'Bank Name', value: profile?.bank_name, key: 'bank_name', type: 'text' },
+    { label: 'Type of Account', value: profile?.account_type, key: 'account_type', type: 'select', options: ['Saving', 'Current'] },
+    { label: 'Account Number', value: profile?.account_number, key: 'account_number', type: 'text' },
+    { label: 'IFSC Code', value: profile?.ifsc_code, key: 'ifsc_code', type: 'text' },
+    { label: 'Branch Name & Address', value: profile?.branch_name_address, key: 'branch_name_address', type: 'text' },
+  ]
+
+  return (
+    <Box {...cardStyle}>
+      <SectionHeader
+        title="Bank Details"
+        icon={BanknotesIcon}
+        isEditing={isEditing}
+        onToggle={() => setIsEditing(!isEditing)}
+        onSave={handleSave}
+        isLoading={loading}
+      />
+      <VStack align="stretch" spacing={3}>
+        {fields.map((f) => (
+          <Box key={f.label}>
+            <Text fontSize="xs" color={labelColor} fontWeight="600" textTransform="uppercase" mb={0.5}>{f.label}</Text>
+            {isEditing ? (
+              f.type === 'select' ? (
+                <Select
+                  size="sm"
+                  value={form[f.key] || ''}
+                  onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+                  focusBorderColor="vrv.400"
+                  borderRadius="md"
+                  placeholder="Select option"
+                >
+                  {f.options.map(o => <option key={o} value={o}>{o}</option>)}
+                </Select>
+              ) : (
+                <Input
+                  size="sm"
+                  value={form[f.key] || ''}
+                  onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+                  focusBorderColor="vrv.400"
+                  borderRadius="md"
+                />
+              )
+            ) : (
+              <Text fontSize="sm" fontWeight="500" color={valueColor}>{f.value || '—'}</Text>
+            )}
+          </Box>
+        ))}
+        {isEditing && (
+          <Button size="xs" variant="outline" colorScheme="gray" isLoading={savingDraft} onClick={handleSaveDraft} alignSelf="start">
+            Save as Draft
+          </Button>
+        )}
+      </VStack>
+    </Box>
+  )
+}
+
 // ─── Additional Info Card ────────────────────────────────────────────────────
 function AdditionalInfoCard({ profile, onUpdate }) {
   const cardStyle = useCardStyle()
@@ -298,13 +404,16 @@ function AdditionalInfoCard({ profile, onUpdate }) {
   const [isEditing, setIsEditing] = useState(false)
   const [loading, setLoading] = useState(false)
   const [savingDraft, setSavingDraft] = useState(false)
-  const [form, setForm] = useState({ address: '', company_name: '', gst_number: '' })
+  const [form, setForm] = useState({})
 
   useEffect(() => {
     if (profile) setForm({
       address: profile.address || '',
       company_name: profile.company_name || '',
       gst_number: profile.gst_number || '',
+      gst_applicable: profile.gst_applicable || '',
+      name_as_per_gst: profile.name_as_per_gst || '',
+      own_vehicle: profile.own_vehicle || '',
     })
   }, [profile, isEditing])
 
@@ -333,10 +442,13 @@ function AdditionalInfoCard({ profile, onUpdate }) {
   }
 
   const fields = [
-    { label: 'Address', value: profile?.address, editable: true, key: 'address' },
-    { label: 'Company Name', value: profile?.company_name, editable: true, key: 'company_name' },
-    { label: 'GST Number', value: profile?.gst_number, editable: true, key: 'gst_number' },
-    { label: 'Workload', value: profile?.workload, editable: false },
+    { label: 'Address', value: profile?.address, editable: true, key: 'address', type: 'text' },
+    { label: 'Company Name', value: profile?.company_name, editable: true, key: 'company_name', type: 'text' },
+    { label: 'GST Applicable', value: profile?.gst_applicable, editable: true, key: 'gst_applicable', type: 'select', options: ['Yes', 'No'] },
+    { label: 'Name as per GST', value: profile?.name_as_per_gst, editable: true, key: 'name_as_per_gst', type: 'text' },
+    { label: 'GST Number', value: profile?.gst_number, editable: true, key: 'gst_number', type: 'text' },
+    { label: 'Own Vehicle', value: profile?.own_vehicle, editable: true, key: 'own_vehicle', type: 'select', options: ['Yes', 'No'] },
+    { label: 'Workload', value: profile?.workload, editable: false, type: 'text' },
   ]
 
   return (
@@ -354,13 +466,26 @@ function AdditionalInfoCard({ profile, onUpdate }) {
           <Box key={f.label} opacity={isEditing && !f.editable ? 0.4 : 1}>
             <Text fontSize="xs" color={labelColor} fontWeight="600" textTransform="uppercase" mb={0.5}>{f.label}</Text>
             {isEditing && f.editable ? (
-              <Input
-                size="sm"
-                value={form[f.key]}
-                onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
-                focusBorderColor="vrv.400"
-                borderRadius="md"
-              />
+              f.type === 'select' ? (
+                <Select
+                  size="sm"
+                  value={form[f.key] || ''}
+                  onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+                  focusBorderColor="vrv.400"
+                  borderRadius="md"
+                  placeholder="Select option"
+                >
+                  {f.options.map(o => <option key={o} value={o}>{o}</option>)}
+                </Select>
+              ) : (
+                <Input
+                  size="sm"
+                  value={form[f.key]}
+                  onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+                  focusBorderColor="vrv.400"
+                  borderRadius="md"
+                />
+              )
             ) : (
               <Text fontSize="sm" fontWeight="500" color={valueColor}>{f.value || '—'}</Text>
             )}
@@ -586,6 +711,7 @@ export default function MyFacultyProfile() {
       <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={6}>
         <EmploymentCard profile={profile} onUpdate={handleUpdate} />
         <AdditionalInfoCard profile={profile} onUpdate={handleUpdate} />
+        <BankDetailsCard profile={profile} onUpdate={handleUpdate} />
         <DocumentCard type="pan" label="PAN Card" icon={CreditCardIcon} color="orange.400" profile={profile} onUpdate={handleUpdate} />
         <DocumentCard type="aadhar" label="Aadhar Card" icon={CreditCardIcon} color="blue.400" profile={profile} onUpdate={handleUpdate} />
         <DocumentCard type="cheque" label="Cancel Cheque" icon={BanknotesIcon} color="green.400" profile={profile} onUpdate={handleUpdate} />

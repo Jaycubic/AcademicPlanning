@@ -182,6 +182,8 @@ const FacultyProfileController = {
         'pan_card_number', 'aadhar_card_number',
         'gst_number', 'company_name', 'address', 'workload',
         'driving_license_number', 'profile_draft_status',
+        'account_holder_name', 'bank_name', 'account_type', 'account_number',
+        'ifsc_code', 'branch_name_address', 'gst_applicable', 'name_as_per_gst', 'own_vehicle',
       ];
 
       const faculty = await Faculty.findOne({ where: { employee_id } });
@@ -489,6 +491,8 @@ const FacultyProfileController = {
         'pan_card_number', 'aadhar_card_number',
         'gst_number', 'company_name', 'address', 'workload',
         'driving_license_number', 'profile_draft_status',
+        'account_holder_name', 'bank_name', 'account_type', 'account_number',
+        'ifsc_code', 'branch_name_address', 'gst_applicable', 'name_as_per_gst', 'own_vehicle',
       ];
 
       const updateData = {};

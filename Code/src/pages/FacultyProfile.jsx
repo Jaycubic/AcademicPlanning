@@ -12,7 +12,7 @@ import {
   UserIcon, IdentificationIcon, BuildingOfficeIcon,
   CameraIcon, DocumentIcon, CreditCardIcon, BanknotesIcon,
   ArrowUpTrayIcon, EyeIcon, CheckCircleIcon, MagnifyingGlassIcon,
-  PencilSquareIcon, XMarkIcon,
+  PencilSquareIcon, XMarkIcon, TruckIcon,
 } from '@heroicons/react/24/outline'
 import { facultyProfileService } from '../services/facultyProfileService'
 
@@ -32,7 +32,7 @@ const userEmployeeId = () => {
   } catch { return '' }
 }
 
-const ATTACHMENT_TYPES = ['pan', 'aadhar', 'cheque', 'photo']
+const ATTACHMENT_TYPES = ['pan', 'aadhar', 'cheque', 'photo', 'rctc', 'driving-license']
 const sectionCard = (children, extra = {}) => ({
   bg: 'white',
   borderRadius: 'xl',
@@ -316,6 +316,50 @@ function ProfileView({ profile, onEdit, isAdmin }) {
             </Box>
           </VStack>
         </Box>
+
+        {/* RCTC */}
+        <Box {...sectionCard(null)}>
+          <HStack mb={4}>
+            <Icon as={DocumentIcon} boxSize={5} color="purple.400" />
+            <Heading size="sm" color="vrv.700">RCTC</Heading>
+          </HStack>
+          <VStack align="start" spacing={2}>
+            <Box w="full">
+              <Text fontSize="xs" color="gray.400" fontWeight="600" textTransform="uppercase" mb={0.5}>Attachment</Text>
+              {profile?.rctc_attachment ? (
+                <HStack>
+                  <Icon as={DocumentIcon} boxSize={4} color="purple.400" />
+                  <Text fontSize="sm" color="gray.600" noOfLines={1}>{profile.rctc_attachment}</Text>
+                  <AttachmentPreview employee_id={empId} type="rctc" label="RCTC" />
+                </HStack>
+              ) : <Text fontSize="sm" color="gray.300">Not uploaded</Text>}
+            </Box>
+          </VStack>
+        </Box>
+
+        {/* Driving License */}
+        <Box {...sectionCard(null)}>
+          <HStack mb={4}>
+            <Icon as={TruckIcon} boxSize={5} color="teal.400" />
+            <Heading size="sm" color="vrv.700">Driving License</Heading>
+          </HStack>
+          <VStack align="start" spacing={2}>
+            <Box w="full">
+              <Text fontSize="xs" color="gray.400" fontWeight="600" textTransform="uppercase" mb={0.5}>License Number</Text>
+              <Text fontSize="sm" fontWeight="600" letterSpacing="wider" color="gray.700">{profile?.driving_license_number || '—'}</Text>
+            </Box>
+            <Box w="full">
+              <Text fontSize="xs" color="gray.400" fontWeight="600" textTransform="uppercase" mb={0.5}>Attachment</Text>
+              {profile?.driving_license_attachment ? (
+                <HStack>
+                  <Icon as={DocumentIcon} boxSize={4} color="teal.400" />
+                  <Text fontSize="sm" color="gray.600" noOfLines={1}>{profile.driving_license_attachment}</Text>
+                  <AttachmentPreview employee_id={empId} type="driving-license" label="Driving License" />
+                </HStack>
+              ) : <Text fontSize="sm" color="gray.300">Not uploaded</Text>}
+            </Box>
+          </VStack>
+        </Box>
       </SimpleGrid>
     </Box>
   )
@@ -330,11 +374,16 @@ function EditModal({ isOpen, onClose, profile, onSaved }) {
   const [aadharFile, setAadharFile] = useState(null)
   const [photoFile, setPhotoFile] = useState(null)
   const [chequeFile, setChequeFile] = useState(null)
+  const [rctcFile, setRctcFile] = useState(null)
+  const [drivingLicFile, setDrivingLicFile] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [savingDraft, setSavingDraft] = useState(false)
   const [uploadingPan, setUploadingPan] = useState(false)
   const [uploadingAadhar, setUploadingAadhar] = useState(false)
   const [uploadingPhoto, setUploadingPhoto] = useState(false)
   const [uploadingCheque, setUploadingCheque] = useState(false)
+  const [uploadingRctc, setUploadingRctc] = useState(false)
+  const [uploadingDrivingLic, setUploadingDrivingLic] = useState(false)
 
   useEffect(() => {
     if (profile) {
@@ -350,6 +399,7 @@ function EditModal({ isOpen, onClose, profile, onSaved }) {
         company_name: profile.company_name || '',
         address: profile.address || '',
         workload: profile.workload || '',
+        driving_license_number: profile.driving_license_number || '',
       })
     }
   }, [profile, isOpen])
@@ -419,6 +469,43 @@ function EditModal({ isOpen, onClose, profile, onSaved }) {
     } finally { setUploadingCheque(false) }
   }
 
+  const handleUploadRctc = async () => {
+    if (!rctcFile) return
+    setUploadingRctc(true)
+    try {
+      const result = await facultyProfileService.uploadRctc(empId, rctcFile)
+      toast({ title: 'RCTC uploaded', status: 'success', duration: 3000, isClosable: true })
+      onSaved({ rctc_attachment: result.rctc_attachment })
+      setRctcFile(null)
+    } catch (err) {
+      toast({ title: 'RCTC upload failed', description: err.response?.data?.message || err.message, status: 'error', duration: 4000, isClosable: true })
+    } finally { setUploadingRctc(false) }
+  }
+
+  const handleUploadDrivingLic = async () => {
+    if (!drivingLicFile) return
+    setUploadingDrivingLic(true)
+    try {
+      const result = await facultyProfileService.uploadDrivingLicense(empId, drivingLicFile, form.driving_license_number)
+      toast({ title: 'Driving License uploaded', status: 'success', duration: 3000, isClosable: true })
+      onSaved({ driving_license_attachment: result.driving_license_attachment })
+      setDrivingLicFile(null)
+    } catch (err) {
+      toast({ title: 'Driving License upload failed', description: err.response?.data?.message || err.message, status: 'error', duration: 4000, isClosable: true })
+    } finally { setUploadingDrivingLic(false) }
+  }
+
+  const handleSaveDraft = async () => {
+    setSavingDraft(true)
+    try {
+      const result = await facultyProfileService.updateProfile(empId, { ...form, profile_draft_status: 'draft' })
+      toast({ title: 'Saved as Draft', description: 'Your progress has been saved. You can complete it later.', status: 'info', duration: 4000, isClosable: true })
+      onSaved(result.faculty)
+    } catch (err) {
+      toast({ title: 'Draft save failed', description: err.response?.data?.message || err.message, status: 'error', duration: 4000, isClosable: true })
+    } finally { setSavingDraft(false) }
+  }
+
   return (
     <Modal isOpen={isOpen} onClose={onClose} size="2xl" scrollBehavior="inside">
       <ModalOverlay bg="blackAlpha.400" backdropFilter="blur(4px)" />
@@ -447,11 +534,12 @@ function EditModal({ isOpen, onClose, profile, onSaved }) {
                   ['designation', 'Designation', 'text'],
                   ['reporting_manager', 'Reporting Manager', 'text'],
                   ['email', 'Email', 'email'],
-                  ['mobile', 'Mobile', 'tel'],
+                  ['mobile', 'Mobile *', 'tel'],
                   ['address', 'Address', 'text'],
                   ['company_name', 'Company Name', 'text'],
                   ['gst_number', 'GST Number', 'text'],
                   ['workload', 'Workload', 'number'],
+                  ['driving_license_number', 'Driving License Number', 'text'],
                 ].map(([field, label, type]) => (
                   <FormControl key={field}>
                     <FormLabel fontSize="xs" color="gray.500" mb={1}>{label}</FormLabel>
@@ -466,15 +554,25 @@ function EditModal({ isOpen, onClose, profile, onSaved }) {
                   </FormControl>
                 ))}
               </SimpleGrid>
-              <Button
-                mt={4}
-                size="sm"
-                colorScheme="vrv"
-                isLoading={saving}
-                onClick={handleSaveText}
-              >
-                Save Changes
-              </Button>
+              <HStack mt={4} spacing={3}>
+                <Button
+                  size="sm"
+                  colorScheme="vrv"
+                  isLoading={saving}
+                  onClick={handleSaveText}
+                >
+                  Save Changes
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  colorScheme="gray"
+                  isLoading={savingDraft}
+                  onClick={handleSaveDraft}
+                >
+                  Save as Draft
+                </Button>
+              </HStack>
             </Box>
 
             <Divider />
@@ -602,6 +700,69 @@ function EditModal({ isOpen, onClose, profile, onSaved }) {
                   </Button>
                 )}
               </HStack>
+            </Box>
+
+            <Divider />
+
+            {/* RCTC */}
+            <Box>
+              <HStack mb={3}>
+                <Icon as={DocumentIcon} boxSize={4} color="purple.400" />
+                <Text fontWeight="700" fontSize="sm" textTransform="uppercase" color="vrv.600" letterSpacing="wide">RCTC (Road Crossing Training Certificate)</Text>
+              </HStack>
+              <HStack>
+                <UploadButton
+                  label="Upload RCTC"
+                  accept=".pdf,image/jpeg,image/jpg,image/png"
+                  onFileSelected={setRctcFile}
+                  isLoading={uploadingRctc}
+                  currentFile={rctcFile?.name}
+                  colorScheme="purple"
+                />
+                {rctcFile && (
+                  <Button size="sm" colorScheme="purple" onClick={handleUploadRctc} isLoading={uploadingRctc}>
+                    Save RCTC
+                  </Button>
+                )}
+              </HStack>
+            </Box>
+
+            <Divider />
+
+            {/* Driving License */}
+            <Box>
+              <HStack mb={3}>
+                <Icon as={IdentificationIcon} boxSize={4} color="teal.400" />
+                <Text fontWeight="700" fontSize="sm" textTransform="uppercase" color="vrv.600" letterSpacing="wide">Driving License</Text>
+              </HStack>
+              <VStack align="start" spacing={3}>
+                <FormControl maxW="xs">
+                  <FormLabel fontSize="xs" color="gray.500" mb={1}>Driving License Number</FormLabel>
+                  <Input
+                    size="sm"
+                    value={form.driving_license_number || ''}
+                    onChange={handleChange('driving_license_number')}
+                    placeholder="DL-XXXXXXXXXXXXXXXXX"
+                    borderRadius="lg"
+                    focusBorderColor="teal.400"
+                  />
+                </FormControl>
+                <HStack>
+                  <UploadButton
+                    label="Upload Driving License"
+                    accept=".pdf,image/jpeg,image/jpg,image/png"
+                    onFileSelected={setDrivingLicFile}
+                    isLoading={uploadingDrivingLic}
+                    currentFile={drivingLicFile?.name}
+                    colorScheme="teal"
+                  />
+                  {drivingLicFile && (
+                    <Button size="sm" colorScheme="teal" onClick={handleUploadDrivingLic} isLoading={uploadingDrivingLic}>
+                      Save License
+                    </Button>
+                  )}
+                </HStack>
+              </VStack>
             </Box>
           </VStack>
         </ModalBody>

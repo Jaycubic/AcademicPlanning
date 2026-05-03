@@ -135,6 +135,39 @@ class FacultyProfileService {
     }
   }
 
+  // Upload RCTC attachment
+  async uploadRctc(employee_id, file) {
+    const headers = await this._headers();
+    const formData = new FormData();
+    formData.append('rctc_attachment', file);
+    try {
+      const response = await axios.post(`${API_URL}/${employee_id}/rctc`, formData, {
+        headers: { ...headers },
+        withCredentials: true,
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  // Upload Driving License attachment (+ optional driving_license_number)
+  async uploadDrivingLicense(employee_id, file, drivingLicenseNumber = '') {
+    const headers = await this._headers();
+    const formData = new FormData();
+    formData.append('driving_license_attachment', file);
+    if (drivingLicenseNumber) formData.append('driving_license_number', drivingLicenseNumber);
+    try {
+      const response = await axios.post(`${API_URL}/${employee_id}/driving-license`, formData, {
+        headers: { ...headers },
+        withCredentials: true,
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
   // Get attachment URL for preview/download
   getAttachmentUrl(employee_id, type) {
     return `${API_URL}/${employee_id}/attachment/${type}`;
@@ -176,6 +209,8 @@ class FacultyProfileService {
       aadhar: 'aadhar_card_attachment',
       photo: 'self_photo',
       cheque: 'cancel_cheque_copy',
+      rctc: 'rctc_attachment',
+      'driving-license': 'driving_license_attachment',
     };
     formData.append(fieldMap[type] || type, file);
     Object.keys(extraData).forEach(key => formData.append(key, extraData[key]));

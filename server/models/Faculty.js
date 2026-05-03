@@ -111,6 +111,24 @@ const Faculty = sequelize.define('faculty', {
     type: DataTypes.INTEGER,
     allowNull: true,
   },
+  // New upload documents
+  rctc_attachment: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  driving_license_number: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  driving_license_attachment: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  // Draft support
+  profile_draft_status: {
+    type: DataTypes.TEXT,   // 'draft' | 'submitted' | null
+    allowNull: true,
+  },
 }, {
   schema: 'app',
   tableName: 'faculty',

@@ -10,13 +10,15 @@ const User = require('../models/User');
 const { Op } = require('sequelize');
 
 // ─── Upload folder paths ────────────────────────────────────────────────────
-const BASE_UPLOAD_DIR = path.join(__dirname, '..', 'uploads');
-const ATTACHMENTS_DIR  = path.join(BASE_UPLOAD_DIR, 'VisitingFacultyAttachments');
-const PHOTO_DIR        = path.join(BASE_UPLOAD_DIR, 'VisitingFacultyPhoto');
-const CHEQUES_DIR      = path.join(BASE_UPLOAD_DIR, 'VisitingFacultyCheques');
+const BASE_UPLOAD_DIR   = path.join(__dirname, '..', 'uploads');
+const ATTACHMENTS_DIR   = path.join(BASE_UPLOAD_DIR, 'VisitingFacultyAttachments');
+const PHOTO_DIR         = path.join(BASE_UPLOAD_DIR, 'VisitingFacultyPhoto');
+const CHEQUES_DIR       = path.join(BASE_UPLOAD_DIR, 'VisitingFacultyCheques');
+const RCTC_DIR          = path.join(BASE_UPLOAD_DIR, 'VisitingFacultyRCTC');
+const DRIVING_LIC_DIR   = path.join(BASE_UPLOAD_DIR, 'VisitingFacultyDrivingLicense');
 
 // Ensure all upload directories exist on startup
-[BASE_UPLOAD_DIR, ATTACHMENTS_DIR, PHOTO_DIR, CHEQUES_DIR].forEach((dir) => {
+[BASE_UPLOAD_DIR, ATTACHMENTS_DIR, PHOTO_DIR, CHEQUES_DIR, RCTC_DIR, DRIVING_LIC_DIR].forEach((dir) => {
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
@@ -74,16 +76,20 @@ const DOC_MIME   = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
 const IMAGE_MIME = ['image/jpeg', 'image/jpg', 'image/png'];
 
 // Pre-built multer instances
-const panUploader    = makeUploader(ATTACHMENTS_DIR, 'pan_card',    DOC_MIME);
-const aadharUploader = makeUploader(ATTACHMENTS_DIR, 'aadhar_card', DOC_MIME);
-const photoUploader  = makeUploader(PHOTO_DIR,        'photo',       IMAGE_MIME);
-const chequeUploader = makeUploader(CHEQUES_DIR,      'cheque',      DOC_MIME);
+const panUploader        = makeUploader(ATTACHMENTS_DIR, 'pan_card',         DOC_MIME);
+const aadharUploader     = makeUploader(ATTACHMENTS_DIR, 'aadhar_card',      DOC_MIME);
+const photoUploader      = makeUploader(PHOTO_DIR,       'photo',            IMAGE_MIME);
+const chequeUploader     = makeUploader(CHEQUES_DIR,     'cheque',           DOC_MIME);
+const rctcUploader       = makeUploader(RCTC_DIR,        'rctc',             DOC_MIME);
+const drivingLicUploader = makeUploader(DRIVING_LIC_DIR, 'driving_license',  DOC_MIME);
 
 // Export multer middleware so routes can use them
-const multerPan    = panUploader.single('pan_card_attachment');
-const multerAadhar = aadharUploader.single('aadhar_card_attachment');
-const multerPhoto  = photoUploader.single('self_photo');
-const multerCheque = chequeUploader.single('cancel_cheque_copy');
+const multerPan        = panUploader.single('pan_card_attachment');
+const multerAadhar     = aadharUploader.single('aadhar_card_attachment');
+const multerPhoto      = photoUploader.single('self_photo');
+const multerCheque     = chequeUploader.single('cancel_cheque_copy');
+const multerRctc       = rctcUploader.single('rctc_attachment');
+const multerDrivingLic = drivingLicUploader.single('driving_license_attachment');
 
 // ─── Controller ──────────────────────────────────────────────────────────────
 const FacultyProfileController = {
@@ -92,6 +98,8 @@ const FacultyProfileController = {
   multerAadhar,
   multerPhoto,
   multerCheque,
+  multerRctc,
+  multerDrivingLic,
 
   // ── Middleware: Identify Faculty for /my/ routes ──────────────────────────
   async identifyFaculty(req, res, next) {
@@ -173,6 +181,7 @@ const FacultyProfileController = {
         'reporting_manager', 'email', 'mobile', 'regular_visiting',
         'pan_card_number', 'aadhar_card_number',
         'gst_number', 'company_name', 'address', 'workload',
+        'driving_license_number', 'profile_draft_status',
       ];
 
       const faculty = await Faculty.findOne({ where: { employee_id } });
@@ -204,20 +213,16 @@ const FacultyProfileController = {
       const { employee_id } = req.params;
       const faculty = await Faculty.findOne({ where: { employee_id } });
       if (!faculty) {
-        // clean up uploaded file
         fs.unlink(req.file.path, () => {});
         return res.status(404).json({ message: 'Faculty not found' });
       }
 
-      // Delete old file if it exists and is different
       if (faculty.pan_card_attachment && faculty.pan_card_attachment !== req.file.filename) {
         const oldPath = path.join(ATTACHMENTS_DIR, faculty.pan_card_attachment);
         if (fs.existsSync(oldPath)) fs.unlink(oldPath, () => {});
       }
 
-      // Save only the filename to DB
       await faculty.update({ pan_card_attachment: req.file.filename });
-      // Also update pan_card_number if provided
       if (req.body.pan_card_number) {
         await faculty.update({ pan_card_number: req.body.pan_card_number });
       }
@@ -329,8 +334,73 @@ const FacultyProfileController = {
     }
   },
 
+  // ── POST /api/faculty-profile/:employee_id/rctc ───────────────────────────
+  async uploadRctc(req, res) {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ message: 'No file uploaded' });
+      }
+      const { employee_id } = req.params;
+      const faculty = await Faculty.findOne({ where: { employee_id } });
+      if (!faculty) {
+        fs.unlink(req.file.path, () => {});
+        return res.status(404).json({ message: 'Faculty not found' });
+      }
+
+      if (faculty.rctc_attachment && faculty.rctc_attachment !== req.file.filename) {
+        const oldPath = path.join(RCTC_DIR, faculty.rctc_attachment);
+        if (fs.existsSync(oldPath)) fs.unlink(oldPath, () => {});
+      }
+
+      await faculty.update({ rctc_attachment: req.file.filename });
+
+      return res.json({
+        message: 'RCTC uploaded successfully',
+        filename: req.file.filename,
+        rctc_attachment: req.file.filename,
+      });
+    } catch (err) {
+      console.error('FacultyProfileController.uploadRctc error:', err);
+      return res.status(500).json({ message: 'Server error', error: err.message });
+    }
+  },
+
+  // ── POST /api/faculty-profile/:employee_id/driving-license ────────────────
+  async uploadDrivingLicense(req, res) {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ message: 'No file uploaded' });
+      }
+      const { employee_id } = req.params;
+      const faculty = await Faculty.findOne({ where: { employee_id } });
+      if (!faculty) {
+        fs.unlink(req.file.path, () => {});
+        return res.status(404).json({ message: 'Faculty not found' });
+      }
+
+      if (faculty.driving_license_attachment && faculty.driving_license_attachment !== req.file.filename) {
+        const oldPath = path.join(DRIVING_LIC_DIR, faculty.driving_license_attachment);
+        if (fs.existsSync(oldPath)) fs.unlink(oldPath, () => {});
+      }
+
+      await faculty.update({ driving_license_attachment: req.file.filename });
+      if (req.body.driving_license_number) {
+        await faculty.update({ driving_license_number: req.body.driving_license_number });
+      }
+
+      return res.json({
+        message: 'Driving license uploaded successfully',
+        filename: req.file.filename,
+        driving_license_attachment: req.file.filename,
+      });
+    } catch (err) {
+      console.error('FacultyProfileController.uploadDrivingLicense error:', err);
+      return res.status(500).json({ message: 'Server error', error: err.message });
+    }
+  },
+
   // ── GET /api/faculty-profile/:employee_id/attachment/:type ────────────────
-  // Serve a file (pan / aadhar / cheque / photo) for download / preview
+  // Serve a file (pan / aadhar / cheque / photo / rctc / driving-license) for download / preview
   async serveAttachment(req, res) {
     try {
       const { employee_id, type } = req.params;
@@ -354,6 +424,14 @@ const FacultyProfileController = {
         case 'cheque':
           dir      = CHEQUES_DIR;
           filename = faculty.cancel_cheque_copy;
+          break;
+        case 'rctc':
+          dir      = RCTC_DIR;
+          filename = faculty.rctc_attachment;
+          break;
+        case 'driving-license':
+          dir      = DRIVING_LIC_DIR;
+          filename = faculty.driving_license_attachment;
           break;
         default:
           return res.status(400).json({ message: 'Unknown attachment type' });
@@ -410,6 +488,7 @@ const FacultyProfileController = {
         'name', 'designation', 'mobile',
         'pan_card_number', 'aadhar_card_number',
         'gst_number', 'company_name', 'address', 'workload',
+        'driving_license_number', 'profile_draft_status',
       ];
 
       const updateData = {};
@@ -470,6 +549,17 @@ const FacultyProfileController = {
           fieldName = 'cancel_cheque_copy';
           dir = CHEQUES_DIR;
           oldFile = faculty.cancel_cheque_copy;
+          break;
+        case 'rctc':
+          fieldName = 'rctc_attachment';
+          dir = RCTC_DIR;
+          oldFile = faculty.rctc_attachment;
+          break;
+        case 'driving-license':
+          fieldName = 'driving_license_attachment';
+          dir = DRIVING_LIC_DIR;
+          oldFile = faculty.driving_license_attachment;
+          if (req.body.driving_license_number) extraUpdate.driving_license_number = req.body.driving_license_number;
           break;
         default:
           fs.unlink(req.file.path, () => {});

@@ -9,7 +9,7 @@ import {
   IdentificationIcon, BuildingOfficeIcon,
   CameraIcon, DocumentIcon, CreditCardIcon, BanknotesIcon,
   ArrowUpTrayIcon, EyeIcon, CheckCircleIcon,
-  PencilSquareIcon, XMarkIcon, TrashIcon,
+  PencilSquareIcon, XMarkIcon, TrashIcon, TruckIcon,
 } from '@heroicons/react/24/outline'
 import { facultyProfileService } from '../services/facultyProfileService'
 
@@ -297,6 +297,7 @@ function AdditionalInfoCard({ profile, onUpdate }) {
   const toast = useToast()
   const [isEditing, setIsEditing] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [savingDraft, setSavingDraft] = useState(false)
   const [form, setForm] = useState({ address: '', company_name: '', gst_number: '' })
 
   useEffect(() => {
@@ -310,13 +311,25 @@ function AdditionalInfoCard({ profile, onUpdate }) {
   const handleSave = async () => {
     setLoading(true)
     try {
-      const result = await facultyProfileService.updateOwnProfile(form)
+      const result = await facultyProfileService.updateOwnProfile({ ...form, profile_draft_status: 'submitted' })
       toast({ title: 'Additional info updated', status: 'success' })
       onUpdate(result.faculty)
       setIsEditing(false)
     } catch (err) {
       toast({ title: 'Update failed', status: 'error' })
     } finally { setLoading(false) }
+  }
+
+  const handleSaveDraft = async () => {
+    setSavingDraft(true)
+    try {
+      const result = await facultyProfileService.updateOwnProfile({ ...form, profile_draft_status: 'draft' })
+      toast({ title: 'Saved as Draft', description: 'You can complete your profile later.', status: 'info', duration: 4000 })
+      onUpdate(result.faculty)
+      setIsEditing(false)
+    } catch (err) {
+      toast({ title: 'Draft save failed', status: 'error' })
+    } finally { setSavingDraft(false) }
   }
 
   const fields = [
@@ -353,6 +366,18 @@ function AdditionalInfoCard({ profile, onUpdate }) {
             )}
           </Box>
         ))}
+        {isEditing && (
+          <Button
+            size="xs"
+            variant="outline"
+            colorScheme="gray"
+            isLoading={savingDraft}
+            onClick={handleSaveDraft}
+            alignSelf="start"
+          >
+            Save as Draft
+          </Button>
+        )}
       </VStack>
     </Box>
   )
@@ -372,8 +397,15 @@ function DocumentCard({ type, label, icon, color, profile, onUpdate }) {
   const [number, setNumber] = useState('')
   const [markedForDelete, setMarkedForDelete] = useState(false)
 
-  const numKey = type === 'pan' ? 'pan_card_number' : type === 'aadhar' ? 'aadhar_card_number' : null
-  const attKey = type === 'pan' ? 'pan_card_attachment' : type === 'aadhar' ? 'aadhar_card_attachment' : 'cancel_cheque_copy'
+  const numKey = type === 'pan' ? 'pan_card_number'
+    : type === 'aadhar' ? 'aadhar_card_number'
+    : type === 'driving-license' ? 'driving_license_number'
+    : null
+  const attKey = type === 'pan' ? 'pan_card_attachment'
+    : type === 'aadhar' ? 'aadhar_card_attachment'
+    : type === 'rctc' ? 'rctc_attachment'
+    : type === 'driving-license' ? 'driving_license_attachment'
+    : 'cancel_cheque_copy'
 
   useEffect(() => {
     if (profile && numKey) setNumber(profile[numKey] || '')
@@ -381,6 +413,22 @@ function DocumentCard({ type, label, icon, color, profile, onUpdate }) {
 
   const handleSave = async () => {
     if (!isEditing) return
+    if (!file && !markedForDelete) {
+      // number-only update
+      if (numKey && number !== (profile?.[numKey] || '')) {
+        setLoading(true)
+        try {
+          await facultyProfileService.updateOwnProfile({ [numKey]: number })
+          toast({ title: `${label} number updated`, status: 'success' })
+          onUpdate({ [numKey]: number })
+          setIsEditing(false)
+        } catch { toast({ title: 'Update failed', status: 'error' }) }
+        finally { setLoading(false) }
+      } else {
+        setIsEditing(false)
+      }
+      return
+    }
     setLoading(true)
     try {
       const extraData = numKey ? { [numKey]: number } : {}
@@ -391,7 +439,7 @@ function DocumentCard({ type, label, icon, color, profile, onUpdate }) {
       setFile(null)
       setMarkedForDelete(false)
     } catch (err) {
-      toast({ title: `Update failed`, status: 'error' })
+      toast({ title: 'Update failed', status: 'error' })
     } finally { setLoading(false) }
   }
 
@@ -442,7 +490,7 @@ function DocumentCard({ type, label, icon, color, profile, onUpdate }) {
                   />
                 </HStack>
               ) : (
-                <InlineUpload label={`Upload ${label}`} accept=".pdf,image/*" onFileSelected={setFile} currentFile={file} colorScheme={type === 'pan' ? 'orange' : type === 'aadhar' ? 'blue' : 'green'} />
+                <InlineUpload label={`Upload ${label}`} accept=".pdf,image/*" onFileSelected={setFile} currentFile={file} colorScheme={type === 'pan' ? 'orange' : type === 'aadhar' ? 'blue' : type === 'rctc' ? 'purple' : type === 'driving-license' ? 'teal' : 'green'} />
               )}
             </VStack>
           ) : existingFile ? (
@@ -541,6 +589,8 @@ export default function MyFacultyProfile() {
         <DocumentCard type="pan" label="PAN Card" icon={CreditCardIcon} color="orange.400" profile={profile} onUpdate={handleUpdate} />
         <DocumentCard type="aadhar" label="Aadhar Card" icon={CreditCardIcon} color="blue.400" profile={profile} onUpdate={handleUpdate} />
         <DocumentCard type="cheque" label="Cancel Cheque" icon={BanknotesIcon} color="green.400" profile={profile} onUpdate={handleUpdate} />
+        <DocumentCard type="rctc" label="RCTC" icon={DocumentIcon} color="purple.400" profile={profile} onUpdate={handleUpdate} />
+        <DocumentCard type="driving-license" label="Driving License" icon={TruckIcon} color="teal.400" profile={profile} onUpdate={handleUpdate} />
       </SimpleGrid>
     </Box>
   )

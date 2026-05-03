@@ -234,7 +234,21 @@ function EmploymentCard({ profile, onUpdate }) {
     if (profile) setForm({ email: profile.email || '', mobile: profile.mobile || '' })
   }, [profile, isEditing])
 
+  const fields = [
+    { label: 'Employee ID', value: profile?.employee_id, editable: false },
+    { label: 'Designation', value: profile?.designation, editable: false },
+    { label: 'Reporting Manager', value: profile?.reporting_manager, editable: false },
+    { label: 'School', value: profile?.school?.name, editable: false },
+    { label: 'Department', value: profile?.department?.name, editable: false },
+    { label: 'Area', value: profile?.area?.name, editable: false },
+    { label: 'Email', value: profile?.email, editable: true, key: 'email', type: 'email', required: false },
+    { label: 'Mobile', value: profile?.mobile, editable: true, key: 'mobile', type: 'tel', required: true },
+  ]
+
   const handleSave = async () => {
+    if (!form.mobile?.trim()) {
+      toast({ title: 'Mobile number is mandatory', status: 'error', duration: 3000 }); return
+    }
     setLoading(true)
     try {
       const result = await facultyProfileService.updateOwnProfile(form)
@@ -245,17 +259,6 @@ function EmploymentCard({ profile, onUpdate }) {
       toast({ title: 'Update failed', status: 'error' })
     } finally { setLoading(false) }
   }
-
-  const fields = [
-    { label: 'Employee ID', value: profile?.employee_id, editable: false },
-    { label: 'Designation', value: profile?.designation, editable: false },
-    { label: 'Reporting Manager', value: profile?.reporting_manager, editable: false },
-    { label: 'School', value: profile?.school?.name, editable: false },
-    { label: 'Department', value: profile?.department?.name, editable: false },
-    { label: 'Area', value: profile?.area?.name, editable: false },
-    { label: 'Email', value: profile?.email, editable: true, key: 'email', type: 'email' },
-    { label: 'Mobile', value: profile?.mobile, editable: true, key: 'mobile', type: 'tel' },
-  ]
 
   return (
     <Box {...cardStyle} gridColumn={{ lg: 'span 2' }}>
@@ -270,14 +273,18 @@ function EmploymentCard({ profile, onUpdate }) {
       <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={4}>
         {fields.map((f) => (
           <Box key={f.label} opacity={isEditing && !f.editable ? 0.4 : 1}>
-            <Text fontSize="xs" color={labelColor} fontWeight="600" textTransform="uppercase" mb={0.5}>{f.label}</Text>
+            <HStack mb={0.5} spacing={1}>
+              <Text fontSize="xs" color={labelColor} fontWeight="600" textTransform="uppercase">{f.label}</Text>
+              {f.required && <Text fontSize="xs" color="red.400" fontWeight="700">*</Text>}
+            </HStack>
             {isEditing && f.editable ? (
               <Input
                 size="sm"
                 type={f.type}
                 value={form[f.key]}
                 onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
-                focusBorderColor="vrv.400"
+                focusBorderColor={f.required && !form[f.key] ? 'red.400' : 'vrv.400'}
+                borderColor={f.required && !form[f.key] ? 'red.300' : undefined}
                 borderRadius="md"
               />
             ) : (
@@ -313,6 +320,10 @@ function BankDetailsCard({ profile, onUpdate }) {
   }, [profile, isEditing])
 
   const handleSave = async () => {
+    const missing = fields.filter(f => f.required && !form[f.key]?.trim())
+    if (missing.length) {
+      toast({ title: `Required: ${missing.map(f => f.label).join(', ')}`, status: 'error', duration: 4000 }); return
+    }
     setLoading(true)
     try {
       const result = await facultyProfileService.updateOwnProfile({ ...form, profile_draft_status: 'submitted' })
@@ -337,12 +348,12 @@ function BankDetailsCard({ profile, onUpdate }) {
   }
 
   const fields = [
-    { label: 'Account Holder Name', value: profile?.account_holder_name, key: 'account_holder_name', type: 'text' },
-    { label: 'Bank Name', value: profile?.bank_name, key: 'bank_name', type: 'text' },
-    { label: 'Type of Account', value: profile?.account_type, key: 'account_type', type: 'select', options: ['Saving', 'Current'] },
-    { label: 'Account Number', value: profile?.account_number, key: 'account_number', type: 'text' },
-    { label: 'IFSC Code', value: profile?.ifsc_code, key: 'ifsc_code', type: 'text' },
-    { label: 'Branch Name & Address', value: profile?.branch_name_address, key: 'branch_name_address', type: 'text' },
+    { label: 'Account Holder Name', value: profile?.account_holder_name, key: 'account_holder_name', type: 'text', required: true },
+    { label: 'Bank Name', value: profile?.bank_name, key: 'bank_name', type: 'text', required: true },
+    { label: 'Type of Account', value: profile?.account_type, key: 'account_type', type: 'select', options: ['Saving', 'Current'], required: true },
+    { label: 'Account Number', value: profile?.account_number, key: 'account_number', type: 'text', required: true },
+    { label: 'IFSC Code', value: profile?.ifsc_code, key: 'ifsc_code', type: 'text', required: true },
+    { label: 'Branch Name & Address', value: profile?.branch_name_address, key: 'branch_name_address', type: 'text', required: true },
   ]
 
   return (
@@ -358,14 +369,18 @@ function BankDetailsCard({ profile, onUpdate }) {
       <VStack align="stretch" spacing={3}>
         {fields.map((f) => (
           <Box key={f.label}>
-            <Text fontSize="xs" color={labelColor} fontWeight="600" textTransform="uppercase" mb={0.5}>{f.label}</Text>
+            <HStack mb={0.5} spacing={1}>
+              <Text fontSize="xs" color={labelColor} fontWeight="600" textTransform="uppercase">{f.label}</Text>
+              {f.required && <Text fontSize="xs" color="red.400" fontWeight="700">*</Text>}
+            </HStack>
             {isEditing ? (
               f.type === 'select' ? (
                 <Select
                   size="sm"
                   value={form[f.key] || ''}
                   onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
-                  focusBorderColor="vrv.400"
+                  focusBorderColor={f.required && !form[f.key] ? 'red.400' : 'vrv.400'}
+                  borderColor={f.required && !form[f.key] ? 'red.300' : undefined}
                   borderRadius="md"
                   placeholder="Select option"
                 >
@@ -376,7 +391,8 @@ function BankDetailsCard({ profile, onUpdate }) {
                   size="sm"
                   value={form[f.key] || ''}
                   onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
-                  focusBorderColor="vrv.400"
+                  focusBorderColor={f.required && !form[f.key] ? 'red.400' : 'vrv.400'}
+                  borderColor={f.required && !form[f.key] ? 'red.300' : undefined}
                   borderRadius="md"
                 />
               )
@@ -442,13 +458,13 @@ function AdditionalInfoCard({ profile, onUpdate }) {
   }
 
   const fields = [
-    { label: 'Address', value: profile?.address, editable: true, key: 'address', type: 'text' },
-    { label: 'Company Name', value: profile?.company_name, editable: true, key: 'company_name', type: 'text' },
-    { label: 'GST Applicable', value: profile?.gst_applicable, editable: true, key: 'gst_applicable', type: 'select', options: ['Yes', 'No'] },
-    { label: 'Name as per GST', value: profile?.name_as_per_gst, editable: true, key: 'name_as_per_gst', type: 'text' },
-    { label: 'GST Number', value: profile?.gst_number, editable: true, key: 'gst_number', type: 'text' },
-    { label: 'Own Vehicle', value: profile?.own_vehicle, editable: true, key: 'own_vehicle', type: 'select', options: ['Yes', 'No'] },
-    { label: 'Workload', value: profile?.workload, editable: false, type: 'text' },
+    { label: 'Address', value: profile?.address, editable: true, key: 'address', type: 'text', required: true },
+    { label: 'Company Name', value: profile?.company_name, editable: true, key: 'company_name', type: 'text', required: false },
+    { label: 'GST Applicable', value: profile?.gst_applicable, editable: true, key: 'gst_applicable', type: 'select', options: ['Yes', 'No'], required: false },
+    { label: 'Name as per GST', value: profile?.name_as_per_gst, editable: true, key: 'name_as_per_gst', type: 'text', required: true },
+    { label: 'GST Number', value: profile?.gst_number, editable: true, key: 'gst_number', type: 'text', required: false },
+    { label: 'Own Vehicle', value: profile?.own_vehicle, editable: true, key: 'own_vehicle', type: 'select', options: ['Yes', 'No'], required: false },
+    { label: 'Workload', value: profile?.workload, editable: false, type: 'text', required: false },
   ]
 
   return (
@@ -464,7 +480,10 @@ function AdditionalInfoCard({ profile, onUpdate }) {
       <VStack align="stretch" spacing={3}>
         {fields.map((f) => (
           <Box key={f.label} opacity={isEditing && !f.editable ? 0.4 : 1}>
-            <Text fontSize="xs" color={labelColor} fontWeight="600" textTransform="uppercase" mb={0.5}>{f.label}</Text>
+            <HStack mb={0.5} spacing={1}>
+              <Text fontSize="xs" color={labelColor} fontWeight="600" textTransform="uppercase">{f.label}</Text>
+              {f.required && <Text fontSize="xs" color="red.400" fontWeight="700">*</Text>}
+            </HStack>
             {isEditing && f.editable ? (
               f.type === 'select' ? (
                 <Select
@@ -482,7 +501,8 @@ function AdditionalInfoCard({ profile, onUpdate }) {
                   size="sm"
                   value={form[f.key]}
                   onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
-                  focusBorderColor="vrv.400"
+                  focusBorderColor={f.required && !form[f.key] ? 'red.400' : 'vrv.400'}
+                  borderColor={f.required && !form[f.key] ? 'red.300' : undefined}
                   borderRadius="md"
                 />
               )
@@ -509,7 +529,7 @@ function AdditionalInfoCard({ profile, onUpdate }) {
 }
 
 // ─── Document Card (Generic for PAN/Aadhar/Cheque) ───────────────────────────
-function DocumentCard({ type, label, icon, color, profile, onUpdate }) {
+function DocumentCard({ type, label, icon, color, profile, onUpdate, mandatory = false }) {
   const cardStyle = useCardStyle()
   const labelColor = useColorModeValue("gray.400", "gray.500")
   const valueColor = useColorModeValue("gray.700", "gray.200")
@@ -573,9 +593,9 @@ function DocumentCard({ type, label, icon, color, profile, onUpdate }) {
   return (
     <Box {...cardStyle}>
       <SectionHeader
-        title={label}
+        title={<HStack spacing={1}><Text>{label}</Text>{mandatory && !profile?.[attKey] && <Text color="red.400" fontWeight="700" fontSize="sm">*</Text>}</HStack>}
         icon={icon}
-        color={color}
+        color={mandatory && !profile?.[attKey] ? 'red.400' : color}
         isEditing={isEditing}
         onToggle={() => { setIsEditing(!isEditing); setFile(null); setMarkedForDelete(false); }}
         onSave={handleSave}
@@ -712,9 +732,9 @@ export default function MyFacultyProfile() {
         <EmploymentCard profile={profile} onUpdate={handleUpdate} />
         <AdditionalInfoCard profile={profile} onUpdate={handleUpdate} />
         <BankDetailsCard profile={profile} onUpdate={handleUpdate} />
-        <DocumentCard type="pan" label="PAN Card" icon={CreditCardIcon} color="orange.400" profile={profile} onUpdate={handleUpdate} />
+        <DocumentCard type="pan" label="PAN Card" icon={CreditCardIcon} color="orange.400" mandatory profile={profile} onUpdate={handleUpdate} />
         <DocumentCard type="aadhar" label="Aadhar Card" icon={CreditCardIcon} color="blue.400" profile={profile} onUpdate={handleUpdate} />
-        <DocumentCard type="cheque" label="Cancel Cheque" icon={BanknotesIcon} color="green.400" profile={profile} onUpdate={handleUpdate} />
+        <DocumentCard type="cheque" label="Cancel Cheque" icon={BanknotesIcon} color="green.400" mandatory profile={profile} onUpdate={handleUpdate} />
         <DocumentCard type="rctc" label="RCTC" icon={DocumentIcon} color="purple.400" profile={profile} onUpdate={handleUpdate} />
         <DocumentCard type="driving-license" label="Driving License" icon={TruckIcon} color="teal.400" profile={profile} onUpdate={handleUpdate} />
       </SimpleGrid>

@@ -115,6 +115,7 @@ const commentAnalysisRoutes = require('./routes/commentAnalysisRoutes');
 const webhookRoutes = require('./routes/webhookRoutes');
 const communicationDashboardRoutes = require('./routes/communicationDashboardRoutes');
 const endTermFeedbackDashboardRoutes = require('./routes/endTermFeedbackDashboardRoutes');
+const certificatesRoutes = require('./routes/certificatesRoutes.js');
 
 // Ensure new communication models are registered with Sequelize before sync()
 require('./models/EmailConfiguration');
@@ -244,6 +245,7 @@ app.use('/api/students', studentRoutes);
 app.use('/api/fourth-year', fourthYearRoutes);
 app.use('/api/communication', communicationDashboardRoutes);
 app.use('/api/end-term-feedback-dashboard', endTermFeedbackDashboardRoutes);
+app.use('/api/certificates', certificatesRoutes);
 app.use('/generated_pdfs', express.static('/opt/View/AcademicPlanning/server/generated_pdfs'));
 // Student photos: authenticated endpoint that probes for .jpg / .jpeg / .png
 // Front-end calls GET /api/student-photos/:studentId — protected by cookie auth via auto-header middleware above

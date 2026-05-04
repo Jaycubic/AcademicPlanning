@@ -1,13 +1,13 @@
 // server/controllers/certificatesController.js
-const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
-const XLSX = require('xlsx');
 const { PDFDocument, StandardFonts, rgb, TextAlignment } = require('pdf-lib');
 const fontkit = require('fontkit'); // Import fontkit
-const { Op } = require('sequelize');
+const { Op, QueryTypes } = require('sequelize');
 const sequelize = require('../config/connection');
 const StudentCertificates = require('../models/StudentCertificates');
+const { google } = require('googleapis');
+const { OAuth2Client } = require('google-auth-library');
 
 // --- Helper function to format date to "Month, DayOrdinal Year" ---
 const formatDate = (dateInput) => {
@@ -41,148 +41,139 @@ const formatDate = (dateInput) => {
   return `${month}, ${day}${ordinal} ${year}`;
 };
 
-// --- Multer / upload setup ---
-const uploadPath = '/opt/View/StudentTrackingSystem/server/excelUploads';
-
-if (!fs.existsSync(uploadPath)) {
-  fs.mkdirSync(uploadPath, { recursive: true });
+// --- Google Sheets Import ---
+async function findUserRowWithRefreshToken() {
+  const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
+  const replacements = { email: "sandeep.yadav@flame.edu.in" };
+  try {
+    const rows = await sequelize.query(sql, { replacements, type: QueryTypes.SELECT });
+    if (rows.length === 0) {
+      console.error('No user found with refresh_token for email:', replacements.email);
+      return null;
+    }
+    return rows[0];
+  } catch (error) {
+    console.error('Error querying for refresh_token:', error);
+    return null;
+  }
 }
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, uploadPath);
-  },
-  filename: (req, file, cb) => {
-    const now = new Date();
-    const dd = String(now.getDate()).padStart(2, '0');
-    const mm = String(now.getMonth() + 1).padStart(2, '0');
-    const yyyy = now.getFullYear();
-    const dateStr = `${dd}_${mm}_${yyyy}`;
-    const originalName = path.basename(file.originalname, path.extname(file.originalname));
-    const ext = path.extname(file.originalname).toLowerCase();
-    const newFilename = `${dateStr}_${originalName}${ext}`;
-    cb(null, newFilename);
-  },
-});
-
-const upload = multer({
-  storage,
-  fileFilter: (req, file, cb) => {
-    const filetypes = /xls|xlsx|csv/;
-    const extname = filetypes.test(path.extname(file.originalname).toLowerCase());
-    if (extname) {
-      return cb(null, true);
+const importCertificatesData = async (req, res) => {
+  if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
+    return res.status(400).json({ message: "Missing GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET in env" });
+  }
+  const userRow = await findUserRowWithRefreshToken();
+  if (!userRow) {
+    return res.status(400).json({ message: "No user row with refresh_token found in DB" });
+  }
+  const refreshTok = userRow.refresh_token;
+  if (!refreshTok) {
+    return res.status(400).json({ message: "Found user row but refresh_token is NULL" });
+  }
+  const oAuth2Client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET);
+  oAuth2Client.setCredentials({ refresh_token: refreshTok });
+  try {
+    await oAuth2Client.getAccessToken();
+  } catch (e) {
+    return res.status(400).json({ message: `Failed to refresh credentials: ${e.message}` });
+  }
+  const sheets = google.sheets({ version: 'v4', auth: oAuth2Client });
+  let values;
+  try {
+    const result = await sheets.spreadsheets.values.get({
+      spreadsheetId: '1xEXmdzQXYjnxtqgs8hmmcw6o_RNZWdaKkh3w8FUSINI',
+      range: "DeanCertificates!A:Z",
+    });
+    values = result.data.values;
+  } catch (e) {
+    return res.status(400).json({ message: `Failed to fetch sheet data: ${e.message}` });
+  }
+  if (!values || values.length === 0) {
+    return res.status(400).json({ message: "No data found in the sheet" });
+  }
+  
+  const headers = values[0].map(h => h.trim());
+  const headerMap = {};
+  headers.forEach((h, i) => headerMap[h] = i);
+  const columnMapping = {
+    Rank: "Rank",
+    StudentNum: "Student Num",
+    Name: "Name",
+    Degree: "Degree",
+    AcademicYear: "AcademicYear",
+    Semester: "Semester",
+    Dean: "Dean",
+    Gender: "Gender",
+    Date: "Date",
+    Design: "Design"
+  };
+  const missingColumns = Object.values(columnMapping).filter(c => headerMap[c] === undefined);
+  if (missingColumns.length > 0) {
+    return res.status(400).json({ message: `The following required columns are missing: ${missingColumns.join(', ')}.` });
+  }
+  
+  const dataRows = values.slice(1);
+  if (dataRows.length === 0) {
+    return res.status(400).json({ message: "No records found in the sheet to import" });
+  }
+  
+  let upsertDataList = [];
+  dataRows.forEach((row, idx) => {
+    if (!row || row.length === 0 || !row.some(cell => cell && typeof cell === 'string' && cell.trim())) return;
+    const rowDict = {};
+    Object.keys(columnMapping).forEach(key => {
+      const sheetColName = columnMapping[key];
+      const colIdx = headerMap[sheetColName];
+      const val = row[colIdx];
+      if (val === undefined || val === null) {
+        rowDict[key] = '';
+      } else {
+        rowDict[key] = val.toString().trim();
+      }
+    });
+    
+    let dateStr = null;
+    if (rowDict.Date) {
+      let parsed = new Date(rowDict.Date);
+      if (!isNaN(parsed.getTime())) {
+        const year = parsed.getFullYear();
+        const month = String(parsed.getMonth() + 1).padStart(2, '0');
+        const day = String(parsed.getDate()).padStart(2, '0');
+        dateStr = `${year}-${month}-${day}`;
+      }
     }
-    cb(new Error('Only XLS, XLSX, and CSV files are allowed'));
-  },
-}).single('file');
-
-// --- Handler: upload student certificates via Excel ---
-const uploadStudentCertificates = async (req, res) => {
-  upload(req, res, async (err) => {
-    if (err) {
-      console.error('Multer error:', err);
-      return res.status(400).json({ message: err.message });
-    }
-    if (!req.file) {
-      return res.status(400).json({ message: 'No file uploaded' });
-    }
-    const filePath = req.file.path;
-    try {
-      const workbook = XLSX.readFile(filePath);
-      const sheetName = workbook.SheetNames[0];
-      const worksheet = workbook.Sheets[sheetName];
-      const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
-      if (jsonData.length === 0) {
-        throw new Error('Empty file');
-      }
-      const rawHeaders = jsonData[0];
-      const headers = rawHeaders.map(h => h ? h.toString().trim() : '');
-      const expectedHeaders = [
-        'Rank',
-        'Student Num',
-        'Name',
-        'Degree',
-        'AcademicYear',
-        'Semester',
-        'Dean',
-        'Gender',
-        'Date',
-        'Design'
-      ];
-      const mismatches = [];
-      if (headers.length !== expectedHeaders.length) {
-        throw new Error(`Expected ${expectedHeaders.length} columns, but found ${headers.length}`);
-      }
-      for (let i = 0; i < headers.length; i++) {
-        if (headers[i] !== expectedHeaders[i]) {
-          mismatches.push(`Column ${i + 1}: expected '${expectedHeaders[i]}' but found '${headers[i]}'`);
-        }
-      }
-      if (mismatches.length > 0) {
-        throw new Error(`Header mismatches: ${mismatches.join('; ')}. Please correct the column names in your Excel file to exactly match the expected headers (case-sensitive, no extra spaces).`);
-      }
-      const records = [];
-      for (let i = 1; i < jsonData.length; i++) {
-        const rawRow = jsonData[i];
-        const row = rawRow.map(cell => cell ? cell.toString().trim() : '');
-        if (row.length === 0 || row.some(cell => cell === '' && i > 0)) { // Allow empty for headers only
-          console.error(`Skipping invalid row ${i + 1}`);
-          continue;
-        }
-        if (row.length < expectedHeaders.length) {
-          console.error(`Row ${i + 1} has insufficient columns, skipping`);
-          continue;
-        }
-        const rawDate = rawRow[8]; // Use rawRow for better date parsing
-        let dateStr = null;
-        if (rawDate) {
-          let parsed;
-          if (typeof rawDate === 'number') {
-            // Handle Excel serial date
-            const epoch = new Date(1899, 11, 30); // Excel epoch
-            parsed = new Date(epoch.getTime() + rawDate * 86400000);
-          } else {
-            parsed = new Date(rawDate);
-          }
-          if (!isNaN(parsed.getTime())) {
-            const year = parsed.getFullYear();
-            const month = String(parsed.getMonth() + 1).padStart(2, '0');
-            const day = String(parsed.getDate()).padStart(2, '0');
-            dateStr = `${year}-${month}-${day}`;
-          }
-        }
-        const record = {
-          Rank: row[0] || '',
-          StudentNum: row[1] || '',
-          Name: row[2] || '',
-          Degree: row[3] || null,
-          AcademicYear: row[4] || null,
-          Semester: row[5] || null,
-          Dean: row[6] || null,
-          Gender: row[7] || null,
-          Date: dateStr,
-          Design: row[9] || null,
-        };
-        records.push(record);
-      }
-      if (records.length === 0) {
-        throw new Error('No valid records found after processing');
-      }
-      const result = await StudentCertificates.bulkCreate(records);
-      console.log(`Successfully inserted ${result.length} records`);
-      res.status(200).json({
-        message: 'Student certificates data uploaded successfully',
-        inserted: result.length,
-      });
-    } catch (error) {
-      console.error('Error processing file:', error);
-      if (fs.existsSync(filePath)) {
-        fs.unlinkSync(filePath);
-      }
-      return res.status(400).json({ message: error.message });
-    }
+    
+    const record = {
+      Rank: rowDict.Rank || '',
+      StudentNum: rowDict.StudentNum || '',
+      Name: rowDict.Name || '',
+      Degree: rowDict.Degree || null,
+      AcademicYear: rowDict.AcademicYear || null,
+      Semester: rowDict.Semester || null,
+      Dean: rowDict.Dean || null,
+      Gender: rowDict.Gender || null,
+      Date: dateStr,
+      Design: rowDict.Design || null,
+    };
+    upsertDataList.push(record);
   });
+  
+  try {
+    const transactionResult = await sequelize.transaction(async (t) => {
+      await StudentCertificates.destroy({ where: {}, transaction: t });
+      
+      let successCount = 0;
+      for (const rowData of upsertDataList) {
+        await StudentCertificates.create(rowData, { transaction: t });
+        successCount++;
+      }
+      return { success: true, message: `Successfully imported ${successCount} records.` };
+    });
+    return res.status(200).json(transactionResult);
+  } catch (e) {
+    console.error('Import transaction failed:', e);
+    return res.status(500).json({ message: `Failed to sync data into DB: ${e.message}` });
+  }
 };
 
 // --- Handler: get certificates (paginated with search and degree filter) ---
@@ -427,7 +418,7 @@ const triggerCertificateGeneration = async (req, res) => {
 };
 
 module.exports = {
-  uploadStudentCertificates,
+  importCertificatesData,
   triggerCertificateGeneration,
   getCertificates,
   getTotalCount,

@@ -16,22 +16,17 @@ class CertificatesService {
     return deviceId;
   }
 
-  async uploadExcel(file) {
+  async importFromSheet() {
     const deviceId = await this.getDeviceId();
-    const headers = {
-      'x-device-id': deviceId,
-      'Content-Type': 'multipart/form-data'
-    };
+    const headers = { 'x-device-id': deviceId };
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      const response = await axios.post(`${API_URL}/upload`, formData, {
+      const response = await axios.post(`${API_URL}/import`, {}, {
         headers,
         withCredentials: true
       });
       return response.data;
     } catch (error) {
-      this.handleError(error, 'Failed to upload Excel file');
+      this.handleError(error, 'Failed to import from Google Sheets');
     }
   }
 

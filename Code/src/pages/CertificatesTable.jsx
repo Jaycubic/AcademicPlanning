@@ -56,7 +56,6 @@ function CertificatesTable() {
   const [availableDegrees, setAvailableDegrees] = useState([]);
 
   const toast = useToast();
-  const fileInputRef = useRef(null);
 
   const bgColor = useColorModeValue('white', 'gray.800');
   const textColor = useColorModeValue('gray.600', 'gray.300');
@@ -150,30 +149,15 @@ function CertificatesTable() {
     fetchData();
   }, [currentPage, filters.search, filters.degree]);
 
-  // Handle file upload
-  const handleFileUpload = async (event) => {
-    const file = event.target.files[0];
-    if (!file) return;
-
-    const allowedExts = ['xls', 'xlsx', 'csv'];
-    const nameParts = file.name.split('.');
-    const ext = nameParts.length > 1 ? nameParts.pop().toLowerCase() : '';
-    if (!allowedExts.includes(ext)) {
-      showToast({
-        title: 'Upload error',
-        status: 'error',
-        message: 'Only XLS, XLSX, and CSV files are allowed',
-      });
-      return;
-    }
-
+  // Handle Google Sheet import
+  const handleImportSheet = async () => {
     setIsLoading(true);
     try {
-      await certificatesService.uploadExcel(file);
+      const result = await certificatesService.importFromSheet();
       showToast({
         title: 'Success',
         status: 'success',
-        message: 'File uploaded and processed successfully',
+        message: result.message || 'Data synced successfully',
       });
       const [certificatesResponse, total] = await Promise.all([
         certificatesService.getCertificates(currentPage, filters),
@@ -184,13 +168,12 @@ function CertificatesTable() {
       setTotalCount(total);
     } catch (error) {
       showToast({
-        title: 'Upload failed',
+        title: 'Sync failed',
         status: 'error',
         message: error,
       });
     } finally {
       setIsLoading(false);
-      if (fileInputRef.current) fileInputRef.current.value = null;
     }
   };
 
@@ -288,7 +271,7 @@ function CertificatesTable() {
     });
   };
 
-  const triggerFileInput = () => fileInputRef.current?.click();
+
 
   return (
     <>
@@ -319,9 +302,10 @@ function CertificatesTable() {
                 <Button
                   leftIcon={<ArrowUpTrayIcon className="h-5 w-5" />}
                   colorScheme="teal"
-                  onClick={triggerFileInput}
+                  onClick={handleImportSheet}
+                  isLoading={isLoading}
                 >
-                  Import
+                  Sync from Google Sheet
                 </Button>
                 <Button
                   colorScheme="blue"
@@ -472,13 +456,6 @@ function CertificatesTable() {
             </Box>
           </Box>
         </Card>
-        <input
-          type="file"
-          ref={fileInputRef}
-          onChange={handleFileUpload}
-          accept=".xls,.xlsx,.csv"
-          style={{ display: 'none' }}
-        />
       </Box>
     </>
   );

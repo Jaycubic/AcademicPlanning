@@ -4,8 +4,8 @@ const router = express.Router();
 const certificatesController = require('../controllers/certificatesController');
 const { validateToken } = require('../middleware/auth');
 
-// Upload route (admin)
-router.post('/upload', validateToken, certificatesController.uploadStudentCertificates);
+// Import route (admin)
+router.post('/import', validateToken, certificatesController.importCertificatesData);
 
 // Generate route (admin)
 router.post('/generate', validateToken, certificatesController.triggerCertificateGeneration);

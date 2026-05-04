@@ -248,7 +248,7 @@ async function importEndTermSemFacultyFeedbackData() {
       }
     });
     requiredFields.forEach(f => {
-      if (!rowDict[f]) {
+      if (rowDict[f] === null || rowDict[f] === undefined || rowDict[f] === '') {
         errors.push(`Row ${idx + 2}: Field "${f}" cannot be null.`);
       }
     });

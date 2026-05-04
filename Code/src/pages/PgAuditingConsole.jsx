@@ -79,6 +79,7 @@ const PgAuditingConsole = () => {
     const [periods, setPeriods] = useState([]);
     const [filters, setFilters] = useState({ batch: '', academicYear: '', period: '' });
     const [loading, setLoading] = useState(false);
+    const [isExporting, setIsExporting] = useState(false);
     const [hasAuditData, setHasAuditData] = useState(false);
 
     const [auditData, setAuditData] = useState({
@@ -371,6 +372,20 @@ const PgAuditingConsole = () => {
         } finally { setLoading(false); }
     };
 
+    const handleExportExcel = async () => {
+        if (!filters.batch || !filters.academicYear) return;
+        setIsExporting(true);
+        try {
+            await pgauditingService.exportAuditToExcel(filters.batch, filters.academicYear, filters.period);
+            toast({ title: 'Export Successful', description: 'PG Audit Excel downloaded.', status: 'success', duration: 3000 });
+        } catch (error) {
+            console.error('[PG Export]', error);
+            toast({ title: 'Export Failed', description: error.response?.data?.message || error.message, status: 'error', duration: 4000 });
+        } finally {
+            setIsExporting(false);
+        }
+    };
+
     const fetchDetailedData = async (type, search = '') => {
         setModalLoading(true);
         try {
@@ -625,11 +640,12 @@ const PgAuditingConsole = () => {
                                                     </Tooltip>
                                                     <Tooltip label="Export to Excel">
                                                         <IconButton
-                                                            icon={<ArrowDownIcon style={{ width: '20px' }} />}
+                                                            icon={isExporting ? <Spinner size="xs" /> : <ArrowDownIcon style={{ width: '20px' }} />}
                                                             colorScheme="blue"
                                                             variant="outline"
-                                                            onClick={() => toast({ title: 'Coming Soon', status: 'info' })}
-                                                            isDisabled={!hasAuditData || loading}
+                                                            onClick={handleExportExcel}
+                                                            isDisabled={!hasAuditData || loading || isExporting}
+                                                            isLoading={isExporting}
                                                             aria-label="Export Excel"
                                                         />
                                                     </Tooltip>

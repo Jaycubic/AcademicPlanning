@@ -198,8 +198,26 @@ const PgCoreCourseAuditController = {
       const params = {
         global_mandates: globalMandates
       };
-      
-      const flaggedStr = auditEngine.runPgGlobalMandateAudit(JSON.stringify(allStudentRecords), JSON.stringify(params));
+
+      // Build unique students list required by the Rust engine as its 2nd argument
+      const uniqueStudentsMap = {};
+      allStudentRecords.forEach(r => {
+        if (!uniqueStudentsMap[r.student_id]) {
+          uniqueStudentsMap[r.student_id] = {
+            student_id: r.student_id,
+            student_name: r.student_name,
+            major: r.major || '',
+            minor: ''
+          };
+        }
+      });
+      const uniqueStudents = Object.values(uniqueStudentsMap);
+
+      const flaggedStr = auditEngine.runPgGlobalMandateAudit(
+        JSON.stringify(allStudentRecords),
+        JSON.stringify(uniqueStudents),
+        JSON.stringify(params)
+      );
       const flaggedStudents = JSON.parse(flaggedStr);
 
       let flaggedCount = 0;

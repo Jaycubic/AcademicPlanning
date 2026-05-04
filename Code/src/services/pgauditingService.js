@@ -14,6 +14,7 @@ const PG_ELECTIVE_URL = `${API_BASE}/pg-elective-auditing`;
 const PG_GRADUATION_PROJECT_URL = `${API_BASE}/pg-graduation-project-auditing`;
 const PG_VALUE_ADDED_URL = `${API_BASE}/pg-value-added-auditing`;
 const SAVE_AUDIT_URL = `${API_BASE}/save-audit`;
+const PG_EXPORT_URL = `${API_BASE}/pg-export`;
 
 class PgAuditingService {
   async getDeviceId() {
@@ -150,6 +151,32 @@ class PgAuditingService {
 
   async saveSnapshot(data) {
     return this.fetch(`${SAVE_AUDIT_URL}/save`, 'POST', data);
+  }
+
+  async exportAuditToExcel(batch, academicYear, period) {
+    const deviceId = await this.getDeviceId();
+    const params = new URLSearchParams({ batch, academicYear });
+    if (period) params.append('period', period);
+
+    const response = await axios({
+      method: 'GET',
+      url: `${PG_EXPORT_URL}/audit-excel?${params.toString()}`,
+      headers: { 'x-device-id': deviceId },
+      withCredentials: true,
+      responseType: 'blob',
+    });
+
+    const blob = new Blob([response.data], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${batch}-${academicYear}${period ? '-' + period : ''}-PG-Audit.xlsx`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   }
 }
 

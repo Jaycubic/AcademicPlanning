@@ -293,14 +293,16 @@ const triggerCertificateGeneration = async (req, res) => {
 
     // Template mapping
     const degreeTemplates = {
-      "Master of Business Administration (Communications Management)": '/opt/View/StudentTrackingSystem/server/controllers/MasterBACA.pdf',
-      "Bachelor of Design": '/opt/View/StudentTrackingSystem/server/controllers/BDES.pdf',
-      "Master of Business Administration": '/opt/View/StudentTrackingSystem/server/controllers/MasterBA.pdf',
-      "Bachelor of Arts": '/opt/View/StudentTrackingSystem/server/controllers/BA.pdf',
-      "Bachelor of Science": '/opt/View/StudentTrackingSystem/server/controllers/Bsc.pdf',
-      "Bachelor of Business Administration": '/opt/View/StudentTrackingSystem/server/controllers/BBA.pdf',
-      "Bachelor of Business Administration  (Communications Management)": '/opt/View/StudentTrackingSystem/server/controllers/BBACA.pdf',
-      "UnderGraduate": '/opt/View/StudentTrackingSystem/server/controllers/UG.pdf'
+      "Master of Business Administration (Communications Management)": '/opt/View/AcademicPlanning/server/controllers/MasterBACA.pdf',
+      "Bachelor of Design": '/opt/View/AcademicPlanning/server/controllers/BDES.pdf',
+      "Master of Business Administration": '/opt/View/AcademicPlanning/server/controllers/MasterBA.pdf',
+      "Bachelor of Arts": '/opt/View/AcademicPlanning/server/controllers/BA.pdf',
+      "Bachelor of Science": '/opt/View/AcademicPlanning/server/controllers/Bsc.pdf',
+      "Bachelor of Business Administration": '/opt/View/AcademicPlanning/server/controllers/BBA.pdf',
+      "Bachelor of Business Administration (Communications Management)": '/opt/View/AcademicPlanning/server/controllers/BBACA.pdf',
+      "UnderGraduate": '/opt/View/AcademicPlanning/server/controllers/UG.pdf',
+      "Postgraduate Diploma in Interdisciplinary Studies and Research": '/opt/View/AcademicPlanning/server/controllers/FSPP.pdf',
+      "Post Graduate Program in Entrepreneurship and Innovation": '/opt/View/AcademicPlanning/server/controllers/PGPEI.pdf'
     };
 
     const unsupportedDegrees = [];

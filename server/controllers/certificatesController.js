@@ -281,7 +281,10 @@ const triggerCertificateGeneration = async (req, res) => {
     // Group students by Degree
     const degreeGroups = {};
     students.forEach(s => {
-      const degree = s.Degree || 'Unknown';
+      let rawDegree = s.Degree || 'Unknown';
+      // Ignore "(Honours)" variations so they map to the base degree template
+      const degree = rawDegree.replace(/\s*\(Honours\)/i, '').trim();
+      
       if (!degreeGroups[degree]) {
         degreeGroups[degree] = [];
       }

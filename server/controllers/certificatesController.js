@@ -38,7 +38,7 @@ const formatDate = (dateInput) => {
   };
 
   const ordinal = getOrdinal(day);
-  return `${month}, ${day}${ordinal} ${year}`;
+  return `${month} ${day}${ordinal}, ${year}`;
 };
 
 // --- Google Sheets Import ---
@@ -96,16 +96,16 @@ const importCertificatesData = async (req, res) => {
   const headerMap = {};
   headers.forEach((h, i) => headerMap[h] = i);
   const columnMapping = {
-    Rank: "Rank",
     StudentNum: "Student Num",
+    Gender: "Gender",
     Name: "Name",
     Degree: "Degree",
+    Rank: "Rank",
     AcademicYear: "AcademicYear",
     Semester: "Semester",
     Dean: "Dean",
-    Gender: "Gender",
-    Date: "Date",
-    Design: "Design"
+    Design: "Designation",
+    Date: "Date"
   };
   const missingColumns = Object.values(columnMapping).filter(c => headerMap[c] === undefined);
   if (missingColumns.length > 0) {
@@ -134,7 +134,9 @@ const importCertificatesData = async (req, res) => {
     
     let dateStr = null;
     if (rowDict.Date) {
-      let parsed = new Date(rowDict.Date);
+      // Remove ordinal suffixes like 'th', 'st' so JS Date can parse "May 15th, 2026"
+      let cleanDate = rowDict.Date.replace(/(\d+)(st|nd|rd|th)/i, '$1');
+      let parsed = new Date(cleanDate);
       if (!isNaN(parsed.getTime())) {
         const year = parsed.getFullYear();
         const month = String(parsed.getMonth() + 1).padStart(2, '0');

@@ -281,9 +281,7 @@ const triggerCertificateGeneration = async (req, res) => {
     // Group students by Degree
     const degreeGroups = {};
     students.forEach(s => {
-      let rawDegree = s.Degree || 'Unknown';
-      // Ignore "(Honours)" variations so they map to the base degree template
-      const degree = rawDegree.replace(/\s*\(Honours\)/i, '').trim();
+      const degree = s.Degree || 'Unknown';
       
       if (!degreeGroups[degree]) {
         degreeGroups[degree] = [];
@@ -297,9 +295,13 @@ const triggerCertificateGeneration = async (req, res) => {
       "Bachelor of Design": '/opt/View/AcademicPlanning/server/controllers/BDES.pdf',
       "Master of Business Administration": '/opt/View/AcademicPlanning/server/controllers/MasterBA.pdf',
       "Bachelor of Arts": '/opt/View/AcademicPlanning/server/controllers/BA.pdf',
+      "Bachelor of Arts (Honours)": '/opt/View/AcademicPlanning/server/controllers/BA_H.pdf',
       "Bachelor of Science": '/opt/View/AcademicPlanning/server/controllers/Bsc.pdf',
+      "Bachelor of Science (Honours)": '/opt/View/AcademicPlanning/server/controllers/Bsc_H.pdf',
       "Bachelor of Business Administration": '/opt/View/AcademicPlanning/server/controllers/BBA.pdf',
+      "Bachelor of Business Administration (Honours)": '/opt/View/AcademicPlanning/server/controllers/BBA_H.pdf',
       "Bachelor of Business Administration (Communications Management)": '/opt/View/AcademicPlanning/server/controllers/BBACA.pdf',
+      "Bachelor of Business Administration (Communications Management) (Honours)": '/opt/View/AcademicPlanning/server/controllers/BBACA_H.pdf',
       "UnderGraduate": '/opt/View/AcademicPlanning/server/controllers/UG.pdf',
       "Postgraduate Diploma in Interdisciplinary Studies and Research": '/opt/View/AcademicPlanning/server/controllers/FSPP.pdf',
       "Post Graduate Program in Entrepreneurship and Innovation": '/opt/View/AcademicPlanning/server/controllers/PGPEI.pdf'

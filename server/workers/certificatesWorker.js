@@ -1,110 +1,81 @@
-// server/workers/certificatesWorker.js
-// Run this process separately from your Express API server:
-//   node certificatesWorker.js
-//
-// It consumes jobs from the 'certificate-generation' BullMQ queue,
-// builds PDF certificates in the background, and writes the output file.
-// The HTTP response to the client is 202 Accepted (job ID); the client
-// polls GET /certificates/job/:id/status to learn when it is done.
-
 'use strict';
 
 const fs   = require('fs');
 const path = require('path');
 
-const { Worker }              = require('bullmq');
+const { Worker }                     = require('bullmq');
 const { PDFDocument, TextAlignment } = require('pdf-lib');
-const fontkit                 = require('fontkit');
+const fontkit                        = require('fontkit');
 
 const { redisConnection, QUEUE_NAME } = require('../queues/certificatesQueue');
-const { cache, DEGREE_TEMPLATES }     = require('../service/resourceCache');
+const { cache }                       = require('../service/resourceCache');
 const StudentCertificates             = require('../models/StudentCertificates');
 const { Op }                          = require('sequelize');
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
-const OUTPUT_DIR   = '/opt/View/AcademicPlanning/server/generated_pdfs';
-const BATCH_SIZE   = 25;   // students fetched from DB per round-trip
-const MAX_STUDENTS = 100;  // hard cap — queue multiple jobs for larger sets
+const OUTPUT_DIR    = '/opt/View/AcademicPlanning/server/generated_pdfs';
+const DB_BATCH      = 25;    // students fetched per DB query
+const MAX_STUDENTS  = 100;
+const MEM_THRESHOLD = 380 * 1024 * 1024; // 380 MB heap — pause before 500 MB limit
+const GC_PAUSE_MS   = 500;               // ms to sleep after each degree so GC can run
+
+// Redis checkpoint key helpers
+const KEY_DEGLIST = (jid)      => `cert:${jid}:deglist`;
+const KEY_DEG     = (jid, deg) => `cert:${jid}:deg:${Buffer.from(deg).toString('base64')}`;
+const KEY_TTL     = 3600; // 1 hour
 
 // ---------------------------------------------------------------------------
-// Helpers
+// Date formatter
 // ---------------------------------------------------------------------------
-
-/** Format a date string / Date object → "Month Dayth, Year" */
-const formatDate = (dateInput) => {
-  if (!dateInput) return 'N/A';
-  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+function formatDate(input) {
+  if (!input) return 'N/A';
+  const d = input instanceof Date ? input : new Date(input);
   if (isNaN(d.getTime())) return 'N/A';
+  const MONTHS = ['January','February','March','April','May','June',
+                  'July','August','September','October','November','December'];
+  const n = d.getDate();
+  const ord = n > 3 && n < 21 ? 'th'
+    : ['th','st','nd','rd'][n % 10] ?? 'th';
+  return `${MONTHS[d.getMonth()]} ${n}${ord}, ${d.getFullYear()}`;
+}
 
-  const months = ["January","February","March","April","May","June",
-                  "July","August","September","October","November","December"];
-  const month = months[d.getMonth()];
-  const day   = d.getDate();
-  const year  = d.getFullYear();
-
-  const ordinal = (n) => {
-    if (n > 3 && n < 21) return 'th';
-    switch (n % 10) {
-      case 1: return 'st';
-      case 2: return 'nd';
-      case 3: return 'rd';
-      default: return 'th';
-    }
-  };
-  return `${month} ${day}${ordinal(day)}, ${year}`;
-};
-
-/**
- * Builds one PDF page for a single student by stamping fields onto a copy
- * of the template. Returns the filled pdf-lib PDFDocument.
- *
- * Fonts are already embedded via the cached Buffers; only embed-per-doc
- * is unavoidable due to how pdf-lib works, but template *bytes* are cached.
- *
- * @param {object}   student      - Sequelize model instance
- * @param {Buffer}   templateBytes - raw template PDF bytes (cached)
- * @param {object}   fontBuffers  - { regular, italic, bold, boldItalic } Buffers
- * @returns {Promise<PDFDocument>}
- */
-async function buildStudentPage(student, templateBytes, fontBuffers) {
+// ---------------------------------------------------------------------------
+// Build ONE student page — sequential font embeds to keep spikes low
+// ---------------------------------------------------------------------------
+async function buildStudentPage(student, templateBytes, fonts) {
   const pdf = await PDFDocument.load(templateBytes, { ignoreEncryption: true });
   pdf.registerFontkit(fontkit);
 
-  // Embed fonts sequentially to avoid concurrent memory spikes
-  const regular    = await pdf.embedFont(fontBuffers.regular);
-  const italic     = await pdf.embedFont(fontBuffers.italic);
-  const bold       = await pdf.embedFont(fontBuffers.bold);
-  const boldItalic = await pdf.embedFont(fontBuffers.boldItalic);
+  const regular    = await pdf.embedFont(fonts.regular);
+  const italic     = await pdf.embedFont(fonts.italic);
+  const bold       = await pdf.embedFont(fonts.bold);
+  const boldItalic = await pdf.embedFont(fonts.boldItalic);
 
   const form = pdf.getForm();
+  const ug   = (student.Gender || '').toUpperCase();
+  const gv   = ug === 'MALE' ? 'He' : ug === 'FEMALE' ? 'She' : (student.Gender || 'N/A');
+  const g2   = gv === 'She' ? 'her' : gv === 'He' ? 'his' : '';
 
-  const upperGender  = student.Gender ? student.Gender.toUpperCase() : '';
-  const genderValue  = upperGender === 'MALE' ? 'He' : (upperGender === 'FEMALE' ? 'She' : (student.Gender || 'N/A'));
-  const gender2Value = genderValue === 'She' ? 'her' : (genderValue === 'He' ? 'his' : '');
-  const dateValue    = formatDate(student.Date);
-
-  const fields = [
-    { label: 'Name',         value: student.Name        || 'N/A', font: bold,       fontSize: 28, centered: true  },
-    { label: 'Rank',         value: student.Rank        || 'N/A', font: boldItalic, fontSize: 28, centered: true  },
-    { label: 'Semester',     value: student.Semester    || 'N/A', font: boldItalic, fontSize: 28, centered: true  },
-    { label: 'AcademicYear', value: student.AcademicYear|| 'N/A', font: boldItalic, fontSize: 28, centered: false },
-    { label: 'Gender',       value: genderValue,                  font: italic,     fontSize: 18, centered: false },
-    { label: 'Gender 2',     value: gender2Value,                 font: italic,     fontSize: 18, centered: false },
-    { label: 'Date',         value: dateValue,                    font: boldItalic, fontSize: 7,  centered: false },
+  const FIELDS = [
+    { label: 'Name',         value: student.Name         || 'N/A', font: bold,       size: 28, center: true  },
+    { label: 'Rank',         value: student.Rank         || 'N/A', font: boldItalic, size: 28, center: true  },
+    { label: 'Semester',     value: student.Semester     || 'N/A', font: boldItalic, size: 28, center: true  },
+    { label: 'AcademicYear', value: student.AcademicYear || 'N/A', font: boldItalic, size: 28, center: false },
+    { label: 'Gender',       value: gv,                             font: italic,     size: 18, center: false },
+    { label: 'Gender 2',     value: g2,                             font: italic,     size: 18, center: false },
+    { label: 'Date',         value: formatDate(student.Date),       font: boldItalic, size: 7,  center: false },
   ];
 
-  for (const f of fields) {
+  for (const f of FIELDS) {
     try {
       const field = form.getTextField(f.label);
       field.setText(f.value);
-      field.setFontSize(f.fontSize);
-      if (f.centered) field.setAlignment(TextAlignment.Center);
+      field.setFontSize(f.size);
+      if (f.center) field.setAlignment(TextAlignment.Center);
       field.updateAppearances(f.font);
-    } catch (e) {
-      console.warn(`[Worker] Field "${f.label}" not found — skipping. (${e.message})`);
-    }
+    } catch (_) { /* field absent in this template — skip */ }
   }
 
   form.flatten();
@@ -112,150 +83,222 @@ async function buildStudentPage(student, templateBytes, fontBuffers) {
 }
 
 // ---------------------------------------------------------------------------
+// Process ONE degree → write temp PDF to disk → return file path
+// RAM is freed after this function returns (degDoc goes out of scope)
+// ---------------------------------------------------------------------------
+async function processDegreeToFile(jobId, degree, students, templateBytes, fonts) {
+  const degDoc = await PDFDocument.create();
+
+  for (const student of students) {
+    const pageDoc = await buildStudentPage(student, templateBytes, fonts);
+    const [copied] = await degDoc.copyPages(pageDoc, [0]);
+    degDoc.addPage(copied);
+    // pageDoc → unreachable → eligible for GC
+  }
+
+  if (!fs.existsSync(OUTPUT_DIR)) fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+
+  const safeName = degree.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 40);
+  const tmpPath  = path.join(OUTPUT_DIR, `_tmp_job${jobId}_${safeName}_${Date.now()}.pdf`);
+  fs.writeFileSync(tmpPath, await degDoc.save());
+  return tmpPath;
+  // degDoc goes out of scope here → GC reclaims it
+}
+
+// ---------------------------------------------------------------------------
+// Merge all degree files → single final PDF (one degree loaded at a time)
+// ---------------------------------------------------------------------------
+async function mergeTempFiles(filePaths) {
+  const final = await PDFDocument.create();
+
+  for (const fp of filePaths) {
+    if (!fs.existsSync(fp)) { console.warn(`[Worker] Temp file missing: ${fp}`); continue; }
+
+    const bytes  = fs.readFileSync(fp);
+    const degDoc = await PDFDocument.load(bytes);
+    const count  = degDoc.getPageCount();
+    const copied = await final.copyPages(degDoc, Array.from({ length: count }, (_, i) => i));
+    copied.forEach(p => final.addPage(p));
+
+    // degDoc + bytes → unreachable after this iteration
+    try { fs.unlinkSync(fp); } catch (_) {}
+    console.info(`[Worker] Merged ${count} page(s) from ${path.basename(fp)}`);
+  }
+
+  return final;
+}
+
+// ---------------------------------------------------------------------------
+// Memory pressure guard — pause until heap drops below threshold
+// ---------------------------------------------------------------------------
+async function waitForMemory() {
+  let heapUsed = process.memoryUsage().heapUsed;
+  if (heapUsed < MEM_THRESHOLD) return;
+
+  console.warn(`[Worker] Heap ${Math.round(heapUsed / 1024 / 1024)}MB — pausing for GC…`);
+  // Give the GC a few rounds
+  for (let i = 0; i < 5; i++) {
+    await new Promise(r => setTimeout(r, GC_PAUSE_MS));
+    if (global.gc) global.gc();
+    heapUsed = process.memoryUsage().heapUsed;
+    if (heapUsed < MEM_THRESHOLD) break;
+  }
+  console.info(`[Worker] Heap after GC: ${Math.round(heapUsed / 1024 / 1024)}MB`);
+}
+
+// ---------------------------------------------------------------------------
 // Core job processor
 // ---------------------------------------------------------------------------
-
-/**
- * Processes one BullMQ job.
- * @param {import('bullmq').Job} job
- */
 async function processJob(job) {
-  const { studentIds, userId } = job.data;
+  const jobId = job.id;
+  console.info(`[Worker] Job ${jobId} started`);
 
-  if (!Array.isArray(studentIds) || studentIds.length === 0) {
+  const { studentIds } = job.data;
+  if (!Array.isArray(studentIds) || !studentIds.length)
     throw new Error('studentIds must be a non-empty array');
-  }
-  if (studentIds.length > MAX_STUDENTS) {
-    throw new Error(`Batch too large: max ${MAX_STUDENTS} students per job`);
-  }
+  if (studentIds.length > MAX_STUDENTS)
+    throw new Error(`Too many students (max ${MAX_STUDENTS} per job)`);
 
   const ids = studentIds.map(Number).filter(n => !isNaN(n));
 
-  // -------------------------------------------------------------------------
-  // 1. Fetch students from DB in batches to avoid huge memory footprint
-  // -------------------------------------------------------------------------
+  // ── 1. Fetch students from DB in small batches ──────────────────────────
   const allStudents = [];
-  for (let i = 0; i < ids.length; i += BATCH_SIZE) {
-    const batchIds = ids.slice(i, i + BATCH_SIZE);
-    const batch    = await StudentCertificates.findAll({
-      where:      { id: { [Op.in]: batchIds } },
+  for (let i = 0; i < ids.length; i += DB_BATCH) {
+    const batch = await StudentCertificates.findAll({
+      where:      { id: { [Op.in]: ids.slice(i, i + DB_BATCH) } },
       attributes: ['id','Name','Rank','Semester','AcademicYear','Gender','Date','Degree'],
     });
     allStudents.push(...batch);
   }
+  if (!allStudents.length) throw new Error('No students found for the provided IDs');
 
-  if (!allStudents.length) {
-    throw new Error('No students found for the provided IDs');
-  }
-
-  // -------------------------------------------------------------------------
-  // 2. Group by Degree (hash-map — O(n), no repeated lookups)
-  // -------------------------------------------------------------------------
-  /** @type {Map<string, object[]>} */
+  // ── 2. Group by Degree ──────────────────────────────────────────────────
   const degreeGroups = new Map();
   for (const s of allStudents) {
-    const deg = s.Degree || 'Unknown';
-    if (!degreeGroups.has(deg)) degreeGroups.set(deg, []);
-    degreeGroups.get(deg).push(s);
+    const d = s.Degree || 'Unknown';
+    if (!degreeGroups.has(d)) degreeGroups.set(d, []);
+    degreeGroups.get(d).push(s);
   }
 
-  // -------------------------------------------------------------------------
-  // 3. Build merged PDF
-  // -------------------------------------------------------------------------
-  const finalDoc        = await PDFDocument.create();
-  const fontBuffers     = cache.getFonts();
-  const unsupportedDegs = [];
-  let   hasPages        = false;
-  let   processed       = 0;
-  const total           = allStudents.length;
+  const total      = allStudents.length;
+  const degreeList = [...degreeGroups.keys()];
+  const fonts      = cache.getFonts();
+  const unsupported = [];
+  let   processed  = 0;
 
-  // *** Process SEQUENTIALLY — one student at a time ***
-  // This is the critical memory fix: we never hold more than one
-  // per-student PDFDocument in memory at once. After copyPages() the
-  // per-student doc becomes unreachable and can be GC'd.
-  for (const [degree, group] of degreeGroups) {
+  // ── 3. Resume checkpoint: load previously-completed degrees from Redis ──
+  const savedList = await redisConnection.get(KEY_DEGLIST(jobId));
+  const done      = new Set();
+
+  if (savedList) {
+    for (const deg of JSON.parse(savedList)) {
+      const fp = await redisConnection.get(KEY_DEG(jobId, deg));
+      if (fp && fs.existsSync(fp)) {
+        done.add(deg);
+        processed += degreeGroups.get(deg)?.length ?? 0;
+        console.info(`[Worker] Resume: skipping "${deg}" (already on disk)`);
+      }
+    }
+  } else {
+    await redisConnection.setex(KEY_DEGLIST(jobId), KEY_TTL, JSON.stringify(degreeList));
+  }
+
+  await job.updateProgress({ processed, total });
+
+  // ── 4. Process each degree: sequential, one at a time ──────────────────
+  for (const [degree, students] of degreeGroups) {
+    if (done.has(degree)) continue; // already checkpointed
+
     const templateBytes = cache.getTemplate(degree);
     if (!templateBytes) {
-      unsupportedDegs.push(degree);
-      console.warn(`[Worker] No template for degree: ${degree}`);
+      unsupported.push(degree);
+      console.warn(`[Worker] No template for "${degree}"`);
       continue;
     }
 
-    for (const student of group) {
-      // Build one page — sequential, never parallel
-      const pageDoc = await buildStudentPage(student, templateBytes, fontBuffers);
-      const [copied] = await finalDoc.copyPages(pageDoc, [0]);
-      finalDoc.addPage(copied);
-      hasPages = true;
-      processed++;
-      // Emit {processed, total} for the X/Y progress banner
-      await job.updateProgress({ processed, total });
-      // pageDoc is now unreachable; GC will reclaim it
-    }
+    console.info(`[Worker] Degree "${degree}" — ${students.length} student(s)`);
+
+    // Memory guard before starting a new degree
+    await waitForMemory();
+
+    const tmpPath = await processDegreeToFile(jobId, degree, students, templateBytes, fonts);
+
+    // Checkpoint: store temp file path in Redis
+    await redisConnection.setex(KEY_DEG(jobId, degree), KEY_TTL, tmpPath);
+
+    processed += students.length;
+    await job.updateProgress({ processed, total });
+
+    // Brief pause → GC runs, heap drops, OS reclaims pages
+    await new Promise(r => setTimeout(r, GC_PAUSE_MS));
+    console.info(`[Worker] Heap after degree: ${Math.round(process.memoryUsage().heapUsed / 1024 / 1024)}MB`);
   }
 
-  if (!hasPages) {
-    const msg = unsupportedDegs.length > 0
-      ? `No certificate templates found for: ${unsupportedDegs.join(', ')}. Please contact the administrator.`
-      : 'No valid students found for PDF generation';
-    throw new Error(msg);
+  // ── 5. Collect all temp files (from Redis, in original degree order) ────
+  const tempFiles = [];
+  for (const deg of degreeList) {
+    const fp = await redisConnection.get(KEY_DEG(jobId, deg));
+    if (fp && fs.existsSync(fp)) tempFiles.push(fp);
   }
 
-  // -------------------------------------------------------------------------
-  // 4. Write output file
-  // -------------------------------------------------------------------------
-  if (!fs.existsSync(OUTPUT_DIR)) {
-    fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+  if (!tempFiles.length) {
+    await cleanRedis(jobId, degreeList);
+    throw new Error(
+      unsupported.length
+        ? `No templates found for: ${unsupported.join(', ')}`
+        : 'No valid students for PDF generation'
+    );
   }
 
-  const filename   = `certificates_job${job.id}_${Date.now()}.pdf`;
+  // ── 6. Merge degree files into one final PDF (one file at a time) ───────
+  console.info(`[Worker] Merging ${tempFiles.length} degree file(s)…`);
+  await waitForMemory();
+  const finalDoc = await mergeTempFiles(tempFiles);
+
+  // ── 7. Write final PDF to disk ──────────────────────────────────────────
+  const filename   = `certificates_job${jobId}_${Date.now()}.pdf`;
   const outputPath = path.join(OUTPUT_DIR, filename);
-  const pdfBytes   = await finalDoc.save();
-  fs.writeFileSync(outputPath, pdfBytes);
+  fs.writeFileSync(outputPath, await finalDoc.save());
 
-  console.info(`[Worker] Job ${job.id} complete — ${allStudents.length} certificates → ${outputPath}`);
+  // ── 8. Clean up Redis keys ───────────────────────────────────────────────
+  await cleanRedis(jobId, degreeList);
 
-  // Return value is stored in job.returnvalue and exposed via the status endpoint
+  await job.updateProgress({ processed: total, total });
+  console.info(`[Worker] Job ${jobId} complete → ${outputPath}`);
+
   return {
-    path: `/generated_pdfs/${filename}`,
-    count: allStudents.length,
-    unsupportedDegrees: unsupportedDegs,
-    message: unsupportedDegs.length
-      ? `Certificates generated. Note: missing templates for: ${unsupportedDegs.join(', ')}`
+    path:               `/generated_pdfs/${filename}`,
+    count:              total,
+    unsupportedDegrees: unsupported,
+    message: unsupported.length
+      ? `Done. Missing templates for: ${unsupported.join(', ')}`
       : 'Certificates generated successfully',
   };
+}
+
+async function cleanRedis(jobId, degreeList) {
+  const keys = [KEY_DEGLIST(jobId), ...degreeList.map(d => KEY_DEG(jobId, d))];
+  if (keys.length) await redisConnection.del(...keys);
 }
 
 // ---------------------------------------------------------------------------
 // Worker bootstrap
 // ---------------------------------------------------------------------------
-
-// Worker bootstrap — NO preWarm (lazy load saves ~6MB at startup)
-
 const worker = new Worker(QUEUE_NAME, processJob, {
-  connection: redisConnection,
-  concurrency: 1, // one job at a time to stay within 500MB RAM
+  connection:  redisConnection,
+  concurrency: 1,
+  lockDuration: 600_000, // 10-minute lock — allow slow jobs to finish
 });
 
-worker.on('completed', (job, result) => {
-  console.info(`[Worker] Job ${job.id} completed for user ${job.data.userId ?? 'unknown'}.`);
-});
+worker.on('completed', job => console.info(`[Worker] Job ${job.id} completed`));
+worker.on('failed',    (job, err) => console.error(`[Worker] Job ${job?.id} failed: ${err.message}`));
+worker.on('error',     err => console.error('[Worker] Error:', err));
 
-worker.on('failed', (job, err) => {
-  console.error(`[Worker] Job ${job?.id} failed: ${err.message}`);
-});
+console.info('[Worker] Certificate worker started (checkpoint mode)');
 
-worker.on('error', (err) => {
-  console.error('[Worker] Unhandled worker error:', err);
-});
-
-console.info('[Worker] Certificate generation worker started and listening for jobs…');
-
-// Graceful shutdown
 const shutdown = async (signal) => {
-  console.info(`[Worker] ${signal} received — shutting down gracefully…`);
+  console.info(`[Worker] ${signal} — shutting down…`);
   await worker.close();
-  await redisConnection.quit();
   process.exit(0);
 };
 process.on('SIGINT',  () => shutdown('SIGINT'));

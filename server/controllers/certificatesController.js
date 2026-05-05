@@ -181,7 +181,7 @@ const importCertificatesData = async (req, res) => {
 // --- Handler: get certificates (paginated with search and degree filter) ---
 const getCertificates = async (req, res) => {
   try {
-    const { page = 1, search = '', degree = '' } = req.query;
+    const { page = 1, search = '', degree = '', date = '' } = req.query;
     const limit = 100;
     const offset = (page - 1) * limit;
     const where = {};
@@ -199,6 +199,9 @@ const getCertificates = async (req, res) => {
     if (degree) {
       where.Degree = degree;
     }
+    if (date) {
+      where.Date = date;
+    }
     const certificates = await StudentCertificates.findAll({
       where,
       limit,
@@ -211,7 +214,15 @@ const getCertificates = async (req, res) => {
       order: [['Degree', 'ASC']],
     });
     const uniqueDegrees = uniqueDegreesQuery.map(d => d.Degree);
-    res.json({ certificates, uniqueDegrees });
+    
+    const uniqueDatesQuery = await StudentCertificates.findAll({
+      attributes: [[sequelize.fn('DISTINCT', sequelize.col('Date')), 'Date']],
+      where: { Date: { [Op.not]: null } },
+      order: [['Date', 'DESC']],
+    });
+    const uniqueDates = uniqueDatesQuery.map(d => d.Date);
+
+    res.json({ certificates, uniqueDegrees, uniqueDates });
   } catch (error) {
     console.error('Error fetching certificates:', error);
     res.status(500).json({ message: 'Error fetching certificates: ' + error.message });
@@ -221,7 +232,7 @@ const getCertificates = async (req, res) => {
 // --- Handler: get total count (with search and degree filter) ---
 const getTotalCount = async (req, res) => {
   try {
-    const { search = '', degree = '' } = req.query;
+    const { search = '', degree = '', date = '' } = req.query;
     const where = {};
     if (search) {
       where[Op.or] = [
@@ -236,6 +247,9 @@ const getTotalCount = async (req, res) => {
     }
     if (degree) {
       where.Degree = degree;
+    }
+    if (date) {
+      where.Date = date;
     }
     const count = await StudentCertificates.count({ where });
     res.json({ count });

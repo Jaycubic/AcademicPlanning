@@ -54,7 +54,7 @@ class CertificatesService {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
     try {
-      const response = await axios.get(`${API_URL}?page=${page}&search=${filters.search || ''}&degree=${filters.degree || ''}`, {
+      const response = await axios.get(`${API_URL}?page=${page}&search=${filters.search || ''}&degree=${filters.degree || ''}&date=${filters.date || ''}`, {
         headers,
         withCredentials: true
       });
@@ -68,7 +68,7 @@ class CertificatesService {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
     try {
-      const response = await axios.get(`${API_URL}/count?search=${filters.search || ''}&degree=${filters.degree || ''}`, {
+      const response = await axios.get(`${API_URL}/count?search=${filters.search || ''}&degree=${filters.degree || ''}&date=${filters.date || ''}`, {
         headers,
         withCredentials: true
       });

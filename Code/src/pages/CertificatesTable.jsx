@@ -46,7 +46,7 @@ function CertificatesTable() {
   const [certificates, setCertificates] = useState([]);
   const [totalCount, setTotalCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
-  const [filters, setFilters] = useState({ search: '', degree: '' });
+  const [filters, setFilters] = useState({ search: '', degree: '', date: '' });
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [selectedCertificates, setSelectedCertificates] = useState([]);
@@ -54,6 +54,7 @@ function CertificatesTable() {
   const [pdfPath, setPdfPath] = useState(null);
   const [completedCertificates, setCompletedCertificates] = useState([]);
   const [availableDegrees, setAvailableDegrees] = useState([]);
+  const [availableDates, setAvailableDates] = useState([]);
 
   const toast = useToast();
 
@@ -133,6 +134,7 @@ function CertificatesTable() {
 
         setCertificates(certificatesResponse.certificates);
         setAvailableDegrees(certificatesResponse.uniqueDegrees);
+        setAvailableDates(certificatesResponse.uniqueDates);
         setTotalCount(total);
         setTotalPages(Math.ceil(total / 100));
       } catch (error) {
@@ -147,7 +149,7 @@ function CertificatesTable() {
     };
 
     fetchData();
-  }, [currentPage, filters.search, filters.degree]);
+  }, [currentPage, filters.search, filters.degree, filters.date]);
 
   // Handle Google Sheet import
   const handleImportSheet = async () => {
@@ -165,6 +167,7 @@ function CertificatesTable() {
       ]);
       setCertificates(certificatesResponse.certificates);
       setAvailableDegrees(certificatesResponse.uniqueDegrees);
+      setAvailableDates(certificatesResponse.uniqueDates);
       setTotalCount(total);
     } catch (error) {
       showToast({
@@ -356,6 +359,16 @@ function CertificatesTable() {
               >
                 {availableDegrees.map(degree => (
                   <option key={degree} value={degree}>{degree}</option>
+                ))}
+              </Select>
+              <Select
+                placeholder="Filter by Date"
+                value={filters.date}
+                onChange={e => setFilters({ ...filters, date: e.target.value })}
+                maxW={{ md: '300px' }}
+              >
+                {availableDates.map(date => (
+                  <option key={date} value={date}>{date}</option>
                 ))}
               </Select>
             </Stack>

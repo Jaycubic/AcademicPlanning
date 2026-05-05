@@ -1,7 +1,24 @@
+// server/workers/certificatesWorker.js
+// Key change vs previous version:
+//   mergeTempFiles() (pdf-lib in-memory merge) is GONE.
+//   Replaced by mergeWithPdfUnite() — a child_process.execFile call to the
+//   system binary `pdfunite` (poppler-utils).  pdfunite reads and writes
+//   files sequentially on disk; Node's heap never holds the final document.
+//
+// Install once on the server:
+//   sudo apt install -y poppler-utils
+//
+// Everything else (degree-by-degree processing, Redis checkpointing,
+// memory guard, GC pause) is unchanged.
+
 'use strict';
 
-const fs   = require('fs');
-const path = require('path');
+const fs            = require('fs');
+const path          = require('path');
+const { execFile }  = require('child_process');
+const { promisify } = require('util');
+
+const execFileAsync = promisify(execFile);
 
 const { Worker }                     = require('bullmq');
 const { PDFDocument, TextAlignment } = require('pdf-lib');
@@ -16,12 +33,12 @@ const { Op }                          = require('sequelize');
 // Constants
 // ---------------------------------------------------------------------------
 const OUTPUT_DIR    = '/opt/View/AcademicPlanning/server/generated_pdfs';
-const DB_BATCH      = 25;    // students fetched per DB query
+const DB_BATCH      = 25;
 const MAX_STUDENTS  = 100;
-const MEM_THRESHOLD = 380 * 1024 * 1024; // 380 MB heap — pause before 500 MB limit
-const GC_PAUSE_MS   = 500;               // ms to sleep after each degree so GC can run
+const MEM_THRESHOLD = 380 * 1024 * 1024; // 380 MB — pause before Node OOMs
+const GC_PAUSE_MS   = 500;
 
-// Redis checkpoint key helpers
+// Redis checkpoint keys
 const KEY_DEGLIST = (jid)      => `cert:${jid}:deglist`;
 const KEY_DEG     = (jid, deg) => `cert:${jid}:deg:${Buffer.from(deg).toString('base64')}`;
 const KEY_TTL     = 3600; // 1 hour
@@ -35,14 +52,14 @@ function formatDate(input) {
   if (isNaN(d.getTime())) return 'N/A';
   const MONTHS = ['January','February','March','April','May','June',
                   'July','August','September','October','November','December'];
-  const n = d.getDate();
-  const ord = n > 3 && n < 21 ? 'th'
-    : ['th','st','nd','rd'][n % 10] ?? 'th';
+  const n   = d.getDate();
+  const ord = n > 3 && n < 21 ? 'th' : (['th','st','nd','rd'][n % 10] ?? 'th');
   return `${MONTHS[d.getMonth()]} ${n}${ord}, ${d.getFullYear()}`;
 }
 
 // ---------------------------------------------------------------------------
-// Build ONE student page — sequential font embeds to keep spikes low
+// Build ONE student page
+// Sequential font embeds keep per-call heap spike small.
 // ---------------------------------------------------------------------------
 async function buildStudentPage(student, templateBytes, fonts) {
   const pdf = await PDFDocument.load(templateBytes, { ignoreEncryption: true });
@@ -84,7 +101,7 @@ async function buildStudentPage(student, templateBytes, fonts) {
 
 // ---------------------------------------------------------------------------
 // Process ONE degree → write temp PDF to disk → return file path
-// RAM is freed after this function returns (degDoc goes out of scope)
+// degDoc goes out of scope on return → GC-eligible immediately.
 // ---------------------------------------------------------------------------
 async function processDegreeToFile(jobId, degree, students, templateBytes, fonts) {
   const degDoc = await PDFDocument.create();
@@ -93,7 +110,7 @@ async function processDegreeToFile(jobId, degree, students, templateBytes, fonts
     const pageDoc = await buildStudentPage(student, templateBytes, fonts);
     const [copied] = await degDoc.copyPages(pageDoc, [0]);
     degDoc.addPage(copied);
-    // pageDoc → unreachable → eligible for GC
+    // pageDoc → unreachable → GC-eligible
   }
 
   if (!fs.existsSync(OUTPUT_DIR)) fs.mkdirSync(OUTPUT_DIR, { recursive: true });
@@ -102,48 +119,68 @@ async function processDegreeToFile(jobId, degree, students, templateBytes, fonts
   const tmpPath  = path.join(OUTPUT_DIR, `_tmp_job${jobId}_${safeName}_${Date.now()}.pdf`);
   fs.writeFileSync(tmpPath, await degDoc.save());
   return tmpPath;
-  // degDoc goes out of scope here → GC reclaims it
+  // degDoc goes out of scope → heap reclaimed
 }
 
 // ---------------------------------------------------------------------------
-// Merge all degree files → single final PDF (one degree loaded at a time)
+// ✅ THE FIX: Merge degree files on disk using pdfunite
+//
+// Why this is the right solution:
+//   - pdfunite (poppler-utils) merges PDF files by reading each one
+//     sequentially and writing directly to the output file on disk.
+//   - Node's V8 heap is completely uninvolved — the final PDF is never
+//     a JavaScript object at all.
+//   - Peak RSS during merge ≈ size of ONE page, not size of ALL pages.
+//
+// Contrast with the old approach:
+//   await finalDoc.copyPages(degDoc, [...])  ← entire document in JS heap
+//   await finalDoc.save()                    ← second copy as Uint8Array
+//   fs.writeFileSync(path, bytes)            ← third copy as Buffer
+//   Peak heap ≈ 3× final PDF size
+//
+// Falls back gracefully if pdfunite is not installed:
+//   returns { merged: false } → worker returns individual file paths instead.
 // ---------------------------------------------------------------------------
-async function mergeTempFiles(filePaths) {
-  const final = await PDFDocument.create();
-
-  for (const fp of filePaths) {
-    if (!fs.existsSync(fp)) { console.warn(`[Worker] Temp file missing: ${fp}`); continue; }
-
-    const bytes  = fs.readFileSync(fp);
-    const degDoc = await PDFDocument.load(bytes);
-    const count  = degDoc.getPageCount();
-    const copied = await final.copyPages(degDoc, Array.from({ length: count }, (_, i) => i));
-    copied.forEach(p => final.addPage(p));
-
-    // degDoc + bytes → unreachable after this iteration
-    try { fs.unlinkSync(fp); } catch (_) {}
-    console.info(`[Worker] Merged ${count} page(s) from ${path.basename(fp)}`);
+async function mergeWithPdfUnite(tempFiles, outputPath) {
+  // Check pdfunite is available
+  try {
+    await execFileAsync('which', ['pdfunite']);
+  } catch (_) {
+    console.warn('[Worker] pdfunite not found — falling back to multi-file mode.');
+    console.warn('[Worker] Install with: sudo apt install -y poppler-utils');
+    return { merged: false };
   }
 
-  return final;
+  // pdfunite <file1> <file2> ... <output>
+  await execFileAsync('pdfunite', [...tempFiles, outputPath], {
+    maxBuffer: 10 * 1024 * 1024, // 10 MB stderr/stdout guard (pdfunite is silent on success)
+    timeout:   300_000,           // 5-minute hard timeout
+  });
+
+  // Clean up temp files now that merge succeeded
+  for (const fp of tempFiles) {
+    try { fs.unlinkSync(fp); } catch (_) {}
+  }
+
+  console.info(`[Worker] pdfunite merged ${tempFiles.length} file(s) → ${path.basename(outputPath)}`);
+  return { merged: true };
 }
 
 // ---------------------------------------------------------------------------
-// Memory pressure guard — pause until heap drops below threshold
+// Memory pressure guard
 // ---------------------------------------------------------------------------
 async function waitForMemory() {
   let heapUsed = process.memoryUsage().heapUsed;
   if (heapUsed < MEM_THRESHOLD) return;
 
-  console.warn(`[Worker] Heap ${Math.round(heapUsed / 1024 / 1024)}MB — pausing for GC…`);
-  // Give the GC a few rounds
+  console.warn(`[Worker] Heap ${Math.round(heapUsed / 1024 / 1024)} MB — pausing for GC…`);
   for (let i = 0; i < 5; i++) {
     await new Promise(r => setTimeout(r, GC_PAUSE_MS));
     if (global.gc) global.gc();
     heapUsed = process.memoryUsage().heapUsed;
     if (heapUsed < MEM_THRESHOLD) break;
   }
-  console.info(`[Worker] Heap after GC: ${Math.round(heapUsed / 1024 / 1024)}MB`);
+  console.info(`[Worker] Heap after GC: ${Math.round(heapUsed / 1024 / 1024)} MB`);
 }
 
 // ---------------------------------------------------------------------------
@@ -151,7 +188,7 @@ async function waitForMemory() {
 // ---------------------------------------------------------------------------
 async function processJob(job) {
   const jobId = job.id;
-  console.info(`[Worker] Job ${jobId} started`);
+  console.info(`[Worker] Job ${jobId} started  heap=${Math.round(process.memoryUsage().heapUsed/1024/1024)}MB`);
 
   const { studentIds } = job.data;
   if (!Array.isArray(studentIds) || !studentIds.length)
@@ -161,7 +198,7 @@ async function processJob(job) {
 
   const ids = studentIds.map(Number).filter(n => !isNaN(n));
 
-  // ── 1. Fetch students from DB in small batches ──────────────────────────
+  // ── 1. Fetch students in small DB batches ───────────────────────────────
   const allStudents = [];
   for (let i = 0; i < ids.length; i += DB_BATCH) {
     const batch = await StudentCertificates.findAll({
@@ -180,13 +217,13 @@ async function processJob(job) {
     degreeGroups.get(d).push(s);
   }
 
-  const total      = allStudents.length;
-  const degreeList = [...degreeGroups.keys()];
-  const fonts      = cache.getFonts();
+  const total       = allStudents.length;
+  const degreeList  = [...degreeGroups.keys()];
+  const fonts       = cache.getFonts();
   const unsupported = [];
-  let   processed  = 0;
+  let   processed   = 0;
 
-  // ── 3. Resume checkpoint: load previously-completed degrees from Redis ──
+  // ── 3. Resume checkpoint ────────────────────────────────────────────────
   const savedList = await redisConnection.get(KEY_DEGLIST(jobId));
   const done      = new Set();
 
@@ -196,18 +233,18 @@ async function processJob(job) {
       if (fp && fs.existsSync(fp)) {
         done.add(deg);
         processed += degreeGroups.get(deg)?.length ?? 0;
-        console.info(`[Worker] Resume: skipping "${deg}" (already on disk)`);
+        console.info(`[Worker] Resume: skipping "${deg}" (temp file exists)`);
       }
     }
   } else {
     await redisConnection.setex(KEY_DEGLIST(jobId), KEY_TTL, JSON.stringify(degreeList));
   }
 
-  await job.updateProgress({ processed, total });
+  await job.updateProgress({ processed, total, stage: 'processing' });
 
-  // ── 4. Process each degree: sequential, one at a time ──────────────────
+  // ── 4. Process each degree sequentially → disk ──────────────────────────
   for (const [degree, students] of degreeGroups) {
-    if (done.has(degree)) continue; // already checkpointed
+    if (done.has(degree)) continue;
 
     const templateBytes = cache.getTemplate(degree);
     if (!templateBytes) {
@@ -216,25 +253,22 @@ async function processJob(job) {
       continue;
     }
 
-    console.info(`[Worker] Degree "${degree}" — ${students.length} student(s)`);
+    console.info(`[Worker] "${degree}" — ${students.length} student(s)  heap=${Math.round(process.memoryUsage().heapUsed/1024/1024)}MB`);
 
-    // Memory guard before starting a new degree
     await waitForMemory();
 
     const tmpPath = await processDegreeToFile(jobId, degree, students, templateBytes, fonts);
-
-    // Checkpoint: store temp file path in Redis
     await redisConnection.setex(KEY_DEG(jobId, degree), KEY_TTL, tmpPath);
 
     processed += students.length;
-    await job.updateProgress({ processed, total });
+    await job.updateProgress({ processed, total, stage: 'processing' });
 
-    // Brief pause → GC runs, heap drops, OS reclaims pages
+    // Let GC collect degDoc from processDegreeToFile before next degree
     await new Promise(r => setTimeout(r, GC_PAUSE_MS));
-    console.info(`[Worker] Heap after degree: ${Math.round(process.memoryUsage().heapUsed / 1024 / 1024)}MB`);
+    console.info(`[Worker] Heap after degree: ${Math.round(process.memoryUsage().heapUsed/1024/1024)}MB`);
   }
 
-  // ── 5. Collect all temp files (from Redis, in original degree order) ────
+  // ── 5. Collect temp files in degree order ───────────────────────────────
   const tempFiles = [];
   for (const deg of degreeList) {
     const fp = await redisConnection.get(KEY_DEG(jobId, deg));
@@ -250,23 +284,49 @@ async function processJob(job) {
     );
   }
 
-  // ── 6. Merge degree files into one final PDF (one file at a time) ───────
-  console.info(`[Worker] Merging ${tempFiles.length} degree file(s)…`);
+  // ── 6. Disk-level merge via pdfunite — heap stays flat ──────────────────
+  await job.updateProgress({ processed: total, total, stage: 'merging' });
   await waitForMemory();
-  const finalDoc = await mergeTempFiles(tempFiles);
 
-  // ── 7. Write final PDF to disk ──────────────────────────────────────────
+  if (!fs.existsSync(OUTPUT_DIR)) fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+
   const filename   = `certificates_job${jobId}_${Date.now()}.pdf`;
   const outputPath = path.join(OUTPUT_DIR, filename);
-  fs.writeFileSync(outputPath, await finalDoc.save());
+
+  let mergeResult;
+  try {
+    mergeResult = await mergeWithPdfUnite(tempFiles, outputPath);
+  } catch (err) {
+    await cleanRedis(jobId, degreeList);
+    throw err; // propagate to BullMQ for retry
+  }
+
+  // ── 7. Fallback: pdfunite not installed → return individual files ────────
+  if (!mergeResult.merged) {
+    await cleanRedis(jobId, degreeList);
+    await job.updateProgress({ processed: total, total, stage: 'done' });
+
+    return {
+      merged:             false,
+      files:              tempFiles.map(fp => `/generated_pdfs/${path.basename(fp)}`),
+      count:              total,
+      unsupportedDegrees: unsupported,
+      message: [
+        `Returning ${tempFiles.length} separate PDF file(s) — pdfunite not installed.`,
+        'Run: sudo apt install -y poppler-utils  to enable single-file output.',
+        unsupported.length ? `Missing templates for: ${unsupported.join(', ')}` : '',
+      ].filter(Boolean).join(' '),
+    };
+  }
 
   // ── 8. Clean up Redis keys ───────────────────────────────────────────────
   await cleanRedis(jobId, degreeList);
+  await job.updateProgress({ processed: total, total, stage: 'done' });
 
-  await job.updateProgress({ processed: total, total });
-  console.info(`[Worker] Job ${jobId} complete → ${outputPath}`);
+  console.info(`[Worker] Job ${jobId} done → ${outputPath}  heap=${Math.round(process.memoryUsage().heapUsed/1024/1024)}MB`);
 
   return {
+    merged:             true,
     path:               `/generated_pdfs/${filename}`,
     count:              total,
     unsupportedDegrees: unsupported,
@@ -276,6 +336,7 @@ async function processJob(job) {
   };
 }
 
+// ---------------------------------------------------------------------------
 async function cleanRedis(jobId, degreeList) {
   const keys = [KEY_DEGLIST(jobId), ...degreeList.map(d => KEY_DEG(jobId, d))];
   if (keys.length) await redisConnection.del(...keys);
@@ -285,16 +346,16 @@ async function cleanRedis(jobId, degreeList) {
 // Worker bootstrap
 // ---------------------------------------------------------------------------
 const worker = new Worker(QUEUE_NAME, processJob, {
-  connection:  redisConnection,
-  concurrency: 1,
-  lockDuration: 600_000, // 10-minute lock — allow slow jobs to finish
+  connection:   redisConnection,
+  concurrency:  1,
+  lockDuration: 600_000,
 });
 
-worker.on('completed', job => console.info(`[Worker] Job ${job.id} completed`));
+worker.on('completed', job       => console.info(`[Worker] Job ${job.id} completed`));
 worker.on('failed',    (job, err) => console.error(`[Worker] Job ${job?.id} failed: ${err.message}`));
-worker.on('error',     err => console.error('[Worker] Error:', err));
+worker.on('error',     err       => console.error('[Worker] Error:', err));
 
-console.info('[Worker] Certificate worker started (checkpoint mode)');
+console.info('[Worker] Certificate worker started (pdfunite disk-merge mode)');
 
 const shutdown = async (signal) => {
   console.info(`[Worker] ${signal} — shutting down…`);

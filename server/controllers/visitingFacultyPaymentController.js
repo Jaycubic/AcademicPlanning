@@ -82,29 +82,45 @@ async function getPayments(req, res) {
   }
 }
 
+// ── Mapping from JS attribute name → actual quoted DB column name ─────────────
+// Required because DB columns have spaces/capitals and sequelize.col() does NOT
+// translate via the model's `field` mapping — it uses the literal string given.
+const FIELD_MAP = {
+  faculty_name:        '"Faculty Name"',
+  semester:            '"Semester"',
+  course_code:         '"Course Code"',
+  section:             '"Section"',
+  ug_pg:               '"Undergraduate/Postgraduate"',
+  area:                '"Area"',
+  course_level:        '"Course Level"',
+  school:              '"School"',
+  type_of_payment:     '"Type of Payment"',
+  program_manager:     '"Program Manager"',
+  designation:         '"Designation"',
+  faculty_coming_from: '"Faculty Coming From"',
+  gst_applicable:      '"GST Applicable"',
+};
+
 // ── GET /api/visiting-faculty-payment/unique  (distinct values for filters) ──
 async function getUniqueValues(req, res) {
   try {
     const { column, search } = req.query;
-    const allowedColumns = [
-      'faculty_name', 'semester', 'course_code', 'section', 'ug_pg',
-      'area', 'course_level', 'school', 'type_of_payment', 'program_manager',
-      'designation', 'faculty_coming_from', 'gst_applicable',
-    ];
-    if (!allowedColumns.includes(column)) {
+    if (!FIELD_MAP[column]) {
       return res.status(400).json({ message: 'Invalid column' });
     }
-    const where = {};
+
+    const dbCol = FIELD_MAP[column]; // e.g. '"School"' or '"Program Manager"'
+    let sql = `SELECT DISTINCT ${dbCol} AS val FROM app.visiting_faculty_payment WHERE ${dbCol} IS NOT NULL`;
+    const replacements = {};
+
     if (search) {
-      where[column] = { [Op.iLike]: `%${search}%` };
+      sql += ` AND ${dbCol} ILIKE :search`;
+      replacements.search = `%${search}%`;
     }
-    const rows = await VisitingFacultyPayment.findAll({
-      attributes: [[sequelize.fn('DISTINCT', sequelize.col(column)), column]],
-      where,
-      order: [[column, 'ASC']],
-      raw: true,
-    });
-    return res.json(rows.map(r => r[column]));
+    sql += ` ORDER BY ${dbCol} ASC`;
+
+    const rows = await sequelize.query(sql, { replacements, type: QueryTypes.SELECT });
+    return res.json(rows.map(r => r.val));
   } catch (err) {
     console.error('[VFPayment] getUniqueValues error:', err);
     return res.status(500).json({ message: 'Server error', error: err.message });

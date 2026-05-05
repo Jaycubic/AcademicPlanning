@@ -378,7 +378,8 @@ async function importFromSheet(req, res) {
     console.log(`[VFPayment] Prepared ${records.length} rows for import.`);
 
     await sequelize.transaction(async (t) => {
-      await VisitingFacultyPayment.destroy({ where: {}, transaction: t });
+      // Use TRUNCATE instead of DELETE to avoid Postgres REPLICA IDENTITY errors on tables without PKs
+      await sequelize.query('TRUNCATE TABLE app.visiting_faculty_payment;', { transaction: t });
       await VisitingFacultyPayment.bulkCreate(records, { transaction: t });
     });
 

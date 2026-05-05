@@ -80,6 +80,7 @@ export const NAVIGATION_DATA = [
       { name: 'Faculty Records', href: '/faculty', icon: IdentificationIcon, roles: ['admin', 'AdminLite'] },
       { name: 'Faculty Activation Records', href: '/faculty-activation', icon: KeyIcon, roles: ['admin', 'AdminLite'] },
       { name: 'Faculty Profile', href: '/faculty-profile', icon: UserCircleIcon, roles: ['admin'] },
+      { name: 'Visiting Faculty Payment', href: '/visiting-faculty-payment', icon: ClipboardDocumentCheckIcon, roles: ['admin'] },
     ]
   },
 

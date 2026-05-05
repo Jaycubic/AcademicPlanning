@@ -206,42 +206,61 @@ function CertificatesTable() {
     }
   };
 
-  // Handle generate
+  // Handle generate — enqueues job (202) then polls for completion
   const handleGenerateCertificates = async () => {
     if (selectedCertificates.length === 0) {
-      showToast({
-        title: 'No selection',
-        status: 'error',
-        message: 'No certificates selected. Please select at least one certificate to generate.',
-      });
+      showToast({ title: 'No selection', status: 'error', message: 'Please select at least one certificate to generate.' });
       return;
     }
     const validIds = selectedCertificates.filter(id => id != null && !isNaN(parseInt(id, 10)));
     if (validIds.length === 0) {
-      showToast({
-        title: 'Invalid selection',
-        status: 'error',
-        message: 'No valid certificate IDs selected',
-      });
+      showToast({ title: 'Invalid selection', status: 'error', message: 'No valid certificate IDs selected' });
       return;
     }
+
     setIsGenerating(true);
+    setPdfPath(null);
+
     try {
-      const response = await certificatesService.generateCertificate(validIds);
-      setPdfPath(response.path);
+      // 1. Submit the job — backend returns 202 + jobId immediately
+      const { jobId } = await certificatesService.generateCertificate(validIds);
+
       showToast({
-        title: 'Certificates Generated',
-        status: 'success',
-        message: response.message || 'The student certificates have been generated successfully',
+        title: 'Generation Queued',
+        status: 'info',
+        message: `Job ${jobId} queued. Generating certificates in the background...`,
       });
+
+      // 2. Poll /certificates/job/:id/status every 3 seconds
+      const poll = setInterval(async () => {
+        try {
+          const status = await certificatesService.getJobStatus(jobId);
+
+          if (status.state === 'completed') {
+            clearInterval(poll);
+            setIsGenerating(false);
+            setPdfPath(status.result.path);
+            showToast({
+              title: 'Certificates Ready',
+              status: 'success',
+              message: status.result.message || 'Certificates generated successfully',
+            });
+          } else if (status.state === 'failed') {
+            clearInterval(poll);
+            setIsGenerating(false);
+            showToast({ title: 'Generation Failed', status: 'error', message: status.error || 'Unknown error' });
+          }
+          // 'waiting' / 'active' → keep polling
+        } catch (pollErr) {
+          clearInterval(poll);
+          setIsGenerating(false);
+          showToast({ title: 'Polling Error', status: 'error', message: pollErr });
+        }
+      }, 3000);
+
     } catch (error) {
-      showToast({
-        title: 'Generation failed',
-        status: 'error',
-        message: error,
-      });
-    } finally {
       setIsGenerating(false);
+      showToast({ title: 'Generation failed', status: 'error', message: error });
     }
   };
 

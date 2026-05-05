@@ -16,4 +16,7 @@ router.get('/', validateToken, certificatesController.getCertificates);
 // Get total count (query: ?search=foo) — authenticated users
 router.get('/count', validateToken, certificatesController.getTotalCount);
 
+// Poll job status — authenticated users
+router.get('/job/:id/status', validateToken, certificatesController.getJobStatus);
+
 module.exports = router;

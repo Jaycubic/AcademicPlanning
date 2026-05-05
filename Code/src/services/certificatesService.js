@@ -64,6 +64,20 @@ class CertificatesService {
     }
   }
 
+  async getJobStatus(jobId) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.get(`${API_URL}/job/${jobId}/status`, {
+        headers,
+        withCredentials: true
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, 'Failed to fetch job status');
+    }
+  }
+
   async getTotalCount(filters) {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };

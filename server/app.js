@@ -117,6 +117,8 @@ const webhookRoutes = require('./routes/webhookRoutes');
 const communicationDashboardRoutes = require('./routes/communicationDashboardRoutes');
 const endTermFeedbackDashboardRoutes = require('./routes/endTermFeedbackDashboardRoutes');
 const certificatesRoutes = require('./routes/certificatesRoutes.js');
+// BullMQ worker: runs in-process so the Express + Worker share one PM2 slot
+require('./workers/certificatesWorker');
 
 // Ensure new communication models are registered with Sequelize before sync()
 require('./models/EmailConfiguration');

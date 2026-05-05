@@ -12,7 +12,7 @@ const fs = require('fs');
 // controller validation AND the worker)
 // ---------------------------------------------------------------------------
 const DEGREE_TEMPLATES = {
-  "Master of Business Administration (Communications Management)": '/opt/View/AcademicPlanning/server/controllers/MasterBACA.pdf',
+  "Master of Business Administration (Communications Management)": '/opt/View/StudentTrackingSystem/server/controllers/MasterBACA.pdf',
   "Bachelor of Design":                                             '/opt/View/AcademicPlanning/server/controllers/BDES.pdf',
   "Master of Business Administration":                             '/opt/View/AcademicPlanning/server/controllers/MasterBA.pdf',
   "Bachelor of Arts":                                              '/opt/View/AcademicPlanning/server/controllers/BA.pdf',

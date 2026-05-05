@@ -1,22 +1,29 @@
 // src/services/visitingFacultyPaymentService.js
 import axios from 'axios';
+import { load } from '@fingerprintjs/fingerprintjs';
 
 const API_URL = '/api/visiting-faculty-payment';
 
 class VisitingFacultyPaymentService {
-  _headers() {
-    const headers = {};
-    const token = localStorage.getItem('token');
-    if (token && token !== 'undefined' && token !== 'null') {
-      headers['Authorization'] = `Bearer ${token}`;
+  async getDeviceId() {
+    let deviceId = localStorage.getItem('deviceId');
+    if (!deviceId) {
+      const fp = await load();
+      const result = await fp.get();
+      deviceId = result.visitorId;
+      localStorage.setItem('deviceId', deviceId);
     }
-    return headers;
+    return deviceId;
   }
 
   async getPayments(page = 1, limit = 100, filters = {}, sortField = '', sortDir = '') {
-    const headers = this._headers();
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
     const params = { page, limit, ...filters };
-    if (sortField) { params.sortField = sortField; params.sortDir = sortDir; }
+    if (sortField) {
+      params.sortField = sortField;
+      params.sortDir = sortDir;
+    }
     try {
       const response = await axios.get(API_URL, { params, headers, withCredentials: true });
       return response.data;
@@ -26,7 +33,8 @@ class VisitingFacultyPaymentService {
   }
 
   async getUnique(column, search = '') {
-    const headers = this._headers();
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
     const searchParam = search ? `&search=${encodeURIComponent(search)}` : '';
     try {
       const response = await axios.get(`${API_URL}/unique?column=${column}${searchParam}`, { headers, withCredentials: true });
@@ -37,7 +45,8 @@ class VisitingFacultyPaymentService {
   }
 
   async importFromSheet() {
-    const headers = this._headers();
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
     try {
       const response = await axios.post(`${API_URL}/import`, {}, { headers, withCredentials: true });
       return response.data;

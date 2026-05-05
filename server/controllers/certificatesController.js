@@ -24,7 +24,7 @@ const { DEGREE_TEMPLATES }          = require('../service/resourceCache');
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
-const MAX_STUDENTS_PER_REQUEST = 500;
+const MAX_STUDENTS_PER_REQUEST = 100; // matches worker hard cap
 const IMPORT_BATCH_SIZE        = 500; // rows per bulkCreate batch
 const PAGE_LIMIT               = 100;
 

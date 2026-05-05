@@ -15,7 +15,6 @@ const path = require('path');
 const { Worker }              = require('bullmq');
 const { PDFDocument, TextAlignment } = require('pdf-lib');
 const fontkit                 = require('fontkit');
-const pLimit                  = require('p-limit'); // npm i p-limit@3
 
 const { redisConnection, QUEUE_NAME } = require('../queues/certificatesQueue');
 const { cache, DEGREE_TEMPLATES }     = require('../service/resourceCache');
@@ -25,10 +24,9 @@ const { Op }                          = require('sequelize');
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
-const OUTPUT_DIR   = '/opt/View/StudentTrackingSystem/server/generated_pdfs';
-const BATCH_SIZE   = 50;   // students fetched from DB at a time
-const CONCURRENCY  = 2;    // parallel PDF page builds per batch (CPU-bound guard)
-const MAX_STUDENTS = 500;  // hard request limit
+const OUTPUT_DIR   = '/opt/View/AcademicPlanning/server/generated_pdfs';
+const BATCH_SIZE   = 25;   // students fetched from DB per round-trip
+const MAX_STUDENTS = 100;  // hard cap — queue multiple jobs for larger sets
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -71,26 +69,22 @@ const formatDate = (dateInput) => {
  * @returns {Promise<PDFDocument>}
  */
 async function buildStudentPage(student, templateBytes, fontBuffers) {
-  const pdf = await PDFDocument.load(templateBytes);
+  const pdf = await PDFDocument.load(templateBytes, { ignoreEncryption: true });
   pdf.registerFontkit(fontkit);
 
-  // Embed fonts into this document instance (pdf-lib requires this per-doc)
-  const [regular, italic, bold, boldItalic] = await Promise.all([
-    pdf.embedFont(fontBuffers.regular),
-    pdf.embedFont(fontBuffers.italic),
-    pdf.embedFont(fontBuffers.bold),
-    pdf.embedFont(fontBuffers.boldItalic),
-  ]);
+  // Embed fonts sequentially to avoid concurrent memory spikes
+  const regular    = await pdf.embedFont(fontBuffers.regular);
+  const italic     = await pdf.embedFont(fontBuffers.italic);
+  const bold       = await pdf.embedFont(fontBuffers.bold);
+  const boldItalic = await pdf.embedFont(fontBuffers.boldItalic);
 
   const form = pdf.getForm();
 
-  // --- Computed display values ---
   const upperGender  = student.Gender ? student.Gender.toUpperCase() : '';
   const genderValue  = upperGender === 'MALE' ? 'He' : (upperGender === 'FEMALE' ? 'She' : (student.Gender || 'N/A'));
   const gender2Value = genderValue === 'She' ? 'her' : (genderValue === 'He' ? 'his' : '');
   const dateValue    = formatDate(student.Date);
 
-  // --- Field definitions ---
   const fields = [
     { label: 'Name',         value: student.Name        || 'N/A', font: bold,       fontSize: 28, centered: true  },
     { label: 'Rank',         value: student.Rank        || 'N/A', font: boldItalic, fontSize: 28, centered: true  },
@@ -109,8 +103,7 @@ async function buildStudentPage(student, templateBytes, fontBuffers) {
       if (f.centered) field.setAlignment(TextAlignment.Center);
       field.updateAppearances(f.font);
     } catch (e) {
-      // Field may not exist in some templates — log and continue
-      console.warn(`[Worker] Field "${f.label}" missing in template for degree. Skipping. (${e.message})`);
+      console.warn(`[Worker] Field "${f.label}" not found — skipping. (${e.message})`);
     }
   }
 
@@ -173,10 +166,13 @@ async function processJob(job) {
   const fontBuffers     = cache.getFonts();
   const unsupportedDegs = [];
   let   hasPages        = false;
-  let   processed       = 0;             // running count of built pages
+  let   processed       = 0;
   const total           = allStudents.length;
-  const limit           = pLimit(CONCURRENCY);
 
+  // *** Process SEQUENTIALLY — one student at a time ***
+  // This is the critical memory fix: we never hold more than one
+  // per-student PDFDocument in memory at once. After copyPages() the
+  // per-student doc becomes unreachable and can be GC'd.
   for (const [degree, group] of degreeGroups) {
     const templateBytes = cache.getTemplate(degree);
     if (!templateBytes) {
@@ -185,19 +181,16 @@ async function processJob(job) {
       continue;
     }
 
-    const pageDocs = await Promise.all(
-      group.map(student =>
-        limit(() => buildStudentPage(student, templateBytes, fontBuffers))
-      )
-    );
-
-    for (const pageDoc of pageDocs) {
+    for (const student of group) {
+      // Build one page — sequential, never parallel
+      const pageDoc = await buildStudentPage(student, templateBytes, fontBuffers);
       const [copied] = await finalDoc.copyPages(pageDoc, [0]);
       finalDoc.addPage(copied);
       hasPages = true;
       processed++;
-      // Emit {processed, total} so the frontend can show X / Y
+      // Emit {processed, total} for the X/Y progress banner
       await job.updateProgress({ processed, total });
+      // pageDoc is now unreachable; GC will reclaim it
     }
   }
 
@@ -237,12 +230,11 @@ async function processJob(job) {
 // Worker bootstrap
 // ---------------------------------------------------------------------------
 
-// Pre-warm the resource cache before accepting jobs
-cache.preWarm();
+// Worker bootstrap — NO preWarm (lazy load saves ~6MB at startup)
 
 const worker = new Worker(QUEUE_NAME, processJob, {
   connection: redisConnection,
-  concurrency: 3, // how many jobs this worker processes simultaneously
+  concurrency: 1, // one job at a time to stay within 500MB RAM
 });
 
 worker.on('completed', (job, result) => {

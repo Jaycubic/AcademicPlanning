@@ -28,16 +28,31 @@ const SkeletonRow = ({ cols = 8 }) => (
 
 // ── Column definitions ────────────────────────────────────────────────────────
 const COLUMNS = [
-  { key: 'sn',                       label: 'S.N.' },
-  { key: 'payment_date',             label: 'Payment Date' },
-  { key: 'semester',                 label: 'Semester' },
-  { key: 'course_code',              label: 'Course Code' },
-  { key: 'course_title',             label: 'Course Title' },
-  { key: 'total_honorarium',         label: 'Total Honorarium' },
-  { key: 'total_amount_to_be_paid',  label: 'Total Amt (Paid)' },
-  { key: 'amount_credited_to_bank',  label: 'Amt Credited' },
-  { key: 'type_of_payment',          label: 'Payment Type' },
-  { key: 'remarks',                  label: 'Remarks' },
+  { key: 'faculty_name',              label: 'Full Name' },
+  { key: 'course_code',               label: 'course code' },
+  { key: 'name_as_per_bank',          label: 'name as per bank' },
+  { key: 'course_offering_id',        label: 'course offering id' },
+  { key: 'course_title',              label: 'course title' },
+  { key: 'credits',                   label: 'credits' },
+  { key: 'sessions',                  label: '#planned sessions' },
+  { key: 'actual_sessions_conducted', label: 'actual sessions conducted' },
+  { key: 'honorarium_per_session',    label: 'honorarium per session' },
+  { key: 'type_of_payment',           label: 'payment type' },
+  { key: 'total_honorarium',          label: 'total honorarium' },
+  { key: 'gst_applicable',            label: 'GST applicable' },
+  { key: 'gst_18',                    label: 'GST 18%' },
+  { key: 'honorarium',                label: 'honorarium' },
+  { key: 'partial_payment_sessions',  label: '#of actual sessions for partial payments' },
+  { key: 'final_payment_sessions',    label: 'number of sessions for final payment' },
+  { key: 'honorarium_f',              label: 'honorium (F)' },
+  { key: 'gst_18_f',                  label: 'GST(F)' },
+  { key: 'convenience_f',             label: 'convenience (F)' },
+  { key: 'total_amount_to_be_paid',   label: 'Total amount paid partial' },
+  { key: 'total_amount_f',            label: 'Total amount paid final' },
+  { key: 'tds_10',                    label: 'TDS10% in partial' },
+  { key: 'amount_credited_to_bank',   label: 'amount credited' },
+  { key: 'tds_10_1',                  label: 'TDS10%' },
+  { key: 'total_amount_credited',     label: 'amount credited ' },
 ];
 
 function FacultyPaymentView() {
@@ -199,20 +214,26 @@ function FacultyPaymentView() {
               ) : (
                 paymentData.data.map((record, idx) => (
                   <Card key={record.id || idx} bg={bgColor} w="100%" p={4} variant="outline">
-                    <Stack direction="column" align="start" spacing={1}>
-                      <HStack justify="space-between" w="100%">
-                        <Text fontWeight="bold" fontSize="sm">{record.course_title || '—'}</Text>
+                    <Stack direction="column" align="start" spacing={2}>
+                      <HStack justify="space-between" w="100%" borderBottom="1px solid" borderColor={borderColor} pb={2}>
+                        <Text fontWeight="bold" fontSize="sm" noOfLines={2}>{record.course_title || '—'}</Text>
                         {record.type_of_payment && (
                           <Badge colorScheme={record.type_of_payment?.toLowerCase().includes('final') ? 'green' : 'orange'} fontSize="xs">
                             {record.type_of_payment}
                           </Badge>
                         )}
                       </HStack>
-                      <Text fontSize="xs" color={textColor}>Course Code: {record.course_code || '—'}</Text>
-                      <Text fontSize="xs" color={textColor}>Semester: {record.semester || '—'} | Date: {record.payment_date || '—'}</Text>
-                      <Text fontSize="xs" color={textColor}>Total Honorarium: {record.total_honorarium || '—'}</Text>
-                      <Text fontSize="xs" color={textColor}>Amount Credited: {record.amount_credited_to_bank || '—'}</Text>
-                      {record.remarks && <Text fontSize="xs" color="gray.500" fontStyle="italic">{record.remarks}</Text>}
+                      <Box w="100%">
+                        {COLUMNS.map(col => {
+                          if (col.key === 'course_title' || col.key === 'type_of_payment') return null; // Already at top
+                          return (
+                            <Flex key={col.key} justify="space-between" py={1} borderBottom="1px solid" borderColor={useColorModeValue('gray.100', 'gray.700')}>
+                              <Text fontSize="xs" color={textColor} fontWeight="medium" pr={2}>{col.label}:</Text>
+                              <Text fontSize="xs" color={textColor} textAlign="right">{record[col.key] || '—'}</Text>
+                            </Flex>
+                          )
+                        })}
+                      </Box>
                     </Stack>
                   </Card>
                 ))

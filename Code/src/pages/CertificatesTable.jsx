@@ -300,14 +300,14 @@ function CertificatesTable() {
 
   const handlePreviewPDF = () => {
     if (pdfPath) {
-      window.open(`https://studenttracking.in${pdfPath}`, '_blank');
+      window.open(`${window.location.origin}${pdfPath}`, '_blank');
     }
   };
 
   const handleDownloadPDF = () => {
     if (pdfPath) {
       const link = document.createElement('a');
-      link.href = `https://studenttracking.in${pdfPath}`;
+      link.href = `${window.location.origin}${pdfPath}`;
       link.download = 'student_certificates.pdf';
       link.click();
     }

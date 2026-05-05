@@ -82,7 +82,6 @@ const COLUMNS = [
   { key: 'program_manager',          label: 'Program Manager',   filterable: true  },
   { key: 'type_of_payment',          label: 'Payment Type',      filterable: true  },
   { key: 'remarks',                  label: 'Remarks',           filterable: false },
-  { key: 'email',                    label: 'Email',             filterable: false },
 ];
 
 const filterableColumns = COLUMNS.filter(c => c.filterable).map(c => c.key);

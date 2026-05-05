@@ -24,7 +24,6 @@ async function findUserRowWithRefreshToken() {
 
 // ── Full column SELECT list (quoted DB names → JS alias) ─────────────────────
 const SELECT_COLS = `
-  id,
   "S.N."                                                  AS sn,
   "Payment Date"                                          AS payment_date,
   "Faculty Name"                                          AS faculty_name,
@@ -69,10 +68,7 @@ const SELECT_COLS = `
   "School"                                                AS school,
   "Program Manager"                                       AS program_manager,
   "Type of Payment"                                       AS type_of_payment,
-  "Remarks"                                               AS remarks,
-  "Email"                                                 AS email,
-  created_at,
-  updated_at
+  "Remarks"                                               AS remarks
 `.trim();
 
 // Allowed sort columns (JS alias → quoted DB col)
@@ -314,7 +310,6 @@ async function importFromSheet(req, res) {
       program_manager: 42,
       type_of_payment: 43,
       remarks: 44,
-      email: 45,
     };
 
     const get = (row, idx) => {
@@ -377,7 +372,6 @@ async function importFromSheet(req, res) {
         program_manager: get(row, COL.program_manager),
         type_of_payment: get(row, COL.type_of_payment),
         remarks: get(row, COL.remarks),
-        email: get(row, COL.email),
       });
     }
 

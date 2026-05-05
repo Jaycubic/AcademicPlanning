@@ -3,8 +3,7 @@ const { DataTypes } = require('sequelize');
 const sequelize = require('../config/connection');
 
 const VisitingFacultyPayment = sequelize.define('visiting_faculty_payment', {
-  id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true, allowNull: false },
-  sn: { type: DataTypes.INTEGER, allowNull: true, field: 'S.N.' },
+  sn: { type: DataTypes.INTEGER, primaryKey: true, allowNull: true, field: 'S.N.' },
   payment_date: { type: DataTypes.TEXT, allowNull: true, field: 'Payment Date' },
   faculty_name: { type: DataTypes.TEXT, allowNull: true, field: 'Faculty Name' },
   name_as_per_bank: { type: DataTypes.TEXT, allowNull: true, field: 'Name as per Bank record' },
@@ -49,13 +48,10 @@ const VisitingFacultyPayment = sequelize.define('visiting_faculty_payment', {
   program_manager: { type: DataTypes.TEXT, allowNull: true, field: 'Program Manager' },
   type_of_payment: { type: DataTypes.TEXT, allowNull: true, field: 'Type of Payment' },
   remarks: { type: DataTypes.TEXT, allowNull: true, field: 'Remarks' },
-  email: { type: DataTypes.TEXT, allowNull: true, field: 'Email' },
 }, {
   schema: 'app',
   tableName: 'visiting_faculty_payment',
-  timestamps: true,
-  createdAt: 'created_at',
-  updatedAt: 'updated_at',
+  timestamps: false,
   indexes: [
     { fields: ['Faculty Name'] },
     { fields: ['Semester'] },

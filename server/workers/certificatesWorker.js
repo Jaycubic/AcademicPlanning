@@ -170,36 +170,35 @@ async function processJob(job) {
   // 3. Build merged PDF
   // -------------------------------------------------------------------------
   const finalDoc        = await PDFDocument.create();
-  const fontBuffers     = cache.getFonts();       // cached read
+  const fontBuffers     = cache.getFonts();
   const unsupportedDegs = [];
   let   hasPages        = false;
-  const limit           = pLimit(CONCURRENCY);    // cap concurrent builds
+  let   processed       = 0;             // running count of built pages
+  const total           = allStudents.length;
+  const limit           = pLimit(CONCURRENCY);
 
   for (const [degree, group] of degreeGroups) {
-    const templateBytes = cache.getTemplate(degree); // cached read
+    const templateBytes = cache.getTemplate(degree);
     if (!templateBytes) {
       unsupportedDegs.push(degree);
       console.warn(`[Worker] No template for degree: ${degree}`);
       continue;
     }
 
-    // Build pages for this degree's students with controlled concurrency
     const pageDocs = await Promise.all(
       group.map(student =>
         limit(() => buildStudentPage(student, templateBytes, fontBuffers))
       )
     );
 
-    // Copy pages into the final document
     for (const pageDoc of pageDocs) {
       const [copied] = await finalDoc.copyPages(pageDoc, [0]);
       finalDoc.addPage(copied);
       hasPages = true;
+      processed++;
+      // Emit {processed, total} so the frontend can show X / Y
+      await job.updateProgress({ processed, total });
     }
-
-    // Update job progress
-    const processed = allStudents.indexOf(group[group.length - 1]) + 1;
-    await job.updateProgress(Math.floor((processed / allStudents.length) * 100));
   }
 
   if (!hasPages) {

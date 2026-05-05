@@ -334,12 +334,41 @@ function buildWhere(search, degree, date) {
 }
 
 // ---------------------------------------------------------------------------
+// Handler: Cancel job  DELETE /certificates/job/:id
+// ---------------------------------------------------------------------------
+const cancelJob = async (req, res) => {
+  const { id } = req.params;
+  if (!id) return res.status(400).json({ message: 'Job ID is required' });
+  try {
+    const job = await getJob(id);
+    if (!job) return res.status(404).json({ message: `Job ${id} not found` });
+    const state = await job.getState();
+    // Only cancel if still in queue — can't abort an already-running worker process,
+    // but we can remove it from the queue before it starts.
+    if (state === 'waiting' || state === 'delayed') {
+      await job.remove();
+      return res.json({ message: `Job ${id} cancelled successfully` });
+    }
+    // For active jobs we mark as failed so the worker discards the result
+    if (state === 'active') {
+      await job.moveToFailed(new Error('Cancelled by user'), true);
+      return res.json({ message: `Job ${id} marked as cancelled` });
+    }
+    return res.json({ message: `Job ${id} is already in state: ${state}` });
+  } catch (e) {
+    console.error('[Controller] cancelJob error:', e);
+    return res.status(500).json({ message: 'Error cancelling job: ' + e.message });
+  }
+};
+
+// ---------------------------------------------------------------------------
 // Exports
 // ---------------------------------------------------------------------------
 module.exports = {
   importCertificatesData,
   triggerCertificateGeneration,
   getJobStatus,
+  cancelJob,
   getCertificates,
   getTotalCount,
   getUniqueDegrees,

@@ -16,7 +16,10 @@ router.get('/', validateToken, certificatesController.getCertificates);
 // Get total count (query: ?search=foo) — authenticated users
 router.get('/count', validateToken, certificatesController.getTotalCount);
 
-// Poll job status — authenticated users
+// Poll job status
 router.get('/job/:id/status', validateToken, certificatesController.getJobStatus);
+
+// Cancel a queued / active job (called on page unload)
+router.delete('/job/:id', validateToken, certificatesController.cancelJob);
 
 module.exports = router;

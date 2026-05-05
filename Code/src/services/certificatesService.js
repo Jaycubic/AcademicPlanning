@@ -64,6 +64,19 @@ class CertificatesService {
     }
   }
 
+  async cancelJob(jobId) {
+    const deviceId = await this.getDeviceId();
+    try {
+      const response = await axios.delete(`${API_URL}/job/${jobId}`, {
+        headers: { 'x-device-id': deviceId },
+        withCredentials: true
+      });
+      return response.data;
+    } catch (_) {
+      // Silently fail — this fires on page unload
+    }
+  }
+
   async getJobStatus(jobId) {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };

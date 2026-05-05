@@ -51,10 +51,16 @@ function CertificatesTable() {
   const [totalPages, setTotalPages] = useState(1);
   const [selectedCertificates, setSelectedCertificates] = useState([]);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [genProgress, setGenProgress] = useState({ processed: 0, total: 0 });
+  const [genError, setGenError] = useState(null);
   const [pdfPath, setPdfPath] = useState(null);
   const [completedCertificates, setCompletedCertificates] = useState([]);
   const [availableDegrees, setAvailableDegrees] = useState([]);
   const [availableDates, setAvailableDates] = useState([]);
+
+  // Refs for cleanup on unmount / page reload
+  const pollRef    = useRef(null);
+  const activeJobRef = useRef(null);
 
   const toast = useToast();
 
@@ -115,6 +121,24 @@ function CertificatesTable() {
       ),
     });
   };
+
+  // Cancel job on page unload / reload
+  useEffect(() => {
+    const handleUnload = () => {
+      if (activeJobRef.current) {
+        // Use sendBeacon so request fires even during page teardown
+        const url = `/api/certificates/job/${activeJobRef.current}`;
+        navigator.sendBeacon && navigator.sendBeacon(url, JSON.stringify({ _method: 'DELETE' }));
+        certificatesService.cancelJob(activeJobRef.current).catch(() => {});
+      }
+      if (pollRef.current) clearInterval(pollRef.current);
+    };
+    window.addEventListener('beforeunload', handleUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleUnload);
+      if (pollRef.current) clearInterval(pollRef.current);
+    };
+  }, []);
 
   // Load completed from local storage
   useEffect(() => {
@@ -219,26 +243,33 @@ function CertificatesTable() {
     }
 
     setIsGenerating(true);
+    setGenError(null);
     setPdfPath(null);
+    setGenProgress({ processed: 0, total: validIds.length });
 
     try {
-      // 1. Submit the job — backend returns 202 + jobId immediately
       const { jobId } = await certificatesService.generateCertificate(validIds);
+      activeJobRef.current = jobId;
 
-      showToast({
-        title: 'Generation Queued',
-        status: 'info',
-        message: `Job ${jobId} queued. Generating certificates in the background...`,
-      });
-
-      // 2. Poll /certificates/job/:id/status every 3 seconds
-      const poll = setInterval(async () => {
+      // Poll every 2 seconds
+      pollRef.current = setInterval(async () => {
         try {
           const status = await certificatesService.getJobStatus(jobId);
+          const prog = status.progress;
+
+          // Update X/Y progress if the worker has emitted structured progress
+          if (prog && typeof prog === 'object' && prog.total) {
+            setGenProgress({ processed: prog.processed, total: prog.total });
+          } else if (typeof prog === 'number') {
+            setGenProgress(prev => ({ ...prev, processed: Math.round((prog / 100) * prev.total) }));
+          }
 
           if (status.state === 'completed') {
-            clearInterval(poll);
+            clearInterval(pollRef.current);
+            pollRef.current = null;
+            activeJobRef.current = null;
             setIsGenerating(false);
+            setGenProgress({ processed: status.result.count, total: status.result.count });
             setPdfPath(status.result.path);
             showToast({
               title: 'Certificates Ready',
@@ -246,21 +277,24 @@ function CertificatesTable() {
               message: status.result.message || 'Certificates generated successfully',
             });
           } else if (status.state === 'failed') {
-            clearInterval(poll);
+            clearInterval(pollRef.current);
+            pollRef.current = null;
+            activeJobRef.current = null;
             setIsGenerating(false);
-            showToast({ title: 'Generation Failed', status: 'error', message: status.error || 'Unknown error' });
+            setGenError(status.error || 'Generation failed. Please try again.');
           }
-          // 'waiting' / 'active' → keep polling
         } catch (pollErr) {
-          clearInterval(poll);
+          clearInterval(pollRef.current);
+          pollRef.current = null;
+          activeJobRef.current = null;
           setIsGenerating(false);
-          showToast({ title: 'Polling Error', status: 'error', message: pollErr });
+          setGenError(formatMessageForToast(pollErr));
         }
-      }, 3000);
+      }, 2000);
 
     } catch (error) {
       setIsGenerating(false);
-      showToast({ title: 'Generation failed', status: 'error', message: error });
+      setGenError(formatMessageForToast(error));
     }
   };
 
@@ -298,16 +332,50 @@ function CertificatesTable() {
   return (
     <>
       <Box p={8}>
-        {isGenerating && (
-          <Modal isOpen={isGenerating} isCentered closeOnOverlayClick={false}>
-            <ModalOverlay bg="rgba(0, 0, 0, 0.6)" />
-            <ModalContent bg="transparent" boxShadow="none">
-              <ModalBody textAlign="center">
-                <Spinner size="xl" />
-                <Text mt={4}>Generating Certificates, please wait...</Text>
-              </ModalBody>
-            </ModalContent>
-          </Modal>
+        {/* Non-blocking progress banner at the bottom — no blur */}
+        {(isGenerating || genError) && (
+          <Box
+            position="fixed"
+            bottom={4}
+            right={4}
+            zIndex={1500}
+            bg={genError ? 'red.600' : 'blue.700'}
+            color="white"
+            borderRadius="xl"
+            boxShadow="2xl"
+            p={4}
+            minW="320px"
+            maxW="400px"
+          >
+            {genError ? (
+              <>
+                <Text fontWeight="bold" mb={1}>⚠ Certificate Generation Failed</Text>
+                <Text fontSize="sm" whiteSpace="pre-wrap">{genError}</Text>
+                <Button mt={2} size="sm" colorScheme="whiteAlpha" onClick={() => setGenError(null)}>Dismiss</Button>
+              </>
+            ) : (
+              <>
+                <Flex justify="space-between" align="center" mb={2}>
+                  <Text fontWeight="bold" fontSize="sm">Generating Certificates...</Text>
+                  <Text fontSize="sm" fontWeight="mono">
+                    {genProgress.processed} / {genProgress.total || '?'}
+                  </Text>
+                </Flex>
+                <Box bg="blue.900" borderRadius="full" h="6px" overflow="hidden">
+                  <Box
+                    bg="blue.300"
+                    h="100%"
+                    borderRadius="full"
+                    transition="width 0.4s ease"
+                    w={genProgress.total ? `${Math.round((genProgress.processed / genProgress.total) * 100)}%` : '5%'}
+                  />
+                </Box>
+                <Text fontSize="xs" mt={1} color="blue.200">
+                  {genProgress.total ? `${Math.round((genProgress.processed / genProgress.total) * 100)}% complete` : 'Queued...'}
+                </Text>
+              </>
+            )}
+          </Box>
         )}
         <Card variant="outline" bg={bgColor} overflow="hidden">
           <Box px={6} py={4}>

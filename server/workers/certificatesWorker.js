@@ -1,148 +1,113 @@
 // server/workers/certificatesWorker.js
-// Key change vs previous version:
-//   mergeTempFiles() (pdf-lib in-memory merge) is GONE.
-//   Replaced by mergeWithPdfUnite() — a child_process.execFile call to the
-//   system binary `pdfunite` (poppler-utils).  pdfunite reads and writes
-//   files sequentially on disk; Node's heap never holds the final document.
 //
-// Install once on the server:
-//   sudo apt install -y poppler-utils
+// ARCHITECTURE CHANGE: processDegreeToFile() is GONE.
 //
-// Everything else (degree-by-degree processing, Redis checkpointing,
-// memory guard, GC pause) is unchanged.
+// Each degree is now handled by a FORKED child process (degreeWorker.js).
+// When the child exits, the OS reclaims its entire heap instantly.
+// The main BullMQ worker never accumulates per-degree memory — it only
+// coordinates forks and merges temp files via pdfunite.
+//
+//  Main Worker (BullMQ)
+//       │
+//       ├─ fork() → degreeWorker.js  [Degree A]   exits → RSS = 0
+//       ├─ fork() → degreeWorker.js  [Degree B]   exits → RSS = 0
+//       └─ fork() → degreeWorker.js  [Degree C]   exits → RSS = 0
+//            │
+//            └─ pdfunite [A.pdf] [B.pdf] [C.pdf] → final.pdf   (disk only)
 
 'use strict';
 
 const fs            = require('fs');
 const path          = require('path');
+const { fork }      = require('child_process');
 const { execFile }  = require('child_process');
 const { promisify } = require('util');
 
 const execFileAsync = promisify(execFile);
 
-const { Worker }                     = require('bullmq');
-const { PDFDocument, TextAlignment } = require('pdf-lib');
-const fontkit                        = require('fontkit');
+const { Worker } = require('bullmq');
+const { Op }     = require('sequelize');
 
 const { redisConnection, QUEUE_NAME } = require('../queues/certificatesQueue');
 const { cache }                       = require('../service/resourceCache');
 const StudentCertificates             = require('../models/StudentCertificates');
-const { Op }                          = require('sequelize');
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
-const OUTPUT_DIR    = '/opt/View/AcademicPlanning/server/generated_pdfs';
-const DB_BATCH      = 25;
-const MAX_STUDENTS  = 100;
-const MEM_THRESHOLD = 380 * 1024 * 1024; // 380 MB — pause before Node OOMs
-const GC_PAUSE_MS   = 500;
+const OUTPUT_DIR      = '/opt/View/AcademicPlanning/server/generated_pdfs';
+const DEGREE_WORKER   = path.resolve(__dirname, 'degreeWorker.js');
+const DB_BATCH        = 25;
+const MAX_STUDENTS    = 100;
+const FORK_TIMEOUT_MS = 6 * 60 * 1000; // 6 min hard limit per child
+const GC_YIELD_MS     = 100;            // yield between forks so event loop breathes
 
-// Redis checkpoint keys
+// Redis checkpoint helpers
 const KEY_DEGLIST = (jid)      => `cert:${jid}:deglist`;
-const KEY_DEG     = (jid, deg) => `cert:${jid}:deg:${Buffer.from(deg).toString('base64')}`;
-const KEY_TTL     = 3600; // 1 hour
+const KEY_DEG     = (jid, deg) => `cert:${jid}:deg:${Buffer.from(String(deg)).toString('base64')}`;
+const KEY_TTL     = 3600;
 
 // ---------------------------------------------------------------------------
-// Date formatter
+// Fork one degree into degreeWorker.js
+//
+// Data flow: parent → child via IPC message (not env vars — env is limited
+// to ~2 MB and cannot carry binary data; IPC handles arbitrary JSON).
+//
+// @param {string}   degree
+// @param {object[]} students       plain row objects (Sequelize wrapper stripped)
+// @param {number[]} templateBytes  IPC-safe array from cache.getTemplateForIPC()
+// @param {object}   fontBuffers    IPC-safe { regular, italic, bold, boldItalic }
+// @param {string}   outputPath
+// @returns {Promise<string>}       resolves with outputPath on success
 // ---------------------------------------------------------------------------
-function formatDate(input) {
-  if (!input) return 'N/A';
-  const d = input instanceof Date ? input : new Date(input);
-  if (isNaN(d.getTime())) return 'N/A';
-  const MONTHS = ['January','February','March','April','May','June',
-                  'July','August','September','October','November','December'];
-  const n   = d.getDate();
-  const ord = n > 3 && n < 21 ? 'th' : (['th','st','nd','rd'][n % 10] ?? 'th');
-  return `${MONTHS[d.getMonth()]} ${n}${ord}, ${d.getFullYear()}`;
+function forkDegree(degree, students, templateBytes, fontBuffers, outputPath) {
+  return new Promise((resolve, reject) => {
+    // fork() = isolated V8 process; its heap is 100% independent of ours
+    const child = fork(DEGREE_WORKER, [], {
+      env:    { PATH: process.env.PATH, NODE_ENV: process.env.NODE_ENV || 'production' },
+      silent: false, // child stdout/stderr flows into parent logs
+    });
+
+    // Hard timeout — kills the child if it hangs on a corrupt template etc.
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      reject(new Error(`DegreeWorker timed out for degree: "${degree}"`));
+    }, FORK_TIMEOUT_MS);
+
+    child.on('message', (msg) => {
+      clearTimeout(timer);
+      if (msg?.type === 'DONE')  return resolve(msg.path);
+      if (msg?.type === 'ERROR') return reject(new Error(`DegreeWorker error for "${degree}": ${msg.message}`));
+    });
+
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      reject(new Error(`Fork error for "${degree}": ${err.message}`));
+    });
+
+    child.on('exit', (code, signal) => {
+      clearTimeout(timer);
+      // A non-zero exit without a prior message means the child crashed
+      if (code !== 0 && signal) {
+        reject(new Error(`DegreeWorker killed by signal ${signal} for "${degree}"`));
+      }
+    });
+
+    // Send the work payload.  process.nextTick ensures the child's IPC
+    // listener is registered before the message arrives.
+    process.nextTick(() => {
+      child.send({
+        type: 'START',
+        payload: { degree, students, templateBytes, fontBuffers, outputPath },
+      });
+    });
+  });
 }
 
 // ---------------------------------------------------------------------------
-// Build ONE student page
-// Sequential font embeds keep per-call heap spike small.
-// ---------------------------------------------------------------------------
-async function buildStudentPage(student, templateBytes, fonts) {
-  const pdf = await PDFDocument.load(templateBytes, { ignoreEncryption: true });
-  pdf.registerFontkit(fontkit);
-
-  const regular    = await pdf.embedFont(fonts.regular);
-  const italic     = await pdf.embedFont(fonts.italic);
-  const bold       = await pdf.embedFont(fonts.bold);
-  const boldItalic = await pdf.embedFont(fonts.boldItalic);
-
-  const form = pdf.getForm();
-  const ug   = (student.Gender || '').toUpperCase();
-  const gv   = ug === 'MALE' ? 'He' : ug === 'FEMALE' ? 'She' : (student.Gender || 'N/A');
-  const g2   = gv === 'She' ? 'her' : gv === 'He' ? 'his' : '';
-
-  const FIELDS = [
-    { label: 'Name',         value: student.Name         || 'N/A', font: bold,       size: 28, center: true  },
-    { label: 'Rank',         value: student.Rank         || 'N/A', font: boldItalic, size: 28, center: true  },
-    { label: 'Semester',     value: student.Semester     || 'N/A', font: boldItalic, size: 28, center: true  },
-    { label: 'AcademicYear', value: student.AcademicYear || 'N/A', font: boldItalic, size: 28, center: false },
-    { label: 'Gender',       value: gv,                             font: italic,     size: 18, center: false },
-    { label: 'Gender 2',     value: g2,                             font: italic,     size: 18, center: false },
-    { label: 'Date',         value: formatDate(student.Date),       font: boldItalic, size: 7,  center: false },
-  ];
-
-  for (const f of FIELDS) {
-    try {
-      const field = form.getTextField(f.label);
-      field.setText(f.value);
-      field.setFontSize(f.size);
-      if (f.center) field.setAlignment(TextAlignment.Center);
-      field.updateAppearances(f.font);
-    } catch (_) { /* field absent in this template — skip */ }
-  }
-
-  form.flatten();
-  return pdf;
-}
-
-// ---------------------------------------------------------------------------
-// Process ONE degree → write temp PDF to disk → return file path
-// degDoc goes out of scope on return → GC-eligible immediately.
-// ---------------------------------------------------------------------------
-async function processDegreeToFile(jobId, degree, students, templateBytes, fonts) {
-  const degDoc = await PDFDocument.create();
-
-  for (const student of students) {
-    const pageDoc = await buildStudentPage(student, templateBytes, fonts);
-    const [copied] = await degDoc.copyPages(pageDoc, [0]);
-    degDoc.addPage(copied);
-    // pageDoc → unreachable → GC-eligible
-  }
-
-  if (!fs.existsSync(OUTPUT_DIR)) fs.mkdirSync(OUTPUT_DIR, { recursive: true });
-
-  const safeName = degree.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 40);
-  const tmpPath  = path.join(OUTPUT_DIR, `_tmp_job${jobId}_${safeName}_${Date.now()}.pdf`);
-  fs.writeFileSync(tmpPath, await degDoc.save());
-  return tmpPath;
-  // degDoc goes out of scope → heap reclaimed
-}
-
-// ---------------------------------------------------------------------------
-// ✅ THE FIX: Merge degree files on disk using pdfunite
-//
-// Why this is the right solution:
-//   - pdfunite (poppler-utils) merges PDF files by reading each one
-//     sequentially and writing directly to the output file on disk.
-//   - Node's V8 heap is completely uninvolved — the final PDF is never
-//     a JavaScript object at all.
-//   - Peak RSS during merge ≈ size of ONE page, not size of ALL pages.
-//
-// Contrast with the old approach:
-//   await finalDoc.copyPages(degDoc, [...])  ← entire document in JS heap
-//   await finalDoc.save()                    ← second copy as Uint8Array
-//   fs.writeFileSync(path, bytes)            ← third copy as Buffer
-//   Peak heap ≈ 3× final PDF size
-//
-// Falls back gracefully if pdfunite is not installed:
-//   returns { merged: false } → worker returns individual file paths instead.
+// Merge temp files on disk via pdfunite (heap stays completely flat)
 // ---------------------------------------------------------------------------
 async function mergeWithPdfUnite(tempFiles, outputPath) {
-  // Check pdfunite is available
   try {
     await execFileAsync('which', ['pdfunite']);
   } catch (_) {
@@ -151,13 +116,11 @@ async function mergeWithPdfUnite(tempFiles, outputPath) {
     return { merged: false };
   }
 
-  // pdfunite <file1> <file2> ... <output>
   await execFileAsync('pdfunite', [...tempFiles, outputPath], {
-    maxBuffer: 10 * 1024 * 1024, // 10 MB stderr/stdout guard (pdfunite is silent on success)
-    timeout:   300_000,           // 5-minute hard timeout
+    maxBuffer: 10 * 1024 * 1024,
+    timeout:   300_000,
   });
 
-  // Clean up temp files now that merge succeeded
   for (const fp of tempFiles) {
     try { fs.unlinkSync(fp); } catch (_) {}
   }
@@ -167,20 +130,11 @@ async function mergeWithPdfUnite(tempFiles, outputPath) {
 }
 
 // ---------------------------------------------------------------------------
-// Memory pressure guard
+// Clean Redis checkpoint keys
 // ---------------------------------------------------------------------------
-async function waitForMemory() {
-  let heapUsed = process.memoryUsage().heapUsed;
-  if (heapUsed < MEM_THRESHOLD) return;
-
-  console.warn(`[Worker] Heap ${Math.round(heapUsed / 1024 / 1024)} MB — pausing for GC…`);
-  for (let i = 0; i < 5; i++) {
-    await new Promise(r => setTimeout(r, GC_PAUSE_MS));
-    if (global.gc) global.gc();
-    heapUsed = process.memoryUsage().heapUsed;
-    if (heapUsed < MEM_THRESHOLD) break;
-  }
-  console.info(`[Worker] Heap after GC: ${Math.round(heapUsed / 1024 / 1024)} MB`);
+async function cleanRedis(jobId, degreeList) {
+  const keys = [KEY_DEGLIST(jobId), ...degreeList.map(d => KEY_DEG(jobId, d))];
+  if (keys.length) await redisConnection.del(...keys);
 }
 
 // ---------------------------------------------------------------------------
@@ -188,7 +142,7 @@ async function waitForMemory() {
 // ---------------------------------------------------------------------------
 async function processJob(job) {
   const jobId = job.id;
-  console.info(`[Worker] Job ${jobId} started  heap=${Math.round(process.memoryUsage().heapUsed/1024/1024)}MB`);
+  console.info(`[Worker] Job ${jobId} started  heap=${Math.round(process.memoryUsage().heapUsed / 1024 / 1024)}MB`);
 
   const { studentIds } = job.data;
   if (!Array.isArray(studentIds) || !studentIds.length)
@@ -198,18 +152,21 @@ async function processJob(job) {
 
   const ids = studentIds.map(Number).filter(n => !isNaN(n));
 
-  // ── 1. Fetch students in small DB batches ───────────────────────────────
+  // ── 1. Fetch students in small DB batches ────────────────────────────────
   const allStudents = [];
   for (let i = 0; i < ids.length; i += DB_BATCH) {
     const batch = await StudentCertificates.findAll({
       where:      { id: { [Op.in]: ids.slice(i, i + DB_BATCH) } },
       attributes: ['id','Name','Rank','Semester','AcademicYear','Gender','Date','Degree'],
+      raw:        true, // plain objects — no Sequelize wrapper overhead in IPC payload
     });
     allStudents.push(...batch);
   }
   if (!allStudents.length) throw new Error('No students found for the provided IDs');
 
-  // ── 2. Group by Degree ──────────────────────────────────────────────────
+  // ── 2. Group by Degree
+  // Data structure: Map preserves insertion order and gives O(1) has/get.
+  /** @type {Map<string, object[]>} */
   const degreeGroups = new Map();
   for (const s of allStudents) {
     const d = s.Degree || 'Unknown';
@@ -217,15 +174,20 @@ async function processJob(job) {
     degreeGroups.get(d).push(s);
   }
 
-  const total       = allStudents.length;
-  const degreeList  = [...degreeGroups.keys()];
-  const fonts       = cache.getFonts();
+  const total      = allStudents.length;
+  const degreeList = [...degreeGroups.keys()];
   const unsupported = [];
-  let   processed   = 0;
+  let processed    = 0;
 
-  // ── 3. Resume checkpoint ────────────────────────────────────────────────
+  // ── 3. Pre-fetch IPC-safe fonts ONCE (outside degree loop) ──────────────
+  // plain number[] arrays, safe for process.send(); computed once, reused
+  // for every fork — no redundant serialisation.
+  const fontBuffers = cache.getFontsForIPC();
+
+  // ── 4. Resume from Redis checkpoint ─────────────────────────────────────
   const savedList = await redisConnection.get(KEY_DEGLIST(jobId));
-  const done      = new Set();
+  /** @type {Set<string>} */
+  const done = new Set();
 
   if (savedList) {
     for (const deg of JSON.parse(savedList)) {
@@ -242,33 +204,47 @@ async function processJob(job) {
 
   await job.updateProgress({ processed, total, stage: 'processing' });
 
-  // ── 4. Process each degree sequentially → disk ──────────────────────────
+  if (!fs.existsSync(OUTPUT_DIR)) fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+
+  // ── 5. Fork one child per degree (sequentially) ──────────────────────────
   for (const [degree, students] of degreeGroups) {
     if (done.has(degree)) continue;
 
-    const templateBytes = cache.getTemplate(degree);
+    // O(1) Map lookup in resourceCache
+    const templateBytes = cache.getTemplateForIPC(degree);
     if (!templateBytes) {
       unsupported.push(degree);
       console.warn(`[Worker] No template for "${degree}"`);
       continue;
     }
 
-    console.info(`[Worker] "${degree}" — ${students.length} student(s)  heap=${Math.round(process.memoryUsage().heapUsed/1024/1024)}MB`);
+    const safeName = degree.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 40);
+    const tmpPath  = path.join(OUTPUT_DIR, `_tmp_job${jobId}_${safeName}_${Date.now()}.pdf`);
 
-    await waitForMemory();
+    console.info(`[Worker] Forking child for "${degree}" — ${students.length} student(s)  heap=${Math.round(process.memoryUsage().heapUsed / 1024 / 1024)}MB`);
 
-    const tmpPath = await processDegreeToFile(jobId, degree, students, templateBytes, fonts);
+    try {
+      await forkDegree(degree, students, templateBytes, fontBuffers, tmpPath);
+    } catch (forkErr) {
+      // One degree failing should not abort the whole job
+      console.error(`[Worker] Fork failed for "${degree}": ${forkErr.message}`);
+      unsupported.push(degree);
+      continue;
+    }
+
+    // Child has exited — its entire heap is gone.
+    // Log main-process heap to confirm it stayed flat.
+    console.info(`[Worker] Child exited for "${degree}"  parent heap=${Math.round(process.memoryUsage().heapUsed / 1024 / 1024)}MB`);
+
     await redisConnection.setex(KEY_DEG(jobId, degree), KEY_TTL, tmpPath);
-
     processed += students.length;
     await job.updateProgress({ processed, total, stage: 'processing' });
 
-    // Let GC collect degDoc from processDegreeToFile before next degree
-    await new Promise(r => setTimeout(r, GC_PAUSE_MS));
-    console.info(`[Worker] Heap after degree: ${Math.round(process.memoryUsage().heapUsed/1024/1024)}MB`);
+    // Yield to event loop so BullMQ heartbeats can fire between forks
+    await new Promise(r => setTimeout(r, GC_YIELD_MS));
   }
 
-  // ── 5. Collect temp files in degree order ───────────────────────────────
+  // ── 6. Collect temp files in degree order ────────────────────────────────
   const tempFiles = [];
   for (const deg of degreeList) {
     const fp = await redisConnection.get(KEY_DEG(jobId, deg));
@@ -284,11 +260,8 @@ async function processJob(job) {
     );
   }
 
-  // ── 6. Disk-level merge via pdfunite — heap stays flat ──────────────────
+  // ── 7. Merge on disk via pdfunite ────────────────────────────────────────
   await job.updateProgress({ processed: total, total, stage: 'merging' });
-  await waitForMemory();
-
-  if (!fs.existsSync(OUTPUT_DIR)) fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 
   const filename   = `certificates_job${jobId}_${Date.now()}.pdf`;
   const outputPath = path.join(OUTPUT_DIR, filename);
@@ -298,14 +271,13 @@ async function processJob(job) {
     mergeResult = await mergeWithPdfUnite(tempFiles, outputPath);
   } catch (err) {
     await cleanRedis(jobId, degreeList);
-    throw err; // propagate to BullMQ for retry
+    throw err;
   }
 
-  // ── 7. Fallback: pdfunite not installed → return individual files ────────
+  // ── 8. Fallback: pdfunite not installed ──────────────────────────────────
   if (!mergeResult.merged) {
     await cleanRedis(jobId, degreeList);
     await job.updateProgress({ processed: total, total, stage: 'done' });
-
     return {
       merged:             false,
       files:              tempFiles.map(fp => `/generated_pdfs/${path.basename(fp)}`),
@@ -319,11 +291,11 @@ async function processJob(job) {
     };
   }
 
-  // ── 8. Clean up Redis keys ───────────────────────────────────────────────
+  // ── 9. Clean up ──────────────────────────────────────────────────────────
   await cleanRedis(jobId, degreeList);
   await job.updateProgress({ processed: total, total, stage: 'done' });
 
-  console.info(`[Worker] Job ${jobId} done → ${outputPath}  heap=${Math.round(process.memoryUsage().heapUsed/1024/1024)}MB`);
+  console.info(`[Worker] Job ${jobId} done → ${outputPath}  heap=${Math.round(process.memoryUsage().heapUsed / 1024 / 1024)}MB`);
 
   return {
     merged:             true,
@@ -337,17 +309,15 @@ async function processJob(job) {
 }
 
 // ---------------------------------------------------------------------------
-async function cleanRedis(jobId, degreeList) {
-  const keys = [KEY_DEGLIST(jobId), ...degreeList.map(d => KEY_DEG(jobId, d))];
-  if (keys.length) await redisConnection.del(...keys);
-}
-
-// ---------------------------------------------------------------------------
 // Worker bootstrap
 // ---------------------------------------------------------------------------
+
+// Pre-warm cache before the first job arrives
+cache.preWarm();
+
 const worker = new Worker(QUEUE_NAME, processJob, {
   connection:   redisConnection,
-  concurrency:  1,
+  concurrency:  1,         // one BullMQ job at a time; forks are sequential within
   lockDuration: 600_000,
 });
 
@@ -355,7 +325,7 @@ worker.on('completed', job       => console.info(`[Worker] Job ${job.id} complet
 worker.on('failed',    (job, err) => console.error(`[Worker] Job ${job?.id} failed: ${err.message}`));
 worker.on('error',     err       => console.error('[Worker] Error:', err));
 
-console.info('[Worker] Certificate worker started (pdfunite disk-merge mode)');
+console.info('[Worker] Certificate worker started (child-process-per-degree mode)');
 
 const shutdown = async (signal) => {
   console.info(`[Worker] ${signal} — shutting down…`);

@@ -10,9 +10,9 @@
 
 'use strict';
 
-const { enqueueFeedbackImport, getImportJob } = require('./feedbackImportQueue');
+const { enqueueFeedbackImport, getImportJob } = require('../queues/feedbackImportQueue');
 
-// ---------------------------------------------------------------------------
+// ---------------------------------------------------------------- -----------
 // Handler: trigger import
 // ---------------------------------------------------------------------------
 const importEndTermSemFacultyFeedbackData = async (req, res) => {

@@ -21,7 +21,7 @@ const sequelize                  = require('../config/connection');   // adjust 
 const EndTermSemFacultyFeedback  = require('../models/EndTermSemFacultyFeedback');
 const FeedbackQuestion           = require('../models/FeedbackQuestion');
 const analyzeCommentSentiments   = require('../service/analyzeCommentSentiments');
-const { redisConnection, QUEUE_NAME } = require('./feedbackImportQueue');
+const { redisConnection, QUEUE_NAME } = require('../queues/feedbackImportQueue');
 
 // ---------------------------------------------------------------------------
 // Constants

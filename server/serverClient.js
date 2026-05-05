@@ -91,7 +91,7 @@ app.get('/photos/:filename', (req, res) => {
 
 // Serve static files from the frontend 'dist' folder
 app.use(express.static(path.join(__dirname, '..', 'Code', 'dist')));
-app.use('/generated_pdfs', express.static('/opt/View/StudentTrackingSystem/server/generated_pdfs'));
+app.use('/generated_pdfs', express.static('/opt/View/AcademicPlanning/server/generated_pdfs'));
 
 // Serve index.html for SPA routes
 app.get('*', (req, res) => {

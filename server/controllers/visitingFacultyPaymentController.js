@@ -22,65 +22,152 @@ async function findUserRowWithRefreshToken() {
   }
 }
 
+// ── Full column SELECT list (quoted DB names → JS alias) ─────────────────────
+const SELECT_COLS = `
+  id,
+  "S.N."                                                  AS sn,
+  "Payment Date"                                          AS payment_date,
+  "Faculty Name"                                          AS faculty_name,
+  "Name as per Bank record"                               AS name_as_per_bank,
+  "Semester"                                              AS semester,
+  "Course Code"                                           AS course_code,
+  "Section"                                               AS section,
+  "Course Offering ID"                                    AS course_offering_id,
+  "Course Title"                                          AS course_title,
+  "Undergraduate/Postgraduate"                            AS ug_pg,
+  "Area"                                                  AS area,
+  "Duration"                                              AS duration,
+  "Course Level"                                          AS course_level,
+  "Credits"                                               AS credits,
+  "Sessions"                                              AS sessions,
+  "Min Sessions"                                          AS min_sessions,
+  "Honorarium Per Session"                                AS honorarium_per_session,
+  "Number of Actual Sessions Conducted"                   AS actual_sessions_conducted,
+  "No of Actual Sessions Conducted for partial Payment"   AS partial_payment_sessions,
+  "Honorarium"                                            AS honorarium,
+  "GST Applicable"                                        AS gst_applicable,
+  "GST 18%"                                               AS gst_18,
+  "Total Honorarium"                                      AS total_honorarium,
+  "Actual Convenience"                                    AS actual_convenience,
+  "Convenience"                                           AS convenience,
+  "Total Amount to be Paid"                               AS total_amount_to_be_paid,
+  "TDS 10%"                                               AS tds_10,
+  "Amount Credited to Bank"                               AS amount_credited_to_bank,
+  "Number of sessions for Final Payment"                  AS final_payment_sessions,
+  "Honorarium(F)"                                         AS honorarium_f,
+  "GST 18%(F)"                                            AS gst_18_f,
+  "Total Honorarium(F)"                                   AS total_honorarium_f,
+  "Convenience(F)"                                        AS convenience_f,
+  "Total Amount to be Paid(F)"                            AS total_amount_f,
+  "Petrol Invoice"                                        AS petrol_invoice,
+  "TDS 10%.1"                                             AS tds_10_1,
+  "Total Amount credited to Bank"                         AS total_amount_credited,
+  "As per Account Department"                             AS as_per_account,
+  "Faculty Coming From"                                   AS faculty_coming_from,
+  "Signing Authorities Name"                              AS signing_authority,
+  "Designation"                                           AS designation,
+  "School"                                                AS school,
+  "Program Manager"                                       AS program_manager,
+  "Type of Payment"                                       AS type_of_payment,
+  "Remarks"                                               AS remarks,
+  "Email"                                                 AS email,
+  created_at,
+  updated_at
+`.trim();
+
+// Allowed sort columns (JS alias → quoted DB col)
+const SORT_MAP = {
+  sn:             '"S.N."',
+  faculty_name:   '"Faculty Name"',
+  semester:       '"Semester"',
+  course_code:    '"Course Code"',
+  course_title:   '"Course Title"',
+  payment_date:   '"Payment Date"',
+  school:         '"School"',
+  type_of_payment:'"Type of Payment"',
+};
+
 // ── GET /api/visiting-faculty-payment  (paginated list) ──────────────────────
 async function getPayments(req, res) {
   try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 100;
+    const page   = Math.max(1, parseInt(req.query.page)  || 1);
+    const limit  = Math.min(500, parseInt(req.query.limit) || 100);
     const offset = (page - 1) * limit;
-    const search = req.query.search || '';
+    const search = (req.query.search || '').trim();
 
-    const where = {};
+    // Build WHERE clauses
+    const conditions = [];
+    const replacements = { limit, offset };
+
     if (search) {
-      where[Op.or] = [
-        { faculty_name: { [Op.iLike]: `%${search}%` } },
-        { course_code: { [Op.iLike]: `%${search}%` } },
-        { course_title: { [Op.iLike]: `%${search}%` } },
-        { semester: { [Op.iLike]: `%${search}%` } },
-        { section: { [Op.iLike]: `%${search}%` } },
-        { school: { [Op.iLike]: `%${search}%` } },
-        { type_of_payment: { [Op.iLike]: `%${search}%` } },
-      ];
+      conditions.push(`(
+        "Faculty Name"    ILIKE :search OR
+        "Course Code"     ILIKE :search OR
+        "Course Title"    ILIKE :search OR
+        "Semester"        ILIKE :search OR
+        "Section"         ILIKE :search OR
+        "School"          ILIKE :search OR
+        "Type of Payment" ILIKE :search
+      )`);
+      replacements.search = `%${search}%`;
     }
 
-    // Column filters
-    const filterableFields = [
-      'faculty_name', 'semester', 'course_code', 'section', 'ug_pg',
-      'area', 'course_level', 'school', 'type_of_payment', 'program_manager',
-      'designation', 'faculty_coming_from', 'gst_applicable',
-    ];
-    for (const field of filterableFields) {
-      if (req.query[field]) {
-        const vals = req.query[field].split(',').map(v => v === '' ? null : v);
-        where[field] = { [Op.in]: vals };
+    // Column filters (comma-separated values from frontend)
+    const FILTER_COL_MAP = {
+      faculty_name:        '"Faculty Name"',
+      semester:            '"Semester"',
+      course_code:         '"Course Code"',
+      section:             '"Section"',
+      ug_pg:               '"Undergraduate/Postgraduate"',
+      area:                '"Area"',
+      course_level:        '"Course Level"',
+      school:              '"School"',
+      type_of_payment:     '"Type of Payment"',
+      program_manager:     '"Program Manager"',
+      designation:         '"Designation"',
+      faculty_coming_from: '"Faculty Coming From"',
+      gst_applicable:      '"GST Applicable"',
+    };
+    for (const [jsKey, dbCol] of Object.entries(FILTER_COL_MAP)) {
+      if (req.query[jsKey]) {
+        const vals = req.query[jsKey].split(',');
+        // Build IN clause with per-value parameters
+        const paramKeys = vals.map((_, i) => `:filter_${jsKey}_${i}`);
+        vals.forEach((v, i) => { replacements[`filter_${jsKey}_${i}`] = v === '' ? null : v; });
+        conditions.push(`${dbCol} IN (${paramKeys.join(', ')})`);
       }
     }
 
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
     // Sort
     const sortField = req.query.sortField || 'sn';
-    const sortDir = req.query.sortDir === 'desc' ? 'DESC' : 'ASC';
-    const validSort = ['sn', 'faculty_name', 'semester', 'course_code', 'course_title', 'payment_date', 'school', 'type_of_payment'];
-    const order = validSort.includes(sortField) ? [[sortField, sortDir]] : [['sn', 'ASC']];
+    const sortDir   = req.query.sortDir === 'desc' ? 'DESC' : 'ASC';
+    const orderCol  = SORT_MAP[sortField] || '"S.N."';
+    const orderClause = `ORDER BY ${orderCol} ${sortDir}`;
 
-    const { count, rows } = await VisitingFacultyPayment.findAndCountAll({
-      where,
-      limit,
-      offset,
-      order,
-      raw: true,
-    });
+    const dataSql  = `SELECT ${SELECT_COLS} FROM app.visiting_faculty_payment ${whereClause} ${orderClause} LIMIT :limit OFFSET :offset`;
+    const countSql = `SELECT COUNT(*) AS total FROM app.visiting_faculty_payment ${whereClause}`;
+
+    const [rows, countRows] = await Promise.all([
+      sequelize.query(dataSql,  { replacements, type: QueryTypes.SELECT }),
+      sequelize.query(countSql, { replacements, type: QueryTypes.SELECT }),
+    ]);
+
+    const total = parseInt(countRows[0]?.total || 0);
 
     return res.json({
-      data: rows,
-      total: count,
+      data:  rows,
+      total,
       page,
-      pages: Math.ceil(count / limit),
+      pages: Math.ceil(total / limit) || 1,
     });
   } catch (err) {
     console.error('[VFPayment] getPayments error:', err);
     return res.status(500).json({ message: 'Server error', error: err.message });
   }
 }
+
 
 // ── Mapping from JS attribute name → actual quoted DB column name ─────────────
 // Required because DB columns have spaces/capitals and sequelize.col() does NOT

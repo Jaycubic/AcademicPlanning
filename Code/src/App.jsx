@@ -47,6 +47,7 @@ const AuditCommunicationDashboard = lazy(() => import('./pages/AuditCommunicatio
 const EndTermFeedbackAdminDashboard = lazy(() => import('./pages/EndTermFeedbackAdminDashboard'))
 const CertificatesTable = lazy(() => import('./pages/CertificatesTable'))
 const VisitingFacultyPayment = lazy(() => import('./pages/VisitingFacultyPayment'))
+const FacultyPaymentView = lazy(() => import('./pages/FacultyPaymentView'))
 
 // Loading fallback component (restored to Chakra for theme consistency)
 const LoadingFallback = () => (
@@ -107,6 +108,7 @@ function App() {
             <Route path="/audit-communication" element={<AuditCommunicationDashboard />} />
             <Route path="/certificates" element={<CertificatesTable />} />
             <Route path="/visiting-faculty-payment" element={<VisitingFacultyPayment />} />
+            <Route path="/my-payments" element={<FacultyPaymentView />} />
             <Route path="/" element={<Dashboard />} />
           </Route>
 

@@ -32,6 +32,22 @@ class VisitingFacultyPaymentService {
     }
   }
 
+  async getPaymentsForSelf(page = 1, limit = 100, sortField = '', sortDir = '') {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    const params = { page, limit };
+    if (sortField) {
+      params.sortField = sortField;
+      params.sortDir = sortDir;
+    }
+    try {
+      const response = await axios.get(`${API_URL}/me`, { params, headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
   async getUnique(column, search = '') {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };

@@ -1,8 +1,11 @@
 // server/routes/visitingFacultyPaymentRoutes.js
 const express = require('express');
 const router = express.Router();
-const { getPayments, getUniqueValues, importFromSheet } = require('../controllers/visitingFacultyPaymentController');
+const { getPayments, getUniqueValues, importFromSheet, getPaymentsForSelf } = require('../controllers/visitingFacultyPaymentController');
 const { validateToken } = require('../middleware/auth');
+
+// GET /api/visiting-faculty-payment/me
+router.get('/me', validateToken, getPaymentsForSelf);
 
 // GET /api/visiting-faculty-payment
 router.get('/', validateToken, getPayments);

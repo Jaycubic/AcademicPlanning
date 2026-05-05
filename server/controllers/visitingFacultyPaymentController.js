@@ -4,6 +4,15 @@ const { OAuth2Client } = require('google-auth-library');
 const sequelize = require('../config/connection');
 const { Op, QueryTypes } = require('sequelize');
 const VisitingFacultyPayment = require('../models/VisitingFacultyPayment');
+const User = require('../models/User');
+
+// ── Helper: resolve faculty full name from JWT user id ───────────────────────
+async function resolveFacultyName(userId) {
+  const user = await User.findByPk(userId);
+  if (!user) return { error: 'User not found', status: 404 };
+  if (!user.username) return { error: 'No name/username linked to your account', status: 404 };
+  return { name: user.username };
+}
 
 // ── Helper: find OAuth refresh token ─────────────────────────────────────────
 async function findUserRowWithRefreshToken() {
@@ -391,4 +400,49 @@ async function importFromSheet(req, res) {
   }
 }
 
-module.exports = { getPayments, getUniqueValues, importFromSheet };
+// ── GET /api/visiting-faculty-payment/me  (paginated list for logged-in faculty)
+async function getPaymentsForSelf(req, res) {
+  try {
+    const resolved = await resolveFacultyName(req.user.userId);
+    if (resolved.error) return res.status(resolved.status).json({ message: resolved.error });
+    const facultyName = resolved.name;
+
+    const page   = Math.max(1, parseInt(req.query.page)  || 1);
+    const limit  = Math.min(500, parseInt(req.query.limit) || 100);
+    const offset = (page - 1) * limit;
+
+    const conditions = [`"Faculty Name" ILIKE :facultyName`];
+    const replacements = { limit, offset, facultyName: `%${facultyName}%` };
+
+    const whereClause = `WHERE ${conditions.join(' AND ')}`;
+    
+    // Sort
+    const sortField = req.query.sortField || 'payment_date';
+    const sortDir   = req.query.sortDir === 'desc' ? 'DESC' : 'ASC';
+    const orderCol  = SORT_MAP[sortField] || '"Payment Date"';
+    const orderClause = `ORDER BY ${orderCol} ${sortDir}`;
+
+    const dataSql  = `SELECT ${SELECT_COLS} FROM app.visiting_faculty_payment ${whereClause} ${orderClause} LIMIT :limit OFFSET :offset`;
+    const countSql = `SELECT COUNT(*) AS total FROM app.visiting_faculty_payment ${whereClause}`;
+
+    const [rows, countRows] = await Promise.all([
+      sequelize.query(dataSql,  { replacements, type: QueryTypes.SELECT }),
+      sequelize.query(countSql, { replacements, type: QueryTypes.SELECT }),
+    ]);
+
+    const total = parseInt(countRows[0]?.total || 0);
+
+    return res.json({
+      data:  rows,
+      total,
+      page,
+      pages: Math.ceil(total / limit) || 1,
+      facultyName,
+    });
+  } catch (err) {
+    console.error('[VFPayment] getPaymentsForSelf error:', err);
+    return res.status(500).json({ message: 'Server error', error: err.message });
+  }
+}
+
+module.exports = { getPayments, getUniqueValues, importFromSheet, getPaymentsForSelf };

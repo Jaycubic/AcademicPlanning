@@ -73,6 +73,16 @@ class EndTermSemFacultyFeedbackService {
     }
   }
 
+  async getImportJobStatus(jobId) {
+    const headers = await this._headers();
+    try {
+      const response = await axios.get(`${API_URL}/import/job/${jobId}/status`, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
   // ── Per-faculty dashboard methods ──────────────────────────────────────────
 
   async getMyFeedback(filters = {}) {

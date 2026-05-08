@@ -1,5 +1,5 @@
 // src/components/EndTermSemFacultyFeedback.jsx
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Box,
   Table,
@@ -187,11 +187,16 @@ function EndTermSemFacultyFeedback() {
   const [sortDir, setSortDir] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [isImporting, setIsImporting] = useState(false);
+  const [importProgress, setImportProgress] = useState({ processed: 0, total: 0 });
+  const [importError, setImportError] = useState(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [sentimentStatus, setSentimentStatus] = useState(null);
   const [loadingFilters, setLoadingFilters] = useState({});
   const [searchInput, setSearchInput] = useState('');
   const [hiddenColumns, setHiddenColumns] = useState(new Set());
+
+  const pollRef = useRef(null);
+  const activeJobRef = useRef(null);
 
   const toast = useToast();
   const { isOpen: isEditOpen, onOpen: onEditOpen, onClose: onEditClose } = useDisclosure();
@@ -209,6 +214,18 @@ function EndTermSemFacultyFeedback() {
   const filterableColumns = ['term', 'department_account_name', 'pf_visiting', 'primary_faculty_full_name', 'course_offering'];
   const booleanColumns = ['pf_visiting'];
   const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
+
+  // Cleanup polling on unmount or page reload
+  useEffect(() => {
+    const handleUnload = () => {
+      if (pollRef.current) clearInterval(pollRef.current);
+    };
+    window.addEventListener('beforeunload', handleUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleUnload);
+      if (pollRef.current) clearInterval(pollRef.current);
+    };
+  }, []);
 
   const handleHideColumn = useCallback((colKey, colLabel) => {
     if (!hiddenColumns.has(colKey)) {
@@ -349,19 +366,59 @@ function EndTermSemFacultyFeedback() {
 
   const handleImport = async () => {
     setIsImporting(true);
+    setImportError(null);
+    setImportProgress({ processed: 0, total: 0 });
+
     try {
       const result = await endTermSemFacultyFeedbackService.importFromSheet();
-      toast({ title: 'Success', description: result.message, status: 'success', duration: 3000 });
-      const filters = { ...globalFilters };
-      for (const col in columnFilters) {
-        if (columnFilters[col].length > 0) filters[col] = columnFilters[col].join(',');
-      }
-      const data = await endTermSemFacultyFeedbackService.getEndTermSemFacultyFeedback(currentPage, 100, filters, sortField, sortDir);
-      setFeedbackData(data);
+      const jobId = result.jobId;
+      activeJobRef.current = jobId;
+
+      pollRef.current = setInterval(async () => {
+        try {
+          const status = await endTermSemFacultyFeedbackService.getImportJobStatus(jobId);
+          const prog = status.progress;
+
+          if (prog && typeof prog === 'number') {
+            setImportProgress({ processed: prog, total: 100 });
+          }
+
+          if (status.state === 'completed') {
+            clearInterval(pollRef.current);
+            pollRef.current = null;
+            activeJobRef.current = null;
+            setIsImporting(false);
+            setImportProgress({ processed: 100, total: 100 });
+
+            toast({ title: 'Success', description: status.result.message || 'Import completed', status: 'success', duration: 3000 });
+
+            const filters = { ...globalFilters };
+            for (const col in columnFilters) {
+              if (columnFilters[col].length > 0) filters[col] = columnFilters[col].join(',');
+            }
+            const data = await endTermSemFacultyFeedbackService.getEndTermSemFacultyFeedback(currentPage, 100, filters, sortField, sortDir);
+            setFeedbackData(data);
+          } else if (status.state === 'failed') {
+            clearInterval(pollRef.current);
+            pollRef.current = null;
+            activeJobRef.current = null;
+            setIsImporting(false);
+            setImportError(status.error || 'Import failed');
+            toast({ title: 'Error', description: status.error || 'Import failed', status: 'error', duration: 3000 });
+          }
+        } catch (pollErr) {
+          clearInterval(pollRef.current);
+          pollRef.current = null;
+          activeJobRef.current = null;
+          setIsImporting(false);
+          setImportError(pollErr.message);
+        }
+      }, 2000);
+
     } catch (error) {
-      toast({ title: 'Error', description: error.response?.data?.message || error.message, status: 'error', duration: 3000 });
-    } finally {
       setIsImporting(false);
+      setImportError(error.response?.data?.message || error.message);
+      toast({ title: 'Error', description: error.response?.data?.message || error.message, status: 'error', duration: 3000 });
     }
   };
 
@@ -701,6 +758,62 @@ function EndTermSemFacultyFeedback() {
           100% { transform: translateX(150%); }
         }
       `}</style>
+
+      {/* Import Progress Banner */}
+      {(isImporting || importError) && (
+        <Box
+          position="fixed"
+          bottom={4}
+          right={4}
+          zIndex={1500}
+          bg={importError ? 'red.600' : 'blue.700'}
+          color="white"
+          borderRadius="xl"
+          boxShadow="2xl"
+          p={4}
+          minW="320px"
+          maxW="400px"
+        >
+          {importError ? (
+            <>
+              <Flex justify="space-between" align="center" mb={1}>
+                <Text fontWeight="bold">⚠ Import Failed</Text>
+                <IconButton
+                  size="xs"
+                  variant="ghost"
+                  colorScheme="whiteAlpha"
+                  icon={<XMarkIcon className="h-4 w-4" />}
+                  onClick={() => setImportError(null)}
+                  aria-label="Close"
+                />
+              </Flex>
+              <Text fontSize="sm" whiteSpace="pre-wrap">{importError}</Text>
+              <Button mt={2} size="sm" colorScheme="whiteAlpha" onClick={() => setImportError(null)}>Dismiss</Button>
+            </>
+          ) : (
+            <>
+              <Flex justify="space-between" align="center" mb={2}>
+                <Text fontWeight="bold" fontSize="sm">Importing Data from Sheet...</Text>
+                <Text fontSize="sm" fontWeight="mono">
+                  {importProgress.processed}%
+                </Text>
+              </Flex>
+              <Box bg="blue.900" borderRadius="full" h="6px" overflow="hidden">
+                <Box
+                  bg="blue.300"
+                  h="100%"
+                  borderRadius="full"
+                  transition="width 0.4s ease"
+                  w={`${importProgress.processed}%`}
+                />
+              </Box>
+              <Text fontSize="xs" mt={1} color="blue.200">
+                {importProgress.processed}% complete
+              </Text>
+            </>
+          )}
+        </Box>
+      )}
 
       <Card variant="outline" bg={bgColor} overflow="hidden">
         <Box px={6} py={4}>

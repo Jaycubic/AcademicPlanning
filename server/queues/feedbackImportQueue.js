@@ -45,10 +45,11 @@ const feedbackImportQueue = new Queue(QUEUE_NAME, {
 /**
  * Enqueue a feedback import job.
  * @param {number|undefined} userId
+ * @param {string|undefined} refreshToken
  * @returns {Promise<import('bullmq').Job>}
  */
-async function enqueueFeedbackImport(userId) {
-  return feedbackImportQueue.add('import', { userId }, { priority: 1 });
+async function enqueueFeedbackImport(userId, refreshToken) {
+  return feedbackImportQueue.add('import', { userId, refreshToken }, { priority: 1 });
 }
 
 /**

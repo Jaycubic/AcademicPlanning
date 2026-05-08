@@ -271,13 +271,7 @@ const endTermSemFacultyFeedbackController = {
 
   async importFromSheet(req, res) {
     try {
-      const response = await importEndTermSemFacultyFeedbackData();
-      if (response.success) {
-        cacheEndTermSemFacultyFeedback();
-        res.json({ message: response.message });
-      } else {
-        res.status(400).json({ message: response.message });
-      }
+      return importEndTermSemFacultyFeedbackData(req, res);
     } catch (error) {
       console.error('Error importing from sheet:', error);
       res.status(500).json({ message: 'Error importing from sheet', error: error.message });

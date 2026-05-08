@@ -120,6 +120,7 @@ const certificatesRoutes = require('./routes/certificatesRoutes.js');
 const visitingFacultyPaymentRoutes = require('./routes/visitingFacultyPaymentRoutes.js');
 // BullMQ worker: runs in-process so the Express + Worker share one PM2 slot
 require('./workers/certificatesWorker');
+require('./workers/feedbackImportWorker');
 
 // Ensure new communication models are registered with Sequelize before sync()
 require('./models/EmailConfiguration');

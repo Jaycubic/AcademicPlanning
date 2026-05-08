@@ -20,7 +20,7 @@ router.get('/:id',    validateToken, endTermSemFacultyFeedbackController.getEndT
 router.put('/:id',    validateToken, endTermSemFacultyFeedbackController.updateEndTermSemFacultyFeedback);
 router.delete('/:id', validateToken, endTermSemFacultyFeedbackController.deleteEndTermSemFacultyFeedback);
 router.post('/import', validateToken, endTermSemFacultyFeedbackController.importFromSheet);
-
+router.get('/import/job/:id/status', validateToken, require('../controllers/importEndTermSemFacultyFeedbackController').getImportJobStatus);
 // ── Sentiment analysis (comment-analysis sub-routes) ──────────────────────────
 // Mounted here so they share the same auth middleware already applied above.
 // Alternatively mount these at /api/comment-analysis in app.js using

@@ -200,6 +200,16 @@ function FacultyPaymentView() {
     </Box>
   );
 
+  const activePillBg = useColorModeValue(
+    'linear-gradient(135deg, #1E3C72 0%, #2563eb 100%, #2A5298 50%)',
+    'linear-gradient(135deg, #6B46C1 0%, #D53F8C 100%)'
+  );
+  const barBg = useColorModeValue('rgba(255, 255, 255, 0.8)', 'rgba(26, 32, 44, 0.8)');
+  const barBorder = useColorModeValue('gray.200', 'gray.700');
+  const inactiveHoverBg = useColorModeValue('gray.50', 'whiteAlpha.100');
+  const inactiveTextColor = useColorModeValue('gray.600', 'gray.400');
+  const fadeColor = useColorModeValue('white', 'gray.800');
+
   return (
     <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
       <style jsx>{`
@@ -209,16 +219,75 @@ function FacultyPaymentView() {
         }
       `}</style>
 
-      <Card variant="outline" bg={bgColor} overflow="hidden">
-        <Tabs colorScheme="blue" isLazy>
-          <TabList px={4} pt={3} borderBottomColor={borderColor}>
-            <Tab fontSize="sm">Course Details</Tab>
-            <Tab fontSize="sm">Course Payment</Tab>
-          </TabList>
+      <Tabs variant="unstyled" isLazy>
+        {/* Fake ContextualNavBar for Tabs */}
+        <Flex justify="center" mb={6}>
+          <Box position="relative" maxW="100%">
+            {/* Left Fade */}
+            <Box position="absolute" left="0" top="0" bottom="0" w="40px" bgGradient={`to-r, ${fadeColor}, transparent`} zIndex={2} pointerEvents="none" borderRadius="full" />
+            
+            <Flex
+              bg={barBg}
+              boxShadow="xl"
+              borderRadius="24px"
+              px={4}
+              py={1.5}
+              align="center"
+              justify="center"
+              border="1px solid"
+              borderColor={barBorder}
+              backdropFilter="blur(16px)"
+              overflow="hidden"
+            >
+              <TabList gap={2}>
+                <Tab
+                  py={2.5} px={5}
+                  borderRadius="12px"
+                  fontWeight="600"
+                  fontSize="sm"
+                  color={inactiveTextColor}
+                  transition="all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)"
+                  _selected={{
+                    bgGradient: activePillBg,
+                    color: 'white',
+                    fontWeight: 'bold',
+                    boxShadow: useColorModeValue('0 4px 12px rgba(37, 99, 235, 0.3)', '0 4px 12px rgba(213, 63, 140, 0.3)'),
+                  }}
+                  _hover={{ bg: inactiveHoverBg, transform: 'translateY(-2px)' }}
+                  _active={{ transform: 'scale(1.02)' }}
+                >
+                  Course Details
+                </Tab>
+                <Tab
+                  py={2.5} px={5}
+                  borderRadius="12px"
+                  fontWeight="600"
+                  fontSize="sm"
+                  color={inactiveTextColor}
+                  transition="all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)"
+                  _selected={{
+                    bgGradient: activePillBg,
+                    color: 'white',
+                    fontWeight: 'bold',
+                    boxShadow: useColorModeValue('0 4px 12px rgba(37, 99, 235, 0.3)', '0 4px 12px rgba(213, 63, 140, 0.3)'),
+                  }}
+                  _hover={{ bg: inactiveHoverBg, transform: 'translateY(-2px)' }}
+                  _active={{ transform: 'scale(1.02)' }}
+                >
+                  Course Payment
+                </Tab>
+              </TabList>
+            </Flex>
 
-          <TabPanels>
-            {/* ── Course Details tab ── */}
-            <TabPanel p={0}>
+            {/* Right Fade */}
+            <Box position="absolute" right="0" top="0" bottom="0" w="40px" bgGradient={`to-l, ${fadeColor}, transparent`} zIndex={2} pointerEvents="none" borderRadius="full" />
+          </Box>
+        </Flex>
+
+        <TabPanels>
+          {/* ── Course Details tab ── */}
+          <TabPanel p={0}>
+            <Card variant="outline" bg={bgColor} overflow="hidden">
               <Box px={6} py={4}>
                 <Flex justify="space-between" align="center" mb={4}>
                   <Box>
@@ -239,20 +308,36 @@ function FacultyPaymentView() {
                 </Text>
               </Box>
               {renderTable(COURSE_DETAIL_COLS)}
-            </TabPanel>
+            </Card>
+          </TabPanel>
 
-            {/* ── Course Payment tab ── */}
-            <TabPanel p={0}>
+          {/* ── Course Payment tab ── */}
+          <TabPanel p={0}>
+            <Card variant="outline" bg={bgColor} overflow="hidden">
               <Box px={6} py={4}>
+                <Flex justify="space-between" align="center" mb={4}>
+                  <Box>
+                    {isLoading ? (
+                      <><Skeleton height="32px" width="220px" mb={2} /><Skeleton height="20px" width="180px" /></>
+                    ) : (
+                      <>
+                        <Text fontSize="2xl" fontWeight="bold" color={titleColor}>My Payments</Text>
+                        <Text color={textColor} fontSize="sm">
+                          {paymentData.facultyName ? `Viewing records for ${paymentData.facultyName}` : 'Your payment history'}
+                        </Text>
+                      </>
+                    )}
+                  </Box>
+                </Flex>
                 <Text color={textColor} fontSize="sm" mb={2}>
                   {isLoading ? <Skeleton height="20px" width="150px" /> : `Found ${paymentData.data.length} records`}
                 </Text>
               </Box>
               {renderTable(COURSE_PAYMENT_COLS)}
-            </TabPanel>
-          </TabPanels>
-        </Tabs>
-      </Card>
+            </Card>
+          </TabPanel>
+        </TabPanels>
+      </Tabs>
     </Box>
   );
 }

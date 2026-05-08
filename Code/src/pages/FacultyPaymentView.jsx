@@ -234,8 +234,8 @@ function FacultyPaymentView() {
         <Tabs colorScheme="blue" isLazy>
           <Box px={4} pt={4} borderBottom="1px solid" borderBottomColor={borderColor}>
             <TabList>
-              <Tab fontSize="sm" fontWeight="600">📋 Course Details</Tab>
-              <Tab fontSize="sm" fontWeight="600">💳 Course Payment</Tab>
+              <Tab fontSize="sm">Course Details</Tab>
+              <Tab fontSize="sm">Course Payment</Tab>
             </TabList>
           </Box>
           <TabPanels>

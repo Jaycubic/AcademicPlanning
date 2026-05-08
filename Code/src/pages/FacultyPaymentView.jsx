@@ -210,37 +210,46 @@ function FacultyPaymentView() {
       `}</style>
 
       <Card variant="outline" bg={bgColor} overflow="hidden">
-        <Box px={6} py={4}>
-          <Flex justify="space-between" align="center" mb={4}>
-            <Box>
-              {isLoading ? (
-                <><Skeleton height="32px" width="220px" mb={2} /><Skeleton height="20px" width="180px" /></>
-              ) : (
-                <>
-                  <Text fontSize="2xl" fontWeight="bold" color={titleColor}>My Payments</Text>
-                  <Text color={textColor} fontSize="sm">
-                    {paymentData.facultyName ? `Viewing records for ${paymentData.facultyName}` : 'Your payment history'}
-                  </Text>
-                </>
-              )}
-            </Box>
-          </Flex>
-          <Text color={textColor} fontSize="sm" mb={4}>
-            {isLoading ? <Skeleton height="20px" width="150px" /> : `Found ${paymentData.data.length} records`}
-          </Text>
-        </Box>
-
-        {/* Tabbed Table — Course Details | Course Payment */}
         <Tabs colorScheme="blue" isLazy>
-          <Box px={4} pt={4} borderBottom="1px solid" borderBottomColor={borderColor}>
-            <TabList>
-              <Tab fontSize="sm">Course Details</Tab>
-              <Tab fontSize="sm">Course Payment</Tab>
-            </TabList>
-          </Box>
+          <TabList px={4} pt={3} borderBottomColor={borderColor}>
+            <Tab fontSize="sm">Course Details</Tab>
+            <Tab fontSize="sm">Course Payment</Tab>
+          </TabList>
+
           <TabPanels>
-            <TabPanel p={0}>{renderTable(COURSE_DETAIL_COLS)}</TabPanel>
-            <TabPanel p={0}>{renderTable(COURSE_PAYMENT_COLS)}</TabPanel>
+            {/* ── Course Details tab ── */}
+            <TabPanel p={0}>
+              <Box px={6} py={4}>
+                <Flex justify="space-between" align="center" mb={4}>
+                  <Box>
+                    {isLoading ? (
+                      <><Skeleton height="32px" width="220px" mb={2} /><Skeleton height="20px" width="180px" /></>
+                    ) : (
+                      <>
+                        <Text fontSize="2xl" fontWeight="bold" color={titleColor}>My Payments</Text>
+                        <Text color={textColor} fontSize="sm">
+                          {paymentData.facultyName ? `Viewing records for ${paymentData.facultyName}` : 'Your payment history'}
+                        </Text>
+                      </>
+                    )}
+                  </Box>
+                </Flex>
+                <Text color={textColor} fontSize="sm" mb={2}>
+                  {isLoading ? <Skeleton height="20px" width="150px" /> : `Found ${paymentData.data.length} records`}
+                </Text>
+              </Box>
+              {renderTable(COURSE_DETAIL_COLS)}
+            </TabPanel>
+
+            {/* ── Course Payment tab ── */}
+            <TabPanel p={0}>
+              <Box px={6} py={4}>
+                <Text color={textColor} fontSize="sm" mb={2}>
+                  {isLoading ? <Skeleton height="20px" width="150px" /> : `Found ${paymentData.data.length} records`}
+                </Text>
+              </Box>
+              {renderTable(COURSE_PAYMENT_COLS)}
+            </TabPanel>
           </TabPanels>
         </Tabs>
       </Card>

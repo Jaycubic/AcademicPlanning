@@ -7,7 +7,7 @@ import {
   Stack, Spinner, Tooltip, HStack, useBreakpointValue,
   Button, ButtonGroup, Popover, PopoverTrigger, PopoverContent,
   PopoverArrow, PopoverBody, Portal, VStack, Checkbox, Skeleton,
-  Badge,
+  Badge, Tabs, TabList, Tab, TabPanels, TabPanel,
 } from '@chakra-ui/react';
 import {
   ChevronLeftIcon, ChevronRightIcon, MagnifyingGlassIcon,
@@ -36,55 +36,64 @@ const SkeletonRow = ({ cols = 10 }) => (
 );
 
 // ── Column definitions ────────────────────────────────────────────────────────
-const COLUMNS = [
-  { key: 'sn',                       label: 'S.N.',              filterable: false },
-  { key: 'payment_date',             label: 'Payment Date',      filterable: false },
-  { key: 'faculty_name',             label: 'Faculty Name',      filterable: true  },
-  { key: 'name_as_per_bank',         label: 'Bank Name',         filterable: false },
-  { key: 'semester',                 label: 'Semester',          filterable: true  },
-  { key: 'course_code',              label: 'Course Code',       filterable: true  },
-  { key: 'section',                  label: 'Section',           filterable: true  },
-  { key: 'course_offering_id',       label: 'Offering ID',       filterable: false },
-  { key: 'course_title',             label: 'Course Title',      filterable: false },
-  { key: 'ug_pg',                    label: 'UG/PG',             filterable: true  },
-  { key: 'area',                     label: 'Area',              filterable: true  },
-  { key: 'duration',                 label: 'Duration',          filterable: false },
-  { key: 'course_level',             label: 'Course Level',      filterable: true  },
-  { key: 'credits',                  label: 'Credits',           filterable: false },
-  { key: 'sessions',                 label: 'Sessions',          filterable: false },
-  { key: 'min_sessions',             label: 'Min Sessions',      filterable: false },
-  { key: 'honorarium_per_session',   label: 'Hon/Session',       filterable: false },
-  { key: 'actual_sessions_conducted',label: 'Actual Sessions',   filterable: false },
-  { key: 'partial_payment_sessions', label: 'Partial Sessions',  filterable: false },
-  { key: 'honorarium',               label: 'Honorarium',        filterable: false },
-  { key: 'gst_applicable',           label: 'GST Applicable',    filterable: true  },
-  { key: 'gst_18',                   label: 'GST 18%',           filterable: false },
-  { key: 'total_honorarium',         label: 'Total Honorarium',  filterable: false },
-  { key: 'actual_convenience',       label: 'Actual Conv.',      filterable: false },
-  { key: 'convenience',              label: 'Convenience',       filterable: false },
-  { key: 'total_amount_to_be_paid',  label: 'Total Amt (Paid)',  filterable: false },
-  { key: 'tds_10',                   label: 'TDS 10%',           filterable: false },
-  { key: 'amount_credited_to_bank',  label: 'Amt Credited',      filterable: false },
-  { key: 'final_payment_sessions',   label: 'Final Sess.',       filterable: false },
-  { key: 'honorarium_f',             label: 'Honorarium (F)',    filterable: false },
-  { key: 'gst_18_f',                 label: 'GST 18% (F)',       filterable: false },
-  { key: 'total_honorarium_f',       label: 'Total Hon. (F)',    filterable: false },
-  { key: 'convenience_f',            label: 'Convenience (F)',   filterable: false },
-  { key: 'total_amount_f',           label: 'Total Amt (F)',     filterable: false },
-  { key: 'petrol_invoice',           label: 'Petrol Invoice',    filterable: false },
-  { key: 'tds_10_1',                 label: 'TDS 10% (2)',       filterable: false },
-  { key: 'total_amount_credited',    label: 'Total Credited',    filterable: false },
-  { key: 'as_per_account',           label: 'As per Accounts',   filterable: false },
-  { key: 'faculty_coming_from',      label: 'Faculty From',      filterable: true  },
-  { key: 'signing_authority',        label: 'Signing Authority', filterable: false },
-  { key: 'designation',              label: 'Designation',       filterable: true  },
-  { key: 'school',                   label: 'School',            filterable: true  },
-  { key: 'program_manager',          label: 'Program Manager',   filterable: true  },
-  { key: 'type_of_payment',          label: 'Payment Type',      filterable: true  },
-  { key: 'remarks',                  label: 'Remarks',           filterable: false },
+const COURSE_DETAIL_COLS = [
+  { key: 'sn',                     label: 'S.N.',               filterable: false },
+  { key: 'payment_date',           label: 'Date',               filterable: false },
+  { key: 'faculty_name',           label: 'Faculty Name',       filterable: true  },
+  { key: 'name_as_per_bank',       label: 'Name as per Bank',   filterable: false },
+  { key: 'semester',               label: 'Sem',                filterable: true  },
+  { key: 'course_code',            label: 'Course Code',        filterable: true  },
+  { key: 'section',                label: 'Section',            filterable: true  },
+  { key: 'course_offering_id',     label: 'Course Offering ID', filterable: false },
+  { key: 'course_title',           label: 'Course Title',       filterable: false },
+  { key: 'ug_pg',                  label: 'Undergraduate/Postgraduate', filterable: true },
+  { key: 'area',                   label: 'Area',               filterable: true  },
+  { key: 'duration',               label: 'Duration',           filterable: false },
+  { key: 'course_level',           label: 'Course Level',       filterable: true  },
+  { key: 'credits',                label: 'Credits',            filterable: false },
+  { key: 'sessions',               label: 'Sessions Planned',   filterable: false },
+  { key: 'min_sessions',           label: 'Min Sessions',       filterable: false },
+  { key: 'honorarium_per_session', label: 'Honorarium Per Session', filterable: false },
+  { key: 'honorarium',             label: 'Honorarium',         filterable: false },
+  { key: 'convenience',            label: 'Convenience',        filterable: false },
+  { key: 'gst_applicable',         label: 'GST Applicable',     filterable: true  },
+  { key: 'faculty_coming_from',    label: 'Faculty Coming From',filterable: true  },
+  { key: 'signing_authority',      label: 'Signing Authorities Name', filterable: false },
+  { key: 'designation',            label: 'Designation',        filterable: true  },
+  { key: 'school',                 label: 'School',             filterable: true  },
+  { key: 'program_manager',        label: 'Program Manager',    filterable: true  },
+  { key: 'email',                  label: 'Email',              filterable: false },
 ];
 
-const filterableColumns = COLUMNS.filter(c => c.filterable).map(c => c.key);
+const COURSE_PAYMENT_COLS = [
+  { key: 'sn',                        label: 'S.N.',               filterable: false },
+  { key: 'faculty_name',              label: 'Faculty Name',       filterable: true  },
+  { key: 'course_code',               label: 'Course Code',        filterable: true  },
+  { key: 'course_title',              label: 'Course Title',       filterable: false },
+  { key: 'actual_sessions_conducted', label: 'Actual Sessions',    filterable: false },
+  { key: 'partial_payment_sessions',  label: 'Partial Sessions',   filterable: false },
+  { key: 'gst_18',                    label: 'GST 18%',            filterable: false },
+  { key: 'total_honorarium',          label: 'Total Honorarium',   filterable: false },
+  { key: 'actual_convenience',        label: 'Actual Convenience', filterable: false },
+  { key: 'total_amount_to_be_paid',   label: 'Total Amt (Partial)',filterable: false },
+  { key: 'tds_10',                    label: 'TDS 10% (Partial)',  filterable: false },
+  { key: 'amount_credited_to_bank',   label: 'Amt Credited (P)',   filterable: false },
+  { key: 'final_payment_sessions',    label: 'Final Sessions',     filterable: false },
+  { key: 'honorarium_f',              label: 'Honorarium (F)',     filterable: false },
+  { key: 'gst_18_f',                  label: 'GST 18% (F)',        filterable: false },
+  { key: 'total_honorarium_f',        label: 'Total Hon. (F)',     filterable: false },
+  { key: 'convenience_f',             label: 'Convenience (F)',    filterable: false },
+  { key: 'total_amount_f',            label: 'Total Amt (F)',      filterable: false },
+  { key: 'petrol_invoice',            label: 'Petrol Invoice',     filterable: false },
+  { key: 'tds_10_1',                  label: 'TDS 10% (F)',        filterable: false },
+  { key: 'total_amount_credited',     label: 'Total Credited',     filterable: false },
+  { key: 'as_per_account',            label: 'As per Accounts',    filterable: false },
+  { key: 'type_of_payment',           label: 'Payment Type',       filterable: true  },
+  { key: 'remarks',                   label: 'Remarks',            filterable: false },
+];
+
+const ALL_COLUMNS = [...new Map([...COURSE_DETAIL_COLS, ...COURSE_PAYMENT_COLS].map(c => [c.key, c])).values()];
+const filterableColumns = ALL_COLUMNS.filter(c => c.filterable).map(c => c.key);
 const buildInitialFilters = () => filterableColumns.reduce((acc, k) => ({ ...acc, [k]: [] }), {});
 
 // ── Main component ────────────────────────────────────────────────────────────
@@ -257,6 +266,103 @@ function VisitingFacultyPayment() {
     </Popover>
   );
 
+  // ── Table renderer (shared between tabs) ────────────────────────────────────
+  const renderTable = (columns) => (
+    <Box>
+      {displayMode === 'desktop' ? (
+        <Box overflowX="auto">
+          {isLoading ? (
+            <Table size="sm">
+              <Thead><Tr bg={gradientBg}>{columns.map((_, i) => <Th key={i} color="white"><Skeleton height="18px" width="70%" /></Th>)}</Tr></Thead>
+              <Tbody>{[...Array(8)].map((_, i) => <SkeletonRow key={i} cols={columns.length} />)}</Tbody>
+            </Table>
+          ) : (
+            <TableVirtuoso
+              data={paymentData.data || []}
+              style={{ height: 'calc(100vh - 360px)' }}
+              components={{
+                Table: ({ style, ...props }) => <Table {...props} size="sm" style={{ ...style }} />,
+                TableHead: Thead,
+                TableRow: ({ item: _record, ...props }) => <Tr {...props} _hover={{ bg: hoverBg }} />,
+                TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
+                EmptyPlaceholder: () => (
+                  <Tr><Td colSpan={columns.length} textAlign="center" py={10} color={textColor}>No payment records found. Use &quot;Sync with Sheet&quot; to import data.</Td></Tr>
+                ),
+              }}
+              fixedHeaderContent={() => (
+                <Tr bg={gradientBg}>
+                  {columns.map(col => (
+                    <Th key={col.key} color="white"
+                      borderRight="1px solid rgba(255,255,255,0.2)"
+                      borderBottom="1px solid rgba(255,255,255,0.3)"
+                      whiteSpace="nowrap"
+                      minW={col.key === 'faculty_name' || col.key === 'course_title' ? '180px' : col.key === 'remarks' ? '200px' : '110px'}
+                    >
+                      <Flex justify="space-between" align="center">
+                        <Text color="white" fontSize="xs">{col.label}</Text>
+                        {col.filterable && renderFilterPopover(col.key)}
+                      </Flex>
+                    </Th>
+                  ))}
+                </Tr>
+              )}
+              itemContent={(_index, record) => (
+                <>
+                  {columns.map(col => (
+                    <Td key={col.key} borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}
+                      whiteSpace="nowrap"
+                      maxW={col.key === 'remarks' || col.key === 'course_title' ? '220px' : undefined}
+                      overflow="hidden" textOverflow="ellipsis"
+                    >
+                      {col.key === 'type_of_payment' && record[col.key] ? (
+                        <Badge colorScheme={record[col.key]?.toLowerCase().includes('final') ? 'green' : record[col.key]?.toLowerCase().includes('partial') ? 'orange' : 'blue'} fontSize="xs">
+                          {record[col.key]}
+                        </Badge>
+                      ) : (
+                        <Text fontSize="xs" color={textColor}>{record[col.key] || ''}</Text>
+                      )}
+                    </Td>
+                  ))}
+                </>
+              )}
+            />
+          )}
+        </Box>
+      ) : (
+        <Stack spacing={3} px={4} py={2}>
+          {isLoading ? (
+            [...Array(5)].map((_, i) => (
+              <Card key={i} p={4}><VStack align="start" spacing={2}>
+                {[...Array(6)].map((__, j) => <Skeleton key={j} height="14px" width={`${60 + j * 5}%`} />)}
+              </VStack></Card>
+            ))
+          ) : paymentData.data.length === 0 ? (
+            <Text color={textColor} textAlign="center" py={6}>No records found. Use &quot;Sync with Sheet&quot; to import data.</Text>
+          ) : (
+            paymentData.data.map((record, idx) => (
+              <Card key={record.id || idx} bg={bgColor} w="100%" p={4} variant="outline">
+                <Stack direction="column" align="start" spacing={1}>
+                  <HStack justify="space-between" w="100%">
+                    <Text fontWeight="bold" fontSize="sm">{record.faculty_name || '—'}</Text>
+                    {record.type_of_payment && (
+                      <Badge colorScheme={record.type_of_payment?.toLowerCase().includes('final') ? 'green' : 'orange'} fontSize="xs">{record.type_of_payment}</Badge>
+                    )}
+                  </HStack>
+                  <Text fontSize="xs" color={textColor}>Course: {record.course_title || '—'} ({record.course_code || '—'})</Text>
+                  <Text fontSize="xs" color={textColor}>Sem: {record.semester || '—'} | Section: {record.section || '—'}</Text>
+                  <Text fontSize="xs" color={textColor}>Date: {record.payment_date || '—'}</Text>
+                  <Text fontSize="xs" color={textColor}>Total Honorarium: {record.total_honorarium || '—'}</Text>
+                  <Text fontSize="xs" color={textColor}>Amt Credited: {record.amount_credited_to_bank || '—'}</Text>
+                  {record.remarks && <Text fontSize="xs" color="gray.500" fontStyle="italic">{record.remarks}</Text>}
+                </Stack>
+              </Card>
+            ))
+          )}
+        </Stack>
+      )}
+    </Box>
+  );
+
   // ── Render ──────────────────────────────────────────────────────────────────
   return (
     <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
@@ -352,131 +458,19 @@ function VisitingFacultyPayment() {
           </Text>
         </Box>
 
-        {/* Table */}
-        <Box>
-          {displayMode === 'desktop' ? (
-            <Box overflowX="auto">
-              {isLoading ? (
-                <Table size="sm">
-                  <Thead>
-                    <Tr bg={gradientBg}>
-                      {COLUMNS.map((_, i) => (
-                        <Th key={i} color="white"><Skeleton height="18px" width="70%" /></Th>
-                      ))}
-                    </Tr>
-                  </Thead>
-                  <Tbody>{[...Array(8)].map((_, i) => <SkeletonRow key={i} cols={COLUMNS.length} />)}</Tbody>
-                </Table>
-              ) : (
-                <TableVirtuoso
-                  data={paymentData.data || []}
-                  style={{ height: 'calc(100vh - 310px)' }}
-                  components={{
-                    Table: ({ style, ...props }) => <Table {...props} size="sm" style={{ ...style }} />,
-                    TableHead: Thead,
-                    TableRow: ({ item: _record, ...props }) => <Tr {...props} _hover={{ bg: hoverBg }} />,
-                    TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
-                    EmptyPlaceholder: () => (
-                      <Tr>
-                        <Td colSpan={COLUMNS.length} textAlign="center" py={10} color={textColor}>
-                          No payment records found. Use &quot;Sync with Sheet&quot; to import data.
-                        </Td>
-                      </Tr>
-                    ),
-                  }}
-                  fixedHeaderContent={() => (
-                    <Tr bg={gradientBg}>
-                      {COLUMNS.map(col => (
-                        <Th
-                          key={col.key}
-                          color="white"
-                          borderRight="1px solid rgba(255,255,255,0.2)"
-                          borderBottom="1px solid rgba(255,255,255,0.3)"
-                          whiteSpace="nowrap"
-                          minW={col.key === 'faculty_name' || col.key === 'course_title' ? '180px' : col.key === 'remarks' ? '200px' : '100px'}
-                        >
-                          <Flex justify="space-between" align="center">
-                            <Text color="white" fontSize="xs">{col.label}</Text>
-                            {col.filterable && renderFilterPopover(col.key)}
-                          </Flex>
-                        </Th>
-                      ))}
-                    </Tr>
-                  )}
-                  itemContent={(_index, record) => (
-                    <>
-                      {COLUMNS.map(col => (
-                        <Td
-                          key={col.key}
-                          borderColor={borderColor}
-                          borderRight="1px solid"
-                          borderRightColor={borderColor}
-                          whiteSpace="nowrap"
-                          maxW={col.key === 'remarks' || col.key === 'course_title' ? '220px' : undefined}
-                          overflow="hidden"
-                          textOverflow="ellipsis"
-                        >
-                          {col.key === 'type_of_payment' && record[col.key] ? (
-                            <Badge
-                              colorScheme={
-                                record[col.key]?.toLowerCase().includes('final') ? 'green' :
-                                record[col.key]?.toLowerCase().includes('partial') ? 'orange' : 'blue'
-                              }
-                              fontSize="xs"
-                            >
-                              {record[col.key]}
-                            </Badge>
-                          ) : (
-                            <Text fontSize="xs" color={textColor}>
-                              {record[col.key] || ''}
-                            </Text>
-                          )}
-                        </Td>
-                      ))}
-                    </>
-                  )}
-                />
-              )}
-            </Box>
-          ) : (
-            /* Mobile card view */
-            <Stack spacing={3} px={4} py={2}>
-              {isLoading ? (
-                [...Array(5)].map((_, i) => (
-                  <Card key={i} p={4}><VStack align="start" spacing={2}>
-                    {[...Array(6)].map((__, j) => <Skeleton key={j} height="14px" width={`${60 + j * 5}%`} />)}
-                  </VStack></Card>
-                ))
-              ) : paymentData.data.length === 0 ? (
-                <Text color={textColor} textAlign="center" py={6}>
-                  No records found. Use &quot;Sync with Sheet&quot; to import data.
-                </Text>
-              ) : (
-                paymentData.data.map((record, idx) => (
-                  <Card key={record.id || idx} bg={bgColor} w="100%" p={4} variant="outline">
-                    <Stack direction="column" align="start" spacing={1}>
-                      <HStack justify="space-between" w="100%">
-                        <Text fontWeight="bold" fontSize="sm">{record.faculty_name || '—'}</Text>
-                        {record.type_of_payment && (
-                          <Badge colorScheme={record.type_of_payment?.toLowerCase().includes('final') ? 'green' : 'orange'} fontSize="xs">
-                            {record.type_of_payment}
-                          </Badge>
-                        )}
-                      </HStack>
-                      <Text fontSize="xs" color={textColor}>Course: {record.course_title || '—'} ({record.course_code || '—'})</Text>
-                      <Text fontSize="xs" color={textColor}>Semester: {record.semester || '—'} | Section: {record.section || '—'}</Text>
-                      <Text fontSize="xs" color={textColor}>Payment Date: {record.payment_date || '—'}</Text>
-                      <Text fontSize="xs" color={textColor}>Total Honorarium: {record.total_honorarium || '—'}</Text>
-                      <Text fontSize="xs" color={textColor}>Amount Credited: {record.amount_credited_to_bank || '—'}</Text>
-                      <Text fontSize="xs" color={textColor}>School: {record.school || '—'}</Text>
-                      {record.remarks && <Text fontSize="xs" color="gray.500" fontStyle="italic">{record.remarks}</Text>}
-                    </Stack>
-                  </Card>
-                ))
-              )}
-            </Stack>
-          )}
-        </Box>
+        {/* Tabbed Table — Course Details | Course Payment */}
+        <Tabs colorScheme="blue" isLazy>
+          <Box px={4} pt={4} borderBottom="1px solid" borderBottomColor={borderColor}>
+            <TabList>
+              <Tab fontSize="sm" fontWeight="600">📋 Course Details</Tab>
+              <Tab fontSize="sm" fontWeight="600">💳 Course Payment</Tab>
+            </TabList>
+          </Box>
+          <TabPanels>
+            <TabPanel p={0}>{renderTable(COURSE_DETAIL_COLS)}</TabPanel>
+            <TabPanel p={0}>{renderTable(COURSE_PAYMENT_COLS)}</TabPanel>
+          </TabPanels>
+        </Tabs>
       </Card>
     </Box>
   );

@@ -7,9 +7,8 @@ const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const BatchAcademicYears = require('../models/BatchAcademicYears');
 const CgpaShortfall = require('../models/CgpaShortfall');
 const { getAuditManager } = require('../utils/AuditManager');
-// Rust native addon — CPU-heavy student audit loop runs in parallel via Rayon.
-// Build on Linux server: cd server/audit-engine-native && npm install && npm run build
 const auditEngine = require('../audit-engine-native');
+const { buildCohortFilter } = require('../utils/cohortFilter');
 
 const cgpaAuditingController = {
   async getUniqueBatches(req, res) {
@@ -95,10 +94,11 @@ const cgpaAuditingController = {
 
   async triggerCgpaAudit(req, res) {
     // console.log('[CGPA Audit] Triggered (Auto-Detect Mode).', req.body);
-    const { batch } = req.body;
+    const { batch, fourthYearIds } = req.body;
     if (!batch) {
       return res.status(400).json({ message: 'Batch is required for audit' });
     }
+    const cohortFilter = buildCohortFilter(fourthYearIds);
 
     const auditManager = getAuditManager();
     let isLocked = false;
@@ -117,6 +117,7 @@ const cgpaAuditingController = {
       const audits = await DegreeProgressAudit.findAll({
         where: {
           class_year: batch,
+          ...cohortFilter,
           enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
         },
         attributes: [

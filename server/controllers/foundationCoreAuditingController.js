@@ -9,6 +9,7 @@ const FoundationCoursesCache = require('../models/FoundationCoursesCache');
 const FoundationCoreShortfall = require('../models/FoundationCoreShortfall');
 const { getAuditManager } = require('../utils/AuditManager');
 const { runFoundationCoreAudit } = require('../audit-engine-native');
+const { buildCohortFilter } = require('../utils/cohortFilter');
 
 // Regex to parse period from course_offering_id (e.g., UGSEM4C -> SEM 4, UGTERM2AA -> TERM 2)
 const periodRegex = /(TERM|SEM)(\d+)/i;
@@ -190,10 +191,11 @@ const foundationCoreAuditingController = {
 
   async triggerFoundationCoreAudit(req, res) {
     // console.log('[Foundation Core Audit] Triggered (Inclusive Mode).', req.body);
-    const { batch, academicYear, period } = req.body;
+    const { batch, academicYear, period, fourthYearIds } = req.body;
     if (!batch || !academicYear) {
       return res.status(400).json({ message: 'Batch and academicYear required' });
     }
+    const cohortFilter = buildCohortFilter(fourthYearIds);
 
     const auditManager = getAuditManager();
     let isLocked = false;
@@ -212,6 +214,7 @@ const foundationCoreAuditingController = {
       const audits = await DegreeProgressAudit.findAll({
         where: {
           class_year: batch,
+          ...cohortFilter,
           enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
         },
         attributes: ['student_id', 'student_name', 'course_code', 'course_offering_id', 'grade_result', 'grade', 'my_term', 'pe_group_name'],

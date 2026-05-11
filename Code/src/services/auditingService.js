@@ -65,32 +65,46 @@ class AuditingService {
 
   // --- Trigger Audits ---
 
-  async runUokAudit(batch, academicYear, period) {
-    return this.fetch(`${UOK_URL}/audit`, 'POST', { batch, academicYear, period });
+  async runUokAudit(batch, academicYear, period, fourthYearIds = null) {
+    const body = { batch, academicYear, period };
+    if (fourthYearIds) body.fourthYearIds = fourthYearIds;
+    return this.fetch(`${UOK_URL}/audit`, 'POST', body);
   }
 
-  async runSportsAudit(batch, academicYear, period) {
-    return this.fetch(`${SPORTS_URL}/audit`, 'POST', { batch, academicYear, period });
+  async runSportsAudit(batch, academicYear, period, fourthYearIds = null) {
+    const body = { batch, academicYear, period };
+    if (fourthYearIds) body.fourthYearIds = fourthYearIds;
+    return this.fetch(`${SPORTS_URL}/audit`, 'POST', body);
   }
 
-  async runCgpaAudit(batch, academicYear, period) {
-    return this.fetch(`${CGPA_URL}/audit`, 'POST', { batch, academicYear, period });
+  async runCgpaAudit(batch, academicYear, period, fourthYearIds = null) {
+    const body = { batch, academicYear, period };
+    if (fourthYearIds) body.fourthYearIds = fourthYearIds;
+    return this.fetch(`${CGPA_URL}/audit`, 'POST', body);
   }
 
-  async runSpecializationAudit(batch, academicYear, semester) {
-    return this.fetch(`${SPECIALIZATION_URL}/audit`, 'POST', { batch, academicYear, semester });
+  async runSpecializationAudit(batch, academicYear, semester, fourthYearIds = null) {
+    const body = { batch, academicYear, semester };
+    if (fourthYearIds) body.fourthYearIds = fourthYearIds;
+    return this.fetch(`${SPECIALIZATION_URL}/audit`, 'POST', body);
   }
 
-  async runExperientialAudit(batch, academicYear, period) {
-    return this.fetch(`${EXPERIENTIAL_URL}/audit`, 'POST', { batch, academicYear, period });
+  async runExperientialAudit(batch, academicYear, period, fourthYearIds = null) {
+    const body = { batch, academicYear, period };
+    if (fourthYearIds) body.fourthYearIds = fourthYearIds;
+    return this.fetch(`${EXPERIENTIAL_URL}/audit`, 'POST', body);
   }
 
-  async runFoundationAudit(batch, academicYear, period) {
-    return this.fetch(`${FOUNDATION_URL}/audit`, 'POST', { batch, academicYear, period });
+  async runFoundationAudit(batch, academicYear, period, fourthYearIds = null) {
+    const body = { batch, academicYear, period };
+    if (fourthYearIds) body.fourthYearIds = fourthYearIds;
+    return this.fetch(`${FOUNDATION_URL}/audit`, 'POST', body);
   }
 
-  async runOthersShortfallAudit(batch, academicYear, semester) {
-    return this.fetch(`${OTHERS_SHORTFALL_URL}/trigger-audit`, 'POST', { batch, academicYear, semester });
+  async runOthersShortfallAudit(batch, academicYear, semester, fourthYearIds = null) {
+    const body = { batch, academicYear, semester };
+    if (fourthYearIds) body.fourthYearIds = fourthYearIds;
+    return this.fetch(`${OTHERS_SHORTFALL_URL}/trigger-audit`, 'POST', body);
   }
 
   // --- Static Read Methods ---
@@ -172,6 +186,14 @@ class AuditingService {
   async checkCohort(batch) {
     if (!batch) return { isMixed: false, fourthYearCount: 0 };
     return this.fetch(`${API_BASE}/credits-auditing/check-cohort`, 'GET', null, { batch });
+  }
+
+  // Fetch the canonical student IDs for the Year-4 cohort of a batch.
+  // Returns { ids: string[] }
+  async getFourthYearIds(batch) {
+    if (!batch) return [];
+    const result = await this.fetch(`${API_BASE}/credits-auditing/fourth-year-ids`, 'GET', null, { batch });
+    return result?.ids ?? [];
   }
 
   async runCreditsAudit(batch, academicYear, semester, cohort = null) {

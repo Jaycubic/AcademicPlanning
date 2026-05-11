@@ -8,6 +8,7 @@ const NegativePrerequisite = require('../models/NegativePrerequisite');
 const { Worker } = require('worker_threads');
 const path = require('path');
 const auditEngine = require('../audit-engine-native');
+const { buildCohortFilter } = require('../utils/cohortFilter');
 
 // The evaluatePrereqString helper is now offloaded to the native Rust addon Engine.
 function evaluatePrereqString(prereqStr, studentCourses, studentCourseLetters, studentMajor, studentMinor, majorNegMap, minorNegMap) {
@@ -90,10 +91,11 @@ function evaluatePrereqString(prereqStr, studentCourses, studentCourseLetters, s
 const othersShortfallAuditController = {
     async triggerAudit(req, res) {
         try {
-            const { batch, academicYear, semester } = req.body;
+            const { batch, academicYear, semester, fourthYearIds } = req.body;
             if (!batch || !academicYear || !semester) {
                 return res.status(400).json({ message: 'Batch, academicYear, and semester required for audit' });
             }
+            const cohortFilter = buildCohortFilter(fourthYearIds);
 
             // Clean up old records for this batch/year/semester before re-calculating
             console.log(`[OthersShortfall] Starting audit sequence for batch: ${batch}`);
@@ -138,6 +140,7 @@ const othersShortfallAuditController = {
             const allStudentRecords = await DegreeProgressAudit.findAll({
                 where: {
                     class_year: batch,
+                    ...cohortFilter,
                     enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
                 },
                 attributes: ['student_id', 'student_name', 'major', 'minor', 'course_code', 'grade_result', 'grade', 'pe_group_name', 'admission_date'],

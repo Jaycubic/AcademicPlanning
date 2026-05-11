@@ -12,6 +12,7 @@ router.get('/unique-batches',       ctrl.getUniqueBatches);
 router.get('/valid-academic-years', ctrl.getValidAcademicYears);
 router.get('/valid-periods',        ctrl.getValidPeriods);
 router.get('/check-cohort',         ctrl.checkCohort);
+router.get('/fourth-year-ids',      ctrl.getFourthYearIds);
 
 // ── Audit execution ─────────────────────────────────────────────────────────
 router.post('/trigger',             ctrl.triggerCreditsAudit);

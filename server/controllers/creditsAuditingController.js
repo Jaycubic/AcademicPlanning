@@ -137,6 +137,27 @@ const creditsAuditingController = {
     }
   },
 
+  // ── Get 4th-year student IDs for a batch ─────────────────────────────────
+  // Used by the frontend to build the cohort gate list before triggering audits.
+  async getFourthYearIds(req, res) {
+    try {
+      const { batch } = req.query;
+      if (!batch) return res.status(400).json({ message: 'batch required' });
+
+      const rows = await FourthYearStudentData.findAll({
+        where: { batch },
+        attributes: ['StudentCvueNo'],
+        raw: true,
+      });
+
+      const ids = rows.map(r => String(r.student_cvue_no ?? r.StudentCvueNo));
+      res.json({ batch, ids });
+    } catch (err) {
+      console.error('[CreditsAudit] getFourthYearIds error:', err);
+      res.status(500).json({ message: 'Error fetching fourth year IDs', error: err.message });
+    }
+  },
+
   // ── Main audit trigger ────────────────────────────────────────────────────
   async triggerCreditsAudit(req, res) {
     try {

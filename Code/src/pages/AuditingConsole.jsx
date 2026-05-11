@@ -291,17 +291,31 @@ const AuditingConsole = () => {
             const gradSems = ['Sem 6', 'Sem 8'];
             const isGradSem = gradSems.includes(period);
 
+            // Pre-fetch Year-4 student IDs for cohort gating
+            // Only needed for mixed batches when "4th Year" cohort is explicitly selected
+            let fourthYearIds = null;
+            if (isMixedBatch && filters.cohort === 'year4') {
+                try {
+                    fourthYearIds = await auditingService.getFourthYearIds(batch);
+                    console.log(`[CohortGate] Year-4 gate active: ${fourthYearIds.length} students in scope`);
+                } catch (e) {
+                    console.error('[CohortGate] Failed to fetch 4th-year IDs, auditing all students:', e);
+                }
+            }
+
             // Parallel execution: Trigger All (Robustly)
             await Promise.allSettled([
-                auditingService.runUokAudit(batch, academicYear, period),
-                auditingService.runSportsAudit(batch, academicYear, period),
-                auditingService.runCgpaAudit(batch, academicYear, period),
-                auditingService.runSpecializationAudit(batch, academicYear, period),
-                auditingService.runExperientialAudit(batch, academicYear, period),
-                auditingService.runFoundationAudit(batch, academicYear, period),
-                auditingService.runOthersShortfallAudit(batch, academicYear, period),
-                // Credits Audit: only run for graduating semesters
-                ...(isGradSem ? [auditingService.runCreditsAudit(batch, academicYear, period, filters.cohort || null)] : [])
+                auditingService.runUokAudit(batch, academicYear, period, fourthYearIds),
+                auditingService.runSportsAudit(batch, academicYear, period, fourthYearIds),
+                auditingService.runCgpaAudit(batch, academicYear, period, fourthYearIds),
+                auditingService.runSpecializationAudit(batch, academicYear, period, fourthYearIds),
+                auditingService.runExperientialAudit(batch, academicYear, period, fourthYearIds),
+                auditingService.runFoundationAudit(batch, academicYear, period, fourthYearIds),
+                auditingService.runOthersShortfallAudit(batch, academicYear, period, fourthYearIds),
+                // Credits Audit: only run for graduating semesters, hidden for 4th Year cohort
+                ...(isGradSem && filters.cohort !== 'year4'
+                    ? [auditingService.runCreditsAudit(batch, academicYear, period, filters.cohort || null)]
+                    : [])
             ]);
 
             // Fetch All Results (Robustly)
@@ -1081,9 +1095,9 @@ const AuditingConsole = () => {
                                             onScroll={() => sections.foundation.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                                         />
                                     </GridItem>
-                                    {/* Credits Shortfall — only visible for graduating semesters (Sem 6 / Sem 8) */}
-                                    {isGraduatingSem && (
-                                        <GridItem colSpan={[1, 2, 3]}>
+                                    {/* Credits Shortfall — only for graduating students, hidden for Year-4 continuing */}
+                                    {isGraduatingSem && filters.cohort !== 'year4' && (
+                                        <GridItem>
                                             <MotionCard
                                                 initial={{ opacity: 0, y: 20 }}
                                                 animate={{ opacity: 1, y: 0 }}
@@ -1104,9 +1118,9 @@ const AuditingConsole = () => {
                                                     minor: auditData.creditsMinor.details
                                                 }, `Credits Shortfall — ${graduatingContext}`)}
                                             >
-                                                <CardBody py={5} px={6}>
-                                                    <Flex justify="space-between" align="center" wrap="wrap" gap={4}>
-                                                        <VStack align="start" spacing={1}>
+                                                <CardBody py={6}>
+                                                    <Flex justify="space-between" align="center">
+                                                        <VStack align="start" spacing={2}>
                                                             <HStack spacing={2}>
                                                                 <Heading size="sm" color="gray.700">Credits Shortfall</Heading>
                                                                 <Badge
@@ -1119,25 +1133,25 @@ const AuditingConsole = () => {
                                                                     {graduatingContext}
                                                                 </Badge>
                                                             </HStack>
-                                                            <HStack spacing={6} mt={1}>
+                                                            <HStack spacing={4} mt={1}>
                                                                 <VStack align="start" spacing={0}>
-                                                                    <Text fontSize="xs" color="gray.500" fontWeight="medium">Major Shortfalls</Text>
+                                                                    <Text fontSize="xs" color="gray.500">Major</Text>
                                                                     <Text fontSize="3xl" fontWeight="extrabold" color={auditData.creditsMajor.summary.totalShortfalls > 0 ? 'cyan.600' : 'green.600'}>
                                                                         {auditData.creditsMajor.summary.totalShortfalls}
                                                                     </Text>
                                                                 </VStack>
-                                                                <Divider orientation="vertical" h={12} />
+                                                                <Divider orientation="vertical" h={10} />
                                                                 <VStack align="start" spacing={0}>
-                                                                    <Text fontSize="xs" color="gray.500" fontWeight="medium">Minor Shortfalls</Text>
+                                                                    <Text fontSize="xs" color="gray.500">Minor</Text>
                                                                     <Text fontSize="3xl" fontWeight="extrabold" color={auditData.creditsMinor.summary.totalShortfalls > 0 ? 'teal.600' : 'green.600'}>
                                                                         {auditData.creditsMinor.summary.totalShortfalls}
                                                                     </Text>
                                                                 </VStack>
                                                             </HStack>
-                                                            <Text fontSize="xs" color="gray.500" mt={1}>
+                                                            <Text fontSize="xs" color="gray.500">
                                                                 {graduatingContext === 'Year 4'
-                                                                    ? 'Thresholds: Major ≥ 66 | Minor ≥ 31 credits'
-                                                                    : 'Thresholds: Major ≥ 49 | Minor ≥ 25 credits (Year 3 graduating only)'}
+                                                                    ? 'Maj ≥ 66 | Min ≥ 31 credits'
+                                                                    : 'Maj ≥ 49 | Min ≥ 25 credits'}
                                                             </Text>
                                                         </VStack>
                                                         <Box
@@ -1275,8 +1289,8 @@ const AuditingConsole = () => {
                                         </Box>
                                     )}
 
-                                    {/* Credits Shortfall — only shown for graduating semesters */}
-                                    {isGraduatingSem && auditData.creditsMajor.details.length > 0 && (
+                                    {/* Credits Shortfall sections — hidden for Year-4 continuing */}
+                                    {isGraduatingSem && filters.cohort !== 'year4' && auditData.creditsMajor.details.length > 0 && (
                                         <Box ref={sections.credits}>
                                             <CompactTable
                                                 data={auditData.creditsMajor.details}
@@ -1287,7 +1301,7 @@ const AuditingConsole = () => {
                                             />
                                         </Box>
                                     )}
-                                    {isGraduatingSem && auditData.creditsMinor.details.length > 0 && (
+                                    {isGraduatingSem && filters.cohort !== 'year4' && auditData.creditsMinor.details.length > 0 && (
                                         <Box>
                                             <CompactTable
                                                 data={auditData.creditsMinor.details}

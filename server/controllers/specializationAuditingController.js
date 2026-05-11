@@ -14,6 +14,7 @@ const PrerequisitesCoursesCache = require('../models/PrerequisitesCoursesCache')
 const Annexure = require('../models/Annexure');
 const StudyAbroad = require('../models/StudyAbroad');
 const { runSpecializationAudit } = require('../audit-engine-native');
+const { buildCohortFilter } = require('../utils/cohortFilter');
 
 // Helper Methods
 function getMyTermRange(yearIndex, period) {
@@ -175,10 +176,11 @@ const specializationAuditingController = {
   async triggerSpecializationAudit(req, res) {
     // console.log('[Specialization Audit] Triggered.', req.body);
     try {
-      const { batch, academicYear, semester } = req.body;
+      const { batch, academicYear, semester, fourthYearIds } = req.body;
       if (!batch || !academicYear || !semester) {
         return res.status(400).json({ message: 'Batch, academicYear, and semester required for audit' });
       }
+      const cohortFilter = buildCohortFilter(fourthYearIds);
 
       // Safe Truncate
       await sequelize.query('TRUNCATE TABLE "app"."specialization_major_shortfall" RESTART IDENTITY CASCADE;');
@@ -258,6 +260,7 @@ const specializationAuditingController = {
       const allStudentRecords = await DegreeProgressAudit.findAll({
         where: {
           class_year: batch,
+          ...cohortFilter,
           enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
         },
         attributes: ['student_id', 'student_name', 'major', 'minor', 'course_code', 'grade_result', 'grade'],

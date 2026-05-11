@@ -7,9 +7,8 @@ const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const BatchAcademicYears = require('../models/BatchAcademicYears');
 const SportsShortfall = require('../models/SportsShortfall');
 const { getAuditManager } = require('../utils/AuditManager');
-// Rust native addon — CPU-heavy student audit loop runs in parallel via Rayon.
-// Build on Linux server: cd server/audit-engine-native && npm install && npm run build
 const auditEngine = require('../audit-engine-native');
+const { buildCohortFilter } = require('../utils/cohortFilter');
 
 const sportsAuditingController = {
    // Reuse getUniqueBatches, getValidAcademicYears, getValidPeriods from previous controllers
@@ -107,10 +106,11 @@ const sportsAuditingController = {
 
    async triggerSportsAudit(req, res) {
       // console.log('[Sports Audit] Triggered.', req.body);
-      const { batch, academicYear } = req.body;
+      const { batch, academicYear, fourthYearIds } = req.body;
       if (!batch || !academicYear) {
          return res.status(400).json({ message: 'Batch and academicYear required for audit' });
       }
+      const cohortFilter = buildCohortFilter(fourthYearIds);
 
       const auditManager = getAuditManager();
       let isLocked = false;
@@ -164,6 +164,7 @@ const sportsAuditingController = {
             const audits = await DegreeProgressAudit.findAll({
                where: {
                   class_year: batch,
+                  ...cohortFilter,
                   pe_group_name: { [Op.iLike]: '%Sports Courses%' },
                   enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
                },
@@ -215,6 +216,7 @@ const sportsAuditingController = {
             const audits = await DegreeProgressAudit.findAll({
                where: {
                   class_year: batch,
+                  ...cohortFilter,
                   pe_group_name: { [Op.iLike]: '%Sports Courses%' },
                   enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
                },
@@ -226,6 +228,7 @@ const sportsAuditingController = {
             const allStudents = await DegreeProgressAudit.findAll({
                where: {
                   class_year: batch,
+                  ...cohortFilter,
                   enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] }
                },
                attributes: ['student_id', 'student_name'],

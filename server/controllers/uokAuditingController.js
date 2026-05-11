@@ -13,6 +13,7 @@ const UokGlobalStudies = require('../models/UokGlobalStudies');
 const UokSocialSciences = require('../models/UokSocialSciences');
 const { getAuditManager } = require('../utils/AuditManager');
 const auditEngine = require('../audit-engine-native');
+const { buildCohortFilter } = require('../utils/cohortFilter');
 
 const UOKS = [
   { name: 'UoK - Fine & Performing Arts', model: UokFinePerformingArts },
@@ -103,8 +104,9 @@ const uokAuditingController = {
 
   async triggerUokAudit(req, res) {
     // console.log('[UoK Audit] Triggered.', req.body);
-    const { batch, academicYear } = req.body;
+    const { batch, academicYear, fourthYearIds } = req.body;
     if (!batch || !academicYear) return res.status(400).json({ message: 'Batch and Academic Year required' });
+    const cohortFilter = buildCohortFilter(fourthYearIds);
 
     const auditManager = getAuditManager();
     let isLocked = false;
@@ -144,6 +146,7 @@ const uokAuditingController = {
         const allStudents = await DegreeProgressAudit.findAll({
           where: {
             class_year: batch,
+            ...cohortFilter,
             enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] }
           },
           attributes: ['student_id', 'student_name'],
@@ -154,6 +157,7 @@ const uokAuditingController = {
         const audits = await DegreeProgressAudit.findAll({
           where: {
             class_year: batch,
+            ...cohortFilter,
             enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] }
           },
           attributes: ['student_id', 'student_name', 'pe_group_name', 'course_code', 'grade_result', 'grade', 'my_term'],
@@ -205,6 +209,7 @@ const uokAuditingController = {
                const audits = await DegreeProgressAudit.findAll({
                  where: {
                    class_year: batch,
+                   ...cohortFilter,
                    enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] } 
                  },
                  attributes: ['student_id', 'student_name', 'pe_group_name', 'course_code', 'grade_result', 'grade'],

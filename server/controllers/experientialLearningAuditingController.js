@@ -9,6 +9,7 @@ const PgExperientialCoursesCache = require('../models/PgExperientialCoursesCache
 const { getAuditManager } = require('../utils/AuditManager');
 const ExperientialLearningShortfall = require('../models/ExperientialLearningShortfall');
 const { runExperientialLearningAudit } = require('../audit-engine-native');
+const { buildCohortFilter } = require('../utils/cohortFilter');
 
 // Fixed UG programs per year
 const UG_PROGRAMS = {
@@ -97,10 +98,11 @@ const experientialLearningAuditingController = {
     const auditManager = getAuditManager();
     let isLocked = false;
 
-    const { batch, academicYear, period } = req.body;
+    const { batch, academicYear, period, fourthYearIds } = req.body;
     if (!batch || !academicYear) {
       return res.status(400).json({ message: 'Batch and academicYear required for audit' });
     }
+    const cohortFilter = buildCohortFilter(fourthYearIds);
 
     try {
       if (!auditManager.acquireLock('EXPERIENTIAL', batch)) {
@@ -158,7 +160,7 @@ const experientialLearningAuditingController = {
 
       // 5. Fetch Student Data (Bulk) - Including Max Term for Priority Chain
       const studentProgress = await DegreeProgressAudit.findAll({
-        where: { class_year: batch },
+        where: { class_year: batch, ...cohortFilter },
         attributes: [
           'student_id',
           [sequelize.fn('MAX', sequelize.cast(sequelize.col('my_term'), 'INTEGER')), 'max_term']
@@ -173,6 +175,7 @@ const experientialLearningAuditingController = {
       const auditRecords = await DegreeProgressAudit.findAll({
         where: {
           class_year: batch,
+          ...cohortFilter,
           pe_group_name: { [Op.iLike]: '%Experiential Learning Programs%' },
           enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] }
         },
@@ -183,6 +186,7 @@ const experientialLearningAuditingController = {
       const students = await DegreeProgressAudit.findAll({
         where: {
           class_year: batch,
+          ...cohortFilter,
           enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] }
         },
         attributes: ['student_id', 'student_name'],

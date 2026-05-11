@@ -18,12 +18,33 @@ app.use(
   helmet({
     contentSecurityPolicy: {
         directives: {
+          // ── default ─────────────────────────────────────────────────────────
           "default-src": ["'self'"],
-          "script-src": ["'self'", "'unsafe-inline'", "'unsafe-eval'", "https://apis.google.com", "https://static.cloudflareinsights.com"],
-          "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
-          "style-src-elem": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+
+          // ── scripts ─────────────────────────────────────────────────────────
+          "script-src": ["'self'", "'unsafe-inline'", "'unsafe-eval'",
+            "https://apis.google.com",
+            "https://static.cloudflareinsights.com"],
+
+          // ── styles ──────────────────────────────────────────────────────────
+          // Both directives required: style-src covers @import; style-src-elem
+          // covers <link> / <style> elements.
+          "style-src":      ["'self'", "'unsafe-inline'",
+            "https://fonts.googleapis.com"],
+          "style-src-elem": ["'self'", "'unsafe-inline'",
+            "https://fonts.googleapis.com"],
+
+          // ── fonts ────────────────────────────────────────────────────────────
+          // Actual font binary files are served from gstatic.com
           "font-src": ["'self'", "https://fonts.gstatic.com", "data:"],
-          "img-src": ["'self'", "data:", "blob:", "https:", "http:", "https://via.placeholder.com"],
+
+          // ── images ──────────────────────────────────────────────────────────
+          "img-src": ["'self'", "data:", "blob:", "https:", "http:"],
+
+          // ── network connections (Fetch API / XHR / WebSocket) ─────────────
+          // IMPORTANT: The ServiceWorker intercepts ALL fetch() calls including
+          // Google Fonts. Both googleapis.com AND gstatic.com must be listed
+          // here to prevent the SW from throwing CSP violations.
           "connect-src": [
             "'self'",
             "https://fonts.googleapis.com",
@@ -35,9 +56,13 @@ app.use(
             "https://cloudflareinsights.com",
             "https://*.cloudflareinsights.com"
           ],
+
+          // ── workers & service workers ────────────────────────────────────────
           "worker-src": ["'self'", "blob:"],
-          "object-src": ["'none'"],
-          "base-uri": ["'self'"],
+
+          // ── misc hardening ───────────────────────────────────────────────────
+          "object-src":      ["'none'"],
+          "base-uri":        ["'self'"],
           "frame-ancestors": ["'self'"],
         },
     },

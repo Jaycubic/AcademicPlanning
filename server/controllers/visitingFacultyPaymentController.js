@@ -107,17 +107,26 @@ async function enrichWithCourseDetails(rows) {
       { replacements: { ids }, type: QueryTypes.SELECT }
     );
 
-    // Build lookup map — handle both column name conventions
+    // Build lookup map — handle any case convention
     const cdMap = {};
     for (const cd of cdRows) {
-      const key = cd['Course Offering ID'] || cd.course_offering_id || '';
-      if (key) cdMap[key] = cd;
+      const idKey = Object.keys(cd).find(k => k.toLowerCase().replace(/_/g, ' ') === 'course offering id');
+      const ayKey = Object.keys(cd).find(k => k.toLowerCase().replace(/_/g, ' ') === 'academic year');
+      const rnKey = Object.keys(cd).find(k => k.toLowerCase().replace(/_/g, ' ') === 'reference number');
+      
+      const key = idKey ? cd[idKey] : '';
+      if (key) {
+        cdMap[key] = {
+          academic_year: ayKey ? cd[ayKey] : null,
+          reference_number: rnKey ? cd[rnKey] : null,
+        };
+      }
     }
 
     return rows.map(r => ({
       ...r,
-      academic_year:    cdMap[r.course_offering_id]?.['Academic Year']    || cdMap[r.course_offering_id]?.academic_year    || null,
-      reference_number: cdMap[r.course_offering_id]?.['Reference Number'] || cdMap[r.course_offering_id]?.reference_number || null,
+      academic_year:    cdMap[r.course_offering_id]?.academic_year    || null,
+      reference_number: cdMap[r.course_offering_id]?.reference_number || null,
     }));
   } catch (err) {
     console.warn('[VFPayment] Could not enrich with course details:', err.message);
@@ -317,25 +326,64 @@ async function importFromSheet(req, res) {
     }
 
     // ── Build payment records ─────────────────────────────────────────────────
+    const headers = paymentValues[0].map(h => (h || '').toString().trim());
+    const getCol = (colName, useLast = false) => {
+      const idx = useLast ? headers.lastIndexOf(colName) : headers.indexOf(colName);
+      return idx === -1 ? null : idx;
+    };
+
     const COL = {
-      sn: 0, payment_date: 1, faculty_name: 2, name_as_per_bank: 3,
-      semester: 4, course_code: 5, section: 6, course_offering_id: 7,
-      course_title: 8, ug_pg: 9, area: 10, duration: 11, course_level: 12,
-      credits: 13, sessions: 14, min_sessions: 15, honorarium_per_session: 16,
-      actual_sessions_conducted: 17, partial_payment_sessions: 18, honorarium: 19,
-      gst_applicable: 20, gst_18: 21, total_honorarium: 22, actual_convenience: 23,
-      convenience: 24, total_amount_to_be_paid: 25, tds_10: 26,
-      amount_credited_to_bank: 27, final_payment_sessions: 28, honorarium_f: 29,
-      gst_18_f: 30, total_honorarium_f: 31, convenience_f: 32, total_amount_f: 33,
-      petrol_invoice: 34, tds_10_1: 35, total_amount_credited: 36,
-      as_per_account: 37, faculty_coming_from: 38, signing_authority: 39,
-      designation: 40, school: 41, program_manager: 42, type_of_payment: 43,
-      remarks: 44,
+      sn: getCol('S.N.'),
+      payment_date: getCol('Payment Date'),
+      faculty_name: getCol('Faculty Name'),
+      name_as_per_bank: getCol('Name as per Bank record'),
+      semester: getCol('Semester'),
+      course_code: getCol('Course Code'),
+      section: getCol('Section'),
+      course_offering_id: getCol('Course Offering ID'),
+      course_title: getCol('Course Title'),
+      ug_pg: getCol('Undergraduate/Postgraduate'),
+      area: getCol('Area'),
+      duration: getCol('Duration'),
+      course_level: getCol('Course Level'),
+      credits: getCol('Credits'),
+      sessions: getCol('Sessions'),
+      min_sessions: getCol('Min Sessions'),
+      honorarium_per_session: getCol('Honorarium Per Session'),
+      actual_sessions_conducted: getCol('Number of Actual Sessions Conducted'),
+      partial_payment_sessions: getCol('No of Actual Sessions Conducted for partial Payment'),
+      honorarium: getCol('Honorarium'),
+      gst_applicable: getCol('GST Applicable'),
+      gst_18: getCol('GST 18%'),
+      total_honorarium: getCol('Total Honorarium'),
+      actual_convenience: getCol('Actual Convenience'),
+      convenience: getCol('Convenience'),
+      total_amount_to_be_paid: getCol('Total Amount to be Paid'),
+      tds_10: getCol('TDS 10%'), // first occurrence
+      amount_credited_to_bank: getCol('Amount Credited to Bank'),
+      final_payment_sessions: getCol('Number of sessions for Final Payment'),
+      honorarium_f: getCol('Honorarium(F)'),
+      gst_18_f: getCol('GST 18%(F)'),
+      total_honorarium_f: getCol('Total Honorarium(F)'),
+      convenience_f: getCol('Convenience(F)'),
+      total_amount_f: getCol('Total Amount to be Paid(F)'),
+      petrol_invoice: getCol('Petrol Invoice', true), // second occurrence (or only if 1)
+      tds_10_1: getCol('TDS 10%', true), // second occurrence
+      total_amount_credited: getCol('Total Amount credited to Bank'),
+      as_per_account: getCol('As per Account Department'),
+      faculty_coming_from: getCol('Faculty Coming From'),
+      signing_authority: getCol('Signing Authorities Name'),
+      designation: getCol('Designation'),
+      school: getCol('School'),
+      program_manager: getCol('Program Manager'),
+      type_of_payment: getCol('Type of Payment'),
+      remarks: getCol('Remarks'),
     };
 
     const get = (row, idx) => {
+      if (idx === null || idx === undefined || idx < 0) return null;
       const val = row[idx];
-      if (val === undefined || val === null) return '';
+      if (val === undefined || val === null) return null;
       return val.toString().trim();
     };
 

@@ -118,6 +118,7 @@ const communicationDashboardRoutes = require('./routes/communicationDashboardRou
 const endTermFeedbackDashboardRoutes = require('./routes/endTermFeedbackDashboardRoutes');
 const certificatesRoutes = require('./routes/certificatesRoutes.js');
 const visitingFacultyPaymentRoutes = require('./routes/visitingFacultyPaymentRoutes.js');
+const creditsAuditingRoutes = require('./routes/creditsAuditingRoutes');
 // BullMQ worker: runs in-process so the Express + Worker share one PM2 slot
 require('./workers/certificatesWorker');
 require('./workers/feedbackImportWorker');
@@ -126,6 +127,9 @@ require('./workers/feedbackImportWorker');
 require('./models/EmailConfiguration');
 require('./models/CommunicationMessageType');
 require('./models/StudentCommunicationLog');
+// Credits Audit shortfall models (Wave 5)
+require('./models/MajorCreditsShortfall');
+require('./models/MinorCreditsShortfall');
 
 const app = express();
 
@@ -225,6 +229,7 @@ app.use('/api/pg-cgpa-auditing', pgCgpaAuditingRoutes);
 app.use('/api/pg-sports-auditing', pgSportsAuditingRoutes);
 app.use('/api/section-coding', sectionCodingRoutes);
 app.use('/api/specialization-auditing', specializationAuditingRoutes);
+app.use('/api/credits-auditing',        creditsAuditingRoutes);
 app.use('/api/foundationcoreplanning', foundationCorePlanningRoutes);
 app.use('/api/foundation-core-auditing', foundationCoreAuditingRoutes);
 app.use('/api/experiential-learning-auditing', experientialLearningAuditingRoutes);

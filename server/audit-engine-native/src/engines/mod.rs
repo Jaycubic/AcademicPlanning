@@ -16,3 +16,6 @@ pub mod others_shortfall;
 // Wave 4 PG engines
 pub mod pg_cgpa;
 pub mod pg_global_mandate;
+
+// Wave 5: Credits Audit (UG Year 4 / Year 3 exit)
+pub mod credits;

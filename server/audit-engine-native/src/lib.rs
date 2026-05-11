@@ -199,3 +199,41 @@ pub fn run_pg_global_mandate_audit(
     POOL.install(|| engines::pg_global_mandate::run(&records_json, &students_json, &params_json))
         .map_err(|e| napi::Error::from_reason(e.to_string()))
 }
+
+// ── Wave 5: Credits Audit (UG graduating year — Year 4 / Year 3 exit) ────────
+
+/// Run the Credits Audit for Major and Minor earned credits.
+///
+/// # Arguments
+/// * `records_json` – `JSON.stringify(audits)` — DegreeProgressAudit rows,
+///                    already pre-filtered to the eligible student set by Node.js
+///                    (Year-4 gate applied before calling this function).
+///                    Required fields per row:
+///                      student_id, student_name, major, minor,
+///                      my_term, course_code, course_title, course_connection_id,
+///                      course_credits_earned, discipline_req_shortname,
+///                      manual_override
+/// * `params_json`  – `JSON.stringify({
+///                      semester,   // e.g. "Sem 8"
+///                      major_req,  // e.g. 66
+///                      minor_req,  // e.g. 31
+///                    })`
+///
+/// # Returns
+/// JSON string: `{
+///   major_shortfalls: [{ student_id, student_name, major, minor,
+///                        major_earned_credits, minor_earned_credits,
+///                        total_earned_credits, semester }],
+///   minor_shortfalls: [{ student_id, student_name, major, minor,
+///                        minor_earned_credits, major_earned_credits,
+///                        total_earned_credits, semester }],
+///   total_students: number
+/// }`
+#[napi]
+pub fn run_credits_audit(
+    records_json: String,
+    params_json:  String,
+) -> napi::Result<String> {
+    POOL.install(|| engines::credits::run(&records_json, &params_json))
+        .map_err(|e| napi::Error::from_reason(e.to_string()))
+}

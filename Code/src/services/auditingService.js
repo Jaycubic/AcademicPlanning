@@ -165,6 +165,15 @@ class AuditingService {
     return this.fetch(`${SAVE_AUDIT_URL}/save`, 'POST', data);
   }
 
+  // --- Credits Audit (Year 4 / Year 3 exit) ---
+  async runCreditsAudit(batch, academicYear, semester) {
+    return this.fetch(`${API_BASE}/credits-auditing/trigger`, 'POST', { batch, academicYear, semester });
+  }
+
+  async fetchCreditsResults(batch, academicYear, semester) {
+    return this.fetch(`${API_BASE}/credits-auditing/data`, 'GET', null, { batch, academicYear, semester });
+  }
+
   async importExcel(file, onProgress) {
     const deviceId = await this.getDeviceId();
     const formData = new FormData();

@@ -111,7 +111,9 @@ const AuditingConsole = () => {
         specializationMinor: { summary: { totalShortfalls: 0 }, details: [] },
         experiential: { summary: { totalShortfalls: 0 }, details: [] },
         foundation: { summary: { totalShortfalls: 0 }, details: [] },
-        othersShortfall: { summary: { totalShortfalls: 0 }, details: [] }
+        othersShortfall: { summary: { totalShortfalls: 0 }, details: [] },
+        creditsMajor: { summary: { totalShortfalls: 0 }, details: [] },
+        creditsMinor: { summary: { totalShortfalls: 0 }, details: [] }
     });
 
     // Modal State
@@ -128,7 +130,8 @@ const AuditingConsole = () => {
         specialization: { current: null },
         experiential: { current: null },
         foundation: { current: null },
-        othersShortfall: { current: null }
+        othersShortfall: { current: null },
+        credits: { current: null }
     });
 
     // Per-Table Search States
@@ -139,6 +142,12 @@ const AuditingConsole = () => {
     const [expSearch, setExpSearch] = useState('');
     const [foundSearch, setFoundSearch] = useState('');
     const [osSearch, setOsSearch] = useState('');
+    const [creditsSearch, setCreditsSearch] = useState('');
+
+    // Credits Audit visibility: only Sem 6 (Year-3 exit) or Sem 8 (Year-4)
+    const GRADUATING_SEMS = ['Sem 6', 'Sem 8'];
+    const isGraduatingSem = GRADUATING_SEMS.includes(filters.period);
+    const graduatingContext = filters.period === 'Sem 8' ? 'Year 4' : filters.period === 'Sem 6' ? 'Year 3 Exit' : null;
 
     // Theme Colors
     const cardBg = useColorModeValue('white', 'gray.800');
@@ -175,7 +184,9 @@ const AuditingConsole = () => {
         auditData.specializationMinor.summary.totalShortfalls > 0 ||
         auditData.experiential.summary.totalShortfalls > 0 ||
         auditData.foundation.summary.totalShortfalls > 0 ||
-        auditData.othersShortfall.summary.totalShortfalls > 0;
+        auditData.othersShortfall.summary.totalShortfalls > 0 ||
+        auditData.creditsMajor.summary.totalShortfalls > 0 ||
+        auditData.creditsMinor.summary.totalShortfalls > 0;
 
     // Load Batches on Mount
     useEffect(() => {
@@ -255,7 +266,9 @@ const AuditingConsole = () => {
             specializationMinor: { summary: { totalShortfalls: 0 }, details: [] },
             experiential: { summary: { totalShortfalls: 0 }, details: [] },
             foundation: { summary: { totalShortfalls: 0 }, details: [] },
-            othersShortfall: { summary: { totalShortfalls: 0 }, details: [] }
+            othersShortfall: { summary: { totalShortfalls: 0 }, details: [] },
+            creditsMajor: { summary: { totalShortfalls: 0 }, details: [] },
+            creditsMinor: { summary: { totalShortfalls: 0 }, details: [] }
         });
     };
 
@@ -267,6 +280,10 @@ const AuditingConsole = () => {
             const { batch, academicYear, period } = filters;
             // For Specialization, we need 'semester' which is 'period' here.
 
+            // Determine if this is a graduating semester for Credits Audit
+            const gradSems = ['Sem 6', 'Sem 8'];
+            const isGradSem = gradSems.includes(period);
+
             // Parallel execution: Trigger All (Robustly)
             await Promise.allSettled([
                 auditingService.runUokAudit(batch, academicYear, period),
@@ -275,7 +292,9 @@ const AuditingConsole = () => {
                 auditingService.runSpecializationAudit(batch, academicYear, period),
                 auditingService.runExperientialAudit(batch, academicYear, period),
                 auditingService.runFoundationAudit(batch, academicYear, period),
-                auditingService.runOthersShortfallAudit(batch, academicYear, period)
+                auditingService.runOthersShortfallAudit(batch, academicYear, period),
+                // Credits Audit: only run for graduating semesters
+                ...(isGradSem ? [auditingService.runCreditsAudit(batch, academicYear, period)] : [])
             ]);
 
             // Fetch All Results (Robustly)
@@ -286,10 +305,11 @@ const AuditingConsole = () => {
                 auditingService.fetchSpecializationResults(batch, academicYear, period),
                 auditingService.fetchExperientialResults(batch, academicYear, period),
                 auditingService.fetchFoundationResults(batch, academicYear, period),
-                auditingService.fetchOthersShortfallResults(batch, academicYear, period)
+                auditingService.fetchOthersShortfallResults(batch, academicYear, period),
+                isGradSem ? auditingService.fetchCreditsResults(batch, academicYear, period) : Promise.resolve(null)
             ]);
 
-            const [uokRes, sportsRes, cgpaRes, specRes, expRes, foundRes, osRes] = results.map(r =>
+            const [uokRes, sportsRes, cgpaRes, specRes, expRes, foundRes, osRes, creditsRes] = results.map(r =>
                 r.status === 'fulfilled' ? r.value : null
             );
 
@@ -319,21 +339,21 @@ const AuditingConsole = () => {
             const specMajor = specRes?.data?.filter(s => s.type === 'Major') || [];
             const specMinor = specRes?.data?.filter(s => s.type === 'Minor') || [];
 
+            // Credits Audit — split by shortfall_type from combined data response
+            const creditsMajorData = (creditsRes?.data || []).filter(r => r.shortfall_type === 'Major Credits');
+            const creditsMinorData = (creditsRes?.data || []).filter(r => r.shortfall_type === 'Minor Credits');
+
             setAuditData({
                 uok: { summary: { totalShortfalls: uokTotal, byCategory: uokStats }, details: uokDetails, affectedCategories },
                 sports: { summary: { totalShortfalls: sportsRes?.stats?.totalShortfalls || 0 }, details: sportsRes?.data || [] },
                 cgpa: { summary: { totalShortfalls: cgpaRes?.stats?.totalShortfalls || 0 }, details: cgpaRes?.data || [], lowestGpa },
-                specializationMajor: {
-                    summary: { totalShortfalls: specMajor.length },
-                    details: specMajor
-                },
-                specializationMinor: {
-                    summary: { totalShortfalls: specMinor.length },
-                    details: specMinor
-                },
+                specializationMajor: { summary: { totalShortfalls: specMajor.length }, details: specMajor },
+                specializationMinor: { summary: { totalShortfalls: specMinor.length }, details: specMinor },
                 experiential: { summary: { totalShortfalls: expRes?.stats?.totalShortfalls || 0 }, details: expRes?.data || [] },
                 foundation: { summary: { totalShortfalls: foundRes?.stats?.totalShortfalls || 0 }, details: foundRes?.data || [] },
-                othersShortfall: { summary: { totalShortfalls: osRes?.total || 0 }, details: osRes?.data || [] }
+                othersShortfall: { summary: { totalShortfalls: osRes?.total || 0 }, details: osRes?.data || [] },
+                creditsMajor: { summary: { totalShortfalls: creditsMajorData.length }, details: creditsMajorData },
+                creditsMinor: { summary: { totalShortfalls: creditsMinorData.length }, details: creditsMinorData }
             });
 
             auditToast({
@@ -425,6 +445,7 @@ const AuditingConsole = () => {
         if (type === 'experiential') setExpSearch('');
         if (type === 'foundation') setFoundSearch('');
         if (type === 'othersShortfall') setOsSearch('');
+        if (type === 'credits') setCreditsSearch('');
     };
 
     const closeModal = () => setIsModalOpen(false);
@@ -818,6 +839,32 @@ const AuditingConsole = () => {
         if (type === 'foundation') return <Box><AdvancedTable data={data} searchState={foundSearch} setSearchState={setFoundSearch} tableId="foundation" colorScheme="orange" /></Box>;
         if (type === 'othersShortfall') return <Box><AdvancedTable data={data} searchState={osSearch} setSearchState={setOsSearch} tableId="othersShortfall" colorScheme="blue" /></Box>;
 
+        if (type === 'credits') {
+            const { major, minor } = data;
+            return (
+                <VStack spacing={6} align="stretch">
+                    {major && major.length > 0 && (
+                        <Box p={4} border="1px solid" borderColor="cyan.100" borderRadius="lg" bg="cyan.50">
+                            <Heading size="md" mb={4} color="cyan.700">
+                                Major Credit Shortfalls
+                                <Badge colorScheme="cyan" ml={2}>{major.length}</Badge>
+                            </Heading>
+                            <AdvancedTable data={major} searchState={creditsSearch} setSearchState={setCreditsSearch} tableId="credits" colorScheme="cyan" />
+                        </Box>
+                    )}
+                    {minor && minor.length > 0 && (
+                        <Box p={4} border="1px solid" borderColor="teal.100" borderRadius="lg" bg="teal.50">
+                            <Heading size="md" mb={4} color="teal.700">
+                                Minor Credit Shortfalls
+                                <Badge colorScheme="teal" ml={2}>{minor.length}</Badge>
+                            </Heading>
+                            <AdvancedTable data={minor} searchState={creditsSearch} setSearchState={setCreditsSearch} tableId="credits" colorScheme="teal" />
+                        </Box>
+                    )}
+                </VStack>
+            );
+        }
+
         return null;
     };
 
@@ -1013,6 +1060,78 @@ const AuditingConsole = () => {
                                             onScroll={() => sections.foundation.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                                         />
                                     </GridItem>
+                                    {/* Credits Shortfall — only visible for graduating semesters (Sem 6 / Sem 8) */}
+                                    {isGraduatingSem && (
+                                        <GridItem colSpan={[1, 2, 3]}>
+                                            <MotionCard
+                                                initial={{ opacity: 0, y: 20 }}
+                                                animate={{ opacity: 1, y: 0 }}
+                                                transition={{ delay: 0.15 }}
+                                                bg={cardBg}
+                                                boxShadow="lg"
+                                                borderRadius="xl"
+                                                borderLeft="4px solid"
+                                                borderColor={
+                                                    (auditData.creditsMajor.summary.totalShortfalls + auditData.creditsMinor.summary.totalShortfalls) > 0
+                                                        ? 'cyan.500' : 'green.500'
+                                                }
+                                                overflow="hidden"
+                                                cursor="pointer"
+                                                _hover={{ boxShadow: 'xl', transform: 'translateY(-2px)' }}
+                                                onClick={() => openModal('credits', {
+                                                    major: auditData.creditsMajor.details,
+                                                    minor: auditData.creditsMinor.details
+                                                }, `Credits Shortfall — ${graduatingContext}`)}
+                                            >
+                                                <CardBody py={5} px={6}>
+                                                    <Flex justify="space-between" align="center" wrap="wrap" gap={4}>
+                                                        <VStack align="start" spacing={1}>
+                                                            <HStack spacing={2}>
+                                                                <Heading size="sm" color="gray.700">Credits Shortfall</Heading>
+                                                                <Badge
+                                                                    colorScheme={graduatingContext === 'Year 4' ? 'blue' : 'orange'}
+                                                                    variant="solid"
+                                                                    borderRadius="full"
+                                                                    px={2}
+                                                                    fontSize="xs"
+                                                                >
+                                                                    {graduatingContext}
+                                                                </Badge>
+                                                            </HStack>
+                                                            <HStack spacing={6} mt={1}>
+                                                                <VStack align="start" spacing={0}>
+                                                                    <Text fontSize="xs" color="gray.500" fontWeight="medium">Major Shortfalls</Text>
+                                                                    <Text fontSize="3xl" fontWeight="extrabold" color={auditData.creditsMajor.summary.totalShortfalls > 0 ? 'cyan.600' : 'green.600'}>
+                                                                        {auditData.creditsMajor.summary.totalShortfalls}
+                                                                    </Text>
+                                                                </VStack>
+                                                                <Divider orientation="vertical" h={12} />
+                                                                <VStack align="start" spacing={0}>
+                                                                    <Text fontSize="xs" color="gray.500" fontWeight="medium">Minor Shortfalls</Text>
+                                                                    <Text fontSize="3xl" fontWeight="extrabold" color={auditData.creditsMinor.summary.totalShortfalls > 0 ? 'teal.600' : 'green.600'}>
+                                                                        {auditData.creditsMinor.summary.totalShortfalls}
+                                                                    </Text>
+                                                                </VStack>
+                                                            </HStack>
+                                                            <Text fontSize="xs" color="gray.500" mt={1}>
+                                                                {graduatingContext === 'Year 4'
+                                                                    ? 'Thresholds: Major ≥ 66 | Minor ≥ 31 credits'
+                                                                    : 'Thresholds: Major ≥ 49 | Minor ≥ 25 credits (Year 3 graduating only)'}
+                                                            </Text>
+                                                        </VStack>
+                                                        <Box
+                                                            p={4}
+                                                            bg={(auditData.creditsMajor.summary.totalShortfalls + auditData.creditsMinor.summary.totalShortfalls) > 0 ? 'cyan.50' : 'green.50'}
+                                                            borderRadius="full"
+                                                            color={(auditData.creditsMajor.summary.totalShortfalls + auditData.creditsMinor.summary.totalShortfalls) > 0 ? 'cyan.500' : 'green.500'}
+                                                        >
+                                                            <Icon as={BookOpenIcon} boxSize={8} />
+                                                        </Box>
+                                                    </Flex>
+                                                </CardBody>
+                                            </MotionCard>
+                                        </GridItem>
+                                    )}
                                 </Grid>
                             </MotionBox>
                         )}
@@ -1131,6 +1250,30 @@ const AuditingConsole = () => {
                                                 title="Others Shortfall (Pre-requisites)"
                                                 colorScheme="blue"
                                                 onViewMore={() => openModal('othersShortfall', auditData.othersShortfall.details, 'Others Shortfall Details')}
+                                            />
+                                        </Box>
+                                    )}
+
+                                    {/* Credits Shortfall — only shown for graduating semesters */}
+                                    {isGraduatingSem && auditData.creditsMajor.details.length > 0 && (
+                                        <Box ref={sections.credits}>
+                                            <CompactTable
+                                                data={auditData.creditsMajor.details}
+                                                tableId="credits"
+                                                title={`Major Credit Shortfall (${graduatingContext})`}
+                                                colorScheme="cyan"
+                                                onViewMore={() => openModal('credits', { major: auditData.creditsMajor.details, minor: auditData.creditsMinor.details }, `Credits Shortfall — ${graduatingContext}`)}
+                                            />
+                                        </Box>
+                                    )}
+                                    {isGraduatingSem && auditData.creditsMinor.details.length > 0 && (
+                                        <Box>
+                                            <CompactTable
+                                                data={auditData.creditsMinor.details}
+                                                tableId="credits"
+                                                title={`Minor Credit Shortfall (${graduatingContext})`}
+                                                colorScheme="teal"
+                                                onViewMore={() => openModal('credits', { major: auditData.creditsMajor.details, minor: auditData.creditsMinor.details }, `Credits Shortfall — ${graduatingContext}`)}
                                             />
                                         </Box>
                                     )}

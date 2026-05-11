@@ -37,52 +37,54 @@ const SkeletonRow = ({ cols = 10 }) => (
 
 // ── Column definitions ────────────────────────────────────────────────────────
 const COLUMNS = [
-  { key: 'sn',                        label: 'S.N.',                                          filterable: false },
-  { key: 'payment_date',              label: 'Payment Date',                                  filterable: false },
-  { key: 'faculty_name',              label: 'Faculty Name',                                  filterable: true  },
-  { key: 'name_as_per_bank',          label: 'Name as per Bank record',                       filterable: false },
-  { key: 'semester',                  label: 'Semester',                                      filterable: true  },
-  { key: 'course_code',               label: 'Course Code',                                   filterable: true  },
-  { key: 'section',                   label: 'Section',                                       filterable: true  },
-  { key: 'course_offering_id',        label: 'Course Offering ID',                            filterable: false },
-  { key: 'course_title',              label: 'Course Title',                                  filterable: false },
-  { key: 'ug_pg',                     label: 'Undergraduate/Postgraduate',                    filterable: true  },
-  { key: 'area',                      label: 'Area',                                          filterable: true  },
-  { key: 'duration',                  label: 'Duration',                                      filterable: false },
-  { key: 'course_level',              label: 'Course Level',                                  filterable: true  },
-  { key: 'credits',                   label: 'Credits',                                       filterable: false },
-  { key: 'sessions',                  label: 'Sessions',                                      filterable: false },
-  { key: 'min_sessions',              label: 'Min Sessions',                                  filterable: false },
-  { key: 'honorarium_per_session',    label: 'Honorarium Per Session',                        filterable: false },
-  { key: 'actual_sessions_conducted', label: 'Number of Actual Sessions Conducted',           filterable: false },
-  { key: 'partial_payment_sessions',  label: 'No of Actual Sessions Conducted for partial Payment', filterable: false },
-  { key: 'honorarium',                label: 'Honorarium',                                    filterable: false },
-  { key: 'gst_applicable',            label: 'GST Applicable',                                filterable: true  },
-  { key: 'gst_18',                    label: 'GST 18%',                                       filterable: false },
-  { key: 'total_honorarium',          label: 'Total Honorarium',                              filterable: false },
-  { key: 'actual_convenience',        label: 'Actual Convenience',                            filterable: false },
-  { key: 'convenience',               label: 'Convenience',                                   filterable: false },
-  { key: 'total_amount_to_be_paid',   label: 'Total Amount to be Paid',                       filterable: false },
-  { key: 'petrol_invoice_partial',    label: 'Petrol Invoice',                                filterable: false },
-  { key: 'tds_10',                    label: 'TDS 10%',                                       filterable: false },
-  { key: 'amount_credited_to_bank',   label: 'Amount Credited to Bank',                       filterable: false },
-  { key: 'final_payment_sessions',    label: 'Number of sessions for Final Payment',          filterable: false },
-  { key: 'honorarium_f',              label: 'Honorarium(F)',                                 filterable: false },
-  { key: 'gst_18_f',                  label: 'GST 18%(F)',                                    filterable: false },
-  { key: 'total_honorarium_f',        label: 'Total Honorarium(F)',                           filterable: false },
-  { key: 'convenience_f',             label: 'Convenience(F)',                                filterable: false },
-  { key: 'total_amount_f',            label: 'Total Amount to be Paid(F)',                    filterable: false },
-  { key: 'petrol_invoice',            label: 'Petrol Invoice ',                               filterable: false },
-  { key: 'tds_10_1',                  label: 'TDS 10% ',                                      filterable: false },
-  { key: 'total_amount_credited',     label: 'Total Amount credited to Bank',                 filterable: false },
-  { key: 'as_per_account',            label: 'As per Account Department',                     filterable: false },
-  { key: 'faculty_coming_from',       label: 'Faculty Coming From',                           filterable: true  },
-  { key: 'signing_authority',         label: 'Signing Authorities Name',                      filterable: false },
-  { key: 'designation',               label: 'Designation',                                   filterable: true  },
-  { key: 'school',                    label: 'School',                                        filterable: true  },
-  { key: 'program_manager',           label: 'Program Manager',                               filterable: true  },
-  { key: 'type_of_payment',           label: 'Type of Payment',                               filterable: true  },
-  { key: 'remarks',                   label: 'Remarks',                                       filterable: false },
+  { key: 'sn', label: 'S.N.', filterable: false },
+  { key: 'payment_date', label: 'Payment Date', filterable: false },
+  { key: 'faculty_name', label: 'Faculty Name', filterable: true },
+  { key: 'name_as_per_bank', label: 'Name as per Bank record', filterable: false },
+  { key: 'semester', label: 'Semester', filterable: true },
+  { key: 'course_code', label: 'Course Code', filterable: true },
+  { key: 'section', label: 'Section', filterable: true },
+  { key: 'course_offering_id', label: 'Course Offering ID', filterable: false },
+  { key: 'academic_year', label: 'Academic Year', filterable: false },
+  { key: 'reference_number', label: 'Reference Number', filterable: false },
+  { key: 'course_title', label: 'Course Title', filterable: false },
+  { key: 'ug_pg', label: 'Undergraduate/Postgraduate', filterable: true },
+  { key: 'area', label: 'Area', filterable: true },
+  { key: 'duration', label: 'Duration', filterable: false },
+  { key: 'course_level', label: 'Course Level', filterable: true },
+  { key: 'credits', label: 'Credits', filterable: false },
+  { key: 'sessions', label: 'Sessions', filterable: false },
+  { key: 'min_sessions', label: 'Min Sessions', filterable: false },
+  { key: 'honorarium_per_session', label: 'Honorarium Per Session', filterable: false },
+  { key: 'actual_sessions_conducted', label: 'Number of Actual Sessions Conducted', filterable: false },
+  { key: 'partial_payment_sessions', label: 'No of Actual Sessions Conducted for partial Payment', filterable: false },
+  { key: 'honorarium', label: 'Honorarium', filterable: false },
+  { key: 'gst_applicable', label: 'GST Applicable', filterable: true },
+  { key: 'gst_18', label: 'GST 18%', filterable: false },
+  { key: 'total_honorarium', label: 'Total Honorarium', filterable: false },
+  { key: 'actual_convenience', label: 'Actual Convenience', filterable: false },
+  { key: 'convenience', label: 'Convenience', filterable: false },
+  { key: 'total_amount_to_be_paid', label: 'Total Amount to be Paid', filterable: false },
+  { key: 'petrol_invoice_partial', label: 'Petrol Invoice', filterable: false },
+  { key: 'tds_10', label: 'TDS 10%', filterable: false },
+  { key: 'amount_credited_to_bank', label: 'Amount Credited to Bank', filterable: false },
+  { key: 'final_payment_sessions', label: 'Number of sessions for Final Payment', filterable: false },
+  { key: 'honorarium_f', label: 'Honorarium(F)', filterable: false },
+  { key: 'gst_18_f', label: 'GST 18%(F)', filterable: false },
+  { key: 'total_honorarium_f', label: 'Total Honorarium(F)', filterable: false },
+  { key: 'convenience_f', label: 'Convenience(F)', filterable: false },
+  { key: 'total_amount_f', label: 'Total Amount to be Paid(F)', filterable: false },
+  { key: 'petrol_invoice', label: 'Petrol Invoice ', filterable: false },
+  { key: 'tds_10_1', label: 'TDS 10% ', filterable: false },
+  { key: 'total_amount_credited', label: 'Total Amount credited to Bank', filterable: false },
+  { key: 'as_per_account', label: 'As per Account Department', filterable: false },
+  { key: 'faculty_coming_from', label: 'Faculty Coming From', filterable: true },
+  { key: 'signing_authority', label: 'Signing Authorities Name', filterable: false },
+  { key: 'designation', label: 'Designation', filterable: true },
+  { key: 'school', label: 'School', filterable: true },
+  { key: 'program_manager', label: 'Program Manager', filterable: true },
+  { key: 'type_of_payment', label: 'Type of Payment', filterable: true },
+  { key: 'remarks', label: 'Remarks', filterable: false },
 ];
 
 
@@ -92,24 +94,24 @@ const buildInitialFilters = () => filterableColumns.reduce((acc, k) => ({ ...acc
 // ── Main component ────────────────────────────────────────────────────────────
 function VisitingFacultyPayment() {
   const [paymentData, setPaymentData] = useState({ data: [], total: 0, page: 1, pages: 1 });
-  const [isLoading, setIsLoading]   = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [globalFilters, setGlobalFilters] = useState({ search: '' });
   const [columnFilters, setColumnFilters] = useState(buildInitialFilters());
-  const [sortField, setSortField]   = useState('sn');
-  const [sortDir, setSortDir]       = useState('asc');
+  const [sortField, setSortField] = useState('sn');
+  const [sortDir, setSortDir] = useState('asc');
   const [currentPage, setCurrentPage] = useState(1);
   const [isImporting, setIsImporting] = useState(false);
   const [loadingFilters, setLoadingFilters] = useState({});
   const [searchInput, setSearchInput] = useState('');
 
-  const toast       = useToast();
+  const toast = useToast();
   const displayMode = useBreakpointValue({ base: 'mobile', md: 'desktop' });
-  const bgColor     = useColorModeValue('white', 'gray.800');
-  const textColor   = useColorModeValue('gray.600', 'gray.300');
+  const bgColor = useColorModeValue('white', 'gray.800');
+  const textColor = useColorModeValue('gray.600', 'gray.300');
   const borderColor = useColorModeValue('gray.200', 'gray.600');
-  const gradientBg  = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
-  const titleColor  = useColorModeValue('gray.700', 'white');
-  const hoverBg     = useColorModeValue('gray.50', 'gray.700');
+  const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
+  const titleColor = useColorModeValue('gray.700', 'white');
+  const hoverBg = useColorModeValue('gray.50', 'gray.700');
 
   const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
 
@@ -187,7 +189,7 @@ function VisitingFacultyPayment() {
         try {
           const vals = await visitingFacultyPaymentService.getUnique(column, filterText);
           setFilteredValues((vals || []).sort((a, b) => ('' + a).localeCompare('' + b)));
-        } catch {}
+        } catch { }
       }, 300);
       return () => clearTimeout(timer);
     }, [filterText, column]);
@@ -422,7 +424,7 @@ function VisitingFacultyPayment() {
                             <Badge
                               colorScheme={
                                 record[col.key]?.toLowerCase().includes('final') ? 'green' :
-                                record[col.key]?.toLowerCase().includes('partial') ? 'orange' : 'blue'
+                                  record[col.key]?.toLowerCase().includes('partial') ? 'orange' : 'blue'
                               }
                               fontSize="xs"
                             >

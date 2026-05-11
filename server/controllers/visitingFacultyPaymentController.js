@@ -82,14 +82,14 @@ const SELECT_COLS = `
 
 // Allowed sort columns (JS alias → quoted DB col)
 const SORT_MAP = {
-  sn:             '"S.N."',
-  faculty_name:   '"Faculty Name"',
-  semester:       '"Semester"',
-  course_code:    '"Course Code"',
-  course_title:   '"Course Title"',
-  payment_date:   '"Payment Date"',
-  school:         '"School"',
-  type_of_payment:'"Type of Payment"',
+  sn: '"S.N."',
+  faculty_name: '"Faculty Name"',
+  semester: '"Semester"',
+  course_code: '"Course Code"',
+  course_title: '"Course Title"',
+  payment_date: '"Payment Date"',
+  school: '"School"',
+  type_of_payment: '"Type of Payment"',
 };
 
 // ── Helper: enrich rows with academic_year + reference_number ────────────────
@@ -97,9 +97,40 @@ const SORT_MAP = {
 // don't control how the user created visting_faculty_course_details.
 async function enrichWithCourseDetails(rows) {
   if (!rows || rows.length === 0) return rows;
-    return rows;
+  try {
+    const ids = [...new Set(rows.map(r => r.course_offering_id).filter(Boolean))];
+    if (ids.length === 0) return rows;
+
+    // Try to fetch from the course details table
+    const cdRows = await sequelize.query(
+      `SELECT * FROM app.visting_faculty_course_details WHERE "Course Offering ID" = ANY(:ids) OR course_offering_id = ANY(:ids)`,
+      { replacements: { ids }, type: QueryTypes.SELECT }
+    );
+
+    // Build lookup map — handle any case convention
+    const cdMap = {};
+    for (const cd of cdRows) {
+      const idKey = Object.keys(cd).find(k => k.toLowerCase().replace(/_/g, ' ') === 'course offering id');
+      const ayKey = Object.keys(cd).find(k => k.toLowerCase().replace(/_/g, ' ') === 'academic year');
+      const rnKey = Object.keys(cd).find(k => k.toLowerCase().replace(/_/g, ' ') === 'reference number');
+
+      const key = idKey ? cd[idKey] : '';
+      if (key) {
+        cdMap[key] = {
+          academic_year: ayKey ? cd[ayKey] : null,
+          reference_number: rnKey ? cd[rnKey] : null,
+        };
+      }
+    }
+
+    return rows.map(r => ({
+      ...r,
+      academic_year: cdMap[r.course_offering_id]?.academic_year || null,
+      reference_number: cdMap[r.course_offering_id]?.reference_number || null,
+    }));
   } catch (err) {
-    return rows;
+    console.warn('[VFPayment] Could not enrich with course details:', err.message);
+    return rows; // graceful degradation — rows won't have academic_year/reference_number
   }
 }
 
@@ -107,8 +138,8 @@ async function enrichWithCourseDetails(rows) {
 // ── GET /api/visiting-faculty-payment  (paginated list) ──────────────────────
 async function getPayments(req, res) {
   try {
-    const page   = Math.max(1, parseInt(req.query.page)  || 1);
-    const limit  = Math.min(500, parseInt(req.query.limit) || 100);
+    const page = Math.max(1, parseInt(req.query.page) || 1);
+    const limit = Math.min(500, parseInt(req.query.limit) || 100);
     const offset = (page - 1) * limit;
     const search = (req.query.search || '').trim();
 
@@ -129,19 +160,19 @@ async function getPayments(req, res) {
     }
 
     const FILTER_COL_MAP = {
-      faculty_name:        '"Faculty Name"',
-      semester:            '"Semester"',
-      course_code:         '"Course Code"',
-      section:             '"Section"',
-      ug_pg:               '"Undergraduate/Postgraduate"',
-      area:                '"Area"',
-      course_level:        '"Course Level"',
-      school:              '"School"',
-      type_of_payment:     '"Type of Payment"',
-      program_manager:     '"Program Manager"',
-      designation:         '"Designation"',
+      faculty_name: '"Faculty Name"',
+      semester: '"Semester"',
+      course_code: '"Course Code"',
+      section: '"Section"',
+      ug_pg: '"Undergraduate/Postgraduate"',
+      area: '"Area"',
+      course_level: '"Course Level"',
+      school: '"School"',
+      type_of_payment: '"Type of Payment"',
+      program_manager: '"Program Manager"',
+      designation: '"Designation"',
       faculty_coming_from: '"Faculty Coming From"',
-      gst_applicable:      '"GST Applicable"',
+      gst_applicable: '"GST Applicable"',
     };
     for (const [jsKey, dbCol] of Object.entries(FILTER_COL_MAP)) {
       if (req.query[jsKey]) {
@@ -155,22 +186,23 @@ async function getPayments(req, res) {
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
     const sortField = req.query.sortField || 'sn';
-    const sortDir   = req.query.sortDir === 'desc' ? 'DESC' : 'ASC';
-    const orderCol  = SORT_MAP[sortField] || '"S.N."';
+    const sortDir = req.query.sortDir === 'desc' ? 'DESC' : 'ASC';
+    const orderCol = SORT_MAP[sortField] || '"S.N."';
     const orderClause = `ORDER BY ${orderCol} ${sortDir}`;
 
-    const dataSql  = `SELECT ${SELECT_COLS} FROM app.visiting_faculty_payment ${whereClause} ${orderClause} LIMIT :limit OFFSET :offset`;
+    const dataSql = `SELECT ${SELECT_COLS} FROM app.visiting_faculty_payment ${whereClause} ${orderClause} LIMIT :limit OFFSET :offset`;
     const countSql = `SELECT COUNT(*) AS total FROM app.visiting_faculty_payment ${whereClause}`;
 
     let [rows, countRows] = await Promise.all([
-      sequelize.query(dataSql,  { replacements, type: QueryTypes.SELECT }),
+      sequelize.query(dataSql, { replacements, type: QueryTypes.SELECT }),
       sequelize.query(countSql, { replacements, type: QueryTypes.SELECT }),
     ]);
 
+    rows = await enrichWithCourseDetails(rows);
     const total = parseInt(countRows[0]?.total || 0);
 
     return res.json({
-      data:  rows,
+      data: rows,
       total,
       page,
       pages: Math.ceil(total / limit) || 1,
@@ -183,19 +215,19 @@ async function getPayments(req, res) {
 
 // ── Mapping from JS attribute name → actual quoted DB column name ─────────────
 const FIELD_MAP = {
-  faculty_name:        '"Faculty Name"',
-  semester:            '"Semester"',
-  course_code:         '"Course Code"',
-  section:             '"Section"',
-  ug_pg:               '"Undergraduate/Postgraduate"',
-  area:                '"Area"',
-  course_level:        '"Course Level"',
-  school:              '"School"',
-  type_of_payment:     '"Type of Payment"',
-  program_manager:     '"Program Manager"',
-  designation:         '"Designation"',
+  faculty_name: '"Faculty Name"',
+  semester: '"Semester"',
+  course_code: '"Course Code"',
+  section: '"Section"',
+  ug_pg: '"Undergraduate/Postgraduate"',
+  area: '"Area"',
+  course_level: '"Course Level"',
+  school: '"School"',
+  type_of_payment: '"Type of Payment"',
+  program_manager: '"Program Manager"',
+  designation: '"Designation"',
   faculty_coming_from: '"Faculty Coming From"',
-  gst_applicable:      '"GST Applicable"',
+  gst_applicable: '"GST Applicable"',
 };
 
 // ── GET /api/visiting-faculty-payment/unique  (distinct values for filters) ──
@@ -309,7 +341,7 @@ async function importFromSheet(req, res) {
     const getCol = (searchNames, useLast = false) => {
       if (!Array.isArray(searchNames)) searchNames = [searchNames];
       const searchNormalized = searchNames.map(s => s.toLowerCase().replace(/[^a-z0-9]/g, ''));
-      
+
       let bestIdx = -1;
       for (const name of searchNormalized) {
         const idx = useLast ? normalizedHeaders.lastIndexOf(name) : normalizedHeaders.indexOf(name);
@@ -457,6 +489,8 @@ async function importFromSheet(req, res) {
       const COL_CD = {
         coid: getCdCol('Course Offering ID'),
         fname: getCdCol('Faculty Name'),
+        ayear: getCdCol('Academic Year'),
+        rnum: getCdCol('Reference Number'),
         sem: getCdCol('Semester'),
         ccode: getCdCol('Course Code'),
         ctitle: getCdCol('Course Title'),
@@ -469,11 +503,13 @@ async function importFromSheet(req, res) {
         if (!courseOfferingId) continue;
         courseDetailRecords.push({
           course_offering_id: courseOfferingId,
-          faculty_name:       get(row, COL_CD.fname),
-          semester:           get(row, COL_CD.sem),
-          course_code:        get(row, COL_CD.ccode),
-          course_title:       get(row, COL_CD.ctitle),
-          section:            get(row, COL_CD.sec),
+          faculty_name: get(row, COL_CD.fname),
+          academic_year: get(row, COL_CD.ayear),
+          reference_number: get(row, COL_CD.rnum),
+          semester: get(row, COL_CD.sem),
+          course_code: get(row, COL_CD.ccode),
+          course_title: get(row, COL_CD.ctitle),
+          section: get(row, COL_CD.sec),
         });
       }
     }
@@ -488,20 +524,22 @@ async function importFromSheet(req, res) {
         await sequelize.query('TRUNCATE TABLE app.visting_faculty_course_details;', { transaction: t });
         // Build upsert-style bulk insert
         const cols = [
-          '"Course Offering ID"', '"Faculty Name"',
-          '"Semester"', '"Course Code"', '"Course Title"', '"Section"'
+          '"Course Offering ID"', '"Faculty Name"', '"Academic Year"',
+          '"Reference Number"', '"Semester"', '"Course Code"', '"Course Title"', '"Section"'
         ].join(', ');
         const valuePlaceholders = courseDetailRecords.map((_, i) =>
-          `(:coid_${i}, :fn_${i}, :sem_${i}, :cc_${i}, :ct_${i}, :sec_${i})`
+          `(:coid_${i}, :fn_${i}, :ay_${i}, :rn_${i}, :sem_${i}, :cc_${i}, :ct_${i}, :sec_${i})`
         ).join(', ');
         const cdReplacements = {};
         courseDetailRecords.forEach((r, i) => {
           cdReplacements[`coid_${i}`] = r.course_offering_id || null;
-          cdReplacements[`fn_${i}`]   = r.faculty_name || null;
-          cdReplacements[`sem_${i}`]  = r.semester || null;
-          cdReplacements[`cc_${i}`]   = r.course_code || null;
-          cdReplacements[`ct_${i}`]   = r.course_title || null;
-          cdReplacements[`sec_${i}`]  = r.section || null;
+          cdReplacements[`fn_${i}`] = r.faculty_name || null;
+          cdReplacements[`ay_${i}`] = r.academic_year || null;
+          cdReplacements[`rn_${i}`] = r.reference_number || null;
+          cdReplacements[`sem_${i}`] = r.semester || null;
+          cdReplacements[`cc_${i}`] = r.course_code || null;
+          cdReplacements[`ct_${i}`] = r.course_title || null;
+          cdReplacements[`sec_${i}`] = r.section || null;
         });
         await sequelize.query(
           `INSERT INTO app.visting_faculty_course_details (${cols}) VALUES ${valuePlaceholders}`,
@@ -528,8 +566,8 @@ async function getPaymentsForSelf(req, res) {
     if (resolved.error) return res.status(resolved.status).json({ message: resolved.error });
     const facultyName = resolved.name;
 
-    const page   = Math.max(1, parseInt(req.query.page)  || 1);
-    const limit  = Math.min(500, parseInt(req.query.limit) || 100);
+    const page = Math.max(1, parseInt(req.query.page) || 1);
+    const limit = Math.min(500, parseInt(req.query.limit) || 100);
     const offset = (page - 1) * limit;
 
     const conditions = [`"Faculty Name" ILIKE :facultyName`];
@@ -538,22 +576,23 @@ async function getPaymentsForSelf(req, res) {
     const whereClause = `WHERE ${conditions.join(' AND ')}`;
 
     const sortField = req.query.sortField || 'payment_date';
-    const sortDir   = req.query.sortDir === 'desc' ? 'DESC' : 'ASC';
-    const orderCol  = SORT_MAP[sortField] || '"Payment Date"';
+    const sortDir = req.query.sortDir === 'desc' ? 'DESC' : 'ASC';
+    const orderCol = SORT_MAP[sortField] || '"Payment Date"';
     const orderClause = `ORDER BY ${orderCol} ${sortDir}`;
 
-    const dataSql  = `SELECT ${SELECT_COLS} FROM app.visiting_faculty_payment ${whereClause} ${orderClause} LIMIT :limit OFFSET :offset`;
+    const dataSql = `SELECT ${SELECT_COLS} FROM app.visiting_faculty_payment ${whereClause} ${orderClause} LIMIT :limit OFFSET :offset`;
     const countSql = `SELECT COUNT(*) AS total FROM app.visiting_faculty_payment ${whereClause}`;
 
     let [rows, countRows] = await Promise.all([
-      sequelize.query(dataSql,  { replacements, type: QueryTypes.SELECT }),
+      sequelize.query(dataSql, { replacements, type: QueryTypes.SELECT }),
       sequelize.query(countSql, { replacements, type: QueryTypes.SELECT }),
     ]);
 
+    rows = await enrichWithCourseDetails(rows);
     const total = parseInt(countRows[0]?.total || 0);
 
     return res.json({
-      data:  rows,
+      data: rows,
       total,
       page,
       pages: Math.ceil(total / limit) || 1,

@@ -99,8 +99,10 @@ const AuditingConsole = () => {
     const [filters, setFilters] = useState({
         batch: '',
         academicYear: '',
-        period: ''
+        period: '',
+        cohort: ''   // 'year3' | 'year4' | '' — only relevant for mixed batches
     });
+    const [isMixedBatch, setIsMixedBatch] = useState(false);
 
     const [loading, setLoading] = useState(false);
     const [auditData, setAuditData] = useState({
@@ -199,8 +201,13 @@ const AuditingConsole = () => {
             // Reset children immediately for smooth UI
             setValidYears([]);
             setPeriods([]);
-            setFilters(prev => ({ ...prev, academicYear: '', period: '' }));
+            setFilters(prev => ({ ...prev, academicYear: '', period: '', cohort: '' }));
+            setIsMixedBatch(false);
             loadYears(filters.batch);
+            // Check if batch has mixed students (FourthYearStudentData)
+            auditingService.checkCohort(filters.batch)
+                .then(res => setIsMixedBatch(res.isMixed))
+                .catch(() => setIsMixedBatch(false));
         } else {
             resetCascade();
         }
@@ -210,11 +217,11 @@ const AuditingConsole = () => {
         if (filters.batch && filters.academicYear) {
             // Reset child immediately
             setPeriods([]);
-            setFilters(prev => ({ ...prev, period: '' }));
+            setFilters(prev => ({ ...prev, period: '', cohort: '' }));
             loadPeriods(filters.batch, filters.academicYear);
         } else {
             setPeriods([]);
-            setFilters(prev => ({ ...prev, period: '' }));
+            setFilters(prev => ({ ...prev, period: '', cohort: '' }));
         }
     }, [filters.academicYear]);
 
@@ -294,7 +301,7 @@ const AuditingConsole = () => {
                 auditingService.runFoundationAudit(batch, academicYear, period),
                 auditingService.runOthersShortfallAudit(batch, academicYear, period),
                 // Credits Audit: only run for graduating semesters
-                ...(isGradSem ? [auditingService.runCreditsAudit(batch, academicYear, period)] : [])
+                ...(isGradSem ? [auditingService.runCreditsAudit(batch, academicYear, period, filters.cohort || null)] : [])
             ]);
 
             // Fetch All Results (Robustly)
@@ -909,12 +916,26 @@ const AuditingConsole = () => {
                                         <Select
                                             placeholder="Period"
                                             value={filters.period}
-                                            onChange={e => setFilters(prev => ({ ...prev, period: e.target.value }))}
+                                            onChange={e => setFilters(prev => ({ ...prev, period: e.target.value, cohort: '' }))}
                                             isDisabled={!filters.academicYear}
                                             size="md"
                                         >
                                             {periods.map(p => <option key={p} value={p}>{p}</option>)}
                                         </Select>
+                                        {/* Cohort Selector — only for mixed batches in Year 3 */}
+                                        {isMixedBatch && isGraduatingSem && (
+                                            <Select
+                                                placeholder="Graduating Cohort"
+                                                value={filters.cohort}
+                                                onChange={e => setFilters(prev => ({ ...prev, cohort: e.target.value }))}
+                                                size="md"
+                                                borderColor="orange.300"
+                                                _focus={{ borderColor: 'orange.500', boxShadow: '0 0 0 1px var(--chakra-colors-orange-500)' }}
+                                            >
+                                                <option value="year3">🎓 3rd Year Graduating</option>
+                                                <option value="year4">🏫 4th Year (Continuing)</option>
+                                            </Select>
+                                        )}
                                         <Grid templateColumns={['1fr', '1fr 60px']} gap={2} alignItems="end">
                                             <Button
                                                 onClick={handleRunAudit}

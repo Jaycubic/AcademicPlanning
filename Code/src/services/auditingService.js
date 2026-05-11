@@ -166,8 +166,18 @@ class AuditingService {
   }
 
   // --- Credits Audit (Year 4 / Year 3 exit) ---
-  async runCreditsAudit(batch, academicYear, semester) {
-    return this.fetch(`${API_BASE}/credits-auditing/trigger`, 'POST', { batch, academicYear, semester });
+
+  // Check if a batch has mixed students (some in FourthYearStudentData).
+  // Returns { isMixed: bool, fourthYearCount: number }
+  async checkCohort(batch) {
+    if (!batch) return { isMixed: false, fourthYearCount: 0 };
+    return this.fetch(`${API_BASE}/credits-auditing/check-cohort`, 'GET', null, { batch });
+  }
+
+  async runCreditsAudit(batch, academicYear, semester, cohort = null) {
+    const body = { batch, academicYear, semester };
+    if (cohort) body.cohort = cohort;
+    return this.fetch(`${API_BASE}/credits-auditing/trigger`, 'POST', body);
   }
 
   async fetchCreditsResults(batch, academicYear, semester) {

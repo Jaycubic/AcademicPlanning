@@ -116,10 +116,31 @@ const creditsAuditingController = {
     }
   },
 
+  // ── Check if batch has mixed students (some in FourthYearStudentData) ────────
+  // Returns { isMixed: bool, fourthYearCount: number }
+  // Used by the frontend to decide whether to show the Cohort selector.
+  async checkCohort(req, res) {
+    try {
+      const { batch } = req.query;
+      if (!batch) return res.status(400).json({ message: 'batch required' });
+
+      const count = await FourthYearStudentData.count({ where: { batch } });
+
+      res.json({
+        batch,
+        isMixed:        count > 0,
+        fourthYearCount: count,
+      });
+    } catch (err) {
+      console.error('[CreditsAudit] checkCohort error:', err);
+      res.status(500).json({ message: 'Error checking cohort', error: err.message });
+    }
+  },
+
   // ── Main audit trigger ────────────────────────────────────────────────────
   async triggerCreditsAudit(req, res) {
     try {
-      const { batch, academicYear, semester } = req.body;
+      const { batch, academicYear, semester, cohort } = req.body;
       if (!batch || !academicYear || !semester) {
         return res.status(400).json({
           message: 'batch, academicYear, and semester are required',
@@ -128,14 +149,22 @@ const creditsAuditingController = {
 
       const normalizedSem = normalizeSem(semester);
 
-      // ── Guard: only graduating semesters ───────────────────────────────────
-      if (!THRESHOLD_BY_SEM[normalizedSem]) {
+      // ── Guard: only graduating semesters (unless cohort is explicitly set) ───
+      if (!THRESHOLD_BY_SEM[normalizedSem] && !cohort) {
         return res.status(400).json({
           message: `Credits Audit only applies to graduating semesters: ${VALID_GRADUATING_SEMS.join(', ')}. Received: ${semester}`,
         });
       }
 
-      const { major_req, minor_req, year_label } = THRESHOLD_BY_SEM[normalizedSem];
+      // If cohort is set explicitly, determine thresholds from cohort rather than semester
+      let major_req, minor_req, year_label;
+      if (cohort === 'year3') {
+        major_req = 49; minor_req = 25; year_label = 'Year 3 Graduating';
+      } else if (cohort === 'year4') {
+        major_req = 66; minor_req = 31; year_label = 'Year 4';
+      } else {
+        ({ major_req, minor_req, year_label } = THRESHOLD_BY_SEM[normalizedSem]);
+      }
       const normalizedYear = academicYear.replace(/[–—]/g, '-');
       const semNum         = parseInt(normalizedSem.replace(/\D/g, ''));
 
@@ -176,28 +205,28 @@ const creditsAuditingController = {
       console.log(`[CreditsAudit] Fetched ${allRecords.length} relevant records for batch ${batch}`);
 
       // ── Step 3: Apply Year-4 gate — filter to eligible students ──────────
-      // Sem 8 (Year 4): ONLY students in fourthYearSet (or ALL if set is empty
-      //   for UGLE2022 which is definitionally all-Year-4)
-      // Sem 6 (Year 3): EXCLUDE students in fourthYearSet (they continue to Yr4)
+      // Priority: explicit `cohort` param > automatic semester-based logic
       let eligibleRecords;
 
-      if (semNum === 8) {
-        // Year 4 audit
-        if (fourthYearSet.size === 0) {
-          // UGLE2022 case: the entire batch is Year 4 — no exclusion needed
-          eligibleRecords = allRecords;
-        } else {
-          eligibleRecords = allRecords.filter(r =>
-            fourthYearSet.has(String(r.student_id))
-          );
-        }
-        console.log(`[CreditsAudit] Sem 8 (Year 4): ${eligibleRecords.length} records after gate`);
+      if (cohort === 'year4') {
+        // Explicit Year 4 cohort: ONLY students in FourthYearStudentData
+        eligibleRecords = fourthYearSet.size === 0
+          ? allRecords  // batch is definitionally all-Year-4 (e.g. UGLE2022)
+          : allRecords.filter(r => fourthYearSet.has(String(r.student_id)));
+        console.log(`[CreditsAudit] Explicit Year 4 cohort: ${eligibleRecords.length} records`);
+      } else if (cohort === 'year3') {
+        // Explicit Year 3 graduating cohort: students NOT in FourthYearStudentData
+        eligibleRecords = allRecords.filter(r => !fourthYearSet.has(String(r.student_id)));
+        console.log(`[CreditsAudit] Explicit Year 3 cohort: ${eligibleRecords.length} records`);
+      } else if (semNum === 8) {
+        // Automatic Sem 8 → Year 4
+        eligibleRecords = fourthYearSet.size === 0 ? allRecords
+          : allRecords.filter(r => fourthYearSet.has(String(r.student_id)));
+        console.log(`[CreditsAudit] Sem 8 auto (Year 4): ${eligibleRecords.length} records`);
       } else if (semNum === 6) {
-        // Year 3 exit audit — exclude continuing (Year 4) students
-        eligibleRecords = allRecords.filter(r =>
-          !fourthYearSet.has(String(r.student_id))
-        );
-        console.log(`[CreditsAudit] Sem 6 (Year 3 exit): ${eligibleRecords.length} records after gate`);
+        // Automatic Sem 6 → Year 3 exit
+        eligibleRecords = allRecords.filter(r => !fourthYearSet.has(String(r.student_id)));
+        console.log(`[CreditsAudit] Sem 6 auto (Year 3 exit): ${eligibleRecords.length} records`);
       } else {
         eligibleRecords = allRecords;
       }

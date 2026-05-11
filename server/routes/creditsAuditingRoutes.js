@@ -11,6 +11,7 @@ router.use(validateToken);
 router.get('/unique-batches',       ctrl.getUniqueBatches);
 router.get('/valid-academic-years', ctrl.getValidAcademicYears);
 router.get('/valid-periods',        ctrl.getValidPeriods);
+router.get('/check-cohort',         ctrl.checkCohort);
 
 // ── Audit execution ─────────────────────────────────────────────────────────
 router.post('/trigger',             ctrl.triggerCreditsAudit);

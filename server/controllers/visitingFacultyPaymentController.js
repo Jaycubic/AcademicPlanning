@@ -326,14 +326,35 @@ async function importFromSheet(req, res) {
     }
 
     // ── Build payment records ─────────────────────────────────────────────────
-    const headers = paymentValues[0].map(h => (h || '').toString().trim());
-    const getCol = (colName, useLast = false) => {
-      const idx = useLast ? headers.lastIndexOf(colName) : headers.indexOf(colName);
-      return idx === -1 ? null : idx;
+    // Robust header detection: look for the row that contains "Faculty Name"
+    let headerRowIndex = 0;
+    for (let i = 0; i < Math.min(paymentValues.length, 5); i++) {
+      if (paymentValues[i].some(cell => cell && cell.toString().toLowerCase().includes('faculty name'))) {
+        headerRowIndex = i;
+        break;
+      }
+    }
+
+    const rawHeaders = paymentValues[headerRowIndex].map(h => (h || '').toString().trim());
+    const normalizedHeaders = rawHeaders.map(h => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
+
+    const getCol = (searchNames, useLast = false) => {
+      if (!Array.isArray(searchNames)) searchNames = [searchNames];
+      const searchNormalized = searchNames.map(s => s.toLowerCase().replace(/[^a-z0-9]/g, ''));
+      
+      let bestIdx = -1;
+      for (const name of searchNormalized) {
+        const idx = useLast ? normalizedHeaders.lastIndexOf(name) : normalizedHeaders.indexOf(name);
+        if (idx !== -1) {
+          bestIdx = idx;
+          break;
+        }
+      }
+      return bestIdx === -1 ? null : bestIdx;
     };
 
     const COL = {
-      sn: getCol('S.N.'),
+      sn: getCol(['S.N.', 'SN']),
       payment_date: getCol('Payment Date'),
       faculty_name: getCol('Faculty Name'),
       name_as_per_bank: getCol('Name as per Bank record'),
@@ -342,12 +363,12 @@ async function importFromSheet(req, res) {
       section: getCol('Section'),
       course_offering_id: getCol('Course Offering ID'),
       course_title: getCol('Course Title'),
-      ug_pg: getCol('Undergraduate/Postgraduate'),
+      ug_pg: getCol(['Undergraduate/Postgraduate', 'UG/PG']),
       area: getCol('Area'),
       duration: getCol('Duration'),
       course_level: getCol('Course Level'),
       credits: getCol('Credits'),
-      sessions: getCol('Sessions'),
+      sessions: getCol(['Sessions', 'Sessions Planned']),
       min_sessions: getCol('Min Sessions'),
       honorarium_per_session: getCol('Honorarium Per Session'),
       actual_sessions_conducted: getCol('Number of Actual Sessions Conducted'),
@@ -367,12 +388,12 @@ async function importFromSheet(req, res) {
       total_honorarium_f: getCol('Total Honorarium(F)'),
       convenience_f: getCol('Convenience(F)'),
       total_amount_f: getCol('Total Amount to be Paid(F)'),
-      petrol_invoice: getCol('Petrol Invoice', true), // second occurrence (or only if 1)
-      tds_10_1: getCol('TDS 10%', true), // second occurrence
-      total_amount_credited: getCol('Total Amount credited to Bank'),
+      petrol_invoice: getCol('Petrol Invoice', true), // last occurrence
+      tds_10_1: getCol(['TDS 10%', 'TDS 10%.1'], true), // last occurrence
+      total_amount_credited: getCol(['Total Amount credited to Bank', 'Total Credited']),
       as_per_account: getCol('As per Account Department'),
       faculty_coming_from: getCol('Faculty Coming From'),
-      signing_authority: getCol('Signing Authorities Name'),
+      signing_authority: getCol(['Signing Authorities Name', 'Signing Authority']),
       designation: getCol('Designation'),
       school: getCol('School'),
       program_manager: getCol('Program Manager'),
@@ -387,9 +408,9 @@ async function importFromSheet(req, res) {
       return val.toString().trim();
     };
 
-    const dataRows = paymentValues.slice(1);
+    const dataRows = paymentValues.slice(headerRowIndex + 1);
     if (dataRows.length === 0) {
-      return res.status(400).json({ success: false, message: 'No records found in the payment sheet' });
+      return res.status(400).json({ success: false, message: 'No records found in the payment sheet after header' });
     }
 
     const records = [];
@@ -446,29 +467,49 @@ async function importFromSheet(req, res) {
 
     // ── Build VF Course Details records ───────────────────────────────────────
     let courseDetailRecords = [];
-    if (courseDetailsValues && courseDetailsValues.length > 1) {
-      // Detect headers from first row to map column positions dynamically
-      const headers = courseDetailsValues[0].map(h => (h || '').toString().trim());
-      const cdGet = (row, colName) => {
-        const idx = headers.indexOf(colName);
-        if (idx === -1) return '';
-        const val = row[idx];
-        return val !== undefined && val !== null ? val.toString().trim() : '';
+    if (courseDetailsValues && courseDetailsValues.length > 0) {
+      // Robust header detection for course details
+      let cdHeaderIdx = 0;
+      for (let i = 0; i < Math.min(courseDetailsValues.length, 5); i++) {
+        if (courseDetailsValues[i].some(cell => cell && cell.toString().toLowerCase().includes('faculty name'))) {
+          cdHeaderIdx = i;
+          break;
+        }
+      }
+
+      const rawCdHeaders = courseDetailsValues[cdHeaderIdx].map(h => (h || '').toString().trim());
+      const normalizedCdHeaders = rawCdHeaders.map(h => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
+
+      const getCdCol = (colName) => {
+        const normalized = colName.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const idx = normalizedCdHeaders.indexOf(normalized);
+        return idx;
       };
 
-      for (const row of courseDetailsValues.slice(1)) {
+      const COL_CD = {
+        coid: getCdCol('Course Offering ID'),
+        fname: getCdCol('Faculty Name'),
+        ayear: getCdCol('Academic Year'),
+        rnum: getCdCol('Reference Number'),
+        sem: getCdCol('Semester'),
+        ccode: getCdCol('Course Code'),
+        ctitle: getCdCol('Course Title'),
+        sec: getCdCol('Section'),
+      };
+
+      for (const row of courseDetailsValues.slice(cdHeaderIdx + 1)) {
         if (!row || row.length === 0 || !row.some(c => c && c.toString().trim())) continue;
-        const courseOfferingId = cdGet(row, 'Course Offering ID');
+        const courseOfferingId = get(row, COL_CD.coid);
         if (!courseOfferingId) continue;
         courseDetailRecords.push({
           course_offering_id: courseOfferingId,
-          faculty_name:       cdGet(row, 'Faculty Name'),
-          academic_year:      cdGet(row, 'Academic Year'),
-          reference_number:   cdGet(row, 'Reference Number'),
-          semester:           cdGet(row, 'Semester'),
-          course_code:        cdGet(row, 'Course Code'),
-          course_title:       cdGet(row, 'Course Title'),
-          section:            cdGet(row, 'Section'),
+          faculty_name:       get(row, COL_CD.fname),
+          academic_year:      get(row, COL_CD.ayear),
+          reference_number:   get(row, COL_CD.rnum),
+          semester:           get(row, COL_CD.sem),
+          course_code:        get(row, COL_CD.ccode),
+          course_title:       get(row, COL_CD.ctitle),
+          section:            get(row, COL_CD.sec),
         });
       }
     }

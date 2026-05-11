@@ -85,7 +85,6 @@ const COLUMNS = [
   { key: 'program_manager',           label: 'Program Manager',                               filterable: true  },
   { key: 'type_of_payment',           label: 'Type of Payment',                               filterable: true  },
   { key: 'remarks',                   label: 'Remarks',                                       filterable: false },
-  { key: 'email',                     label: 'Email',                                         filterable: false },
 ];
 
 

@@ -107,7 +107,6 @@ const COURSE_PAYMENT_COLS = [
   { key: 'program_manager',           label: 'Program Manager' },
   { key: 'type_of_payment',           label: 'Type of Payment' },
   { key: 'remarks',                   label: 'Remarks' },
-  { key: 'email',                     label: 'Email' },
 ];
 
 function FacultyPaymentView() {

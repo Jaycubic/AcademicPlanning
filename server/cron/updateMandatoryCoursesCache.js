@@ -53,12 +53,28 @@ async function updateMandatoryCoursesCache() {
       });
     }
 
-    // Optional: Clean old entries
-    await MandatoryCoursesCache.destroy({
-      where: {
-        academic_year: { [Op.lt]: '2024-25' },  // Adjust as needed
-      },
+    // ── Safe cleanup: remove records for batches whose START YEAR is more
+    // than 5 academic years in the past. We parse the numeric year from the
+    // batch name (e.g. UGLE2022 → 2022) rather than doing a lexicographic
+    // text comparison on academic_year, which was silently deleting UGLE2022
+    // records because '2024-2025' < '2024-25' is TRUE character-by-character.
+    const currentStartYear = new Date().getFullYear();
+    const staleThresholdYear = currentStartYear - 5; // batches from 5+ years ago
+
+    // Fetch distinct batches in cache and delete only those that are stale
+    const batchesInCache = await MandatoryCoursesCache.findAll({
+      attributes: ['batch'],
+      group: ['batch'],
+      raw: true,
     });
+
+    for (const { batch } of batchesInCache) {
+      const yearMatch = batch.match(/(\d{4})/);
+      if (yearMatch && parseInt(yearMatch[1], 10) < staleThresholdYear) {
+        await MandatoryCoursesCache.destroy({ where: { batch } });
+        console.log(`[MandatoryCoursesCache] Cleaned stale batch: ${batch}`);
+      }
+    }
 
     console.log('Mandatory courses cache updated.');
   } catch (error) {

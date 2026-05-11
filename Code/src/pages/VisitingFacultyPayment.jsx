@@ -45,8 +45,6 @@ const COLUMNS = [
   { key: 'course_code',               label: 'Course Code',                                   filterable: true  },
   { key: 'section',                   label: 'Section',                                       filterable: true  },
   { key: 'course_offering_id',        label: 'Course Offering ID',                            filterable: false },
-  { key: 'academic_year',             label: 'Academic Year',                                 filterable: false },
-  { key: 'reference_number',          label: 'Reference Number',                              filterable: false },
   { key: 'course_title',              label: 'Course Title',                                  filterable: false },
   { key: 'ug_pg',                     label: 'Undergraduate/Postgraduate',                    filterable: true  },
   { key: 'area',                      label: 'Area',                                          filterable: true  },

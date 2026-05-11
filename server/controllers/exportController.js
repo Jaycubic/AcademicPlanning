@@ -11,6 +11,9 @@ const UokHumanities = require('../models/UokHumanities');
 const UokPhysicalNaturalSciences = require('../models/UokPhysicalNaturalSciences');
 const UokSocialSciences = require('../models/UokSocialSciences');
 const OthersShortfall = require('../models/OthersShortfall');
+const MajorCreditsShortfall = require('../models/MajorCreditsShortfall');
+const MinorCreditsShortfall = require('../models/MinorCreditsShortfall');
+const FourthYearStudentData = require('../models/FourthYearStudentData');
 const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const Annexure = require('../models/Annexure');
 const StudentsMajorMinor = require('../models/StudentsMajorMinor');
@@ -118,6 +121,9 @@ const exportController = {
             uokPhys,
             uokSocial,
             othersShortfall,
+            creditsMajorRows,
+            creditsMinorRows,
+            fourthYearRows,
             degreeAuditData,
             studyAbroadData,
             { masterRecords, negPrereqs, prereqCache }
@@ -134,6 +140,9 @@ const exportController = {
             UokPhysicalNaturalSciences.findAll({ where, raw: true }),
             UokSocialSciences.findAll({ where, raw: true }),
             OthersShortfall.findAll({ where: specWhere, raw: true }),
+            MajorCreditsShortfall.findAll({ where: { batch }, raw: true }),
+            MinorCreditsShortfall.findAll({ where: { batch }, raw: true }),
+            FourthYearStudentData.findAll({ where: { batch }, attributes: ['StudentCvueNo'], raw: true }),
             DegreeProgressAudit.findAll({
                 where: { class_year: batch },
                 attributes: [
@@ -155,6 +164,14 @@ const exportController = {
                 return { masterRecords: master, negPrereqs: neg, prereqCache: pc };
             })()
         ]);
+
+        // Build 4th-year student ID set for cohort tagging
+        const fourthYearIdSet = new Set(
+            fourthYearRows.map(r => String(r.student_cvue_no ?? r.StudentCvueNo))
+        );
+        const cohortLabel = (studentId) =>
+            fourthYearIdSet.has(String(studentId)) ? '4th Year Continuing' : '3rd Year Graduating';
+
 
             console.log(`[Export Audit] Data Counts - DegreeAudit: ${degreeAuditData.length}, CGPA: ${cgpa.length}, Sports: ${sports.length}, SpecMajor: ${specMajor.length}, SpecMinor: ${specMinor.length}, Exp: ${exp.length}, Found: ${found.length}, Others: ${othersShortfall.length}`);
             console.log(`[Export Audit] UoK Counts - Fine: ${uokFine.length}, Global: ${uokGlobal.length}, Human: ${uokHuman.length}, Phys: ${uokPhys.length}, Social: ${uokSocial.length}`);
@@ -488,10 +505,10 @@ const exportController = {
                     const s = normalize(spec);
                     const c = normalize(cat);
                     
-                    // Priority 1: Prereq Cache (Explicit MjCo/MnCo for Sem 1/2 as per new requirement)
-                    // If prereqTargetMap has an entry for this spec, use it. This effectively targets Year 1 logic
-                    // if the cache is populated for this batch.
-                    if (prereqTargetMap[s] && prereqTargetMap[s][c] !== undefined) {
+                    // Priority 1: Prereq Cache — only trust it if count is > 0.
+                    // A value of 0 means the cache entry has empty prerequisite_courses;
+                    // fall through to the annexure in that case to avoid masking real targets.
+                    if (prereqTargetMap[s] && prereqTargetMap[s][c] > 0) {
                         return prereqTargetMap[s][c];
                     }
                     
@@ -632,6 +649,9 @@ const exportController = {
                     s.shortfall_comment = '';
                 }
 
+                // Stamp cohort on the student row
+                s.cohort = cohortLabel(s.student_id);
+
                 return s;
             });
 
@@ -672,6 +692,7 @@ const exportController = {
                 { header: 'Batch', key: 'batch' },
                 { header: 'Student ID', key: 'student_id' },
                 { header: 'Student Name', key: 'student_name' },
+                { header: 'Cohort', key: 'cohort' },
                 { header: 'Foundation Core', key: 'foundation_core' },
                 { header: 'Experiential Learning', key: 'experiential_learning' },
                 { header: 'UoK - Fine & Performing Arts', key: 'uok_fine' },
@@ -793,6 +814,41 @@ const exportController = {
                 { header: 'Major', key: 'major' },
                 { header: 'Minor', key: 'minor' },
                 { header: 'Shortfall Details', key: 'shortfall_detail' }
+            ]);
+
+            // Credits Shortfall (Major + Minor combined, with Cohort tag)
+            const creditsShortfallRows = [
+                ...ensureNum(creditsMajorRows).map(r => ({
+                    student_id: r.student_id,
+                    student_name: r.student_name,
+                    type: 'Major',
+                    cohort: cohortLabel(r.student_id),
+                    credits_earned: r.credits_earned,
+                    threshold: r.threshold,
+                    shortfall: r.shortfall,
+                    audit_date: r.audit_date ? new Date(r.audit_date).toLocaleDateString() : ''
+                })),
+                ...ensureNum(creditsMinorRows).map(r => ({
+                    student_id: r.student_id,
+                    student_name: r.student_name,
+                    type: 'Minor',
+                    cohort: cohortLabel(r.student_id),
+                    credits_earned: r.credits_earned,
+                    threshold: r.threshold,
+                    shortfall: r.shortfall,
+                    audit_date: r.audit_date ? new Date(r.audit_date).toLocaleDateString() : ''
+                }))
+            ].sort((a, b) => String(a.student_id).localeCompare(String(b.student_id)));
+
+            addSheet('Credits Shortfall', creditsShortfallRows, [
+                { header: 'Student ID', key: 'student_id' },
+                { header: 'Student Name', key: 'student_name' },
+                { header: 'Type', key: 'type' },
+                { header: 'Cohort', key: 'cohort' },
+                { header: 'Credits Earned', key: 'credits_earned' },
+                { header: 'Threshold', key: 'threshold' },
+                { header: 'Shortfall', key: 'shortfall' },
+                { header: 'Audit Date', key: 'audit_date' }
             ]);
 
             if (workbook.worksheets.length === 0) {

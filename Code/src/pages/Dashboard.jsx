@@ -42,6 +42,7 @@ import {
   AcademicCapIcon, // For Minor
   CheckCircleIcon,
   ArrowsPointingOutIcon,
+  BanknotesIcon,
 } from '@heroicons/react/24/outline';
 import { lazy, Suspense } from 'react';
 const Line = lazy(() => import('react-chartjs-2').then(m => ({ default: m.Line })));
@@ -182,6 +183,7 @@ function Dashboard() {
   const [minorCount, setMinorCount] = useState(0);
   const [majorDistribution, setMajorDistribution] = useState([]);
   const [minorDistribution, setMinorDistribution] = useState([]);
+  const [totalCredited, setTotalCredited] = useState(0);
 
   // Graph Data
   const [trendsData, setTrendsData] = useState(null);
@@ -307,17 +309,19 @@ function Dashboard() {
     // Fetch new HTTP data
     const fetchNewData = async () => {
       try {
-        const [mCount, miCount, mDist, miDist] = await Promise.all([
+        const [mCount, miCount, mDist, miDist, credited] = await Promise.all([
           DashboardService.getMajorCount(),
           DashboardService.getMinorCount(),
           DashboardService.getMajorDistribution(),
-          DashboardService.getMinorDistribution()
+          DashboardService.getMinorDistribution(),
+          DashboardService.getTotalCreditedToBank(),
         ]);
-        console.log("Fetched Analytics Data:", { mCount, miCount, mDist, miDist });
+        console.log("Fetched Analytics Data:", { mCount, miCount, mDist, miDist, credited });
         setMajorCount(mCount);
         setMinorCount(miCount);
         setMajorDistribution(mDist);
         setMinorDistribution(miDist);
+        setTotalCredited(credited);
 
         // Update cache with HTTP results
         const currentCache = JSON.parse(localStorage.getItem('dashboard_cache') || '{}');
@@ -326,7 +330,8 @@ function Dashboard() {
           majorCount: mCount,
           minorCount: miCount,
           majorDistribution: mDist,
-          minorDistribution: miDist
+          minorDistribution: miDist,
+          totalCredited: credited,
         };
         localStorage.setItem('dashboard_cache', JSON.stringify(updatedCache));
       } catch (err) {
@@ -527,6 +532,17 @@ function Dashboard() {
         <StatCard title="Major Count" stat={majorCount} icon={BookOpenIcon} color={COLORS.accent} isLoading={isLoading} />
         <StatCard title="Minor Count" stat={minorCount} icon={AcademicCapIcon} color={COLORS.minor} isLoading={isLoading} />
         <StatCard title="Students Present" stat={inOutCount.find((item) => item.inOut === 'IN')?.count || 0} icon={CheckCircleIcon} color={COLORS.warning} isLoading={isLoading} />
+      </SimpleGrid>
+
+      {/* VF Payment Stat */}
+      <SimpleGrid columns={{ base: 1, md: 1, lg: 1 }} spacing={6} mb={6}>
+        <StatCard
+          title="Total Amount Credited to Bank (VF Payments)"
+          stat={totalCredited > 0 ? `₹ ${Number(totalCredited).toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : '—'}
+          icon={BanknotesIcon}
+          color="#059669"
+          isLoading={isLoading}
+        />
       </SimpleGrid>
 
       {/* Row 2: Data Cards (Tables) */}

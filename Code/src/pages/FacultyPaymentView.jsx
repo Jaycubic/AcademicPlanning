@@ -28,12 +28,22 @@ const SkeletonRow = ({ cols = 8 }) => (
 );
 
 // ── Column definitions ────────────────────────────────────────────────────────
+
+// Course Details tab — static/reference information about the course
 const COURSE_DETAIL_COLS = [
   { key: 'faculty_name',           label: 'Faculty Name' },
   { key: 'name_as_per_bank',       label: 'Name as per Bank' },
+  { key: 'semester',               label: 'Semester' },
   { key: 'course_code',            label: 'Course Code' },
+  { key: 'section',                label: 'Section' },
   { key: 'course_offering_id',     label: 'Course Offering ID' },
+  { key: 'academic_year',          label: 'Academic Year' },
+  { key: 'reference_number',       label: 'Reference Number' },
   { key: 'course_title',           label: 'Course Title' },
+  { key: 'ug_pg',                  label: 'UG/PG' },
+  { key: 'area',                   label: 'Area' },
+  { key: 'duration',               label: 'Duration' },
+  { key: 'course_level',           label: 'Course Level' },
   { key: 'credits',                label: 'Credits' },
   { key: 'sessions',               label: 'Sessions Planned' },
   { key: 'min_sessions',           label: 'Min Sessions' },
@@ -41,27 +51,50 @@ const COURSE_DETAIL_COLS = [
   { key: 'honorarium',             label: 'Honorarium' },
   { key: 'convenience',            label: 'Convenience' },
   { key: 'gst_applicable',         label: 'GST Applicable' },
+  { key: 'signing_authority',      label: 'Signing Authorities Name' },
+  { key: 'designation',            label: 'Designation' },
+  { key: 'school',                 label: 'School' },
+  { key: 'program_manager',        label: 'Program Manager' },
 ];
 
+// Course Payment tab — payment transaction data (partial first, then final)
 const COURSE_PAYMENT_COLS = [
   { key: 'faculty_name',              label: 'Faculty Name' },
   { key: 'course_code',               label: 'Course Code' },
+  { key: 'section',                   label: 'Section' },
+  { key: 'course_offering_id',        label: 'Course Offering ID' },
+  { key: 'academic_year',             label: 'Academic Year' },
+  { key: 'reference_number',          label: 'Reference Number' },
   { key: 'course_title',              label: 'Course Title' },
   { key: 'type_of_payment',           label: 'Payment Type' },
-  { key: 'actual_sessions_conducted', label: 'Actual Sessions Conducted' },
-  { key: 'partial_payment_sessions',  label: '# Sessions (Partial)' },
-  { key: 'total_honorarium',          label: 'Total Honorarium' },
+  // ── Partial payment ────────────────────────────────────────────────────────
+  { key: 'actual_sessions_conducted', label: 'No. of Actual Sessions Conducted' },
+  { key: 'partial_payment_sessions',  label: 'No. of Sessions (Partial)' },
+  { key: 'honorarium',                label: 'Honorarium' },
+  { key: 'gst_applicable',            label: 'GST Applicable' },
   { key: 'gst_18',                    label: 'GST 18%' },
+  { key: 'total_honorarium',          label: 'Total Honorarium' },
+  { key: 'actual_convenience',        label: 'Actual Convenience' },
+  { key: 'convenience',               label: 'Convenience' },
+  { key: 'total_amount_to_be_paid',   label: 'Total Amount to be Paid' },
+  { key: 'tds_10',                    label: 'TDS 10%' },
+  { key: 'amount_credited_to_bank',   label: 'Amount Credited to Bank' },
+  // ── Final payment ──────────────────────────────────────────────────────────
+  { key: 'final_payment_sessions',    label: 'No. of Sessions (Final)' },
   { key: 'honorarium_f',              label: 'Honorarium (F)' },
   { key: 'gst_18_f',                  label: 'GST 18% (F)' },
+  { key: 'total_honorarium_f',        label: 'Total Honorarium (F)' },
   { key: 'convenience_f',             label: 'Convenience (F)' },
-  { key: 'final_payment_sessions',    label: '# Sessions (Final)' },
-  { key: 'total_amount_to_be_paid',   label: 'Total Amt Paid (Partial)' },
-  { key: 'total_amount_f',            label: 'Total Amt Paid (Final)' },
-  { key: 'tds_10',                    label: 'TDS 10% (Partial)' },
-  { key: 'amount_credited_to_bank',   label: 'Amt Credited (Partial)' },
-  { key: 'tds_10_1',                  label: 'TDS 10% (Final)' },
-  { key: 'total_amount_credited',     label: 'Total Amt Credited' },
+  { key: 'total_amount_f',            label: 'Total Amount to be Paid (F)' },
+  { key: 'petrol_invoice',            label: 'Petrol Invoice' },
+  { key: 'tds_10_1',                  label: 'TDS 10% (F)' },
+  { key: 'total_amount_credited',     label: 'Total Amount Credited to Bank' },
+  // ── Authority / metadata ───────────────────────────────────────────────────
+  { key: 'signing_authority',         label: 'Signing Authorities Name' },
+  { key: 'designation',               label: 'Designation' },
+  { key: 'school',                    label: 'School' },
+  { key: 'program_manager',           label: 'Program Manager' },
+  { key: 'remarks',                   label: 'Remarks' },
 ];
 
 function FacultyPaymentView() {
@@ -130,7 +163,8 @@ function FacultyPaymentView() {
                       borderRight="1px solid rgba(255,255,255,0.2)"
                       borderBottom="1px solid rgba(255,255,255,0.3)"
                       whiteSpace="nowrap"
-                      minW={col.key === 'course_title' || col.key === 'faculty_name' ? '180px' : '110px'}
+                      minW={col.key === 'course_title' || col.key === 'faculty_name' ? '180px' : '120px'}
+                      fontSize="xs"
                     >
                       {col.label}
                     </Th>
@@ -143,7 +177,7 @@ function FacultyPaymentView() {
                     <Td key={col.key} borderColor={borderColor}
                       borderRight="1px solid" borderRightColor={borderColor}
                       whiteSpace="nowrap"
-                      maxW={col.key === 'course_title' ? '220px' : undefined}
+                      maxW={col.key === 'course_title' || col.key === 'remarks' ? '220px' : undefined}
                       overflow="hidden" textOverflow="ellipsis"
                     >
                       {col.key === 'type_of_payment' && record[col.key] ? (
@@ -210,6 +244,11 @@ function FacultyPaymentView() {
   const inactiveTextColor = useColorModeValue('gray.600', 'gray.400');
   const fadeColor = useColorModeValue('white', 'gray.800');
 
+  // Summary info bar (academic year + reference number)
+  const firstRecord = paymentData.data[0];
+  const academicYear = firstRecord?.academic_year;
+  const referenceNumber = firstRecord?.reference_number;
+
   return (
     <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
       <style jsx>{`
@@ -225,7 +264,7 @@ function FacultyPaymentView() {
           <Box position="relative" maxW="100%">
             {/* Left Fade */}
             <Box position="absolute" left="0" top="0" bottom="0" w="40px" bgGradient={`to-r, ${fadeColor}, transparent`} zIndex={2} pointerEvents="none" borderRadius="full" />
-            
+
             <Flex
               bg={barBg}
               boxShadow="xl"
@@ -289,7 +328,7 @@ function FacultyPaymentView() {
           <TabPanel p={0}>
             <Card variant="outline" bg={bgColor} overflow="hidden">
               <Box px={6} py={4}>
-                <Flex justify="space-between" align="center" mb={4}>
+                <Flex justify="space-between" align="center" mb={4} wrap="wrap" gap={3}>
                   <Box>
                     {isLoading ? (
                       <><Skeleton height="32px" width="220px" mb={2} /><Skeleton height="20px" width="180px" /></>
@@ -302,6 +341,23 @@ function FacultyPaymentView() {
                       </>
                     )}
                   </Box>
+                  {/* Academic year + reference number badges */}
+                  {!isLoading && (academicYear || referenceNumber) && (
+                    <HStack spacing={3} flexWrap="wrap">
+                      {academicYear && (
+                        <Box px={3} py={1} borderRadius="md" bg="blue.50" border="1px solid" borderColor="blue.200">
+                          <Text fontSize="xs" color="blue.600" fontWeight="medium">Academic Year</Text>
+                          <Text fontSize="sm" fontWeight="bold" color="blue.700">{academicYear}</Text>
+                        </Box>
+                      )}
+                      {referenceNumber && (
+                        <Box px={3} py={1} borderRadius="md" bg="purple.50" border="1px solid" borderColor="purple.200">
+                          <Text fontSize="xs" color="purple.600" fontWeight="medium">Reference No.</Text>
+                          <Text fontSize="sm" fontWeight="bold" color="purple.700">{referenceNumber}</Text>
+                        </Box>
+                      )}
+                    </HStack>
+                  )}
                 </Flex>
                 <Text color={textColor} fontSize="sm" mb={2}>
                   {isLoading ? <Skeleton height="20px" width="150px" /> : `Found ${paymentData.data.length} records`}
@@ -315,7 +371,7 @@ function FacultyPaymentView() {
           <TabPanel p={0}>
             <Card variant="outline" bg={bgColor} overflow="hidden">
               <Box px={6} py={4}>
-                <Flex justify="space-between" align="center" mb={4}>
+                <Flex justify="space-between" align="center" mb={4} wrap="wrap" gap={3}>
                   <Box>
                     {isLoading ? (
                       <><Skeleton height="32px" width="220px" mb={2} /><Skeleton height="20px" width="180px" /></>
@@ -328,6 +384,23 @@ function FacultyPaymentView() {
                       </>
                     )}
                   </Box>
+                  {/* Academic year + reference number badges */}
+                  {!isLoading && (academicYear || referenceNumber) && (
+                    <HStack spacing={3} flexWrap="wrap">
+                      {academicYear && (
+                        <Box px={3} py={1} borderRadius="md" bg="blue.50" border="1px solid" borderColor="blue.200">
+                          <Text fontSize="xs" color="blue.600" fontWeight="medium">Academic Year</Text>
+                          <Text fontSize="sm" fontWeight="bold" color="blue.700">{academicYear}</Text>
+                        </Box>
+                      )}
+                      {referenceNumber && (
+                        <Box px={3} py={1} borderRadius="md" bg="purple.50" border="1px solid" borderColor="purple.200">
+                          <Text fontSize="xs" color="purple.600" fontWeight="medium">Reference No.</Text>
+                          <Text fontSize="sm" fontWeight="bold" color="purple.700">{referenceNumber}</Text>
+                        </Box>
+                      )}
+                    </HStack>
+                  )}
                 </Flex>
                 <Text color={textColor} fontSize="sm" mb={2}>
                   {isLoading ? <Skeleton height="20px" width="150px" /> : `Found ${paymentData.data.length} records`}

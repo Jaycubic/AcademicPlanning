@@ -42,6 +42,10 @@ const DashboardService = {
     });
     return response.data;
   },
+  getTotalCreditedToBank: async () => {
+    const response = await axios.get(`${API_URL}/visiting-faculty-payment/total-credited`, { withCredentials: true });
+    return response.data.total_credited || 0;
+  },
 };
 
 export default DashboardService;

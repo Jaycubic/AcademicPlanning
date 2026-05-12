@@ -859,9 +859,10 @@ const exportController = {
                     student_name: r.student_name,
                     type: 'Major',
                     cohort: cohortLabel(r.student_id),
-                    credits_earned: r.credits_earned,
+                    credits_earned: r.major_earned_credits,
                     threshold: r.threshold,
                     shortfall: r.shortfall,
+                    shortfall_detail: `Major earned credits: ${r.major_earned_credits || 0}`,
                     audit_date: r.audit_date ? new Date(r.audit_date).toLocaleDateString() : ''
                 })),
                 ...ensureNum(creditsMinorFiltered).map(r => ({
@@ -869,9 +870,10 @@ const exportController = {
                     student_name: r.student_name,
                     type: 'Minor',
                     cohort: cohortLabel(r.student_id),
-                    credits_earned: r.credits_earned,
+                    credits_earned: r.minor_earned_credits,
                     threshold: r.threshold,
                     shortfall: r.shortfall,
+                    shortfall_detail: `Minor earned credits: ${r.minor_earned_credits || 0}`,
                     audit_date: r.audit_date ? new Date(r.audit_date).toLocaleDateString() : ''
                 }))
             ].sort((a, b) => String(a.student_id).localeCompare(String(b.student_id)));
@@ -882,8 +884,7 @@ const exportController = {
                 { header: 'Type', key: 'type' },
                 { header: 'Cohort', key: 'cohort' },
                 { header: 'Credits Earned', key: 'credits_earned' },
-                { header: 'Threshold', key: 'threshold' },
-                { header: 'Shortfall', key: 'shortfall' },
+                { header: 'Shortfall Details', key: 'shortfall_detail' },
                 { header: 'Audit Date', key: 'audit_date' }
             ]);
 

@@ -554,7 +554,11 @@ const AuditingConsole = () => {
                     if (colorScheme === 'orange') detail = row.shortfall_details || 'Failed Req.'; // Sports
                     else if (colorScheme === 'red') detail = `GPA: ${row.cumulative_gpa || 'N/A'}`; // CGPA
                     else if (colorScheme === 'blue') detail = row.shortfall_detail || 'Shortfall'; // Others Shortfall
-                    else {
+                    else if (row.shortfall_type === 'Major Credits') {
+                        detail = `Major: ${row.major_earned_credits || 0}`;
+                    } else if (row.shortfall_type === 'Minor Credits') {
+                        detail = `Minor: ${row.minor_earned_credits || 0}`;
+                    } else {
                         // UoK Refinement: Use server-provided shortfall_detail if available
                         if (row.shortfall_detail) {
                             detail = row.shortfall_detail;
@@ -708,6 +712,12 @@ const AuditingConsole = () => {
                             );
                         } else if (tableId === 'othersShortfall') {
                             content = row.shortfall_detail;
+                        } else if (tableId === 'credits') {
+                            if (row.shortfall_type === 'Major Credits') {
+                                content = `Major earned credits: ${row.major_earned_credits || 0}`;
+                            } else {
+                                content = `Minor earned credits: ${row.minor_earned_credits || 0}`;
+                            }
                         }
 
                         if (typeof content === 'string') {
@@ -879,9 +889,12 @@ const AuditingConsole = () => {
 
         if (type === 'credits') {
             const { major, minor } = data;
+            const showMajor = subType === 'major' || (!subType && major && major.length > 0);
+            const showMinor = subType === 'minor' || (!subType && minor && minor.length > 0);
+
             return (
                 <VStack spacing={6} align="stretch">
-                    {major && major.length > 0 && (
+                    {showMajor && major && major.length > 0 && (
                         <Box p={4} border="1px solid" borderColor="cyan.100" borderRadius="lg" bg="cyan.50">
                             <Heading size="md" mb={4} color="cyan.700">
                                 Major Credit Shortfalls
@@ -890,7 +903,7 @@ const AuditingConsole = () => {
                             <AdvancedTable data={major} searchState={creditsSearch} setSearchState={setCreditsSearch} tableId="credits" colorScheme="cyan" />
                         </Box>
                     )}
-                    {minor && minor.length > 0 && (
+                    {showMinor && minor && minor.length > 0 && (
                         <Box p={4} border="1px solid" borderColor="teal.100" borderRadius="lg" bg="teal.50">
                             <Heading size="md" mb={4} color="teal.700">
                                 Minor Credit Shortfalls
@@ -1314,7 +1327,7 @@ const AuditingConsole = () => {
                                                 tableId="credits"
                                                 title={`Major Credit Shortfall (${graduatingContext})`}
                                                 colorScheme="cyan"
-                                                onViewMore={() => openModal('credits', { major: auditData.creditsMajor.details, minor: auditData.creditsMinor.details }, `Credits Shortfall — ${graduatingContext}`)}
+                                                onViewMore={() => openModal('credits', { major: auditData.creditsMajor.details, minor: auditData.creditsMinor.details }, `Major Credits — ${graduatingContext}`, 'major')}
                                             />
                                         </Box>
                                     )}
@@ -1325,7 +1338,7 @@ const AuditingConsole = () => {
                                                 tableId="credits"
                                                 title={`Minor Credit Shortfall (${graduatingContext})`}
                                                 colorScheme="teal"
-                                                onViewMore={() => openModal('credits', { major: auditData.creditsMajor.details, minor: auditData.creditsMinor.details }, `Credits Shortfall — ${graduatingContext}`)}
+                                                onViewMore={() => openModal('credits', { major: auditData.creditsMajor.details, minor: auditData.creditsMinor.details }, `Minor Credits — ${graduatingContext}`, 'minor')}
                                             />
                                         </Box>
                                     )}

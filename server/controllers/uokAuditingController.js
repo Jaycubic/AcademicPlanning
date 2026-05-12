@@ -104,9 +104,9 @@ const uokAuditingController = {
 
   async triggerUokAudit(req, res) {
     // console.log('[UoK Audit] Triggered.', req.body);
-    const { batch, academicYear, fourthYearIds } = req.body;
+    const { batch, academicYear, fourthYearIds, cohortMode } = req.body;
     if (!batch || !academicYear) return res.status(400).json({ message: 'Batch and Academic Year required' });
-    const cohortFilter = buildCohortFilter(fourthYearIds);
+    const cohortFilter = buildCohortFilter(fourthYearIds, cohortMode || 'include');
 
     const auditManager = getAuditManager();
     let isLocked = false;

@@ -191,11 +191,11 @@ const foundationCoreAuditingController = {
 
   async triggerFoundationCoreAudit(req, res) {
     // console.log('[Foundation Core Audit] Triggered (Inclusive Mode).', req.body);
-    const { batch, academicYear, period, fourthYearIds } = req.body;
+    const { batch, academicYear, period, fourthYearIds, cohortMode } = req.body;
     if (!batch || !academicYear) {
       return res.status(400).json({ message: 'Batch and academicYear required' });
     }
-    const cohortFilter = buildCohortFilter(fourthYearIds);
+    const cohortFilter = buildCohortFilter(fourthYearIds, cohortMode || 'include');
 
     const auditManager = getAuditManager();
     let isLocked = false;

@@ -1,4 +1,5 @@
 // server/controllers/exportController.js
+const { buildCohortFilter } = require('../utils/cohortFilter');
 const CgpaShortfall = require('../models/CgpaShortfall');
 const SportsShortfall = require('../models/SportsShortfall');
 const SpecializationMajorShortfall = require('../models/SpecializationMajorShortfall');
@@ -47,9 +48,10 @@ const isUok = (gn, target) => normalize(gn) === normalize(target);
 
 const exportController = {
     async exportAuditToExcel(req, res) {
-        console.log('[Export Audit] Export requested.', req.query);
+        console.log('[Export Audit] Export requested.', req.body);
         try {
-            const { batch, academicYear, period } = req.query;
+            // Switched to POST — cohort context arrives in req.body
+            const { batch, academicYear, period, fourthYearIds, cohortMode } = req.body;
             if (!batch || !academicYear) {
                 return res.status(400).json({ message: 'Batch and Academic Year are required' });
             }
@@ -144,7 +146,11 @@ const exportController = {
             MinorCreditsShortfall.findAll({ where: { batch }, raw: true }),
             FourthYearStudentData.findAll({ where: { batch }, attributes: ['StudentCvueNo'], raw: true }),
             DegreeProgressAudit.findAll({
-                where: { class_year: batch },
+                where: {
+                    class_year: batch,
+                    // Apply cohort filter: 'include' for 4th-year-only, 'exclude' for 3rd-year-only
+                    ...buildCohortFilter(fourthYearIds, cohortMode || 'include')
+                },
                 attributes: [
                     'student_id', 'student_name', 'pe_group_name', 'course_credits_earned',
                     'grade', 'major', 'minor', 'my_term', 'cumulative_gpa',
@@ -169,11 +175,39 @@ const exportController = {
         const fourthYearIdSet = new Set(
             fourthYearRows.map(r => String(r.student_cvue_no ?? r.StudentCvueNo))
         );
-        const cohortLabel = (studentId) =>
-            fourthYearIdSet.has(String(studentId)) ? '4th Year Continuing' : '3rd Year Graduating';
+        // isMixedBatch: true when the batch has SOME students registered in FourthYearStudentData
+        // (i.e. UGLE2023 where only some students are 4th-year continuing).
+        // For a fully-graduating batch (e.g. UGLE2022), fourthYearIdSet is empty and every
+        // student should be labelled '4th Year Graduating' — not '3rd Year Graduating'.
+        const isMixedBatch = fourthYearIdSet.size > 0;
+        const cohortLabel = (studentId) => {
+            if (!isMixedBatch) return '4th Year Graduating';
+            return fourthYearIdSet.has(String(studentId)) ? '4th Year Continuing' : '3rd Year Graduating';
+        };
 
 
-            console.log(`[Export Audit] Data Counts - DegreeAudit: ${degreeAuditData.length}, CGPA: ${cgpa.length}, Sports: ${sports.length}, SpecMajor: ${specMajor.length}, SpecMinor: ${specMinor.length}, Exp: ${exp.length}, Found: ${found.length}, Others: ${othersShortfall.length}`);
+            // Post-filter shortfall tables by cohort student set (audit tables store all students
+            // but we only want to export those matching the selected cohort).
+            // Build the set of audited student IDs from the (already-filtered) degreeAuditData.
+            const auditedStudentIds = new Set(degreeAuditData.map(r => String(r.student_id)));
+            const filterByCohort = (arr) => arr.filter(r => auditedStudentIds.has(String(r.student_id)));
+
+            const cgpaFiltered          = filterByCohort(cgpa);
+            const sportsFiltered        = filterByCohort(sports);
+            const specMajorFiltered     = filterByCohort(specMajor);
+            const specMinorFiltered     = filterByCohort(specMinor);
+            const expFiltered           = filterByCohort(exp);
+            const foundFiltered         = filterByCohort(found);
+            const uokFineFiltered       = filterByCohort(uokFine);
+            const uokGlobalFiltered     = filterByCohort(uokGlobal);
+            const uokHumanFiltered      = filterByCohort(uokHuman);
+            const uokPhysFiltered       = filterByCohort(uokPhys);
+            const uokSocialFiltered     = filterByCohort(uokSocial);
+            const othersFiltered        = filterByCohort(othersShortfall);
+            const creditsMajorFiltered  = filterByCohort(creditsMajorRows);
+            const creditsMinorFiltered  = filterByCohort(creditsMinorRows);
+
+            console.log(`[Export Audit] Data Counts - DegreeAudit: ${degreeAuditData.length}, CGPA: ${cgpaFiltered.length}, Sports: ${sportsFiltered.length}, SpecMajor: ${specMajorFiltered.length}, SpecMinor: ${specMinorFiltered.length}, Exp: ${expFiltered.length}, Found: ${foundFiltered.length}, Others: ${othersFiltered.length}`);
             console.log(`[Export Audit] UoK Counts - Fine: ${uokFine.length}, Global: ${uokGlobal.length}, Human: ${uokHuman.length}, Phys: ${uokPhys.length}, Social: ${uokSocial.length}`);
 
             // --- BUILD NEGATIVE PREREQUISITE CLUSTERS (CONNECTED COMPONENTS) ---
@@ -461,18 +495,19 @@ const exportController = {
             const makeMap = (arr) => arr.reduce((acc, x) => { acc[x.student_id] = x; return acc; }, {});
             const ensureNum = (arr) => arr.map(x => ({ ...x, student_id: Number(x.student_id) }));
 
-            const cgpaMap = makeMap(ensureNum(cgpa));
-            const sportsMap = makeMap(ensureNum(sports));
-            const foundMap = makeMap(ensureNum(found));
-            const expMap = makeMap(ensureNum(exp));
-            const uokFineMap = makeMap(ensureNum(uokFine));
-            const uokGlobalMap = makeMap(ensureNum(uokGlobal));
-            const uokHumanMap = makeMap(ensureNum(uokHuman));
-            const uokPhysMap = makeMap(ensureNum(uokPhys));
-            const uokSocialMap = makeMap(ensureNum(uokSocial));
-            const specMajorMap = makeMap(ensureNum(specMajor));
-            const specMinorMap = makeMap(ensureNum(specMinor));
-            const othersShortfallMap = makeMap(ensureNum(othersShortfall));
+            // Use the cohort-filtered arrays built above
+            const cgpaMap = makeMap(ensureNum(cgpaFiltered));
+            const sportsMap = makeMap(ensureNum(sportsFiltered));
+            const foundMap = makeMap(ensureNum(foundFiltered));
+            const expMap = makeMap(ensureNum(expFiltered));
+            const uokFineMap = makeMap(ensureNum(uokFineFiltered));
+            const uokGlobalMap = makeMap(ensureNum(uokGlobalFiltered));
+            const uokHumanMap = makeMap(ensureNum(uokHumanFiltered));
+            const uokPhysMap = makeMap(ensureNum(uokPhysFiltered));
+            const uokSocialMap = makeMap(ensureNum(uokSocialFiltered));
+            const specMajorMap = makeMap(ensureNum(specMajorFiltered));
+            const specMinorMap = makeMap(ensureNum(specMinorFiltered));
+            const othersShortfallMap = makeMap(ensureNum(othersFiltered));
             // Specs can have multiple lines per student maybe? Assuming one shortfall obj per student in DB design or we handle multiples
             // The models usually store one row per shortfall context, but findAll returns rows. 
             // Specs are unique by student-sem usually? Wait, findAll returns arrays. 
@@ -713,35 +748,35 @@ const exportController = {
                 { header: 'Shortfall Comment', key: 'shortfall_comment' }
             ]);
 
-            // UoK Sheets (Existing) - ensure numeric IDs
-            addSheet('UoK Fine Arts', ensureNum(uokFine), [
+            // UoK Sheets - use cohort-filtered arrays
+            addSheet('UoK Fine Arts', ensureNum(uokFineFiltered), [
                 { header: 'Student ID', key: 'student_id' },
                 { header: 'Student Name', key: 'student_name' },
                 { header: 'Requirement Met', key: 'count_met' }
             ]);
-            addSheet('UoK Global Studies', ensureNum(uokGlobal), [
+            addSheet('UoK Global Studies', ensureNum(uokGlobalFiltered), [
                 { header: 'Student ID', key: 'student_id' },
                 { header: 'Student Name', key: 'student_name' },
                 { header: 'Requirement Met', key: 'count_met' }
             ]);
-            addSheet('UoK Humanities', ensureNum(uokHuman), [
+            addSheet('UoK Humanities', ensureNum(uokHumanFiltered), [
                 { header: 'Student ID', key: 'student_id' },
                 { header: 'Student Name', key: 'student_name' },
                 { header: 'Requirement Met', key: 'count_met' }
             ]);
-            addSheet('UoK Physical Sciences', ensureNum(uokPhys), [
+            addSheet('UoK Physical Sciences', ensureNum(uokPhysFiltered), [
                 { header: 'Student ID', key: 'student_id' },
                 { header: 'Student Name', key: 'student_name' },
                 { header: 'Requirement Met', key: 'count_met' }
             ]);
-            addSheet('UoK Social Sciences', ensureNum(uokSocial), [
+            addSheet('UoK Social Sciences', ensureNum(uokSocialFiltered), [
                 { header: 'Student ID', key: 'student_id' },
                 { header: 'Student Name', key: 'student_name' },
                 { header: 'Requirement Met', key: 'count_met' }
             ]);
  
             // Sports
-            addSheet('Sports', ensureNum(sports), [
+            addSheet('Sports', ensureNum(sportsFiltered), [
                 { header: 'Student ID', key: 'student_id' },
                 { header: 'Student Name', key: 'student_name' },
                 { header: 'Total Passes', key: 'total_passes' },
@@ -749,7 +784,7 @@ const exportController = {
             ]);
  
             // CGPA
-            addSheet('CGPA', ensureNum(cgpa), [
+            addSheet('CGPA', ensureNum(cgpaFiltered), [
                 { header: 'Student ID', key: 'student_id' },
                 { header: 'Student Name', key: 'student_name' },
                 { header: 'Cumulative GPA', key: 'cumulative_gpa' },
@@ -759,7 +794,7 @@ const exportController = {
             // Specialization
             const formatArray = (arr) => Array.isArray(arr) ? arr.join(', ') : (arr || '');
  
-            addSheet('Spec Major', ensureNum(specMajor).map(d => ({
+            addSheet('Spec Major', ensureNum(specMajorFiltered).map(d => ({
                 ...d,
                 missing: formatArray(d.missing_courses),
                 failed: formatArray(d.failed_courses)
@@ -771,7 +806,7 @@ const exportController = {
                 { header: 'Failed Courses', key: 'failed' }
             ]);
  
-            addSheet('Spec Minor', ensureNum(specMinor).map(d => ({
+            addSheet('Spec Minor', ensureNum(specMinorFiltered).map(d => ({
                 ...d,
                 missing: formatArray(d.missing_courses),
                 failed: formatArray(d.failed_courses)
@@ -784,7 +819,7 @@ const exportController = {
             ]);
  
             // Experiential
-            addSheet('Experiential Learning', ensureNum(exp).map(d => ({
+            addSheet('Experiential Learning', ensureNum(expFiltered).map(d => ({
                 ...d,
                 missing: formatArray(d.missing_programs),
                 failed: formatArray(d.failed_programs)
@@ -796,7 +831,7 @@ const exportController = {
             ]);
  
             // Foundation
-            addSheet('Foundation Core', ensureNum(found).map(d => ({
+            addSheet('Foundation Core', ensureNum(foundFiltered).map(d => ({
                 ...d,
                 missing: formatArray(d.missing_courses),
                 failed: formatArray(d.failed_courses)
@@ -808,7 +843,7 @@ const exportController = {
             ]);
 
             // Others Shortfalls
-            addSheet('Others Shortfalls', ensureNum(othersShortfall), [
+            addSheet('Others Shortfalls', ensureNum(othersFiltered), [
                 { header: 'Student ID', key: 'student_id' },
                 { header: 'Student Name', key: 'student_name' },
                 { header: 'Major', key: 'major' },
@@ -817,8 +852,9 @@ const exportController = {
             ]);
 
             // Credits Shortfall (Major + Minor combined, with Cohort tag)
+            // Use the cohort-filtered arrays so only the selected cohort's shortfalls appear
             const creditsShortfallRows = [
-                ...ensureNum(creditsMajorRows).map(r => ({
+                ...ensureNum(creditsMajorFiltered).map(r => ({
                     student_id: r.student_id,
                     student_name: r.student_name,
                     type: 'Major',
@@ -828,7 +864,7 @@ const exportController = {
                     shortfall: r.shortfall,
                     audit_date: r.audit_date ? new Date(r.audit_date).toLocaleDateString() : ''
                 })),
-                ...ensureNum(creditsMinorRows).map(r => ({
+                ...ensureNum(creditsMinorFiltered).map(r => ({
                     student_id: r.student_id,
                     student_name: r.student_name,
                     type: 'Minor',

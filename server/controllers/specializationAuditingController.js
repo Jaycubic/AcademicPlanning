@@ -176,11 +176,11 @@ const specializationAuditingController = {
   async triggerSpecializationAudit(req, res) {
     // console.log('[Specialization Audit] Triggered.', req.body);
     try {
-      const { batch, academicYear, semester, fourthYearIds } = req.body;
+      const { batch, academicYear, semester, fourthYearIds, cohortMode } = req.body;
       if (!batch || !academicYear || !semester) {
         return res.status(400).json({ message: 'Batch, academicYear, and semester required for audit' });
       }
-      const cohortFilter = buildCohortFilter(fourthYearIds);
+      const cohortFilter = buildCohortFilter(fourthYearIds, cohortMode || 'include');
 
       // Safe Truncate
       await sequelize.query('TRUNCATE TABLE "app"."specialization_major_shortfall" RESTART IDENTITY CASCADE;');

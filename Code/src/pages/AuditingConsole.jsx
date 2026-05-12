@@ -292,26 +292,30 @@ const AuditingConsole = () => {
             const isGradSem = gradSems.includes(period);
 
             // Pre-fetch Year-4 student IDs for cohort gating
-            // Only needed for mixed batches when "4th Year" cohort is explicitly selected
+            // 'year4' → include only those IDs (4th-Year Continuing)
+            // 'year3' → exclude those IDs (3rd-Year Graduating = everyone else)
             let fourthYearIds = null;
-            if (isMixedBatch && filters.cohort === 'year4') {
+            let cohortMode = 'include';
+            if (isMixedBatch && (filters.cohort === 'year4' || filters.cohort === 'year3')) {
                 try {
                     fourthYearIds = await auditingService.getFourthYearIds(batch);
-                    console.log(`[CohortGate] Year-4 gate active: ${fourthYearIds.length} students in scope`);
+                    cohortMode = filters.cohort === 'year3' ? 'exclude' : 'include';
+                    console.log(`[CohortGate] mode=${cohortMode}, IDs in scope: ${fourthYearIds.length}`);
                 } catch (e) {
                     console.error('[CohortGate] Failed to fetch 4th-year IDs, auditing all students:', e);
+                    fourthYearIds = null;
                 }
             }
 
             // Parallel execution: Trigger All (Robustly)
             await Promise.allSettled([
-                auditingService.runUokAudit(batch, academicYear, period, fourthYearIds),
-                auditingService.runSportsAudit(batch, academicYear, period, fourthYearIds),
-                auditingService.runCgpaAudit(batch, academicYear, period, fourthYearIds),
-                auditingService.runSpecializationAudit(batch, academicYear, period, fourthYearIds),
-                auditingService.runExperientialAudit(batch, academicYear, period, fourthYearIds),
-                auditingService.runFoundationAudit(batch, academicYear, period, fourthYearIds),
-                auditingService.runOthersShortfallAudit(batch, academicYear, period, fourthYearIds),
+                auditingService.runUokAudit(batch, academicYear, period, fourthYearIds, cohortMode),
+                auditingService.runSportsAudit(batch, academicYear, period, fourthYearIds, cohortMode),
+                auditingService.runCgpaAudit(batch, academicYear, period, fourthYearIds, cohortMode),
+                auditingService.runSpecializationAudit(batch, academicYear, period, fourthYearIds, cohortMode),
+                auditingService.runExperientialAudit(batch, academicYear, period, fourthYearIds, cohortMode),
+                auditingService.runFoundationAudit(batch, academicYear, period, fourthYearIds, cohortMode),
+                auditingService.runOthersShortfallAudit(batch, academicYear, period, fourthYearIds, cohortMode),
                 // Credits Audit: only run for graduating semesters, hidden for 4th Year cohort
                 ...(isGradSem && filters.cohort !== 'year4'
                     ? [auditingService.runCreditsAudit(batch, academicYear, period, filters.cohort || null)]
@@ -407,7 +411,20 @@ const AuditingConsole = () => {
                 status: 'info',
                 duration: 2000,
             });
-            await auditingService.exportAuditData(filters);
+
+            // Resolve cohort context for the export (mirrors handleRunAudit logic)
+            let exportFourthYearIds = null;
+            let exportCohortMode = 'include';
+            if (isMixedBatch && (filters.cohort === 'year4' || filters.cohort === 'year3')) {
+                try {
+                    exportFourthYearIds = await auditingService.getFourthYearIds(filters.batch);
+                    exportCohortMode = filters.cohort === 'year3' ? 'exclude' : 'include';
+                } catch (e) {
+                    console.error('[ExportCohort] Could not resolve cohort IDs — exporting all students:', e);
+                }
+            }
+
+            await auditingService.exportAuditData(filters, exportFourthYearIds, exportCohortMode);
         } catch (error) {
             auditToast({
                 title: 'Export Failed',

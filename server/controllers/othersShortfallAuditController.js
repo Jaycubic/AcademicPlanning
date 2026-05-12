@@ -91,11 +91,11 @@ function evaluatePrereqString(prereqStr, studentCourses, studentCourseLetters, s
 const othersShortfallAuditController = {
     async triggerAudit(req, res) {
         try {
-            const { batch, academicYear, semester, fourthYearIds } = req.body;
+            const { batch, academicYear, semester, fourthYearIds, cohortMode } = req.body;
             if (!batch || !academicYear || !semester) {
                 return res.status(400).json({ message: 'Batch, academicYear, and semester required for audit' });
             }
-            const cohortFilter = buildCohortFilter(fourthYearIds);
+            const cohortFilter = buildCohortFilter(fourthYearIds, cohortMode || 'include');
 
             // Clean up old records for this batch/year/semester before re-calculating
             console.log(`[OthersShortfall] Starting audit sequence for batch: ${batch}`);

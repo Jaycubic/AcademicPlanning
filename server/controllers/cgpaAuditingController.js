@@ -94,11 +94,11 @@ const cgpaAuditingController = {
 
   async triggerCgpaAudit(req, res) {
     // console.log('[CGPA Audit] Triggered (Auto-Detect Mode).', req.body);
-    const { batch, fourthYearIds } = req.body;
+    const { batch, fourthYearIds, cohortMode } = req.body;
     if (!batch) {
       return res.status(400).json({ message: 'Batch is required for audit' });
     }
-    const cohortFilter = buildCohortFilter(fourthYearIds);
+    const cohortFilter = buildCohortFilter(fourthYearIds, cohortMode || 'include');
 
     const auditManager = getAuditManager();
     let isLocked = false;

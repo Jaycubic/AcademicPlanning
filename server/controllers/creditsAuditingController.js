@@ -311,6 +311,9 @@ const creditsAuditingController = {
       await sequelize.query('TRUNCATE TABLE "app"."minor_credits_shortfall" RESTART IDENTITY CASCADE;');
       console.log('[CreditsAudit] Truncated shortfall tables.');
 
+      // Declare params here so the debug block below can reference it
+      const params = { semester: normalizedSem, major_req, minor_req };
+
       // ── DEBUG: What does the Rust engine receive for student 210605? ───────
       const debugEligible = eligibleRecords.filter(r => String(r.student_id) === DEBUG_ID);
       if (debugEligible.length > 0) {
@@ -337,7 +340,7 @@ const creditsAuditingController = {
       // ── END DEBUG Rust input ─────────────────────────────────────────────
 
       // ── Step 5: Run Rust engine ───────────────────────────────────────────
-      const params = { semester: normalizedSem, major_req, minor_req };
+      // params already declared above (before debug block)
       const resultStr = runCreditsAudit(
         JSON.stringify(eligibleRecords),
         JSON.stringify(params)

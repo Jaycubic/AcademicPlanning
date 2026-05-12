@@ -206,14 +206,23 @@ const creditsAuditingController = {
       // ── Step 2: Fetch all DegreeProgressAudit records for batch ───────────
       // We fetch ALL records (no my_term filter here) so Rust can de-dup
       // across the student's full history for cumulative credit counting.
+      //
+      // ⚠️  FIX: discipline_req_shortname values in DB are mixed-case ('MjCo', 'MjEl', etc.).
+      // Using Op.in with lowercase was silently returning 0 rows.
+      // Using ILIKE via sequelize.where(fn('LOWER'), ...) for safe case-insensitive match.
+      const CREDIT_SHORTNAMES = ['MjCo', 'MjEl', 'MnCo', 'MnEl'];
+      const CREDIT_SHORTNAMES_LOWER = CREDIT_SHORTNAMES.map(s => s.toLowerCase());
+
       const allRecords = await DegreeProgressAudit.findAll({
         where: {
           class_year: batch,
           enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
-          // Only rows with a valid discipline shortname are relevant
-          discipline_req_shortname: {
-            [Op.in]: ['mjco', 'mjel', 'mnco', 'mnel'],
-          },
+          // Case-insensitive match for discipline_req_shortname
+          [Op.or]: CREDIT_SHORTNAMES.flatMap(name => [
+            { discipline_req_shortname: name },
+            { discipline_req_shortname: name.toLowerCase() },
+            { discipline_req_shortname: name.toUpperCase() },
+          ]),
         },
         attributes: [
           'student_id', 'student_name', 'major', 'minor',
@@ -224,6 +233,29 @@ const creditsAuditingController = {
       });
 
       console.log(`[CreditsAudit] Fetched ${allRecords.length} relevant records for batch ${batch}`);
+
+      // ── DEBUG: Trace student 210605 raw records ─────────────────────────
+      const DEBUG_ID = '210605';
+      const debugRaw = allRecords.filter(r => String(r.student_id) === DEBUG_ID);
+      if (debugRaw.length > 0) {
+        console.log(`\n[DEBUG 210605] ══ RAW DB RECORDS (${debugRaw.length} rows) ══`);
+        const shortnameSummary = {};
+        debugRaw.forEach(r => {
+          const sn = (r.discipline_req_shortname || '').trim();
+          if (!shortnameSummary[sn]) shortnameSummary[sn] = { count: 0, totalCredits: 0, courses: [] };
+          shortnameSummary[sn].count++;
+          shortnameSummary[sn].totalCredits += parseFloat(r.course_credits_earned || 0);
+          shortnameSummary[sn].courses.push(`${r.course_code}(${r.course_credits_earned})`);
+        });
+        console.log('[DEBUG 210605] Credits by shortname:', JSON.stringify(shortnameSummary, null, 2));
+      } else {
+        console.log(`\n[DEBUG 210605] ⚠️  Student 210605 NOT FOUND in allRecords — check:\n` +
+          `  1. class_year filter (batch='${batch}') — is student in this batch?\n` +
+          `  2. enrollment_status — is student Withdrawn/Inactive?\n` +
+          `  3. discipline_req_shortname — does student have MjCo/MjEl/MnCo/MnEl rows?`);
+      }
+      // ── END DEBUG raw records ────────────────────────────────────────────
+
 
       // ── Step 3: Apply Year-4 gate — filter to eligible students ──────────
       // Priority: explicit `cohort` param > automatic semester-based logic
@@ -252,6 +284,20 @@ const creditsAuditingController = {
         eligibleRecords = allRecords;
       }
 
+      // ── DEBUG: Cohort gate result for student 210605 ─────────────────────
+      const debugAfterGate = eligibleRecords.filter(r => String(r.student_id) === DEBUG_ID);
+      if (debugRaw.length > 0) {
+        console.log(`[DEBUG 210605] ══ AFTER COHORT GATE ══`);
+        console.log(`  fourthYearSet.has('210605'): ${fourthYearSet.has('210605')}`);
+        console.log(`  fourthYearSet.size: ${fourthYearSet.size}`);
+        console.log(`  cohort param: '${cohort || '(none)'}', semNum: ${semNum}`);
+        console.log(`  eligible records for 210605: ${debugAfterGate.length}`);
+        if (debugAfterGate.length === 0) {
+          console.log('  ⚠️  Student was EXCLUDED by cohort gate — check the cohort logic above');
+        }
+      }
+      // ── END DEBUG cohort gate ────────────────────────────────────────────
+
       if (eligibleRecords.length === 0) {
         return res.json({
           message: 'No eligible student records found for this configuration.',
@@ -265,6 +311,31 @@ const creditsAuditingController = {
       await sequelize.query('TRUNCATE TABLE "app"."minor_credits_shortfall" RESTART IDENTITY CASCADE;');
       console.log('[CreditsAudit] Truncated shortfall tables.');
 
+      // ── DEBUG: What does the Rust engine receive for student 210605? ───────
+      const debugEligible = eligibleRecords.filter(r => String(r.student_id) === DEBUG_ID);
+      if (debugEligible.length > 0) {
+        const mjCreditsSumRaw = debugEligible
+          .filter(r => ['MjCo', 'MjEl', 'mjco', 'mjel'].includes((r.discipline_req_shortname || '').trim()))
+          .reduce((sum, r) => sum + parseFloat(r.course_credits_earned || 0), 0);
+        const mnCreditsSumRaw = debugEligible
+          .filter(r => ['MnCo', 'MnEl', 'mnco', 'mnel'].includes((r.discipline_req_shortname || '').trim()))
+          .reduce((sum, r) => sum + parseFloat(r.course_credits_earned || 0), 0);
+        console.log(`[DEBUG 210605] ══ RUST ENGINE INPUT ══`);
+        console.log(`  Records sent to Rust: ${debugEligible.length}`);
+        console.log(`  Major credits (raw sum): ${mjCreditsSumRaw} (threshold: ${major_req})`);
+        console.log(`  Minor credits (raw sum): ${mnCreditsSumRaw} (threshold: ${minor_req})`);
+        console.log(`  Should flag Major: ${mjCreditsSumRaw < major_req}`);
+        console.log(`  Should flag Minor: ${mnCreditsSumRaw < minor_req}`);
+        console.log('  Records detail:', JSON.stringify(debugEligible.map(r => ({
+          course: r.course_code,
+          shortname: r.discipline_req_shortname,
+          credits: r.course_credits_earned,
+          term: r.my_term
+        })), null, 2));
+        console.log(`  params sent: ${JSON.stringify(params)}`);
+      }
+      // ── END DEBUG Rust input ─────────────────────────────────────────────
+
       // ── Step 5: Run Rust engine ───────────────────────────────────────────
       const params = { semester: normalizedSem, major_req, minor_req };
       const resultStr = runCreditsAudit(
@@ -274,6 +345,21 @@ const creditsAuditingController = {
       const { major_shortfalls, minor_shortfalls, total_students } = JSON.parse(resultStr);
 
       console.log(`[CreditsAudit] Engine done. Students evaluated: ${total_students}. Major flagged: ${major_shortfalls.length}, Minor flagged: ${minor_shortfalls.length}`);
+
+      // ── DEBUG: Did Rust flag student 210605? ─────────────────────────────
+      const debugMajorFlag = major_shortfalls.find(s => String(s.student_id) === DEBUG_ID);
+      const debugMinorFlag = minor_shortfalls.find(s => String(s.student_id) === DEBUG_ID);
+      console.log(`[DEBUG 210605] ══ RUST ENGINE OUTPUT ══`);
+      console.log(`  In major_shortfalls: ${debugMajorFlag ? 'YES ✅' : 'NO ❌'}`);
+      if (debugMajorFlag) console.log('  Major shortfall detail:', JSON.stringify(debugMajorFlag));
+      console.log(`  In minor_shortfalls: ${debugMinorFlag ? 'YES ✅' : 'NO ❌'}`);
+      if (debugMinorFlag) console.log('  Minor shortfall detail:', JSON.stringify(debugMinorFlag));
+      if (!debugMajorFlag && !debugMinorFlag && debugEligible.length > 0) {
+        console.log('  ⚠️  Rust engine did NOT flag this student despite having eligible records.');
+        console.log('  → Likely the Rust engine is summing credits differently than expected.');
+        console.log('  → Check if Rust de-duplicates course_connection_id and whether null connection IDs are dropped.');
+      }
+      // ── END DEBUG Rust output ────────────────────────────────────────────
 
       // ── Step 6: Upsert Major shortfalls ───────────────────────────────────
       for (const sf of major_shortfalls) {

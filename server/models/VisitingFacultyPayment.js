@@ -29,6 +29,7 @@ const VisitingFacultyPayment = sequelize.define('visiting_faculty_payment', {
   actual_convenience: { type: DataTypes.TEXT, allowNull: true, field: 'Actual Convenience' },
   convenience: { type: DataTypes.TEXT, allowNull: true, field: 'Convenience' },
   total_amount_to_be_paid: { type: DataTypes.TEXT, allowNull: true, field: 'Total Amount to be Paid' },
+  // Partial payment TDS — first "TDS 10%" column
   tds_10: { type: DataTypes.TEXT, allowNull: true, field: 'TDS 10%' },
   amount_credited_to_bank: { type: DataTypes.TEXT, allowNull: true, field: 'Amount Credited to Bank' },
   final_payment_sessions: { type: DataTypes.TEXT, allowNull: true, field: 'Number of sessions for Final Payment' },
@@ -37,6 +38,8 @@ const VisitingFacultyPayment = sequelize.define('visiting_faculty_payment', {
   total_honorarium_f: { type: DataTypes.TEXT, allowNull: true, field: 'Total Honorarium(F)' },
   convenience_f: { type: DataTypes.TEXT, allowNull: true, field: 'Convenience(F)' },
   total_amount_f: { type: DataTypes.TEXT, allowNull: true, field: 'Total Amount to be Paid(F)' },
+  // Final payment columns — second "Petrol Invoice" and second "TDS 10%"
+  // stored in DB as "Petrol Invoice" and "TDS 10%.1"
   petrol_invoice: { type: DataTypes.TEXT, allowNull: true, field: 'Petrol Invoice' },
   tds_10_1: { type: DataTypes.TEXT, allowNull: true, field: 'TDS 10%.1' },
   total_amount_credited: { type: DataTypes.TEXT, allowNull: true, field: 'Total Amount credited to Bank' },
@@ -56,6 +59,7 @@ const VisitingFacultyPayment = sequelize.define('visiting_faculty_payment', {
     { fields: ['Faculty Name'] },
     { fields: ['Semester'] },
     { fields: ['Course Code'] },
+    { fields: ['Course Offering ID'] },
   ],
 });
 

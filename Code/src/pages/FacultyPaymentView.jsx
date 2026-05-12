@@ -28,6 +28,8 @@ const SkeletonRow = ({ cols = 8 }) => (
 );
 
 // ── Column definitions ────────────────────────────────────────────────────────
+// Keys must match the JS aliases returned by the controller SELECT_COLS.
+// academic_year and reference_number come from the LEFT JOIN with visting_faculty_course_details.
 
 // Course Details tab — static/reference information about the course
 const COURSE_DETAIL_COLS = [
@@ -38,7 +40,7 @@ const COURSE_DETAIL_COLS = [
   { key: 'section', label: 'Section' },
   { key: 'course_offering_id', label: 'Course Offering ID' },
   { key: 'academic_year', label: 'Academic Year' },
-  { key: 'reference_number', label: 'Reference Number' },
+  { key: 'reference_number', label: 'Reference No' },
   { key: 'course_title', label: 'Course Title' },
   { key: 'ug_pg', label: 'UG/PG' },
   { key: 'area', label: 'Area' },
@@ -57,7 +59,7 @@ const COURSE_DETAIL_COLS = [
   { key: 'program_manager', label: 'Program Manager' },
 ];
 
-// Course Payment tab — payment transaction data (partial first, then final)
+// Course Payment tab — full payment transaction data
 const COURSE_PAYMENT_COLS = [
   { key: 'sn', label: 'S.N.' },
   { key: 'payment_date', label: 'Payment Date' },
@@ -68,7 +70,7 @@ const COURSE_PAYMENT_COLS = [
   { key: 'section', label: 'Section' },
   { key: 'course_offering_id', label: 'Course Offering ID' },
   { key: 'academic_year', label: 'Academic Year' },
-  { key: 'reference_number', label: 'Reference Number' },
+  { key: 'reference_number', label: 'Reference No' },
   { key: 'course_title', label: 'Course Title' },
   { key: 'ug_pg', label: 'Undergraduate/Postgraduate' },
   { key: 'area', label: 'Area' },
@@ -78,8 +80,8 @@ const COURSE_PAYMENT_COLS = [
   { key: 'sessions', label: 'Sessions' },
   { key: 'min_sessions', label: 'Min Sessions' },
   { key: 'honorarium_per_session', label: 'Honorarium Per Session' },
-  { key: 'actual_sessions_conducted', label: 'Number of Actual Sessions Conducted' },
-  { key: 'partial_payment_sessions', label: 'No of Actual Sessions Conducted for partial Payment' },
+  { key: 'actual_sessions_conducted', label: 'No. of Actual Sessions Conducted' },
+  { key: 'partial_payment_sessions', label: 'Sessions for Partial Payment' },
   { key: 'honorarium', label: 'Honorarium' },
   { key: 'gst_applicable', label: 'GST Applicable' },
   { key: 'gst_18', label: 'GST 18%' },
@@ -87,17 +89,16 @@ const COURSE_PAYMENT_COLS = [
   { key: 'actual_convenience', label: 'Actual Convenience' },
   { key: 'convenience', label: 'Convenience' },
   { key: 'total_amount_to_be_paid', label: 'Total Amount to be Paid' },
-  { key: 'petrol_invoice_partial', label: 'Petrol Invoice' },
-  { key: 'tds_10', label: 'TDS 10%' },
+  { key: 'tds_10', label: 'TDS 10% (Partial)' },
   { key: 'amount_credited_to_bank', label: 'Amount Credited to Bank' },
-  { key: 'final_payment_sessions', label: 'Number of sessions for Final Payment' },
-  { key: 'honorarium_f', label: 'Honorarium(F)' },
-  { key: 'gst_18_f', label: 'GST 18%(F)' },
-  { key: 'total_honorarium_f', label: 'Total Honorarium(F)' },
-  { key: 'convenience_f', label: 'Convenience(F)' },
-  { key: 'total_amount_f', label: 'Total Amount to be Paid(F)' },
-  { key: 'petrol_invoice', label: 'Petrol Invoice ' },
-  { key: 'tds_10_1', label: 'TDS 10% ' },
+  { key: 'final_payment_sessions', label: 'Sessions for Final Payment' },
+  { key: 'honorarium_f', label: 'Honorarium (F)' },
+  { key: 'gst_18_f', label: 'GST 18% (F)' },
+  { key: 'total_honorarium_f', label: 'Total Honorarium (F)' },
+  { key: 'convenience_f', label: 'Convenience (F)' },
+  { key: 'total_amount_f', label: 'Total Amount to be Paid (F)' },
+  { key: 'petrol_invoice', label: 'Petrol Invoice' },
+  { key: 'tds_10_1', label: 'TDS 10% (Final)' },
   { key: 'total_amount_credited', label: 'Total Amount credited to Bank' },
   { key: 'as_per_account', label: 'As per Account Department' },
   { key: 'faculty_coming_from', label: 'Faculty Coming From' },
@@ -200,7 +201,7 @@ function FacultyPaymentView() {
                           {record[col.key]}
                         </Badge>
                       ) : (
-                        <Text fontSize="xs" color={textColor}>{record[col.key] || '—'}</Text>
+                        <Text fontSize="xs" color={textColor}>{record[col.key] ?? '—'}</Text>
                       )}
                     </Td>
                   ))}
@@ -221,7 +222,7 @@ function FacultyPaymentView() {
             <Text color={textColor} textAlign="center" py={6}>No payment records found.</Text>
           ) : (
             paymentData.data.map((record, idx) => (
-              <Card key={record.id || idx} bg={bgColor} w="100%" p={4} variant="outline">
+              <Card key={record.sn || idx} bg={bgColor} w="100%" p={4} variant="outline">
                 <Stack direction="column" align="start" spacing={1}>
                   <HStack justify="space-between" w="100%" borderBottom="1px solid" borderColor={borderColor} pb={2}>
                     <Text fontWeight="bold" fontSize="sm" noOfLines={2}>{record.course_title || '—'}</Text>
@@ -234,7 +235,7 @@ function FacultyPaymentView() {
                   {columns.filter(c => c.key !== 'course_title' && c.key !== 'type_of_payment').map(col => (
                     <Flex key={col.key} justify="space-between" w="100%" py={0.5}>
                       <Text fontSize="xs" color={textColor} fontWeight="medium" pr={2}>{col.label}:</Text>
-                      <Text fontSize="xs" color={textColor} textAlign="right">{record[col.key] || '—'}</Text>
+                      <Text fontSize="xs" color={textColor} textAlign="right">{record[col.key] ?? '—'}</Text>
                     </Flex>
                   ))}
                 </Stack>
@@ -256,7 +257,7 @@ function FacultyPaymentView() {
   const inactiveTextColor = useColorModeValue('gray.600', 'gray.400');
   const fadeColor = useColorModeValue('white', 'gray.800');
 
-  // Summary info bar (academic year + reference number)
+  // Summary info bar (academic year + reference number) — take from first record
   const firstRecord = paymentData.data[0];
   const academicYear = firstRecord?.academic_year;
   const referenceNumber = firstRecord?.reference_number;
@@ -271,67 +272,34 @@ function FacultyPaymentView() {
       `}</style>
 
       <Tabs variant="unstyled" isLazy>
-        {/* Fake ContextualNavBar for Tabs */}
+        {/* Contextual nav bar for tabs */}
         <Flex justify="center" mb={6}>
           <Box position="relative" maxW="100%">
-            {/* Left Fade */}
-            <Box position="absolute" left="0" top="0" bottom="0" w="40px" bgGradient={`to-r, ${fadeColor}, transparent`} zIndex={2} pointerEvents="none" borderRadius="full" />
-
-            <Flex
-              bg={barBg}
-              boxShadow="xl"
-              borderRadius="24px"
-              px={4}
-              py={1.5}
-              align="center"
-              justify="center"
-              border="1px solid"
-              borderColor={barBorder}
-              backdropFilter="blur(16px)"
-              overflow="hidden"
-            >
+            <Box position="absolute" left="0" top="0" bottom="0" w="40px"
+              bgGradient={`to-r, ${fadeColor}, transparent`} zIndex={2} pointerEvents="none" borderRadius="full" />
+            <Flex bg={barBg} boxShadow="xl" borderRadius="24px" px={4} py={1.5}
+              align="center" justify="center" border="1px solid" borderColor={barBorder}
+              backdropFilter="blur(16px)" overflow="hidden">
               <TabList gap={2}>
-                <Tab
-                  py={2.5} px={5}
-                  borderRadius="12px"
-                  fontWeight="600"
-                  fontSize="sm"
-                  color={inactiveTextColor}
-                  transition="all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)"
-                  _selected={{
-                    bgGradient: activePillBg,
-                    color: 'white',
-                    fontWeight: 'bold',
-                    boxShadow: useColorModeValue('0 4px 12px rgba(37, 99, 235, 0.3)', '0 4px 12px rgba(213, 63, 140, 0.3)'),
-                  }}
-                  _hover={{ bg: inactiveHoverBg, transform: 'translateY(-2px)' }}
-                  _active={{ transform: 'scale(1.02)' }}
-                >
-                  Course Details
-                </Tab>
-                <Tab
-                  py={2.5} px={5}
-                  borderRadius="12px"
-                  fontWeight="600"
-                  fontSize="sm"
-                  color={inactiveTextColor}
-                  transition="all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)"
-                  _selected={{
-                    bgGradient: activePillBg,
-                    color: 'white',
-                    fontWeight: 'bold',
-                    boxShadow: useColorModeValue('0 4px 12px rgba(37, 99, 235, 0.3)', '0 4px 12px rgba(213, 63, 140, 0.3)'),
-                  }}
-                  _hover={{ bg: inactiveHoverBg, transform: 'translateY(-2px)' }}
-                  _active={{ transform: 'scale(1.02)' }}
-                >
-                  Course Payment
-                </Tab>
+                {['Course Details', 'Course Payment'].map((label) => (
+                  <Tab key={label}
+                    py={2.5} px={5} borderRadius="12px" fontWeight="600" fontSize="sm"
+                    color={inactiveTextColor}
+                    transition="all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)"
+                    _selected={{
+                      bgGradient: activePillBg, color: 'white', fontWeight: 'bold',
+                      boxShadow: useColorModeValue('0 4px 12px rgba(37,99,235,0.3)', '0 4px 12px rgba(213,63,140,0.3)'),
+                    }}
+                    _hover={{ bg: inactiveHoverBg, transform: 'translateY(-2px)' }}
+                    _active={{ transform: 'scale(1.02)' }}
+                  >
+                    {label}
+                  </Tab>
+                ))}
               </TabList>
             </Flex>
-
-            {/* Right Fade */}
-            <Box position="absolute" right="0" top="0" bottom="0" w="40px" bgGradient={`to-l, ${fadeColor}, transparent`} zIndex={2} pointerEvents="none" borderRadius="full" />
+            <Box position="absolute" right="0" top="0" bottom="0" w="40px"
+              bgGradient={`to-l, ${fadeColor}, transparent`} zIndex={2} pointerEvents="none" borderRadius="full" />
           </Box>
         </Flex>
 
@@ -353,7 +321,6 @@ function FacultyPaymentView() {
                       </>
                     )}
                   </Box>
-                  {/* Academic year + reference number badges */}
                   {!isLoading && (academicYear || referenceNumber) && (
                     <HStack spacing={3} flexWrap="wrap">
                       {academicYear && (
@@ -396,7 +363,6 @@ function FacultyPaymentView() {
                       </>
                     )}
                   </Box>
-                  {/* Academic year + reference number badges */}
                   {!isLoading && (academicYear || referenceNumber) && (
                     <HStack spacing={3} flexWrap="wrap">
                       {academicYear && (

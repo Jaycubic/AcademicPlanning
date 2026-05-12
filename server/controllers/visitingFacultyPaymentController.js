@@ -31,109 +31,80 @@ async function findUserRowWithRefreshToken() {
   }
 }
 
-// ── Full column SELECT list (quoted DB names → JS alias) ─────────────────────
+// ── Full column SELECT list ───────────────────────────────────────────────────
+// NOTE: The payment CSV has two columns named "TDS 10%" (partial + final).
+// PostgreSQL renames the second duplicate to "TDS 10%.1" on import.
+// The payment CSV has one "Petrol Invoice" column (final payment only, col 35).
+// academic_year and reference_number are joined from visting_faculty_course_details.
 const SELECT_COLS = `
-  "S.N."                                                  AS sn,
-  "Payment Date"                                          AS payment_date,
-  "Faculty Name"                                          AS faculty_name,
-  "Name as per Bank record"                               AS name_as_per_bank,
-  "Semester"                                              AS semester,
-  "Course Code"                                           AS course_code,
-  "Section"                                               AS section,
-  "Course Offering ID"                                    AS course_offering_id,
-  "Course Title"                                          AS course_title,
-  "Undergraduate/Postgraduate"                            AS ug_pg,
-  "Area"                                                  AS area,
-  "Duration"                                              AS duration,
-  "Course Level"                                          AS course_level,
-  "Credits"                                               AS credits,
-  "Sessions"                                              AS sessions,
-  "Min Sessions"                                          AS min_sessions,
-  "Honorarium Per Session"                                AS honorarium_per_session,
-  "Number of Actual Sessions Conducted"                   AS actual_sessions_conducted,
-  "No of Actual Sessions Conducted for partial Payment"   AS partial_payment_sessions,
-  "Honorarium"                                            AS honorarium,
-  "GST Applicable"                                        AS gst_applicable,
-  "GST 18%"                                               AS gst_18,
-  "Total Honorarium"                                      AS total_honorarium,
-  "Actual Convenience"                                    AS actual_convenience,
-  "Convenience"                                           AS convenience,
-  "Total Amount to be Paid"                               AS total_amount_to_be_paid,
-  "TDS 10%"                                               AS tds_10,
-  "Amount Credited to Bank"                               AS amount_credited_to_bank,
-  "Number of sessions for Final Payment"                  AS final_payment_sessions,
-  "Honorarium(F)"                                         AS honorarium_f,
-  "GST 18%(F)"                                            AS gst_18_f,
-  "Total Honorarium(F)"                                   AS total_honorarium_f,
-  "Convenience(F)"                                        AS convenience_f,
-  "Total Amount to be Paid(F)"                            AS total_amount_f,
-  "Petrol Invoice"                                        AS petrol_invoice,
-  "TDS 10%.1"                                             AS tds_10_1,
-  "Total Amount credited to Bank"                         AS total_amount_credited,
-  "As per Account Department"                             AS as_per_account,
-  "Faculty Coming From"                                   AS faculty_coming_from,
-  "Signing Authorities Name"                              AS signing_authority,
-  "Designation"                                           AS designation,
-  "School"                                                AS school,
-  "Program Manager"                                       AS program_manager,
-  "Type of Payment"                                       AS type_of_payment,
-  "Remarks"                                               AS remarks
+  p."S.N."                                                  AS sn,
+  p."Payment Date"                                          AS payment_date,
+  p."Faculty Name"                                          AS faculty_name,
+  p."Name as per Bank record"                               AS name_as_per_bank,
+  p."Semester"                                              AS semester,
+  p."Course Code"                                           AS course_code,
+  p."Section"                                               AS section,
+  p."Course Offering ID"                                    AS course_offering_id,
+  p."Course Title"                                          AS course_title,
+  p."Undergraduate/Postgraduate"                            AS ug_pg,
+  p."Area"                                                  AS area,
+  p."Duration"                                              AS duration,
+  p."Course Level"                                          AS course_level,
+  p."Credits"                                               AS credits,
+  p."Sessions"                                              AS sessions,
+  p."Min Sessions"                                          AS min_sessions,
+  p."Honorarium Per Session"                                AS honorarium_per_session,
+  p."Number of Actual Sessions Conducted"                   AS actual_sessions_conducted,
+  p."No of Actual Sessions Conducted for partial Payment"   AS partial_payment_sessions,
+  p."Honorarium"                                            AS honorarium,
+  p."GST Applicable"                                        AS gst_applicable,
+  p."GST 18%"                                               AS gst_18,
+  p."Total Honorarium"                                      AS total_honorarium,
+  p."Actual Convenience"                                    AS actual_convenience,
+  p."Convenience"                                           AS convenience,
+  p."Total Amount to be Paid"                               AS total_amount_to_be_paid,
+  p."TDS 10%"                                               AS tds_10,
+  p."Amount Credited to Bank"                               AS amount_credited_to_bank,
+  p."Number of sessions for Final Payment"                  AS final_payment_sessions,
+  p."Honorarium(F)"                                         AS honorarium_f,
+  p."GST 18%(F)"                                            AS gst_18_f,
+  p."Total Honorarium(F)"                                   AS total_honorarium_f,
+  p."Convenience(F)"                                        AS convenience_f,
+  p."Total Amount to be Paid(F)"                            AS total_amount_f,
+  p."Petrol Invoice"                                        AS petrol_invoice,
+  p."TDS 10%.1"                                             AS tds_10_1,
+  p."Total Amount credited to Bank"                         AS total_amount_credited,
+  p."As per Account Department"                             AS as_per_account,
+  p."Faculty Coming From"                                   AS faculty_coming_from,
+  p."Signing Authorities Name"                              AS signing_authority,
+  p."Designation"                                           AS designation,
+  p."School"                                                AS school,
+  p."Program Manager"                                       AS program_manager,
+  p."Type of Payment"                                       AS type_of_payment,
+  p."Remarks"                                               AS remarks,
+  cd."Academic Year"                                        AS academic_year,
+  cd."Reference No"                                         AS reference_number
+`.trim();
+
+// FROM clause with LEFT JOIN to course details
+const FROM_CLAUSE = `
+  FROM app.visiting_faculty_payment p
+  LEFT JOIN app.visting_faculty_course_details cd
+    ON p."Course Offering ID" = cd."Course Offering ID"
 `.trim();
 
 // Allowed sort columns (JS alias → quoted DB col)
 const SORT_MAP = {
-  sn: '"S.N."',
-  faculty_name: '"Faculty Name"',
-  semester: '"Semester"',
-  course_code: '"Course Code"',
-  course_title: '"Course Title"',
-  payment_date: '"Payment Date"',
-  school: '"School"',
-  type_of_payment: '"Type of Payment"',
+  sn: 'p."S.N."',
+  faculty_name: 'p."Faculty Name"',
+  semester: 'p."Semester"',
+  course_code: 'p."Course Code"',
+  course_title: 'p."Course Title"',
+  payment_date: 'p."Payment Date"',
+  school: 'p."School"',
+  type_of_payment: 'p."Type of Payment"',
+  academic_year: 'cd."Academic Year"',
 };
-
-// ── Helper: enrich rows with academic_year + reference_number ────────────────
-// Tries both quoted-space and snake_case column name conventions since we
-// don't control how the user created visting_faculty_course_details.
-async function enrichWithCourseDetails(rows) {
-  if (!rows || rows.length === 0) return rows;
-  try {
-    const ids = [...new Set(rows.map(r => r.course_offering_id).filter(Boolean))];
-    if (ids.length === 0) return rows;
-
-    // Try to fetch from the course details table
-    const cdRows = await sequelize.query(
-      `SELECT * FROM app.visting_faculty_course_details WHERE "Course Offering ID" = ANY(:ids) OR course_offering_id = ANY(:ids)`,
-      { replacements: { ids }, type: QueryTypes.SELECT }
-    );
-
-    // Build lookup map — handle any case convention
-    const cdMap = {};
-    for (const cd of cdRows) {
-      const idKey = Object.keys(cd).find(k => k.toLowerCase().replace(/_/g, ' ') === 'course offering id');
-      const ayKey = Object.keys(cd).find(k => k.toLowerCase().replace(/_/g, ' ') === 'academic year');
-      const rnKey = Object.keys(cd).find(k => k.toLowerCase().replace(/_/g, ' ') === 'reference number');
-
-      const key = idKey ? cd[idKey] : '';
-      if (key) {
-        cdMap[key] = {
-          academic_year: ayKey ? cd[ayKey] : null,
-          reference_number: rnKey ? cd[rnKey] : null,
-        };
-      }
-    }
-
-    return rows.map(r => ({
-      ...r,
-      academic_year: cdMap[r.course_offering_id]?.academic_year || null,
-      reference_number: cdMap[r.course_offering_id]?.reference_number || null,
-    }));
-  } catch (err) {
-    console.warn('[VFPayment] Could not enrich with course details:', err.message);
-    return rows; // graceful degradation — rows won't have academic_year/reference_number
-  }
-}
-
 
 // ── GET /api/visiting-faculty-payment  (paginated list) ──────────────────────
 async function getPayments(req, res) {
@@ -148,32 +119,34 @@ async function getPayments(req, res) {
 
     if (search) {
       conditions.push(`(
-        "Faculty Name"    ILIKE :search OR
-        "Course Code"     ILIKE :search OR
-        "Course Title"    ILIKE :search OR
-        "Semester"        ILIKE :search OR
-        "Section"         ILIKE :search OR
-        "School"          ILIKE :search OR
-        "Type of Payment" ILIKE :search
+        p."Faculty Name"    ILIKE :search OR
+        p."Course Code"     ILIKE :search OR
+        p."Course Title"    ILIKE :search OR
+        p."Semester"        ILIKE :search OR
+        p."Section"         ILIKE :search OR
+        p."School"          ILIKE :search OR
+        p."Type of Payment" ILIKE :search
       )`);
       replacements.search = `%${search}%`;
     }
 
     const FILTER_COL_MAP = {
-      faculty_name: '"Faculty Name"',
-      semester: '"Semester"',
-      course_code: '"Course Code"',
-      section: '"Section"',
-      ug_pg: '"Undergraduate/Postgraduate"',
-      area: '"Area"',
-      course_level: '"Course Level"',
-      school: '"School"',
-      type_of_payment: '"Type of Payment"',
-      program_manager: '"Program Manager"',
-      designation: '"Designation"',
-      faculty_coming_from: '"Faculty Coming From"',
-      gst_applicable: '"GST Applicable"',
+      faculty_name: 'p."Faculty Name"',
+      semester: 'p."Semester"',
+      course_code: 'p."Course Code"',
+      section: 'p."Section"',
+      ug_pg: 'p."Undergraduate/Postgraduate"',
+      area: 'p."Area"',
+      course_level: 'p."Course Level"',
+      school: 'p."School"',
+      type_of_payment: 'p."Type of Payment"',
+      program_manager: 'p."Program Manager"',
+      designation: 'p."Designation"',
+      faculty_coming_from: 'p."Faculty Coming From"',
+      gst_applicable: 'p."GST Applicable"',
+      academic_year: 'cd."Academic Year"',
     };
+
     for (const [jsKey, dbCol] of Object.entries(FILTER_COL_MAP)) {
       if (req.query[jsKey]) {
         const vals = req.query[jsKey].split(',');
@@ -187,18 +160,17 @@ async function getPayments(req, res) {
 
     const sortField = req.query.sortField || 'sn';
     const sortDir = req.query.sortDir === 'desc' ? 'DESC' : 'ASC';
-    const orderCol = SORT_MAP[sortField] || '"S.N."';
+    const orderCol = SORT_MAP[sortField] || 'p."S.N."';
     const orderClause = `ORDER BY ${orderCol} ${sortDir}`;
 
-    const dataSql = `SELECT ${SELECT_COLS} FROM app.visiting_faculty_payment ${whereClause} ${orderClause} LIMIT :limit OFFSET :offset`;
-    const countSql = `SELECT COUNT(*) AS total FROM app.visiting_faculty_payment ${whereClause}`;
+    const dataSql = `SELECT ${SELECT_COLS} ${FROM_CLAUSE} ${whereClause} ${orderClause} LIMIT :limit OFFSET :offset`;
+    const countSql = `SELECT COUNT(*) AS total ${FROM_CLAUSE} ${whereClause}`;
 
-    let [rows, countRows] = await Promise.all([
+    const [rows, countRows] = await Promise.all([
       sequelize.query(dataSql, { replacements, type: QueryTypes.SELECT }),
       sequelize.query(countSql, { replacements, type: QueryTypes.SELECT }),
     ]);
 
-    rows = await enrichWithCourseDetails(rows);
     const total = parseInt(countRows[0]?.total || 0);
 
     return res.json({
@@ -215,19 +187,20 @@ async function getPayments(req, res) {
 
 // ── Mapping from JS attribute name → actual quoted DB column name ─────────────
 const FIELD_MAP = {
-  faculty_name: '"Faculty Name"',
-  semester: '"Semester"',
-  course_code: '"Course Code"',
-  section: '"Section"',
-  ug_pg: '"Undergraduate/Postgraduate"',
-  area: '"Area"',
-  course_level: '"Course Level"',
-  school: '"School"',
-  type_of_payment: '"Type of Payment"',
-  program_manager: '"Program Manager"',
-  designation: '"Designation"',
-  faculty_coming_from: '"Faculty Coming From"',
-  gst_applicable: '"GST Applicable"',
+  faculty_name: 'p."Faculty Name"',
+  semester: 'p."Semester"',
+  course_code: 'p."Course Code"',
+  section: 'p."Section"',
+  ug_pg: 'p."Undergraduate/Postgraduate"',
+  area: 'p."Area"',
+  course_level: 'p."Course Level"',
+  school: 'p."School"',
+  type_of_payment: 'p."Type of Payment"',
+  program_manager: 'p."Program Manager"',
+  designation: 'p."Designation"',
+  faculty_coming_from: 'p."Faculty Coming From"',
+  gst_applicable: 'p."GST Applicable"',
+  academic_year: 'cd."Academic Year"',
 };
 
 // ── GET /api/visiting-faculty-payment/unique  (distinct values for filters) ──
@@ -239,7 +212,7 @@ async function getUniqueValues(req, res) {
     }
 
     const dbCol = FIELD_MAP[column];
-    let sql = `SELECT DISTINCT ${dbCol} AS val FROM app.visiting_faculty_payment WHERE ${dbCol} IS NOT NULL`;
+    let sql = `SELECT DISTINCT ${dbCol} AS val ${FROM_CLAUSE} WHERE ${dbCol} IS NOT NULL`;
     const replacements = {};
 
     if (search) {
@@ -326,7 +299,7 @@ async function importFromSheet(req, res) {
     }
 
     // ── Build payment records ─────────────────────────────────────────────────
-    // Robust header detection: look for the row that contains "Faculty Name"
+    // Find header row (contains "Faculty Name")
     let headerRowIndex = 0;
     for (let i = 0; i < Math.min(paymentValues.length, 5); i++) {
       if (paymentValues[i].some(cell => cell && cell.toString().toLowerCase().includes('faculty name'))) {
@@ -336,76 +309,96 @@ async function importFromSheet(req, res) {
     }
 
     const rawHeaders = paymentValues[headerRowIndex].map(h => (h || '').toString().trim());
+
+    // Use positional index mapping instead of name lookup to handle duplicate column names.
+    // Column order from the CSV (0-based):
+    // 0:S.N., 1:Payment Date, 2:Faculty Name, 3:Name as per Bank record, 4:Semester,
+    // 5:Course Code, 6:Section, 7:Course Offering ID, 8:Course Title,
+    // 9:Undergraduate/Postgraduate, 10:Area, 11:Duration, 12:Course Level, 13:Credits,
+    // 14:Sessions, 15:Min Sessions, 16:Honorarium Per Session,
+    // 17:Number of Actual Sessions Conducted,
+    // 18:No of Actual Sessions Conducted for partial Payment,
+    // 19:Honorarium, 20:GST Applicable, 21:GST 18%, 22:Total Honorarium,
+    // 23:Actual Convenience, 24:Convenience, 25:Total Amount to be Paid,
+    // 26:TDS 10% (partial), 27:Amount Credited to Bank,
+    // 28:Number of sessions for Final Payment, 29:Honorarium(F), 30:GST 18%(F),
+    // 31:Total Honorarium(F), 32:Convenience(F), 33:Total Amount to be Paid(F),
+    // 34:Petrol Invoice, 35:TDS 10% (final), 36:Total Amount credited to Bank,
+    // 37:As per Account Department, 38:Faculty Coming From,
+    // 39:Signing Authorities Name, 40:Designation, 41:School, 42:Program Manager,
+    // 43:Type of Payment, 44:Remarks
+
+    // Helper: find first or last index of a header name (normalized)
     const normalizedHeaders = rawHeaders.map(h => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
-
-    const getCol = (searchNames, useLast = false) => {
-      if (!Array.isArray(searchNames)) searchNames = [searchNames];
-      const searchNormalized = searchNames.map(s => s.toLowerCase().replace(/[^a-z0-9]/g, ''));
-
-      let bestIdx = -1;
-      for (const name of searchNormalized) {
-        const idx = useLast ? normalizedHeaders.lastIndexOf(name) : normalizedHeaders.indexOf(name);
-        if (idx !== -1) {
-          bestIdx = idx;
-          break;
+    const findCol = (name, useLast = false) => {
+      const n = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (useLast) {
+        for (let i = normalizedHeaders.length - 1; i >= 0; i--) {
+          if (normalizedHeaders[i] === n) return i;
+        }
+      } else {
+        for (let i = 0; i < normalizedHeaders.length; i++) {
+          if (normalizedHeaders[i] === n) return i;
         }
       }
-      return bestIdx === -1 ? null : bestIdx;
+      return -1;
     };
 
+    // Map columns by position — duplicate columns resolved by first/last occurrence
     const COL = {
-      sn: getCol(['S.N.', 'SN']),
-      payment_date: getCol('Payment Date'),
-      faculty_name: getCol('Faculty Name'),
-      name_as_per_bank: getCol('Name as per Bank record'),
-      semester: getCol('Semester'),
-      course_code: getCol('Course Code'),
-      section: getCol('Section'),
-      course_offering_id: getCol('Course Offering ID'),
-      course_title: getCol('Course Title'),
-      ug_pg: getCol(['Undergraduate/Postgraduate', 'UG/PG']),
-      area: getCol('Area'),
-      duration: getCol('Duration'),
-      course_level: getCol('Course Level'),
-      credits: getCol('Credits'),
-      sessions: getCol(['Sessions', 'Sessions Planned']),
-      min_sessions: getCol('Min Sessions'),
-      honorarium_per_session: getCol('Honorarium Per Session'),
-      actual_sessions_conducted: getCol('Number of Actual Sessions Conducted'),
-      partial_payment_sessions: getCol('No of Actual Sessions Conducted for partial Payment'),
-      honorarium: getCol('Honorarium'),
-      gst_applicable: getCol('GST Applicable'),
-      gst_18: getCol('GST 18%'),
-      total_honorarium: getCol('Total Honorarium'),
-      actual_convenience: getCol('Actual Convenience'),
-      convenience: getCol('Convenience'),
-      total_amount_to_be_paid: getCol('Total Amount to be Paid'),
-      tds_10: getCol('TDS 10%'), // first occurrence
-      amount_credited_to_bank: getCol('Amount Credited to Bank'),
-      final_payment_sessions: getCol('Number of sessions for Final Payment'),
-      honorarium_f: getCol('Honorarium(F)'),
-      gst_18_f: getCol('GST 18%(F)'),
-      total_honorarium_f: getCol('Total Honorarium(F)'),
-      convenience_f: getCol('Convenience(F)'),
-      total_amount_f: getCol('Total Amount to be Paid(F)'),
-      petrol_invoice: getCol('Petrol Invoice', true), // last occurrence
-      tds_10_1: getCol(['TDS 10%', 'TDS 10%.1'], true), // last occurrence
-      total_amount_credited: getCol(['Total Amount credited to Bank', 'Total Credited']),
-      as_per_account: getCol('As per Account Department'),
-      faculty_coming_from: getCol('Faculty Coming From'),
-      signing_authority: getCol(['Signing Authorities Name', 'Signing Authority']),
-      designation: getCol('Designation'),
-      school: getCol('School'),
-      program_manager: getCol('Program Manager'),
-      type_of_payment: getCol('Type of Payment'),
-      remarks: getCol('Remarks'),
+      sn: findCol('SN'),
+      payment_date: findCol('PaymentDate'),
+      faculty_name: findCol('FacultyName'),
+      name_as_per_bank: findCol('NameasperBankrecord'),
+      semester: findCol('Semester'),
+      course_code: findCol('CourseCode'),
+      section: findCol('Section'),
+      course_offering_id: findCol('CourseOfferingID'),
+      course_title: findCol('CourseTitle'),
+      ug_pg: findCol('UndergraduatePostgraduate'),
+      area: findCol('Area'),
+      duration: findCol('Duration'),
+      course_level: findCol('CourseLevel'),
+      credits: findCol('Credits'),
+      sessions: findCol('Sessions'),
+      min_sessions: findCol('MinSessions'),
+      honorarium_per_session: findCol('HonorariumPerSession'),
+      actual_sessions_conducted: findCol('NumberofActualSessionsConducted'),
+      partial_payment_sessions: findCol('NoofActualSessionsConductedforpartialPayment'),
+      honorarium: findCol('Honorarium'),
+      gst_applicable: findCol('GSTApplicable'),
+      gst_18: findCol('GST18'),          // first occurrence
+      total_honorarium: findCol('TotalHonorarium'), // first occurrence
+      actual_convenience: findCol('ActualConvenience'),
+      convenience: findCol('Convenience'),
+      total_amount_to_be_paid: findCol('TotalAmounttobePaid'), // first occurrence
+      tds_10: findCol('TDS10'),           // first occurrence = partial
+      amount_credited_to_bank: findCol('AmountCreditedtoBank'),
+      final_payment_sessions: findCol('NumberofsessionsforFinalPayment'),
+      honorarium_f: findCol('HonorariumF'),
+      gst_18_f: findCol('GST18F'),
+      total_honorarium_f: findCol('TotalHonorariumF'),
+      convenience_f: findCol('ConvenienceF'),
+      total_amount_f: findCol('TotalAmounttobePaidF'),
+      petrol_invoice: findCol('PetrolInvoice', true), // last occurrence
+      tds_10_1: findCol('TDS10', true),    // last occurrence = final
+      total_amount_credited: findCol('TotalAmountcreditedtoBank'),
+      as_per_account: findCol('AsperAccountDepartment'),
+      faculty_coming_from: findCol('FacultyComingFrom'),
+      signing_authority: findCol('SigningAuthoritiesName'),
+      designation: findCol('Designation'),
+      school: findCol('School'),
+      program_manager: findCol('ProgramManager'),
+      type_of_payment: findCol('TypeofPayment'),
+      remarks: findCol('Remarks'),
     };
 
     const get = (row, idx) => {
       if (idx === null || idx === undefined || idx < 0) return null;
       const val = row[idx];
       if (val === undefined || val === null) return null;
-      return val.toString().trim();
+      const str = val.toString().trim();
+      return str === '' ? null : str;
     };
 
     const dataRows = paymentValues.slice(headerRowIndex + 1);
@@ -466,9 +459,17 @@ async function importFromSheet(req, res) {
     }
 
     // ── Build VF Course Details records ───────────────────────────────────────
+    // DB columns in app.visting_faculty_course_details:
+    // "S.N.", "Academic Year", "Reference No", "Date", "Faculty Name",
+    // "Name as per Bank record", "Sem", "Course Code", "Section",
+    // "Course Offering ID", "Course Title", "Undergraduate/Postgraduate",
+    // "Area", "Duration", "Course Level", "Credits", "Sessions Planned",
+    // "Min Sessions", "Honorarium Per Session", "Honorarium", "Convenience",
+    // "GST Applicable", "Faculty Coming From", "Signing Authorities Name",
+    // "Designation", "School", "Program Manager"
     let courseDetailRecords = [];
     if (courseDetailsValues && courseDetailsValues.length > 0) {
-      // Robust header detection for course details
+      // Find header row
       let cdHeaderIdx = 0;
       for (let i = 0; i < Math.min(courseDetailsValues.length, 5); i++) {
         if (courseDetailsValues[i].some(cell => cell && cell.toString().toLowerCase().includes('faculty name'))) {
@@ -480,36 +481,81 @@ async function importFromSheet(req, res) {
       const rawCdHeaders = courseDetailsValues[cdHeaderIdx].map(h => (h || '').toString().trim());
       const normalizedCdHeaders = rawCdHeaders.map(h => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
 
-      const getCdCol = (colName) => {
-        const normalized = colName.toLowerCase().replace(/[^a-z0-9]/g, '');
-        const idx = normalizedCdHeaders.indexOf(normalized);
-        return idx;
+      const getCdCol = (name) => {
+        const n = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+        return normalizedCdHeaders.indexOf(n);
       };
 
+      // Map exactly to the sheet headers:
+      // S.N., Academic Year, Reference No, Date, Faculty Name,
+      // Name as per Bank record, Sem, Course Code, Section, Course Offering ID,
+      // Course Title, Undergraduate/Postgraduate, Area, Duration, Course Level,
+      // Credits, Sessions Planned, Min Sessions, Honorarium Per Session,
+      // Honorarium, Convenience, GST Applicable, Faculty Coming From,
+      // Signing Authorities Name, Designation, School, Program Manager
       const COL_CD = {
-        coid: getCdCol('Course Offering ID'),
-        fname: getCdCol('Faculty Name'),
-        ayear: getCdCol('Academic Year'),
-        rnum: getCdCol('Reference Number'),
-        sem: getCdCol('Semester'),
-        ccode: getCdCol('Course Code'),
-        ctitle: getCdCol('Course Title'),
-        sec: getCdCol('Section'),
+        sn: getCdCol('SN'),
+        academic_year: getCdCol('AcademicYear'),
+        reference_no: getCdCol('ReferenceNo'),   // MUST be "Reference No" not "Reference Number"
+        date: getCdCol('Date'),
+        faculty_name: getCdCol('FacultyName'),
+        name_as_per_bank: getCdCol('NameasperBankrecord'),
+        sem: getCdCol('Sem'),
+        course_code: getCdCol('CourseCode'),
+        section: getCdCol('Section'),
+        course_offering_id: getCdCol('CourseOfferingID'),
+        course_title: getCdCol('CourseTitle'),
+        ug_pg: getCdCol('UndergraduatePostgraduate'),
+        area: getCdCol('Area'),
+        duration: getCdCol('Duration'),
+        course_level: getCdCol('CourseLevel'),
+        credits: getCdCol('Credits'),
+        sessions_planned: getCdCol('SessionsPlanned'),
+        min_sessions: getCdCol('MinSessions'),
+        honorarium_per_session: getCdCol('HonorariumPerSession'),
+        honorarium: getCdCol('Honorarium'),
+        convenience: getCdCol('Convenience'),
+        gst_applicable: getCdCol('GSTApplicable'),
+        faculty_coming_from: getCdCol('FacultyComingFrom'),
+        signing_authority: getCdCol('SigningAuthoritiesName'),
+        designation: getCdCol('Designation'),
+        school: getCdCol('School'),
+        program_manager: getCdCol('ProgramManager'),
       };
 
       for (const row of courseDetailsValues.slice(cdHeaderIdx + 1)) {
         if (!row || row.length === 0 || !row.some(c => c && c.toString().trim())) continue;
-        const courseOfferingId = get(row, COL_CD.coid);
+        const courseOfferingId = get(row, COL_CD.course_offering_id);
         if (!courseOfferingId) continue;
+
         courseDetailRecords.push({
+          sn: parseInt(get(row, COL_CD.sn)) || null,
+          academic_year: get(row, COL_CD.academic_year),
+          reference_no: get(row, COL_CD.reference_no),
+          date: get(row, COL_CD.date),
+          faculty_name: get(row, COL_CD.faculty_name),
+          name_as_per_bank: get(row, COL_CD.name_as_per_bank),
+          sem: get(row, COL_CD.sem),
+          course_code: get(row, COL_CD.course_code),
+          section: get(row, COL_CD.section),
           course_offering_id: courseOfferingId,
-          faculty_name: get(row, COL_CD.fname),
-          academic_year: get(row, COL_CD.ayear),
-          reference_number: get(row, COL_CD.rnum),
-          semester: get(row, COL_CD.sem),
-          course_code: get(row, COL_CD.ccode),
-          course_title: get(row, COL_CD.ctitle),
-          section: get(row, COL_CD.sec),
+          course_title: get(row, COL_CD.course_title),
+          ug_pg: get(row, COL_CD.ug_pg),
+          area: get(row, COL_CD.area),
+          duration: get(row, COL_CD.duration),
+          course_level: get(row, COL_CD.course_level),
+          credits: get(row, COL_CD.credits),
+          sessions_planned: get(row, COL_CD.sessions_planned),
+          min_sessions: get(row, COL_CD.min_sessions),
+          honorarium_per_session: get(row, COL_CD.honorarium_per_session),
+          honorarium: get(row, COL_CD.honorarium),
+          convenience: get(row, COL_CD.convenience),
+          gst_applicable: get(row, COL_CD.gst_applicable),
+          faculty_coming_from: get(row, COL_CD.faculty_coming_from),
+          signing_authority: get(row, COL_CD.signing_authority),
+          designation: get(row, COL_CD.designation),
+          school: get(row, COL_CD.school),
+          program_manager: get(row, COL_CD.program_manager),
         });
       }
     }
@@ -517,41 +563,83 @@ async function importFromSheet(req, res) {
     console.log(`[VFPayment] Prepared ${records.length} payment rows and ${courseDetailRecords.length} course detail rows for import.`);
 
     await sequelize.transaction(async (t) => {
+      // ── Import payment records ──────────────────────────────────────────────
       await sequelize.query('TRUNCATE TABLE app.visiting_faculty_payment;', { transaction: t });
       await VisitingFacultyPayment.bulkCreate(records, { transaction: t });
 
+      // ── Import course detail records ────────────────────────────────────────
       if (courseDetailRecords.length > 0) {
         await sequelize.query('TRUNCATE TABLE app.visting_faculty_course_details;', { transaction: t });
-        // Build upsert-style bulk insert
-        const cols = [
-          '"Course Offering ID"', '"Faculty Name"', '"Academic Year"',
-          '"Reference Number"', '"Semester"', '"Course Code"', '"Course Title"', '"Section"'
-        ].join(', ');
-        const valuePlaceholders = courseDetailRecords.map((_, i) =>
-          `(:coid_${i}, :fn_${i}, :ay_${i}, :rn_${i}, :sem_${i}, :cc_${i}, :ct_${i}, :sec_${i})`
-        ).join(', ');
-        const cdReplacements = {};
-        courseDetailRecords.forEach((r, i) => {
-          cdReplacements[`coid_${i}`] = r.course_offering_id || null;
-          cdReplacements[`fn_${i}`] = r.faculty_name || null;
-          cdReplacements[`ay_${i}`] = r.academic_year || null;
-          cdReplacements[`rn_${i}`] = r.reference_number || null;
-          cdReplacements[`sem_${i}`] = r.semester || null;
-          cdReplacements[`cc_${i}`] = r.course_code || null;
-          cdReplacements[`ct_${i}`] = r.course_title || null;
-          cdReplacements[`sec_${i}`] = r.section || null;
-        });
-        await sequelize.query(
-          `INSERT INTO app.visting_faculty_course_details (${cols}) VALUES ${valuePlaceholders}`,
-          { replacements: cdReplacements, transaction: t }
-        );
+
+        // Insert in batches of 50 to avoid parameter limits
+        const BATCH = 50;
+        for (let b = 0; b < courseDetailRecords.length; b += BATCH) {
+          const batch = courseDetailRecords.slice(b, b + BATCH);
+
+          const cols = [
+            '"S.N."', '"Academic Year"', '"Reference No"', '"Date"',
+            '"Faculty Name"', '"Name as per Bank record"', '"Sem"',
+            '"Course Code"', '"Section"', '"Course Offering ID"', '"Course Title"',
+            '"Undergraduate/Postgraduate"', '"Area"', '"Duration"', '"Course Level"',
+            '"Credits"', '"Sessions Planned"', '"Min Sessions"',
+            '"Honorarium Per Session"', '"Honorarium"', '"Convenience"',
+            '"GST Applicable"', '"Faculty Coming From"', '"Signing Authorities Name"',
+            '"Designation"', '"School"', '"Program Manager"'
+          ].join(', ');
+
+          const valuePlaceholders = batch.map((_, i) =>
+            `(:sn_${b + i}, :ay_${b + i}, :rn_${b + i}, :dt_${b + i}, :fn_${b + i}, ` +
+            `:nb_${b + i}, :sm_${b + i}, :cc_${b + i}, :sec_${b + i}, :coid_${b + i}, ` +
+            `:ct_${b + i}, :ugpg_${b + i}, :area_${b + i}, :dur_${b + i}, :cl_${b + i}, ` +
+            `:cr_${b + i}, :sp_${b + i}, :ms_${b + i}, :hps_${b + i}, :hon_${b + i}, ` +
+            `:conv_${b + i}, :gst_${b + i}, :fcf_${b + i}, :sa_${b + i}, ` +
+            `:des_${b + i}, :sch_${b + i}, :pm_${b + i})`
+          ).join(', ');
+
+          const cdReplacements = {};
+          batch.forEach((r, i) => {
+            const idx = b + i;
+            cdReplacements[`sn_${idx}`] = r.sn;
+            cdReplacements[`ay_${idx}`] = r.academic_year;
+            cdReplacements[`rn_${idx}`] = r.reference_no;
+            cdReplacements[`dt_${idx}`] = r.date;
+            cdReplacements[`fn_${idx}`] = r.faculty_name;
+            cdReplacements[`nb_${idx}`] = r.name_as_per_bank;
+            cdReplacements[`sm_${idx}`] = r.sem;
+            cdReplacements[`cc_${idx}`] = r.course_code;
+            cdReplacements[`sec_${idx}`] = r.section;
+            cdReplacements[`coid_${idx}`] = r.course_offering_id;
+            cdReplacements[`ct_${idx}`] = r.course_title;
+            cdReplacements[`ugpg_${idx}`] = r.ug_pg;
+            cdReplacements[`area_${idx}`] = r.area;
+            cdReplacements[`dur_${idx}`] = r.duration;
+            cdReplacements[`cl_${idx}`] = r.course_level;
+            cdReplacements[`cr_${idx}`] = r.credits;
+            cdReplacements[`sp_${idx}`] = r.sessions_planned;
+            cdReplacements[`ms_${idx}`] = r.min_sessions;
+            cdReplacements[`hps_${idx}`] = r.honorarium_per_session;
+            cdReplacements[`hon_${idx}`] = r.honorarium;
+            cdReplacements[`conv_${idx}`] = r.convenience;
+            cdReplacements[`gst_${idx}`] = r.gst_applicable;
+            cdReplacements[`fcf_${idx}`] = r.faculty_coming_from;
+            cdReplacements[`sa_${idx}`] = r.signing_authority;
+            cdReplacements[`des_${idx}`] = r.designation;
+            cdReplacements[`sch_${idx}`] = r.school;
+            cdReplacements[`pm_${idx}`] = r.program_manager;
+          });
+
+          await sequelize.query(
+            `INSERT INTO app.visting_faculty_course_details (${cols}) VALUES ${valuePlaceholders}`,
+            { replacements: cdReplacements, transaction: t }
+          );
+        }
       }
     });
 
     console.log(`[VFPayment] Successfully imported ${records.length} payment records and ${courseDetailRecords.length} course detail records.`);
     return res.json({
       success: true,
-      message: `Successfully imported ${records.length} payment records and ${courseDetailRecords.length} course detail records.`
+      message: `Successfully imported ${records.length} payment records and ${courseDetailRecords.length} course detail records.`,
     });
   } catch (err) {
     console.error('[VFPayment] importFromSheet error:', err);
@@ -570,25 +658,24 @@ async function getPaymentsForSelf(req, res) {
     const limit = Math.min(500, parseInt(req.query.limit) || 100);
     const offset = (page - 1) * limit;
 
-    const conditions = [`"Faculty Name" ILIKE :facultyName`];
+    const conditions = [`p."Faculty Name" ILIKE :facultyName`];
     const replacements = { limit, offset, facultyName: `%${facultyName}%` };
 
     const whereClause = `WHERE ${conditions.join(' AND ')}`;
 
     const sortField = req.query.sortField || 'payment_date';
     const sortDir = req.query.sortDir === 'desc' ? 'DESC' : 'ASC';
-    const orderCol = SORT_MAP[sortField] || '"Payment Date"';
+    const orderCol = SORT_MAP[sortField] || 'p."Payment Date"';
     const orderClause = `ORDER BY ${orderCol} ${sortDir}`;
 
-    const dataSql = `SELECT ${SELECT_COLS} FROM app.visiting_faculty_payment ${whereClause} ${orderClause} LIMIT :limit OFFSET :offset`;
-    const countSql = `SELECT COUNT(*) AS total FROM app.visiting_faculty_payment ${whereClause}`;
+    const dataSql = `SELECT ${SELECT_COLS} ${FROM_CLAUSE} ${whereClause} ${orderClause} LIMIT :limit OFFSET :offset`;
+    const countSql = `SELECT COUNT(*) AS total ${FROM_CLAUSE} ${whereClause}`;
 
-    let [rows, countRows] = await Promise.all([
+    const [rows, countRows] = await Promise.all([
       sequelize.query(dataSql, { replacements, type: QueryTypes.SELECT }),
       sequelize.query(countSql, { replacements, type: QueryTypes.SELECT }),
     ]);
 
-    rows = await enrichWithCourseDetails(rows);
     const total = parseInt(countRows[0]?.total || 0);
 
     return res.json({

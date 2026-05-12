@@ -45,11 +45,27 @@ const MONTHS = Object.freeze([
 
 function formatDate(input) {
   if (!input) return 'N/A';
+
+  // 1. If it's a string from DB (YYYY-MM-DD), parse parts manually to avoid ANY timezone logic
+  if (typeof input === 'string') {
+    const match = input.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (match) {
+      const year = match[1];
+      const monthIdx = parseInt(match[2], 10) - 1;
+      const day = parseInt(match[3], 10);
+      if (monthIdx >= 0 && monthIdx < 12 && !isNaN(day)) {
+        const ord = (day > 3 && day < 21) ? 'th' : (['th','st','nd','rd'][day % 10] ?? 'th');
+        return `${MONTHS[monthIdx]} ${day}${ord}, ${year}`;
+      }
+    }
+  }
+
+  // 2. Fallback for Date objects: use UTC getters to avoid local timezone shifts
   const d = input instanceof Date ? input : new Date(input);
   if (isNaN(d.getTime())) return 'N/A';
-  const n   = d.getDate();
+  const n   = d.getUTCDate();
   const ord = (n > 3 && n < 21) ? 'th' : (['th','st','nd','rd'][n % 10] ?? 'th');
-  return `${MONTHS[d.getMonth()]} ${n}${ord}, ${d.getFullYear()}`;
+  return `${MONTHS[d.getUTCMonth()]} ${n}${ord}, ${d.getUTCFullYear()}`;
 }
 
 // ---------------------------------------------------------------------------

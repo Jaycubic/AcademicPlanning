@@ -118,13 +118,22 @@ const importCertificatesData = async (req, res) => {
     let dateStr = null;
     const rawDate = get('Date');
     if (rawDate) {
-      const cleaned = rawDate.replace(/(\d+)(st|nd|rd|th)/gi, '$1');
-      const parsed  = new Date(cleaned);
-      if (!isNaN(parsed.getTime())) {
-        const y = parsed.getFullYear();
-        const m = String(parsed.getMonth() + 1).padStart(2, '0');
-        const d = String(parsed.getDate()).padStart(2, '0');
-        dateStr = `${y}-${m}-${d}`; // YYYY-MM-DD
+      // Manual parse "May 15th, 2026" -> "2026-05-15"
+      // This avoids new Date() timezone shifts entirely.
+      const months = { jan:1, feb:2, mar:3, apr:4, may:5, jun:6, jul:7, aug:8, sep:9, oct:10, nov:11, dec:12 };
+      const cleaned = rawDate.replace(/(\d+)(st|nd|rd|th)/gi, '$1').replace(/,/g, '');
+      const p = cleaned.split(/\s+/); // ["May", "15", "2026"]
+      if (p.length === 3) {
+        const m = months[p[0].toLowerCase().slice(0,3)];
+        const d = parseInt(p[1]);
+        const y = parseInt(p[2]);
+        if (m && !isNaN(d) && !isNaN(y)) {
+          dateStr = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        }
+      }
+      // Fallback for YYYY-MM-DD
+      if (!dateStr && /^\d{4}-\d{2}-\d{2}/.test(rawDate)) {
+        dateStr = rawDate.slice(0, 10);
       }
     }
 

@@ -53,13 +53,29 @@ const getPhotoPath = (photoId) => {
 };
 
 // Helper function to format dates as DD-MM-YYYY
+// Reads parts directly from the stored value to avoid UTC→local timezone shifts
+// that cause an off-by-one-day discrepancy (e.g. 2003-05-22 appearing as 2003-05-21).
 const formatDate = (date) => {
     if (!date) return 'N/A';
-    const d = new Date(date);
+
+    // If the value is already a string in YYYY-MM-DD or ISO format, extract parts
+    // directly without constructing a Date object (which would apply UTC→local shift).
+    if (typeof date === 'string') {
+        // Match YYYY-MM-DD at the start of the string (covers ISO timestamps too)
+        const match = date.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (match) {
+            return `${match[3]}-${match[2]}-${match[1]}`; // DD-MM-YYYY
+        }
+        // DD-MM-YYYY already formatted
+        if (/^\d{2}-\d{2}-\d{4}$/.test(date)) return date;
+    }
+
+    // For Date objects or numeric timestamps use UTC getters to stay timezone-safe
+    const d = (date instanceof Date) ? date : new Date(date);
     if (isNaN(d.getTime())) return 'Invalid Date';
-    const day = String(d.getDate()).padStart(2, '0');
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const year = d.getFullYear();
+    const day   = String(d.getUTCDate()).padStart(2, '0');
+    const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const year  = d.getUTCFullYear();
     return `${day}-${month}-${year}`;
 };
 

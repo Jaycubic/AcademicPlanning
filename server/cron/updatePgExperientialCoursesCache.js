@@ -49,12 +49,25 @@ async function updatePgExperientialCoursesCache() {
       });
     }
 
-    // Clean old entries
-    await PgExperientialCoursesCache.destroy({
-      where: {
-        academic_year: { [Op.lt]: '2024-25' },
-      },
+    // ── Safe cleanup: remove only batches whose start year is 5+ years in the
+    // past. Avoids lexicographic text comparison bug (e.g. '2024-2025' < '2024-25'
+    // evaluates TRUE, which was silently wiping older batch records after upsert).
+    const currentStartYear = new Date().getFullYear();
+    const staleThresholdYear = currentStartYear - 5;
+
+    const batchesInCache = await PgExperientialCoursesCache.findAll({
+      attributes: ['batch'],
+      group: ['batch'],
+      raw: true,
     });
+
+    for (const { batch } of batchesInCache) {
+      const yearMatch = batch.match(/(\d{4})/);
+      if (yearMatch && parseInt(yearMatch[1], 10) < staleThresholdYear) {
+        await PgExperientialCoursesCache.destroy({ where: { batch } });
+        console.log(`[PgExperientialCoursesCache] Cleaned stale batch: ${batch}`);
+      }
+    }
 
     console.log('PG experiential courses cache updated.');
   } catch (error) {

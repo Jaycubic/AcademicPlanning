@@ -121,7 +121,10 @@ const importCertificatesData = async (req, res) => {
       const cleaned = rawDate.replace(/(\d+)(st|nd|rd|th)/gi, '$1');
       const parsed  = new Date(cleaned);
       if (!isNaN(parsed.getTime())) {
-        dateStr = parsed.toISOString().slice(0, 10); // YYYY-MM-DD
+        const y = parsed.getFullYear();
+        const m = String(parsed.getMonth() + 1).padStart(2, '0');
+        const d = String(parsed.getDate()).padStart(2, '0');
+        dateStr = `${y}-${m}-${d}`; // YYYY-MM-DD
       }
     }
 

@@ -53,13 +53,12 @@ const getPhotoPath = (photoId) => {
 };
 
 // Helper function to format dates as DD-MM-YYYY
-// Preserves the "wall clock" date stored in the database by avoiding 
-// timezone shifts that can occur during UTC conversion.
+// Reads parts directly from the stored value to avoid UTC→local timezone shifts
+// that cause an off-by-one-day discrepancy (e.g. 2003-05-22 appearing as 2003-05-21).
 const formatDate = (date) => {
     if (!date) return 'N/A';
 
-    // 1) If it's a string from MySQL (e.g. "2006-03-31" or "2006-03-31 00:00:00")
-    // extract the date parts directly to bypass any Date object timezone logic.
+    // 1. If it's a string, try to extract parts directly to avoid ANY timezone logic
     if (typeof date === 'string') {
         const match = date.match(/^(\d{4})-(\d{2})-(\d{2})/);
         if (match) {
@@ -68,12 +67,11 @@ const formatDate = (date) => {
         if (/^\d{2}-\d{2}-\d{4}$/.test(date)) return date;
     }
 
-    // 2) If it's a Date object, use local getters.
-    // If the DB has "2006-03-31 00:00:00" and it's parsed as local, 
-    // .getDate() will return 31. .getUTCDate() would return 30 in UTC+3.
+    // 2. If it's a Date object, use local getters to get the "wall clock" date.
+    // getUTCDate() causes an off-by-one error when the server is in a positive timezone (like UTC+3).
     const d = (date instanceof Date) ? date : new Date(date);
     if (isNaN(d.getTime())) return 'Invalid Date';
-
+    
     const day   = String(d.getDate()).padStart(2, '0');
     const month = String(d.getMonth() + 1).padStart(2, '0');
     const year  = d.getFullYear();

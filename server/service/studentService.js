@@ -25,10 +25,24 @@ const getStudentsByIdsForPDF = async (studentCvueNos) => {
     logger.info({ count: students.length }, 'Database query returned students');
 
 
-    const formattedStudents = students.map(student => ({
-      ...student,
-      Batch: student.Batch ? student.Batch.slice(0, 2) : 'NA',
-    }));
+    const formattedStudents = students.map(student => {
+      // Helper to format Date objects as YYYY-MM-DD string safely (local components)
+      const toIsoDate = (d) => {
+        if (!d || isNaN(new Date(d).getTime())) return d;
+        const dateObj = (d instanceof Date) ? d : new Date(d);
+        const y = dateObj.getFullYear();
+        const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+        const day = String(dateObj.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      };
+
+      return {
+        ...student,
+        Batch: student.Batch ? student.Batch.slice(0, 2) : 'NA',
+        DOB: toIsoDate(student.DOB),
+        Validity: toIsoDate(student.Validity),
+      };
+    });
 
     if (formattedStudents.length > 0) {
       await redisClient.setEx(cachedKey, 600, JSON.stringify(formattedStudents));

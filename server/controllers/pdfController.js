@@ -53,25 +53,35 @@ const getPhotoPath = (photoId) => {
 };
 
 // Helper function to format dates as DD-MM-YYYY
-// Reads parts directly from the stored value to avoid UTC→local timezone shifts
-// that cause an off-by-one-day discrepancy (e.g. 2003-05-22 appearing as 2003-05-21).
+// Includes a sanitizer that subtracts 1 day to correct the UTC-to-local shift (+1 day discrepancy)
+// so that e.g. 15 July shifts back to the correct 14 July on ID cards.
 const formatDate = (date) => {
     if (!date) return 'N/A';
 
-    // 1. If it's a string, try to extract parts directly to avoid ANY timezone logic
+    let d;
     if (typeof date === 'string') {
+        // If it's a string, try to parse YYYY-MM-DD manually as a local date
         const match = date.match(/^(\d{4})-(\d{2})-(\d{2})/);
         if (match) {
-            return `${match[3]}-${match[2]}-${match[1]}`; // DD-MM-YYYY
+            d = new Date(parseInt(match[1]), parseInt(match[2]) - 1, parseInt(match[3]));
+        } else {
+            // Check if it's already in DD-MM-YYYY format
+            const matchDDMM = date.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+            if (matchDDMM) {
+                d = new Date(parseInt(matchDDMM[3]), parseInt(matchDDMM[2]) - 1, parseInt(matchDDMM[1]));
+            } else {
+                d = new Date(date);
+            }
         }
-        if (/^\d{2}-\d{2}-\d{4}$/.test(date)) return date;
+    } else {
+        d = (date instanceof Date) ? new Date(date.getTime()) : new Date(date);
     }
 
-    // 2. If it's a Date object, use local getters to get the "wall clock" date.
-    // getUTCDate() causes an off-by-one error when the server is in a positive timezone (like UTC+3).
-    const d = (date instanceof Date) ? date : new Date(date);
     if (isNaN(d.getTime())) return 'Invalid Date';
-    
+
+    // Apply sanitizer: Subtract 1 day (24 hours) to shift it back to the correct date
+    d.setDate(d.getDate() - 1);
+
     const day   = String(d.getDate()).padStart(2, '0');
     const month = String(d.getMonth() + 1).padStart(2, '0');
     const year  = d.getFullYear();

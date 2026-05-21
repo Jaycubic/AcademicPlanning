@@ -55,7 +55,7 @@ const getPhotoPath = (photoId) => {
 // Helper function to format dates as DD-MM-YYYY
 // Includes a sanitizer that subtracts 1 day to correct the UTC-to-local shift (+1 day discrepancy)
 // so that e.g. 15 July shifts back to the correct 14 July on ID cards.
-const formatDate = (date) => {
+const formatDate = (date, subtractOneDay = true) => {
     if (!date) return 'N/A';
 
     let d;
@@ -80,7 +80,9 @@ const formatDate = (date) => {
     if (isNaN(d.getTime())) return 'Invalid Date';
 
     // Apply sanitizer: Subtract 1 day (24 hours) to shift it back to the correct date
-    d.setDate(d.getDate() - 1);
+    if (subtractOneDay) {
+        d.setDate(d.getDate() - 1);
+    }
 
     const day   = String(d.getDate()).padStart(2, '0');
     const month = String(d.getMonth() + 1).padStart(2, '0');
@@ -310,8 +312,8 @@ const triggerFourthYearPDFGeneration = async (req, res) => {
             return {
                 StudentName   : s.StudentName || 'N/A',
                 StudentCvueNo : s.StudentCvueNo?.toString() || 'N/A',
-                DOB           : formatDate(s.DOB),
-                Validity      : formatDate(s.Validity),
+                DOB           : formatDate(s.DOB, false),
+                Validity      : formatDate(s.Validity, false),
                 Blood         : s.BloodGroup  || 'N/A',
                 Batch         : batch,
                 Photo         : photoBase64,

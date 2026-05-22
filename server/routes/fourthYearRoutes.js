@@ -6,6 +6,25 @@ const { validateToken, requireAdmin } = require('../middleware/auth');
 const FourthYearStudentData = require('../models/FourthYearStudentData');
 const { importFourthYearData } = require('../controllers/importFourthYearController');
 
+// Helper: format Date object or string as YYYY-MM-DD timezone-neutrally
+const toTimezoneNeutralDateString = (d) => {
+  if (!d) return null;
+  const dateObj = (d instanceof Date) ? d : new Date(d);
+  if (isNaN(dateObj.getTime())) return null;
+
+  if (dateObj.getUTCHours() === 0 && dateObj.getUTCMinutes() === 0) {
+    const y = dateObj.getUTCFullYear();
+    const m = String(dateObj.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(dateObj.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  } else {
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const day = String(dateObj.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+};
+
 // ── GET /api/fourth-year/students
 // Paginated list for the frontend table.
 // Supports: ?page=1  &search=name_or_id  &gender=Male|Female
@@ -42,7 +61,13 @@ router.get('/students', validateToken, requireAdmin, async (req, res) => {
       raw   : true,
     });
 
-    res.json(students);
+    const formattedStudents = students.map(s => ({
+      ...s,
+      DOB: toTimezoneNeutralDateString(s.DOB),
+      Validity: toTimezoneNeutralDateString(s.Validity)
+    }));
+
+    res.json(formattedStudents);
   } catch (err) {
     console.error('[4thYear] GET /students error:', err);
     res.status(500).json({ message: 'Failed to fetch 4th Year students', error: err.message });

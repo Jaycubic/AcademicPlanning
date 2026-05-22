@@ -269,8 +269,23 @@ function FourthYearIDCards() {
     const triggerFileInput = () => fileInputRef.current.click();
 
     const formatDate = date => {
-        try { return format(new Date(date), 'MMM dd, yyyy'); }
-        catch { return 'N/A'; }
+        if (!date) return 'N/A';
+        try {
+            const d = (date instanceof Date) ? date : new Date(date);
+            if (isNaN(d.getTime())) return 'N/A';
+            
+            // Check if UTC time is midnight (00:00) to avoid timezone shift on YYYY-MM-DD
+            if (d.getUTCHours() === 0 && d.getUTCMinutes() === 0) {
+                const year = d.getUTCFullYear();
+                const month = d.getUTCMonth();
+                const day = d.getUTCDate();
+                return format(new Date(year, month, day), 'MMM dd, yyyy');
+            }
+            
+            return format(d, 'MMM dd, yyyy');
+        } catch {
+            return 'N/A';
+        }
     };
 
     return (

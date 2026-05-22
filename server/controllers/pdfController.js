@@ -79,10 +79,23 @@ const formatDate = (date, subtractOneDay = true) => {
 
     if (isNaN(d.getTime())) return 'Invalid Date';
 
-    // Apply sanitizer: Subtract 1 day (24 hours) to shift it back to the correct date
-    if (subtractOneDay) {
-        d.setDate(d.getDate() - 1);
+    // For 4th year records (subtractOneDay === false), ensure we don't drop a day due to timezone shift on Date objects
+    if (!subtractOneDay) {
+        if (d.getUTCHours() === 0 && d.getUTCMinutes() === 0) {
+            const day   = String(d.getUTCDate()).padStart(2, '0');
+            const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+            const year  = d.getUTCFullYear();
+            return `${day}-${month}-${year}`;
+        } else {
+            const day   = String(d.getDate()).padStart(2, '0');
+            const month = String(d.getMonth() + 1).padStart(2, '0');
+            const year  = d.getFullYear();
+            return `${day}-${month}-${year}`;
+        }
     }
+
+    // Apply sanitizer: Subtract 1 day (24 hours) to shift it back to the correct date
+    d.setDate(d.getDate() - 1);
 
     const day   = String(d.getDate()).padStart(2, '0');
     const month = String(d.getMonth() + 1).padStart(2, '0');

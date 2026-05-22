@@ -47,7 +47,7 @@ async function findUserRowWithRefreshToken() {
   }
 }
 
-// ─── Helper: parse "DD/MM/YYYY" → JS Date (returns null on failure) ───────────
+// ─── Helper: parse "DD/MM/YYYY" → "YYYY-MM-DD" string (returns null on failure) ───────────
 function parseSheetDate(raw) {
   if (!raw || typeof raw !== 'string') return null;
   const trimmed = raw.trim();
@@ -58,8 +58,20 @@ function parseSheetDate(raw) {
     return null;
   }
   const [, dd, mm, yyyy] = match;
-  const d = new Date(`${yyyy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}`);
-  return isNaN(d.getTime()) ? null : d;
+  const formatted = `${yyyy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}`;
+  const d = new Date(formatted);
+  return isNaN(d.getTime()) ? null : formatted;
+}
+
+// ─── Helper: format Date object/string → "YYYY-MM-DD" using local components ────────────────
+function toLocalIsoDate(d) {
+  if (!d) return null;
+  const dateObj = (d instanceof Date) ? d : new Date(d);
+  if (isNaN(dateObj.getTime())) return null;
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const day = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
 // ─── Main export ──────────────────────────────────────────────────────────────
@@ -180,7 +192,7 @@ async function importFourthYearData() {
       BloodGroup    : mysql.BloodGroup    || null,
       Gender        : mysql.Gender        || null,
       Batch         : mysql.Batch         || null,
-      DOB           : mysql.DOB           || null,
+      DOB           : toLocalIsoDate(mysql.DOB),
       EmailID       : mysql.EmailID       || null,
       ContactNo     : mysql.ContactNo ? String(mysql.ContactNo) : null,
       Validity      : validity,   // ← comes from sheet, NOT MySQL

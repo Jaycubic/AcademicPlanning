@@ -50,7 +50,7 @@ const FourthYearStudentData = sequelize.define(
       allowNull: true,
     },
     DOB: {
-      type: DataTypes.DATE,
+      type: DataTypes.DATEONLY,
       field: 'dob',
       allowNull: true,
     },

@@ -13,6 +13,10 @@ require('dotenv').config();
 const cacheAnnexureStudentCoursesModule = require('../service/cacheAnnexureStudentCourses');
 const cacheAnnexureStudentCourses = cacheAnnexureStudentCoursesModule.cacheAnnexureStudentCourses;
 
+// Shared filter-builder so the records list, the stats endpoint, and the
+// grouped-by-student endpoint can never drift out of sync on filter logic.
+const { buildFilterWhereClause } = require('../utils/annexureStudentCoursesQueryBuilder');
+
 // Function to clear cache
 async function clearCache() {
   try {
@@ -349,53 +353,14 @@ const annexureStudentCoursesController = {
       const page = parseInt(req.query.page) || 1;
       const limit = parseInt(req.query.limit) || 100;
       const offset = (page - 1) * limit;
-      const search = req.query.search || '';
       const sortField = req.query.sortField || 'id';
       const sortDir = req.query.sortDir || 'ASC';
 
-      console.log('Fetching annexure student courses with params:', { page, limit, search, sortField, sortDir });
+      console.log('Fetching annexure student courses with params:', { page, limit, search: req.query.search, sortField, sortDir });
 
-      const searchFields = ['student_id', 'student_name', 'batch', 'academic_year', 'semester', 'course_code', 'course_title', 'credits', 'year', 'attribute', 'department', 'area'];
-
-      let replacements = { limit, offset };
-      let whereConditions = [];
-
-      // Global search across all text columns using raw SQL for efficiency
-      if (search) {
-        console.log('Applying global search:', search);
-        replacements.search = `%${search}%`;
-        const orConditions = searchFields.map(field => `${field} ILIKE :search`).join(' OR ');
-        whereConditions.push(`(${orConditions})`);
-      }
-
-      // Column filters (exact matches or comma-separated, including blanks)
-      const filterColumns = ['batch', 'academic_year', 'semester', 'course_code', 'year', 'attribute', 'department', 'area'];
-      for (const column of filterColumns) {
-        if (req.query[column]) {
-          console.log(`Applying column filter for ${column}:`, req.query[column]);
-          const vals = req.query[column].split(',');
-          const nonEmpty = vals.filter(v => v.trim() !== '');
-          const hasBlank = vals.includes('');
-          let colConditions = [];
-          if (nonEmpty.length > 0) {
-            replacements[`${column}_in`] = nonEmpty;
-            colConditions.push(`${column} IN (:${column}_in)`);
-          }
-          if (hasBlank) {
-            colConditions.push(`(${column} IS NULL OR ${column} = '')`);
-          }
-          if (colConditions.length > 0) {
-            whereConditions.push(`(${colConditions.join(' OR ')})`);
-          }
-        }
-      }
-
-      let whereSql = '';
-      if (whereConditions.length > 0) {
-        whereSql = ' WHERE ' + whereConditions.join(' AND ');
-      }
-
-      console.log('Final WHERE conditions:', whereConditions);
+      const { whereSql, replacements } = buildFilterWhereClause(req.query);
+      replacements.limit = limit;
+      replacements.offset = offset;
 
       let orderSql = 'ORDER BY "id" ASC';
       if (sortField && sortDir) {

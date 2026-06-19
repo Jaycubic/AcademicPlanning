@@ -1,4 +1,3 @@
-// src/services/annexureStudentCoursesService.js
 import axios from 'axios';
 import { load } from '@fingerprintjs/fingerprintjs';
 
@@ -26,6 +25,51 @@ class AnnexureStudentCoursesService {
     }
     try {
       const response = await axios.get(API_URL, { params, headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  // One row per unique student, same filter/sort/search contract as
+  // getAllAnnexureStudentCourses above — this is what the dashboard grid
+  // calls now that records are grouped by student.
+  async getStudentsSummary(page = 1, limit = 50, filters = {}, sortField = '', sortDir = '') {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    const params = { page, limit, ...filters };
+    if (sortField) {
+      params.sortField = sortField;
+      params.sortDir = sortDir;
+    }
+    try {
+      const response = await axios.get(`${API_URL}/students`, { params, headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  // Every course row for one student, unfiltered. The detail modal applies
+  // semester / academic year / year filters locally against this payload.
+  async getStudentCourses(studentId) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.get(`${API_URL}/students/${studentId}/courses`, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  // Dashboard statistics strip — same filters object as the grid, so the
+  // numbers always describe exactly what's currently visible.
+  async getStats(filters = {}) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.get(`${API_URL}/stats`, { params: filters, headers, withCredentials: true });
       return response.data;
     } catch (error) {
       this.handleError(error);

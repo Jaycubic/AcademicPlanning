@@ -86,7 +86,7 @@ pub async fn upload(
         let mut field = item.map_err(|e| AppError::BadRequest(format!("Multipart error: {}", e)))?;
         let field_name = field
             .content_disposition()
-            .get_name()
+            .and_then(|cd| cd.get_name())
             .unwrap_or("")
             .to_string();
 
@@ -215,9 +215,9 @@ pub async fn upload(
             "UPDATE studentdata SET {} WHERE `Student Cvue No.` = ?",
             updates.join(", ")
         );
-        sqlx::query(&sql)
+        sqlx::query::<sqlx::MySql>(&sql)
             .bind(student_id as i32)
-            .execute(&*state.db)
+            .execute(&state.db)
             .await
             .map_err(AppError::Db)?;
 

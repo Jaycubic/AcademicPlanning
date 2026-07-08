@@ -40,13 +40,13 @@ pub async fn validate(
     tracing::info!(student_id, ip = %client_ip, "Validating student ID");
 
     // ── 3. Query MySQL ───────────────────────────────────────────────────────
-    let row: Option<StudentRow> = sqlx::query_as::<_, StudentRow>(
+    let row: Option<StudentRow> = sqlx::query_as::<sqlx::MySql, StudentRow>(
         r#"SELECT `Student Name`, `Email ID`, `Student Cvue No.`, `DOB`, `BloodGroup`, `Batch`, `Photo`
            FROM studentdata
            WHERE `Student Cvue No.` = ?"#
     )
     .bind(student_id as i32)
-    .fetch_optional(&*state.db)
+    .fetch_optional(&state.db)
     .await
     .map_err(AppError::Db)?;
 

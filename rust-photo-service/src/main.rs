@@ -72,7 +72,6 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!(url = %config.redis_url, "Redis pool ready");
 
     // ── Shared state ──────────────────────────────────────────────────────────
-    let max_photo_bytes = config.max_photo_bytes;
     let state = web::Data::new(AppState {
         db,
         redis,

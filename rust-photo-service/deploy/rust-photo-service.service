@@ -1,0 +1,29 @@
+[Unit]
+Description=Academic Planning — Rust Photo Upload Microservice
+After=network.target mysql.service redis.service
+Requires=mysql.service redis.service
+
+[Service]
+Type=simple
+
+# ── Change these two lines to match your actual server user and path ──────────
+User=jofrey
+Group=jofrey
+WorkingDirectory=/opt/View/AcademicPlanning/rust-photo-service
+
+# Shares env vars with Node.js where possible
+EnvironmentFile=/opt/View/AcademicPlanning/rust-photo-service/.env
+
+ExecStart=/opt/View/AcademicPlanning/rust-photo-service/target/release/rust-photo-service
+Restart=on-failure
+RestartSec=5s
+
+# Security hardening
+NoNewPrivileges=true
+PrivateTmp=true
+
+# Resource limits — higher than comm-service for concurrent uploads
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

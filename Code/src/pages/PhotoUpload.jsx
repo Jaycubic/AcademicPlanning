@@ -1,0 +1,846 @@
+// src/pages/PhotoUpload.jsx
+// Public Photo Upload Portal — accessible at /PhotoUpload without login.
+// Students validate their ID, then upload a profile photo + update DOB/BloodGroup.
+// Features: webcam capture (front cam on laptop, back cam on phone), drag-and-drop,
+// live preview, 20-minute session timer, responsive mobile-first design.
+
+import { useState, useEffect, useRef, useCallback } from 'react';
+import {
+    Box,
+    VStack,
+    HStack,
+    Text,
+    Input,
+    Button,
+    Select,
+    Card,
+    CardBody,
+    Flex,
+    Icon,
+    useToast,
+    Spinner,
+    Badge,
+    Image,
+    FormControl,
+    FormLabel,
+    InputGroup,
+    InputLeftElement,
+    Alert,
+    AlertIcon,
+    AlertTitle,
+    AlertDescription,
+    IconButton,
+    Tooltip,
+    Progress,
+} from '@chakra-ui/react';
+import {
+    CameraIcon,
+    ArrowUpTrayIcon,
+    CheckCircleIcon,
+    ShieldCheckIcon,
+    IdentificationIcon,
+    ClockIcon,
+    XMarkIcon,
+    ArrowPathIcon,
+} from '@heroicons/react/24/outline';
+import photoPortalService from '../services/photoPortalService';
+
+// ─── Constants ───────────────────────────────────────────────────────────────
+const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'];
+const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
+const SESSION_DURATION = 1200; // 20 minutes in seconds
+
+// ─── Detect mobile device ────────────────────────────────────────────────────
+const isMobile = () => /Android|iPhone|iPad|iPod|webOS|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+
+export default function PhotoUpload() {
+    // ── State ────────────────────────────────────────────────────────────────
+    const [step, setStep] = useState('validate'); // 'validate' | 'upload' | 'success'
+    const [studentId, setStudentId] = useState('');
+    const [isValidating, setIsValidating] = useState(false);
+    const [isUploading, setIsUploading] = useState(false);
+
+    // Validated data
+    const [portalToken, setPortalToken] = useState('');
+    const [studentInfo, setStudentInfo] = useState(null);
+
+    // Upload form
+    const [photoFile, setPhotoFile] = useState(null);
+    const [photoPreview, setPhotoPreview] = useState(null);
+    const [dob, setDob] = useState('');
+    const [bloodGroup, setBloodGroup] = useState('');
+
+    // Webcam
+    const [showWebcam, setShowWebcam] = useState(false);
+    const [webcamStream, setWebcamStream] = useState(null);
+    const videoRef = useRef(null);
+    const canvasRef = useRef(null);
+
+    // Session timer
+    const [timeLeft, setTimeLeft] = useState(SESSION_DURATION);
+    const timerRef = useRef(null);
+
+    // Drag and drop
+    const [isDragging, setIsDragging] = useState(false);
+    const fileInputRef = useRef(null);
+
+    const toast = useToast();
+
+    // ── Timer countdown ──────────────────────────────────────────────────────
+    useEffect(() => {
+        if (step === 'upload' && timeLeft > 0) {
+            timerRef.current = setInterval(() => {
+                setTimeLeft(prev => {
+                    if (prev <= 1) {
+                        clearInterval(timerRef.current);
+                        toast({
+                            title: 'Session Expired',
+                            description: 'Your session has expired. Please validate again.',
+                            status: 'error',
+                            duration: 5000,
+                        });
+                        handleReset();
+                        return 0;
+                    }
+                    return prev - 1;
+                });
+            }, 1000);
+        }
+        return () => clearInterval(timerRef.current);
+    }, [step]);
+
+    // ── Format timer ─────────────────────────────────────────────────────────
+    const formatTime = (secs) => {
+        const m = Math.floor(secs / 60);
+        const s = secs % 60;
+        return `${m}:${s.toString().padStart(2, '0')}`;
+    };
+
+    // ── Cleanup webcam on unmount ────────────────────────────────────────────
+    useEffect(() => {
+        return () => {
+            if (webcamStream) {
+                webcamStream.getTracks().forEach(t => t.stop());
+            }
+        };
+    }, [webcamStream]);
+
+    // ── Handle Reset ─────────────────────────────────────────────────────────
+    const handleReset = () => {
+        setStep('validate');
+        setStudentId('');
+        setPortalToken('');
+        setStudentInfo(null);
+        setPhotoFile(null);
+        setPhotoPreview(null);
+        setDob('');
+        setBloodGroup('');
+        setTimeLeft(SESSION_DURATION);
+        stopWebcam();
+        clearInterval(timerRef.current);
+    };
+
+    // ── Step 1: Validate Student ID ──────────────────────────────────────────
+    const handleValidate = async () => {
+        if (!studentId.trim()) {
+            toast({ title: 'Enter Student ID', status: 'warning', duration: 3000 });
+            return;
+        }
+
+        setIsValidating(true);
+        try {
+            const result = await photoPortalService.validateStudent(studentId);
+            setPortalToken(result.token);
+            setStudentInfo(result.student);
+            setDob(result.student.dob || '');
+            setBloodGroup(result.student.blood_group || '');
+            setTimeLeft(result.expires_in || SESSION_DURATION);
+            setStep('upload');
+
+            if (result.student.has_existing_photo) {
+                toast({
+                    title: 'Existing Photo Found',
+                    description: 'You already have a photo on file. Uploading a new one will replace it.',
+                    status: 'info',
+                    duration: 5000,
+                });
+            }
+        } catch (error) {
+            toast({
+                title: 'Validation Failed',
+                description: error.message,
+                status: 'error',
+                duration: 5000,
+            });
+        } finally {
+            setIsValidating(false);
+        }
+    };
+
+    // ── File selection ───────────────────────────────────────────────────────
+    const handleFileSelect = (file) => {
+        if (!file) return;
+
+        if (!['image/jpeg', 'image/png', 'image/jpg'].includes(file.type)) {
+            toast({ title: 'Invalid file type', description: 'Only JPEG and PNG are allowed', status: 'error', duration: 3000 });
+            return;
+        }
+        if (file.size > MAX_FILE_SIZE) {
+            toast({ title: 'File too large', description: 'Maximum file size is 5MB', status: 'error', duration: 3000 });
+            return;
+        }
+
+        setPhotoFile(file);
+        setPhotoPreview(URL.createObjectURL(file));
+        setShowWebcam(false);
+        stopWebcam();
+    };
+
+    // ── Drag and Drop ────────────────────────────────────────────────────────
+    const handleDragOver = (e) => { e.preventDefault(); setIsDragging(true); };
+    const handleDragLeave = () => setIsDragging(false);
+    const handleDrop = (e) => {
+        e.preventDefault();
+        setIsDragging(false);
+        const file = e.dataTransfer.files[0];
+        handleFileSelect(file);
+    };
+
+    // ── Webcam ───────────────────────────────────────────────────────────────
+    const startWebcam = async () => {
+        try {
+            const mobile = isMobile();
+            const constraints = {
+                video: {
+                    facingMode: mobile ? { exact: 'environment' } : 'user',
+                    width: { ideal: 640 },
+                    height: { ideal: 480 },
+                },
+            };
+            const stream = await navigator.mediaDevices.getUserMedia(constraints);
+            setWebcamStream(stream);
+            setShowWebcam(true);
+
+            // Wait for videoRef to be available
+            setTimeout(() => {
+                if (videoRef.current) {
+                    videoRef.current.srcObject = stream;
+                    videoRef.current.play();
+                }
+            }, 100);
+        } catch (err) {
+            // Fallback: try without exact facingMode
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { width: { ideal: 640 }, height: { ideal: 480 } },
+                });
+                setWebcamStream(stream);
+                setShowWebcam(true);
+                setTimeout(() => {
+                    if (videoRef.current) {
+                        videoRef.current.srcObject = stream;
+                        videoRef.current.play();
+                    }
+                }, 100);
+            } catch (fallbackErr) {
+                toast({
+                    title: 'Camera Unavailable',
+                    description: 'Could not access the camera. Please use file upload instead.',
+                    status: 'error',
+                    duration: 4000,
+                });
+            }
+        }
+    };
+
+    const stopWebcam = () => {
+        if (webcamStream) {
+            webcamStream.getTracks().forEach(t => t.stop());
+            setWebcamStream(null);
+        }
+        setShowWebcam(false);
+    };
+
+    const capturePhoto = () => {
+        if (!videoRef.current || !canvasRef.current) return;
+
+        const video = videoRef.current;
+        const canvas = canvasRef.current;
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const ctx = canvas.getContext('2d');
+
+        // On front-facing camera (laptop), mirror the image
+        if (!isMobile()) {
+            ctx.translate(canvas.width, 0);
+            ctx.scale(-1, 1);
+        }
+
+        ctx.drawImage(video, 0, 0);
+
+        canvas.toBlob((blob) => {
+            if (blob) {
+                const file = new File([blob], `${studentId}_webcam.jpg`, { type: 'image/jpeg' });
+                setPhotoFile(file);
+                setPhotoPreview(URL.createObjectURL(blob));
+                stopWebcam();
+            }
+        }, 'image/jpeg', 0.92);
+    };
+
+    // ── Upload ───────────────────────────────────────────────────────────────
+    const handleUpload = async () => {
+        if (!photoFile) {
+            toast({ title: 'No photo selected', description: 'Please select or capture a photo', status: 'warning', duration: 3000 });
+            return;
+        }
+
+        setIsUploading(true);
+        try {
+            await photoPortalService.uploadPhoto(photoFile, dob, bloodGroup, portalToken);
+            clearInterval(timerRef.current);
+            setStep('success');
+        } catch (error) {
+            toast({
+                title: 'Upload Failed',
+                description: error.message,
+                status: 'error',
+                duration: 5000,
+            });
+        } finally {
+            setIsUploading(false);
+        }
+    };
+
+    // ── Render ────────────────────────────────────────────────────────────────
+    return (
+        <Box
+            minH="100vh"
+            bg="linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%)"
+            position="relative"
+            overflow="hidden"
+        >
+            {/* Background decorative elements */}
+            <Box
+                position="absolute"
+                top="-100px"
+                right="-100px"
+                w="400px"
+                h="400px"
+                borderRadius="full"
+                bg="rgba(59, 130, 246, 0.08)"
+                filter="blur(80px)"
+            />
+            <Box
+                position="absolute"
+                bottom="-150px"
+                left="-100px"
+                w="500px"
+                h="500px"
+                borderRadius="full"
+                bg="rgba(168, 85, 247, 0.06)"
+                filter="blur(100px)"
+            />
+
+            {/* Header */}
+            <Box
+                bg="rgba(15, 23, 42, 0.8)"
+                backdropFilter="blur(12px)"
+                borderBottom="1px solid rgba(255,255,255,0.06)"
+                px={{ base: 4, md: 8 }}
+                py={4}
+            >
+                <Flex maxW="800px" mx="auto" align="center" justify="space-between">
+                    <HStack spacing={3}>
+                        <Box
+                            p={2}
+                            borderRadius="xl"
+                            bg="linear-gradient(135deg, #3b82f6, #8b5cf6)"
+                        >
+                            <IdentificationIcon className="h-6 w-6" style={{ color: 'white' }} />
+                        </Box>
+                        <Box>
+                            <Text fontSize={{ base: 'md', md: 'lg' }} fontWeight="bold" color="white" letterSpacing="tight">
+                                Student Photo Portal
+                            </Text>
+                            <Text fontSize="xs" color="gray.400">
+                                Academic Planning Office
+                            </Text>
+                        </Box>
+                    </HStack>
+                    {step === 'upload' && (
+                        <HStack
+                            spacing={2}
+                            bg={timeLeft < 120 ? 'rgba(239, 68, 68, 0.15)' : 'rgba(59, 130, 246, 0.1)'}
+                            px={3}
+                            py={1.5}
+                            borderRadius="full"
+                            border="1px solid"
+                            borderColor={timeLeft < 120 ? 'rgba(239, 68, 68, 0.3)' : 'rgba(59, 130, 246, 0.2)'}
+                        >
+                            <ClockIcon className="h-4 w-4" style={{ color: timeLeft < 120 ? '#ef4444' : '#60a5fa' }} />
+                            <Text fontSize="sm" fontWeight="semibold" color={timeLeft < 120 ? 'red.400' : 'blue.300'} fontFamily="mono">
+                                {formatTime(timeLeft)}
+                            </Text>
+                        </HStack>
+                    )}
+                </Flex>
+            </Box>
+
+            {/* Main Content */}
+            <Flex justify="center" px={{ base: 4, md: 8 }} py={{ base: 6, md: 10 }}>
+                <Box maxW="600px" w="full">
+
+                    {/* ── STEP 1: Validate ────────────────────────────────── */}
+                    {step === 'validate' && (
+                        <VStack spacing={6} animation="fadeIn 0.5s ease">
+                            <VStack spacing={2} textAlign="center">
+                                <Box
+                                    p={4}
+                                    borderRadius="2xl"
+                                    bg="linear-gradient(135deg, #3b82f6, #8b5cf6)"
+                                    mb={2}
+                                >
+                                    <CameraIcon className="h-10 w-10" style={{ color: 'white' }} />
+                                </Box>
+                                <Text fontSize={{ base: 'xl', md: '2xl' }} fontWeight="bold" color="white">
+                                    Upload Your Profile Photo
+                                </Text>
+                                <Text fontSize="sm" color="gray.400" maxW="400px">
+                                    Enter your Student ID to get started. You'll be able to upload a photo and update your details.
+                                </Text>
+                            </VStack>
+
+                            <Card
+                                bg="rgba(30, 41, 59, 0.8)"
+                                backdropFilter="blur(12px)"
+                                border="1px solid rgba(255,255,255,0.08)"
+                                borderRadius="2xl"
+                                w="full"
+                                shadow="2xl"
+                            >
+                                <CardBody p={{ base: 6, md: 8 }}>
+                                    <VStack spacing={5}>
+                                        <FormControl>
+                                            <FormLabel color="gray.300" fontWeight="semibold" fontSize="sm">
+                                                Student ID (CvueNo)
+                                            </FormLabel>
+                                            <InputGroup size="lg">
+                                                <InputLeftElement pointerEvents="none">
+                                                    <IdentificationIcon className="h-5 w-5" style={{ color: '#64748b' }} />
+                                                </InputLeftElement>
+                                                <Input
+                                                    placeholder="e.g. 240951"
+                                                    value={studentId}
+                                                    onChange={e => setStudentId(e.target.value)}
+                                                    onKeyDown={e => e.key === 'Enter' && handleValidate()}
+                                                    bg="rgba(15, 23, 42, 0.6)"
+                                                    border="1px solid rgba(255,255,255,0.1)"
+                                                    color="white"
+                                                    borderRadius="xl"
+                                                    _hover={{ borderColor: 'rgba(59, 130, 246, 0.5)' }}
+                                                    _focus={{ borderColor: 'blue.400', boxShadow: '0 0 0 1px rgba(59, 130, 246, 0.5)' }}
+                                                    _placeholder={{ color: 'gray.500' }}
+                                                    type="number"
+                                                />
+                                            </InputGroup>
+                                        </FormControl>
+
+                                        <Button
+                                            w="full"
+                                            size="lg"
+                                            bgGradient="linear(to-r, blue.500, purple.500)"
+                                            color="white"
+                                            borderRadius="xl"
+                                            _hover={{ bgGradient: 'linear(to-r, blue.400, purple.400)', transform: 'translateY(-1px)', shadow: 'xl' }}
+                                            _active={{ transform: 'translateY(0)' }}
+                                            transition="all 0.2s"
+                                            onClick={handleValidate}
+                                            isLoading={isValidating}
+                                            loadingText="Verifying..."
+                                            leftIcon={<ShieldCheckIcon className="h-5 w-5" />}
+                                        >
+                                            Verify Identity
+                                        </Button>
+
+                                        <HStack spacing={2} opacity={0.6}>
+                                            <ShieldCheckIcon className="h-4 w-4" style={{ color: '#22c55e' }} />
+                                            <Text fontSize="xs" color="gray.400">
+                                                Secure verification — your data is encrypted
+                                            </Text>
+                                        </HStack>
+                                    </VStack>
+                                </CardBody>
+                            </Card>
+                        </VStack>
+                    )}
+
+                    {/* ── STEP 2: Upload Form ────────────────────────────── */}
+                    {step === 'upload' && studentInfo && (
+                        <VStack spacing={5} animation="fadeIn 0.5s ease">
+                            {/* Student Info Card */}
+                            <Card
+                                bg="rgba(30, 41, 59, 0.8)"
+                                backdropFilter="blur(12px)"
+                                border="1px solid rgba(255,255,255,0.08)"
+                                borderRadius="2xl"
+                                w="full"
+                            >
+                                <CardBody p={{ base: 4, md: 6 }}>
+                                    <VStack spacing={3} align="stretch">
+                                        <HStack justify="space-between">
+                                            <Text fontSize="sm" fontWeight="semibold" color="blue.300">
+                                                VERIFIED STUDENT
+                                            </Text>
+                                            <Badge colorScheme="green" borderRadius="full" px={3}>
+                                                ✓ Verified
+                                            </Badge>
+                                        </HStack>
+                                        <Box bg="rgba(15, 23, 42, 0.6)" p={4} borderRadius="xl" border="1px solid rgba(255,255,255,0.05)">
+                                            <VStack spacing={2} align="stretch">
+                                                <HStack justify="space-between">
+                                                    <Text fontSize="xs" color="gray.500">Name</Text>
+                                                    <Text fontSize="sm" color="white" fontWeight="medium">{studentInfo.student_name}</Text>
+                                                </HStack>
+                                                <HStack justify="space-between">
+                                                    <Text fontSize="xs" color="gray.500">Student ID</Text>
+                                                    <Text fontSize="sm" color="white" fontWeight="medium">{studentInfo.student_id}</Text>
+                                                </HStack>
+                                                <HStack justify="space-between">
+                                                    <Text fontSize="xs" color="gray.500">Email</Text>
+                                                    <Text fontSize="sm" color="white" fontWeight="medium" isTruncated maxW="200px">{studentInfo.email || 'N/A'}</Text>
+                                                </HStack>
+                                                <HStack justify="space-between">
+                                                    <Text fontSize="xs" color="gray.500">Batch</Text>
+                                                    <Text fontSize="sm" color="white" fontWeight="medium">{studentInfo.batch || 'N/A'}</Text>
+                                                </HStack>
+                                            </VStack>
+                                        </Box>
+                                    </VStack>
+                                </CardBody>
+                            </Card>
+
+                            {/* Photo Upload Card */}
+                            <Card
+                                bg="rgba(30, 41, 59, 0.8)"
+                                backdropFilter="blur(12px)"
+                                border="1px solid rgba(255,255,255,0.08)"
+                                borderRadius="2xl"
+                                w="full"
+                            >
+                                <CardBody p={{ base: 4, md: 6 }}>
+                                    <VStack spacing={4}>
+                                        <Text fontSize="sm" fontWeight="semibold" color="gray.300" alignSelf="start">
+                                            PROFILE PHOTO
+                                        </Text>
+
+                                        {/* Webcam View */}
+                                        {showWebcam && (
+                                            <Box position="relative" w="full" borderRadius="xl" overflow="hidden" border="2px solid rgba(59, 130, 246, 0.3)">
+                                                <video
+                                                    ref={videoRef}
+                                                    autoPlay
+                                                    playsInline
+                                                    muted
+                                                    style={{
+                                                        width: '100%',
+                                                        maxHeight: '400px',
+                                                        objectFit: 'cover',
+                                                        transform: isMobile() ? 'none' : 'scaleX(-1)',
+                                                    }}
+                                                />
+                                                <canvas ref={canvasRef} style={{ display: 'none' }} />
+
+                                                {/* Portrait guide overlay */}
+                                                <Box
+                                                    position="absolute"
+                                                    top="50%"
+                                                    left="50%"
+                                                    transform="translate(-50%, -50%)"
+                                                    w="180px"
+                                                    h="220px"
+                                                    border="2px dashed rgba(255,255,255,0.3)"
+                                                    borderRadius="xl"
+                                                    pointerEvents="none"
+                                                />
+
+                                                <HStack position="absolute" bottom={3} left="50%" transform="translateX(-50%)" spacing={3}>
+                                                    <Button
+                                                        size="lg"
+                                                        colorScheme="blue"
+                                                        borderRadius="full"
+                                                        onClick={capturePhoto}
+                                                        leftIcon={<CameraIcon className="h-5 w-5" />}
+                                                    >
+                                                        Capture
+                                                    </Button>
+                                                    <IconButton
+                                                        icon={<XMarkIcon className="h-5 w-5" />}
+                                                        borderRadius="full"
+                                                        colorScheme="red"
+                                                        variant="solid"
+                                                        onClick={stopWebcam}
+                                                        aria-label="Close camera"
+                                                    />
+                                                </HStack>
+                                            </Box>
+                                        )}
+
+                                        {/* Photo Preview */}
+                                        {photoPreview && !showWebcam && (
+                                            <Box position="relative" w="full" maxW="300px" mx="auto">
+                                                <Image
+                                                    src={photoPreview}
+                                                    alt="Photo preview"
+                                                    borderRadius="xl"
+                                                    objectFit="cover"
+                                                    w="full"
+                                                    maxH="350px"
+                                                    border="2px solid rgba(34, 197, 94, 0.3)"
+                                                />
+                                                <IconButton
+                                                    icon={<XMarkIcon className="h-4 w-4" />}
+                                                    position="absolute"
+                                                    top={2}
+                                                    right={2}
+                                                    size="sm"
+                                                    borderRadius="full"
+                                                    colorScheme="red"
+                                                    onClick={() => { setPhotoFile(null); setPhotoPreview(null); }}
+                                                    aria-label="Remove photo"
+                                                />
+                                            </Box>
+                                        )}
+
+                                        {/* Drop Zone (when no preview and no webcam) */}
+                                        {!photoPreview && !showWebcam && (
+                                            <Box
+                                                w="full"
+                                                border="2px dashed"
+                                                borderColor={isDragging ? 'blue.400' : 'rgba(255,255,255,0.12)'}
+                                                borderRadius="xl"
+                                                bg={isDragging ? 'rgba(59, 130, 246, 0.08)' : 'rgba(15, 23, 42, 0.4)'}
+                                                py={10}
+                                                px={4}
+                                                textAlign="center"
+                                                cursor="pointer"
+                                                transition="all 0.2s"
+                                                _hover={{ borderColor: 'rgba(59, 130, 246, 0.4)', bg: 'rgba(59, 130, 246, 0.05)' }}
+                                                onDragOver={handleDragOver}
+                                                onDragLeave={handleDragLeave}
+                                                onDrop={handleDrop}
+                                                onClick={() => fileInputRef.current?.click()}
+                                            >
+                                                <VStack spacing={3}>
+                                                    <Box p={3} borderRadius="full" bg="rgba(59, 130, 246, 0.1)">
+                                                        <ArrowUpTrayIcon className="h-8 w-8" style={{ color: '#60a5fa' }} />
+                                                    </Box>
+                                                    <Text color="gray.300" fontSize="sm" fontWeight="medium">
+                                                        Drag & drop your photo here
+                                                    </Text>
+                                                    <Text color="gray.500" fontSize="xs">
+                                                        JPEG or PNG, max 5MB
+                                                    </Text>
+                                                </VStack>
+                                                <input
+                                                    ref={fileInputRef}
+                                                    type="file"
+                                                    accept="image/jpeg,image/png,image/jpg"
+                                                    style={{ display: 'none' }}
+                                                    onChange={e => handleFileSelect(e.target.files[0])}
+                                                />
+                                            </Box>
+                                        )}
+
+                                        {/* Action buttons */}
+                                        {!showWebcam && (
+                                            <HStack spacing={3} w="full" flexWrap="wrap" justify="center">
+                                                <Button
+                                                    size="sm"
+                                                    variant="outline"
+                                                    borderColor="rgba(255,255,255,0.15)"
+                                                    color="gray.300"
+                                                    _hover={{ bg: 'rgba(59, 130, 246, 0.1)', borderColor: 'blue.400' }}
+                                                    leftIcon={<ArrowUpTrayIcon className="h-4 w-4" />}
+                                                    onClick={() => fileInputRef.current?.click()}
+                                                >
+                                                    Browse Files
+                                                </Button>
+                                                <Button
+                                                    size="sm"
+                                                    variant="outline"
+                                                    borderColor="rgba(255,255,255,0.15)"
+                                                    color="gray.300"
+                                                    _hover={{ bg: 'rgba(168, 85, 247, 0.1)', borderColor: 'purple.400' }}
+                                                    leftIcon={<CameraIcon className="h-4 w-4" />}
+                                                    onClick={startWebcam}
+                                                >
+                                                    {isMobile() ? 'Take Photo' : 'Use Webcam'}
+                                                </Button>
+                                            </HStack>
+                                        )}
+                                    </VStack>
+                                </CardBody>
+                            </Card>
+
+                            {/* Editable Fields Card */}
+                            <Card
+                                bg="rgba(30, 41, 59, 0.8)"
+                                backdropFilter="blur(12px)"
+                                border="1px solid rgba(255,255,255,0.08)"
+                                borderRadius="2xl"
+                                w="full"
+                            >
+                                <CardBody p={{ base: 4, md: 6 }}>
+                                    <VStack spacing={4}>
+                                        <Text fontSize="sm" fontWeight="semibold" color="gray.300" alignSelf="start">
+                                            UPDATE YOUR DETAILS
+                                        </Text>
+
+                                        <FormControl>
+                                            <FormLabel fontSize="xs" color="gray.400">Date of Birth</FormLabel>
+                                            <Input
+                                                type="date"
+                                                value={dob}
+                                                onChange={e => setDob(e.target.value)}
+                                                bg="rgba(15, 23, 42, 0.6)"
+                                                border="1px solid rgba(255,255,255,0.1)"
+                                                color="white"
+                                                borderRadius="lg"
+                                                _hover={{ borderColor: 'rgba(59, 130, 246, 0.5)' }}
+                                                _focus={{ borderColor: 'blue.400', boxShadow: '0 0 0 1px rgba(59, 130, 246, 0.5)' }}
+                                                size="md"
+                                            />
+                                        </FormControl>
+
+                                        <FormControl>
+                                            <FormLabel fontSize="xs" color="gray.400">Blood Group</FormLabel>
+                                            <Select
+                                                placeholder="Select blood group"
+                                                value={bloodGroup}
+                                                onChange={e => setBloodGroup(e.target.value)}
+                                                bg="rgba(15, 23, 42, 0.6)"
+                                                border="1px solid rgba(255,255,255,0.1)"
+                                                color="white"
+                                                borderRadius="lg"
+                                                _hover={{ borderColor: 'rgba(59, 130, 246, 0.5)' }}
+                                                _focus={{ borderColor: 'blue.400', boxShadow: '0 0 0 1px rgba(59, 130, 246, 0.5)' }}
+                                                size="md"
+                                            >
+                                                {BLOOD_GROUPS.map(bg => (
+                                                    <option key={bg} value={bg} style={{ background: '#1e293b' }}>{bg}</option>
+                                                ))}
+                                            </Select>
+                                        </FormControl>
+                                    </VStack>
+                                </CardBody>
+                            </Card>
+
+                            {/* Submit Button */}
+                            <Button
+                                w="full"
+                                size="lg"
+                                bgGradient="linear(to-r, green.500, emerald.500)"
+                                color="white"
+                                borderRadius="xl"
+                                _hover={{ bgGradient: 'linear(to-r, green.400, emerald.400)', transform: 'translateY(-1px)', shadow: 'xl' }}
+                                _active={{ transform: 'translateY(0)' }}
+                                _disabled={{ opacity: 0.5, cursor: 'not-allowed', transform: 'none' }}
+                                transition="all 0.2s"
+                                onClick={handleUpload}
+                                isLoading={isUploading}
+                                loadingText="Uploading..."
+                                isDisabled={!photoFile}
+                                leftIcon={<ArrowUpTrayIcon className="h-5 w-5" />}
+                            >
+                                Upload Photo & Save
+                            </Button>
+
+                            {/* Session progress bar */}
+                            <Box w="full">
+                                <Progress
+                                    value={(timeLeft / SESSION_DURATION) * 100}
+                                    size="xs"
+                                    borderRadius="full"
+                                    colorScheme={timeLeft < 120 ? 'red' : timeLeft < 300 ? 'yellow' : 'blue'}
+                                    bg="rgba(255,255,255,0.05)"
+                                />
+                            </Box>
+                        </VStack>
+                    )}
+
+                    {/* ── STEP 3: Success ─────────────────────────────────── */}
+                    {step === 'success' && (
+                        <VStack spacing={6} animation="fadeIn 0.5s ease" textAlign="center" py={10}>
+                            <Box
+                                p={5}
+                                borderRadius="full"
+                                bg="linear-gradient(135deg, rgba(34, 197, 94, 0.2), rgba(16, 185, 129, 0.1))"
+                                border="2px solid rgba(34, 197, 94, 0.3)"
+                            >
+                                <CheckCircleIcon className="h-16 w-16" style={{ color: '#22c55e' }} />
+                            </Box>
+                            <VStack spacing={2}>
+                                <Text fontSize={{ base: 'xl', md: '2xl' }} fontWeight="bold" color="white">
+                                    Photo Uploaded Successfully!
+                                </Text>
+                                <Text fontSize="sm" color="gray.400" maxW="400px">
+                                    Your profile photo has been saved and will appear on your student ID card. You can close this page now.
+                                </Text>
+                            </VStack>
+
+                            {photoPreview && (
+                                <Image
+                                    src={photoPreview}
+                                    alt="Uploaded photo"
+                                    borderRadius="2xl"
+                                    objectFit="cover"
+                                    maxW="200px"
+                                    maxH="250px"
+                                    border="3px solid rgba(34, 197, 94, 0.3)"
+                                    shadow="2xl"
+                                />
+                            )}
+
+                            <Button
+                                variant="outline"
+                                borderColor="rgba(255,255,255,0.15)"
+                                color="gray.300"
+                                _hover={{ bg: 'rgba(59, 130, 246, 0.1)', borderColor: 'blue.400' }}
+                                leftIcon={<ArrowPathIcon className="h-4 w-4" />}
+                                onClick={handleReset}
+                            >
+                                Upload Another Photo
+                            </Button>
+                        </VStack>
+                    )}
+                </Box>
+            </Flex>
+
+            {/* Footer */}
+            <Box
+                position="fixed"
+                bottom={0}
+                left={0}
+                right={0}
+                py={3}
+                textAlign="center"
+                bg="rgba(15, 23, 42, 0.9)"
+                backdropFilter="blur(8px)"
+                borderTop="1px solid rgba(255,255,255,0.04)"
+            >
+                <Text fontSize="xs" color="gray.500">
+                    © {new Date().getFullYear()} Academic Planning Office • Secure Photo Portal
+                </Text>
+            </Box>
+
+            {/* CSS animation */}
+            <style>{`
+                @keyframes fadeIn {
+                    from { opacity: 0; transform: translateY(10px); }
+                    to { opacity: 1; transform: translateY(0); }
+                }
+            `}</style>
+        </Box>
+    );
+}

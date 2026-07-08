@@ -48,6 +48,7 @@ const EndTermFeedbackAdminDashboard = lazy(() => import('./pages/EndTermFeedback
 const CertificatesTable = lazy(() => import('./pages/CertificatesTable'))
 const VisitingFacultyPayment = lazy(() => import('./pages/VisitingFacultyPayment'))
 const FacultyPaymentView = lazy(() => import('./pages/FacultyPaymentView'))
+const PhotoUpload = lazy(() => import('./pages/PhotoUpload'))
 
 // Loading fallback component (restored to Chakra for theme consistency)
 const LoadingFallback = () => (
@@ -62,6 +63,7 @@ function App() {
       <Suspense fallback={<LoadingFallback />}>
         <Routes>
           <Route path="/login" element={<Login />} />
+          <Route path="/PhotoUpload" element={<PhotoUpload />} />
 
           <Route
             element={

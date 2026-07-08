@@ -1,0 +1,240 @@
+// src/handlers/upload.rs
+// POST /api/photo/upload
+//
+// Accepts multipart form data: photo file + dob + blood_group.
+// Validates the portal JWT, processes the photo (resize, format check),
+// saves to disk, updates DOB/BloodGroup in MySQL, revokes the token.
+
+use actix_multipart::Multipart;
+use actix_web::{web, HttpRequest, HttpResponse};
+use futures_util::StreamExt;
+use image::ImageFormat;
+use jsonwebtoken::{decode, DecodingKey, Validation, Algorithm};
+use std::io::Cursor;
+use std::path::Path;
+
+use crate::cache;
+use crate::handlers::AppState;
+use crate::models::{AppError, AppResult, PortalClaims};
+
+/// Maximum dimension for the saved photo (width or height).
+const MAX_WIDTH: u32 = 600;
+const MAX_HEIGHT: u32 = 800;
+
+pub async fn upload(
+    state:   web::Data<AppState>,
+    req:     HttpRequest,
+    mut payload: Multipart,
+) -> AppResult<HttpResponse> {
+    // ── 1. Extract and verify portal JWT ──────────────────────────────────────
+    let auth_header = req
+        .headers()
+        .get("authorization")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+
+    let token = if auth_header.starts_with("Bearer ") {
+        &auth_header[7..]
+    } else {
+        return Err(AppError::Unauthorized("Missing or invalid Authorization header".into()));
+    };
+
+    let mut validation = Validation::new(Algorithm::HS256);
+    validation.set_issuer(&["photo-portal"]);
+
+    let token_data = decode::<PortalClaims>(
+        token,
+        &DecodingKey::from_secret(state.config.photo_jwt_secret.as_bytes()),
+        &validation,
+    )
+    .map_err(|e| AppError::Unauthorized(format!("Invalid or expired token: {}", e)))?;
+
+    let claims = token_data.claims;
+    let student_id = claims.sub;
+
+    // ── 2. Verify IP binding ─────────────────────────────────────────────────
+    let client_ip = req
+        .connection_info()
+        .realip_remote_addr()
+        .unwrap_or("unknown")
+        .to_string();
+
+    if claims.ip != client_ip {
+        tracing::warn!(
+            student_id,
+            expected_ip = %claims.ip,
+            actual_ip = %client_ip,
+            "IP mismatch on upload"
+        );
+        return Err(AppError::Unauthorized("Session IP mismatch — please validate again".into()));
+    }
+
+    // ── 3. Check token exists in Redis (not already revoked) ─────────────────
+    let token_valid = cache::token_exists(&state.redis, student_id).await
+        .map_err(|e| AppError::Internal(e))?;
+
+    if !token_valid {
+        return Err(AppError::Unauthorized("Token has been revoked or expired".into()));
+    }
+
+    // ── 4. Parse multipart form ──────────────────────────────────────────────
+    let mut photo_bytes: Option<Vec<u8>> = None;
+    let mut dob: Option<String> = None;
+    let mut blood_group: Option<String> = None;
+
+    while let Some(item) = payload.next().await {
+        let mut field = item.map_err(|e| AppError::BadRequest(format!("Multipart error: {}", e)))?;
+        let field_name = field
+            .content_disposition()
+            .get_name()
+            .unwrap_or("")
+            .to_string();
+
+        match field_name.as_str() {
+            "photo" => {
+                let mut buf = Vec::new();
+                while let Some(chunk) = field.next().await {
+                    let data = chunk.map_err(|e| AppError::BadRequest(format!("Read error: {}", e)))?;
+                    buf.extend_from_slice(&data);
+
+                    // Enforce max size during streaming (fail fast)
+                    if buf.len() > state.config.max_photo_bytes {
+                        return Err(AppError::PayloadTooLarge(format!(
+                            "Photo exceeds {}MB limit",
+                            state.config.max_photo_bytes / (1024 * 1024)
+                        )));
+                    }
+                }
+                if !buf.is_empty() {
+                    photo_bytes = Some(buf);
+                }
+            }
+            "dob" => {
+                let mut buf = Vec::new();
+                while let Some(chunk) = field.next().await {
+                    let data = chunk.map_err(|e| AppError::BadRequest(format!("Read error: {}", e)))?;
+                    buf.extend_from_slice(&data);
+                }
+                dob = Some(String::from_utf8_lossy(&buf).to_string());
+            }
+            "bloodGroup" => {
+                let mut buf = Vec::new();
+                while let Some(chunk) = field.next().await {
+                    let data = chunk.map_err(|e| AppError::BadRequest(format!("Read error: {}", e)))?;
+                    buf.extend_from_slice(&data);
+                }
+                blood_group = Some(String::from_utf8_lossy(&buf).to_string());
+            }
+            _ => {
+                // Skip unknown fields
+                while field.next().await.is_some() {}
+            }
+        }
+    }
+
+    let photo_data = photo_bytes.ok_or_else(|| {
+        AppError::BadRequest("No photo file provided".into())
+    })?;
+
+    tracing::info!(student_id, bytes = photo_data.len(), "Processing photo upload");
+
+    // ── 5. Validate photo magic bytes ────────────────────────────────────────
+    let is_jpeg = photo_data.len() >= 3 && photo_data[0] == 0xFF && photo_data[1] == 0xD8 && photo_data[2] == 0xFF;
+    let is_png  = photo_data.len() >= 4 && photo_data[0..4] == [0x89, 0x50, 0x4E, 0x47];
+
+    if !is_jpeg && !is_png {
+        return Err(AppError::BadRequest(
+            "Invalid file type. Only JPEG and PNG images are allowed.".into()
+        ));
+    }
+
+    // ── 6. Process image: decode, resize, convert to JPEG ────────────────────
+    let img = image::load_from_memory(&photo_data)
+        .map_err(|e| AppError::BadRequest(format!("Failed to decode image: {}", e)))?;
+
+    // Resize if larger than MAX dimensions (preserving aspect ratio)
+    let resized = if img.width() > MAX_WIDTH || img.height() > MAX_HEIGHT {
+        img.resize(MAX_WIDTH, MAX_HEIGHT, image::imageops::FilterType::Lanczos3)
+    } else {
+        img
+    };
+
+    // Encode as JPEG (quality 90)
+    let mut jpeg_buf = Vec::new();
+    let mut cursor = Cursor::new(&mut jpeg_buf);
+    resized
+        .write_to(&mut cursor, ImageFormat::Jpeg)
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("Image encode error: {}", e)))?;
+
+    // ── 7. Remove any existing photo files for this student ──────────────────
+    let photo_dir = Path::new(&state.config.photo_dir);
+    for ext in &["jpg", "jpeg", "png"] {
+        let old_file = photo_dir.join(format!("{}.{}", student_id, ext));
+        if old_file.exists() {
+            let _ = std::fs::remove_file(&old_file);
+        }
+    }
+
+    // ── 8. Save the new photo ────────────────────────────────────────────────
+    let photo_path = photo_dir.join(format!("{}.jpg", student_id));
+    std::fs::write(&photo_path, &jpeg_buf)
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("Failed to write photo: {}", e)))?;
+
+    tracing::info!(student_id, path = %photo_path.display(), "Photo saved");
+
+    // ── 9. Update DOB and BloodGroup in MySQL ────────────────────────────────
+    let mut updates: Vec<String> = Vec::new();
+
+    if let Some(ref dob_val) = dob {
+        let trimmed = dob_val.trim();
+        if !trimmed.is_empty() {
+            // Validate date format YYYY-MM-DD
+            if chrono::NaiveDate::parse_from_str(trimmed, "%Y-%m-%d").is_ok() {
+                updates.push(format!("DOB = '{}'", trimmed));
+            } else {
+                tracing::warn!(student_id, dob = trimmed, "Invalid DOB format — skipping");
+            }
+        }
+    }
+
+    if let Some(ref bg_val) = blood_group {
+        let trimmed = bg_val.trim();
+        if !trimmed.is_empty() {
+            // Whitelist valid blood groups
+            let valid_groups = ["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"];
+            if valid_groups.contains(&trimmed) {
+                updates.push(format!("BloodGroup = '{}'", trimmed));
+            } else {
+                tracing::warn!(student_id, blood_group = trimmed, "Invalid blood group — skipping");
+            }
+        }
+    }
+
+    if !updates.is_empty() {
+        let sql = format!(
+            "UPDATE studentdata SET {} WHERE `Student Cvue No.` = ?",
+            updates.join(", ")
+        );
+        sqlx::query(&sql)
+            .bind(student_id as i32)
+            .execute(&*state.db)
+            .await
+            .map_err(AppError::Db)?;
+
+        tracing::info!(student_id, updates = ?updates, "Updated student data");
+    }
+
+    // ── 10. Revoke token (one-time use) ──────────────────────────────────────
+    cache::revoke_token(&state.redis, student_id).await
+        .map_err(|e| AppError::Internal(e))?;
+
+    // ── 11. Flush student cache ──────────────────────────────────────────────
+    if let Err(e) = cache::flush_student_cache(&state.redis).await {
+        tracing::warn!("Cache flush warning: {}", e);
+    }
+
+    Ok(HttpResponse::Ok().json(serde_json::json!({
+        "message": "Photo uploaded successfully",
+        "student_id": student_id,
+    })))
+}

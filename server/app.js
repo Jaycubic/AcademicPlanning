@@ -118,6 +118,7 @@ const communicationDashboardRoutes = require('./routes/communicationDashboardRou
 const endTermFeedbackDashboardRoutes = require('./routes/endTermFeedbackDashboardRoutes');
 const certificatesRoutes = require('./routes/certificatesRoutes.js');
 const visitingFacultyPaymentRoutes = require('./routes/visitingFacultyPaymentRoutes.js');
+const photoPortalRoutes = require('./routes/photoPortalRoutes.js');
 const creditsAuditingRoutes = require('./routes/creditsAuditingRoutes');
 // BullMQ worker: runs in-process so the Express + Worker share one PM2 slot
 require('./workers/certificatesWorker');
@@ -258,6 +259,10 @@ app.use('/api/communication', communicationDashboardRoutes);
 app.use('/api/end-term-feedback-dashboard', endTermFeedbackDashboardRoutes);
 app.use('/api/certificates', certificatesRoutes);
 app.use('/api/visiting-faculty-payment', visitingFacultyPaymentRoutes);
+
+// Photo Upload Portal — PUBLIC routes (no admin auth)
+// Rust handles its own JWT validation + rate limiting internally
+app.use('/api/photo-portal', photoPortalRoutes);
 app.use('/generated_pdfs', express.static('/opt/View/AcademicPlanning/server/generated_pdfs'));
 // Student photos: authenticated endpoint that probes for .jpg / .jpeg / .png
 // Front-end calls GET /api/student-photos/:studentId — protected by cookie auth via auto-header middleware above

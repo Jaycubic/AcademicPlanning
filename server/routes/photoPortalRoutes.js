@@ -22,6 +22,12 @@ router.post('/validate', ctrl.validate);
 // Upload photo + update DOB/BloodGroup — requires portal token
 router.post('/upload', upload.single('photo'), ctrl.upload);
 
+// Terminate/cancel session immediately
+router.post('/logout', ctrl.logout);
+
+// Fetch student's existing photo securely using the portal token
+router.get('/photo', ctrl.getExistingPhoto);
+
 // Health check
 router.get('/health', ctrl.health);
 

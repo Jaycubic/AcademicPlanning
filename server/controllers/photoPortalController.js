@@ -79,6 +79,48 @@ const photoPortalController = {
     }
   },
 
+  /**
+   * POST /api/photo-portal/logout
+   * Authorization: Bearer <portal_token>
+   * Public — revokes token in Redis.
+   */
+  async logout(req, res) {
+    try {
+      const portalToken = (req.headers.authorization || '').replace('Bearer ', '');
+      if (!portalToken) {
+        return res.status(401).json({ message: 'Portal token is required' });
+      }
+      const clientIp = req.ip || req.connection?.remoteAddress || 'unknown';
+      const data = await rustProxy.logoutStudent(portalToken, clientIp);
+      res.json(data);
+    } catch (err) {
+      forwardRustError(err, res);
+    }
+  },
+
+  /**
+   * GET /api/photo-portal/photo
+   * Authorization: Bearer <portal_token>
+   * Public — securely retrieves student's existing photo from the backend filesystem.
+   */
+  async getExistingPhoto(req, res) {
+    try {
+      const portalToken = (req.headers.authorization || '').replace('Bearer ', '');
+      if (!portalToken) {
+        return res.status(401).json({ message: 'Portal token is required' });
+      }
+      const clientIp = req.ip || req.connection?.remoteAddress || 'unknown';
+      const rustRes = await rustProxy.downloadPhoto(portalToken, clientIp);
+      
+      const contentType = rustRes.headers['content-type'] || 'image/jpeg';
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Cache-Control', 'private, max-age=600');
+      res.send(Buffer.from(rustRes.data));
+    } catch (err) {
+      forwardRustError(err, res);
+    }
+  },
+
   /** GET /api/photo-portal/health */
   async health(req, res) {
     const health = await rustProxy.healthCheck();

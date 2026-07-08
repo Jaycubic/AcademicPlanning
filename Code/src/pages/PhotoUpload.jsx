@@ -63,6 +63,8 @@ export default function PhotoUpload() {
     // Validated data
     const [portalToken, setPortalToken] = useState('');
     const [studentInfo, setStudentInfo] = useState(null);
+    const [existingPhotoUrl, setExistingPhotoUrl] = useState(null);
+    const [isLoggingOut, setIsLoggingOut] = useState(false);
 
     // Upload form
     const [photoFile, setPhotoFile] = useState(null);
@@ -131,6 +133,10 @@ export default function PhotoUpload() {
         setStudentId('');
         setPortalToken('');
         setStudentInfo(null);
+        if (existingPhotoUrl) {
+            URL.revokeObjectURL(existingPhotoUrl);
+        }
+        setExistingPhotoUrl(null);
         setPhotoFile(null);
         setPhotoPreview(null);
         setDob('');
@@ -164,6 +170,15 @@ export default function PhotoUpload() {
                     status: 'info',
                     duration: 5000,
                 });
+
+                // Securely fetch existing photo
+                try {
+                    const photoBlob = await photoPortalService.fetchExistingPhoto(result.token);
+                    const photoUrl = URL.createObjectURL(photoBlob);
+                    setExistingPhotoUrl(photoUrl);
+                } catch (photoErr) {
+                    console.error("Failed to fetch existing photo:", photoErr);
+                }
             }
         } catch (error) {
             toast({
@@ -174,6 +189,25 @@ export default function PhotoUpload() {
             });
         } finally {
             setIsValidating(false);
+        }
+    };
+
+    // ── Terminate/Cancel Session ─────────────────────────────────────────────
+    const handleLogout = async () => {
+        setIsLoggingOut(true);
+        try {
+            await photoPortalService.logout(portalToken);
+            toast({
+                title: 'Session Ended',
+                description: 'Your session has been terminated and tokens cleared.',
+                status: 'success',
+                duration: 3000,
+            });
+        } catch (error) {
+            console.error("Logout error:", error.message);
+        } finally {
+            setIsLoggingOut(false);
+            handleReset();
         }
     };
 
@@ -349,19 +383,30 @@ export default function PhotoUpload() {
                         </Box>
                     </HStack>
                     {step === 'upload' && (
-                        <HStack
-                            spacing={2}
-                            bg={timeLeft < 120 ? 'red.50' : 'blue.50'}
-                            px={3}
-                            py={1.5}
-                            borderRadius="full"
-                            border="1px solid"
-                            borderColor={timeLeft < 120 ? 'red.200' : 'blue.200'}
-                        >
-                            <ClockIcon className="h-4 w-4" style={{ color: timeLeft < 120 ? '#ef4444' : '#2b6cb0' }} />
-                            <Text fontSize="sm" fontWeight="semibold" color={timeLeft < 120 ? 'red.600' : 'blue.600'} fontFamily="mono">
-                                {formatTime(timeLeft)}
-                            </Text>
+                        <HStack spacing={3}>
+                            <HStack
+                                spacing={2}
+                                bg={timeLeft < 120 ? 'red.50' : 'blue.50'}
+                                px={3}
+                                py={1.5}
+                                borderRadius="full"
+                                border="1px solid"
+                                borderColor={timeLeft < 120 ? 'red.200' : 'blue.200'}
+                            >
+                                <ClockIcon className="h-4 w-4" style={{ color: timeLeft < 120 ? '#ef4444' : '#2b6cb0' }} />
+                                <Text fontSize="sm" fontWeight="semibold" color={timeLeft < 120 ? 'red.600' : 'blue.600'} fontFamily="mono">
+                                    {formatTime(timeLeft)}
+                                </Text>
+                            </HStack>
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                colorScheme="red"
+                                onClick={handleLogout}
+                                isLoading={isLoggingOut}
+                            >
+                                Logout
+                            </Button>
                         </HStack>
                     )}
                 </Flex>
@@ -500,6 +545,40 @@ export default function PhotoUpload() {
                                     </VStack>
                                 </CardBody>
                             </Card>
+
+                            {/* Existing Photo Card */}
+                            {studentInfo.has_existing_photo && existingPhotoUrl && (
+                                <Card
+                                    bg="white"
+                                    border="1px solid"
+                                    borderColor="gray.200"
+                                    borderRadius="2xl"
+                                    w="full"
+                                    shadow="md"
+                                >
+                                    <CardBody p={{ base: 4, md: 6 }}>
+                                        <VStack spacing={3} align="center">
+                                            <Text fontSize="sm" fontWeight="semibold" color="gray.550" alignSelf="start">
+                                                CURRENT PHOTO ON FILE
+                                            </Text>
+                                            <Image
+                                                src={existingPhotoUrl}
+                                                alt="Current profile photo"
+                                                borderRadius="xl"
+                                                objectFit="cover"
+                                                maxW="180px"
+                                                maxH="220px"
+                                                border="1px solid"
+                                                borderColor="gray.200"
+                                                shadow="sm"
+                                            />
+                                            <Text fontSize="xs" color="gray.500" textAlign="center">
+                                                This is your current active ID card photo.
+                                            </Text>
+                                        </VStack>
+                                    </CardBody>
+                                </Card>
+                            )}
 
                             {/* Photo Upload Card */}
                             <Card

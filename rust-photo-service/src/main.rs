@@ -107,6 +107,8 @@ async fn main() -> anyhow::Result<()> {
                     .wrap(middleware::from_fn(check_internal_key))
                     .route("/validate", web::post().to(handlers::validate::validate))
                     .route("/upload",   web::post().to(handlers::upload::upload))
+                    .route("/logout",   web::post().to(handlers::validate::logout))
+                    .route("/download", web::get().to(handlers::upload::download))
             )
     })
     .bind(bind_addr)?

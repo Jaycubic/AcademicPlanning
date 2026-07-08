@@ -7,7 +7,7 @@
 
 use actix_web::{web, HttpRequest, HttpResponse};
 use chrono::Utc;
-use jsonwebtoken::{encode, Header, EncodingKey};
+use jsonwebtoken::{encode, Header, EncodingKey, decode, DecodingKey, Validation, Algorithm};
 use std::path::Path;
 
 use crate::cache;
@@ -99,5 +99,58 @@ pub async fn validate(
         "token": token,
         "student": info,
         "expires_in": 1200,
+    })))
+}
+
+/// POST /api/photo/logout
+/// Revokes the portal JWT by deleting it from Redis immediately.
+pub async fn logout(
+    state: web::Data<AppState>,
+    req:   HttpRequest,
+) -> AppResult<HttpResponse> {
+    let auth_header = req
+        .headers()
+        .get("authorization")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+
+    let token = if auth_header.starts_with("Bearer ") {
+        &auth_header[7..]
+    } else {
+        return Err(AppError::Unauthorized("Missing or invalid Authorization header".into()));
+    };
+
+    let mut validation = Validation::new(Algorithm::HS256);
+    validation.set_issuer(&["photo-portal"]);
+
+    let token_data = decode::<PortalClaims>(
+        token,
+        &DecodingKey::from_secret(state.config.photo_jwt_secret.as_bytes()),
+        &validation,
+    )
+    .map_err(|e| AppError::Unauthorized(format!("Invalid or expired token: {}", e)))?;
+
+    let claims = token_data.claims;
+    let student_id = claims.sub;
+
+    // Verify IP binding
+    let client_ip = req
+        .connection_info()
+        .realip_remote_addr()
+        .unwrap_or("unknown")
+        .to_string();
+
+    if claims.ip != client_ip {
+        return Err(AppError::Unauthorized("Session IP mismatch — please validate again".into()));
+    }
+
+    // Revoke token from Redis
+    cache::revoke_token(&state.redis, student_id).await
+        .map_err(|e| AppError::Internal(e))?;
+
+    tracing::info!(student_id, "User successfully logged out, token revoked");
+
+    Ok(HttpResponse::Ok().json(serde_json::json!({
+        "message": "Session terminated successfully"
     })))
 }

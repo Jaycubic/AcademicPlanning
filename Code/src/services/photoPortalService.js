@@ -50,6 +50,44 @@ class PhotoPortalService {
       throw new Error(msg);
     }
   }
+
+  /**
+   * Terminate the student session immediately (revoking in Redis).
+   * @param {string} portalToken
+   */
+  async logout(portalToken) {
+    try {
+      const response = await axios.post(`${API_URL}/logout`, {}, {
+        headers: {
+          'Authorization': `Bearer ${portalToken}`,
+        },
+      });
+      return response.data;
+    } catch (error) {
+      const msg = error.response?.data?.message || error.response?.data?.error || error.message;
+      throw new Error(msg);
+    }
+  }
+
+  /**
+   * Securely retrieve the student's existing photo file as a Blob.
+   * @param {string} portalToken
+   * @returns {Promise<Blob>}
+   */
+  async fetchExistingPhoto(portalToken) {
+    try {
+      const response = await axios.get(`${API_URL}/photo`, {
+        headers: {
+          'Authorization': `Bearer ${portalToken}`,
+        },
+        responseType: 'blob',
+      });
+      return response.data;
+    } catch (error) {
+      const msg = error.response?.data?.message || error.response?.data?.error || error.message;
+      throw new Error(msg);
+    }
+  }
 }
 
 const photoPortalService = new PhotoPortalService();

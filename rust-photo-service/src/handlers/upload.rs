@@ -238,3 +238,83 @@ pub async fn upload(
         "student_id": student_id,
     })))
 }
+
+/// GET /api/photo/download
+/// Serves the existing student profile photo from disk securely using the portal JWT.
+pub async fn download(
+    state: web::Data<AppState>,
+    req:   HttpRequest,
+) -> AppResult<HttpResponse> {
+    let auth_header = req
+        .headers()
+        .get("authorization")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+
+    let token = if auth_header.starts_with("Bearer ") {
+        &auth_header[7..]
+    } else {
+        return Err(AppError::Unauthorized("Missing or invalid Authorization header".into()));
+    };
+
+    let mut validation = Validation::new(Algorithm::HS256);
+    validation.set_issuer(&["photo-portal"]);
+
+    let token_data = decode::<PortalClaims>(
+        token,
+        &DecodingKey::from_secret(state.config.photo_jwt_secret.as_bytes()),
+        &validation,
+    )
+    .map_err(|e| AppError::Unauthorized(format!("Invalid or expired token: {}", e)))?;
+
+    let claims = token_data.claims;
+    let student_id = claims.sub;
+
+    // Verify IP binding
+    let client_ip = req
+        .connection_info()
+        .realip_remote_addr()
+        .unwrap_or("unknown")
+        .to_string();
+
+    if claims.ip != client_ip {
+        return Err(AppError::Unauthorized("Session IP mismatch — please validate again".into()));
+    }
+
+    // Verify token exists in Redis (not already revoked)
+    let token_valid = cache::token_exists(&state.redis, student_id).await
+        .map_err(|e| AppError::Internal(e))?;
+
+    if !token_valid {
+        return Err(AppError::Unauthorized("Token has been revoked or expired".into()));
+    }
+
+    // Scan for existing photo file (jpeg, jpg, png)
+    let photo_dir = Path::new(&state.config.photo_dir);
+    let mut found_path = None;
+    let mut mime_type = "image/jpeg";
+
+    for ext in &["jpg", "jpeg", "png"] {
+        let path = photo_dir.join(format!("{}.{}", student_id, ext));
+        if path.exists() {
+            found_path = Some(path);
+            if *ext == "png" {
+                mime_type = "image/png";
+            }
+            break;
+        }
+    }
+
+    let path = match found_path {
+        Some(p) => p,
+        None => return Err(AppError::NotFound("Profile photo not found".into())),
+    };
+
+    // Read file bytes
+    let bytes = std::fs::read(&path)
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("Failed to read photo: {}", e)))?;
+
+    Ok(HttpResponse::Ok()
+        .content_type(mime_type)
+        .body(bytes))
+}

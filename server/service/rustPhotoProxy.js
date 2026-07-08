@@ -76,6 +76,33 @@ async function uploadPhoto(formData, portalToken, clientIp) {
   } catch (err) { handleError(err); }
 }
 
+/** POST /api/photo/logout — terminate session on Rust */
+async function logoutStudent(portalToken, clientIp) {
+  try {
+    const res = await client.post('/logout', {}, {
+      headers: {
+        'authorization': `Bearer ${portalToken}`,
+        'x-forwarded-for': clientIp,
+      },
+    });
+    return res.data;
+  } catch (err) { handleError(err); }
+}
+
+/** GET /api/photo/download — download existing photo securely */
+async function downloadPhoto(portalToken, clientIp) {
+  try {
+    const res = await client.get('/download', {
+      responseType: 'arraybuffer',
+      headers: {
+        'authorization': `Bearer ${portalToken}`,
+        'x-forwarded-for': clientIp,
+      },
+    });
+    return res;
+  } catch (err) { handleError(err); }
+}
+
 /** GET /health — check Rust photo service is alive */
 async function healthCheck() {
   try {
@@ -89,5 +116,7 @@ async function healthCheck() {
 module.exports = {
   validateStudent,
   uploadPhoto,
+  logoutStudent,
+  downloadPhoto,
   healthCheck,
 };

@@ -60,6 +60,9 @@ app.use(
           // ── workers & service workers ────────────────────────────────────────
           "worker-src": ["'self'", "blob:"],
 
+          // ── media (webcam streams) ───────────────────────────────────────────
+          "media-src": ["'self'", "blob:"],
+
           // ── misc hardening ───────────────────────────────────────────────────
           "object-src":      ["'none'"],
           "base-uri":        ["'self'"],

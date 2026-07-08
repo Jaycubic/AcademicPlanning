@@ -316,39 +316,19 @@ export default function PhotoUpload() {
     return (
         <Box
             minH="100vh"
-            bg="linear-gradient(to bottom, #2563EB, #1f6fa0, #103d65)"
+            bg="#f8fafc"
             position="relative"
             overflow="hidden"
         >
-            {/* Background decorative elements */}
-            <Box
-                position="absolute"
-                top="-100px"
-                right="-100px"
-                w="400px"
-                h="400px"
-                borderRadius="full"
-                bg="rgba(30, 58, 138, 0.15)"
-                filter="blur(80px)"
-            />
-            <Box
-                position="absolute"
-                bottom="-150px"
-                left="-100px"
-                w="500px"
-                h="500px"
-                borderRadius="full"
-                bg="rgba(59, 130, 246, 0.1)"
-                filter="blur(100px)"
-            />
 
             {/* Header */}
             <Box
-                bg="rgba(30, 58, 138, 0.6)"
-                backdropFilter="blur(12px)"
-                borderBottom="1px solid rgba(255,255,255,0.1)"
+                bg="white"
+                borderBottom="1px solid"
+                borderColor="gray.200"
                 px={{ base: 4, md: 8 }}
                 py={4}
+                shadow="sm"
             >
                 <Flex maxW="800px" mx="auto" align="center" justify="space-between">
                     <HStack spacing={3}>
@@ -360,10 +340,10 @@ export default function PhotoUpload() {
                             borderRadius="lg"
                         />
                         <Box>
-                            <Text fontSize={{ base: 'md', md: 'lg' }} fontWeight="bold" color="white" letterSpacing="tight">
+                            <Text fontSize={{ base: 'md', md: 'lg' }} fontWeight="bold" color="gray.800" letterSpacing="tight">
                                 FLAME University
                             </Text>
-                            <Text fontSize="xs" color="whiteAlpha.700">
+                            <Text fontSize="xs" color="gray.500">
                                 Student Photo Portal
                             </Text>
                         </Box>
@@ -371,15 +351,15 @@ export default function PhotoUpload() {
                     {step === 'upload' && (
                         <HStack
                             spacing={2}
-                            bg={timeLeft < 120 ? 'rgba(239, 68, 68, 0.15)' : 'rgba(59, 130, 246, 0.1)'}
+                            bg={timeLeft < 120 ? 'red.50' : 'blue.50'}
                             px={3}
                             py={1.5}
                             borderRadius="full"
                             border="1px solid"
-                            borderColor={timeLeft < 120 ? 'rgba(239, 68, 68, 0.3)' : 'rgba(59, 130, 246, 0.2)'}
+                            borderColor={timeLeft < 120 ? 'red.200' : 'blue.200'}
                         >
-                            <ClockIcon className="h-4 w-4" style={{ color: timeLeft < 120 ? '#ef4444' : '#60a5fa' }} />
-                            <Text fontSize="sm" fontWeight="semibold" color={timeLeft < 120 ? 'red.400' : 'blue.300'} fontFamily="mono">
+                            <ClockIcon className="h-4 w-4" style={{ color: timeLeft < 120 ? '#ef4444' : '#2b6cb0' }} />
+                            <Text fontSize="sm" fontWeight="semibold" color={timeLeft < 120 ? 'red.600' : 'blue.600'} fontFamily="mono">
                                 {formatTime(timeLeft)}
                             </Text>
                         </HStack>
@@ -402,44 +382,45 @@ export default function PhotoUpload() {
                                     h="80px"
                                     mb={2}
                                 />
-                                <Text fontSize={{ base: 'xl', md: '2xl' }} fontWeight="bold" color="white">
+                                <Text fontSize={{ base: 'xl', md: '2xl' }} fontWeight="bold" color="gray.900">
                                     Upload Your Profile Photo
                                 </Text>
-                                <Text fontSize="sm" color="whiteAlpha.800" maxW="400px">
+                                <Text fontSize="sm" color="gray.600" maxW="400px">
                                     Enter your Student ID to get started. You'll be able to upload a photo and update your details.
                                 </Text>
                             </VStack>
 
                             <Card
-                                bg="rgba(255, 255, 255, 0.12)"
-                                backdropFilter="blur(16px)"
-                                border="1px solid rgba(255,255,255,0.18)"
+                                bg="white"
+                                border="1px solid"
+                                borderColor="gray.200"
                                 borderRadius="2xl"
                                 w="full"
-                                shadow="2xl"
+                                shadow="xl"
                             >
                                 <CardBody p={{ base: 6, md: 8 }}>
                                     <VStack spacing={5}>
                                         <FormControl>
-                                            <FormLabel color="gray.300" fontWeight="semibold" fontSize="sm">
+                                            <FormLabel color="gray.700" fontWeight="semibold" fontSize="sm">
                                                 Student ID (CvueNo)
                                             </FormLabel>
                                             <InputGroup size="lg">
                                                 <InputLeftElement pointerEvents="none">
-                                                    <IdentificationIcon className="h-5 w-5" style={{ color: '#64748b' }} />
+                                                    <IdentificationIcon className="h-5 w-5" style={{ color: '#718096' }} />
                                                 </InputLeftElement>
                                                 <Input
                                                     placeholder="e.g. 240951"
                                                     value={studentId}
                                                     onChange={e => setStudentId(e.target.value)}
                                                     onKeyDown={e => e.key === 'Enter' && handleValidate()}
-                                                    bg="rgba(15, 23, 42, 0.6)"
-                                                    border="1px solid rgba(255,255,255,0.1)"
-                                                    color="white"
+                                                    bg="white"
+                                                    border="1px solid"
+                                                    borderColor="gray.300"
+                                                    color="gray.800"
                                                     borderRadius="xl"
-                                                    _hover={{ borderColor: 'rgba(59, 130, 246, 0.5)' }}
-                                                    _focus={{ borderColor: 'blue.400', boxShadow: '0 0 0 1px rgba(59, 130, 246, 0.5)' }}
-                                                    _placeholder={{ color: 'gray.500' }}
+                                                    _hover={{ borderColor: 'blue.400' }}
+                                                    _focus={{ borderColor: 'blue.500', boxShadow: '0 0 0 1px #3182ce' }}
+                                                    _placeholder={{ color: 'gray.400' }}
                                                     type="number"
                                                 />
                                             </InputGroup>
@@ -462,9 +443,9 @@ export default function PhotoUpload() {
                                             Verify Identity
                                         </Button>
 
-                                        <HStack spacing={2} opacity={0.6}>
-                                            <ShieldCheckIcon className="h-4 w-4" style={{ color: '#22c55e' }} />
-                                            <Text fontSize="xs" color="gray.400">
+                                        <HStack spacing={2} opacity={0.8}>
+                                            <ShieldCheckIcon className="h-4 w-4" style={{ color: '#38a169' }} />
+                                            <Text fontSize="xs" color="gray.500">
                                                 Secure verification — your data is encrypted
                                             </Text>
                                         </HStack>
@@ -479,39 +460,40 @@ export default function PhotoUpload() {
                         <VStack spacing={5} animation="fadeIn 0.5s ease">
                             {/* Student Info Card */}
                             <Card
-                                bg="rgba(255, 255, 255, 0.12)"
-                                backdropFilter="blur(16px)"
-                                border="1px solid rgba(255,255,255,0.18)"
+                                bg="white"
+                                border="1px solid"
+                                borderColor="gray.200"
                                 borderRadius="2xl"
                                 w="full"
+                                shadow="md"
                             >
                                 <CardBody p={{ base: 4, md: 6 }}>
                                     <VStack spacing={3} align="stretch">
                                         <HStack justify="space-between">
-                                            <Text fontSize="sm" fontWeight="semibold" color="blue.300">
+                                            <Text fontSize="sm" fontWeight="semibold" color="blue.600">
                                                 VERIFIED STUDENT
                                             </Text>
                                             <Badge colorScheme="green" borderRadius="full" px={3}>
                                                 ✓ Verified
                                             </Badge>
                                         </HStack>
-                                        <Box bg="rgba(15, 23, 42, 0.6)" p={4} borderRadius="xl" border="1px solid rgba(255,255,255,0.05)">
+                                        <Box bg="gray.50" p={4} borderRadius="xl" border="1px solid" borderColor="gray.100">
                                             <VStack spacing={2} align="stretch">
                                                 <HStack justify="space-between">
                                                     <Text fontSize="xs" color="gray.500">Name</Text>
-                                                    <Text fontSize="sm" color="white" fontWeight="medium">{studentInfo.student_name}</Text>
+                                                    <Text fontSize="sm" color="gray.800" fontWeight="medium">{studentInfo.student_name}</Text>
                                                 </HStack>
                                                 <HStack justify="space-between">
                                                     <Text fontSize="xs" color="gray.500">Student ID</Text>
-                                                    <Text fontSize="sm" color="white" fontWeight="medium">{studentInfo.student_id}</Text>
+                                                    <Text fontSize="sm" color="gray.800" fontWeight="medium">{studentInfo.student_id}</Text>
                                                 </HStack>
                                                 <HStack justify="space-between">
                                                     <Text fontSize="xs" color="gray.500">Email</Text>
-                                                    <Text fontSize="sm" color="white" fontWeight="medium" isTruncated maxW="200px">{studentInfo.email || 'N/A'}</Text>
+                                                    <Text fontSize="sm" color="gray.800" fontWeight="medium" isTruncated maxW="200px">{studentInfo.email || 'N/A'}</Text>
                                                 </HStack>
                                                 <HStack justify="space-between">
                                                     <Text fontSize="xs" color="gray.500">Batch</Text>
-                                                    <Text fontSize="sm" color="white" fontWeight="medium">{studentInfo.batch || 'N/A'}</Text>
+                                                    <Text fontSize="sm" color="gray.800" fontWeight="medium">{studentInfo.batch || 'N/A'}</Text>
                                                 </HStack>
                                             </VStack>
                                         </Box>
@@ -521,15 +503,16 @@ export default function PhotoUpload() {
 
                             {/* Photo Upload Card */}
                             <Card
-                                bg="rgba(255, 255, 255, 0.12)"
-                                backdropFilter="blur(16px)"
-                                border="1px solid rgba(255,255,255,0.18)"
+                                bg="white"
+                                border="1px solid"
+                                borderColor="gray.200"
                                 borderRadius="2xl"
                                 w="full"
+                                shadow="md"
                             >
                                 <CardBody p={{ base: 4, md: 6 }}>
                                     <VStack spacing={4}>
-                                        <Text fontSize="sm" fontWeight="semibold" color="gray.300" alignSelf="start">
+                                        <Text fontSize="sm" fontWeight="semibold" color="gray.550" alignSelf="start">
                                             PROFILE PHOTO
                                         </Text>
 
@@ -558,7 +541,7 @@ export default function PhotoUpload() {
                                                     transform="translate(-50%, -50%)"
                                                     w="180px"
                                                     h="220px"
-                                                    border="2px dashed rgba(255,255,255,0.3)"
+                                                    border="2px dashed rgba(255,255,255,0.5)"
                                                     borderRadius="xl"
                                                     pointerEvents="none"
                                                 />
@@ -616,25 +599,25 @@ export default function PhotoUpload() {
                                             <Box
                                                 w="full"
                                                 border="2px dashed"
-                                                borderColor={isDragging ? 'blue.400' : 'rgba(255,255,255,0.12)'}
+                                                borderColor={isDragging ? 'blue.400' : 'gray.300'}
                                                 borderRadius="xl"
-                                                bg={isDragging ? 'rgba(59, 130, 246, 0.08)' : 'rgba(15, 23, 42, 0.4)'}
+                                                bg={isDragging ? 'blue.50' : 'gray.50'}
                                                 py={10}
                                                 px={4}
                                                 textAlign="center"
                                                 cursor="pointer"
                                                 transition="all 0.2s"
-                                                _hover={{ borderColor: 'rgba(59, 130, 246, 0.4)', bg: 'rgba(59, 130, 246, 0.05)' }}
+                                                _hover={{ borderColor: 'blue.400', bg: 'gray.100' }}
                                                 onDragOver={handleDragOver}
                                                 onDragLeave={handleDragLeave}
                                                 onDrop={handleDrop}
                                                 onClick={() => fileInputRef.current?.click()}
                                             >
                                                 <VStack spacing={3}>
-                                                    <Box p={3} borderRadius="full" bg="rgba(59, 130, 246, 0.1)">
-                                                        <ArrowUpTrayIcon className="h-8 w-8" style={{ color: '#60a5fa' }} />
+                                                    <Box p={3} borderRadius="full" bg="blue.50">
+                                                        <ArrowUpTrayIcon className="h-8 w-8" style={{ color: '#2b6cb0' }} />
                                                     </Box>
-                                                    <Text color="gray.300" fontSize="sm" fontWeight="medium">
+                                                    <Text color="gray.700" fontSize="sm" fontWeight="medium">
                                                         Drag & drop your photo here
                                                     </Text>
                                                     <Text color="gray.500" fontSize="xs">
@@ -657,9 +640,9 @@ export default function PhotoUpload() {
                                                 <Button
                                                     size="sm"
                                                     variant="outline"
-                                                    borderColor="rgba(255,255,255,0.15)"
-                                                    color="gray.300"
-                                                    _hover={{ bg: 'rgba(59, 130, 246, 0.1)', borderColor: 'blue.400' }}
+                                                    borderColor="gray.300"
+                                                    color="gray.700"
+                                                    _hover={{ bg: 'gray.50', borderColor: 'blue.400' }}
                                                     leftIcon={<ArrowUpTrayIcon className="h-4 w-4" />}
                                                     onClick={() => fileInputRef.current?.click()}
                                                 >
@@ -668,9 +651,9 @@ export default function PhotoUpload() {
                                                 <Button
                                                     size="sm"
                                                     variant="outline"
-                                                    borderColor="rgba(255,255,255,0.15)"
-                                                    color="gray.300"
-                                                    _hover={{ bg: 'rgba(168, 85, 247, 0.1)', borderColor: 'purple.400' }}
+                                                    borderColor="gray.300"
+                                                    color="gray.700"
+                                                    _hover={{ bg: 'gray.50', borderColor: 'blue.400' }}
                                                     leftIcon={<CameraIcon className="h-4 w-4" />}
                                                     onClick={startWebcam}
                                                 >
@@ -684,50 +667,53 @@ export default function PhotoUpload() {
 
                             {/* Editable Fields Card */}
                             <Card
-                                bg="rgba(255, 255, 255, 0.12)"
-                                backdropFilter="blur(16px)"
-                                border="1px solid rgba(255,255,255,0.18)"
+                                bg="white"
+                                border="1px solid"
+                                borderColor="gray.200"
                                 borderRadius="2xl"
                                 w="full"
+                                shadow="md"
                             >
                                 <CardBody p={{ base: 4, md: 6 }}>
                                     <VStack spacing={4}>
-                                        <Text fontSize="sm" fontWeight="semibold" color="gray.300" alignSelf="start">
+                                        <Text fontSize="sm" fontWeight="semibold" color="gray.500" alignSelf="start">
                                             UPDATE YOUR DETAILS
                                         </Text>
 
                                         <FormControl>
-                                            <FormLabel fontSize="xs" color="gray.400">Date of Birth</FormLabel>
+                                            <FormLabel fontSize="xs" color="gray.600">Date of Birth</FormLabel>
                                             <Input
                                                 type="date"
                                                 value={dob}
                                                 onChange={e => setDob(e.target.value)}
-                                                bg="rgba(15, 23, 42, 0.6)"
-                                                border="1px solid rgba(255,255,255,0.1)"
-                                                color="white"
+                                                bg="white"
+                                                border="1px solid"
+                                                borderColor="gray.300"
+                                                color="gray.800"
                                                 borderRadius="lg"
-                                                _hover={{ borderColor: 'rgba(59, 130, 246, 0.5)' }}
-                                                _focus={{ borderColor: 'blue.400', boxShadow: '0 0 0 1px rgba(59, 130, 246, 0.5)' }}
+                                                _hover={{ borderColor: 'blue.400' }}
+                                                _focus={{ borderColor: 'blue.500', boxShadow: '0 0 0 1px #3182ce' }}
                                                 size="md"
                                             />
                                         </FormControl>
 
                                         <FormControl>
-                                            <FormLabel fontSize="xs" color="gray.400">Blood Group</FormLabel>
+                                            <FormLabel fontSize="xs" color="gray.600">Blood Group</FormLabel>
                                             <Select
                                                 placeholder="Select blood group"
                                                 value={bloodGroup}
                                                 onChange={e => setBloodGroup(e.target.value)}
-                                                bg="rgba(15, 23, 42, 0.6)"
-                                                border="1px solid rgba(255,255,255,0.1)"
-                                                color="white"
+                                                bg="white"
+                                                border="1px solid"
+                                                borderColor="gray.300"
+                                                color="gray.800"
                                                 borderRadius="lg"
-                                                _hover={{ borderColor: 'rgba(59, 130, 246, 0.5)' }}
-                                                _focus={{ borderColor: 'blue.400', boxShadow: '0 0 0 1px rgba(59, 130, 246, 0.5)' }}
+                                                _hover={{ borderColor: 'blue.400' }}
+                                                _focus={{ borderColor: 'blue.500', boxShadow: '0 0 0 1px #3182ce' }}
                                                 size="md"
                                             >
                                                 {BLOOD_GROUPS.map(bg => (
-                                                    <option key={bg} value={bg} style={{ background: '#1a365d' }}>{bg}</option>
+                                                    <option key={bg} value={bg}>{bg}</option>
                                                 ))}
                                             </Select>
                                         </FormControl>
@@ -762,7 +748,7 @@ export default function PhotoUpload() {
                                     size="xs"
                                     borderRadius="full"
                                     colorScheme={timeLeft < 120 ? 'red' : timeLeft < 300 ? 'yellow' : 'blue'}
-                                    bg="rgba(255,255,255,0.05)"
+                                    bg="gray.100"
                                 />
                             </Box>
                         </VStack>
@@ -774,16 +760,16 @@ export default function PhotoUpload() {
                             <Box
                                 p={5}
                                 borderRadius="full"
-                                bg="linear-gradient(135deg, rgba(34, 197, 94, 0.2), rgba(16, 185, 129, 0.1))"
-                                border="2px solid rgba(34, 197, 94, 0.3)"
+                                bg="linear-gradient(135deg, rgba(34, 197, 94, 0.1), rgba(16, 185, 129, 0.05))"
+                                border="2px solid rgba(34, 197, 94, 0.2)"
                             >
-                                <CheckCircleIcon className="h-16 w-16" style={{ color: '#22c55e' }} />
+                                <CheckCircleIcon className="h-16 w-16" style={{ color: '#38a169' }} />
                             </Box>
                             <VStack spacing={2}>
-                                <Text fontSize={{ base: 'xl', md: '2xl' }} fontWeight="bold" color="white">
+                                <Text fontSize={{ base: 'xl', md: '2xl' }} fontWeight="bold" color="gray.800">
                                     Photo Uploaded Successfully!
                                 </Text>
-                                <Text fontSize="sm" color="gray.400" maxW="400px">
+                                <Text fontSize="sm" color="gray.600" maxW="400px">
                                     Your profile photo has been saved and will appear on your student ID card. You can close this page now.
                                 </Text>
                             </VStack>
@@ -796,16 +782,16 @@ export default function PhotoUpload() {
                                     objectFit="cover"
                                     maxW="200px"
                                     maxH="250px"
-                                    border="3px solid rgba(34, 197, 94, 0.3)"
-                                    shadow="2xl"
+                                    border="3px solid rgba(34, 197, 94, 0.2)"
+                                    shadow="xl"
                                 />
                             )}
 
                             <Button
-                                variant="outline"
-                                borderColor="rgba(255,255,255,0.15)"
-                                color="gray.300"
-                                _hover={{ bg: 'rgba(59, 130, 246, 0.1)', borderColor: 'blue.400' }}
+                                 variant="outline"
+                                 borderColor="gray.300"
+                                 color="gray.700"
+                                 _hover={{ bg: 'gray.50', borderColor: 'blue.400' }}
                                 leftIcon={<ArrowPathIcon className="h-4 w-4" />}
                                 onClick={handleReset}
                             >

@@ -1,10 +1,12 @@
-// src/controllers/pdfController.js
+// server/controllers/pdfController.js
 const { PDFDocument, StandardFonts, PDFName, PDFNumber, rgb } = require('pdf-lib');
 const path = require('path');
 const fs = require('fs');
 const { getStudentsByIdsForPDF } = require('../service/studentService');
 const FourthYearStudentData = require('../models/FourthYearStudentData');
+const StudentData = require('../models/StudentData');
 const { Op } = require('sequelize');
+const redisClient = require('../utils/redisClient');
 const { User } = require('../models');
 const nodemailer = require('nodemailer');
 
@@ -452,4 +454,147 @@ const triggerFourthYearPDFGeneration = async (req, res) => {
     }
 };
 
-module.exports = { triggerPDFGeneration, triggerFourthYearPDFGeneration };
+// ── Validity Date Update Endpoints ─────────────────────────────────────────
+
+/**
+ * PUT /api/pdf/validity/batch
+ * Update Validity for all students in a given batch (regular StudentData / MySQL).
+ * Body: { batch: string, validityDate: 'YYYY-MM-DD' }
+ */
+const updateValidityByBatch = async (req, res) => {
+    try {
+        const { batch, validityDate } = req.body;
+        if (!batch || !validityDate) {
+            return res.status(400).json({ message: 'batch and validityDate are required' });
+        }
+
+        const [affectedCount] = await StudentData.update(
+            { Validity: validityDate },
+            { where: { Batch: batch } }
+        );
+
+        // Flush Redis cache so the table picks up new values
+        try {
+            const keys = await redisClient.keys('studentInfo:*');
+            if (keys.length) await redisClient.del(keys);
+            const pdfKeys = await redisClient.keys('studentsForPDF:*');
+            if (pdfKeys.length) await redisClient.del(pdfKeys);
+        } catch (cacheErr) {
+            console.warn('Redis cache flush warning:', cacheErr.message);
+        }
+
+        res.json({ message: `Validity updated for ${affectedCount} students in batch ${batch}`, count: affectedCount });
+    } catch (error) {
+        console.error('Error in updateValidityByBatch:', error);
+        res.status(500).json({ message: 'Failed to update validity', error: error.message });
+    }
+};
+
+/**
+ * PUT /api/pdf/validity/student
+ * Update Validity for a single student by StudentCvueNo (regular StudentData / MySQL).
+ * Body: { studentId: number, validityDate: 'YYYY-MM-DD' }
+ */
+const updateValidityByStudent = async (req, res) => {
+    try {
+        const { studentId, validityDate } = req.body;
+        if (!studentId || !validityDate) {
+            return res.status(400).json({ message: 'studentId and validityDate are required' });
+        }
+
+        const student = await StudentData.findOne({ where: { StudentCvueNo: Number(studentId) }, raw: true });
+        if (!student) {
+            return res.status(404).json({ message: `Student with ID ${studentId} not found` });
+        }
+
+        await StudentData.update(
+            { Validity: validityDate },
+            { where: { StudentCvueNo: Number(studentId) } }
+        );
+
+        // Flush Redis cache
+        try {
+            const keys = await redisClient.keys('studentInfo:*');
+            if (keys.length) await redisClient.del(keys);
+            const pdfKeys = await redisClient.keys('studentsForPDF:*');
+            if (pdfKeys.length) await redisClient.del(pdfKeys);
+        } catch (cacheErr) {
+            console.warn('Redis cache flush warning:', cacheErr.message);
+        }
+
+        res.json({
+            message: `Validity updated for ${student.StudentName} (ID: ${studentId})`,
+            studentName: student.StudentName,
+            studentId: studentId,
+        });
+    } catch (error) {
+        console.error('Error in updateValidityByStudent:', error);
+        res.status(500).json({ message: 'Failed to update validity', error: error.message });
+    }
+};
+
+/**
+ * PUT /api/pdf/validity/fourth-year/batch
+ * Update Validity for all 4th Year students in a given batch (FourthYearStudentData / PSQL).
+ * Body: { batch: string, validityDate: 'YYYY-MM-DD' }
+ */
+const updateFourthYearValidityByBatch = async (req, res) => {
+    try {
+        const { batch, validityDate } = req.body;
+        if (!batch || !validityDate) {
+            return res.status(400).json({ message: 'batch and validityDate are required' });
+        }
+
+        const [affectedCount] = await FourthYearStudentData.update(
+            { Validity: validityDate },
+            { where: { Batch: batch } }
+        );
+
+        res.json({ message: `Validity updated for ${affectedCount} 4th Year students in batch ${batch}`, count: affectedCount });
+    } catch (error) {
+        console.error('Error in updateFourthYearValidityByBatch:', error);
+        res.status(500).json({ message: 'Failed to update 4th Year validity', error: error.message });
+    }
+};
+
+/**
+ * PUT /api/pdf/validity/fourth-year/student
+ * Update Validity for a single 4th Year student by StudentCvueNo (PSQL).
+ * Body: { studentId: number, validityDate: 'YYYY-MM-DD' }
+ */
+const updateFourthYearValidityByStudent = async (req, res) => {
+    try {
+        const { studentId, validityDate } = req.body;
+        if (!studentId || !validityDate) {
+            return res.status(400).json({ message: 'studentId and validityDate are required' });
+        }
+
+        const student = await FourthYearStudentData.findOne({ where: { StudentCvueNo: Number(studentId) }, raw: true });
+        if (!student) {
+            return res.status(404).json({ message: `4th Year student with ID ${studentId} not found` });
+        }
+
+        await FourthYearStudentData.update(
+            { Validity: validityDate },
+            { where: { StudentCvueNo: Number(studentId) } }
+        );
+
+        res.json({
+            message: `Validity updated for ${student.StudentName} (ID: ${studentId})`,
+            studentName: student.StudentName,
+            studentId: studentId,
+        });
+    } catch (error) {
+        console.error('Error in updateFourthYearValidityByStudent:', error);
+        res.status(500).json({ message: 'Failed to update 4th Year validity', error: error.message });
+    }
+};
+
+module.exports = {
+    triggerPDFGeneration,
+    triggerFourthYearPDFGeneration,
+    updateValidityByBatch,
+    updateValidityByStudent,
+    updateFourthYearValidityByBatch,
+    updateFourthYearValidityByStudent,
+};

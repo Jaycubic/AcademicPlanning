@@ -631,7 +631,8 @@ const getStudentInfo = async (req, res) => {
         "MotherName",
         "MotherEmailID",
         "MotherMobileNo",
-        "BloodGroup"
+        "BloodGroup",
+        "Validity"
       ],
       where: whereClause,
       raw: true,

@@ -53,6 +53,59 @@ class IdCardService {
     }
   }
 
+  // ── Validity Date Update Methods ───────────────────────────────────────────
+  async updateValidityByBatch(batch, validityDate) {
+    const deviceId = await this.getDeviceId();
+    try {
+      const response = await axios.put(`${API_URL}/validity/batch`, { batch, validityDate }, {
+        headers: { 'x-device-id': deviceId },
+        withCredentials: true,
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  async updateValidityByStudent(studentId, validityDate) {
+    const deviceId = await this.getDeviceId();
+    try {
+      const response = await axios.put(`${API_URL}/validity/student`, { studentId: Number(studentId), validityDate }, {
+        headers: { 'x-device-id': deviceId },
+        withCredentials: true,
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  async updateFourthYearValidityByBatch(batch, validityDate) {
+    const deviceId = await this.getDeviceId();
+    try {
+      const response = await axios.put(`${API_URL}/validity/fourth-year/batch`, { batch, validityDate }, {
+        headers: { 'x-device-id': deviceId },
+        withCredentials: true,
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  async updateFourthYearValidityByStudent(studentId, validityDate) {
+    const deviceId = await this.getDeviceId();
+    try {
+      const response = await axios.put(`${API_URL}/validity/fourth-year/student`, { studentId: Number(studentId), validityDate }, {
+        headers: { 'x-device-id': deviceId },
+        withCredentials: true,
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
   handleError(error) {
     const errorDetails = {
       message: error.message,

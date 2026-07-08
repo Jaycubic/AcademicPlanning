@@ -35,6 +35,13 @@ import {
     Icon,
     Checkbox,
     Badge,
+    Tabs,
+    TabList,
+    Tab,
+    TabPanels,
+    TabPanel,
+    FormControl,
+    FormLabel,
 } from '@chakra-ui/react';
 import {
     ChevronLeftIcon,
@@ -44,6 +51,7 @@ import {
     CameraIcon,
     ArrowDownTrayIcon,
     CloudArrowUpIcon,
+    CalendarDaysIcon,
 } from '@heroicons/react/24/outline';
 import fourthYearIdCardService from '../services/fourthYearIdCardService';
 import idCardService from '../services/idCardService';
@@ -67,6 +75,13 @@ function FourthYearIDCards() {
     const [isGenerating, setIsGenerating] = useState(false);
     const [isImporting, setIsImporting] = useState(false);
     const [pdfPath, setPdfPath] = useState(null);
+
+    // Validity modal state
+    const [isValidityModalOpen, setIsValidityModalOpen] = useState(false);
+    const [validityBatch, setValidityBatch] = useState('');
+    const [validityDate, setValidityDate] = useState('');
+    const [validityStudentId, setValidityStudentId] = useState('');
+    const [isUpdatingValidity, setIsUpdatingValidity] = useState(false);
 
     const toast = useToast();
     const fileInputRef = useRef(null);
@@ -288,6 +303,66 @@ function FourthYearIDCards() {
         }
     };
 
+    // ── Validity Update Handlers ─────────────────────────────────────────────
+    const refreshTable = async () => {
+        try {
+            const [studentsData, total] = await Promise.all([
+                fourthYearIdCardService.getStudents(currentPage, filters),
+                fourthYearIdCardService.getTotalCount(filters),
+            ]);
+            setStudents(studentsData || []);
+            setTotalCount(total || 0);
+            setTotalPages(Math.max(1, Math.ceil((total || 0) / 100)));
+        } catch (err) {
+            console.error('Error refreshing table:', err);
+        }
+    };
+
+    const handleValidityBatchUpdate = async () => {
+        if (!validityBatch || !validityDate) {
+            toast({ title: 'Missing fields', description: 'Please enter a batch and a date', status: 'warning', duration: 3000 });
+            return;
+        }
+        setIsUpdatingValidity(true);
+        try {
+            const result = await idCardService.updateFourthYearValidityByBatch(validityBatch, validityDate);
+            toast({ title: 'Validity Updated', description: result.message, status: 'success', duration: 4000 });
+            await refreshTable();
+            setValidityBatch('');
+            setValidityDate('');
+        } catch (error) {
+            toast({ title: 'Update Failed', description: error.message, status: 'error', duration: 4000 });
+        } finally {
+            setIsUpdatingValidity(false);
+        }
+    };
+
+    const handleValidityStudentUpdate = async () => {
+        if (!validityStudentId || !validityDate) {
+            toast({ title: 'Missing fields', description: 'Please enter a Student ID and a date', status: 'warning', duration: 3000 });
+            return;
+        }
+        setIsUpdatingValidity(true);
+        try {
+            const result = await idCardService.updateFourthYearValidityByStudent(validityStudentId, validityDate);
+            toast({ title: 'Validity Updated', description: result.message, status: 'success', duration: 4000 });
+            await refreshTable();
+            setValidityStudentId('');
+            setValidityDate('');
+        } catch (error) {
+            toast({ title: 'Update Failed', description: error.message, status: 'error', duration: 4000 });
+        } finally {
+            setIsUpdatingValidity(false);
+        }
+    };
+
+    const handleValidityModalClose = () => {
+        setIsValidityModalOpen(false);
+        setValidityBatch('');
+        setValidityDate('');
+        setValidityStudentId('');
+    };
+
     return (
         <>
             {/* Generating overlay */}
@@ -347,6 +422,18 @@ function FourthYearIDCards() {
                                         size="md"
                                     >
                                         Import
+                                    </Button>
+                                </Tooltip>
+
+                                <Tooltip label="Update Validity Date for a batch or student" hasArrow>
+                                    <Button
+                                        id="fourth-year-update-validity-btn"
+                                        colorScheme="orange"
+                                        leftIcon={<CalendarDaysIcon className="h-4 w-4" />}
+                                        onClick={() => setIsValidityModalOpen(true)}
+                                        size="md"
+                                    >
+                                        Update Validity
                                     </Button>
                                 </Tooltip>
 
@@ -612,6 +699,140 @@ function FourthYearIDCards() {
                         </ModalBody>
                         <ModalFooter>
                             <Button variant="outline" onClick={handleModalClose}>Close</Button>
+                        </ModalFooter>
+                    </ModalContent>
+                </Modal>
+
+                {/* ── Validity Update Modal ── */}
+                <Modal isOpen={isValidityModalOpen} onClose={handleValidityModalClose} isCentered size="lg">
+                    <ModalOverlay bg="rgba(0, 0, 0, 0.5)" backdropFilter="blur(4px)" />
+                    <ModalContent borderRadius="xl" overflow="hidden">
+                        <ModalHeader
+                            bg="linear-gradient(135deg, #6b21a8 0%, #a855f7 100%)"
+                            color="white"
+                            py={5}
+                            fontSize="lg"
+                            fontWeight="bold"
+                            letterSpacing="wide"
+                        >
+                            <HStack spacing={3}>
+                                <Icon as={CalendarDaysIcon} w={6} h={6} />
+                                <Text>Update Validity Date</Text>
+                            </HStack>
+                        </ModalHeader>
+                        <ModalCloseButton color="white" size="lg" />
+                        <ModalBody py={6}>
+                            <Tabs variant="soft-rounded" colorScheme="purple" isFitted>
+                                <TabList mb={6} bg="gray.50" p={1} borderRadius="full">
+                                    <Tab
+                                        _selected={{ bg: 'purple.500', color: 'white', shadow: 'md' }}
+                                        fontWeight="semibold"
+                                        borderRadius="full"
+                                        transition="all 0.2s"
+                                    >
+                                        By Batch
+                                    </Tab>
+                                    <Tab
+                                        _selected={{ bg: 'purple.500', color: 'white', shadow: 'md' }}
+                                        fontWeight="semibold"
+                                        borderRadius="full"
+                                        transition="all 0.2s"
+                                    >
+                                        By Student ID
+                                    </Tab>
+                                </TabList>
+                                <TabPanels>
+                                    {/* ── Tab 1: By Batch ── */}
+                                    <TabPanel px={0}>
+                                        <VStack spacing={5}>
+                                            <FormControl>
+                                                <FormLabel fontWeight="semibold" color="gray.600">Batch Name</FormLabel>
+                                                <Input
+                                                    placeholder="Enter batch name (e.g. PH2022)..."
+                                                    value={validityBatch}
+                                                    onChange={e => setValidityBatch(e.target.value)}
+                                                    size="lg"
+                                                    borderRadius="lg"
+                                                    focusBorderColor="purple.400"
+                                                />
+                                            </FormControl>
+                                            <FormControl>
+                                                <FormLabel fontWeight="semibold" color="gray.600">Validity Date</FormLabel>
+                                                <Input
+                                                    type="date"
+                                                    value={validityDate}
+                                                    onChange={e => setValidityDate(e.target.value)}
+                                                    size="lg"
+                                                    borderRadius="lg"
+                                                    focusBorderColor="purple.400"
+                                                />
+                                            </FormControl>
+                                            <Button
+                                                colorScheme="purple"
+                                                size="lg"
+                                                width="full"
+                                                borderRadius="lg"
+                                                onClick={handleValidityBatchUpdate}
+                                                isLoading={isUpdatingValidity}
+                                                loadingText="Updating..."
+                                                _hover={{ transform: 'translateY(-1px)', shadow: 'lg' }}
+                                                transition="all 0.2s"
+                                            >
+                                                Update Batch Validity
+                                            </Button>
+                                        </VStack>
+                                    </TabPanel>
+                                    {/* ── Tab 2: By Student ID ── */}
+                                    <TabPanel px={0}>
+                                        <VStack spacing={5}>
+                                            <FormControl>
+                                                <FormLabel fontWeight="semibold" color="gray.600">Student ID (CvueNo)</FormLabel>
+                                                <InputGroup size="lg">
+                                                    <InputLeftElement pointerEvents="none">
+                                                        <MagnifyingGlassIcon className="h-5 w-5" style={{ color: '#A0AEC0' }} />
+                                                    </InputLeftElement>
+                                                    <Input
+                                                        placeholder="Enter Student ID..."
+                                                        value={validityStudentId}
+                                                        onChange={e => setValidityStudentId(e.target.value)}
+                                                        borderRadius="lg"
+                                                        focusBorderColor="purple.400"
+                                                    />
+                                                </InputGroup>
+                                            </FormControl>
+                                            <FormControl>
+                                                <FormLabel fontWeight="semibold" color="gray.600">Validity Date</FormLabel>
+                                                <Input
+                                                    type="date"
+                                                    value={validityDate}
+                                                    onChange={e => setValidityDate(e.target.value)}
+                                                    size="lg"
+                                                    borderRadius="lg"
+                                                    focusBorderColor="purple.400"
+                                                />
+                                            </FormControl>
+                                            <Button
+                                                colorScheme="purple"
+                                                size="lg"
+                                                width="full"
+                                                borderRadius="lg"
+                                                onClick={handleValidityStudentUpdate}
+                                                isLoading={isUpdatingValidity}
+                                                loadingText="Updating..."
+                                                _hover={{ transform: 'translateY(-1px)', shadow: 'lg' }}
+                                                transition="all 0.2s"
+                                            >
+                                                Update Student Validity
+                                            </Button>
+                                        </VStack>
+                                    </TabPanel>
+                                </TabPanels>
+                            </Tabs>
+                        </ModalBody>
+                        <ModalFooter bg="gray.50" borderTop="1px solid" borderColor="gray.100">
+                            <Button variant="ghost" onClick={handleValidityModalClose} size="md">
+                                Cancel
+                            </Button>
                         </ModalFooter>
                     </ModalContent>
                 </Modal>

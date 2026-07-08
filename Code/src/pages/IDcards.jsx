@@ -34,6 +34,14 @@ import {
     Image,
     Icon,
     Checkbox,
+    Badge,
+    Tabs,
+    TabList,
+    Tab,
+    TabPanels,
+    TabPanel,
+    FormControl,
+    FormLabel,
 } from '@chakra-ui/react';
 import {
     ChevronLeftIcon,
@@ -42,6 +50,7 @@ import {
     UserIcon,
     CameraIcon,
     ArrowDownTrayIcon,
+    CalendarDaysIcon,
 } from '@heroicons/react/24/outline';
 import studentInfoService from '../services/studentInfoService';
 import idCardService from '../services/idCardService';
@@ -64,6 +73,13 @@ function StudentInfoTable() {
     const [completedStudents, setCompletedStudents] = useState([]);
     const [isGenerating, setIsGenerating] = useState(false);
     const [pdfPath, setPdfPath] = useState(null);
+
+    // Validity modal state
+    const [isValidityModalOpen, setIsValidityModalOpen] = useState(false);
+    const [validityBatch, setValidityBatch] = useState('');
+    const [validityDate, setValidityDate] = useState('');
+    const [validityStudentId, setValidityStudentId] = useState('');
+    const [isUpdatingValidity, setIsUpdatingValidity] = useState(false);
 
     const toast = useToast();
     const fileInputRef = useRef(null);
@@ -283,6 +299,66 @@ function StudentInfoTable() {
         }
     };
 
+    // ── Validity Update Handlers ─────────────────────────────────────────────
+    const refreshTable = async () => {
+        try {
+            const [studentsData, total] = await Promise.all([
+                studentInfoService.getStudents(currentPage, filters),
+                studentInfoService.getTotalCount(filters),
+            ]);
+            setStudents(studentsData);
+            setTotalCount(total);
+            setTotalPages(Math.ceil(total / 100));
+        } catch (err) {
+            console.error('Error refreshing table:', err);
+        }
+    };
+
+    const handleValidityBatchUpdate = async () => {
+        if (!validityBatch || !validityDate) {
+            toast({ title: 'Missing fields', description: 'Please select a batch and a date', status: 'warning', duration: 3000 });
+            return;
+        }
+        setIsUpdatingValidity(true);
+        try {
+            const result = await idCardService.updateValidityByBatch(validityBatch, validityDate);
+            toast({ title: 'Validity Updated', description: result.message, status: 'success', duration: 4000 });
+            await refreshTable();
+            setValidityBatch('');
+            setValidityDate('');
+        } catch (error) {
+            toast({ title: 'Update Failed', description: error.message, status: 'error', duration: 4000 });
+        } finally {
+            setIsUpdatingValidity(false);
+        }
+    };
+
+    const handleValidityStudentUpdate = async () => {
+        if (!validityStudentId || !validityDate) {
+            toast({ title: 'Missing fields', description: 'Please enter a Student ID and a date', status: 'warning', duration: 3000 });
+            return;
+        }
+        setIsUpdatingValidity(true);
+        try {
+            const result = await idCardService.updateValidityByStudent(validityStudentId, validityDate);
+            toast({ title: 'Validity Updated', description: result.message, status: 'success', duration: 4000 });
+            await refreshTable();
+            setValidityStudentId('');
+            setValidityDate('');
+        } catch (error) {
+            toast({ title: 'Update Failed', description: error.message, status: 'error', duration: 4000 });
+        } finally {
+            setIsUpdatingValidity(false);
+        }
+    };
+
+    const handleValidityModalClose = () => {
+        setIsValidityModalOpen(false);
+        setValidityBatch('');
+        setValidityDate('');
+        setValidityStudentId('');
+    };
+
     return (
         <>
             <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
@@ -308,7 +384,18 @@ function StudentInfoTable() {
                                     Manage student records and generate ID cards
                                 </Text>
                             </Box>
-                            <HStack>
+                            <HStack spacing={2} flexWrap="wrap">
+                                <Tooltip label="Update Validity Date for a batch or student" hasArrow>
+                                    <Button
+                                        id="update-validity-btn"
+                                        colorScheme="orange"
+                                        leftIcon={<CalendarDaysIcon className="h-4 w-4" />}
+                                        onClick={() => setIsValidityModalOpen(true)}
+                                        size="md"
+                                    >
+                                        Update Validity
+                                    </Button>
+                                </Tooltip>
                                 <Button
                                     colorScheme="blue"
                                     onClick={handleGeneratePDF}
@@ -398,19 +485,20 @@ function StudentInfoTable() {
                                         <Th color="white" borderColor="white">Batch</Th>
                                         <Th color="white" borderColor="white">DOB</Th>
                                         <Th color="white" borderColor="white">Blood Group</Th>
+                                        <Th color="white" borderColor="white">Validity</Th>
                                         <Th color="white" borderColor="white">Actions</Th>
                                     </Tr>
                                 </Thead>
                                 <Tbody>
                                     {isLoading ? (
                                         <Tr>
-                                            <Td colSpan={7} textAlign="center" py={8} borderColor={borderColor}>
+                                            <Td colSpan={8} textAlign="center" py={8} borderColor={borderColor}>
                                                 <Spinner size="sm" mr={2} /> Loading...
                                             </Td>
                                         </Tr>
                                     ) : students.length === 0 ? (
                                         <Tr>
-                                            <Td colSpan={7} textAlign="center" py={8} borderColor={borderColor}>
+                                            <Td colSpan={8} textAlign="center" py={8} borderColor={borderColor}>
                                                 No students found
                                             </Td>
                                         </Tr>
@@ -451,6 +539,11 @@ function StudentInfoTable() {
                                                 </Td>
                                                 <Td borderColor={borderColor}>
                                                     <Text fontSize="sm" color={textColor}>{student.BloodGroup || 'N/A'}</Text>
+                                                </Td>
+                                                <Td borderColor={borderColor}>
+                                                    <Badge colorScheme="blue" fontSize="xs">
+                                                        {student.Validity ? formatDate(student.Validity) : 'N/A'}
+                                                    </Badge>
                                                 </Td>
                                                 <Td borderColor={borderColor}>
                                                     <Tooltip label="View details" hasArrow>
@@ -543,6 +636,144 @@ function StudentInfoTable() {
                         <ModalFooter>
                             <Button variant="outline" onClick={handleModalClose}>
                                 Close
+                            </Button>
+                        </ModalFooter>
+                    </ModalContent>
+                </Modal>
+
+                {/* ── Validity Update Modal ── */}
+                <Modal isOpen={isValidityModalOpen} onClose={handleValidityModalClose} isCentered size="lg">
+                    <ModalOverlay bg="rgba(0, 0, 0, 0.5)" backdropFilter="blur(4px)" />
+                    <ModalContent borderRadius="xl" overflow="hidden">
+                        <ModalHeader
+                            bg={gradientBg}
+                            color="white"
+                            py={5}
+                            fontSize="lg"
+                            fontWeight="bold"
+                            letterSpacing="wide"
+                        >
+                            <HStack spacing={3}>
+                                <Icon as={CalendarDaysIcon} w={6} h={6} />
+                                <Text>Update Validity Date</Text>
+                            </HStack>
+                        </ModalHeader>
+                        <ModalCloseButton color="white" size="lg" />
+                        <ModalBody py={6}>
+                            <Tabs variant="soft-rounded" colorScheme="blue" isFitted>
+                                <TabList mb={6} bg="gray.50" p={1} borderRadius="full">
+                                    <Tab
+                                        _selected={{ bg: 'blue.500', color: 'white', shadow: 'md' }}
+                                        fontWeight="semibold"
+                                        borderRadius="full"
+                                        transition="all 0.2s"
+                                    >
+                                        By Batch
+                                    </Tab>
+                                    <Tab
+                                        _selected={{ bg: 'blue.500', color: 'white', shadow: 'md' }}
+                                        fontWeight="semibold"
+                                        borderRadius="full"
+                                        transition="all 0.2s"
+                                    >
+                                        By Student ID
+                                    </Tab>
+                                </TabList>
+                                <TabPanels>
+                                    {/* ── Tab 1: By Batch ── */}
+                                    <TabPanel px={0}>
+                                        <VStack spacing={5}>
+                                            <FormControl>
+                                                <FormLabel fontWeight="semibold" color="gray.600">Select Batch</FormLabel>
+                                                <Select
+                                                    placeholder="Choose a batch..."
+                                                    value={validityBatch}
+                                                    onChange={e => setValidityBatch(e.target.value)}
+                                                    size="lg"
+                                                    borderRadius="lg"
+                                                    focusBorderColor="blue.400"
+                                                >
+                                                    {batches.map(b => (
+                                                        <option key={b} value={b}>{b}</option>
+                                                    ))}
+                                                </Select>
+                                            </FormControl>
+                                            <FormControl>
+                                                <FormLabel fontWeight="semibold" color="gray.600">Validity Date</FormLabel>
+                                                <Input
+                                                    type="date"
+                                                    value={validityDate}
+                                                    onChange={e => setValidityDate(e.target.value)}
+                                                    size="lg"
+                                                    borderRadius="lg"
+                                                    focusBorderColor="blue.400"
+                                                />
+                                            </FormControl>
+                                            <Button
+                                                colorScheme="blue"
+                                                size="lg"
+                                                width="full"
+                                                borderRadius="lg"
+                                                onClick={handleValidityBatchUpdate}
+                                                isLoading={isUpdatingValidity}
+                                                loadingText="Updating..."
+                                                _hover={{ transform: 'translateY(-1px)', shadow: 'lg' }}
+                                                transition="all 0.2s"
+                                            >
+                                                Update Batch Validity
+                                            </Button>
+                                        </VStack>
+                                    </TabPanel>
+                                    {/* ── Tab 2: By Student ID ── */}
+                                    <TabPanel px={0}>
+                                        <VStack spacing={5}>
+                                            <FormControl>
+                                                <FormLabel fontWeight="semibold" color="gray.600">Student ID (CvueNo)</FormLabel>
+                                                <InputGroup size="lg">
+                                                    <InputLeftElement pointerEvents="none">
+                                                        <MagnifyingGlassIcon className="h-5 w-5" style={{ color: '#A0AEC0' }} />
+                                                    </InputLeftElement>
+                                                    <Input
+                                                        placeholder="Enter Student ID..."
+                                                        value={validityStudentId}
+                                                        onChange={e => setValidityStudentId(e.target.value)}
+                                                        borderRadius="lg"
+                                                        focusBorderColor="blue.400"
+                                                    />
+                                                </InputGroup>
+                                            </FormControl>
+                                            <FormControl>
+                                                <FormLabel fontWeight="semibold" color="gray.600">Validity Date</FormLabel>
+                                                <Input
+                                                    type="date"
+                                                    value={validityDate}
+                                                    onChange={e => setValidityDate(e.target.value)}
+                                                    size="lg"
+                                                    borderRadius="lg"
+                                                    focusBorderColor="blue.400"
+                                                />
+                                            </FormControl>
+                                            <Button
+                                                colorScheme="blue"
+                                                size="lg"
+                                                width="full"
+                                                borderRadius="lg"
+                                                onClick={handleValidityStudentUpdate}
+                                                isLoading={isUpdatingValidity}
+                                                loadingText="Updating..."
+                                                _hover={{ transform: 'translateY(-1px)', shadow: 'lg' }}
+                                                transition="all 0.2s"
+                                            >
+                                                Update Student Validity
+                                            </Button>
+                                        </VStack>
+                                    </TabPanel>
+                                </TabPanels>
+                            </Tabs>
+                        </ModalBody>
+                        <ModalFooter bg="gray.50" borderTop="1px solid" borderColor="gray.100">
+                            <Button variant="ghost" onClick={handleValidityModalClose} size="md">
+                                Cancel
                             </Button>
                         </ModalFooter>
                     </ModalContent>

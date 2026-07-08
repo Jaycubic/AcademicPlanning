@@ -13,6 +13,7 @@ use std::future::Future;
 // ─── get_or_set ───────────────────────────────────────────────────────────────
 /// Fetch `key` from Redis as JSON. On a miss, call `loader()`, store the
 /// result with `ttl_secs` expiry, then return it.
+#[allow(dead_code)]
 pub async fn get_or_set<T, Fut, F>(
     pool:     &RedisPool,
     key:      &str,

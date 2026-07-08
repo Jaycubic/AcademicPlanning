@@ -21,6 +21,7 @@ pub struct Config {
     /// Maximum DB pool connections (default 50 for high concurrency)
     pub db_pool_max: u32,
     /// Redis key TTL in seconds (default 3600 = 1 hour)
+    #[allow(dead_code)]
     pub cache_ttl_secs: u64,
     /// Maximum photo upload size in bytes (default 5MB)
     pub max_photo_bytes: usize,

@@ -479,9 +479,9 @@ export default function PhotoUpload() {
                         <VStack spacing={5} animation="fadeIn 0.5s ease">
                             {/* Student Info Card */}
                             <Card
-                                bg="rgba(30, 41, 59, 0.8)"
-                                backdropFilter="blur(12px)"
-                                border="1px solid rgba(255,255,255,0.08)"
+                                bg="rgba(255, 255, 255, 0.12)"
+                                backdropFilter="blur(16px)"
+                                border="1px solid rgba(255,255,255,0.18)"
                                 borderRadius="2xl"
                                 w="full"
                             >
@@ -521,9 +521,9 @@ export default function PhotoUpload() {
 
                             {/* Photo Upload Card */}
                             <Card
-                                bg="rgba(30, 41, 59, 0.8)"
-                                backdropFilter="blur(12px)"
-                                border="1px solid rgba(255,255,255,0.08)"
+                                bg="rgba(255, 255, 255, 0.12)"
+                                backdropFilter="blur(16px)"
+                                border="1px solid rgba(255,255,255,0.18)"
                                 borderRadius="2xl"
                                 w="full"
                             >
@@ -684,9 +684,9 @@ export default function PhotoUpload() {
 
                             {/* Editable Fields Card */}
                             <Card
-                                bg="rgba(30, 41, 59, 0.8)"
-                                backdropFilter="blur(12px)"
-                                border="1px solid rgba(255,255,255,0.08)"
+                                bg="rgba(255, 255, 255, 0.12)"
+                                backdropFilter="blur(16px)"
+                                border="1px solid rgba(255,255,255,0.18)"
                                 borderRadius="2xl"
                                 w="full"
                             >
@@ -727,7 +727,7 @@ export default function PhotoUpload() {
                                                 size="md"
                                             >
                                                 {BLOOD_GROUPS.map(bg => (
-                                                    <option key={bg} value={bg} style={{ background: '#1e293b' }}>{bg}</option>
+                                                    <option key={bg} value={bg} style={{ background: '#1a365d' }}>{bg}</option>
                                                 ))}
                                             </Select>
                                         </FormControl>

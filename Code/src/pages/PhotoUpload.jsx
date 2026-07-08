@@ -316,7 +316,7 @@ export default function PhotoUpload() {
     return (
         <Box
             minH="100vh"
-            bg="linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%)"
+            bg="linear-gradient(to bottom, #2563EB, #1f6fa0, #103d65)"
             position="relative"
             overflow="hidden"
         >
@@ -328,7 +328,7 @@ export default function PhotoUpload() {
                 w="400px"
                 h="400px"
                 borderRadius="full"
-                bg="rgba(59, 130, 246, 0.08)"
+                bg="rgba(30, 58, 138, 0.15)"
                 filter="blur(80px)"
             />
             <Box
@@ -338,33 +338,33 @@ export default function PhotoUpload() {
                 w="500px"
                 h="500px"
                 borderRadius="full"
-                bg="rgba(168, 85, 247, 0.06)"
+                bg="rgba(59, 130, 246, 0.1)"
                 filter="blur(100px)"
             />
 
             {/* Header */}
             <Box
-                bg="rgba(15, 23, 42, 0.8)"
+                bg="rgba(30, 58, 138, 0.6)"
                 backdropFilter="blur(12px)"
-                borderBottom="1px solid rgba(255,255,255,0.06)"
+                borderBottom="1px solid rgba(255,255,255,0.1)"
                 px={{ base: 4, md: 8 }}
                 py={4}
             >
                 <Flex maxW="800px" mx="auto" align="center" justify="space-between">
                     <HStack spacing={3}>
-                        <Box
-                            p={2}
-                            borderRadius="xl"
-                            bg="linear-gradient(135deg, #3b82f6, #8b5cf6)"
-                        >
-                            <IdentificationIcon className="h-6 w-6" style={{ color: 'white' }} />
-                        </Box>
+                        <Image
+                            src="/Images/FLAME.png"
+                            alt="FLAME Logo"
+                            w="44px"
+                            h="44px"
+                            borderRadius="lg"
+                        />
                         <Box>
                             <Text fontSize={{ base: 'md', md: 'lg' }} fontWeight="bold" color="white" letterSpacing="tight">
-                                Student Photo Portal
+                                FLAME University
                             </Text>
-                            <Text fontSize="xs" color="gray.400">
-                                Academic Planning Office
+                            <Text fontSize="xs" color="whiteAlpha.700">
+                                Student Photo Portal
                             </Text>
                         </Box>
                     </HStack>
@@ -395,26 +395,25 @@ export default function PhotoUpload() {
                     {step === 'validate' && (
                         <VStack spacing={6} animation="fadeIn 0.5s ease">
                             <VStack spacing={2} textAlign="center">
-                                <Box
-                                    p={4}
-                                    borderRadius="2xl"
-                                    bg="linear-gradient(135deg, #3b82f6, #8b5cf6)"
+                                <Image
+                                    src="/Images/FLAME.png"
+                                    alt="FLAME Logo"
+                                    w="80px"
+                                    h="80px"
                                     mb={2}
-                                >
-                                    <CameraIcon className="h-10 w-10" style={{ color: 'white' }} />
-                                </Box>
+                                />
                                 <Text fontSize={{ base: 'xl', md: '2xl' }} fontWeight="bold" color="white">
                                     Upload Your Profile Photo
                                 </Text>
-                                <Text fontSize="sm" color="gray.400" maxW="400px">
+                                <Text fontSize="sm" color="whiteAlpha.800" maxW="400px">
                                     Enter your Student ID to get started. You'll be able to upload a photo and update your details.
                                 </Text>
                             </VStack>
 
                             <Card
-                                bg="rgba(30, 41, 59, 0.8)"
-                                backdropFilter="blur(12px)"
-                                border="1px solid rgba(255,255,255,0.08)"
+                                bg="rgba(255, 255, 255, 0.12)"
+                                backdropFilter="blur(16px)"
+                                border="1px solid rgba(255,255,255,0.18)"
                                 borderRadius="2xl"
                                 w="full"
                                 shadow="2xl"
@@ -449,10 +448,10 @@ export default function PhotoUpload() {
                                         <Button
                                             w="full"
                                             size="lg"
-                                            bgGradient="linear(to-r, blue.500, purple.500)"
+                                            bgGradient="linear(to-r, #1e3a8a, #2563EB)"
                                             color="white"
                                             borderRadius="xl"
-                                            _hover={{ bgGradient: 'linear(to-r, blue.400, purple.400)', transform: 'translateY(-1px)', shadow: 'xl' }}
+                                            _hover={{ bgGradient: 'linear(to-r, #1e40af, #3b82f6)', transform: 'translateY(-1px)', shadow: 'xl' }}
                                             _active={{ transform: 'translateY(0)' }}
                                             transition="all 0.2s"
                                             onClick={handleValidate}

@@ -1,7 +1,7 @@
 // src/models/student.rs
 // Student data structures for the photo portal.
 
-use chrono::NaiveDate;
+use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 
 /// Row from MySQL `studentdata` table — only the columns the portal needs.
@@ -14,7 +14,7 @@ pub struct StudentRow {
     #[sqlx(rename = "Student Cvue No.")]
     pub student_cvue_no: Option<i32>,
     #[sqlx(rename = "DOB")]
-    pub dob: Option<NaiveDate>,
+    pub dob: Option<NaiveDateTime>,
     #[sqlx(rename = "BloodGroup")]
     pub blood_group: Option<String>,
     #[sqlx(rename = "Batch")]

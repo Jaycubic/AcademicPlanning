@@ -300,76 +300,19 @@ pub async fn download(
         return Err(AppError::Unauthorized("Token has been revoked or expired".into()));
     }
 
-    // Query student database to get the Photo column filename reference
-    let row: Option<StudentRow> = sqlx::query_as::<sqlx::MySql, StudentRow>(
-        r#"SELECT `Student Name`, `Email ID`, `Student Cvue No.`, `DOB`, `BloodGroup`, `Batch`, `Photo`
-           FROM studentdata
-           WHERE `Student Cvue No.` = ?"#
-    )
-    .bind(student_id as i32)
-    .fetch_optional(&state.db)
-    .await
-    .map_err(AppError::Db)?;
-
-    let student = row.ok_or_else(|| {
-        AppError::NotFound(format!("Student with ID {} not found", student_id))
-    })?;
-
-    let photo_val = student.photo.ok_or_else(|| {
-        AppError::NotFound("No profile photo assigned in database".into())
-    })?;
-
-    let trimmed_photo = photo_val.trim();
-    if trimmed_photo.is_empty() {
-        return Err(AppError::NotFound("Profile photo record is empty in database".into()));
-    }
-
-    // Resolve path referencing the database column value
+    // Scan for existing photo file using the student ID directly (jpeg, jpg, png)
     let photo_dir = Path::new(&state.config.photo_dir);
     let mut found_path = None;
     let mut mime_type = "image/jpeg";
 
-    let file_name = if trimmed_photo.contains('/') || trimmed_photo.contains('\\') {
-        Path::new(trimmed_photo)
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or(trimmed_photo)
-    } else {
-        trimmed_photo
-    };
-
-    let has_ext = file_name.len() > 4 && (
-        file_name.ends_with(".jpg") ||
-        file_name.ends_with(".jpeg") ||
-        file_name.ends_with(".png")
-    );
-
-    if has_ext {
-        let path = photo_dir.join(file_name);
+    for ext in &["jpg", "jpeg", "png"] {
+        let path = photo_dir.join(format!("{}.{}", student_id, ext));
         if path.exists() {
             found_path = Some(path);
-            if file_name.ends_with(".png") {
+            if *ext == "png" {
                 mime_type = "image/png";
             }
-        } else {
-            let raw_path = Path::new(trimmed_photo);
-            if raw_path.is_absolute() && raw_path.exists() {
-                found_path = Some(raw_path.to_path_buf());
-                if trimmed_photo.ends_with(".png") {
-                    mime_type = "image/png";
-                }
-            }
-        }
-    } else {
-        for ext in &["jpg", "jpeg", "png"] {
-            let path = photo_dir.join(format!("{}.{}", file_name, ext));
-            if path.exists() {
-                found_path = Some(path);
-                if *ext == "png" {
-                    mime_type = "image/png";
-                }
-                break;
-            }
+            break;
         }
     }
 

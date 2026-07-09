@@ -54,46 +54,18 @@ pub async fn validate(
         AppError::NotFound(format!("Student with ID {} not found", student_id))
     })?;
 
-    // ── 4. Check if photo already exists in database and on disk ─────────────
-    let has_existing_photo = match &student.photo {
-        Some(photo_str) => {
-            let trimmed = photo_str.trim();
-            if trimmed.is_empty() {
-                false
-            } else {
-                let file_name = if trimmed.contains('/') || trimmed.contains('\\') {
-                    std::path::Path::new(trimmed)
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .unwrap_or(trimmed)
-                } else {
-                    trimmed
-                };
-
-                let photo_dir = std::path::Path::new(&state.config.photo_dir);
-                if !photo_dir.exists() {
-                    true
-                } else {
-                    let has_ext = file_name.len() > 4 && (
-                        file_name.ends_with(".jpg") ||
-                        file_name.ends_with(".jpeg") ||
-                        file_name.ends_with(".png")
-                    );
-
-                    if has_ext {
-                        photo_dir.join(file_name).exists() || {
-                            let raw_path = std::path::Path::new(trimmed);
-                            raw_path.is_absolute() && raw_path.exists()
-                        }
-                    } else {
-                        ["jpg", "jpeg", "png"].iter().any(|ext| {
-                            photo_dir.join(format!("{}.{}", file_name, ext)).exists()
-                        })
-                    }
-                }
-            }
+    // ── 4. Check if photo already exists on disk ─────────────────────────────
+    let photo_dir = std::path::Path::new(&state.config.photo_dir);
+    let has_existing_photo = if photo_dir.exists() {
+        ["jpg", "jpeg", "png"].iter().any(|ext| {
+            photo_dir.join(format!("{}.{}", student_id, ext)).exists()
+        })
+    } else {
+        // Fallback for local dev if directory doesn't exist: check DB column Photo
+        match &student.photo {
+            Some(photo_str) => !photo_str.trim().is_empty(),
+            None => false,
         }
-        None => false,
     };
 
     // ── 5. Generate portal JWT ───────────────────────────────────────────────

@@ -262,9 +262,12 @@ pub async fn download(
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
 
+    tracing::info!("download endpoint called: auth_header is empty={}", auth_header.is_empty());
+
     let token = if auth_header.starts_with("Bearer ") {
         &auth_header[7..]
     } else {
+        tracing::error!("download failed: missing or invalid Authorization header");
         return Err(AppError::Unauthorized("Missing or invalid Authorization header".into()));
     };
 
@@ -276,10 +279,15 @@ pub async fn download(
         &DecodingKey::from_secret(state.config.photo_jwt_secret.as_bytes()),
         &validation,
     )
-    .map_err(|e| AppError::Unauthorized(format!("Invalid or expired token: {}", e)))?;
+    .map_err(|e| {
+        tracing::error!("download failed: token decoding error: {}", e);
+        AppError::Unauthorized(format!("Invalid or expired token: {}", e))
+    })?;
 
     let claims = token_data.claims;
     let student_id = claims.sub;
+
+    tracing::info!(student_id, "Portal JWT token successfully decoded. Issuer: '{}', Exp: {}, IP: '{}'", claims.iss, claims.exp, claims.ip);
 
     // Verify IP binding
     let client_ip = req
@@ -288,15 +296,22 @@ pub async fn download(
         .unwrap_or("unknown")
         .to_string();
 
+    tracing::info!(student_id, "Client IP: '{}', Token IP: '{}'", client_ip, claims.ip);
+
     if claims.ip != client_ip {
+        tracing::error!(student_id, "download failed: client IP '{}' does not match token IP '{}'", client_ip, claims.ip);
         return Err(AppError::Unauthorized("Session IP mismatch — please validate again".into()));
     }
 
     // Verify token exists in Redis (not already revoked)
     let token_valid = cache::token_exists(&state.redis, student_id).await
-        .map_err(|e| AppError::Internal(e))?;
+        .map_err(|e| {
+            tracing::error!(student_id, "download failed: Redis error checking token: {}", e);
+            AppError::Internal(e)
+        })?;
 
     if !token_valid {
+        tracing::error!(student_id, "download failed: token not found in Redis or already revoked");
         return Err(AppError::Unauthorized("Token has been revoked or expired".into()));
     }
 
@@ -305,9 +320,13 @@ pub async fn download(
     let mut found_path = None;
     let mut mime_type = "image/jpeg";
 
+    tracing::info!(student_id, "Scanning photo directory: '{}'", photo_dir.display());
+
     for ext in &["jpg", "jpeg", "png"] {
         let path = photo_dir.join(format!("{}.{}", student_id, ext));
-        if path.exists() {
+        let exists = path.exists();
+        tracing::info!(student_id, "Checking disk path: '{}' — exists={}", path.display(), exists);
+        if exists {
             found_path = Some(path);
             if *ext == "png" {
                 mime_type = "image/png";
@@ -318,12 +337,21 @@ pub async fn download(
 
     let path = match found_path {
         Some(p) => p,
-        None => return Err(AppError::NotFound("Profile photo file not found on disk".into())),
+        None => {
+            tracing::error!(student_id, "download failed: no photo file found on disk in '{}' with extensions jpg/jpeg/png", photo_dir.display());
+            return Err(AppError::NotFound("Profile photo file not found on disk".into()));
+        }
     };
 
     // Read file bytes
+    tracing::info!(student_id, "Reading photo file: '{}'", path.display());
     let bytes = std::fs::read(&path)
-        .map_err(|e| AppError::Internal(anyhow::anyhow!("Failed to read photo: {}", e)))?;
+        .map_err(|e| {
+            tracing::error!(student_id, "download failed: filesystem read error for '{}': {}", path.display(), e);
+            AppError::Internal(anyhow::anyhow!("Failed to read photo: {}", e))
+        })?;
+
+    tracing::info!(student_id, "Serving photo successfully: {} bytes, mime_type='{}'", bytes.len(), mime_type);
 
     Ok(HttpResponse::Ok()
         .content_type(mime_type)

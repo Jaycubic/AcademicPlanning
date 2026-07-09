@@ -475,6 +475,11 @@ export default function PhotoUpload() {
                     const photoBlob = await photoPortalService.fetchExistingPhoto(result.token);
                     const photoUrl = URL.createObjectURL(photoBlob);
                     setExistingPhotoUrl(photoUrl);
+                    
+                    // Pre-populate photoFile and preview with the existing photo blob
+                    const file = new File([photoBlob], `${studentId}.jpg`, { type: photoBlob.type || 'image/jpeg' });
+                    setPhotoFile(file);
+                    setPhotoPreview(photoUrl);
                 } catch (photoErr) {
                     console.error("Failed to fetch existing photo:", photoErr);
                 }
@@ -911,16 +916,26 @@ export default function PhotoUpload() {
                                 editable={false}
                             />
 
-                            <Button
-                                variant="outline"
-                                borderColor="gray.300"
-                                color="gray.700"
-                                _hover={{ bg: 'gray.50', borderColor: 'blue.400' }}
-                                leftIcon={<ArrowPathIcon className="h-4 w-4" />}
-                                onClick={handleReset}
-                            >
-                                Upload Another Photo
-                            </Button>
+                            <HStack spacing={4} justify="center">
+                                <Button
+                                    variant="outline"
+                                    borderColor="gray.300"
+                                    color="gray.700"
+                                    _hover={{ bg: 'gray.50', borderColor: 'blue.400' }}
+                                    leftIcon={<ArrowPathIcon className="h-4 w-4" />}
+                                    onClick={handleReset}
+                                >
+                                    Upload Another Photo
+                                </Button>
+                                <Button
+                                    colorScheme="red"
+                                    onClick={handleLogout}
+                                    isLoading={isLoggingOut}
+                                    loadingText="Logging out..."
+                                >
+                                    Logout & Finish
+                                </Button>
+                            </HStack>
                         </VStack>
                     )}
                 </Box>

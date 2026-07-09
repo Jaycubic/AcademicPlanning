@@ -30,7 +30,6 @@ import {
     AlertDescription,
     IconButton,
     Tooltip,
-    Progress,
     Circle,
     Modal,
     ModalOverlay,
@@ -46,7 +45,6 @@ import {
     CheckCircleIcon,
     ShieldCheckIcon,
     IdentificationIcon,
-    ClockIcon,
     XMarkIcon,
     ArrowPathIcon,
     UserIcon,
@@ -127,105 +125,125 @@ function IDCardDisplay({
     onTempBloodGroupChange,
     onPhotoClick,
 }) {
+    const hasPhoto = Boolean(photo);
+
     return (
         <Box
-            maxW="520px"
+            maxW="640px"
             w="full"
             mx="auto"
             borderRadius="2xl"
             overflow="hidden"
-            border="3px solid"
-            borderColor="#f2c14e"
-            boxShadow="0 14px 40px rgba(30, 58, 138, 0.18)"
+            border="1px solid"
+            borderColor="gray.200"
+            boxShadow="0 12px 32px rgba(15, 23, 42, 0.08)"
             bg="white"
         >
             {/* Top branding */}
-            <Flex justify="space-between" align="flex-start" px={{ base: 4, sm: 5 }} py={4} bg="white">
+            <Flex justify="space-between" align="flex-start" px={{ base: 5, sm: 7 }} py={5} bg="white">
                 <HStack spacing={3}>
-                    <Image src="/Images/FLAME.png" alt="FLAME Logo" w="40px" h="40px" />
-                    <Text fontSize={{ base: 'sm', sm: 'md' }} fontWeight="extrabold" color="#1e3a8a" letterSpacing="tight" lineHeight="1.15">
+                    <Image src="/Images/FLAME.png" alt="FLAME Logo" w="46px" h="46px" />
+                    <Text fontSize={{ base: 'md', sm: 'lg' }} fontWeight="extrabold" color="gray.800" letterSpacing="tight" lineHeight="1.15">
                         FLAME<br />UNIVERSITY
                     </Text>
                 </HStack>
                 <VStack spacing={1} align="end">
-                    <Badge colorScheme="green" fontSize="8px" borderRadius="full" px={2} py={0.5}>
-                        ✓ Verified
+                    <Badge bg="gray.100" color="gray.600" fontSize="8px" borderRadius="full" px={2} py={0.5} fontWeight="semibold">
+                        ✓ VERIFIED
                     </Badge>
                     <VStack spacing={0} align="end" display={{ base: 'none', sm: 'flex' }}>
-                        <Text fontSize="9px" color="gray.500">GAT No. 1270, Lavale,</Text>
-                        <Text fontSize="9px" color="gray.500">Off. Pune-Bangalore Highway,</Text>
-                        <Text fontSize="9px" color="gray.500">Pune 412115, India.</Text>
+                        <Text fontSize="9px" color="gray.400">GAT No. 1270, Lavale,</Text>
+                        <Text fontSize="9px" color="gray.400">Off. Pune-Bangalore Highway,</Text>
+                        <Text fontSize="9px" color="gray.400">Pune 412115, India.</Text>
                     </VStack>
                 </VStack>
             </Flex>
 
-            {/* Main body: photo | details | side stripe */}
-            <Flex position="relative" minH="180px">
-                {/* Photo box */}
+            <Box h="1px" bg="gray.100" />
+
+            {/* Main body: photo | details */}
+            <Flex position="relative" minH={{ base: '200px', sm: '240px' }}>
+                {/* Photo box — wide, clearly an upload target when empty */}
                 <Box
-                    w={{ base: '100px', sm: '140px' }}
+                    w={{ base: '38%', sm: '42%' }}
                     flexShrink={0}
                     position="relative"
-                    bgGradient="linear(to-b, #fbbf24, #ea8a10)"
+                    bg={hasPhoto ? 'gray.100' : 'gray.50'}
+                    borderRight="1px solid"
+                    borderColor="gray.100"
                     cursor={editable ? 'pointer' : 'default'}
                     onClick={editable ? onPhotoClick : undefined}
                     role="group"
+                    _hover={editable ? { bg: hasPhoto ? 'gray.100' : 'gray.100' } : undefined}
+                    transition="background 0.2s"
                 >
-                    {photo ? (
+                    {hasPhoto ? (
                         <Image src={photo} alt="Student" position="absolute" inset={0} w="100%" h="100%" objectFit="cover" />
                     ) : (
-                        <VStack w="100%" h="100%" align="center" justify="center" spacing={2} p={2}>
-                            <Icon as={UserIcon} className="h-8 w-8" style={{ color: 'rgba(255,255,255,0.85)' }} />
+                        <VStack
+                            w="100%"
+                            h="100%"
+                            align="center"
+                            justify="center"
+                            spacing={2}
+                            p={2}
+                            border={editable ? '2px dashed' : 'none'}
+                            borderColor="gray.300"
+                            m={editable ? 2 : 0}
+                            borderRadius="lg"
+                        >
+                            <Icon as={editable ? ArrowUpTrayIcon : UserIcon} className="h-7 w-7" style={{ color: '#94a3b8' }} />
                             {editable && (
-                                <Text fontSize="9px" color="whiteAlpha.900" fontWeight="semibold" textAlign="center">
+                                <Text fontSize={{ base: '10px', sm: 'xs' }} color="gray.500" fontWeight="semibold" textAlign="center" px={2}>
                                     Tap to add photo
                                 </Text>
                             )}
                         </VStack>
                     )}
                     {editable && (
-                        <Tooltip label={photo ? 'Change photo' : 'Add photo'} placement="top" hasArrow>
+                        <Tooltip label={hasPhoto ? 'Change photo' : 'Add photo'} placement="top" hasArrow>
                             <Flex
                                 className="camera-badge"
                                 position="absolute"
                                 bottom={2}
                                 right={2}
-                                w="30px"
-                                h="30px"
+                                w="32px"
+                                h="32px"
                                 borderRadius="full"
                                 bg="white"
                                 align="center"
                                 justify="center"
-                                shadow="lg"
-                                border="2px solid"
-                                borderColor="#1e3a8a"
+                                shadow="md"
+                                border="1px solid"
+                                borderColor="gray.300"
                                 transition="transform 0.2s"
-                                _groupHover={{ transform: 'scale(1.12)' }}
+                                _groupHover={{ transform: 'scale(1.1)' }}
                             >
-                                <CameraIcon className="h-4 w-4" style={{ color: '#1e3a8a' }} />
+                                <CameraIcon className="h-4 w-4" style={{ color: '#475569' }} />
                             </Flex>
                         </Tooltip>
                     )}
                 </Box>
 
-                {/* Navy details panel */}
-                <Box flex={1} bgGradient="linear(to-br, #1e3a8a, #2563EB)" color="white" px={{ base: 3, sm: 4 }} py={3} position="relative">
+                {/* Details panel */}
+                <Box flex={1} bg="white" px={{ base: 4, sm: 6 }} py={4} position="relative">
                     {editable && !isEditing && (
                         <IconButton
                             icon={<PencilSquareIcon className="h-4 w-4" />}
                             size="xs"
                             position="absolute"
-                            top={2}
-                            right={2}
+                            top={3}
+                            right={3}
                             borderRadius="full"
-                            bg="whiteAlpha.300"
-                            _hover={{ bg: 'whiteAlpha.500' }}
+                            bg="gray.100"
+                            color="gray.600"
+                            _hover={{ bg: 'gray.200' }}
                             onClick={onStartEdit}
                             aria-label="Edit details"
                         />
                     )}
                     {editable && isEditing && (
-                        <HStack position="absolute" top={2} right={2} spacing={1}>
+                        <HStack position="absolute" top={3} right={3} spacing={1}>
                             <IconButton
                                 icon={<CheckIcon className="h-4 w-4" />}
                                 size="xs"
@@ -238,24 +256,25 @@ function IDCardDisplay({
                                 icon={<XMarkIcon className="h-4 w-4" />}
                                 size="xs"
                                 borderRadius="full"
-                                colorScheme="red"
-                                variant="solid"
+                                bg="gray.100"
+                                color="gray.600"
+                                _hover={{ bg: 'gray.200' }}
                                 onClick={onCancelEdit}
                                 aria-label="Cancel edit"
                             />
                         </HStack>
                     )}
 
-                    <Text fontSize={{ base: 'sm', sm: 'lg' }} fontWeight="bold" noOfLines={1} pr={10}>
+                    <Text fontSize={{ base: 'md', sm: 'xl' }} fontWeight="bold" color="gray.800" noOfLines={1} pr={10}>
                         {studentInfo?.student_name || '—'}
                     </Text>
-                    <Text fontSize="xs" fontWeight="semibold" color="blue.100" mb={2}>
+                    <Text fontSize="xs" fontWeight="semibold" color="gray.400" mb={3}>
                         {studentInfo?.student_id || ''}
                     </Text>
 
-                    <VStack align="stretch" spacing={1.5} fontSize="xs" mt={1}>
-                        <HStack justify="space-between" align="center">
-                            <Text color="blue.200" fontWeight="semibold" flexShrink={0}>DOB</Text>
+                    <VStack align="stretch" spacing={0} fontSize="sm">
+                        <HStack justify="space-between" align="center" py={2} borderTop="1px solid" borderColor="gray.100">
+                            <Text color="gray.400" fontWeight="semibold" fontSize="xs" flexShrink={0}>DOB</Text>
                             {isEditing ? (
                                 <Input
                                     type="date"
@@ -264,22 +283,24 @@ function IDCardDisplay({
                                     onChange={e => onTempDobChange(e.target.value)}
                                     bg="white"
                                     color="gray.800"
+                                    border="1px solid"
+                                    borderColor="gray.300"
                                     borderRadius="md"
-                                    w={{ base: '112px', sm: '132px' }}
-                                    h="22px"
-                                    fontSize="10px"
+                                    w={{ base: '120px', sm: '140px' }}
+                                    h="24px"
+                                    fontSize="11px"
                                     px={1}
                                 />
                             ) : (
-                                <Text fontWeight="medium">{dob ? new Date(dob).toLocaleDateString('en-GB') : 'Not set'}</Text>
+                                <Text fontWeight="medium" color="gray.700">{dob ? new Date(dob).toLocaleDateString('en-GB') : 'Not set'}</Text>
                             )}
                         </HStack>
-                        <HStack justify="space-between">
-                            <Text color="blue.200" fontWeight="semibold">Batch</Text>
-                            <Text fontWeight="medium">{studentInfo?.batch || 'N/A'}</Text>
+                        <HStack justify="space-between" py={2} borderTop="1px solid" borderColor="gray.100">
+                            <Text color="gray.400" fontWeight="semibold" fontSize="xs">Batch</Text>
+                            <Text fontWeight="medium" color="gray.700">{studentInfo?.batch || 'N/A'}</Text>
                         </HStack>
-                        <HStack justify="space-between" align="center">
-                            <Text color="blue.200" fontWeight="semibold" flexShrink={0}>Blood</Text>
+                        <HStack justify="space-between" align="center" py={2} borderTop="1px solid" borderBottom="1px solid" borderColor="gray.100">
+                            <Text color="gray.400" fontWeight="semibold" fontSize="xs" flexShrink={0}>Blood</Text>
                             {isEditing ? (
                                 <Select
                                     size="xs"
@@ -287,10 +308,12 @@ function IDCardDisplay({
                                     onChange={e => onTempBloodGroupChange(e.target.value)}
                                     bg="white"
                                     color="gray.800"
+                                    border="1px solid"
+                                    borderColor="gray.300"
                                     borderRadius="md"
-                                    w={{ base: '80px', sm: '92px' }}
-                                    h="22px"
-                                    fontSize="10px"
+                                    w={{ base: '84px', sm: '96px' }}
+                                    h="24px"
+                                    fontSize="11px"
                                 >
                                     <option value="">--</option>
                                     {BLOOD_GROUPS.map(bg => (
@@ -298,40 +321,21 @@ function IDCardDisplay({
                                     ))}
                                 </Select>
                             ) : (
-                                <Text fontWeight="medium">{bloodGroup || 'Not set'}</Text>
+                                <Text fontWeight="medium" color="gray.700">{bloodGroup || 'Not set'}</Text>
                             )}
                         </HStack>
                     </VStack>
                 </Box>
-
-                {/* Red side stripe */}
-                <Flex
-                    w={{ base: '20px', sm: '26px' }}
-                    bgGradient="linear(to-b, #dc2626, #7f1d1d)"
-                    align="center"
-                    justify="center"
-                    flexShrink={0}
-                >
-                    <Text
-                        fontSize={{ base: '7px', sm: '9px' }}
-                        fontWeight="bold"
-                        color="white"
-                        letterSpacing="wider"
-                        style={{ writingMode: 'vertical-rl', textOrientation: 'mixed' }}
-                    >
-                        STUDENT
-                    </Text>
-                </Flex>
             </Flex>
 
             {/* Bottom footer strip */}
-            <Flex justify="space-between" align="center" px={{ base: 4, sm: 5 }} py={2.5} bg="gray.50" borderTop="1px solid" borderColor="gray.100">
+            <Flex justify="space-between" align="center" px={{ base: 5, sm: 7 }} py={3} bg="gray.50" borderTop="1px solid" borderColor="gray.100">
                 <VStack spacing={0} align="start">
-                    <Text fontSize="9px" color="gray.500">www.flame.edu.in</Text>
-                    <Text fontSize="9px" color="gray.500">Helpline +91-86009 98501</Text>
+                    <Text fontSize="10px" color="gray.400">www.flame.edu.in</Text>
+                    <Text fontSize="10px" color="gray.400">Helpline +91-86009 98501</Text>
                 </VStack>
-                <Text fontSize="sm" fontWeight="extrabold" color="#e0ac1c" letterSpacing="wide">
-                    MEMORIES
+                <Text fontSize="10px" fontWeight="semibold" color="gray.400" letterSpacing="wide">
+                    STUDENT ID CARD
                 </Text>
             </Flex>
         </Box>
@@ -712,30 +716,15 @@ export default function PhotoUpload() {
                     </HStack>
 
                     {step === 'upload' && (
-                        <HStack spacing={3}>
-                            <Badge
-                                display="flex"
-                                alignItems="center"
-                                gap="4px"
-                                colorScheme={timeLeft < 120 ? 'red' : timeLeft < 300 ? 'yellow' : 'blue'}
-                                borderRadius="full"
-                                px={3}
-                                py={1}
-                                fontSize="xs"
-                            >
-                                <ClockIcon className="h-3 w-3" />
-                                {formatTime(timeLeft)}
-                            </Badge>
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                colorScheme="red"
-                                onClick={handleLogout}
-                                isLoading={isLoggingOut}
-                            >
-                                Logout
-                            </Button>
-                        </HStack>
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            colorScheme="red"
+                            onClick={handleLogout}
+                            isLoading={isLoggingOut}
+                        >
+                            Logout
+                        </Button>
                     )}
                 </Flex>
             </Box>
@@ -859,18 +848,8 @@ export default function PhotoUpload() {
                                 onPhotoClick={onOpen}
                             />
 
-                            <Box w="full" maxW="520px">
-                                <Progress
-                                    value={(timeLeft / SESSION_DURATION) * 100}
-                                    size="xs"
-                                    borderRadius="full"
-                                    colorScheme={timeLeft < 120 ? 'red' : timeLeft < 300 ? 'yellow' : 'blue'}
-                                    bg="gray.100"
-                                />
-                            </Box>
-
                             {!photoFile && !existingPhotoUrl && (
-                                <Alert status="info" borderRadius="lg" fontSize="xs" maxW="520px">
+                                <Alert status="info" borderRadius="lg" fontSize="xs" maxW="640px">
                                     <AlertIcon />
                                     <AlertDescription>
                                         No photo on file yet — tap the photo square above to add one.
@@ -880,7 +859,7 @@ export default function PhotoUpload() {
 
                             <Button
                                 w="full"
-                                maxW="520px"
+                                maxW="640px"
                                 size="lg"
                                 bgGradient="linear(to-r, #1e3a8a, #2563EB)"
                                 color="white"

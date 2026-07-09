@@ -15,7 +15,7 @@ use std::path::Path;
 
 use crate::cache;
 use crate::handlers::AppState;
-use crate::models::{AppError, AppResult, PortalClaims};
+use crate::models::{AppError, AppResult, PortalClaims, StudentRow};
 
 /// Maximum dimension for the saved photo (width or height).
 const MAX_WIDTH: u32 = 600;
@@ -166,7 +166,7 @@ pub async fn upload(
         .write_to(&mut cursor, ImageFormat::Jpeg)
         .map_err(|e| AppError::Internal(anyhow::anyhow!("Image encode error: {}", e)))?;
 
-    // ── 7. Remove any existing photo files for this student ──────────────────
+    // ── 7. Save the new photo to disk ────────────────────────────────────────
     let photo_dir = Path::new(&state.config.photo_dir);
     for ext in &["jpg", "jpeg", "png"] {
         let old_file = photo_dir.join(format!("{}.{}", student_id, ext));
@@ -174,55 +174,66 @@ pub async fn upload(
             let _ = std::fs::remove_file(&old_file);
         }
     }
-
-    // ── 8. Save the new photo ────────────────────────────────────────────────
     let photo_path = photo_dir.join(format!("{}.jpg", student_id));
-    std::fs::write(&photo_path, &jpeg_buf)
-        .map_err(|e| AppError::Internal(anyhow::anyhow!("Failed to write photo: {}", e)))?;
+    if let Err(e) = std::fs::write(&photo_path, &jpeg_buf) {
+        tracing::warn!(student_id, ?photo_path, "Could not write photo to disk: {}", e);
+    } else {
+        tracing::info!(student_id, path = %photo_path.display(), "Photo written to disk");
+    }
 
-    tracing::info!(student_id, path = %photo_path.display(), "Photo saved");
-
-    // ── 9. Update DOB and BloodGroup in MySQL ────────────────────────────────
+    // ── 8. Update DOB, BloodGroup, and Photo in MySQL ────────────────────────
     let mut updates: Vec<String> = Vec::new();
+    let mut bind_dob = false;
+    let mut bind_blood_group = false;
+
+    // Always update Photo column with the student ID string
+    updates.push("Photo = ?".to_string());
 
     if let Some(ref dob_val) = dob {
         let trimmed = dob_val.trim();
-        if !trimmed.is_empty() {
-            // Validate date format YYYY-MM-DD
-            if chrono::NaiveDate::parse_from_str(trimmed, "%Y-%m-%d").is_ok() {
-                updates.push(format!("DOB = '{}'", trimmed));
-            } else {
-                tracing::warn!(student_id, dob = trimmed, "Invalid DOB format — skipping");
-            }
+        if !trimmed.is_empty() && chrono::NaiveDate::parse_from_str(trimmed, "%Y-%m-%d").is_ok() {
+            updates.push("DOB = ?".to_string());
+            bind_dob = true;
         }
     }
 
     if let Some(ref bg_val) = blood_group {
         let trimmed = bg_val.trim();
         if !trimmed.is_empty() {
-            // Whitelist valid blood groups
             let valid_groups = ["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"];
             if valid_groups.contains(&trimmed) {
-                updates.push(format!("BloodGroup = '{}'", trimmed));
-            } else {
-                tracing::warn!(student_id, blood_group = trimmed, "Invalid blood group — skipping");
+                updates.push("BloodGroup = ?".to_string());
+                bind_blood_group = true;
             }
         }
     }
 
-    if !updates.is_empty() {
-        let sql = format!(
-            "UPDATE studentdata SET {} WHERE `Student Cvue No.` = ?",
-            updates.join(", ")
-        );
-        sqlx::query::<sqlx::MySql>(&sql)
-            .bind(student_id as i32)
-            .execute(&state.db)
-            .await
-            .map_err(AppError::Db)?;
+    let sql = format!(
+        "UPDATE studentdata SET {} WHERE `Student Cvue No.` = ?",
+        updates.join(", ")
+    );
 
-        tracing::info!(student_id, updates = ?updates, "Updated student data");
+    let photo_col_val = format!("{}", student_id);
+    let mut q = sqlx::query::<sqlx::MySql>(&sql)
+        .bind(photo_col_val);
+
+    if bind_dob {
+        if let Some(ref dob_val) = dob {
+            let datetime_str = format!("{} 00:00:00", dob_val.trim());
+            q = q.bind(datetime_str);
+        }
     }
+
+    if bind_blood_group {
+        q = q.bind(blood_group.clone().unwrap_or_default());
+    }
+
+    q.bind(student_id as i32)
+        .execute(&state.db)
+        .await
+        .map_err(AppError::Db)?;
+
+    tracing::info!(student_id, updates = ?updates, "Updated student photo ID and fields in DB");
 
     // ── 10. Revoke token (one-time use) ──────────────────────────────────────
     cache::revoke_token(&state.redis, student_id).await
@@ -289,13 +300,37 @@ pub async fn download(
         return Err(AppError::Unauthorized("Token has been revoked or expired".into()));
     }
 
-    // Scan for existing photo file (jpeg, jpg, png)
+    // Query student database to get the Photo column filename reference
+    let row: Option<StudentRow> = sqlx::query_as::<sqlx::MySql, StudentRow>(
+        r#"SELECT `Student Name`, `Email ID`, `Student Cvue No.`, `DOB`, `BloodGroup`, `Batch`, `Photo`
+           FROM studentdata
+           WHERE `Student Cvue No.` = ?"#
+    )
+    .bind(student_id as i32)
+    .fetch_optional(&state.db)
+    .await
+    .map_err(AppError::Db)?;
+
+    let student = row.ok_or_else(|| {
+        AppError::NotFound(format!("Student with ID {} not found", student_id))
+    })?;
+
+    let photo_val = student.photo.ok_or_else(|| {
+        AppError::NotFound("No profile photo assigned in database".into())
+    })?;
+
+    let trimmed_photo = photo_val.trim();
+    if trimmed_photo.is_empty() {
+        return Err(AppError::NotFound("Profile photo record is empty in database".into()));
+    }
+
+    // Scan for existing photo file using the database column value as the filename prefix
     let photo_dir = Path::new(&state.config.photo_dir);
     let mut found_path = None;
     let mut mime_type = "image/jpeg";
 
     for ext in &["jpg", "jpeg", "png"] {
-        let path = photo_dir.join(format!("{}.{}", student_id, ext));
+        let path = photo_dir.join(format!("{}.{}", trimmed_photo, ext));
         if path.exists() {
             found_path = Some(path);
             if *ext == "png" {
@@ -307,7 +342,7 @@ pub async fn download(
 
     let path = match found_path {
         Some(p) => p,
-        None => return Err(AppError::NotFound("Profile photo not found".into())),
+        None => return Err(AppError::NotFound("Profile photo file not found on disk".into())),
     };
 
     // Read file bytes

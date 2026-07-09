@@ -54,12 +54,11 @@ pub async fn validate(
         AppError::NotFound(format!("Student with ID {} not found", student_id))
     })?;
 
-    // ── 4. Check if photo already exists on disk ─────────────────────────────
-    let has_existing_photo = ["jpg", "jpeg", "png"].iter().any(|ext| {
-        Path::new(&state.config.photo_dir)
-            .join(format!("{}.{}", student_id, ext))
-            .exists()
-    });
+    // ── 4. Check if photo already exists in database ─────────────────────────
+    let has_existing_photo = match &student.photo {
+        Some(photo_str) => !photo_str.trim().is_empty(),
+        None => false,
+    };
 
     // ── 5. Generate portal JWT ───────────────────────────────────────────────
     let now = Utc::now().timestamp() as usize;

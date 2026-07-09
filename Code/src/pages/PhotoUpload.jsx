@@ -134,8 +134,8 @@ function IDCardDisplay({
             mx="auto"
             borderRadius="2xl"
             overflow="hidden"
-            border="1px solid"
-            borderColor="gray.200"
+            border="2px solid"
+            borderColor="#f2c14e"
             boxShadow="0 12px 32px rgba(15, 23, 42, 0.08)"
             bg="white"
         >

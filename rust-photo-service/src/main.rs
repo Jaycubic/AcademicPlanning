@@ -59,9 +59,10 @@ async fn main() -> anyhow::Result<()> {
     let config = Arc::new(config::Config::from_env()?);
     tracing::info!(port = config.port, photo_dir = %config.photo_dir, "Starting rust-photo-service");
 
-    // Ensure photo directory exists
-    std::fs::create_dir_all(&config.photo_dir)
-        .map_err(|e| anyhow::anyhow!("Failed to create photo dir {}: {}", config.photo_dir, e))?;
+    // Ensure photo directory exists (warn if fails, e.g. local dev)
+    if let Err(e) = std::fs::create_dir_all(&config.photo_dir) {
+        tracing::warn!(photo_dir = %config.photo_dir, "Could not create photo dir (using database as primary store): {}", e);
+    }
 
     // ── MySQL pool ────────────────────────────────────────────────────────────
     let db = db::create_pool(&config.database_url, config.db_pool_max).await?;

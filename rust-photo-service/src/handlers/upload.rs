@@ -15,7 +15,7 @@ use std::path::Path;
 
 use crate::cache;
 use crate::handlers::AppState;
-use crate::models::{AppError, AppResult, PortalClaims, StudentRow};
+use crate::models::{AppError, AppResult, PortalClaims};
 
 /// Maximum dimension for the saved photo (width or height).
 const MAX_WIDTH: u32 = 600;

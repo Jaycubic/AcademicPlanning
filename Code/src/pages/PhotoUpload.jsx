@@ -42,6 +42,7 @@ import {
     ClockIcon,
     XMarkIcon,
     ArrowPathIcon,
+    UserIcon,
 } from '@heroicons/react/24/outline';
 import photoPortalService from '../services/photoPortalService';
 
@@ -52,6 +53,14 @@ const SESSION_DURATION = 1200; // 20 minutes in seconds
 
 // ─── Detect mobile device ────────────────────────────────────────────────────
 const isMobile = () => /Android|iPhone|iPad|iPod|webOS|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+
+// ─── Get Initials Helper ──────────────────────────────────────────────────────
+const getInitials = (name) => {
+    if (!name) return '?';
+    const parts = name.trim().split(/\s+/);
+    if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+    return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+};
 
 export default function PhotoUpload() {
     // ── State ────────────────────────────────────────────────────────────────
@@ -382,22 +391,8 @@ export default function PhotoUpload() {
                             </Text>
                         </Box>
                     </HStack>
-                    {step === 'upload' && (
-                        <HStack spacing={3}>
-                            <HStack
-                                spacing={2}
-                                bg={timeLeft < 120 ? 'red.50' : 'blue.50'}
-                                px={3}
-                                py={1.5}
-                                borderRadius="full"
-                                border="1px solid"
-                                borderColor={timeLeft < 120 ? 'red.200' : 'blue.200'}
-                            >
-                                <ClockIcon className="h-4 w-4" style={{ color: timeLeft < 120 ? '#ef4444' : '#2b6cb0' }} />
-                                <Text fontSize="sm" fontWeight="semibold" color={timeLeft < 120 ? 'red.600' : 'blue.600'} fontFamily="mono">
-                                    {formatTime(timeLeft)}
-                                </Text>
-                            </HStack>
+                    <HStack spacing={4}>
+                        {step === 'upload' && (
                             <Button
                                 size="sm"
                                 variant="outline"
@@ -407,8 +402,60 @@ export default function PhotoUpload() {
                             >
                                 Logout
                             </Button>
-                        </HStack>
-                    )}
+                        )}
+
+                        {/* Profile Avatar Circle */}
+                        <Tooltip label={studentInfo ? `Logged in as ${studentInfo.student_name}` : "Not logged in"}>
+                            <Flex
+                                align="center"
+                                justify="center"
+                                w="40px"
+                                h="40px"
+                                borderRadius="full"
+                                border="2px solid"
+                                borderColor={studentInfo ? "blue.500" : "gray.300"}
+                                overflow="hidden"
+                                bg="gray.100"
+                                cursor="pointer"
+                                shadow="sm"
+                                transition="all 0.2s"
+                                _hover={{ transform: 'scale(1.05)', borderColor: studentInfo ? 'blue.600' : 'gray.400' }}
+                            >
+                                {photoPreview ? (
+                                    <Image
+                                        src={photoPreview}
+                                        alt="Profile Preview"
+                                        w="100%"
+                                        h="100%"
+                                        objectFit="cover"
+                                    />
+                                ) : existingPhotoUrl ? (
+                                    <Image
+                                        src={existingPhotoUrl}
+                                        alt="Existing Profile"
+                                        w="100%"
+                                        h="100%"
+                                        objectFit="cover"
+                                    />
+                                ) : studentInfo ? (
+                                    <Flex
+                                        w="100%"
+                                        h="100%"
+                                        align="center"
+                                        justify="center"
+                                        bg="blue.600"
+                                        color="white"
+                                        fontWeight="bold"
+                                        fontSize="sm"
+                                    >
+                                        {getInitials(studentInfo.student_name)}
+                                    </Flex>
+                                ) : (
+                                    <Icon as={UserIcon} className="h-5 w-5 text-gray-400" />
+                                )}
+                            </Flex>
+                        </Tooltip>
+                    </HStack>
                 </Flex>
             </Box>
 
@@ -804,10 +851,10 @@ export default function PhotoUpload() {
                             <Button
                                 w="full"
                                 size="lg"
-                                bgGradient="linear(to-r, green.500, emerald.500)"
+                                bgGradient="linear(to-r, #1e3a8a, #2563EB)"
                                 color="white"
                                 borderRadius="xl"
-                                _hover={{ bgGradient: 'linear(to-r, green.400, emerald.400)', transform: 'translateY(-1px)', shadow: 'xl' }}
+                                _hover={{ bgGradient: 'linear(to-r, #1e40af, #3b82f6)', transform: 'translateY(-1px)', shadow: 'xl' }}
                                 _active={{ transform: 'translateY(0)' }}
                                 _disabled={{ opacity: 0.5, cursor: 'not-allowed', transform: 'none' }}
                                 transition="all 0.2s"
@@ -821,7 +868,7 @@ export default function PhotoUpload() {
                             </Button>
 
                             {/* Session progress bar */}
-                            <Box w="full">
+                            <Box w="full" display="none">
                                 <Progress
                                     value={(timeLeft / SESSION_DURATION) * 100}
                                     size="xs"

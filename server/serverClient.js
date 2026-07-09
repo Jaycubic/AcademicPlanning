@@ -1,6 +1,7 @@
 // serverClient.js
 const express = require('express');
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const helmet = require('helmet');
@@ -84,9 +85,10 @@ app.get('/photos/:filename', (req, res) => {
     }
 
     const remoteUrl = `${REMOTE_PHOTO_BASE}/${encodeURIComponent(filename)}`;
+    const clientModule = remoteUrl.startsWith('https') ? https : http;
 
     // Set a timeout for the remote request
-    const request = https.get(remoteUrl, { timeout: 8000 }, (remoteRes) => {
+    const request = clientModule.get(remoteUrl, { timeout: 8000 }, (remoteRes) => {
       // Forward remote status code
       res.statusCode = remoteRes.statusCode || 200;
 

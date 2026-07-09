@@ -478,7 +478,7 @@ export default function PhotoUpload() {
                     const photoUrl = URL.createObjectURL(photoBlob);
                     console.log('[PhotoPortal] Photo blob URL created:', photoUrl);
                     setExistingPhotoUrl(photoUrl);
-                    
+
                     // Pre-populate photoFile and preview with the existing photo blob
                     const file = new File([photoBlob], `${studentId}.jpg`, { type: photoBlob.type || 'image/jpeg' });
                     setPhotoFile(file);
@@ -788,7 +788,7 @@ export default function PhotoUpload() {
                                                     <IdentificationIcon className="h-5 w-5" style={{ color: '#718096' }} />
                                                 </InputLeftElement>
                                                 <Input
-                                                    placeholder="e.g. 240951"
+                                                    placeholder="e.g. 260XXX"
                                                     value={studentId}
                                                     onChange={e => setStudentId(e.target.value)}
                                                     onKeyDown={e => e.key === 'Enter' && handleValidate()}

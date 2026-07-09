@@ -550,82 +550,116 @@ export default function PhotoUpload() {
                     {/* ── STEP 2: Upload Form ────────────────────────────── */}
                     {step === 'upload' && studentInfo && (
                         <VStack spacing={5} animation="fadeIn 0.5s ease">
-                            {/* Student Info Card */}
-                            <Card
-                                bg="white"
-                                border="1px solid"
-                                borderColor="gray.200"
-                                borderRadius="2xl"
-                                w="full"
-                                shadow="md"
-                            >
-                                <CardBody p={{ base: 4, md: 6 }}>
-                                    <VStack spacing={3} align="stretch">
-                                        <HStack justify="space-between">
-                                            <Text fontSize="sm" fontWeight="semibold" color="blue.600">
-                                                VERIFIED STUDENT
-                                            </Text>
-                                            <Badge colorScheme="green" borderRadius="full" px={3}>
-                                                ✓ Verified
-                                            </Badge>
-                                        </HStack>
-                                        <Box bg="gray.50" p={4} borderRadius="xl" border="1px solid" borderColor="gray.100">
-                                            <VStack spacing={2} align="stretch">
-                                                <HStack justify="space-between">
-                                                    <Text fontSize="xs" color="gray.500">Name</Text>
-                                                    <Text fontSize="sm" color="gray.800" fontWeight="medium">{studentInfo.student_name}</Text>
-                                                </HStack>
-                                                <HStack justify="space-between">
-                                                    <Text fontSize="xs" color="gray.500">Student ID</Text>
-                                                    <Text fontSize="sm" color="gray.800" fontWeight="medium">{studentInfo.student_id}</Text>
-                                                </HStack>
-                                                <HStack justify="space-between">
-                                                    <Text fontSize="xs" color="gray.500">Email</Text>
-                                                    <Text fontSize="sm" color="gray.800" fontWeight="medium" isTruncated maxW="200px">{studentInfo.email || 'N/A'}</Text>
-                                                </HStack>
-                                                <HStack justify="space-between">
-                                                    <Text fontSize="xs" color="gray.500">Batch</Text>
-                                                    <Text fontSize="sm" color="gray.800" fontWeight="medium">{studentInfo.batch || 'N/A'}</Text>
-                                                </HStack>
-                                            </VStack>
-                                        </Box>
-                                    </VStack>
-                                </CardBody>
-                            </Card>
+                             {/* Student ID Card Redesign */}
+                             <Card
+                                 bg="white"
+                                 border="1px solid"
+                                 borderColor="gray.200"
+                                 borderRadius="2xl"
+                                 w="full"
+                                 shadow="md"
+                                 overflow="hidden"
+                             >
+                                 {/* ID Card Header Band */}
+                                 <Box
+                                     bgGradient="linear(to-r, #1e3a8a, #2563EB)"
+                                     px={4}
+                                     py={2}
+                                     color="white"
+                                     display="flex"
+                                     alignItems="center"
+                                     justifyContent="space-between"
+                                 >
+                                     <HStack spacing={2}>
+                                         <Image
+                                             src="/Images/FLAME.png"
+                                             alt="FLAME Logo"
+                                             w="18px"
+                                             h="18px"
+                                         />
+                                         <Text fontSize="9px" fontWeight="bold" letterSpacing="wider">
+                                             FLAME UNIVERSITY • STUDENT ID
+                                         </Text>
+                                     </HStack>
+                                     <Badge colorScheme="green" fontSize="9px" borderRadius="full" px={2} py={0.5}>
+                                         ✓ Verified
+                                     </Badge>
+                                 </Box>
 
-                            {/* Existing Photo Card */}
-                            {studentInfo.has_existing_photo && existingPhotoUrl && (
-                                <Card
-                                    bg="white"
-                                    border="1px solid"
-                                    borderColor="gray.200"
-                                    borderRadius="2xl"
-                                    w="full"
-                                    shadow="md"
-                                >
-                                    <CardBody p={{ base: 4, md: 6 }}>
-                                        <VStack spacing={3} align="center">
-                                            <Text fontSize="sm" fontWeight="semibold" color="gray.550" alignSelf="start">
-                                                CURRENT PHOTO ON FILE
-                                            </Text>
-                                            <Image
-                                                src={existingPhotoUrl}
-                                                alt="Current profile photo"
-                                                borderRadius="xl"
-                                                objectFit="cover"
-                                                maxW="180px"
-                                                maxH="220px"
-                                                border="1px solid"
-                                                borderColor="gray.200"
-                                                shadow="sm"
-                                            />
-                                            <Text fontSize="xs" color="gray.500" textAlign="center">
-                                                This is your current active ID card photo.
-                                            </Text>
-                                        </VStack>
-                                    </CardBody>
-                                </Card>
-                            )}
+                                 <CardBody p={0}>
+                                     <Flex
+                                         p={5}
+                                         direction={{ base: 'column', sm: 'row' }}
+                                         align="center"
+                                         justify="start"
+                                         gap={6}
+                                     >
+                                         {/* Left Column: ID Photo Box */}
+                                         <Box
+                                             w="110px"
+                                             h="140px"
+                                             borderRadius="lg"
+                                             border="1px solid"
+                                             borderColor="gray.200"
+                                             bg="gray.50"
+                                             overflow="hidden"
+                                             position="relative"
+                                             shadow="sm"
+                                             display="flex"
+                                             alignItems="center"
+                                             justifyContent="center"
+                                         >
+                                             {photoPreview ? (
+                                                 <Image
+                                                     src={photoPreview}
+                                                     alt="Student Photo Preview"
+                                                     w="100%"
+                                                     h="100%"
+                                                     objectFit="cover"
+                                                 />
+                                             ) : existingPhotoUrl ? (
+                                                 <Image
+                                                     src={existingPhotoUrl}
+                                                     alt="Current Student Photo"
+                                                     w="100%"
+                                                     h="100%"
+                                                     objectFit="cover"
+                                                 />
+                                             ) : (
+                                                 <VStack spacing={1}>
+                                                     <Icon as={UserIcon} className="h-8 w-8 text-gray-300" style={{ color: '#cbd5e1' }} />
+                                                     <Text fontSize="9px" fontWeight="medium" color="gray.400" textAlign="center">
+                                                         No Photo on File
+                                                     </Text>
+                                                 </VStack>
+                                             )}
+                                         </Box>
+
+                                         {/* Right Column: ID Details */}
+                                         <VStack align="start" spacing={2.5} flex={1} w="full">
+                                             <Text fontSize="md" fontWeight="bold" color="gray.800" pb={1} borderBottom="1px solid" borderColor="gray.100" w="full">
+                                                 {studentInfo.student_name}
+                                             </Text>
+                                             <VStack align="stretch" spacing={1.5} w="full">
+                                                 <HStack justify="space-between">
+                                                     <Text fontSize="xs" fontWeight="semibold" color="gray.400">STUDENT ID</Text>
+                                                     <Text fontSize="xs" fontWeight="medium" color="gray.700">{studentInfo.student_id}</Text>
+                                                 </HStack>
+                                                 <HStack justify="space-between">
+                                                     <Text fontSize="xs" fontWeight="semibold" color="gray.400">EMAIL</Text>
+                                                     <Text fontSize="xs" fontWeight="medium" color="gray.700" isTruncated maxW={{ base: '180px', sm: '220px' }}>
+                                                         {studentInfo.email || 'N/A'}
+                                                     </Text>
+                                                 </HStack>
+                                                 <HStack justify="space-between">
+                                                     <Text fontSize="xs" fontWeight="semibold" color="gray.400">BATCH</Text>
+                                                     <Text fontSize="xs" fontWeight="medium" color="gray.700">{studentInfo.batch || 'N/A'}</Text>
+                                                 </HStack>
+                                             </VStack>
+                                         </VStack>
+                                     </Flex>
+                                 </CardBody>
+                             </Card>
 
                             {/* Photo Upload Card */}
                             <Card

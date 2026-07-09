@@ -472,16 +472,26 @@ export default function PhotoUpload() {
 
                 // Securely fetch existing photo
                 try {
+                    console.log('[PhotoPortal] Fetching existing photo with token:', result.token ? 'present' : 'missing');
                     const photoBlob = await photoPortalService.fetchExistingPhoto(result.token);
+                    console.log('[PhotoPortal] Photo blob received:', photoBlob?.size, 'bytes, type:', photoBlob?.type);
                     const photoUrl = URL.createObjectURL(photoBlob);
+                    console.log('[PhotoPortal] Photo blob URL created:', photoUrl);
                     setExistingPhotoUrl(photoUrl);
                     
                     // Pre-populate photoFile and preview with the existing photo blob
                     const file = new File([photoBlob], `${studentId}.jpg`, { type: photoBlob.type || 'image/jpeg' });
                     setPhotoFile(file);
                     setPhotoPreview(photoUrl);
+                    console.log('[PhotoPortal] photoFile and photoPreview set successfully');
                 } catch (photoErr) {
-                    console.error("Failed to fetch existing photo:", photoErr);
+                    console.error("[PhotoPortal] Failed to fetch existing photo:", photoErr);
+                    toast({
+                        title: 'Could not load existing photo',
+                        description: photoErr.message || 'Photo fetch failed',
+                        status: 'warning',
+                        duration: 5000,
+                    });
                 }
             }
         } catch (error) {

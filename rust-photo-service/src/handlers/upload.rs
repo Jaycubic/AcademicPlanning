@@ -324,19 +324,52 @@ pub async fn download(
         return Err(AppError::NotFound("Profile photo record is empty in database".into()));
     }
 
-    // Scan for existing photo file using the database column value as the filename prefix
+    // Resolve path referencing the database column value
     let photo_dir = Path::new(&state.config.photo_dir);
     let mut found_path = None;
     let mut mime_type = "image/jpeg";
 
-    for ext in &["jpg", "jpeg", "png"] {
-        let path = photo_dir.join(format!("{}.{}", trimmed_photo, ext));
+    let file_name = if trimmed_photo.contains('/') || trimmed_photo.contains('\\') {
+        Path::new(trimmed_photo)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or(trimmed_photo)
+    } else {
+        trimmed_photo
+    };
+
+    let has_ext = file_name.len() > 4 && (
+        file_name.ends_with(".jpg") ||
+        file_name.ends_with(".jpeg") ||
+        file_name.ends_with(".png")
+    );
+
+    if has_ext {
+        let path = photo_dir.join(file_name);
         if path.exists() {
             found_path = Some(path);
-            if *ext == "png" {
+            if file_name.ends_with(".png") {
                 mime_type = "image/png";
             }
-            break;
+        } else {
+            let raw_path = Path::new(trimmed_photo);
+            if raw_path.is_absolute() && raw_path.exists() {
+                found_path = Some(raw_path.to_path_buf());
+                if trimmed_photo.ends_with(".png") {
+                    mime_type = "image/png";
+                }
+            }
+        }
+    } else {
+        for ext in &["jpg", "jpeg", "png"] {
+            let path = photo_dir.join(format!("{}.{}", file_name, ext));
+            if path.exists() {
+                found_path = Some(path);
+                if *ext == "png" {
+                    mime_type = "image/png";
+                }
+                break;
+            }
         }
     }
 

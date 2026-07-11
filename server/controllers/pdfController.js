@@ -55,9 +55,9 @@ const getPhotoPath = (photoId) => {
 };
 
 // Helper function to format dates as DD-MM-YYYY
-// Includes a sanitizer that subtracts 1 day to correct the UTC-to-local shift (+1 day discrepancy)
-// so that e.g. 15 July shifts back to the correct 14 July on ID cards.
-const formatDate = (date, subtractOneDay = true) => {
+// Dates arrive as timezone-neutral YYYY-MM-DD strings (from studentService / fourthYearRoutes)
+// so no day-shifting is needed — just reformat to DD-MM-YYYY.
+const formatDate = (date) => {
     if (!date) return 'N/A';
 
     let d;
@@ -65,6 +65,7 @@ const formatDate = (date, subtractOneDay = true) => {
         // If it's a string, try to parse YYYY-MM-DD manually as a local date
         const match = date.match(/^(\d{4})-(\d{2})-(\d{2})/);
         if (match) {
+            // Construct as local date to avoid any UTC shifting
             d = new Date(parseInt(match[1]), parseInt(match[2]) - 1, parseInt(match[3]));
         } else {
             // Check if it's already in DD-MM-YYYY format
@@ -77,27 +78,16 @@ const formatDate = (date, subtractOneDay = true) => {
         }
     } else {
         d = (date instanceof Date) ? new Date(date.getTime()) : new Date(date);
-    }
-
-    if (isNaN(d.getTime())) return 'Invalid Date';
-
-    // For 4th year records (subtractOneDay === false), ensure we don't drop a day due to timezone shift on Date objects
-    if (!subtractOneDay) {
+        // If it's a Date object at UTC midnight, use UTC components to avoid local timezone shift
         if (d.getUTCHours() === 0 && d.getUTCMinutes() === 0) {
             const day   = String(d.getUTCDate()).padStart(2, '0');
             const month = String(d.getUTCMonth() + 1).padStart(2, '0');
             const year  = d.getUTCFullYear();
             return `${day}-${month}-${year}`;
-        } else {
-            const day   = String(d.getDate()).padStart(2, '0');
-            const month = String(d.getMonth() + 1).padStart(2, '0');
-            const year  = d.getFullYear();
-            return `${day}-${month}-${year}`;
         }
     }
 
-    // Apply sanitizer: Subtract 1 day (24 hours) to shift it back to the correct date
-    d.setDate(d.getDate() - 1);
+    if (isNaN(d.getTime())) return 'Invalid Date';
 
     const day   = String(d.getDate()).padStart(2, '0');
     const month = String(d.getMonth() + 1).padStart(2, '0');
@@ -327,8 +317,8 @@ const triggerFourthYearPDFGeneration = async (req, res) => {
             return {
                 StudentName   : s.StudentName || 'N/A',
                 StudentCvueNo : s.StudentCvueNo?.toString() || 'N/A',
-                DOB           : formatDate(s.DOB, false),
-                Validity      : formatDate(s.Validity, false),
+                DOB           : formatDate(s.DOB),
+                Validity      : formatDate(s.Validity),
                 Blood         : s.BloodGroup  || 'N/A',
                 Batch         : batch,
                 Photo         : photoBase64,

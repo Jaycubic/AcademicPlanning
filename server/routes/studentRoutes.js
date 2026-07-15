@@ -20,6 +20,7 @@ const {
   getRCNames,
   getStudentPhoto,
   uploadStudentPhoto,
+  getPhotoIdStats,
 } = require("../controllers/StudentController");
 
 const multer = require('multer');
@@ -49,6 +50,7 @@ router.get("/student-info", getStudentInfo);
 router.get("/housing-details", getHousingDetails);
 router.get("/tracking-info", getTrackingInfo);
 router.get("/rc-names", getRCNames);
+router.get("/photo-id-stats", getPhotoIdStats);
 
 // CRUD routes
 router.get("/", getAllStudents);

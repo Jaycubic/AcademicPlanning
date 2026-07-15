@@ -486,19 +486,20 @@ function StudentInfoTable() {
                                         <Th color="white" borderColor="white">DOB</Th>
                                         <Th color="white" borderColor="white">Blood Group</Th>
                                         <Th color="white" borderColor="white">Validity</Th>
+                                        <Th color="white" borderColor="white">Uploaded At</Th>
                                         <Th color="white" borderColor="white">Actions</Th>
                                     </Tr>
                                 </Thead>
                                 <Tbody>
                                     {isLoading ? (
                                         <Tr>
-                                            <Td colSpan={8} textAlign="center" py={8} borderColor={borderColor}>
+                                            <Td colSpan={9} textAlign="center" py={8} borderColor={borderColor}>
                                                 <Spinner size="sm" mr={2} /> Loading...
                                             </Td>
                                         </Tr>
                                     ) : students.length === 0 ? (
                                         <Tr>
-                                            <Td colSpan={8} textAlign="center" py={8} borderColor={borderColor}>
+                                            <Td colSpan={9} textAlign="center" py={8} borderColor={borderColor}>
                                                 No students found
                                             </Td>
                                         </Tr>
@@ -544,6 +545,11 @@ function StudentInfoTable() {
                                                     <Badge colorScheme="blue" fontSize="xs">
                                                         {student.Validity ? formatDate(student.Validity) : 'N/A'}
                                                     </Badge>
+                                                </Td>
+                                                <Td borderColor={borderColor}>
+                                                    <Text fontSize="xs" color={student.Photo_Uploaded_At ? 'green.500' : 'gray.400'}>
+                                                        {student.Photo_Uploaded_At ? formatDate(student.Photo_Uploaded_At) : '—'}
+                                                    </Text>
                                                 </Td>
                                                 <Td borderColor={borderColor}>
                                                     <Tooltip label="View details" hasArrow>

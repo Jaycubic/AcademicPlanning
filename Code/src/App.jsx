@@ -49,6 +49,7 @@ const CertificatesTable = lazy(() => import('./pages/CertificatesTable'))
 const VisitingFacultyPayment = lazy(() => import('./pages/VisitingFacultyPayment'))
 const FacultyPaymentView = lazy(() => import('./pages/FacultyPaymentView'))
 const PhotoUpload = lazy(() => import('./pages/PhotoUpload'))
+const PhotoIdDashboard = lazy(() => import('./pages/PhotoIdDashboard'))
 
 // Loading fallback component (restored to Chakra for theme consistency)
 const LoadingFallback = () => (
@@ -111,6 +112,7 @@ function App() {
             <Route path="/certificates" element={<CertificatesTable />} />
             <Route path="/visiting-faculty-payment" element={<VisitingFacultyPayment />} />
             <Route path="/my-payments" element={<FacultyPaymentView />} />
+            <Route path="/photo-id-dashboard" element={<PhotoIdDashboard />} />
             <Route path="/" element={<Dashboard />} />
           </Route>
 

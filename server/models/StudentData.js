@@ -159,6 +159,21 @@ const StudentData = sequelize.define(
       type: DataTypes.INTEGER,
       allowNull: true,
     },
+    Photo_Uploaded_At: {
+      type: DataTypes.DATE,
+      field: "Photo_Uploaded_At",
+      allowNull: true,
+    },
+    IdCardGeneratedStatus: {
+      type: DataTypes.TINYINT,
+      defaultValue: 0,
+      allowNull: false,
+    },
+    IdCardGenerated_At: {
+      type: DataTypes.DATE,
+      field: "IdCardGenerated_At",
+      allowNull: true,
+    },
   },
   {
     tableName: "studentdata",

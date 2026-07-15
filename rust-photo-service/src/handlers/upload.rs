@@ -186,8 +186,9 @@ pub async fn upload(
     let mut bind_dob = false;
     let mut bind_blood_group = false;
 
-    // Always update Photo column with the student ID string
+    // Always update Photo column with the student ID string and record upload timestamp
     updates.push("Photo = ?".to_string());
+    updates.push("Photo_Uploaded_At = NOW()".to_string());
 
     if let Some(ref dob_val) = dob {
         let trimmed = dob_val.trim();

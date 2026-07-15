@@ -258,6 +258,12 @@ const triggerPDFGeneration = async (req, res) => {
         fs.writeFileSync(outputPath, pdfBytes);
         console.log(`PDF saved to ${outputPath}`);
 
+        // Mark these students as ID card generated
+        await StudentData.update(
+            { IdCardGeneratedStatus: 1, IdCardGenerated_At: new Date() },
+            { where: { StudentCvueNo: { [Op.in]: ids } } }
+        );
+
         const pdfUrl = `/generated_pdfs/${path.basename(outputPath)}`;
         res.json({ message: 'PDF generated successfully', path: pdfUrl });
 
@@ -431,6 +437,12 @@ const triggerFourthYearPDFGeneration = async (req, res) => {
         const pdfBytes = await finalDoc.save();
         fs.writeFileSync(outputPath, pdfBytes);
         console.log(`[4thYear PDF] Saved to ${outputPath}`);
+
+        // Mark these students as ID card generated (in MySQL studentdata)
+        await StudentData.update(
+            { IdCardGeneratedStatus: 1, IdCardGenerated_At: new Date() },
+            { where: { StudentCvueNo: { [Op.in]: ids } } }
+        );
 
         const pdfUrl = `/generated_pdfs/${path.basename(outputPath)}`;
         res.json({ message: '4th Year PDF generated successfully', path: pdfUrl });

@@ -846,6 +846,95 @@ const uploadStudentPhoto = async (req, res) => {
   }
 };
 
+// ── Photo & ID Card Statistics ──────────────────────────────────────────────
+const getPhotoIdStats = async (req, res) => {
+  try {
+    const { batch, date, detailed } = req.query;
+
+    // Base WHERE clause
+    const conditions = [];
+    const replacements = {};
+
+    if (batch) {
+      conditions.push('`Batch` = :batch');
+      replacements.batch = batch;
+    }
+
+    const whereSQL = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    // ── Aggregate stats per batch ────────────────────────────────────────
+    const statsSQL = `
+      SELECT
+        \`Batch\` AS batch,
+        COUNT(*) AS totalStudents,
+        SUM(CASE WHEN Photo IS NOT NULL AND TRIM(Photo) != '' THEN 1 ELSE 0 END) AS withPhoto,
+        SUM(CASE WHEN Photo IS NULL OR TRIM(Photo) = '' THEN 1 ELSE 0 END) AS withoutPhoto,
+        SUM(CASE WHEN Photo_Uploaded_At IS NOT NULL THEN 1 ELSE 0 END) AS uploaded,
+        SUM(CASE WHEN Photo_Uploaded_At IS NULL THEN 1 ELSE 0 END) AS notUploaded,
+        ${date ? `SUM(CASE WHEN DATE(Photo_Uploaded_At) = :date THEN 1 ELSE 0 END)` : '0'} AS uploadedOnDate,
+        SUM(CASE WHEN IdCardGeneratedStatus = 1 THEN 1 ELSE 0 END) AS idCardGenerated,
+        SUM(CASE WHEN IdCardGeneratedStatus = 0 THEN 1 ELSE 0 END) AS idCardNotGenerated
+      FROM studentdata
+      ${whereSQL}
+      GROUP BY \`Batch\`
+      ORDER BY \`Batch\`
+    `;
+
+    if (date) {
+      replacements.date = date;
+    }
+
+    const stats = await sequelize.query(statsSQL, {
+      replacements,
+      type: QueryTypes.SELECT,
+    });
+
+    // ── Overall totals ──────────────────────────────────────────────────
+    const totals = stats.reduce((acc, row) => {
+      acc.totalStudents += Number(row.totalStudents);
+      acc.withPhoto += Number(row.withPhoto);
+      acc.withoutPhoto += Number(row.withoutPhoto);
+      acc.uploaded += Number(row.uploaded);
+      acc.notUploaded += Number(row.notUploaded);
+      acc.uploadedOnDate += Number(row.uploadedOnDate);
+      acc.idCardGenerated += Number(row.idCardGenerated);
+      acc.idCardNotGenerated += Number(row.idCardNotGenerated);
+      return acc;
+    }, {
+      totalStudents: 0, withPhoto: 0, withoutPhoto: 0,
+      uploaded: 0, notUploaded: 0, uploadedOnDate: 0,
+      idCardGenerated: 0, idCardNotGenerated: 0,
+    });
+
+    // ── Detailed student list (optional) ────────────────────────────────
+    let students = [];
+    if (detailed === 'true') {
+      const detailSQL = `
+        SELECT
+          \`Student Cvue No.\` AS studentId,
+          \`Student Name\` AS studentName,
+          \`Batch\` AS batch,
+          Photo,
+          Photo_Uploaded_At AS photoUploadedAt,
+          IdCardGeneratedStatus AS idCardGenerated,
+          IdCardGenerated_At AS idCardGeneratedAt
+        FROM studentdata
+        ${whereSQL}
+        ORDER BY \`Batch\`, \`Student Name\`
+      `;
+      students = await sequelize.query(detailSQL, {
+        replacements,
+        type: QueryTypes.SELECT,
+      });
+    }
+
+    res.json({ stats, totals, students });
+  } catch (error) {
+    logger.error({ error: error.message }, "Error in getPhotoIdStats");
+    res.status(500).json({ message: 'Failed to fetch photo/ID card stats', error: error.message });
+  }
+};
+
 module.exports = {
   getTotalStudentCount,
   getGenderBatchCount,
@@ -866,4 +955,5 @@ module.exports = {
   getRCNames,
   getStudentPhoto,
   uploadStudentPhoto,
+  getPhotoIdStats,
 };

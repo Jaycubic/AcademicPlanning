@@ -136,6 +136,21 @@ class StudentInfoService {
     }
   }
 
+  async getPhotoIdStats(filters = {}) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.get(`${API_URL}/photo-id-stats`, {
+        params: filters,
+        headers,
+        withCredentials: true
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, 'Failed to fetch photo/ID card stats');
+    }
+  }
+
   handleError(error, defaultMessage) {
     const errorDetails = {
       message: error.message,

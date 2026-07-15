@@ -27,9 +27,9 @@ async function updateBatchAcademicYears() {
     const currentMonth = currentDate.getMonth() + 1;  // 1-12
     const currentYear = currentDate.getFullYear();
 
-    // Determine current academic year start: Aug 1
+    // Determine current academic year start: July 1
     let currentAcadStartYear = currentYear;
-    if (currentMonth < 8) {
+    if (currentMonth < 7) {
       currentAcadStartYear = currentYear - 1;
     }
     const currentAcadYearStr = `${currentAcadStartYear}-${currentAcadStartYear + 1}`;

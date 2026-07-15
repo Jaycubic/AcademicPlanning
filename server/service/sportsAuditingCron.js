@@ -19,7 +19,7 @@ async function performGlobalSportsAudit() {
     const currentMonth = currentDate.getMonth() + 1;
     const currentYear = currentDate.getFullYear();
     let currentAcadStartYear = currentYear;
-    if (currentMonth < 8) {
+    if (currentMonth < 7) {
       currentAcadStartYear = currentYear - 1;
     }
     const currentAcadYear = `${currentAcadStartYear}-${currentAcadStartYear + 1}`;

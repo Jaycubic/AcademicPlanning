@@ -62,7 +62,7 @@ function StudentInfoTable() {
     const [totalCount, setTotalCount] = useState(0);
     const [batches, setBatches] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
-    const [filters, setFilters] = useState({ search: '', batch: '', gender: '' });
+    const [filters, setFilters] = useState({ search: '', batch: '', gender: '', uploadedAt: '' });
     const [currentPage, setCurrentPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -127,7 +127,7 @@ function StudentInfoTable() {
         };
 
         fetchData();
-    }, [currentPage, filters.search, filters.batch, filters.gender]);
+    }, [currentPage, filters.search, filters.batch, filters.gender, filters.uploadedAt]);
 
     // Handle student selection
     const handleSelectStudent = (studentCvueNo) => {
@@ -456,6 +456,16 @@ function StudentInfoTable() {
                                 <option value="Male">Male</option>
                                 <option value="Female">Female</option>
                             </Select>
+                            <InputGroup maxW={{ md: '200px' }}>
+                                <InputLeftElement pointerEvents="none">
+                                    <CalendarDaysIcon className="h-5 w-5 text-gray.450" />
+                                </InputLeftElement>
+                                <Input
+                                    type="date"
+                                    value={filters.uploadedAt}
+                                    onChange={e => setFilters({ ...filters, uploadedAt: e.target.value })}
+                                />
+                            </InputGroup>
                         </Stack>
 
                         <Text color={textColor} fontSize="sm" mb={4}>

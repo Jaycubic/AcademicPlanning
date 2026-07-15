@@ -29,9 +29,10 @@ const getTotalStudentCount = async (req, res) => {
     const search = req.query.search || '';
     const batch = req.query.batch || '';
     const gender = req.query.gender || '';
+    const uploadedAt = req.query.uploadedAt || '';
 
     let whereClause = {};
-    if (search || batch || gender) {
+    if (search || batch || gender || uploadedAt) {
       whereClause = {
         [Sequelize.Op.and]: [],
       };
@@ -57,9 +58,18 @@ const getTotalStudentCount = async (req, res) => {
       if (gender) {
         whereClause[Sequelize.Op.and].push({ Gender: gender });
       }
+
+      if (uploadedAt) {
+        whereClause[Sequelize.Op.and].push(
+          Sequelize.where(
+            Sequelize.fn('DATE', Sequelize.col('Photo_Uploaded_At')),
+            uploadedAt
+          )
+        );
+      }
     }
 
-    const cachedKey = `totalStudentCount:search:${search}:batch:${batch}:gender:${gender}`;
+    const cachedKey = `totalStudentCount:search:${search}:batch:${batch}:gender:${gender}:uploadedAt:${uploadedAt}`;
     const cachedData = await redisClient.get(cachedKey);
     if (cachedData) {
       logger.info('Serving totalStudentCount from Redis cache');
@@ -573,18 +583,19 @@ const getStudentInfo = async (req, res) => {
     const search = req.query.search || '';
     const batch = req.query.batch || '';
     const gender = req.query.gender || '';
+    const uploadedAt = req.query.uploadedAt || '';
     const limit = 100;
     const offset = (page - 1) * limit;
 
-    const cachedKey = `studentInfo:page:${page}:search:${search}:batch:${batch}:gender:${gender}`;
+    const cachedKey = `studentInfo:page:${page}:search:${search}:batch:${batch}:gender:${gender}:uploadedAt:${uploadedAt}`;
     const cachedData = await redisClient.get(cachedKey);
     if (cachedData) {
-      console.log(`Serving studentInfo page ${page} with search "${search}", batch "${batch}", gender "${gender}" from Redis cache`);
+      console.log(`Serving studentInfo page ${page} with search "${search}", batch "${batch}", gender "${gender}", uploadedAt "${uploadedAt}" from Redis cache`);
       return res.json(JSON.parse(cachedData));
     }
 
     let whereClause = {};
-    if (search || batch || gender) {
+    if (search || batch || gender || uploadedAt) {
       whereClause = {
         [Sequelize.Op.and]: [],
       };
@@ -610,6 +621,15 @@ const getStudentInfo = async (req, res) => {
       if (gender) {
         whereClause[Sequelize.Op.and].push({ Gender: gender });
       }
+
+      if (uploadedAt) {
+        whereClause[Sequelize.Op.and].push(
+          Sequelize.where(
+            Sequelize.fn('DATE', Sequelize.col('Photo_Uploaded_At')),
+            uploadedAt
+          )
+        );
+      }
     }
 
     const students = await StudentData.findAll({
@@ -632,7 +652,8 @@ const getStudentInfo = async (req, res) => {
         "MotherEmailID",
         "MotherMobileNo",
         "BloodGroup",
-        "Validity"
+        "Validity",
+        "Photo_Uploaded_At"
       ],
       where: whereClause,
       raw: true,
@@ -642,7 +663,7 @@ const getStudentInfo = async (req, res) => {
 
     await redisClient.setEx(cachedKey, 600, JSON.stringify(students));
     const io = getIo();
-    io.emit('studentInfoUpdated', { page, search, batch, gender, data: students });
+    io.emit('studentInfoUpdated', { page, search, batch, gender, uploadedAt, data: students });
     res.json(students);
   } catch (error) {
     console.error("Error in getStudentInfo:", error);

@@ -115,6 +115,7 @@ export const NAVIGATION_DATA = [
     icon: QueueListIcon,
     children: [
       { name: 'Dean\'s Roll of Honour', href: '/certificates', icon: DocumentIcon, roles: ['admin', 'AdminLite'] },
+      { name: 'Photo & ID Dashboard', href: '/photo-id-dashboard', icon: ChartBarIcon, roles: ['admin', 'AdminLite'] },
       { name: 'Student ID cards Generation', href: '/id-cards', icon: IdentificationIcon, roles: ['admin', 'AdminLite'] },
       { name: '4th Year ID Cards Generation', href: '/fourth-year-id-cards', icon: IdentificationIcon, roles: ['admin', 'AdminLite'] },
       { name: 'Task Allocation', href: '/task-manager', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'] },

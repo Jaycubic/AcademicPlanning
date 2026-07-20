@@ -2,8 +2,8 @@
 // Public Photo Upload Portal — accessible at /PhotoUpload without login.
 // Students validate their ID, see a big FLAME-style ID card, tap the photo to
 // capture/upload via a pop-up modal, and use the pencil icon to edit DOB + Blood Group inline.
-// Features: webcam capture (front cam on laptop, back cam on phone), drag-and-drop,
-// live preview, 20-minute session timer, responsive mobile-first design.
+// Features: AI-powered face detection with auto-capture (MediaPipe), selfie camera default,
+// camera flip, drag-and-drop, live preview, 20-minute session timer, responsive mobile-first design.
 
 import { useState, useEffect, useRef, useCallback, Fragment } from 'react';
 import {
@@ -53,14 +53,12 @@ import {
     SparklesIcon,
 } from '@heroicons/react/24/outline';
 import photoPortalService from '../services/photoPortalService';
+import FaceDetectionCamera from '../components/FaceDetectionCamera';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'];
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
 const SESSION_DURATION = 1200; // 20 minutes in seconds
-
-// ─── Detect mobile device ────────────────────────────────────────────────────
-const isMobile = () => /Android|iPhone|iPad|iPod|webOS|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
 
 // ─── Get Initials Helper ──────────────────────────────────────────────────────
 const getInitials = (name) => {
@@ -369,12 +367,6 @@ export default function PhotoUpload() {
     // Photo capture/upload modal
     const { isOpen, onOpen, onClose } = useDisclosure();
 
-    // Webcam
-    const [showWebcam, setShowWebcam] = useState(false);
-    const [webcamStream, setWebcamStream] = useState(null);
-    const videoRef = useRef(null);
-    const canvasRef = useRef(null);
-
     // Session timer
     const [timeLeft, setTimeLeft] = useState(SESSION_DURATION);
     const timerRef = useRef(null);
@@ -415,15 +407,6 @@ export default function PhotoUpload() {
         return `${m}:${s.toString().padStart(2, '0')}`;
     };
 
-    // ── Cleanup webcam on unmount ────────────────────────────────────────────
-    useEffect(() => {
-        return () => {
-            if (webcamStream) {
-                webcamStream.getTracks().forEach(t => t.stop());
-            }
-        };
-    }, [webcamStream]);
-
     // ── Handle Reset ─────────────────────────────────────────────────────────
     const handleReset = () => {
         setStep('validate');
@@ -440,7 +423,6 @@ export default function PhotoUpload() {
         setBloodGroup('');
         setIsEditingDetails(false);
         setTimeLeft(SESSION_DURATION);
-        stopWebcam();
         onClose();
         clearInterval(timerRef.current);
     };
@@ -563,8 +545,6 @@ export default function PhotoUpload() {
 
         setPhotoFile(file);
         setPhotoPreview(URL.createObjectURL(file));
-        setShowWebcam(false);
-        stopWebcam();
         onClose();
         toast({ title: 'Photo added', description: 'It now appears on your ID card.', status: 'success', duration: 2500 });
     };
@@ -579,93 +559,24 @@ export default function PhotoUpload() {
         handleFileSelect(file);
     };
 
-    // ── Webcam ───────────────────────────────────────────────────────────────
-    const startWebcam = async () => {
-        try {
-            const mobile = isMobile();
-            const constraints = {
-                video: {
-                    facingMode: mobile ? { exact: 'environment' } : 'user',
-                    width: { ideal: 640 },
-                    height: { ideal: 480 },
-                },
-            };
-            const stream = await navigator.mediaDevices.getUserMedia(constraints);
-            setWebcamStream(stream);
-            setShowWebcam(true);
-
-            // Wait for videoRef to be available
-            setTimeout(() => {
-                if (videoRef.current) {
-                    videoRef.current.srcObject = stream;
-                    videoRef.current.play();
-                }
-            }, 100);
-        } catch (err) {
-            // Fallback: try without exact facingMode
-            try {
-                const stream = await navigator.mediaDevices.getUserMedia({
-                    video: { width: { ideal: 640 }, height: { ideal: 480 } },
-                });
-                setWebcamStream(stream);
-                setShowWebcam(true);
-                setTimeout(() => {
-                    if (videoRef.current) {
-                        videoRef.current.srcObject = stream;
-                        videoRef.current.play();
-                    }
-                }, 100);
-            } catch (fallbackErr) {
-                toast({
-                    title: 'Camera Unavailable',
-                    description: 'Could not access the camera. Please use file upload instead.',
-                    status: 'error',
-                    duration: 4000,
-                });
-            }
-        }
+    // ── AI Camera capture callback ────────────────────────────────────────────
+    const handleAICameraCapture = (file) => {
+        setPhotoFile(file);
+        setPhotoPreview(URL.createObjectURL(file));
+        onClose();
+        toast({ title: 'Photo captured', description: 'It now appears on your ID card.', status: 'success', duration: 2500 });
     };
 
-    const stopWebcam = () => {
-        if (webcamStream) {
-            webcamStream.getTracks().forEach(t => t.stop());
-            setWebcamStream(null);
-        }
-        setShowWebcam(false);
+    // ── Show AI camera (replaces old startWebcam) ────────────────────────────
+    const [showAICamera, setShowAICamera] = useState(false);
+
+    const startAICamera = () => {
+        setShowAICamera(true);
     };
 
-    const capturePhoto = () => {
-        if (!videoRef.current || !canvasRef.current) return;
-
-        const video = videoRef.current;
-        const canvas = canvasRef.current;
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        const ctx = canvas.getContext('2d');
-
-        // On front-facing camera (laptop), mirror the image
-        if (!isMobile()) {
-            ctx.translate(canvas.width, 0);
-            ctx.scale(-1, 1);
-        }
-
-        ctx.drawImage(video, 0, 0);
-
-        canvas.toBlob((blob) => {
-            if (blob) {
-                const file = new File([blob], `${studentId}_webcam.jpg`, { type: 'image/jpeg' });
-                setPhotoFile(file);
-                setPhotoPreview(URL.createObjectURL(blob));
-                stopWebcam();
-                onClose();
-                toast({ title: 'Photo captured', description: 'It now appears on your ID card.', status: 'success', duration: 2500 });
-            }
-        }, 'image/jpeg', 0.92);
-    };
-
-    // ── Modal close (also stops the webcam if running) ───────────────────────
+    // ── Modal close ──────────────────────────────────────────────────────────
     const handleModalClose = () => {
-        stopWebcam();
+        setShowAICamera(false);
         onClose();
     };
 
@@ -956,59 +867,24 @@ export default function PhotoUpload() {
                 <ModalOverlay />
                 <ModalContent borderRadius={{ base: 0, sm: '2xl' }} mx={{ base: 0, sm: 4 }}>
                     <ModalHeader fontSize="md" color="gray.800">
-                        {showWebcam ? 'Take a Photo' : 'Add Your Photo'}
+                        {showAICamera ? (
+                            <HStack spacing={2}>
+                                <Icon as={SparklesIcon} boxSize={4} color="blue.500" />
+                                <Text>AI Photo Capture</Text>
+                            </HStack>
+                        ) : 'Add Your Photo'}
                     </ModalHeader>
                     <ModalCloseButton />
                     <ModalBody pb={6}>
-                        {showWebcam ? (
-                            <Box position="relative" w="full" borderRadius="xl" overflow="hidden" border="2px solid rgba(59, 130, 246, 0.3)">
-                                <video
-                                    ref={videoRef}
-                                    autoPlay
-                                    playsInline
-                                    muted
-                                    style={{
-                                        width: '100%',
-                                        maxHeight: '400px',
-                                        objectFit: 'cover',
-                                        transform: isMobile() ? 'none' : 'scaleX(-1)',
-                                    }}
-                                />
-                                <canvas ref={canvasRef} style={{ display: 'none' }} />
-
-                                {/* Portrait guide overlay */}
-                                <Box
-                                    position="absolute"
-                                    top="50%"
-                                    left="50%"
-                                    transform="translate(-50%, -50%)"
-                                    w="160px"
-                                    h="200px"
-                                    border="2px dashed rgba(255,255,255,0.5)"
-                                    borderRadius="xl"
-                                    pointerEvents="none"
-                                />
-
-                                <HStack position="absolute" bottom={3} left="50%" transform="translateX(-50%)" spacing={3}>
-                                    <Button
-                                        size="md"
-                                        colorScheme="blue"
-                                        borderRadius="full"
-                                        onClick={capturePhoto}
-                                        leftIcon={<CameraIcon className="h-5 w-5" />}
-                                    >
-                                        Capture
-                                    </Button>
-                                    <IconButton
-                                        icon={<XMarkIcon className="h-5 w-5" />}
-                                        borderRadius="full"
-                                        colorScheme="red"
-                                        variant="solid"
-                                        onClick={stopWebcam}
-                                        aria-label="Close camera"
-                                    />
-                                </HStack>
-                            </Box>
+                        {showAICamera ? (
+                            <FaceDetectionCamera
+                                studentId={studentId}
+                                onCapture={(file) => {
+                                    handleAICameraCapture(file);
+                                    setShowAICamera(false);
+                                }}
+                                onClose={() => setShowAICamera(false)}
+                            />
                         ) : (
                             <VStack spacing={4}>
                                 <Box
@@ -1062,14 +938,13 @@ export default function PhotoUpload() {
                                     </Button>
                                     <Button
                                         size="sm"
-                                        variant="outline"
-                                        borderColor="gray.300"
-                                        color="gray.700"
-                                        _hover={{ bg: 'gray.50', borderColor: 'blue.400' }}
-                                        leftIcon={<CameraIcon className="h-4 w-4" />}
-                                        onClick={startWebcam}
+                                        bgGradient="linear(to-r, #1e3a8a, #2563EB)"
+                                        color="white"
+                                        _hover={{ bgGradient: 'linear(to-r, #1e40af, #3b82f6)' }}
+                                        leftIcon={<SparklesIcon className="h-4 w-4" />}
+                                        onClick={startAICamera}
                                     >
-                                        {isMobile() ? 'Take Photo' : 'Use Webcam'}
+                                        AI Camera
                                     </Button>
                                 </HStack>
                             </VStack>

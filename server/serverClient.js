@@ -23,8 +23,9 @@ app.use(
           "default-src": ["'self'"],
 
           // ── scripts ─────────────────────────────────────────────────────────
-          "script-src": ["'self'", "'unsafe-inline'", "'unsafe-eval'",
+          "script-src": ["'self'", "'unsafe-inline'", "'unsafe-eval'", "'wasm-unsafe-eval'",
             "https://apis.google.com",
+            "https://cdn.jsdelivr.net",
             "https://static.cloudflareinsights.com"],
 
           // ── styles ──────────────────────────────────────────────────────────
@@ -46,10 +47,13 @@ app.use(
           // IMPORTANT: The ServiceWorker intercepts ALL fetch() calls including
           // Google Fonts. Both googleapis.com AND gstatic.com must be listed
           // here to prevent the SW from throwing CSP violations.
+          // MediaPipe: cdn.jsdelivr.net (WASM runtime) + storage.googleapis.com (model)
           "connect-src": [
             "'self'",
             "https://fonts.googleapis.com",
             "https://fonts.gstatic.com",
+            "https://cdn.jsdelivr.net",
+            "https://storage.googleapis.com",
             "http://flameprogramoffice.in",
             "https://flameprogramoffice.in",
             "ws://flameprogramoffice.in",

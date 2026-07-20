@@ -71,11 +71,6 @@ function StatCard({ label, value, total, icon, colorScheme, helpText }) {
             <Icon as={icon} boxSize={5} color={`${colorScheme}.500`} />
           </Box>
         </Flex>
-        {total > 0 && (
-          <Text fontSize="xs" fontWeight="600" color={`${colorScheme}.500`} mt={1}>
-            {pct}%
-          </Text>
-        )}
       </CardBody>
     </Card>
   );
@@ -257,14 +252,6 @@ export default function PhotoIdDashboard() {
                   total={totals.totalStudents}
                   icon={CheckCircleIcon}
                   colorScheme="teal"
-                  helpText={selectedDate ? `${totals.uploadedOnDate} on ${selectedDate}` : `${totals.notUploaded} not yet`}
-                />
-                <StatCard
-                  label="ID Cards Generated"
-                  value={totals.idCardGenerated}
-                  total={totals.totalStudents}
-                  icon={IdentificationIcon}
-                  colorScheme="purple"
                   helpText={`${totals.idCardNotGenerated} pending`}
                 />
               </SimpleGrid>
@@ -286,52 +273,34 @@ export default function PhotoIdDashboard() {
                         <Thead>
                           <Tr bg={gradientBg}>
                             <Th color="white" borderColor="white">Batch</Th>
-                            <Th color="white" borderColor="white" isNumeric>Total Students</Th>
-                            <Th color="white" borderColor="white" isNumeric>With Photo</Th>
-                            <Th color="white" borderColor="white" isNumeric>No Photo</Th>
-                            <Th color="white" borderColor="white" isNumeric>Uploaded</Th>
-                            {selectedDate && <Th color="white" borderColor="white" isNumeric>On {selectedDate}</Th>}
-                            <Th color="white" borderColor="white" isNumeric>ID Generated</Th>
-                            <Th color="white" borderColor="white" isNumeric>ID Pending</Th>
-                            <Th color="white" borderColor="white">Photo Coverage</Th>
+                            <Th color="white" borderColor="white" textAlign="center">Total Students</Th>
+                            <Th color="white" borderColor="white" textAlign="center">With Photo</Th>
+                            <Th color="white" borderColor="white" textAlign="center">No Photo</Th>
+                            <Th color="white" borderColor="white" textAlign="center">Uploaded</Th>
+                            {selectedDate && <Th color="white" borderColor="white" textAlign="center">On {selectedDate}</Th>}
+                            <Th color="white" borderColor="white" textAlign="center">ID Generated</Th>
+                            <Th color="white" borderColor="white" textAlign="center">ID Pending</Th>
                           </Tr>
                         </Thead>
                         <Tbody>
                           {stats.map((row) => {
-                            const photoPct = row.totalStudents > 0
-                              ? Math.round((row.withPhoto / row.totalStudents) * 100)
-                              : 0;
                             return (
                               <Tr key={row.batch} _hover={{ bg: hoverBg }}>
                                 <Td fontWeight="semibold" borderColor={borderColor}>{row.batch || 'N/A'}</Td>
-                                <Td isNumeric borderColor={borderColor}>{row.totalStudents}</Td>
-                                <Td isNumeric borderColor={borderColor}>
+                                <Td borderColor={borderColor} textAlign="center">{row.totalStudents}</Td>
+                                <Td borderColor={borderColor} textAlign="center">
                                   <Badge colorScheme="green" variant="subtle">{row.withPhoto}</Badge>
                                 </Td>
-                                <Td isNumeric borderColor={borderColor}>
+                                <Td borderColor={borderColor} textAlign="center">
                                   <Badge colorScheme="red" variant="subtle">{row.withoutPhoto}</Badge>
                                 </Td>
-                                <Td isNumeric borderColor={borderColor}>{row.uploaded}</Td>
-                                {selectedDate && <Td isNumeric borderColor={borderColor}>{row.uploadedOnDate}</Td>}
-                                <Td isNumeric borderColor={borderColor}>
+                                <Td borderColor={borderColor} textAlign="center">{row.uploaded}</Td>
+                                {selectedDate && <Td borderColor={borderColor} textAlign="center">{row.uploadedOnDate}</Td>}
+                                <Td borderColor={borderColor} textAlign="center">
                                   <Badge colorScheme="purple" variant="subtle">{row.idCardGenerated}</Badge>
                                 </Td>
-                                <Td isNumeric borderColor={borderColor}>
+                                <Td borderColor={borderColor} textAlign="center">
                                   <Badge colorScheme="orange" variant="subtle">{row.idCardNotGenerated}</Badge>
-                                </Td>
-                                <Td borderColor={borderColor}>
-                                  <HStack spacing={2}>
-                                    <Progress
-                                      value={photoPct}
-                                      colorScheme={photoPct >= 80 ? 'green' : photoPct >= 50 ? 'yellow' : 'red'}
-                                      size="sm"
-                                      w="80px"
-                                      borderRadius="full"
-                                    />
-                                    <Text fontSize="xs" fontWeight="bold" minW="30px">
-                                      {photoPct}%
-                                    </Text>
-                                  </HStack>
                                 </Td>
                               </Tr>
                             );
@@ -359,47 +328,47 @@ export default function PhotoIdDashboard() {
                         <Table variant="simple" size="sm">
                           <Thead position="sticky" top={0} zIndex={1}>
                             <Tr bg={gradientBg}>
-                              <Th color="white" borderColor="white">Student ID</Th>
-                              <Th color="white" borderColor="white">Name</Th>
+                              <Th color="white" borderColor="white" textAlign="center">Student ID</Th>
+                              <Th color="white" borderColor="white" textAlign="center">Name</Th>
                               <Th color="white" borderColor="white">Batch</Th>
-                              <Th color="white" borderColor="white">Photo Status</Th>
-                              <Th color="white" borderColor="white">Uploaded At</Th>
-                              <Th color="white" borderColor="white">ID Card</Th>
-                              <Th color="white" borderColor="white">ID Generated At</Th>
+                              <Th color="white" borderColor="white" textAlign="center">Photo Status</Th>
+                              <Th color="white" borderColor="white" textAlign="center">Uploaded At</Th>
+                              <Th color="white" borderColor="white" textAlign="center">ID Card</Th>
+                              <Th color="white" borderColor="white" textAlign="center">ID Generated At</Th>
                             </Tr>
                           </Thead>
                           <Tbody>
                             {filteredStudents.slice(0, 500).map((s) => (
                               <Tr key={s.studentId} _hover={{ bg: hoverBg }}>
-                                <Td fontWeight="semibold" fontFamily="mono" borderColor={borderColor}>{s.studentId}</Td>
-                                <Td borderColor={borderColor}>{s.studentName || '—'}</Td>
+                                <Td fontWeight="semibold" fontFamily="mono" borderColor={borderColor} textAlign="center">{s.studentId}</Td>
+                                <Td borderColor={borderColor} textAlign="center">{s.studentName || '—'}</Td>
                                 <Td borderColor={borderColor}>{s.batch || '—'}</Td>
-                                <Td borderColor={borderColor}>
+                                <Td borderColor={borderColor} textAlign="center">
                                   {s.Photo ? (
                                     <Badge colorScheme="green" variant="subtle" fontSize="xs">
-                                      <HStack spacing={1}>
+                                      <HStack spacing={1} justify="center">
                                         <Icon as={CheckCircleIcon} boxSize={3.5} />
                                         <Text>Yes</Text>
                                       </HStack>
                                     </Badge>
                                   ) : (
                                     <Badge colorScheme="red" variant="subtle" fontSize="xs">
-                                      <HStack spacing={1}>
+                                      <HStack spacing={1} justify="center">
                                         <Icon as={XCircleIcon} boxSize={3.5} />
                                         <Text>Missing</Text>
                                       </HStack>
                                     </Badge>
                                   )}
                                 </Td>
-                                <Td fontSize="xs" color="gray.500" borderColor={borderColor}>{formatDateTime(s.photoUploadedAt)}</Td>
-                                <Td borderColor={borderColor}>
+                                <Td fontSize="xs" color="gray.500" borderColor={borderColor} textAlign="center">{formatDateTime(s.photoUploadedAt)}</Td>
+                                <Td borderColor={borderColor} textAlign="center">
                                   {s.idCardGenerated ? (
                                     <Badge colorScheme="purple" variant="subtle" fontSize="xs">Generated</Badge>
                                   ) : (
                                     <Badge colorScheme="orange" variant="subtle" fontSize="xs">Pending</Badge>
                                   )}
                                 </Td>
-                                <Td fontSize="xs" color="gray.500" borderColor={borderColor}>{formatDateTime(s.idCardGeneratedAt)}</Td>
+                                <Td fontSize="xs" color="gray.500" borderColor={borderColor} textAlign="center">{formatDateTime(s.idCardGeneratedAt)}</Td>
                               </Tr>
                             ))}
                             {filteredStudents.length === 0 && (

@@ -53,7 +53,7 @@ import {
     SparklesIcon,
 } from '@heroicons/react/24/outline';
 import photoPortalService from '../services/photoPortalService';
-import FaceDetectionCamera from '../components/FaceDetectionCamera';
+import FaceDetectionCamera, { preloadFaceDetector } from '../components/FaceDetectionCamera';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'];
@@ -366,6 +366,18 @@ export default function PhotoUpload() {
 
     // Photo capture/upload modal
     const { isOpen, onOpen, onClose } = useDisclosure();
+
+    // ── Preload AI Face Detector in the background ───────────────────────────
+    // Starts loading WASM + BlazeFace model as soon as this page mounts,
+    // so by the time the user validates and clicks "AI Camera" the detector
+    // is already warmed up (near-instant instead of 3-4s wait).
+    useEffect(() => {
+        preloadFaceDetector().catch(() => {
+            // Silently ignore — if it fails here, the FaceDetectionCamera
+            // component will show its own error message when the user
+            // actually tries to open the camera.
+        });
+    }, []);
 
     // Session timer
     const [timeLeft, setTimeLeft] = useState(SESSION_DURATION);

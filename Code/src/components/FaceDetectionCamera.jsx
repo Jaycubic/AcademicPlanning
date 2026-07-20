@@ -512,6 +512,13 @@ export default function FaceDetectionCamera({ onCapture, onClose, studentId = 'p
         countdownStartRef.current = null;
         setFaceStatus('searching');
         setCountdownValue(3);
+
+        // Ensure the video is still playing — some browsers pause it
+        // after canvas.toBlob / drawImage interactions
+        const video = videoRef.current;
+        if (video && video.paused && streamRef.current) {
+            video.play().catch(() => {});
+        }
     };
 
     // ── Use Photo ───────────────────────────────────────────────────────────
@@ -570,7 +577,7 @@ export default function FaceDetectionCamera({ onCapture, onClose, studentId = 'p
                         </Text>
                     </HStack>
                     <Text fontSize="xs" color="gray.400">
-                        Powered by Google MediaPipe • runs on your device
+                        Powered by Google • runs on your device
                     </Text>
                 </VStack>
             </VStack>

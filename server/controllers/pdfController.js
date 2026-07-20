@@ -95,6 +95,144 @@ const formatDate = (date) => {
     return `${day}-${month}-${year}`;
 };
 
+// ── Multi-template helpers ──────────────────────────────────────────────────
+
+// Template base directory (production path)
+const TEMPLATE_DIR = '/opt/View/AcademicPlanning/server/controllers';
+
+/**
+ * Return the path to the template PDF that supports `n` cards per page.
+ *   n === 5  →  IDtemplate.pdf       (original naming kept)
+ *   n === 1–4 → ID_template_{n}.pdf
+ */
+const getTemplatePath = (n) => {
+    if (n === 5) return path.join(TEMPLATE_DIR, 'IDtemplate.pdf');
+    return path.join(TEMPLATE_DIR, `ID_template_${n}.pdf`);
+};
+
+/**
+ * Given a total number of students, compute the optimal sequence of
+ * template sizes so that every page is fully utilised (zero blank cards).
+ *
+ * Strategy: fill as many 5-card pages as possible, then use the exact
+ * remainder template (1–4) for leftovers.
+ *
+ * Returns an array of numbers, e.g. [5, 5, 3] for 13 students.
+ */
+const computePagePlan = (total) => {
+    if (total <= 0) return [];
+    const plan = [];
+    const fullPages = Math.floor(total / 5);
+    const remainder = total % 5;
+    for (let i = 0; i < fullPages; i++) plan.push(5);
+    if (remainder > 0) plan.push(remainder);
+    return plan;
+};
+
+/**
+ * Render a single page: load the appropriate template, fill text fields,
+ * draw Batch in white, and place photos.
+ *
+ * @param {PDFDocument} finalDoc  – the output document to append to
+ * @param {Array}       students  – slice of student objects for this page
+ * @param {number}      slotsOnPage – how many card slots the template has (1–5)
+ */
+const renderPage = async (finalDoc, students, slotsOnPage) => {
+    const templateBytes = fs.readFileSync(getTemplatePath(slotsOnPage));
+    const pdf      = await PDFDocument.load(templateBytes);
+    const form     = pdf.getForm();
+    const boldFont = await pdf.embedFont(StandardFonts.HelveticaBold);
+    const page     = pdf.getPages()[0];
+
+    // 1) Fill text fields: Name, StudentID, DOB, Validity, Blood
+    for (let i = 0; i < students.length; i++) {
+        const student = students[i];
+        const slot    = i + 1; // 1-based
+        for (const label of ['Name', 'StudentID', 'DOB', 'Validity', 'Blood']) {
+            const fieldName = label + (slot > 1 ? ` ${slot}` : '');
+            try {
+                const field = form.getTextField(fieldName);
+                let txt;
+                if (label === 'Name')           txt = student.StudentName;
+                else if (label === 'StudentID') txt = student.StudentCvueNo;
+                else {
+                    const key = label === 'DOB' ? 'DOB' : label === 'Validity' ? 'Validity' : 'Blood';
+                    txt = `: ${student[key]}`;
+                }
+                field.setText(txt);
+                const size = (label === 'Name' || label === 'StudentID') ? 10 : 8;
+                field.setFontSize(size);
+                field.updateAppearances(boldFont);
+            } catch (_) { /* field absent on template — ignore */ }
+        }
+    }
+
+    // 2) Draw Batch in white
+    for (let i = 0; i < students.length; i++) {
+        const student = students[i];
+        let batch = student.Batch;
+        if (typeof batch === 'string' && batch.startsWith('PH') && batch.length > 3) {
+            batch = batch.slice(0, 3);
+        }
+        const fieldName = 'Batch' + (i > 0 ? ` ${i + 1}` : '');
+        try {
+            const acroField = form.getTextField(fieldName).acroField;
+            acroField.dict.set(PDFName.of('MaxLen'), PDFNumber.of(3));
+            const widget = acroField.getWidgets()[0];
+            const { x, y, width, height } = widget.getRectangle();
+            const fontSize   = 8;
+            const textWidth  = boldFont.widthOfTextAtSize(batch, fontSize);
+            const textHeight = boldFont.heightAtSize(fontSize);
+            page.drawText(batch, {
+                x    : x + (width  - textWidth)  / 2,
+                y    : y + (height - textHeight) / 2,
+                size : fontSize,
+                font : boldFont,
+                color: rgb(1, 1, 1),
+            });
+        } catch (e) {
+            console.warn(`Batch draw failed for ${fieldName}:`, e);
+        }
+    }
+
+    // 3) Place photos
+    for (let i = 0; i < students.length; i++) {
+        const student = students[i];
+        if (!student.Photo) continue;
+        const slotIndex      = i + 1;
+        const photoFieldName = slotIndex === 1 ? 'Photo' : `Photo ${slotIndex}`;
+        try {
+            const photoField = form.getTextField(photoFieldName);
+            const widgets    = photoField.acroField.getWidgets();
+            if (widgets.length) {
+                const widget     = widgets[0];
+                const rect       = widget.getRectangle();
+                const imageBytes = Buffer.from(student.Photo, 'base64');
+                let embeddedImage;
+                try {
+                    embeddedImage = await pdf.embedJpg(imageBytes);
+                } catch {
+                    embeddedImage = await pdf.embedPng(imageBytes);
+                }
+                const scale = Math.min(rect.width / embeddedImage.width, rect.height / embeddedImage.height);
+                const w = embeddedImage.width  * scale;
+                const h = embeddedImage.height * scale;
+                const x = rect.x + (rect.width  - w) / 2;
+                const y = rect.y + (rect.height - h) / 2;
+                page.drawImage(embeddedImage, { x, y, width: w, height: h });
+            }
+        } catch (err) {
+            console.warn(`Error placing photo for ${photoFieldName}:`, err);
+        }
+    }
+
+    form.flatten();
+    const [copiedPage] = await finalDoc.copyPages(pdf, [0]);
+    finalDoc.addPage(copiedPage);
+};
+
+// ── PDF Generation Endpoints ────────────────────────────────────────────────
+
 const triggerPDFGeneration = async (req, res) => {
     try {
         const { studentIds } = req.body;
@@ -135,122 +273,19 @@ const triggerPDFGeneration = async (req, res) => {
         });
 
         // Paths
-        const templatePath = '/opt/View/AcademicPlanning/server/controllers/IDtemplate.pdf';
         const outputDir = '/opt/View/AcademicPlanning/server/generated_pdfs';
         if (!fs.existsSync(outputDir)) fs.mkdirSync(outputDir, { recursive: true });
         const outputPath = path.join(outputDir, `student_ids_${Date.now()}.pdf`);
 
-        // Load template
-        const templateBytes = fs.readFileSync(templatePath);
-        const finalDoc = await PDFDocument.create();
-        const studentsPerPage = 5;
-        const pagesNeeded = Math.ceil(studentsForPDF.length / studentsPerPage);
+        // Build final PDF using optimal multi-template page plan
+        const finalDoc  = await PDFDocument.create();
+        const pagePlan  = computePagePlan(studentsForPDF.length);
+        let offset = 0;
 
-        // Font reference
-        const nameFont = StandardFonts.HelveticaBold;
-
-        for (let p = 0; p < pagesNeeded; p++) {
-            const pdf = await PDFDocument.load(templateBytes);
-            const form = pdf.getForm();
-            const boldFont = await pdf.embedFont(nameFont);
-            const page = pdf.getPages()[0];
-
-            const slice = studentsForPDF.slice(p * studentsPerPage, (p + 1) * studentsPerPage);
-
-            // 1) Fill text fields: Name, StudentID, DOB, Validity, Blood
-            for (let i = 0; i < slice.length; i++) {
-                const student = slice[i];
-                const slot = i + 1; // 1–5
-                for (const label of ['Name', 'StudentID', 'DOB', 'Validity', 'Blood']) {
-                    const fieldName = label + (slot > 1 ? ` ${slot}` : '');
-                    try {
-                        const field = form.getTextField(fieldName);
-                        let txt;
-                        if (label === 'Name') txt = student.StudentName;
-                        else if (label === 'StudentID') txt = student.StudentCvueNo;
-                        else {
-                            // DOB, Validity, Blood
-                            const key = label === 'DOB' ? 'DOB' : label === 'Validity' ? 'Validity' : 'Blood';
-                            txt = `: ${student[key]}`;
-                        }
-                        field.setText(txt);
-                        const size = (label === 'Name' || label === 'StudentID') ? 10 : 8;
-                        field.setFontSize(size);
-                        field.updateAppearances(boldFont);
-                    } catch (_) {
-                        // field might not exist on template—ignore
-                    }
-                }
-            }
-
-            // 2) Draw Batch manually in white
-            for (let i = 0; i < slice.length; i++) {
-                const student = slice[i];
-                let batch = student.Batch;
-                if (typeof batch === 'string' && batch.startsWith('PH') && batch.length > 3) {
-                    batch = batch.slice(0, 3);
-                }
-                const fieldName = 'Batch' + (i > 0 ? ` ${i + 1}` : '');
-                try {
-                    const acroField = form.getTextField(fieldName).acroField;
-                    acroField.dict.set(PDFName.of('MaxLen'), PDFNumber.of(3));
-                    const widget = acroField.getWidgets()[0];
-                    const { x, y, width, height } = widget.getRectangle();
-
-                    const fontSize = 8;
-                    const textWidth = boldFont.widthOfTextAtSize(batch, fontSize);
-                    const textHeight = boldFont.heightAtSize(fontSize);
-                    const drawX = x + (width - textWidth) / 2;
-                    const drawY = y + (height - textHeight) / 2;
-
-                    page.drawText(batch, {
-                        x: drawX,
-                        y: drawY,
-                        size: fontSize,
-                        font: boldFont,
-                        color: rgb(1, 1, 1),
-                    });
-                } catch (e) {
-                    console.warn(`Batch draw failed for ${fieldName}:`, e);
-                }
-            }
-
-            // 3) **Re‑added**: Place photos
-            for (let i = 0; i < slice.length; i++) {
-                const student = slice[i];
-                if (!student.Photo) continue; // skip if no photo
-                const slotIndex = i + 1;
-                const photoFieldName = slotIndex === 1 ? 'Photo' : `Photo ${slotIndex}`;
-                try {
-                    const photoField = form.getTextField(photoFieldName);
-                    const widgets = photoField.acroField.getWidgets();
-                    if (widgets.length) {
-                        const widget = widgets[0];
-                        const rect = widget.getRectangle();
-                        const imageBytes = Buffer.from(student.Photo, 'base64');
-                        // Try JPG first; if it fails use PNG
-                        let embeddedImage;
-                        try {
-                            embeddedImage = await pdf.embedJpg(imageBytes);
-                        } catch {
-                            embeddedImage = await pdf.embedPng(imageBytes);
-                        }
-                        // scale to fit
-                        const scale = Math.min(rect.width / embeddedImage.width, rect.height / embeddedImage.height);
-                        const w = embeddedImage.width * scale;
-                        const h = embeddedImage.height * scale;
-                        const x = rect.x + (rect.width - w) / 2;
-                        const y = rect.y + (rect.height - h) / 2;
-                        page.drawImage(embeddedImage, { x, y, width: w, height: h });
-                    }
-                } catch (err) {
-                    console.warn(`Error placing photo for ${photoFieldName}:`, err);
-                }
-            }
-
-            form.flatten();
-            const [copiedPage] = await finalDoc.copyPages(pdf, [0]);
-            finalDoc.addPage(copiedPage);
+        for (const slotsOnPage of pagePlan) {
+            const slice = studentsForPDF.slice(offset, offset + slotsOnPage);
+            await renderPage(finalDoc, slice, slotsOnPage);
+            offset += slotsOnPage;
         }
 
         // Save and write
@@ -331,107 +366,20 @@ const triggerFourthYearPDFGeneration = async (req, res) => {
             };
         });
 
-        // Paths — same template as regular ID cards
-        const templatePath = '/opt/View/AcademicPlanning/server/controllers/IDtemplate.pdf';
+        // Paths — uses multi-template system (same as regular ID cards)
         const outputDir    = '/opt/View/AcademicPlanning/server/generated_pdfs';
         if (!fs.existsSync(outputDir)) fs.mkdirSync(outputDir, { recursive: true });
         const outputPath = path.join(outputDir, `fourth_year_ids_${Date.now()}.pdf`);
 
-        // Load template and build final PDF — identical rendering pipeline
-        const templateBytes    = fs.readFileSync(templatePath);
-        const finalDoc         = await PDFDocument.create();
-        const studentsPerPage  = 5;
-        const pagesNeeded      = Math.ceil(studentsForPDF.length / studentsPerPage);
-        const nameFont         = StandardFonts.HelveticaBold;
+        // Build final PDF using optimal multi-template page plan
+        const finalDoc = await PDFDocument.create();
+        const pagePlan = computePagePlan(studentsForPDF.length);
+        let offset = 0;
 
-        for (let p = 0; p < pagesNeeded; p++) {
-            const pdf      = await PDFDocument.load(templateBytes);
-            const form     = pdf.getForm();
-            const boldFont = await pdf.embedFont(nameFont);
-            const page     = pdf.getPages()[0];
-            const slice    = studentsForPDF.slice(p * studentsPerPage, (p + 1) * studentsPerPage);
-
-            // 1) Fill text fields
-            for (let i = 0; i < slice.length; i++) {
-                const student = slice[i];
-                const slot    = i + 1;
-                for (const label of ['Name', 'StudentID', 'DOB', 'Validity', 'Blood']) {
-                    const fieldName = label + (slot > 1 ? ` ${slot}` : '');
-                    try {
-                        const field = form.getTextField(fieldName);
-                        let txt;
-                        if (label === 'Name')      txt = student.StudentName;
-                        else if (label === 'StudentID') txt = student.StudentCvueNo;
-                        else {
-                            const key = label === 'DOB' ? 'DOB' : label === 'Validity' ? 'Validity' : 'Blood';
-                            txt = `: ${student[key]}`;
-                        }
-                        field.setText(txt);
-                        const size = (label === 'Name' || label === 'StudentID') ? 10 : 8;
-                        field.setFontSize(size);
-                        field.updateAppearances(boldFont);
-                    } catch (_) { /* field absent on template — ignore */ }
-                }
-            }
-
-            // 2) Draw Batch in white
-            for (let i = 0; i < slice.length; i++) {
-                const student   = slice[i];
-                const fieldName = 'Batch' + (i > 0 ? ` ${i + 1}` : '');
-                try {
-                    const acroField = form.getTextField(fieldName).acroField;
-                    acroField.dict.set(PDFName.of('MaxLen'), PDFNumber.of(3));
-                    const widget     = acroField.getWidgets()[0];
-                    const { x, y, width, height } = widget.getRectangle();
-                    const fontSize   = 8;
-                    const textWidth  = boldFont.widthOfTextAtSize(student.Batch, fontSize);
-                    const textHeight = boldFont.heightAtSize(fontSize);
-                    page.drawText(student.Batch, {
-                        x    : x + (width  - textWidth)  / 2,
-                        y    : y + (height - textHeight) / 2,
-                        size : fontSize,
-                        font : boldFont,
-                        color: rgb(1, 1, 1),
-                    });
-                } catch (e) {
-                    console.warn(`[4thYear PDF] Batch draw failed for ${fieldName}:`, e);
-                }
-            }
-
-            // 3) Place photos
-            for (let i = 0; i < slice.length; i++) {
-                const student       = slice[i];
-                if (!student.Photo) continue;
-                const slotIndex     = i + 1;
-                const photoFieldName = slotIndex === 1 ? 'Photo' : `Photo ${slotIndex}`;
-                try {
-                    const photoField = form.getTextField(photoFieldName);
-                    const widgets    = photoField.acroField.getWidgets();
-                    if (widgets.length) {
-                        const widget     = widgets[0];
-                        const rect       = widget.getRectangle();
-                        const imageBytes = Buffer.from(student.Photo, 'base64');
-                        let embeddedImage;
-                        try {
-                            embeddedImage = await pdf.embedJpg(imageBytes);
-                        } catch {
-                            embeddedImage = await pdf.embedPng(imageBytes);
-                        }
-                        const scale = Math.min(rect.width / embeddedImage.width, rect.height / embeddedImage.height);
-                        const w     = embeddedImage.width  * scale;
-                        const h     = embeddedImage.height * scale;
-                        const x     = rect.x + (rect.width  - w) / 2;
-                        const y     = rect.y + (rect.height - h) / 2;
-                        page.drawImage(embeddedImage, { x, y, width: w, height: h });
-                    }
-                } catch (err) {
-                    console.warn(`[4thYear PDF] Photo error for ${photoFieldName}:`, err);
-                }
-            }
-
-            form.flatten();
-            const [copiedPage] = await finalDoc.copyPages(pdf, [0]);
-            finalDoc.addPage(copiedPage);
+        for (const slotsOnPage of pagePlan) {
+            const slice = studentsForPDF.slice(offset, offset + slotsOnPage);
+            await renderPage(finalDoc, slice, slotsOnPage);
+            offset += slotsOnPage;
         }
 
         const pdfBytes = await finalDoc.save();

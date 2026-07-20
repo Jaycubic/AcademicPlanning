@@ -3,6 +3,12 @@
 // AI-powered face detection camera component using Google MediaPipe Face Detector.
 // Runs entirely in the browser via WASM — zero server-side compute.
 //
+// WASM runtime + model are served from THIS app's own /public directory
+// (see setup instructions at the bottom of this file / README) rather than
+// from jsDelivr + storage.googleapis.com. This removes two external
+// dependencies from the capture flow and avoids relying on CDN uptime for
+// a required step of student enrollment.
+//
 // Features:
 //   • Selfie camera by default, with flip button
 //   • Real-time face detection overlay (bounding box + keypoints)
@@ -10,6 +16,7 @@
 //   • Countdown animation before auto-capture
 //   • Manual capture mode toggle
 //   • Post-capture preview with Retake / Use Photo
+//   • GPU delegate with automatic CPU fallback if GPU init fails
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
@@ -21,9 +28,12 @@ import {
     SparklesIcon, CheckIcon,
 } from '@heroicons/react/24/outline';
 
-// ─── Constants ──────────────────────────────────────────────────────────────
-const MEDIAPIPE_WASM_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm';
-const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite';
+// ─── Locally-hosted asset paths ─────────────────────────────────────────────
+// These are served from this app's own /public folder — NOT a CDN.
+// See "SERVER SETUP" notes at the bottom of this file for how these
+// files get there.
+const MEDIAPIPE_WASM_BASE = '/mediapipe/wasm';
+const MODEL_URL = '/mediapipe/models/blaze_face_short_range.tflite';
 
 // Face quality thresholds
 const MIN_FACE_RATIO = 0.12;     // Face must be at least 12% of frame width
@@ -32,9 +42,6 @@ const CENTER_TOLERANCE = 0.25;   // Face center must be within 25% of frame cent
 const STABILITY_DURATION = 1500; // 1.5s stable detection before countdown starts
 const COUNTDOWN_DURATION = 3000; // 3s visible countdown
 const MIN_CONFIDENCE = 0.65;     // Minimum detection confidence
-
-// ─── Detect mobile device ───────────────────────────────────────────────────
-const isMobileDevice = () => /Android|iPhone|iPad|iPod|webOS|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
 
 /**
  * FaceDetectionCamera — self-contained camera with AI face detection.
@@ -73,28 +80,84 @@ export default function FaceDetectionCamera({ onCapture, onClose, studentId = 'p
                 setIsLoading(true);
                 setLoadError(null);
 
-                // Dynamically import to avoid SSR issues and enable code-splitting
-                const { FaceDetector, FilesetResolver } = await import('@mediapipe/tasks-vision');
+                // Step 1: Import the MediaPipe Tasks Vision module
+                console.log('[FaceDetector] Step 1/3: Importing @mediapipe/tasks-vision...');
+                let FaceDetector, FilesetResolver;
+                try {
+                    const module = await import('@mediapipe/tasks-vision');
+                    FaceDetector = module.FaceDetector;
+                    FilesetResolver = module.FilesetResolver;
+                    console.log('[FaceDetector] ✓ Module imported successfully.');
+                } catch (importErr) {
+                    console.error('[FaceDetector] ✗ FAILED to import @mediapipe/tasks-vision');
+                    console.error('[FaceDetector]   Run: npm install @mediapipe/tasks-vision (pinned version)');
+                    console.error('[FaceDetector]   Error:', importErr.name, '—', importErr.message);
+                    throw importErr;
+                }
 
-                const vision = await FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_CDN);
+                // Step 2: Load the WASM runtime from our own /public/mediapipe/wasm
+                console.log('[FaceDetector] Step 2/3: Loading WASM runtime from:', MEDIAPIPE_WASM_BASE);
+                let vision;
+                try {
+                    vision = await FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_BASE);
+                    console.log('[FaceDetector] ✓ WASM runtime loaded successfully.');
+                } catch (wasmErr) {
+                    console.error('[FaceDetector] ✗ FAILED to load WASM runtime');
+                    console.error('[FaceDetector]   Expected path:', MEDIAPIPE_WASM_BASE);
+                    console.error('[FaceDetector]   Check that the wasm files were copied into public/mediapipe/wasm/');
+                    console.error('[FaceDetector]   (see setup notes at bottom of FaceDetectionCamera.jsx)');
+                    console.error('[FaceDetector]   Error:', wasmErr.name, '—', wasmErr.message);
+                    throw wasmErr;
+                }
 
-                const detector = await FaceDetector.createFromOptions(vision, {
-                    baseOptions: {
-                        modelAssetPath: MODEL_URL,
-                        delegate: 'GPU',
-                    },
-                    runningMode: 'VIDEO',
-                    minDetectionConfidence: MIN_CONFIDENCE,
-                });
+                // Step 3: Create the FaceDetector — try GPU delegate first,
+                // automatically fall back to CPU if GPU init fails (older
+                // devices / browsers without WebGL2 support, some Safari
+                // versions, etc). GPU does NOT auto-fallback on its own.
+                console.log('[FaceDetector] Step 3/3: Loading BlazeFace model from:', MODEL_URL);
+                let detector;
+                try {
+                    detector = await FaceDetector.createFromOptions(vision, {
+                        baseOptions: {
+                            modelAssetPath: MODEL_URL,
+                            delegate: 'GPU',
+                        },
+                        runningMode: 'VIDEO',
+                        minDetectionConfidence: MIN_CONFIDENCE,
+                    });
+                    console.log('[FaceDetector] ✓ FaceDetector created successfully (GPU delegate, VIDEO mode).');
+                } catch (gpuErr) {
+                    console.warn('[FaceDetector] GPU delegate failed, retrying with CPU delegate...');
+                    console.warn('[FaceDetector]   GPU error was:', gpuErr.name, '—', gpuErr.message);
+                    try {
+                        detector = await FaceDetector.createFromOptions(vision, {
+                            baseOptions: {
+                                modelAssetPath: MODEL_URL,
+                                delegate: 'CPU',
+                            },
+                            runningMode: 'VIDEO',
+                            minDetectionConfidence: MIN_CONFIDENCE,
+                        });
+                        console.log('[FaceDetector] ✓ FaceDetector created successfully (CPU delegate fallback, VIDEO mode).');
+                    } catch (cpuErr) {
+                        console.error('[FaceDetector] ✗ FAILED to create FaceDetector on both GPU and CPU delegates');
+                        console.error('[FaceDetector]   Model path:', MODEL_URL);
+                        console.error('[FaceDetector]   Check that blaze_face_short_range.tflite exists in public/mediapipe/models/');
+                        console.error('[FaceDetector]   CPU error:', cpuErr.name, '—', cpuErr.message);
+                        throw cpuErr;
+                    }
+                }
 
                 if (!cancelled) {
                     detectorRef.current = detector;
                     setIsLoading(false);
+                    console.log('[FaceDetector] ✓ Initialization complete — face detection is active.');
                 }
             } catch (err) {
-                console.error('[FaceDetector] Init error:', err);
+                console.error('[FaceDetector] ═══ INIT FAILED — falling back to manual capture ═══');
+                console.error('[FaceDetector] Full error object:', err);
                 if (!cancelled) {
-                    setLoadError('Failed to load AI face detection. You can still capture manually.');
+                    setLoadError(`Failed to load AI face detection. You can still capture manually. (${err.name}: ${err.message})`);
                     setIsLoading(false);
                     setAutoCapture(false);
                 }
@@ -743,3 +806,10 @@ export default function FaceDetectionCamera({ onCapture, onClose, studentId = 'p
         </VStack>
     );
 }
+
+/* ════════════════════════════════════════════════════════════════════════
+   SERVER / BUILD SETUP — nothing new to install on the backend server.
+   This is purely a frontend static-asset step. See the companion
+   `setup-mediapipe-assets.sh` script and package.json changes shared
+   alongside this file for the exact commands.
+   ════════════════════════════════════════════════════════════════════════ */

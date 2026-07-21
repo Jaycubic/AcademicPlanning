@@ -417,5 +417,8 @@ pub async fn download(
 
     Ok(HttpResponse::Ok()
         .content_type(mime_type)
+        .insert_header(("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0"))
+        .insert_header(("Pragma", "no-cache"))
+        .insert_header(("Expires", "0"))
         .body(bytes))
 }

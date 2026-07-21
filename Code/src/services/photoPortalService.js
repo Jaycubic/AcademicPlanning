@@ -76,7 +76,7 @@ class PhotoPortalService {
    */
   async fetchExistingPhoto(portalToken) {
     try {
-      const response = await axios.get(`${API_URL}/photo`, {
+      const response = await axios.get(`${API_URL}/photo?t=${Date.now()}`, {
         headers: {
           'Authorization': `Bearer ${portalToken}`,
         },

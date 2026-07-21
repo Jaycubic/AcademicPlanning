@@ -871,6 +871,17 @@ const uploadStudentPhoto = async (req, res) => {
     const newFilePath = path.join(photoDir, newFileName);
 
     await fs.rename(file.path, newFilePath);
+
+    // Flush Redis studentInfo cache so fresh photo data is served
+    try {
+      const pageKeys = await redisClient.keys('studentInfo:*');
+      if (pageKeys && pageKeys.length > 0) {
+        await redisClient.del(pageKeys);
+      }
+    } catch (cacheErr) {
+      logger.warn({ error: cacheErr.message }, "Failed to clear studentInfo Redis cache after photo upload");
+    }
+
     logger.info({ newFilePath }, "Photo uploaded and old file replaced successfully");
     res.json({ message: 'Photo uploaded successfully' });
   } catch (error) {

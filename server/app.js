@@ -278,15 +278,23 @@ app.get('/api/student-photos/:studentId', (req, res) => {
   for (const ext of extensions) {
     const file = pathNode.join(photoDir, `${studentId}${ext}`);
     if (fsNode.existsSync(file)) {
-      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
       return res.sendFile(file);
     }
   }
   return res.status(404).json({ error: 'Photo not found' });
 });
 
-// Legacy unauthenticated static photo mount (kept for backward compat)
-app.use('/api/Photos', express.static('/opt/View/StudentTrackingSystem/server/Photos'));
+// Legacy unauthenticated static photo mount (prevent stale caching)
+app.use('/api/Photos', express.static('/opt/View/StudentTrackingSystem/server/Photos', {
+  setHeaders: (res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+  }
+}));
 // Error handling middleware
 app.use((err, req, res, next) => {
   logger.error(err, 'Unhandled error');

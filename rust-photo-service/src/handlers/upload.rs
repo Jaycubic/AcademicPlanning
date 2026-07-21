@@ -186,6 +186,14 @@ pub async fn upload(
     let mut bind_dob = false;
     let mut bind_blood_group = false;
 
+    // Log received values for debugging
+    tracing::info!(
+        student_id,
+        dob_received = ?dob,
+        blood_group_received = ?blood_group,
+        "Raw field values received from multipart form"
+    );
+
     // Always update Photo column with the student ID string and record upload timestamp
     updates.push("Photo = ?".to_string());
     updates.push("Photo_Uploaded_At = NOW()".to_string());
@@ -195,7 +203,11 @@ pub async fn upload(
         if !trimmed.is_empty() && chrono::NaiveDate::parse_from_str(trimmed, "%Y-%m-%d").is_ok() {
             updates.push("DOB = ?".to_string());
             bind_dob = true;
+        } else {
+            tracing::warn!(student_id, raw_dob = %dob_val, "DOB skipped — empty or invalid format (expected YYYY-MM-DD)");
         }
+    } else {
+        tracing::warn!(student_id, "DOB field not present in multipart form");
     }
 
     if let Some(ref bg_val) = blood_group {
@@ -205,8 +217,14 @@ pub async fn upload(
             if valid_groups.contains(&trimmed) {
                 updates.push("BloodGroup = ?".to_string());
                 bind_blood_group = true;
+            } else {
+                tracing::warn!(student_id, raw_blood_group = %bg_val, "BloodGroup skipped — not in valid list");
             }
+        } else {
+            tracing::warn!(student_id, "BloodGroup skipped — empty string");
         }
+    } else {
+        tracing::warn!(student_id, "BloodGroup field not present in multipart form");
     }
 
     let sql = format!(
@@ -218,15 +236,21 @@ pub async fn upload(
     let mut q = sqlx::query::<sqlx::MySql>(&sql)
         .bind(photo_col_val);
 
+    let mut bound_dob_val = String::new();
+    let mut bound_bg_val = String::new();
+
     if bind_dob {
         if let Some(ref dob_val) = dob {
             let datetime_str = format!("{} 00:00:00", dob_val.trim());
+            bound_dob_val = datetime_str.clone();
             q = q.bind(datetime_str);
         }
     }
 
     if bind_blood_group {
-        q = q.bind(blood_group.clone().unwrap_or_default());
+        let bg = blood_group.clone().unwrap_or_default();
+        bound_bg_val = bg.clone();
+        q = q.bind(bg);
     }
 
     let db_res = q.bind(student_id as i32)
@@ -239,7 +263,9 @@ pub async fn upload(
         student_id,
         sql = %sql,
         rows_affected,
-        "Updated student photo ID and fields in DB successfully"
+        bound_dob = %bound_dob_val,
+        bound_blood_group = %bound_bg_val,
+        "DB UPDATE completed"
     );
 
     // ── 10. Revoke token (one-time use) ──────────────────────────────────────

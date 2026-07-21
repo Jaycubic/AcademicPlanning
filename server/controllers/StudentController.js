@@ -69,20 +69,11 @@ const getTotalStudentCount = async (req, res) => {
       }
     }
 
-    const cachedKey = `totalStudentCount:search:${search}:batch:${batch}:gender:${gender}:uploadedAt:${uploadedAt}`;
-    const cachedData = await redisClient.get(cachedKey);
-    if (cachedData) {
-      logger.info('Serving totalStudentCount from Redis cache');
-      return res.json(JSON.parse(cachedData));
-    }
-
     const result = await StudentData.count({ where: whereClause });
     const totalCount = { total: result };
-    await redisClient.setEx(cachedKey, 600, JSON.stringify(totalCount));
 
     const io = getIo();
     io.emit('totalStudentCountUpdated', totalCount);
-
     res.json(totalCount);
   } catch (error) {
     logger.error({ error: error.message }, "Error in getTotalStudentCount");
@@ -587,13 +578,6 @@ const getStudentInfo = async (req, res) => {
     const limit = 100;
     const offset = (page - 1) * limit;
 
-    const cachedKey = `studentInfo:page:${page}:search:${search}:batch:${batch}:gender:${gender}:uploadedAt:${uploadedAt}`;
-    const cachedData = await redisClient.get(cachedKey);
-    if (cachedData) {
-      console.log(`Serving studentInfo page ${page} with search "${search}", batch "${batch}", gender "${gender}", uploadedAt "${uploadedAt}" from Redis cache`);
-      return res.json(JSON.parse(cachedData));
-    }
-
     let whereClause = {};
     if (search || batch || gender || uploadedAt) {
       whereClause = {
@@ -661,7 +645,6 @@ const getStudentInfo = async (req, res) => {
       offset,
     });
 
-    await redisClient.setEx(cachedKey, 600, JSON.stringify(students));
     const io = getIo();
     io.emit('studentInfoUpdated', { page, search, batch, gender, uploadedAt, data: students });
     res.json(students);
@@ -871,16 +854,6 @@ const uploadStudentPhoto = async (req, res) => {
     const newFilePath = path.join(photoDir, newFileName);
 
     await fs.rename(file.path, newFilePath);
-
-    // Flush Redis studentInfo cache so fresh photo data is served
-    try {
-      const pageKeys = await redisClient.keys('studentInfo:*');
-      if (pageKeys && pageKeys.length > 0) {
-        await redisClient.del(pageKeys);
-      }
-    } catch (cacheErr) {
-      logger.warn({ error: cacheErr.message }, "Failed to clear studentInfo Redis cache after photo upload");
-    }
 
     logger.info({ newFilePath }, "Photo uploaded and old file replaced successfully");
     res.json({ message: 'Photo uploaded successfully' });

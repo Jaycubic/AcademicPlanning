@@ -143,40 +143,39 @@ pub async fn check_rate_limit(pool: &RedisPool, ip: &str) -> anyhow::Result<(u32
     Ok((count, allowed))
 }
 
-// ─── Cache invalidation ──────────────────────────────────────────────────────
+// ─── Temporary Upload Locks ───────────────────────────────────────────────────
 
-/// Flush studentInfo and studentsForPDF cache keys so updated data
-/// (DOB, BloodGroup) is immediately visible in the admin dashboard.
-pub async fn flush_student_cache(pool: &RedisPool) -> anyhow::Result<()> {
+/// Acquire a temporary upload lock for a student ID to prevent duplicate concurrent uploads.
+/// Returns `true` if lock was acquired, `false` if an upload is already in progress.
+pub async fn acquire_upload_lock(pool: &RedisPool, student_id: u32, ttl_secs: u64) -> anyhow::Result<bool> {
     let mut conn = pool.get().await
         .map_err(|e| anyhow::anyhow!("Redis pool error: {}", e))?;
+    let key = format!("photo_lock:{}", student_id);
 
-    // Scan-and-delete studentInfo:* keys
-    for prefix in &["studentInfo:", "studentsForPDF:"] {
-        let pattern = format!("{}*", prefix);
-        let mut cursor: u64 = 0;
-        loop {
-            let (next_cursor, keys): (u64, Vec<String>) = redis::cmd("SCAN")
-                .arg(cursor)
-                .arg("MATCH")
-                .arg(&pattern)
-                .arg("COUNT")
-                .arg(200u64)
-                .query_async::<_, (u64, Vec<String>)>(&mut *conn)
-                .await
-                .map_err(|e| anyhow::anyhow!("Redis SCAN error: {}", e))?;
+    let acquired: Option<String> = redis::cmd("SET")
+        .arg(&key)
+        .arg("1")
+        .arg("NX")
+        .arg("EX")
+        .arg(ttl_secs)
+        .query_async::<_, Option<String>>(&mut *conn)
+        .await
+        .unwrap_or(None);
 
-            for key in &keys {
-                redis::cmd("DEL")
-                    .arg(key.as_str())
-                    .query_async::<_, ()>(&mut *conn)
-                    .await
-                    .unwrap_or(());
-            }
-            cursor = next_cursor;
-            if cursor == 0 { break; }
-        }
-    }
-    tracing::info!("Flushed studentInfo/studentsForPDF cache");
+    Ok(acquired.is_some())
+}
+
+/// Release the upload lock for a student ID.
+pub async fn release_upload_lock(pool: &RedisPool, student_id: u32) -> anyhow::Result<()> {
+    let mut conn = pool.get().await
+        .map_err(|e| anyhow::anyhow!("Redis pool error: {}", e))?;
+    let key = format!("photo_lock:{}", student_id);
+
+    redis::cmd("DEL")
+        .arg(&key)
+        .query_async::<_, ()>(&mut *conn)
+        .await
+        .unwrap_or(());
+
     Ok(())
 }

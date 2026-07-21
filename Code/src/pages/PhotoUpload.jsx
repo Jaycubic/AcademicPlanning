@@ -290,7 +290,12 @@ function IDCardDisplay({
                                     px={1}
                                 />
                             ) : (
-                                <Text fontWeight="medium" color="gray.700">{dob ? new Date(dob).toLocaleDateString('en-GB') : 'Not set'}</Text>
+                                <Text fontWeight="medium" color="gray.700">
+                                    {dob ? (() => {
+                                        const match = String(dob).match(/^(\d{4})-(\d{2})-(\d{2})/);
+                                        return match ? `${match[3]}/${match[2]}/${match[1]}` : dob;
+                                    })() : 'Not set'}
+                                </Text>
                             )}
                         </HStack>
                         <HStack justify="space-between" py={2} borderTop="1px solid" borderColor="gray.100">
@@ -599,9 +604,16 @@ export default function PhotoUpload() {
             return;
         }
 
+        // Include any pending inline edits if the user didn't explicitly press the checkmark button
+        const effectiveDob = isEditingDetails ? tempDob : dob;
+        const effectiveBloodGroup = isEditingDetails ? tempBloodGroup : bloodGroup;
+
         setIsUploading(true);
         try {
-            await photoPortalService.uploadPhoto(photoFile, dob, bloodGroup, portalToken);
+            await photoPortalService.uploadPhoto(photoFile, effectiveDob, effectiveBloodGroup, portalToken);
+            setDob(effectiveDob);
+            setBloodGroup(effectiveBloodGroup);
+            setIsEditingDetails(false);
             clearInterval(timerRef.current);
             setStep('success');
         } catch (error) {

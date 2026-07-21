@@ -168,17 +168,38 @@ pub async fn upload(
 
     // ── 7. Save the new photo to disk ────────────────────────────────────────
     let photo_dir = Path::new(&state.config.photo_dir);
-    for ext in &["jpg", "jpeg", "png"] {
-        let old_file = photo_dir.join(format!("{}.{}", student_id, ext));
-        if old_file.exists() {
-            let _ = std::fs::remove_file(&old_file);
+
+    // Create directory if it doesn't exist
+    if !photo_dir.exists() {
+        if let Err(e) = std::fs::create_dir_all(photo_dir) {
+            tracing::error!(student_id, ?photo_dir, "Failed to create photo directory: {}", e);
+            return Err(AppError::Internal(anyhow::anyhow!("Failed to create photo directory: {}", e)));
+        }
+    } else {
+        // Clean up any existing files for this student_id (e.g., 240951.jpg, 240951.PNG, 240951.jpeg)
+        let prefix = format!("{}.", student_id);
+        if let Ok(entries) = std::fs::read_dir(photo_dir) {
+            for entry in entries.flatten() {
+                let file_name = entry.file_name();
+                let name_str = file_name.to_string_lossy();
+                if name_str.starts_with(&prefix) {
+                    let old_file_path = entry.path();
+                    if let Err(e) = std::fs::remove_file(&old_file_path) {
+                        tracing::warn!(student_id, file = %old_file_path.display(), "Could not delete old photo file: {}", e);
+                    } else {
+                        tracing::info!(student_id, file = %old_file_path.display(), "Deleted existing photo file prior to replace");
+                    }
+                }
+            }
         }
     }
+
     let photo_path = photo_dir.join(format!("{}.jpg", student_id));
     if let Err(e) = std::fs::write(&photo_path, &jpeg_buf) {
-        tracing::warn!(student_id, ?photo_path, "Could not write photo to disk: {}", e);
+        tracing::error!(student_id, ?photo_path, "CRITICAL: Could not write photo to disk: {}", e);
+        return Err(AppError::Internal(anyhow::anyhow!("Failed to save photo to disk: {}", e)));
     } else {
-        tracing::info!(student_id, path = %photo_path.display(), "Photo written to disk");
+        tracing::info!(student_id, path = %photo_path.display(), bytes = jpeg_buf.len(), "Photo successfully written to disk");
     }
 
     // ── 8. Update DOB, BloodGroup, and Photo in MySQL ────────────────────────
@@ -348,23 +369,31 @@ pub async fn download(
         return Err(AppError::Unauthorized("Token has been revoked or expired".into()));
     }
 
-    // Scan for existing photo file using the student ID directly (jpeg, jpg, png)
+    // Scan for existing photo file using student_id prefix (e.g. 240951.jpg, 240951.png, 240951.JPEG)
     let photo_dir = Path::new(&state.config.photo_dir);
     let mut found_path = None;
     let mut mime_type = "image/jpeg";
 
-    tracing::info!(student_id, "Scanning photo directory: '{}'", photo_dir.display());
+    tracing::info!(student_id, "Scanning photo directory for existing photo: '{}'", photo_dir.display());
 
-    for ext in &["jpg", "jpeg", "png"] {
-        let path = photo_dir.join(format!("{}.{}", student_id, ext));
-        let exists = path.exists();
-        tracing::info!(student_id, "Checking disk path: '{}' — exists={}", path.display(), exists);
-        if exists {
-            found_path = Some(path);
-            if *ext == "png" {
-                mime_type = "image/png";
+    if photo_dir.exists() {
+        let prefix = format!("{}.", student_id);
+        if let Ok(entries) = std::fs::read_dir(photo_dir) {
+            for entry in entries.flatten() {
+                let file_name = entry.file_name();
+                let name_str = file_name.to_string_lossy();
+                if name_str.starts_with(&prefix) {
+                    let path = entry.path();
+                    let ext = path.extension()
+                        .map(|e| e.to_string_lossy().to_lowercase())
+                        .unwrap_or_default();
+                    if ext == "png" {
+                        mime_type = "image/png";
+                    }
+                    found_path = Some(path);
+                    break;
+                }
             }
-            break;
         }
     }
 

@@ -855,11 +855,23 @@ const uploadStudentPhoto = async (req, res) => {
       return res.status(400).json({ message: 'No file uploaded' });
     }
 
-    const newFileName = `${photoId}${path.extname(file.originalname)}`;
-    const newFilePath = path.join('/opt/View/StudentTrackingSystem/server/Photos', newFileName);
+    const photoDir = '/opt/View/StudentTrackingSystem/server/Photos';
+    await fs.mkdir(photoDir, { recursive: true }).catch(() => {});
+
+    // Clean up any existing files for this student (e.g., 240951.jpg, 240951.png, 240951.JPEG)
+    const existingFiles = await fs.readdir(photoDir).catch(() => []);
+    for (const f of existingFiles) {
+      if (f.startsWith(`${photoId}.`)) {
+        await fs.unlink(path.join(photoDir, f)).catch(() => {});
+      }
+    }
+
+    const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
+    const newFileName = `${photoId}${ext}`;
+    const newFilePath = path.join(photoDir, newFileName);
 
     await fs.rename(file.path, newFilePath);
-    logger.info({ newFilePath }, "Photo uploaded successfully");
+    logger.info({ newFilePath }, "Photo uploaded and old file replaced successfully");
     res.json({ message: 'Photo uploaded successfully' });
   } catch (error) {
     logger.error({ error: error.message }, "Error in uploadStudentPhoto");

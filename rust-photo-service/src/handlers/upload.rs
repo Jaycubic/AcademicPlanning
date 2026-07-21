@@ -229,12 +229,18 @@ pub async fn upload(
         q = q.bind(blood_group.clone().unwrap_or_default());
     }
 
-    q.bind(student_id as i32)
+    let db_res = q.bind(student_id as i32)
         .execute(&state.db)
         .await
         .map_err(AppError::Db)?;
 
-    tracing::info!(student_id, updates = ?updates, "Updated student photo ID and fields in DB");
+    let rows_affected = db_res.rows_affected();
+    tracing::info!(
+        student_id,
+        sql = %sql,
+        rows_affected,
+        "Updated student photo ID and fields in DB successfully"
+    );
 
     // ── 10. Revoke token (one-time use) ──────────────────────────────────────
     cache::revoke_token(&state.redis, student_id).await

@@ -6,7 +6,7 @@ const { getStudentsByIdsForPDF } = require('../service/studentService');
 const FourthYearStudentData = require('../models/FourthYearStudentData');
 const StudentData = require('../models/StudentData');
 const { Op } = require('sequelize');
-const redisClient = require('../utils/redisClient');
+
 const { User } = require('../models');
 const nodemailer = require('nodemailer');
 
@@ -45,6 +45,7 @@ const sendGenerationReportEmail = async (userId, numberOfIds) => {
 };
 
 const getPhotoPath = (photoId) => {
+    if (!photoId) return null; // null, undefined, empty string → no photo
     const photoDir = '/opt/View/StudentTrackingSystem/server/Photos';
     for (const ext of ['.jpg', '.jpeg', '.png']) {
         const file = path.join(photoDir, `${photoId}${ext}`);
@@ -261,6 +262,7 @@ const triggerPDFGeneration = async (req, res) => {
                     console.error('Photo encode error:', e);
                 }
             }
+            console.log(`[PDF] Student ${s.StudentCvueNo}: Photo column="${s.Photo}", file=${photoPath ? 'FOUND' : 'NONE'}`);
             return {
                 StudentName: s.StudentName || 'N/A',
                 StudentCvueNo: s.StudentCvueNo?.toString() || 'N/A',
@@ -348,6 +350,7 @@ const triggerFourthYearPDFGeneration = async (req, res) => {
                     console.error('Photo encode error:', e);
                 }
             }
+            console.log(`[4thYear PDF] Student ${s.StudentCvueNo}: Photo column="${s.Photo}", file=${photoPath ? 'FOUND' : 'NONE'}`);
             // Batch: slice to 2 chars max (e.g. "UG") — same logic as regular IDs
             let batch = s.Batch || 'NA';
             if (typeof batch === 'string' && batch.startsWith('PH') && batch.length > 3) {
@@ -423,15 +426,7 @@ const updateValidityByBatch = async (req, res) => {
             { where: { Batch: batch } }
         );
 
-        // Flush Redis cache so the table picks up new values
-        try {
-            const keys = await redisClient.keys('studentInfo:*');
-            if (keys.length) await redisClient.del(keys);
-            const pdfKeys = await redisClient.keys('studentsForPDF:*');
-            if (pdfKeys.length) await redisClient.del(pdfKeys);
-        } catch (cacheErr) {
-            console.warn('Redis cache flush warning:', cacheErr.message);
-        }
+
 
         res.json({ message: `Validity updated for ${affectedCount} students in batch ${batch}`, count: affectedCount });
     } catch (error) {
@@ -462,15 +457,7 @@ const updateValidityByStudent = async (req, res) => {
             { where: { StudentCvueNo: Number(studentId) } }
         );
 
-        // Flush Redis cache
-        try {
-            const keys = await redisClient.keys('studentInfo:*');
-            if (keys.length) await redisClient.del(keys);
-            const pdfKeys = await redisClient.keys('studentsForPDF:*');
-            if (pdfKeys.length) await redisClient.del(pdfKeys);
-        } catch (cacheErr) {
-            console.warn('Redis cache flush warning:', cacheErr.message);
-        }
+
 
         res.json({
             message: `Validity updated for ${student.StudentName} (ID: ${studentId})`,

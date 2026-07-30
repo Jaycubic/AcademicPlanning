@@ -9,6 +9,7 @@ pub struct Config {
     /// Full MySQL connection string — built from DB_* vars
     pub database_url: String,
     /// Full Redis connection string — built from REDIS_* vars
+    #[allow(dead_code)]
     pub redis_url: String,
     /// Port this service listens on (default 8086, internal only)
     pub port: u16,

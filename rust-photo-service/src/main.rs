@@ -1,9 +1,8 @@
 // rust-photo-service/src/main.rs
 // Entry point — wires up actix-web with routes, middleware,
-// MySQL pool, Redis pool for the Photo Upload Portal.
+// and MySQL pool for the Photo Upload Portal.
 // Binds to 127.0.0.1:8086 (internal only — Node.js proxies public traffic).
 
-mod cache;
 mod config;
 mod db;
 mod handlers;
@@ -12,7 +11,6 @@ mod models;
 use actix_web::{middleware, web, App, HttpServer, HttpResponse, Error};
 use actix_web::dev::ServiceRequest;
 use actix_web::web::Data;
-use deadpool_redis::{Config as RedisConfig, Runtime};
 use std::sync::Arc;
 use handlers::AppState;
 
@@ -67,15 +65,9 @@ async fn main() -> anyhow::Result<()> {
     // ── MySQL pool ────────────────────────────────────────────────────────────
     let db = db::create_pool(&config.database_url, config.db_pool_max).await?;
 
-    // ── Redis pool ────────────────────────────────────────────────────────────
-    let redis_cfg = RedisConfig::from_url(&config.redis_url);
-    let redis = redis_cfg.create_pool(Some(Runtime::Tokio1))?;
-    tracing::info!(url = %config.redis_url, "Redis pool ready");
-
     // ── Shared state ──────────────────────────────────────────────────────────
     let state = web::Data::new(AppState {
         db,
-        redis,
         config: config.clone(),
     });
 

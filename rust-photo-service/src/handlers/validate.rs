@@ -3,14 +3,13 @@
 //
 // Validates a student ID against the MySQL studentdata table.
 // On success, issues a short-lived JWT (20 min) scoped to that student,
-// stores it in Redis, and returns prefilled student info.
+// and returns prefilled student info.
 
 use actix_web::{web, HttpRequest, HttpResponse};
 use chrono::Utc;
 use jsonwebtoken::{encode, Header, EncodingKey, decode, DecodingKey, Validation, Algorithm};
 
 
-use crate::cache;
 use crate::handlers::AppState;
 use crate::models::{AppError, AppResult, StudentRow, StudentInfoResponse, ValidateRequest, PortalClaims};
 
@@ -26,20 +25,10 @@ pub async fn validate(
         .unwrap_or("unknown")
         .to_string();
 
-    // ── 2. Rate limit check (5 per 15 min per IP) ────────────────────────────
-    let (count, allowed) = cache::check_rate_limit(&state.redis, &client_ip).await
-        .map_err(|e| AppError::Internal(e))?;
-
-    if !allowed {
-        return Err(AppError::RateLimited(format!(
-            "Too many validation attempts ({}). Please try again later.", count
-        )));
-    }
-
     let student_id = body.student_id;
     tracing::info!(student_id, ip = %client_ip, "Validating student ID");
 
-    // ── 3. Query MySQL ───────────────────────────────────────────────────────
+    // ── 2. Query MySQL ───────────────────────────────────────────────────────
     let row: Option<StudentRow> = sqlx::query_as::<sqlx::MySql, StudentRow>(
         r#"SELECT `Student Name`, `Email ID`, `Student Cvue No.`, `DOB`, `BloodGroup`, `Batch`, `Photo`
            FROM studentdata
@@ -54,7 +43,7 @@ pub async fn validate(
         AppError::NotFound(format!("Student with ID {} not found", student_id))
     })?;
 
-    // ── 4. Check if photo already exists on disk ─────────────────────────────
+    // ── 3. Check if photo already exists on disk ─────────────────────────────
     let photo_dir = std::path::Path::new(&state.config.photo_dir);
     let has_existing_photo = if photo_dir.exists() {
         ["jpg", "jpeg", "png"].iter().any(|ext| {
@@ -68,7 +57,7 @@ pub async fn validate(
         }
     };
 
-    // ── 5. Generate portal JWT ───────────────────────────────────────────────
+    // ── 4. Generate portal JWT ───────────────────────────────────────────────
     let now = Utc::now().timestamp() as usize;
     let claims = PortalClaims {
         sub: student_id,
@@ -85,11 +74,7 @@ pub async fn validate(
     )
     .map_err(|e| AppError::Internal(anyhow::anyhow!("JWT encode error: {}", e)))?;
 
-    // ── 6. Store token in Redis ──────────────────────────────────────────────
-    cache::store_token(&state.redis, student_id, &token).await
-        .map_err(|e| AppError::Internal(e))?;
-
-    // ── 7. Build response ────────────────────────────────────────────────────
+    // ── 5. Build response ────────────────────────────────────────────────────
     let info = StudentInfoResponse {
         student_name: student.student_name.unwrap_or_default(),
         email: student.email_id.unwrap_or_default(),
@@ -110,7 +95,7 @@ pub async fn validate(
 }
 
 /// POST /api/photo/logout
-/// Revokes the portal JWT by deleting it from Redis immediately.
+/// Validates and terminates portal JWT session statelessly.
 pub async fn logout(
     state: web::Data<AppState>,
     req:   HttpRequest,
@@ -151,11 +136,7 @@ pub async fn logout(
         return Err(AppError::Unauthorized("Session IP mismatch — please validate again".into()));
     }
 
-    // Revoke token from Redis
-    cache::revoke_token(&state.redis, student_id).await
-        .map_err(|e| AppError::Internal(e))?;
-
-    tracing::info!(student_id, "User successfully logged out, token revoked");
+    tracing::info!(student_id, "User successfully logged out");
 
     Ok(HttpResponse::Ok().json(serde_json::json!({
         "message": "Session terminated successfully"

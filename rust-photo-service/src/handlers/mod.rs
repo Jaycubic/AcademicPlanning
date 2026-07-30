@@ -6,6 +6,5 @@ pub mod upload;
 #[derive(Clone)]
 pub struct AppState {
     pub db:     sqlx::MySqlPool,
-    pub redis:  deadpool_redis::Pool,
     pub config: std::sync::Arc<crate::config::Config>,
 }

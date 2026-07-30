@@ -13,7 +13,6 @@ use jsonwebtoken::{decode, DecodingKey, Validation, Algorithm};
 use std::io::Cursor;
 use std::path::Path;
 
-use crate::cache;
 use crate::handlers::AppState;
 use crate::models::{AppError, AppResult, PortalClaims};
 
@@ -69,22 +68,6 @@ pub async fn upload(
         return Err(AppError::Unauthorized("Session IP mismatch — please validate again".into()));
     }
 
-    // ── 3. Check token exists in Redis (not already revoked) ─────────────────
-    let token_valid = cache::token_exists(&state.redis, student_id).await
-        .map_err(|e| AppError::Internal(e))?;
-
-    if !token_valid {
-        return Err(AppError::Unauthorized("Token has been revoked or expired".into()));
-    }
-
-    // ── 3.5 Acquire temporary upload lock to prevent concurrent uploads ──────
-    let lock_acquired = cache::acquire_upload_lock(&state.redis, student_id, 20).await
-        .unwrap_or(true);
-
-    if !lock_acquired {
-        tracing::warn!(student_id, "Upload rejected — concurrent upload in progress");
-        return Err(AppError::BadRequest("An upload is already in progress for this student ID. Please wait a moment.".into()));
-    }
     let mut photo_bytes: Option<Vec<u8>> = None;
     let mut dob: Option<String> = None;
     let mut blood_group: Option<String> = None;
@@ -296,12 +279,6 @@ pub async fn upload(
         "DB UPDATE completed"
     );
 
-    // ── 10. Revoke token (one-time use) & release lock ───────────────────────
-    cache::revoke_token(&state.redis, student_id).await
-        .map_err(|e| AppError::Internal(e))?;
-
-    let _ = cache::release_upload_lock(&state.redis, student_id).await;
-
     Ok(HttpResponse::Ok().json(serde_json::json!({
         "message": "Photo uploaded successfully",
         "student_id": student_id,
@@ -359,18 +336,6 @@ pub async fn download(
     if claims.ip != client_ip {
         tracing::error!(student_id, "download failed: client IP '{}' does not match token IP '{}'", client_ip, claims.ip);
         return Err(AppError::Unauthorized("Session IP mismatch — please validate again".into()));
-    }
-
-    // Verify token exists in Redis (not already revoked)
-    let token_valid = cache::token_exists(&state.redis, student_id).await
-        .map_err(|e| {
-            tracing::error!(student_id, "download failed: Redis error checking token: {}", e);
-            AppError::Internal(e)
-        })?;
-
-    if !token_valid {
-        tracing::error!(student_id, "download failed: token not found in Redis or already revoked");
-        return Err(AppError::Unauthorized("Token has been revoked or expired".into()));
     }
 
     // Scan for existing photo file using student_id prefix (e.g. 240951.jpg, 240951.png, 240951.JPEG)

@@ -64,9 +64,9 @@ impl Config {
         };
 
         let max_mb: usize = env::var("MAX_PHOTO_SIZE_MB")
-            .unwrap_or_else(|_| "5".into())
+            .unwrap_or_else(|_| "30".into())
             .parse()
-            .unwrap_or(5);
+            .unwrap_or(30);
 
         Ok(Config {
             database_url,

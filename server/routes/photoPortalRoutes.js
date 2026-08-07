@@ -10,10 +10,10 @@ const multer = require('multer');
 const ctrl = require('../controllers/photoPortalController');
 
 // Multer: store in memory (we forward the buffer to Rust)
-// Max 10MB (Rust enforces the real 5MB limit on the photo itself)
+// Max 30MB to handle large iPhone photos (Rust resizes + compresses to JPEG)
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 },
+  limits: { fileSize: 30 * 1024 * 1024 },
 });
 
 // Validate student ID — returns portal token + prefilled data

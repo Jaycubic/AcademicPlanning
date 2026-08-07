@@ -57,7 +57,7 @@ import FaceDetectionCamera, { preloadFaceDetector } from '../components/FaceDete
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'];
-const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
+const MAX_FILE_SIZE = 30 * 1024 * 1024; // 30MB (iPhone photos can be very large)
 const SESSION_DURATION = 1200; // 20 minutes in seconds
 
 // ─── Get Initials Helper ──────────────────────────────────────────────────────

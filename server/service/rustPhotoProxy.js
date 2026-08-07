@@ -28,9 +28,9 @@ const client = axios.create({
 // Upload client — longer timeout, handles multipart
 const uploadClient = axios.create({
   baseURL: RUST_BASE,
-  timeout: 60_000,      // 60s for large uploads
-  maxContentLength: 10 * 1024 * 1024,  // 10MB
-  maxBodyLength: 10 * 1024 * 1024,
+  timeout: 120_000,     // 120s for large uploads
+  maxContentLength: 30 * 1024 * 1024,  // 30MB
+  maxBodyLength: 30 * 1024 * 1024,
   headers: {
     'x-internal-key': INTERNAL_KEY,
   },

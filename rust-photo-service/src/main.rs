@@ -78,8 +78,8 @@ async fn main() -> anyhow::Result<()> {
     HttpServer::new(move || {
         App::new()
             .app_data(state.clone())
-            // Allow up to 10MB payload (Rust validates actual photo size separately)
-            .app_data(web::PayloadConfig::new(10 * 1024 * 1024))
+            // Allow up to 30MB payload (handles large iPhone photos; Rust validates actual size separately)
+            .app_data(web::PayloadConfig::new(30 * 1024 * 1024))
             .app_data(web::JsonConfig::default().error_handler(|err, _| {
                 let resp = HttpResponse::BadRequest()
                     .json(serde_json::json!({ "error": err.to_string() }));

@@ -42,7 +42,7 @@ class PhotoPortalService {
           'Content-Type': 'multipart/form-data',
           'Authorization': `Bearer ${portalToken}`,
         },
-        timeout: 60000, // 60s for large uploads
+        timeout: 120000, // 120s for large uploads
       });
       return response.data;
     } catch (error) {

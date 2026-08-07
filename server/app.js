@@ -166,6 +166,12 @@ app.use(cors({
   origin: 'http://flameprogramoffice.in', // Allow frontend origin
   credentials: true // Allow credentials (cookies) if needed
 }));
+
+// ⚠️  Photo Upload Portal MUST be mounted BEFORE body-parsers.
+// express.json() / bodyParser.urlencoded() consume the raw body stream, which
+// causes multer (busboy) to receive a truncated stream → "Unexpected end of form".
+app.use('/api/photo-portal', photoPortalRoutes);
+
 app.use(express.json());
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: true }));
@@ -260,9 +266,7 @@ app.use('/api/end-term-feedback-dashboard', endTermFeedbackDashboardRoutes);
 app.use('/api/certificates', certificatesRoutes);
 app.use('/api/visiting-faculty-payment', visitingFacultyPaymentRoutes);
 
-// Photo Upload Portal — PUBLIC routes (no admin auth)
-// Rust handles its own JWT validation + rate limiting internally
-app.use('/api/photo-portal', photoPortalRoutes);
+// Photo Upload Portal — mounted earlier (before body-parsers) to avoid multipart conflicts
 app.use('/generated_pdfs', express.static('/opt/View/AcademicPlanning/server/generated_pdfs'));
 // Student photos: authenticated endpoint that probes for .jpg / .jpeg / .png
 // Front-end calls GET /api/student-photos/:studentId — protected by cookie auth via auto-header middleware above

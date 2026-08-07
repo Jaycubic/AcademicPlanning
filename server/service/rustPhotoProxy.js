@@ -40,8 +40,10 @@ const uploadClient = axios.create({
 function handleError(err) {
   const msg = err.response?.data?.error || err.response?.data?.message || err.message;
   const status = err.response?.status || 502;
+  const code = err.response?.data?.code || null;
   const error = new Error(msg);
   error.status = status;
+  error.code = code;
   error.rustError = err.response?.data;
   throw error;
 }

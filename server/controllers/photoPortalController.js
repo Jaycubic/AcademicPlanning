@@ -15,8 +15,9 @@ const FormData = require('form-data');
 function forwardRustError(err, res) {
   const status = err.status || 502;
   const message = err.message || 'Photo service error';
+  const code = err.code || err.rustError?.code || null;
   console.error('[PhotoPortal → Rust] Error:', message);
-  return res.status(status).json({ message, rustError: err.rustError || null });
+  return res.status(status).json({ message, code, rustError: err.rustError || null });
 }
 
 const photoPortalController = {

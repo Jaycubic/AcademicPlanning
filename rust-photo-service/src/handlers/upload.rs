@@ -65,7 +65,7 @@ pub async fn upload(
             actual_ip = %client_ip,
             "IP mismatch on upload"
         );
-        return Err(AppError::Unauthorized("Session IP mismatch — please validate again".into()));
+        return Err(AppError::IpMismatch("Session IP mismatch — please validate again".into()));
     }
 
     let mut photo_bytes: Option<Vec<u8>> = None;
@@ -335,7 +335,7 @@ pub async fn download(
 
     if claims.ip != client_ip {
         tracing::error!(student_id, "download failed: client IP '{}' does not match token IP '{}'", client_ip, claims.ip);
-        return Err(AppError::Unauthorized("Session IP mismatch — please validate again".into()));
+        return Err(AppError::IpMismatch("Session IP mismatch — please validate again".into()));
     }
 
     // Scan for existing photo file using student_id prefix (e.g. 240951.jpg, 240951.png, 240951.JPEG)

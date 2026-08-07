@@ -47,7 +47,10 @@ class PhotoPortalService {
       return response.data;
     } catch (error) {
       const msg = error.response?.data?.message || error.response?.data?.error || error.message;
-      throw new Error(msg);
+      const code = error.response?.data?.code || null;
+      const err = new Error(msg);
+      err.code = code;
+      throw err;
     }
   }
 
@@ -85,7 +88,10 @@ class PhotoPortalService {
       return response.data;
     } catch (error) {
       const msg = error.response?.data?.message || error.response?.data?.error || error.message;
-      throw new Error(msg);
+      const code = error.response?.data?.code || null;
+      const err = new Error(msg);
+      err.code = code;
+      throw err;
     }
   }
 }

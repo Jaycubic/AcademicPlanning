@@ -485,6 +485,16 @@ export default function PhotoUpload() {
                     console.log('[PhotoPortal] photoFile and photoPreview set successfully');
                 } catch (photoErr) {
                     console.error("[PhotoPortal] Failed to fetch existing photo:", photoErr);
+                    if (photoErr.code === 'IP_MISMATCH') {
+                        toast({
+                            title: 'Session Expired — IP Changed',
+                            description: 'Your network address has changed. Please verify your ID again.',
+                            status: 'warning',
+                            duration: 6000,
+                        });
+                        handleReset();
+                        return;
+                    }
                     toast({
                         title: 'Could not load existing photo',
                         description: photoErr.message || 'Photo fetch failed',
@@ -617,6 +627,16 @@ export default function PhotoUpload() {
             clearInterval(timerRef.current);
             setStep('success');
         } catch (error) {
+            if (error.code === 'IP_MISMATCH') {
+                toast({
+                    title: 'Session Expired — IP Changed',
+                    description: 'Your network address has changed. Please verify your Student ID again to continue.',
+                    status: 'warning',
+                    duration: 6000,
+                });
+                handleReset();
+                return;
+            }
             toast({
                 title: 'Upload Failed',
                 description: error.message,

@@ -133,7 +133,7 @@ pub async fn logout(
         .to_string();
 
     if claims.ip != client_ip {
-        return Err(AppError::Unauthorized("Session IP mismatch — please validate again".into()));
+        return Err(AppError::IpMismatch("Session IP mismatch — please validate again".into()));
     }
 
     tracing::info!(student_id, "User successfully logged out");

@@ -39,7 +39,9 @@ class PhotoPortalService {
 
       const response = await axios.post(`${API_URL}/upload`, formData, {
         headers: {
-          'Content-Type': 'multipart/form-data',
+          // Do NOT set Content-Type manually — the browser must auto-generate it
+          // with the multipart boundary (e.g. "multipart/form-data; boundary=----WebKit...")
+          // Setting it explicitly strips the boundary → busboy "Unexpected end of form"
           'Authorization': `Bearer ${portalToken}`,
         },
         timeout: 120000, // 120s for large uploads

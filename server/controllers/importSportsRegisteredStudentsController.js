@@ -47,7 +47,7 @@ async function importSportsRegisteredStudentsData() {
   try {
     const result = await sheets.spreadsheets.values.get({
       spreadsheetId: '1xEXmdzQXYjnxtqgs8hmmcw6o_RNZWdaKkh3w8FUSINI',
-      range: "StudentsCourseRecordTerm3!A:Z",
+      range: "StudentsCourseRecord!A:Z",
     });
     values = result.data.values;
   } catch (e) {
@@ -186,7 +186,7 @@ async function importSportsCourseSetupData() {
   try {
     const result = await sheets.spreadsheets.values.get({
       spreadsheetId: '1xEXmdzQXYjnxtqgs8hmmcw6o_RNZWdaKkh3w8FUSINI',
-      range: "CourseScheduleTerm3!A:Z",
+      range: "CourseSchedule!A:Z",
     });
     values = result.data.values;
   } catch (e) {
@@ -691,19 +691,51 @@ async function processAddDropLogic() {
         // How to get Name? Fetch from StudentMaster or existing SportsRegisteredStudents record?
         // How to get Term? Maybe assume current term (3)? Or fetch from existing active?
 
-        // Fetch Student Name from existing DB records (e.g., any previous sports record)
-        let studentName = 'Unknown Student';
-        const existingStudent = await SportsRegisteredStudents.findOne({ where: { stu_num } });
-        if (existingStudent) {
-          studentName = existingStudent.student_name;
+        // Fetch Student Name from existing DB records (e.g., any previous sports record).
+        // Prefer active (non-DROPPED) records and exclude any already-corrupted 'Unknown Student' names.
+        let studentName = null;
+        const activeStudent = await SportsRegisteredStudents.findOne({
+          where: {
+            stu_num,
+            student_name: { [Op.ne]: 'Unknown Student' },
+            [Op.or]: [
+              { add_drop_date: { [Op.is]: null } },
+              { add_drop_date: '' },
+              { add_drop_date: { [Op.notLike]: '% - DROPPED' } },
+            ],
+          },
+        });
+        if (activeStudent) {
+          studentName = activeStudent.student_name;
+        } else {
+          // Fallback: any record for this student with a real name (even DROPPED ones)
+          const anyStudent = await SportsRegisteredStudents.findOne({
+            where: {
+              stu_num,
+              student_name: { [Op.ne]: 'Unknown Student' },
+            },
+          });
+          if (anyStudent) {
+            studentName = anyStudent.student_name;
+          }
+        }
+
+        if (!studentName) {
+          const err = `Cannot determine student name for ${stu_num} when adding to ${courseToAdd}. Skipping.`;
+          console.error(`[ProcessAddDrop] ${err}`);
+          errors.push(err);
+          continue;
         }
 
         // Term: Default to 3 as per context (Term 3), or take from request?
         // Controller doesn't pass term to this function. Maybe we default to 3?
         // Or find latet term from existing records?
         let term = 3;
-        if (existingStudent) {
-          term = existingStudent.term;
+        const termSource = activeStudent || await SportsRegisteredStudents.findOne({
+          where: { stu_num, student_name: { [Op.ne]: 'Unknown Student' } },
+        });
+        if (termSource) {
+          term = termSource.term;
         }
 
         // Guard against unique constraint (stu_num, sports_course, term):

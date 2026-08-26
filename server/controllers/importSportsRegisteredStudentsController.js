@@ -345,7 +345,7 @@ async function importAddDropData() {
   try {
     const result = await sheets.spreadsheets.values.get({
       spreadsheetId: '1xEXmdzQXYjnxtqgs8hmmcw6o_RNZWdaKkh3w8FUSINI',
-      range: "SportsAddDropT32ndJan!A:Z",
+      range: "SportsAddDrop!A:Z",
     });
     values = result.data.values;
   } catch (e) {

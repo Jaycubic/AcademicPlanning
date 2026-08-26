@@ -400,6 +400,21 @@ function SportsAttendanceDashboard() {
 
   const handleConsolidatedExport = async () => {
     try {
+      // Check if attendance rebuild is currently running
+      const status = await sportsAttendanceService.checkRebuildStatus();
+
+      let waitingToastId = null;
+      if (status.rebuilding) {
+        // Show a persistent info toast so the user knows what's happening
+        waitingToastId = toast({
+          title: '⏳ Please wait...',
+          description: 'Attendance data is being rebuilt to ensure accuracy. Your export will start automatically once the latest data is ready.',
+          status: 'info',
+          duration: null,   // Stays until we close it
+          isClosable: false,
+        });
+      }
+
       const filters = {
         ...globalFilters,
         ...Object.keys(columnFilters).reduce((acc, col) => {
@@ -409,11 +424,22 @@ function SportsAttendanceDashboard() {
           return acc;
         }, {})
       };
+
+      // The backend will wait for rebuild to finish before responding
       await sportsAttendanceService.exportConsolidatedData(filters);
+
+      // Close the waiting toast if it was shown
+      if (waitingToastId !== null && waitingToastId !== undefined) {
+        toast.close(waitingToastId);
+      }
+
       toast({
-        title: 'Consolidated report started',
+        title: 'Consolidated report exported',
+        description: status.rebuilding
+          ? 'Export completed with the latest rebuilt data.'
+          : undefined,
         status: 'success',
-        duration: 2000,
+        duration: 3000,
       });
     } catch (error) {
       toast({

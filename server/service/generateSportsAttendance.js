@@ -359,4 +359,33 @@ async function startCronJob() {
   });
 }
 
-module.exports = startCronJob;
+/**
+ * Returns true if the attendance rebuild cron is currently running.
+ */
+function isRebuilding() {
+  return isRunning;
+}
+
+/**
+ * Returns a promise that resolves once the current rebuild finishes.
+ * If no rebuild is running, resolves immediately.
+ * Polls every `intervalMs` (default 500ms), times out after `timeoutMs` (default 120s).
+ */
+function waitForRebuildComplete(timeoutMs = 120000, intervalMs = 500) {
+  return new Promise((resolve, reject) => {
+    if (!isRunning) return resolve();
+    const start = Date.now();
+    const timer = setInterval(() => {
+      if (!isRunning) {
+        clearInterval(timer);
+        return resolve();
+      }
+      if (Date.now() - start > timeoutMs) {
+        clearInterval(timer);
+        return reject(new Error('Timed out waiting for attendance rebuild to complete'));
+      }
+    }, intervalMs);
+  });
+}
+
+module.exports = { startCronJob, isRebuilding, waitForRebuildComplete };

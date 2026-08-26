@@ -107,6 +107,19 @@ class SportsAttendanceService {
     }
   }
 
+  async checkRebuildStatus() {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.get(`${API_URL}/rebuild-status`, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      // If the endpoint doesn't respond, assume not rebuilding
+      console.error('Error checking rebuild status:', error);
+      return { rebuilding: false };
+    }
+  }
+
   handleError(error) {
     const errorDetails = {
       message: error.message,

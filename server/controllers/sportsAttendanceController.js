@@ -4,6 +4,7 @@ const redisClient = require('../utils/redisClient');
 const SportsAttendance = require('../models/SportsAttendance');
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const SportsCourseSetup = require('../models/SportsCourseSetup');
+const { isRebuilding, waitForRebuildComplete } = require('../service/generateSportsAttendance');
 require('dotenv').config();
 
 const getCurrentISTDate = () => {
@@ -627,8 +628,27 @@ const sportsAttendanceController = {
     }
   },
 
+  async getRebuildStatus(req, res) {
+    try {
+      res.json({ rebuilding: isRebuilding() });
+    } catch (error) {
+      console.error('Error checking rebuild status:', error);
+      res.status(500).json({ message: 'Error checking rebuild status', error: error.message });
+    }
+  },
+
   async exportConsolidatedSportsAttendance(req, res) {
     try {
+      // If attendance is currently rebuilding, wait for it to finish
+      // so the export always contains the latest complete data.
+      let waited = false;
+      if (isRebuilding()) {
+        waited = true;
+        console.log('[ExportConsolidated] Attendance rebuild in progress — waiting for completion before exporting...');
+        await waitForRebuildComplete(120000, 500);
+        console.log('[ExportConsolidated] Rebuild complete. Proceeding with export.');
+      }
+
       const ExcelJS = require('exceljs');
       const filters = req.query;
 
@@ -741,6 +761,10 @@ const sportsAttendanceController = {
 
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', 'attachment; filename=Sports_Consolidated_Attendance.xlsx');
+      // Let the frontend know if it had to wait for a rebuild
+      if (waited) {
+        res.setHeader('X-Rebuild-Waited', 'true');
+      }
       await workbook.xlsx.write(res);
       res.end();
     } catch (error) {

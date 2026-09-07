@@ -90,6 +90,8 @@ function groupForCalendar(attendances, registrations, schedules = []) {
     return {
       id: reg.id || `${reg.sports_course}_${Math.random()}`,
       sports_course: reg.sports_course,
+      term: reg.term,
+      coach_name: reg.coach_name,
       title: title,
       color: `hsl(${Math.random() * 360}, 70%, 50%)`,
       dates: {},
@@ -153,6 +155,8 @@ function groupForCalendar(attendances, registrations, schedules = []) {
           attendance: attendanceStatus,
           punchtime: att.punchtime,
           color: color,
+          term: att.term || group.term,
+          coach_name: att.coach_name || group.coach_name,
         };
         break;
       }
@@ -812,40 +816,72 @@ const sportsAttendanceController = {
   // ─── Manual Attendance Override (Absent ↔ Present toggle) ───────────────────
   async overrideAttendance(req, res) {
     try {
-      const { stu_num, sports_course, term, punchdate, reason, action } = req.body;
+      let { stu_num, sports_course, term, punchdate, reason, action } = req.body;
       const user = req.user;
+
+      stu_num = (stu_num || '').trim();
+      sports_course = (sports_course || '').trim();
+      punchdate = (punchdate || '').trim();
 
       // 1. Role validation
       if (!ALLOWED_OVERRIDE_ROLES.includes(user.role)) {
         return res.status(403).json({ message: 'You do not have permission to override attendance.' });
       }
 
-      // 2. Reason validation
-      if (!reason || !OVERRIDE_REASONS[reason]) {
-        return res.status(400).json({ message: 'Invalid override reason.', validReasons: Object.keys(OVERRIDE_REASONS) });
-      }
-      if (reason === 'OTHER' && user.role !== 'admin') {
-        return res.status(403).json({ message: 'Only admins can use the "Other" reason.' });
+      // 2. Action validation
+      if (!action || !['override', 'revert'].includes(action)) {
+        return res.status(400).json({ message: 'Invalid action. Use "override" or "revert".' });
       }
 
-      // 3. Validate required fields
-      if (!stu_num || !sports_course || !term || !punchdate || !action) {
-        return res.status(400).json({ message: 'Missing required fields: stu_num, sports_course, term, punchdate, action' });
+      // 3. Reason validation (only required for 'override', not for 'revert')
+      if (action === 'override') {
+        if (!reason || !OVERRIDE_REASONS[reason]) {
+          return res.status(400).json({ message: 'Invalid override reason.', validReasons: Object.keys(OVERRIDE_REASONS) });
+        }
+        if (reason === 'OTHER' && user.role !== 'admin') {
+          return res.status(403).json({ message: 'Only admins can use the "Other" reason.' });
+        }
       }
 
-      // 4. Find the attendance record
-      const attendanceRecord = await SportsAttendance.findOne({
-        where: { stu_num, sports_course, term, punchdate },
+      // 4. Validate required primary identifiers
+      if (!stu_num || !sports_course || !punchdate) {
+        return res.status(400).json({ message: 'Missing required fields: stu_num, sports_course, punchdate, action' });
+      }
+
+      // 5. Find the attendance record (try with term first if provided, else fallback without term)
+      const whereClause = { stu_num, sports_course, punchdate };
+      if (term !== undefined && term !== null && term !== '') {
+        whereClause.term = term;
+      }
+
+      let attendanceRecord = await SportsAttendance.findOne({
+        where: whereClause,
         raw: true,
       });
 
-      if (!attendanceRecord) {
-        return res.status(404).json({ message: 'Attendance record not found.' });
+      // Fallback: If not found with term, query by stu_num, sports_course, punchdate
+      if (!attendanceRecord && whereClause.term !== undefined) {
+        attendanceRecord = await SportsAttendance.findOne({
+          where: { stu_num, sports_course, punchdate },
+          raw: true,
+        });
       }
 
-      // 5. Coach scoping — SportsFaculty/SportsVisitingFaculty can only edit their own sports
+      if (!attendanceRecord) {
+        return res.status(404).json({ message: 'Attendance record not found for this student, course, and date.' });
+      }
+
+      // Ensure term is determined from the found attendance record
+      term = attendanceRecord.term;
+
+      // 6. Coach scoping — SportsFaculty/SportsVisitingFaculty can only edit their own sports
       if (user.role === 'SportsFaculty' || user.role === 'SportsVisitingFaculty') {
-        if (attendanceRecord.coach_name !== user.username) {
+        const coachNameLower = (attendanceRecord.coach_name || '').toLowerCase();
+        const usernameLower = (user.username || '').toLowerCase();
+        const empNameLower = (user.employeeName || '').toLowerCase();
+        const coachMatches = coachNameLower === usernameLower || (empNameLower && coachNameLower === empNameLower);
+
+        if (!coachMatches) {
           return res.status(403).json({
             message: 'You can only edit attendance for your own sports.',
             your_username: user.username,
@@ -877,9 +913,9 @@ const sportsAttendanceController = {
           new_attendance: 'P',
           is_active: true,
           override_reason: reason,
-          overridden_by_user_id: user.userId,
-          overridden_by_username: user.username,
-          overridden_by_role: user.role,
+          overridden_by_user_id: user.userId || user.id || 0,
+          overridden_by_username: user.username || user.employeeName || 'Unknown',
+          overridden_by_role: user.role || user.userType || 'admin',
           reverted_by_user_id: null,
           reverted_by_username: null,
           reverted_at: null,
@@ -905,8 +941,8 @@ const sportsAttendanceController = {
         // Mark override as reverted
         await existingOverride.update({
           is_active: false,
-          reverted_by_user_id: user.userId,
-          reverted_by_username: user.username,
+          reverted_by_user_id: user.userId || user.id || 0,
+          reverted_by_username: user.username || user.employeeName || 'Unknown',
           reverted_at: new Date(),
         });
 
@@ -916,8 +952,6 @@ const sportsAttendanceController = {
           { where: { stu_num, sports_course, term, punchdate } }
         );
 
-      } else {
-        return res.status(400).json({ message: 'Invalid action. Use "override" or "revert".' });
       }
 
       // Invalidate Redis cache for this student

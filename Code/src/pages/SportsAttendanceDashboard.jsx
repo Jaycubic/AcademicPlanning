@@ -129,12 +129,13 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) 
   const canEditSport = (sport) => {
     if (!canEdit) return false;
     if (currentUser.role === 'admin') return true;
-    // SportsFaculty/SportsVisitingFaculty can only edit their own sports
-    const attendances = studentDetails.calendar.find(s => s.sports_course === sport.sports_course);
-    // Check coach_name from the calendar data
-    const sportAttendances = (studentDetails.calendar || []).find(s => s.sports_course === sport.sports_course);
-    // We need to get coach_name — it may be in course_summaries or from the attendance records
-    return true; // Coach scoping is enforced server-side; frontend shows controls, server rejects unauthorized
+    if (currentUser.role === 'SportsFaculty' || currentUser.role === 'SportsVisitingFaculty') {
+      const coachName = (sport?.coach_name || '').toLowerCase();
+      const currentUsername = (currentUser.username || '').toLowerCase();
+      const currentEmpName = (currentUser.employeeName || '').toLowerCase();
+      return coachName === currentUsername || (currentEmpName && coachName === currentEmpName);
+    }
+    return false;
   };
 
   const handleBadgeClick = (sport, dateKey, dateData) => {
@@ -159,11 +160,16 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) 
     }
     setOverrideLoading(true);
     try {
+      const stuNum = (studentDetails?.stu_num || '').trim();
+      const sportsCourse = (overrideTarget.sport?.sports_course || '').trim();
+      const termVal = overrideTarget.sport?.term ?? overrideTarget.dateData?.term;
+      const punchdate = (overrideTarget.dateKey || '').trim();
+
       const result = await sportsAttendanceService.overrideAttendance({
-        stu_num: studentDetails.stu_num,
-        sports_course: overrideTarget.sport.sports_course,
-        term: overrideTarget.sport.term || overrideTarget.dateData.term,
-        punchdate: overrideTarget.dateKey,
+        stu_num: stuNum,
+        sports_course: sportsCourse,
+        term: termVal,
+        punchdate: punchdate,
         reason: overrideTarget.action === 'override' ? overrideReason : 'REVERT',
         action: overrideTarget.action,
       });
@@ -628,8 +634,9 @@ function SportsAttendanceDashboard() {
 
   const handleCalendarClick = async (stuNum) => {
     try {
-      const details = await sportsAttendanceService.getStudentDetails(stuNum);
-      setSelectedStudent(details);
+      const cleanStuNum = (stuNum || '').trim();
+      const details = await sportsAttendanceService.getStudentDetails(cleanStuNum);
+      setSelectedStudent({ ...details, stu_num: details.stu_num || cleanStuNum });
       openCalendar();
     } catch (error) {
       toast({

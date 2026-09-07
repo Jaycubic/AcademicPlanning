@@ -3,6 +3,8 @@ const User = require('./User');
 const Role = require('./Role');
 const RoleSetting = require('./RoleSetting');
 const YjsDocument = require('./YjsDocument');
+const SportsAttendance = require('./SportsAttendance');
+const SportsAttendanceOverride = require('./SportsAttendanceOverride');
 
 // Define associations
 User.belongsTo(Role, {
@@ -36,6 +38,8 @@ module.exports = {
   Role,
   RoleSetting,
   YjsDocument,
+  SportsAttendance,
+  SportsAttendanceOverride,
 };
 
 // Optional: Sync models with database (use in development)

@@ -120,6 +120,31 @@ class SportsAttendanceService {
     }
   }
 
+  async overrideAttendance({ stu_num, sports_course, term, punchdate, reason, action }) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.post(`${API_URL}/override`, {
+        stu_num, sports_course, term, punchdate, reason, action,
+      }, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  async getOverrideLogs(page = 1, limit = 50, filters = {}) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    const params = { page, limit, ...filters };
+    try {
+      const response = await axios.get(`${API_URL}/override-logs`, { params, headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
   handleError(error) {
     const errorDetails = {
       message: error.message,

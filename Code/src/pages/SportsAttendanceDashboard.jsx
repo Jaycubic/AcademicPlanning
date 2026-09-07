@@ -58,6 +58,17 @@ import {
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso } from 'react-virtuoso';
 import { sportsAttendanceService } from '../services/sportsAttendanceService';
+import { authService } from '../services/authService';
+
+// Hardcoded override reasons (must match backend)
+const OVERRIDE_REASONS = [
+  { code: 'MEDICAL', label: 'Medical exemption' },
+  { code: 'FINGERPRINT', label: 'Fingerprint did not work' },
+  { code: 'DEVICE_ERROR', label: 'Biometric device error' },
+  { code: 'LATE_ARRIVAL', label: 'Student arrived late (after punch window)' },
+  { code: 'OTHER', label: 'Other (admin only)' },
+];
+const ALLOWED_OVERRIDE_ROLES = ['admin', 'SportsFaculty', 'SportsVisitingFaculty'];
 // Shimmer Animation
 const Shimmer = () => (
   <Box
@@ -93,8 +104,15 @@ const SkeletonMobileCard = () => (
     </VStack>
   </Card>
 );
-// Attendance Calendar Modal (Maintained from old code logic, with new modal size)
-const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
+// Attendance Calendar Modal with Manual Override Support
+const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) => {
+  const [overrideTarget, setOverrideTarget] = useState(null); // { sport, dateKey, dateData, action }
+  const [overrideReason, setOverrideReason] = useState('');
+  const [overrideLoading, setOverrideLoading] = useState(false);
+  const toast = useToast();
+  const currentUser = authService.getCurrentUser();
+  const canEdit = currentUser && ALLOWED_OVERRIDE_ROLES.includes(currentUser.role);
+
   if (!studentDetails || !studentDetails.calendar || studentDetails.calendar.length === 0) {
     return (
       <Modal isOpen={isOpen} onClose={onClose} size="2xl">
@@ -107,14 +125,78 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
       </Modal>
     );
   }
+
+  const canEditSport = (sport) => {
+    if (!canEdit) return false;
+    if (currentUser.role === 'admin') return true;
+    // SportsFaculty/SportsVisitingFaculty can only edit their own sports
+    const attendances = studentDetails.calendar.find(s => s.sports_course === sport.sports_course);
+    // Check coach_name from the calendar data
+    const sportAttendances = (studentDetails.calendar || []).find(s => s.sports_course === sport.sports_course);
+    // We need to get coach_name — it may be in course_summaries or from the attendance records
+    return true; // Coach scoping is enforced server-side; frontend shows controls, server rejects unauthorized
+  };
+
+  const handleBadgeClick = (sport, dateKey, dateData) => {
+    if (!canEdit) return;
+    if (dateData.attendance === 'A') {
+      // Override: Absent → Present
+      setOverrideTarget({ sport, dateKey, dateData, action: 'override' });
+      setOverrideReason('');
+    } else if (dateData.attendance === 'P' && dateData.is_override) {
+      // Revert: Manual Present → Absent
+      setOverrideTarget({ sport, dateKey, dateData, action: 'revert' });
+      setOverrideReason('');
+    }
+    // Biometric P (no is_override) — do nothing
+  };
+
+  const handleOverrideConfirm = async () => {
+    if (!overrideTarget) return;
+    if (overrideTarget.action === 'override' && !overrideReason) {
+      toast({ title: 'Please select a reason', status: 'warning', duration: 2000 });
+      return;
+    }
+    setOverrideLoading(true);
+    try {
+      const result = await sportsAttendanceService.overrideAttendance({
+        stu_num: studentDetails.stu_num,
+        sports_course: overrideTarget.sport.sports_course,
+        term: overrideTarget.sport.term || overrideTarget.dateData.term,
+        punchdate: overrideTarget.dateKey,
+        reason: overrideTarget.action === 'override' ? overrideReason : 'REVERT',
+        action: overrideTarget.action,
+      });
+      toast({
+        title: overrideTarget.action === 'override' ? 'Attendance overridden' : 'Override reverted',
+        description: overrideTarget.action === 'override'
+          ? `${studentDetails.student_name} marked Present on ${overrideTarget.dateKey}`
+          : `${studentDetails.student_name} reverted to Absent on ${overrideTarget.dateKey}`,
+        status: 'success',
+        duration: 3000,
+      });
+      setOverrideTarget(null);
+      if (onDataRefresh) onDataRefresh(result.data);
+    } catch (error) {
+      const msg = error.response?.data?.message || error.message;
+      toast({ title: 'Override failed', description: msg, status: 'error', duration: 4000 });
+    } finally {
+      setOverrideLoading(false);
+    }
+  };
+
   const monthNames = [
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'
   ];
-  const getBadgeStyle = (attendance) => {
+  const getBadgeStyle = (attendance, dateData) => {
     if (!attendance || attendance === 'NONE') return { bg: 'transparent', color: 'gray.800' };
     switch (attendance) {
       case 'P':
+        if (dateData && dateData.is_override) {
+          // Manual Present — distinct style
+          return { bg: '#2ECC71', color: 'white', border: '2px dashed #1a9c56' };
+        }
         return { bg: '#2ECC71', color: 'white' };
       case 'A':
         return { bg: '#95A5A6', color: 'black' };
@@ -145,6 +227,7 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
     for (let day = 1; day <= daysInMonth; day++) {
       days.push(day);
     }
+    const sportEditable = canEditSport(sport);
     return (
       <Box key={`${year}-${month}`} mb={4} border={`2px solid ${sport.color}`} borderRadius="md" p={2} bg="gray.50">
         <Heading size="xs" mb={1} textAlign="center" color="gray.700">
@@ -162,12 +245,19 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
             }
             const dateStr = `${String(day).padStart(2, '0')}-${String(month + 1).padStart(2, '0')}-${year}`;
             const dateData = dates[dateStr];
-            const badgeProps = getBadgeStyle(dateData ? dateData.attendance : 'NONE');
+            const badgeProps = getBadgeStyle(dateData ? dateData.attendance : 'NONE', dateData);
             let badgeContent = day;
             if (dateData) {
               if (dateData.attendance === 'ENROLLED') badgeContent = 'ENR';
               if (dateData.attendance === 'DROPPED') badgeContent = 'DRO';
+              if (dateData.attendance === 'P' && dateData.is_override) badgeContent = <>{day}✏️</>;
             }
+
+            // Determine if this badge is clickable
+            const isClickable = sportEditable && dateData && (
+              dateData.attendance === 'A' || // Can override absent
+              (dateData.attendance === 'P' && dateData.is_override) // Can revert manual P
+            );
 
             const badge = (
               <Badge
@@ -176,8 +266,12 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
                 px={1}
                 borderRadius="md"
                 fontSize="xs"
-                w="24px"
+                w={dateData && dateData.is_override ? '30px' : '24px'}
                 textAlign="center"
+                cursor={isClickable ? 'pointer' : 'default'}
+                _hover={isClickable ? { opacity: 0.7, transform: 'scale(1.1)' } : {}}
+                transition="all 0.15s"
+                onClick={isClickable ? () => handleBadgeClick(sport, dateStr, dateData) : undefined}
                 {...badgeProps}
               >
                 {badgeContent}
@@ -190,9 +284,16 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
 
             let tooltipText = `${dateStr}: ${dateData.weekday}`;
             if (dateData.attendance === 'P') {
-              tooltipText += `, Present, ${dateData.punchtime || 'No Punch'}`;
+              if (dateData.is_override) {
+                tooltipText += `, Manual Present (${dateData.override_reason || 'N/A'})`;
+                tooltipText += `\nBy: ${dateData.override_by}`;
+                if (isClickable) tooltipText += '\nClick to revert to Absent';
+              } else {
+                tooltipText += `, Present (Biometric), ${dateData.punchtime || 'No Punch'}`;
+              }
             } else if (dateData.attendance === 'A') {
               tooltipText += `, Absent`;
+              if (isClickable) tooltipText += '\nClick to mark Present';
             } else if (dateData.attendance === 'F') {
               tooltipText += `, Scheduled`;
             } else if (dateData.attendance === 'ENROLLED') {
@@ -209,6 +310,7 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
                 bg="gray.700"
                 color="white"
                 fontSize="xs"
+                whiteSpace="pre-line"
               >
                 <Box h={6} display="flex" alignItems="center" justifyContent="center">
                   {badge}
@@ -230,48 +332,121 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose }) => {
   });
   const uniqueMonths = Object.values(allMonths).sort((a, b) => a.year - b.year || a.month - b.month);
 
+  // Get available reasons based on role
+  const availableReasons = OVERRIDE_REASONS.filter(r => {
+    if (r.code === 'OTHER' && currentUser?.role !== 'admin') return false;
+    return true;
+  });
+
   return (
-    <Modal isOpen={isOpen} onClose={onClose} size="2xl">
-      <ModalOverlay />
-      <ModalContent>
-        <ModalHeader>{studentDetails.student_name} - Attendance Calendar</ModalHeader>
-        <ModalCloseButton />
-        <ModalBody p={6} overflowY="auto" maxH="70vh">
-          <Box textAlign="center" mb={4}>
-            <Heading size="md" color="blue.600">
-              Attendance Percentage - {studentDetails.summary.percentage}%
-            </Heading>
-          </Box>
-          <HStack spacing={4} mb={4} justify="center" flexWrap="wrap">
-            <Text fontSize="sm" fontWeight="bold">Legend:</Text>
-            <Badge bg="#2ECC71" color="white" px={3} py={1}>Present</Badge>
-            <Badge bg="#95A5A6" color="black" px={3} py={1}>Absent</Badge>
-            <Badge bg="#D5D8DC" color="white" px={3} py={1}>Scheduled</Badge>
-            <Badge bg="#319795" color="white" px={3} py={1}>Enrolled</Badge>
-            <Badge bg="#DD6B20" color="white" px={3} py={1}>Dropped</Badge>
-          </HStack>
-          <VStack spacing={6} align="stretch" mt={4}>
-            {uniqueMonths.map(({ year, month }) => (
-              <Box key={`${year}-${month}`} p={2} border="1px solid" borderColor="gray.100" borderRadius="md" bg="white">
-                <Heading size="sm" mb={3} textAlign="center" color="blue.700" bg="blue.50" py={1} borderRadius="md">
-                  {monthNames[month]} {year}
-                </Heading>
-                <VStack spacing={4} align="stretch">
-                  {studentDetails.calendar.map((sport, index) => (
-                    <Box key={sport.id || index}>
-                      {renderMonthCalendar(sport, sport.dates, year, month)}
-                    </Box>
-                  ))}
-                </VStack>
+    <>
+      <Modal isOpen={isOpen} onClose={onClose} size="2xl">
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader>{studentDetails.student_name} - Attendance Calendar</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody p={6} overflowY="auto" maxH="70vh">
+            <Box textAlign="center" mb={4}>
+              <Heading size="md" color="blue.600">
+                Attendance Percentage - {studentDetails.summary.percentage}%
+              </Heading>
+            </Box>
+            <HStack spacing={3} mb={4} justify="center" flexWrap="wrap">
+              <Text fontSize="sm" fontWeight="bold">Legend:</Text>
+              <Badge bg="#2ECC71" color="white" px={3} py={1}>Present (Biometric)</Badge>
+              <Badge bg="#2ECC71" color="white" px={3} py={1} border="2px dashed #1a9c56">Present ✏️ (Manual)</Badge>
+              <Badge bg="#95A5A6" color="black" px={3} py={1}>Absent</Badge>
+              <Badge bg="#D5D8DC" color="white" px={3} py={1}>Scheduled</Badge>
+              <Badge bg="#319795" color="white" px={3} py={1}>Enrolled</Badge>
+              <Badge bg="#DD6B20" color="white" px={3} py={1}>Dropped</Badge>
+            </HStack>
+            {canEdit && (
+              <Box bg="blue.50" p={2} borderRadius="md" mb={4} textAlign="center">
+                <Text fontSize="xs" color="blue.700">
+                  💡 Click on gray (Absent) badges to mark Present, or click ✏️ badges to revert.
+                </Text>
               </Box>
-            ))}
-          </VStack>
-        </ModalBody>
-        <ModalFooter>
-          <Button variant="ghost" onClick={onClose}>Close</Button>
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
+            )}
+            <VStack spacing={6} align="stretch" mt={4}>
+              {uniqueMonths.map(({ year, month }) => (
+                <Box key={`${year}-${month}`} p={2} border="1px solid" borderColor="gray.100" borderRadius="md" bg="white">
+                  <Heading size="sm" mb={3} textAlign="center" color="blue.700" bg="blue.50" py={1} borderRadius="md">
+                    {monthNames[month]} {year}
+                  </Heading>
+                  <VStack spacing={4} align="stretch">
+                    {studentDetails.calendar.map((sport, index) => (
+                      <Box key={sport.id || index}>
+                        {renderMonthCalendar(sport, sport.dates, year, month)}
+                      </Box>
+                    ))}
+                  </VStack>
+                </Box>
+              ))}
+            </VStack>
+          </ModalBody>
+          <ModalFooter>
+            <Button variant="ghost" onClick={onClose}>Close</Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      {/* Override Confirmation Modal */}
+      <Modal isOpen={!!overrideTarget} onClose={() => setOverrideTarget(null)} size="md" isCentered>
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader fontSize="md">
+            {overrideTarget?.action === 'override' ? '✅ Mark as Present' : '↩️ Revert to Absent'}
+          </ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            <VStack spacing={3} align="stretch">
+              <Text fontSize="sm">
+                <strong>Student:</strong> {studentDetails?.student_name} ({studentDetails?.stu_num})
+              </Text>
+              <Text fontSize="sm">
+                <strong>Date:</strong> {overrideTarget?.dateKey}
+              </Text>
+              <Text fontSize="sm">
+                <strong>Sport:</strong> {overrideTarget?.sport?.title || overrideTarget?.sport?.sports_course}
+              </Text>
+              {overrideTarget?.action === 'override' && (
+                <Box>
+                  <Text fontSize="sm" fontWeight="bold" mb={1}>Reason *</Text>
+                  <Select
+                    placeholder="Select a reason"
+                    size="sm"
+                    value={overrideReason}
+                    onChange={(e) => setOverrideReason(e.target.value)}
+                  >
+                    {availableReasons.map(r => (
+                      <option key={r.code} value={r.code}>{r.label}</option>
+                    ))}
+                  </Select>
+                </Box>
+              )}
+              {overrideTarget?.action === 'revert' && (
+                <Box bg="orange.50" p={2} borderRadius="md">
+                  <Text fontSize="xs" color="orange.700">
+                    This will revert the manual override and mark the student as Absent again.
+                  </Text>
+                </Box>
+              )}
+            </VStack>
+          </ModalBody>
+          <ModalFooter>
+            <Button variant="ghost" mr={3} onClick={() => setOverrideTarget(null)} size="sm">Cancel</Button>
+            <Button
+              colorScheme={overrideTarget?.action === 'override' ? 'green' : 'orange'}
+              onClick={handleOverrideConfirm}
+              isLoading={overrideLoading}
+              size="sm"
+            >
+              {overrideTarget?.action === 'override' ? 'Confirm Override' : 'Confirm Revert'}
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+    </>
   );
 };
 function SportsAttendanceDashboard() {
@@ -850,6 +1025,7 @@ function SportsAttendanceDashboard() {
         studentDetails={selectedStudent}
         isOpen={calendarOpen}
         onClose={() => { closeCalendar(); setSelectedStudent(null); }}
+        onDataRefresh={(updatedData) => setSelectedStudent(updatedData)}
       />
     </Box>
   );

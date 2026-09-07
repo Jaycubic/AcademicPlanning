@@ -105,6 +105,7 @@ export const NAVIGATION_DATA = [
       { name: 'Sports Attendance Records', href: '/sports-dashboard', icon: HomeIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite', 'SportsFaculty', 'SportsVisitingFaculty'] },
       { name: 'Registered-Students Records', href: '/sports-registered', icon: TrophyIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite', 'SportsFaculty', 'SportsVisitingFaculty'] },
       { name: 'Sports Schedule Records', href: '/sports-schedule', icon: CalendarIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite', 'SportsFaculty', 'SportsVisitingFaculty'] },
+      { name: 'Attendance Override Logs', href: '/sports-override-logs', icon: ClipboardDocumentListIcon, roles: ['admin', 'SportsFaculty', 'SportsVisitingFaculty'] },
     ],
   },
 

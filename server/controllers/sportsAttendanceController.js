@@ -2,10 +2,21 @@
 const { Op, fn, col, Sequelize } = require('sequelize');
 const redisClient = require('../utils/redisClient');
 const SportsAttendance = require('../models/SportsAttendance');
+const SportsAttendanceOverride = require('../models/SportsAttendanceOverride');
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const SportsCourseSetup = require('../models/SportsCourseSetup');
 const { isRebuilding, waitForRebuildComplete } = require('../service/generateSportsAttendance');
 require('dotenv').config();
+
+// ─── Hardcoded override reasons ──────────────────────────────────────────────
+const OVERRIDE_REASONS = {
+  MEDICAL: 'Medical exemption',
+  FINGERPRINT: 'Fingerprint did not work',
+  DEVICE_ERROR: 'Biometric device error',
+  LATE_ARRIVAL: 'Student arrived late (after punch window)',
+  OTHER: 'Other',
+};
+const ALLOWED_OVERRIDE_ROLES = ['admin', 'SportsFaculty', 'SportsVisitingFaculty'];
 
 const getCurrentISTDate = () => {
   const formatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
@@ -46,7 +57,6 @@ function buildSummary(attendances) {
   return { total, present, absent, percentage };
 }
 
-// Helper: Group attendances for calendar (by sport, dates with status)
 // Helper: Group attendances for calendar (by registration record)
 function groupForCalendar(attendances, registrations, schedules = []) {
   const currentDateStr = getCurrentISTDate();
@@ -432,7 +442,6 @@ async function getStudentCalendar(stuNum) {
   attendances.forEach(att => uniqueCourses.add(att.sports_course));
   registrations.forEach(reg => uniqueCourses.add(reg.sports_course));
   const courseStrings = Array.from(uniqueCourses);
-  const hasMultipleSports = uniqueCourses.size > 1;
 
   // Fetch student name from either registration or attendance
   const student_name = registrations.length > 0 ? registrations[0].student_name : (attendances.length > 0 ? attendances[0].student_name : 'Unknown');
@@ -443,8 +452,35 @@ async function getStudentCalendar(stuNum) {
     raw: true,
   });
 
+  // Fetch active overrides for this student to mark in calendar
+  const activeOverrides = await SportsAttendanceOverride.findAll({
+    where: { stu_num: stuNum, is_active: true },
+    raw: true,
+  });
+  const overrideMap = new Map();
+  activeOverrides.forEach(o => {
+    overrideMap.set(`${o.sports_course}||${o.term}||${o.punchdate}`, o);
+  });
+
   // Map sports to enrollment and drop dates
   const calendarGroups = groupForCalendar(attendances, registrations, schedules);
+
+  // Annotate calendar dates with override metadata
+  calendarGroups.forEach(group => {
+    Object.keys(group.dates).forEach(dateKey => {
+      const dateData = group.dates[dateKey];
+      // Check each possible term for this student+course+date
+      for (const [key, override] of overrideMap) {
+        if (key === `${group.sports_course}||${override.term}||${dateKey}`) {
+          dateData.is_override = true;
+          dateData.override_by = override.overridden_by_username;
+          dateData.override_at = override.created_at;
+          dateData.override_reason = OVERRIDE_REASONS[override.override_reason] || override.override_reason;
+          break;
+        }
+      }
+    });
+  });
 
   // Calculate summary from the processed calendar groups (Single Source of Truth)
   const currentDateStr = getCurrentISTDate();
@@ -770,6 +806,188 @@ const sportsAttendanceController = {
     } catch (error) {
       console.error('Error exporting consolidated attendance:', error);
       res.status(500).json({ message: 'Error exporting consolidated data', error: error.message });
+    }
+  },
+
+  // ─── Manual Attendance Override (Absent ↔ Present toggle) ───────────────────
+  async overrideAttendance(req, res) {
+    try {
+      const { stu_num, sports_course, term, punchdate, reason, action } = req.body;
+      const user = req.user;
+
+      // 1. Role validation
+      if (!ALLOWED_OVERRIDE_ROLES.includes(user.role)) {
+        return res.status(403).json({ message: 'You do not have permission to override attendance.' });
+      }
+
+      // 2. Reason validation
+      if (!reason || !OVERRIDE_REASONS[reason]) {
+        return res.status(400).json({ message: 'Invalid override reason.', validReasons: Object.keys(OVERRIDE_REASONS) });
+      }
+      if (reason === 'OTHER' && user.role !== 'admin') {
+        return res.status(403).json({ message: 'Only admins can use the "Other" reason.' });
+      }
+
+      // 3. Validate required fields
+      if (!stu_num || !sports_course || !term || !punchdate || !action) {
+        return res.status(400).json({ message: 'Missing required fields: stu_num, sports_course, term, punchdate, action' });
+      }
+
+      // 4. Find the attendance record
+      const attendanceRecord = await SportsAttendance.findOne({
+        where: { stu_num, sports_course, term, punchdate },
+        raw: true,
+      });
+
+      if (!attendanceRecord) {
+        return res.status(404).json({ message: 'Attendance record not found.' });
+      }
+
+      // 5. Coach scoping — SportsFaculty/SportsVisitingFaculty can only edit their own sports
+      if (user.role === 'SportsFaculty' || user.role === 'SportsVisitingFaculty') {
+        if (attendanceRecord.coach_name !== user.username) {
+          return res.status(403).json({
+            message: 'You can only edit attendance for your own sports.',
+            your_username: user.username,
+            record_coach: attendanceRecord.coach_name,
+          });
+        }
+      }
+
+      if (action === 'override') {
+        // Only absent records can be overridden (not biometric Present)
+        if (attendanceRecord.attendance === 'P' && attendanceRecord.punchtime) {
+          return res.status(400).json({ message: 'Cannot override biometric Present attendance.' });
+        }
+        // Check if already overridden (active override exists)
+        const existingOverride = await SportsAttendanceOverride.findOne({
+          where: { stu_num, sports_course, term, punchdate, is_active: true },
+        });
+        if (existingOverride) {
+          return res.status(400).json({ message: 'This attendance is already overridden.' });
+        }
+
+        // Upsert override record
+        await SportsAttendanceOverride.upsert({
+          stu_num,
+          sports_course,
+          term,
+          punchdate,
+          original_attendance: 'A',
+          new_attendance: 'P',
+          is_active: true,
+          override_reason: reason,
+          overridden_by_user_id: user.userId,
+          overridden_by_username: user.username,
+          overridden_by_role: user.role,
+          reverted_by_user_id: null,
+          reverted_by_username: null,
+          reverted_at: null,
+          student_name: attendanceRecord.student_name,
+          coach_name: attendanceRecord.coach_name,
+        });
+
+        // Immediately update sports_attendance so it's visible before next cron tick
+        await SportsAttendance.update(
+          { attendance: 'P', punchtime: null },
+          { where: { stu_num, sports_course, term, punchdate } }
+        );
+
+      } else if (action === 'revert') {
+        // Only manual overrides can be reverted (verify active override exists)
+        const existingOverride = await SportsAttendanceOverride.findOne({
+          where: { stu_num, sports_course, term, punchdate, is_active: true },
+        });
+        if (!existingOverride) {
+          return res.status(400).json({ message: 'No active override found to revert.' });
+        }
+
+        // Mark override as reverted
+        await existingOverride.update({
+          is_active: false,
+          reverted_by_user_id: user.userId,
+          reverted_by_username: user.username,
+          reverted_at: new Date(),
+        });
+
+        // Immediately revert attendance back to Absent
+        await SportsAttendance.update(
+          { attendance: 'A' },
+          { where: { stu_num, sports_course, term, punchdate } }
+        );
+
+      } else {
+        return res.status(400).json({ message: 'Invalid action. Use "override" or "revert".' });
+      }
+
+      // Invalidate Redis cache for this student
+      await redisClient.del(`sportsAttendanceStudent:${stu_num}`);
+
+      // Return fresh calendar data
+      const updatedDetails = await getStudentCalendar(stu_num);
+      res.json({ success: true, action, data: updatedDetails });
+
+    } catch (error) {
+      console.error('Error in overrideAttendance:', error);
+      res.status(500).json({ message: 'Error processing attendance override', error: error.message });
+    }
+  },
+
+  // ─── Override Audit Logs ────────────────────────────────────────────────────
+  async getOverrideLogs(req, res) {
+    try {
+      const {
+        page = 1,
+        limit = 50,
+        search = '',
+        sports_course = '',
+        status = '', // 'active', 'reverted', or '' for all
+      } = req.query;
+
+      const offset = (parseInt(page) - 1) * parseInt(limit);
+      const where = {};
+
+      if (search) {
+        where[Op.or] = [
+          { stu_num: { [Op.iLike]: `%${search}%` } },
+          { student_name: { [Op.iLike]: `%${search}%` } },
+          { overridden_by_username: { [Op.iLike]: `%${search}%` } },
+        ];
+      }
+
+      if (sports_course) {
+        where.sports_course = sports_course;
+      }
+
+      if (status === 'active') {
+        where.is_active = true;
+      } else if (status === 'reverted') {
+        where.is_active = false;
+      }
+
+      const { count, rows } = await SportsAttendanceOverride.findAndCountAll({
+        where,
+        order: [['created_at', 'DESC']],
+        limit: parseInt(limit),
+        offset,
+        raw: true,
+      });
+
+      // Map reason codes to display text
+      const logsWithReasonText = rows.map(row => ({
+        ...row,
+        override_reason_text: OVERRIDE_REASONS[row.override_reason] || row.override_reason,
+      }));
+
+      res.json({
+        data: logsWithReasonText,
+        total: count,
+        page: parseInt(page),
+        pages: Math.ceil(count / parseInt(limit)),
+      });
+    } catch (error) {
+      console.error('Error fetching override logs:', error);
+      res.status(500).json({ message: 'Error fetching override logs', error: error.message });
     }
   },
 };

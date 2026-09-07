@@ -5,6 +5,7 @@ const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const SportsAttDeviceLog1Part1 = require('../models/SportsAttDeviceLog1Part1');
 const SportsStudentUniqueSchedule = require('../models/SportsStudentUniqueSchedule');
 const SportsAttendance = require('../models/SportsAttendance');
+const SportsAttendanceOverride = require('../models/SportsAttendanceOverride');
 const SportsCourseSetup = require('../models/SportsCourseSetup');
 const redisClient = require('../utils/redisClient');
 require('dotenv').config();
@@ -218,22 +219,64 @@ async function rebuildAttendanceForStudent(stuNum) {
     }
   }
 
+  // ── Fetch active overrides to SKIP during destroy/create ─────────────────
+  // Overridden rows are invisible to the engine — they stay in the table
+  // untouched. When an override is reverted (is_active=false), the key drops
+  // from this set and the engine naturally reclaims that row on the next cycle.
+  const activeOverrides = await SportsAttendanceOverride.findAll({
+    where: { stu_num: stuNum, is_active: true },
+    attributes: ['sports_course', 'term', 'punchdate'],
+    raw: true,
+  });
+  const overrideKeys = new Set(
+    activeOverrides.map(o => `${o.sports_course}||${o.term}||${o.punchdate}`)
+  );
+
   // ── Atomic write: destroy old + bulkCreate new inside one transaction ───────
   // If bulkCreate fails for any reason, destroy is rolled back automatically.
   // The student's existing attendance is never left in a wiped state.
   const t = await SportsAttendance.sequelize.transaction();
   try {
-    await SportsAttendance.destroy({
-      where: { stu_num: stuNum },
-      transaction: t,
+    // DESTROY: Skip overridden rows (they stay in the table untouched)
+    if (overrideKeys.size > 0) {
+      const excludeConditions = activeOverrides.map(o => ({
+        [Op.and]: [
+          { sports_course: o.sports_course },
+          { term: o.term },
+          { punchdate: o.punchdate },
+        ]
+      }));
+      await SportsAttendance.destroy({
+        where: {
+          stu_num: stuNum,
+          [Op.not]: { [Op.or]: excludeConditions },
+        },
+        transaction: t,
+      });
+    } else {
+      // No overrides — original destroy (unchanged)
+      await SportsAttendance.destroy({
+        where: { stu_num: stuNum },
+        transaction: t,
+      });
+    }
+
+    // BULKCREATE: Filter out records matching override keys (those rows are preserved)
+    const recordsToCreate = attendanceRecords.filter(rec => {
+      const key = `${rec.sports_course}||${rec.term}||${rec.punchdate}`;
+      return !overrideKeys.has(key);
     });
 
-    if (attendanceRecords.length > 0) {
-      await SportsAttendance.bulkCreate(attendanceRecords, { transaction: t });
+    if (recordsToCreate.length > 0) {
+      await SportsAttendance.bulkCreate(recordsToCreate, { transaction: t });
     }
 
     await t.commit();
-    logger.info({ stuNum, recordCount: attendanceRecords.length }, 'Completed rebuilding attendance for student');
+    const skippedCount = overrideKeys.size;
+    logger.info(
+      { stuNum, recordCount: recordsToCreate.length, skippedOverrides: skippedCount },
+      'Completed rebuilding attendance for student'
+    );
   } catch (err) {
     await t.rollback();
     logger.error({ stuNum, err }, 'Transaction rolled back — student attendance left unchanged');

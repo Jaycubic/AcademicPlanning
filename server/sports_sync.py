@@ -371,8 +371,8 @@ def sync_schedule():
     # Fetch only recent from source using CONVERT for proper date comparison
     qry_source = """
     SELECT
-      [CoachName] AS coach_name,
-      [SportsCourse] AS sports_course,
+      [coach] AS coach_name,
+      [SportCourse] AS sports_course,
       [StuNum] AS stu_num,
       [StudentName] AS student_name,
       [Day] AS day,

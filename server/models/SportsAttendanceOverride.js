@@ -92,6 +92,16 @@ const SportsAttendanceOverride = sequelize.define('sports_attendance_overrides',
     allowNull: true,
     comment: 'Denormalized for easy log display',
   },
+  created_at: {
+    type: DataTypes.DATE,
+    allowNull: true,
+    field: 'created_at',
+  },
+  updated_at: {
+    type: DataTypes.DATE,
+    allowNull: true,
+    field: 'updated_at',
+  },
 }, {
   schema: 'app',
   tableName: 'sports_attendance_overrides',

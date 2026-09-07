@@ -1007,11 +1007,19 @@ const sportsAttendanceController = {
         raw: true,
       });
 
-      // Map reason codes to display text
-      const logsWithReasonText = rows.map(row => ({
-        ...row,
-        override_reason_text: OVERRIDE_REASONS[row.override_reason] || row.override_reason,
-      }));
+      // Map reason codes to display text and ensure timestamps are normalized
+      const logsWithReasonText = rows.map(row => {
+        const createdAt = row.created_at || row.createdAt;
+        const updatedAt = row.updated_at || row.updatedAt;
+        return {
+          ...row,
+          created_at: createdAt,
+          createdAt: createdAt,
+          updated_at: updatedAt,
+          updatedAt: updatedAt,
+          override_reason_text: OVERRIDE_REASONS[row.override_reason] || row.override_reason,
+        };
+      });
 
       res.json({
         data: logsWithReasonText,

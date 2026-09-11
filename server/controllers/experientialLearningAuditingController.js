@@ -130,27 +130,53 @@ const experientialLearningAuditingController = {
       const normalizedYear = academicYear.replace(/[–—]/g, '-');
       const selectedYearStart = parseInt(normalizedYear.split('-')[0], 10);
 
-      // 4. Determine Mandatory Courses (Cumulative)
+      // 4. Determine Mandatory Courses
+      const isSpecific = auditMode === 'specific';
       const allMandatory = [];
-      for (let y = batchStartYear; y <= selectedYearStart; y++) {
-        const loopYearStr = `${y}-${y + 1}`;
-        const yearLevel = y - batchStartYear + 1;
 
-        if (isYearCompletedLocal(loopYearStr)) {
-          console.log(`[Experiential Audit] Year Level ${yearLevel} (${loopYearStr}) is completed.`);
+      if (isSpecific) {
+        // Specific mode: only check the program for the selected year level
+        const currentYearLevel = selectedYearStart - batchStartYear + 1;
+        const currentYearStr = `${selectedYearStart}-${selectedYearStart + 1}`;
+
+        if (isYearCompletedLocal(currentYearStr)) {
+          console.log(`[Experiential Audit] Specific mode: Year Level ${currentYearLevel} (${currentYearStr}) is completed. Checking its program.`);
           if (isUg) {
-            const courseCode = UG_PROGRAMS[yearLevel];
-            if (courseCode) allMandatory.push({ code: courseCode, level: yearLevel });
+            const courseCode = UG_PROGRAMS[currentYearLevel];
+            if (courseCode) allMandatory.push({ code: courseCode, level: currentYearLevel });
           } else {
             const pgCache = await PgExperientialCoursesCache.findAll({
-              where: { batch, academic_year: loopYearStr, year_level: yearLevel }
+              where: { batch, academic_year: currentYearStr, year_level: currentYearLevel }
             });
             pgCache.forEach(entry => {
-              entry.mandatory_courses.forEach(code => allMandatory.push({ code, level: yearLevel }));
+              entry.mandatory_courses.forEach(code => allMandatory.push({ code, level: currentYearLevel }));
             });
           }
         } else {
-          console.log(`[Experiential Audit] Year Level ${yearLevel} (${loopYearStr}) is in-progress/future based on Aug 31 cutoff.`);
+          console.log(`[Experiential Audit] Specific mode: Year Level ${currentYearLevel} (${currentYearStr}) is in-progress/future. Nothing to audit.`);
+        }
+      } else {
+        // Across mode: cumulative — check all completed years up to selected
+        for (let y = batchStartYear; y <= selectedYearStart; y++) {
+          const loopYearStr = `${y}-${y + 1}`;
+          const yearLevel = y - batchStartYear + 1;
+
+          if (isYearCompletedLocal(loopYearStr)) {
+            console.log(`[Experiential Audit] Year Level ${yearLevel} (${loopYearStr}) is completed.`);
+            if (isUg) {
+              const courseCode = UG_PROGRAMS[yearLevel];
+              if (courseCode) allMandatory.push({ code: courseCode, level: yearLevel });
+            } else {
+              const pgCache = await PgExperientialCoursesCache.findAll({
+                where: { batch, academic_year: loopYearStr, year_level: yearLevel }
+              });
+              pgCache.forEach(entry => {
+                entry.mandatory_courses.forEach(code => allMandatory.push({ code, level: yearLevel }));
+              });
+            }
+          } else {
+            console.log(`[Experiential Audit] Year Level ${yearLevel} (${loopYearStr}) is in-progress/future based on Aug 31 cutoff.`);
+          }
         }
       }
 

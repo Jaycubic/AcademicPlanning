@@ -147,6 +147,15 @@ const sportsAuditingController = {
 
          // Determine Selected Year Start
          const selectedYearStart = parseInt(normalizedYear.split('-')[0], 10);
+
+         // Specific mode: Sports courses only exist in Year 1.
+         // For Year 2+, there are no sports courses in the selected semester, so skip.
+         const isSpecific = auditMode === 'specific';
+         if (isSpecific && batchStartYear !== selectedYearStart) {
+            console.log(`[Sports Audit] Specific mode: Year 2+ selected (${academicYear}). No sports courses in this semester — skipping.`);
+            auditManager.updateProgress('SPORTS', batch, 100);
+            return res.json({ message: 'Sports audit skipped (Specific mode, no sports courses in this semester)', flaggedCount: 0, flaggedStudents: [] });
+         }
          
          // Calculate Year 1 End Date (Aug 31 of StartYear + 1)
          const endOfYear1 = new Date(batchStartYear + 1, 7, 31); // Month is 0-indexed (7=Aug)

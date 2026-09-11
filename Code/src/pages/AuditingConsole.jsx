@@ -1123,8 +1123,8 @@ const AuditingConsole = () => {
                                             subMetric="Req: 4 Passes"
                                             icon={TrophyIcon}
                                             color="orange"
-                                            tag={auditMode === 'specific' ? '📊 Cumulative' : null}
-                                            tagColor="gray"
+                                            tag={auditMode === 'specific' ? (yearIndex === 0 ? '🎯 Specific' : '⏭️ N/A this Sem') : null}
+                                            tagColor={yearIndex === 0 ? 'orange' : 'gray'}
                                             onScroll={() => sections.sports.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                                         />
                                     </GridItem>
@@ -1161,8 +1161,8 @@ const AuditingConsole = () => {
                                             subMetric="Program Completion"
                                             icon={BoltIcon}
                                             color="teal"
-                                            tag={auditMode === 'specific' ? '📊 Cumulative' : null}
-                                            tagColor="gray"
+                                            tag={auditMode === 'specific' ? '🎯 Specific' : null}
+                                            tagColor="orange"
                                             onScroll={() => sections.experiential.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                                         />
                                     </GridItem>

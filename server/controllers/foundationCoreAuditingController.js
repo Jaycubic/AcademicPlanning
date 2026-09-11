@@ -191,11 +191,12 @@ const foundationCoreAuditingController = {
 
   async triggerFoundationCoreAudit(req, res) {
     // console.log('[Foundation Core Audit] Triggered (Inclusive Mode).', req.body);
-    const { batch, academicYear, period, fourthYearIds, cohortMode } = req.body;
+    const { batch, academicYear, period, fourthYearIds, cohortMode, auditMode } = req.body;
     if (!batch || !academicYear) {
       return res.status(400).json({ message: 'Batch and academicYear required' });
     }
     const cohortFilter = buildCohortFilter(fourthYearIds, cohortMode || 'include');
+    const isSpecific = auditMode === 'specific';
 
     const auditManager = getAuditManager();
     let isLocked = false;
@@ -234,13 +235,28 @@ const foundationCoreAuditingController = {
       const m1Courses = await findMandatoryCourses(batch, year1Acad, 1);
       const m2Courses = await findMandatoryCourses(batch, year2Acad, 2);
 
-      // 3. Target my_term from user selection (Inclusive Audit)
+      // 3. Target my_term from user selection
       const targetMyTerm = period ? periodToMyTerm(period) : 999;
+
+      // Specific mode: only use mandatory courses for the current year level
+      let specificM1 = m1Courses;
+      let specificM2 = m2Courses;
+      if (isSpecific) {
+        const normalizedYear = academicYear.replace(/[–—]/g, '-');
+        const selYearStart = parseInt(normalizedYear.split('-')[0], 10);
+        const currentYearLevel = selYearStart - batchStartYear + 1;
+        console.log(`[Foundation Core Audit] Specific mode: year level ${currentYearLevel}, targetMyTerm=${targetMyTerm}`);
+        if (currentYearLevel === 1) {
+          specificM2 = []; // Only check Year 1 courses
+        } else {
+          specificM1 = []; // Only check Year 2 courses
+        }
+      }
 
       // 4. Offload to Rust NAPI
       const params = {
-        m1_courses: m1Courses,
-        m2_courses: m2Courses,
+        m1_courses: specificM1,
+        m2_courses: specificM2,
         target_my_term: targetMyTerm,
         user_period: period || '',
         batch

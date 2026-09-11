@@ -161,7 +161,8 @@ const creditsAuditingController = {
   // ── Main audit trigger ────────────────────────────────────────────────────
   async triggerCreditsAudit(req, res) {
     try {
-      const { batch, academicYear, semester, cohort } = req.body;
+      const { batch, academicYear, semester, cohort, auditMode } = req.body;
+      // auditMode accepted but Credits audit is inherently cumulative (tag along)
       if (!batch || !academicYear || !semester) {
         return res.status(400).json({
           message: 'batch, academicYear, and semester are required',

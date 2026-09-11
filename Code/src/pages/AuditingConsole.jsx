@@ -43,7 +43,10 @@ import {
     ModalBody,
     ModalCloseButton,
     IconButton,
-    useToast
+    useToast,
+    Switch,
+    FormControl,
+    FormLabel
 } from '@chakra-ui/react';
 import {
     PieChart,
@@ -102,6 +105,7 @@ const AuditingConsole = () => {
         period: '',
         cohort: ''   // 'year3' | 'year4' | '' — only relevant for mixed batches
     });
+    const [auditMode, setAuditMode] = useState('across'); // 'across' | 'specific'
     const [isMixedBatch, setIsMixedBatch] = useState(false);
 
     const [loading, setLoading] = useState(false);
@@ -175,7 +179,7 @@ const AuditingConsole = () => {
     const auditScope = isYearCompleted
         ? `${yearScope} (Completed)`
         : `${yearScope} | ${filters.period}`;
-    const auditMode = isYearCompleted ? 'Global (Year-End)' : 'Progressive (Term)';
+    const auditProgression = isYearCompleted ? 'Global (Year-End)' : 'Progressive (Term)';
 
     // Has Data Check
     const hasAuditData =
@@ -309,16 +313,16 @@ const AuditingConsole = () => {
 
             // Parallel execution: Trigger All (Robustly)
             await Promise.allSettled([
-                auditingService.runUokAudit(batch, academicYear, period, fourthYearIds, cohortMode),
-                auditingService.runSportsAudit(batch, academicYear, period, fourthYearIds, cohortMode),
-                auditingService.runCgpaAudit(batch, academicYear, period, fourthYearIds, cohortMode),
-                auditingService.runSpecializationAudit(batch, academicYear, period, fourthYearIds, cohortMode),
-                auditingService.runExperientialAudit(batch, academicYear, period, fourthYearIds, cohortMode),
-                auditingService.runFoundationAudit(batch, academicYear, period, fourthYearIds, cohortMode),
-                auditingService.runOthersShortfallAudit(batch, academicYear, period, fourthYearIds, cohortMode),
+                auditingService.runUokAudit(batch, academicYear, period, fourthYearIds, cohortMode, auditMode),
+                auditingService.runSportsAudit(batch, academicYear, period, fourthYearIds, cohortMode, auditMode),
+                auditingService.runCgpaAudit(batch, academicYear, period, fourthYearIds, cohortMode, auditMode),
+                auditingService.runSpecializationAudit(batch, academicYear, period, fourthYearIds, cohortMode, auditMode),
+                auditingService.runExperientialAudit(batch, academicYear, period, fourthYearIds, cohortMode, auditMode),
+                auditingService.runFoundationAudit(batch, academicYear, period, fourthYearIds, cohortMode, auditMode),
+                auditingService.runOthersShortfallAudit(batch, academicYear, period, fourthYearIds, cohortMode, auditMode),
                 // Credits Audit: only run for graduating semesters, hidden for 4th Year cohort
                 ...(isGradSem && filters.cohort !== 'year4'
-                    ? [auditingService.runCreditsAudit(batch, academicYear, period, filters.cohort || null)]
+                    ? [auditingService.runCreditsAudit(batch, academicYear, period, filters.cohort || null, auditMode)]
                     : [])
             ]);
 
@@ -424,7 +428,7 @@ const AuditingConsole = () => {
                 }
             }
 
-            await auditingService.exportAuditData(filters, exportFourthYearIds, exportCohortMode);
+            await auditingService.exportAuditData(filters, exportFourthYearIds, exportCohortMode, auditMode);
         } catch (error) {
             auditToast({
                 title: 'Export Failed',
@@ -494,7 +498,7 @@ const AuditingConsole = () => {
     }, [auditData.uok.summary.byCategory]);
 
     // Summary Signal Cards
-    const SummaryCard = ({ title, flagged, subMetric, icon, color, onClick, onScroll }) => (
+    const SummaryCard = ({ title, flagged, subMetric, icon, color, tag, tagColor = "gray", onClick, onScroll }) => (
         <MotionCard
             onClick={onClick || onScroll}
             cursor="pointer"
@@ -512,7 +516,14 @@ const AuditingConsole = () => {
             <CardBody py={6}>
                 <Flex justify="space-between" align="center">
                     <VStack align="start" spacing={2}>
-                        <Heading size="sm" color="gray.700">{title}</Heading>
+                        <HStack spacing={2} align="center">
+                            <Heading size="sm" color="gray.700">{title}</Heading>
+                            {tag && (
+                                <Badge colorScheme={tagColor} variant="subtle" fontSize="2xs" borderRadius="full" px={2}>
+                                    {tag}
+                                </Badge>
+                            )}
+                        </HStack>
                         <HStack spacing={3} align="center">
                             {flagged > 0 ? (
                                 <Icon as={ExclamationTriangleIcon} boxSize={8} color={`${color}.500`} />
@@ -980,6 +991,26 @@ const AuditingConsole = () => {
                                                 <option value="year4">🏫 4th Year (Continuing)</option>
                                             </Select>
                                         )}
+                                        {/* Audit Mode Toggle — Across vs Specific */}
+                                        <HStack spacing={2} align="center" px={2} py={1} bg={auditMode === 'specific' ? 'orange.50' : 'transparent'} borderRadius="lg" border="1px solid" borderColor={auditMode === 'specific' ? 'orange.200' : 'transparent'} transition="all 0.2s">
+                                            <FormControl display="flex" alignItems="center" w="auto">
+                                                <FormLabel htmlFor="audit-mode-switch" mb="0" fontSize="xs" fontWeight="bold" color={auditMode === 'specific' ? 'orange.600' : 'gray.500'} whiteSpace="nowrap">
+                                                    {auditMode === 'specific' ? 'Specific' : 'Across'}
+                                                </FormLabel>
+                                                <Switch
+                                                    id="audit-mode-switch"
+                                                    size="sm"
+                                                    colorScheme="orange"
+                                                    isChecked={auditMode === 'specific'}
+                                                    onChange={(e) => setAuditMode(e.target.checked ? 'specific' : 'across')}
+                                                />
+                                            </FormControl>
+                                            <Tooltip label={auditMode === 'specific' ? 'Only audits the selected semester/term' : 'Audits cumulatively across all semesters up to selected'} hasArrow>
+                                                <Badge colorScheme={auditMode === 'specific' ? 'orange' : 'gray'} variant="subtle" fontSize="2xs" borderRadius="full" px={2}>
+                                                    {auditMode === 'specific' ? '🎯 This Sem Only' : '📊 Cumulative'}
+                                                </Badge>
+                                            </Tooltip>
+                                        </HStack>
                                         <Grid templateColumns={['1fr', '1fr 60px']} gap={2} alignItems="end">
                                             <Button
                                                 onClick={handleRunAudit}
@@ -1051,7 +1082,17 @@ const AuditingConsole = () => {
                                         <Text fontWeight="bold" color="green.600">Academic Year:</Text>
                                         <Badge colorScheme="green" variant="solid">{filters.academicYear}</Badge>
                                     </HStack>
-                                    <Text fontWeight="semibold" color="gray.700">Audit Mode: {auditMode}</Text>
+                                    <HStack spacing={2}>
+                                        <Text fontWeight="semibold" color="gray.700">
+                                            Audit Mode:
+                                        </Text>
+                                        <Badge colorScheme={auditMode === 'specific' ? 'orange' : 'blue'} variant="subtle" px={2} py={0.5} borderRadius="md" fontSize="xs">
+                                            {auditMode === 'specific' ? `🎯 Specific (${filters.period})` : '📊 Cumulative (Across)'}
+                                        </Badge>
+                                        <Text fontSize="xs" color="gray.400">
+                                            ({auditProgression})
+                                        </Text>
+                                    </HStack>
                                 </Flex>
                             </MotionBox>
                         )}
@@ -1070,6 +1111,8 @@ const AuditingConsole = () => {
                                             subMetric={`${auditData.uok.affectedCategories} categories`}
                                             icon={AcademicCapIcon}
                                             color="purple"
+                                            tag={auditMode === 'specific' ? '🎯 Specific' : null}
+                                            tagColor="orange"
                                             onScroll={() => sections.uok.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                                         />
                                     </GridItem>
@@ -1080,6 +1123,8 @@ const AuditingConsole = () => {
                                             subMetric="Req: 4 Passes"
                                             icon={TrophyIcon}
                                             color="orange"
+                                            tag={auditMode === 'specific' ? '📊 Cumulative' : null}
+                                            tagColor="gray"
                                             onScroll={() => sections.sports.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                                         />
                                     </GridItem>
@@ -1090,6 +1135,8 @@ const AuditingConsole = () => {
                                             subMetric={`Lowest: ${auditData.cgpa.lowestGpa || 'N/A'}`}
                                             icon={ChartBarIcon}
                                             color="red"
+                                            tag={auditMode === 'specific' ? '🎯 Specific' : null}
+                                            tagColor="orange"
                                             onScroll={() => sections.cgpa.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                                         />
                                     </GridItem>
@@ -1102,6 +1149,8 @@ const AuditingConsole = () => {
                                             subMetric={`Maj: ${auditData.specializationMajor.summary.totalShortfalls} | Min: ${auditData.specializationMinor.summary.totalShortfalls}`}
                                             icon={CheckBadgeIcon}
                                             color="purple"
+                                            tag={auditMode === 'specific' ? '🎯 Specific' : null}
+                                            tagColor="orange"
                                             onScroll={() => sections.specialization.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                                         />
                                     </GridItem>
@@ -1112,6 +1161,8 @@ const AuditingConsole = () => {
                                             subMetric="Program Completion"
                                             icon={BoltIcon}
                                             color="teal"
+                                            tag={auditMode === 'specific' ? '📊 Cumulative' : null}
+                                            tagColor="gray"
                                             onScroll={() => sections.experiential.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                                         />
                                     </GridItem>
@@ -1122,6 +1173,8 @@ const AuditingConsole = () => {
                                             subMetric="Core Courses"
                                             icon={BuildingLibraryIcon}
                                             color="orange"
+                                            tag={auditMode === 'specific' ? '🎯 Specific' : null}
+                                            tagColor="orange"
                                             onScroll={() => sections.foundation.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                                         />
                                     </GridItem>
@@ -1162,6 +1215,11 @@ const AuditingConsole = () => {
                                                                 >
                                                                     {graduatingContext}
                                                                 </Badge>
+                                                                {auditMode === 'specific' && (
+                                                                    <Badge colorScheme="gray" variant="subtle" borderRadius="full" px={2} fontSize="2xs">
+                                                                        📊 Cumulative
+                                                                    </Badge>
+                                                                )}
                                                             </HStack>
                                                             <HStack spacing={4} mt={1}>
                                                                 <VStack align="start" spacing={0}>

@@ -94,11 +94,12 @@ const cgpaAuditingController = {
 
   async triggerCgpaAudit(req, res) {
     // console.log('[CGPA Audit] Triggered (Auto-Detect Mode).', req.body);
-    const { batch, fourthYearIds, cohortMode } = req.body;
+    const { batch, fourthYearIds, cohortMode, auditMode, academicYear, period } = req.body;
     if (!batch) {
       return res.status(400).json({ message: 'Batch is required for audit' });
     }
     const cohortFilter = buildCohortFilter(fourthYearIds, cohortMode || 'include');
+    const isSpecific = auditMode === 'specific';
 
     const auditManager = getAuditManager();
     let isLocked = false;
@@ -113,13 +114,32 @@ const cgpaAuditingController = {
       await sequelize.query('TRUNCATE TABLE "app"."cgpashortfall" RESTART IDENTITY CASCADE;');
       console.log(`[CGPA Audit] Truncated tables for fresh run.`);
 
-      // Step 1: Fetch ALL relevant records for the batch
+      // Step 1: Fetch relevant records for the batch
+      const queryWhere = {
+        class_year: batch,
+        ...cohortFilter,
+        enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
+      };
+
+      // Specific mode: restrict to only the selected period's my_term range
+      if (isSpecific && period && academicYear) {
+        const batchInfo = await BatchAcademicYears.findOne({ where: { batch } });
+        if (batchInfo) {
+          const validYears = batchInfo.valid_academic_years;
+          const yearIndex = validYears.indexOf(academicYear);
+          if (yearIndex !== -1) {
+            const termValues = [];
+            for (let t = minTerm; t <= maxTerm; t++) {
+              termValues.push(String(t), t);
+            }
+            queryWhere.my_term = { [Op.in]: termValues };
+            console.log(`[CGPA Audit] Specific mode: filtering my_term to [${minTerm}, ${maxTerm}] for period ${period}`);
+          }
+        }
+      }
+
       const audits = await DegreeProgressAudit.findAll({
-        where: {
-          class_year: batch,
-          ...cohortFilter,
-          enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
-        },
+        where: queryWhere,
         attributes: [
           'student_id',
           'student_name',

@@ -176,11 +176,12 @@ const specializationAuditingController = {
   async triggerSpecializationAudit(req, res) {
     // console.log('[Specialization Audit] Triggered.', req.body);
     try {
-      const { batch, academicYear, semester, fourthYearIds, cohortMode } = req.body;
+      const { batch, academicYear, semester, fourthYearIds, cohortMode, auditMode } = req.body;
       if (!batch || !academicYear || !semester) {
         return res.status(400).json({ message: 'Batch, academicYear, and semester required for audit' });
       }
       const cohortFilter = buildCohortFilter(fourthYearIds, cohortMode || 'include');
+      const isSpecific = auditMode === 'specific';
 
       // Safe Truncate
       await sequelize.query('TRUNCATE TABLE "app"."specialization_major_shortfall" RESTART IDENTITY CASCADE;');
@@ -467,7 +468,9 @@ const specializationAuditingController = {
       const accumulatedMandateMap = {}; // Accumulate requirements across semesters
 
       // 2. Inclusive Loop: From Batch Start to Selected Year
-      for (let y = batchStartYear; y <= selectedYearStart; y++) {
+      // Specific mode: only audit the single selected year/semester
+      const loopStartYear = isSpecific ? selectedYearStart : batchStartYear;
+      for (let y = loopStartYear; y <= selectedYearStart; y++) {
         const loopYearStr = `${y}-${(y + 1).toString().slice(-2)}`;
         const yearIndex = y - batchStartYear;
 
@@ -487,6 +490,8 @@ const specializationAuditingController = {
           semestersToCheck = [semester];
         } else if (y < selectedYearStart) {
           semestersToCheck.push(`Sem ${semStart}`, `Sem ${semEnd}`);
+        } else if (isSpecific) {
+          semestersToCheck = [semester];
         } else {
           const selectedSemNum = parseInt(semester.replace(/\D/g, ''));
           if (semStart <= selectedSemNum) semestersToCheck.push(`Sem ${semStart}`);

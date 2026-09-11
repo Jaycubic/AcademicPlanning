@@ -106,7 +106,8 @@ const sportsAuditingController = {
 
    async triggerSportsAudit(req, res) {
       // console.log('[Sports Audit] Triggered.', req.body);
-      const { batch, academicYear, fourthYearIds, cohortMode } = req.body;
+      const { batch, academicYear, fourthYearIds, cohortMode, auditMode } = req.body;
+      // auditMode accepted but Sports audit is inherently cumulative (tag along)
       if (!batch || !academicYear) {
          return res.status(400).json({ message: 'Batch and academicYear required for audit' });
       }

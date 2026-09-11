@@ -51,7 +51,7 @@ const exportController = {
         console.log('[Export Audit] Export requested.', req.body);
         try {
             // Switched to POST — cohort context arrives in req.body
-            const { batch, academicYear, period, fourthYearIds, cohortMode } = req.body;
+            const { batch, academicYear, period, fourthYearIds, cohortMode, auditMode } = req.body;
             if (!batch || !academicYear) {
                 return res.status(400).json({ message: 'Batch and Academic Year are required' });
             }
@@ -68,14 +68,27 @@ const exportController = {
 
             // --- Inclusive Semester Logic for Annexure ---
             let inclusiveSemesters = ['Sem 1/2'];
-            if (period && period.startsWith('Sem ')) {
-                const targetSemNum = parseInt(period.split(' ')[1]);
-                for (let i = 3; i <= targetSemNum; i++) {
-                    inclusiveSemesters.push(`Sem ${i}`);
+            if (auditMode === 'specific') {
+                if (period && period.startsWith('Sem ')) {
+                    const targetSemNum = parseInt(period.split(' ')[1]);
+                    if (targetSemNum <= 2) {
+                        inclusiveSemesters = ['Sem 1/2'];
+                    } else {
+                        inclusiveSemesters = [`Sem ${targetSemNum}`];
+                    }
+                } else if (period && period.startsWith('Term-')) {
+                    inclusiveSemesters = ['Sem 1/2'];
                 }
-            } else if (period && period.startsWith('Term-')) {
-                // Term 3/4 correspond to Sem 2 which is part of "Sem 1/2"
-                // No additional sems needed beyond "Sem 1/2" for Terms
+            } else {
+                if (period && period.startsWith('Sem ')) {
+                    const targetSemNum = parseInt(period.split(' ')[1]);
+                    for (let i = 3; i <= targetSemNum; i++) {
+                        inclusiveSemesters.push(`Sem ${i}`);
+                    }
+                } else if (period && period.startsWith('Term-')) {
+                    // Term 3/4 correspond to Sem 2 which is part of "Sem 1/2"
+                    // No additional sems needed beyond "Sem 1/2" for Terms
+                }
             }
 
             // Fetch Annexure Targets using mapped batch and flexible semester logic
@@ -892,8 +905,9 @@ const exportController = {
                 return res.status(404).json({ message: 'No audited data found to export for the selected criteria' });
             }
 
+            const modeLabel = auditMode === 'specific' ? `-${period || 'Specific'}-Specific` : '';
             res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-            res.setHeader('Content-Disposition', `attachment; filename="${batch}-${normalizedYear}-Audit.xlsx"`);
+            res.setHeader('Content-Disposition', `attachment; filename="${batch}-${normalizedYear}${modeLabel}-Audit.xlsx"`);
 
             await workbook.xlsx.write(res);
             res.end();

@@ -104,9 +104,10 @@ const uokAuditingController = {
 
   async triggerUokAudit(req, res) {
     // console.log('[UoK Audit] Triggered.', req.body);
-    const { batch, academicYear, fourthYearIds, cohortMode } = req.body;
+    const { batch, academicYear, fourthYearIds, cohortMode, auditMode } = req.body;
     if (!batch || !academicYear) return res.status(400).json({ message: 'Batch and Academic Year required' });
     const cohortFilter = buildCohortFilter(fourthYearIds, cohortMode || 'include');
+    const isSpecific = auditMode === 'specific';
 
     const auditManager = getAuditManager();
     let isLocked = false;
@@ -196,7 +197,10 @@ const uokAuditingController = {
         }
         
       } else {
-        for (let y = batchStartYear; y <= selectedYearStart; y++) {
+        // Specific mode: only audit the selected year (no inclusive loop)
+        // Across mode: loop from batch start to selected year
+        const startYear = isSpecific ? selectedYearStart : batchStartYear;
+        for (let y = startYear; y <= selectedYearStart; y++) {
           const loopYearStr = `${y}-${y + 1}`;
           const isYear1Str = `${batchStartYear}-${batchStartYear + 1}`;
           

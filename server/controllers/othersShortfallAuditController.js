@@ -91,7 +91,8 @@ function evaluatePrereqString(prereqStr, studentCourses, studentCourseLetters, s
 const othersShortfallAuditController = {
     async triggerAudit(req, res) {
         try {
-            const { batch, academicYear, semester, fourthYearIds, cohortMode } = req.body;
+            const { batch, academicYear, semester, fourthYearIds, cohortMode, auditMode } = req.body;
+            // auditMode accepted but OthersShortfall audit is inherently cumulative (tag along)
             if (!batch || !academicYear || !semester) {
                 return res.status(400).json({ message: 'Batch, academicYear, and semester required for audit' });
             }

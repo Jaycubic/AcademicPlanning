@@ -65,45 +65,52 @@ class AuditingService {
 
   // --- Trigger Audits ---
 
-  async runUokAudit(batch, academicYear, period, fourthYearIds = null, cohortMode = 'include') {
+  async runUokAudit(batch, academicYear, period, fourthYearIds = null, cohortMode = 'include', auditMode = 'across') {
     const body = { batch, academicYear, period };
     if (fourthYearIds) { body.fourthYearIds = fourthYearIds; body.cohortMode = cohortMode; }
+    if (auditMode) body.auditMode = auditMode;
     return this.fetch(`${UOK_URL}/audit`, 'POST', body);
   }
 
-  async runSportsAudit(batch, academicYear, period, fourthYearIds = null, cohortMode = 'include') {
+  async runSportsAudit(batch, academicYear, period, fourthYearIds = null, cohortMode = 'include', auditMode = 'across') {
     const body = { batch, academicYear, period };
     if (fourthYearIds) { body.fourthYearIds = fourthYearIds; body.cohortMode = cohortMode; }
+    if (auditMode) body.auditMode = auditMode;
     return this.fetch(`${SPORTS_URL}/audit`, 'POST', body);
   }
 
-  async runCgpaAudit(batch, academicYear, period, fourthYearIds = null, cohortMode = 'include') {
+  async runCgpaAudit(batch, academicYear, period, fourthYearIds = null, cohortMode = 'include', auditMode = 'across') {
     const body = { batch, academicYear, period };
     if (fourthYearIds) { body.fourthYearIds = fourthYearIds; body.cohortMode = cohortMode; }
+    if (auditMode) body.auditMode = auditMode;
     return this.fetch(`${CGPA_URL}/audit`, 'POST', body);
   }
 
-  async runSpecializationAudit(batch, academicYear, semester, fourthYearIds = null, cohortMode = 'include') {
+  async runSpecializationAudit(batch, academicYear, semester, fourthYearIds = null, cohortMode = 'include', auditMode = 'across') {
     const body = { batch, academicYear, semester };
     if (fourthYearIds) { body.fourthYearIds = fourthYearIds; body.cohortMode = cohortMode; }
+    if (auditMode) body.auditMode = auditMode;
     return this.fetch(`${SPECIALIZATION_URL}/audit`, 'POST', body);
   }
 
-  async runExperientialAudit(batch, academicYear, period, fourthYearIds = null, cohortMode = 'include') {
+  async runExperientialAudit(batch, academicYear, period, fourthYearIds = null, cohortMode = 'include', auditMode = 'across') {
     const body = { batch, academicYear, period };
     if (fourthYearIds) { body.fourthYearIds = fourthYearIds; body.cohortMode = cohortMode; }
+    if (auditMode) body.auditMode = auditMode;
     return this.fetch(`${EXPERIENTIAL_URL}/audit`, 'POST', body);
   }
 
-  async runFoundationAudit(batch, academicYear, period, fourthYearIds = null, cohortMode = 'include') {
+  async runFoundationAudit(batch, academicYear, period, fourthYearIds = null, cohortMode = 'include', auditMode = 'across') {
     const body = { batch, academicYear, period };
     if (fourthYearIds) { body.fourthYearIds = fourthYearIds; body.cohortMode = cohortMode; }
+    if (auditMode) body.auditMode = auditMode;
     return this.fetch(`${FOUNDATION_URL}/audit`, 'POST', body);
   }
 
-  async runOthersShortfallAudit(batch, academicYear, semester, fourthYearIds = null, cohortMode = 'include') {
+  async runOthersShortfallAudit(batch, academicYear, semester, fourthYearIds = null, cohortMode = 'include', auditMode = 'across') {
     const body = { batch, academicYear, semester };
     if (fourthYearIds) { body.fourthYearIds = fourthYearIds; body.cohortMode = cohortMode; }
+    if (auditMode) body.auditMode = auditMode;
     return this.fetch(`${OTHERS_SHORTFALL_URL}/trigger-audit`, 'POST', body);
   }
 
@@ -137,7 +144,7 @@ class AuditingService {
     return this.fetch(`${OTHERS_SHORTFALL_URL}/audit-data`, 'GET', null, { batch, academicYear, semester, page, limit, search });
   }
 
-  async exportAuditData(filters, fourthYearIds = null, cohortMode = 'include') {
+  async exportAuditData(filters, fourthYearIds = null, cohortMode = 'include', auditMode = 'across') {
     const { batch, academicYear, period } = filters;
     const deviceId = await this.getDeviceId();
     const url = `${API_BASE}/export/audit-excel`;
@@ -149,14 +156,15 @@ class AuditingService {
         headers: { 'x-device-id': deviceId, 'Content-Type': 'application/json' },
         withCredentials: true,
         responseType: 'blob',
-        data: { batch, academicYear, period, fourthYearIds, cohortMode },
+        data: { batch, academicYear, period, fourthYearIds, cohortMode, auditMode },
       });
 
       // Create a link and trigger download
       const downloadUrl = window.URL.createObjectURL(new Blob([response.data]));
       const link = document.createElement('a');
       link.href = downloadUrl;
-      link.setAttribute('download', `${batch}-${academicYear}-Audit.xlsx`);
+      const modeLabel = auditMode === 'specific' ? `-${period}-Specific` : '';
+      link.setAttribute('download', `${batch}-${academicYear}${modeLabel}-Audit.xlsx`);
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -197,9 +205,10 @@ class AuditingService {
     return result?.ids ?? [];
   }
 
-  async runCreditsAudit(batch, academicYear, semester, cohort = null) {
+  async runCreditsAudit(batch, academicYear, semester, cohort = null, auditMode = 'across') {
     const body = { batch, academicYear, semester };
     if (cohort) body.cohort = cohort;
+    if (auditMode) body.auditMode = auditMode;
     return this.fetch(`${API_BASE}/credits-auditing/trigger`, 'POST', body);
   }
 

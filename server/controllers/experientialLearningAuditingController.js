@@ -98,7 +98,8 @@ const experientialLearningAuditingController = {
     const auditManager = getAuditManager();
     let isLocked = false;
 
-    const { batch, academicYear, period, fourthYearIds, cohortMode } = req.body;
+    const { batch, academicYear, period, fourthYearIds, cohortMode, auditMode } = req.body;
+    // auditMode accepted but Experiential audit is inherently cumulative (tag along)
     if (!batch || !academicYear) {
       return res.status(400).json({ message: 'Batch and academicYear required for audit' });
     }

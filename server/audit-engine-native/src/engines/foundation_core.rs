@@ -48,6 +48,10 @@ struct FcParams {
     /// Empty string means Rust should auto-detect from the chain.
     user_period: String,
     batch: String,
+    /// When true (Specific audit mode), skip the global Foundation Core fail
+    /// scan (STEP 2) and only check the mandatory curriculum courses.
+    #[serde(default)]
+    specific_mode: bool,
 }
 
 // ── Output ────────────────────────────────────────────────────────────────────
@@ -184,6 +188,8 @@ pub fn run(
             }
 
             // STEP 2: Global Foundation Core fail check (only explicit Fail, no Pass)
+            // In specific mode, skip this — we only audit Annexure-derived courses
+            if !params.specific_mode {
             let mut course_status: HashMap<&str, (bool, bool, String)> = HashMap::new(); // code → (passed, failed, grade)
 
             for r in &data.records {
@@ -216,6 +222,7 @@ pub fn run(
                     all_failed.push(format!("{} ({})", code, grade));
                 }
             }
+            } // end if !params.specific_mode
 
             // Dedup
             let unique_missing: Vec<String> = {

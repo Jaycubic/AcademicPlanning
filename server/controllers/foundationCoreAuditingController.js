@@ -7,9 +7,25 @@ const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const BatchAcademicYears = require('../models/BatchAcademicYears');
 const FoundationCoursesCache = require('../models/FoundationCoursesCache');
 const FoundationCoreShortfall = require('../models/FoundationCoreShortfall');
+const Annexure = require('../models/Annexure');
 const { getAuditManager } = require('../utils/AuditManager');
 const { runFoundationCoreAudit } = require('../audit-engine-native');
 const { buildCohortFilter } = require('../utils/cohortFilter');
+
+/**
+ * Maps the user-selected period to the Annexure semester format.
+ * Annexure uses: 'Sem 1/2', 'Sem 3', 'Sem 4', 'Sem 5', etc.
+ */
+const periodToAnnexureSem = (period) => {
+  if (!period) return null;
+  if (period.startsWith('Term-')) return 'Sem 1/2'; // Year 1 terms → Sem 1/2
+  if (period.startsWith('Sem ')) {
+    const semNum = parseInt(period.split(' ')[1]);
+    if (semNum <= 2) return 'Sem 1/2';
+    return `Sem ${semNum}`;
+  }
+  return null;
+};
 
 // Regex to parse period from course_offering_id (e.g., UGSEM4C -> SEM 4, UGTERM2AA -> TERM 2)
 const periodRegex = /(TERM|SEM)(\d+)/i;
@@ -238,18 +254,48 @@ const foundationCoreAuditingController = {
       // 3. Target my_term from user selection
       const targetMyTerm = period ? periodToMyTerm(period) : 999;
 
-      // Specific mode: only use mandatory courses for the current year level
+      // Specific mode: use Annexure to find which Foundation Core courses belong to this semester
       let specificM1 = m1Courses;
       let specificM2 = m2Courses;
+      let specificMode = false;
       if (isSpecific) {
-        const normalizedYear = academicYear.replace(/[–—]/g, '-');
-        const selYearStart = parseInt(normalizedYear.split('-')[0], 10);
-        const currentYearLevel = selYearStart - batchStartYear + 1;
-        console.log(`[Foundation Core Audit] Specific mode: year level ${currentYearLevel}, targetMyTerm=${targetMyTerm}`);
-        if (currentYearLevel === 1) {
-          specificM2 = []; // Only check Year 1 courses
-        } else {
-          specificM1 = []; // Only check Year 2 courses
+        specificMode = true;
+        const annexureSem = periodToAnnexureSem(period);
+        console.log(`[Foundation Core Audit] Specific mode: period=${period}, annexureSem=${annexureSem}, targetMyTerm=${targetMyTerm}`);
+
+        if (annexureSem) {
+          // Query Annexure for Foundation Core courses in this specific semester
+          const annexureFcCourses = await Annexure.findAll({
+            where: {
+              batch,
+              semester: annexureSem,
+              category: { [Op.iLike]: '%Foundation Core%' }
+            },
+            attributes: ['course_code'],
+            raw: true
+          });
+
+          const annexureCodes = annexureFcCourses.map(a => a.course_code);
+          console.log(`[Foundation Core Audit] Annexure found ${annexureCodes.length} FC courses for ${annexureSem}: [${annexureCodes.join(', ')}]`);
+
+          if (annexureCodes.length === 0) {
+            // No Foundation Core courses exist in this semester → skip entirely
+            console.log(`[Foundation Core Audit] No Foundation Core courses in ${annexureSem}. Returning 0.`);
+            auditManager.updateProgress('FOUNDATION', batch, 100);
+            return res.json({ message: `Foundation Core audit skipped (No FC courses in ${period})`, flaggedCount: 0, flaggedStudents: [] });
+          }
+
+          // Use only the Annexure-derived courses as mandatory list
+          const normalizedYear = academicYear.replace(/[–—]/g, '-');
+          const selYearStart = parseInt(normalizedYear.split('-')[0], 10);
+          const currentYearLevel = selYearStart - batchStartYear + 1;
+          if (currentYearLevel === 1) {
+            specificM1 = annexureCodes;
+            specificM2 = [];
+          } else {
+            specificM1 = [];
+            specificM2 = annexureCodes;
+          }
         }
       }
 
@@ -259,7 +305,8 @@ const foundationCoreAuditingController = {
         m2_courses: specificM2,
         target_my_term: targetMyTerm,
         user_period: period || '',
-        batch
+        batch,
+        specific_mode: specificMode
       };
 
       const resultsStr = runFoundationCoreAudit(JSON.stringify(audits), JSON.stringify(params));

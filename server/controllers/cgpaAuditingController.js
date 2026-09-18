@@ -131,7 +131,7 @@ const cgpaAuditingController = {
             const { minTerm, maxTerm } = cgpaAuditingController.getMyTermRange(yearIndex, period);
             const termValues = [];
             for (let t = minTerm; t <= maxTerm; t++) {
-              termValues.push(String(t), t);
+              termValues.push(String(t));
             }
             queryWhere.my_term = { [Op.in]: termValues };
             console.log(`[CGPA Audit] Specific mode: filtering my_term to [${minTerm}, ${maxTerm}] for period ${period}`);

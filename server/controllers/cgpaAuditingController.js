@@ -128,6 +128,7 @@ const cgpaAuditingController = {
           const validYears = batchInfo.valid_academic_years;
           const yearIndex = validYears.indexOf(academicYear);
           if (yearIndex !== -1) {
+            const { minTerm, maxTerm } = cgpaAuditingController.getMyTermRange(yearIndex, period);
             const termValues = [];
             for (let t = minTerm; t <= maxTerm; t++) {
               termValues.push(String(t), t);

@@ -520,13 +520,17 @@ const specializationAuditingController = {
           });
 
           // 4. Native Offload
+          // In specific mode, core prereq (Missing Core) courses are Year 1 only (Sem 1/2).
+          // So only include them when auditing a Year 1 semester.
+          const effectivePrereqMap = (isSpecific && yearIndex !== 0) ? {} : prereqCacheMap;
+
           const params = {
             study_abroad_map: Object.fromEntries(
                 Object.entries(studyAbroadMap).map(([k, v]) => [k, Array.from(v)])
             ),
             major_neg_map: majorNegMap,
             minor_neg_map: minorNegMap,
-            core_prereq_map: prereqCacheMap,
+            core_prereq_map: effectivePrereqMap,
             mandate_map: Object.fromEntries(
                 Object.entries(accumulatedMandateMap).map(([k, v]) => [k, Array.from(v)])
             ),

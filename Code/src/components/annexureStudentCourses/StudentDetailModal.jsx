@@ -99,9 +99,9 @@ export default function StudentDetailModal({ isOpen, onClose, studentId, onCours
 
   return (
     <>
-      <Modal isOpen={isOpen} onClose={onClose} size="4xl" scrollBehavior="inside">
+      <Modal isOpen={isOpen} onClose={onClose} size="6xl" scrollBehavior="inside">
         <ModalOverlay />
-        <ModalContent maxH="88vh">
+        <ModalContent maxH="88vh" maxW="1100px">
           <ModalHeader borderBottom="1px solid" borderColor={TOKENS.cardBorder}>
             <Text fontSize="18px" fontWeight={700} color={TOKENS.titleColor}>{headerLabel}</Text>
             {studentInfo?.batch && (
@@ -180,7 +180,11 @@ export default function StudentDetailModal({ isOpen, onClose, studentId, onCours
                         filteredCourses.map(course => (
                           <Tr key={course.id} _hover={{ bg: TOKENS.hoverBg }}>
                             <Td fontFamily="mono" fontSize="13px">{course.course_code}</Td>
-                            <Td fontSize="13px" maxW="220px"><Text noOfLines={1} title={course.course_title}>{course.course_title}</Text></Td>
+                            <Td fontSize="13px" maxW="320px">
+                              <Tooltip label={course.course_title} hasArrow placement="top-start" openDelay={300}>
+                                <Text noOfLines={1} cursor="default">{course.course_title}</Text>
+                              </Tooltip>
+                            </Td>
                             <Td>
                               <Badge colorScheme={isCore(course.attribute) ? 'green' : 'gray'} borderRadius="full">
                                 {course.attribute || 'N/A'}

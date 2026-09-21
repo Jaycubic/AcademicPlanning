@@ -59,23 +59,53 @@ const annexureStudentCoursesStudentsController = {
         return res.json({ data: [], total: 0, page, pages: 1 });
       }
 
+      // Deduplicate by (student_id, course_code, semester) first so the same
+      // course in the same semester is only counted once per student.
       const dataQuery = `
         SELECT
           student_id,
-          MAX(student_name) AS student_name,
-          MAX(batch) AS batch,
-          COUNT(*) AS course_count,
-          COUNT(DISTINCT department) AS department_count,
-          STRING_AGG(DISTINCT department, ', ') AS departments,
-          STRING_AGG(DISTINCT area, ', ') AS areas,
-          STRING_AGG(DISTINCT academic_year, ', ') AS academic_years,
-          COALESCE(SUM(${CREDITS_NUMERIC_SQL}), 0) AS total_credits,
-          COALESCE(SUM(CASE WHEN ${IS_CORE_SQL} THEN ${CREDITS_NUMERIC_SQL} ELSE 0 END), 0) AS core_credits,
-          COUNT(*) FILTER (WHERE ${IS_CORE_SQL}) AS core_course_count,
-          COUNT(*) FILTER (WHERE NOT ${IS_CORE_SQL}) AS elective_course_count
-        FROM ${TABLE}
-        ${whereSql}
-        GROUP BY student_id
+          student_name,
+          batch,
+          course_count,
+          department_count,
+          departments,
+          areas,
+          academic_years,
+          total_credits,
+          core_credits,
+          core_course_count,
+          (course_count - core_course_count) AS elective_course_count
+        FROM (
+          SELECT
+            student_id,
+            MAX(student_name) AS student_name,
+            MAX(batch) AS batch,
+            COUNT(DISTINCT course_code || '||' || semester) AS course_count,
+            COUNT(DISTINCT department) AS department_count,
+            STRING_AGG(DISTINCT department, ', ') AS departments,
+            STRING_AGG(DISTINCT area, ', ') AS areas,
+            STRING_AGG(DISTINCT academic_year, ', ') AS academic_years,
+            COALESCE(SUM(deduped_credits), 0) AS total_credits,
+            COALESCE(SUM(CASE WHEN is_core THEN deduped_credits ELSE 0 END), 0) AS core_credits,
+            COUNT(*) FILTER (WHERE is_core) AS core_course_count
+          FROM (
+            SELECT DISTINCT ON (student_id, course_code, semester)
+              student_id,
+              student_name,
+              batch,
+              department,
+              area,
+              academic_year,
+              semester,
+              course_code,
+              ${CREDITS_NUMERIC_SQL} AS deduped_credits,
+              (${IS_CORE_SQL}) AS is_core
+            FROM ${TABLE}
+            ${whereSql}
+            ORDER BY student_id, course_code, semester
+          ) deduped
+          GROUP BY student_id
+        ) summary
         ORDER BY ${sortField} ${sortDir}
         LIMIT :limit OFFSET :offset
       `;

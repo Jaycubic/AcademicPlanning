@@ -43,3 +43,43 @@ StudentCommunicationLog.belongsTo(EmailConfiguration, {
   foreignKey: 'email_config_id',
   as:         'emailConfiguration',
 });
+
+// MasterClass Event ↔ Registrations
+const SportsMasterClassEvent = require('./SportsMasterClassEvent');
+const SportsMasterClassRegistration = require('./SportsMasterClassRegistration');
+const SportsMasterClassAttendanceBoost = require('./SportsMasterClassAttendanceBoost');
+const SportsMasterClassQrCode = require('./SportsMasterClassQrCode');
+
+SportsMasterClassEvent.hasMany(SportsMasterClassRegistration, {
+  foreignKey: 'event_uid',
+  sourceKey: 'event_uid',
+  as: 'registrations',
+  onDelete: 'CASCADE',
+});
+SportsMasterClassRegistration.belongsTo(SportsMasterClassEvent, {
+  foreignKey: 'event_uid',
+  targetKey: 'event_uid',
+  as: 'event',
+});
+
+// MasterClass Registration ↔ QR Code
+SportsMasterClassQrCode.hasMany(SportsMasterClassRegistration, {
+  foreignKey: 'qr_code_id',
+  as: 'registrations',
+  onDelete: 'SET NULL',
+});
+SportsMasterClassRegistration.belongsTo(SportsMasterClassQrCode, {
+  foreignKey: 'qr_code_id',
+  as: 'qrCode',
+});
+
+// MasterClass Registration ↔ Attendance Boost
+SportsMasterClassRegistration.hasOne(SportsMasterClassAttendanceBoost, {
+  foreignKey: 'registration_id',
+  as: 'boost',
+  onDelete: 'CASCADE',
+});
+SportsMasterClassAttendanceBoost.belongsTo(SportsMasterClassRegistration, {
+  foreignKey: 'registration_id',
+  as: 'registration',
+});

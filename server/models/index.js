@@ -5,6 +5,11 @@ const RoleSetting = require('./RoleSetting');
 const YjsDocument = require('./YjsDocument');
 const SportsAttendance = require('./SportsAttendance');
 const SportsAttendanceOverride = require('./SportsAttendanceOverride');
+const SportsMasterClassEvent = require('./SportsMasterClassEvent');
+const SportsMasterClassRegistration = require('./SportsMasterClassRegistration');
+const SportsMasterClassAttendanceBoost = require('./SportsMasterClassAttendanceBoost');
+const SportsMasterClassQrCode = require('./SportsMasterClassQrCode');
+const SportsMasterClassRegistrationSettings = require('./SportsMasterClassRegistrationSettings');
 
 // Define associations
 User.belongsTo(Role, {
@@ -40,6 +45,11 @@ module.exports = {
   YjsDocument,
   SportsAttendance,
   SportsAttendanceOverride,
+  SportsMasterClassEvent,
+  SportsMasterClassRegistration,
+  SportsMasterClassAttendanceBoost,
+  SportsMasterClassQrCode,
+  SportsMasterClassRegistrationSettings,
 };
 
 // Optional: Sync models with database (use in development)

@@ -1,0 +1,362 @@
+// server/controllers/sportsMasterClassRegistrationController.js
+const { Op, fn, col, literal } = require('sequelize');
+const SportsMasterClassRegistration = require('../models/SportsMasterClassRegistration');
+const SportsMasterClassEvent = require('../models/SportsMasterClassEvent');
+const SportsMasterClassAttendanceBoost = require('../models/SportsMasterClassAttendanceBoost');
+const SportsMasterClassQrCode = require('../models/SportsMasterClassQrCode');
+const { computeBoostForRegistration, generateMasterClassAttendanceBoost } = require('../service/generateMasterClassAttendanceBoost');
+const logger = require('../utils/logger');
+
+const sportsMasterClassRegistrationController = {
+  /**
+   * List/paginate registrations with filters.
+   */
+  async getAllRegistrations(req, res) {
+    try {
+      const {
+        page = 1,
+        limit = 50,
+        event_uid,
+        batch,
+        sports_course,
+        search = '',
+        stu_num,
+      } = req.query;
+
+      const offset = (parseInt(page, 10) - 1) * parseInt(limit, 10);
+      const where = {};
+
+      if (event_uid) {
+        where.event_uid = event_uid;
+      }
+
+      if (batch) {
+        where.batch = batch;
+      }
+
+      if (stu_num) {
+        where.stu_num = stu_num.trim();
+      }
+
+      if (sports_course) {
+        where.boosted_sport_course = sports_course;
+      }
+
+      if (search.trim()) {
+        const query = `%${search.trim()}%`;
+        where[Op.or] = [
+          { stu_num: { [Op.iLike]: query } },
+          { student_name: { [Op.iLike]: query } },
+          { transaction_id: { [Op.iLike]: query } },
+          { boosted_sport_course: { [Op.iLike]: query } },
+          { event_uid: { [Op.iLike]: query } },
+        ];
+      }
+
+      const { count, rows } = await SportsMasterClassRegistration.findAndCountAll({
+        where,
+        include: [
+          {
+            model: SportsMasterClassEvent,
+            as: 'event',
+            attributes: ['id', 'event_name', 'term', 'event_date', 'start_time', 'end_time', 'venue', 'status'],
+          },
+          {
+            model: SportsMasterClassAttendanceBoost,
+            as: 'boost',
+            attributes: ['id', 'matched_punch_time', 'attended', 'boost_percentage', 'computed_at'],
+          },
+          {
+            model: SportsMasterClassQrCode,
+            as: 'qrCode',
+            attributes: ['id', 'label', 'account_holder_name', 'upi_vpa'],
+          },
+        ],
+        order: [['submitted_at', 'DESC']],
+        limit: parseInt(limit, 10),
+        offset,
+      });
+
+      res.json({
+        data: rows,
+        total: count,
+        page: parseInt(page, 10),
+        pages: Math.ceil(count / parseInt(limit, 10)),
+      });
+    } catch (error) {
+      logger.error({ err: error.message }, 'Error in getAllRegistrations');
+      res.status(500).json({ message: 'Error fetching registrations', error: error.message });
+    }
+  },
+
+  /**
+   * Summary card metrics: per-event, per-batch counts and financial/boost totals.
+   */
+  async getRegistrationSummary(req, res) {
+    try {
+      // 1. Group by event_uid
+      const perEventRows = await SportsMasterClassRegistration.findAll({
+        attributes: [
+          'event_uid',
+          [fn('COUNT', col('id')), 'registration_count'],
+          [fn('COUNT', literal("DISTINCT stu_num")), 'unique_students'],
+          [fn('COALESCE', fn('SUM', col('fee_charged')), 0), 'total_fees'],
+          [
+            fn('COUNT', literal("CASE WHEN is_emergency_registration = true THEN 1 END")),
+            'emergency_count',
+          ],
+        ],
+        group: ['event_uid'],
+        raw: true,
+      });
+
+      // Fetch event names for display
+      const eventUids = perEventRows.map(r => r.event_uid);
+      const events = await SportsMasterClassEvent.findAll({
+        where: { event_uid: eventUids },
+        attributes: ['event_uid', 'event_name', 'term', 'event_date', 'status'],
+        raw: true,
+      });
+      const eventMap = events.reduce((acc, ev) => {
+        acc[ev.event_uid] = ev;
+        return acc;
+      }, {});
+
+      const perEvent = perEventRows.map(row => ({
+        event_uid: row.event_uid,
+        event_name: eventMap[row.event_uid]?.event_name || 'Unknown',
+        term: eventMap[row.event_uid]?.term || null,
+        event_date: eventMap[row.event_uid]?.event_date || null,
+        status: eventMap[row.event_uid]?.status || 'UNKNOWN',
+        registration_count: parseInt(row.registration_count, 10) || 0,
+        unique_students: parseInt(row.unique_students, 10) || 0,
+        emergency_count: parseInt(row.emergency_count, 10) || 0,
+        total_fees: parseFloat(row.total_fees) || 0,
+      }));
+
+      // 2. Group by batch
+      const perBatchRows = await SportsMasterClassRegistration.findAll({
+        attributes: [
+          [fn('COALESCE', col('batch'), 'Unassigned'), 'batch'],
+          [fn('COUNT', col('id')), 'registration_count'],
+        ],
+        group: ['batch'],
+        order: [[literal('registration_count'), 'DESC']],
+        raw: true,
+      });
+
+      const perBatch = perBatchRows.map(row => ({
+        batch: row.batch,
+        registration_count: parseInt(row.registration_count, 10) || 0,
+      }));
+
+      // 3. Overall Totals
+      const totalRegistrations = await SportsMasterClassRegistration.count();
+      const totalUniqueStudentsRow = await SportsMasterClassRegistration.findOne({
+        attributes: [[fn('COUNT', literal("DISTINCT stu_num")), 'unique_count']],
+        raw: true,
+      });
+      const totalUniqueStudents = parseInt(totalUniqueStudentsRow?.unique_count, 10) || 0;
+
+      const totalFeesRow = await SportsMasterClassRegistration.findOne({
+        attributes: [[fn('COALESCE', fn('SUM', col('fee_charged')), 0), 'total_fees']],
+        raw: true,
+      });
+      const totalFees = parseFloat(totalFeesRow?.total_fees) || 0;
+
+      const totalEmergency = await SportsMasterClassRegistration.count({
+        where: { is_emergency_registration: true },
+      });
+
+      const totalAttendedBoosts = await SportsMasterClassAttendanceBoost.count({
+        where: { attended: true },
+      });
+
+      res.json({
+        success: true,
+        data: {
+          perEvent,
+          perBatch,
+          totals: {
+            total_registrations: totalRegistrations,
+            total_unique_students: totalUniqueStudents,
+            total_emergency_registrations: totalEmergency,
+            total_fees_collected: totalFees,
+            total_attended_boosts: totalAttendedBoosts,
+          },
+        },
+      });
+    } catch (error) {
+      logger.error({ err: error.message }, 'Error in getRegistrationSummary');
+      res.status(500).json({ message: 'Error fetching summary', error: error.message });
+    }
+  },
+
+  /**
+   * Create a registration (Used by admin / tests).
+   * Catches unique constraint and format violations, converting them into friendly errors.
+   */
+  async createRegistration(req, res) {
+    try {
+      const {
+        event_uid,
+        stu_num,
+        student_name,
+        batch,
+        sport_course_1,
+        sport_course_2,
+        sport_course_3,
+        boosted_sport_course,
+        pre_registration_attendance_pct,
+        transaction_id,
+        qr_code_id,
+        qr_account_name,
+        is_emergency_registration = false,
+        fee_charged,
+      } = req.body;
+
+      if (!event_uid || !stu_num || !student_name || !boosted_sport_course || !transaction_id) {
+        return res.status(400).json({
+          message: 'Missing required fields: event_uid, stu_num, student_name, boosted_sport_course, transaction_id',
+        });
+      }
+
+      const trimmedUtr = String(transaction_id).trim();
+      if (!/^\d{12}$/.test(trimmedUtr)) {
+        return res.status(400).json({
+          message: 'UTR must be exactly 12 digits',
+        });
+      }
+
+      // Check event exists
+      const event = await SportsMasterClassEvent.findOne({ where: { event_uid } });
+      if (!event) {
+        return res.status(404).json({ message: 'Event not found' });
+      }
+
+      // Check duplicate UTR proactively or catch DB exception
+      const existingUtr = await SportsMasterClassRegistration.findOne({
+        where: { transaction_id: trimmedUtr },
+      });
+      if (existingUtr) {
+        return res.status(409).json({
+          message: 'This UTR has already been used for a registration. If you paid separately for each event, use the UTR from that specific payment.',
+        });
+      }
+
+      // Check if student already registered for this event
+      const existingReg = await SportsMasterClassRegistration.findOne({
+        where: { stu_num: stu_num.trim(), event_uid },
+      });
+      if (existingReg) {
+        return res.status(409).json({
+          message: 'This student has already registered for this event.',
+        });
+      }
+
+      // If qr_code_id provided, look up qr_account_name if not provided
+      let accountName = qr_account_name;
+      if (qr_code_id && !accountName) {
+        const qr = await SportsMasterClassQrCode.findByPk(qr_code_id);
+        if (qr) accountName = qr.account_holder_name;
+      }
+
+      const registration = await SportsMasterClassRegistration.create({
+        event_uid,
+        stu_num: stu_num.trim(),
+        student_name: student_name.trim(),
+        batch: batch ? batch.trim() : null,
+        sport_course_1: sport_course_1 ? sport_course_1.trim() : null,
+        sport_course_2: sport_course_2 ? sport_course_2.trim() : null,
+        sport_course_3: sport_course_3 ? sport_course_3.trim() : null,
+        boosted_sport_course: boosted_sport_course.trim(),
+        pre_registration_attendance_pct: pre_registration_attendance_pct !== undefined ? parseFloat(pre_registration_attendance_pct) : null,
+        transaction_id: trimmedUtr,
+        qr_code_id: qr_code_id || null,
+        qr_account_name: accountName || null,
+        is_emergency_registration: Boolean(is_emergency_registration),
+        fee_charged: fee_charged !== undefined ? parseFloat(fee_charged) : null,
+        submitted_at: new Date(),
+      });
+
+      logger.info(
+        { registrationId: registration.id, stuNum: registration.stu_num, eventUid: registration.event_uid },
+        'MasterClass registration created'
+      );
+
+      res.status(201).json({
+        success: true,
+        data: registration,
+      });
+    } catch (error) {
+      logger.error({ err: error.message, name: error.name }, 'Error in createRegistration');
+
+      if (error.name === 'SequelizeUniqueConstraintError') {
+        const fields = error.fields || {};
+        if (fields.transaction_id || error.message.includes('transaction_id')) {
+          return res.status(409).json({
+            message: 'This UTR has already been used for a registration. If you paid separately for each event, use the UTR from that specific payment.',
+          });
+        }
+        if (fields.stu_num || fields.event_uid || error.message.includes('uq_masterclass_reg_student_event')) {
+          return res.status(409).json({
+            message: 'This student has already registered for this event.',
+          });
+        }
+      }
+
+      if (error.name === 'SequelizeValidationError' || error.message.includes('chk_masterclass_reg_utr_format')) {
+        return res.status(400).json({
+          message: 'UTR must be exactly 12 digits',
+        });
+      }
+
+      res.status(500).json({ message: 'Error creating registration', error: error.message });
+    }
+  },
+
+  /**
+   * Recalculate boost for a single registration.
+   */
+  async recalculateSingleBoost(req, res) {
+    try {
+      const { id } = req.params;
+
+      const reg = await SportsMasterClassRegistration.findByPk(id, {
+        include: [{ model: SportsMasterClassEvent, as: 'event' }],
+      });
+
+      if (!reg) {
+        return res.status(404).json({ message: 'Registration not found' });
+      }
+
+      const boostRecord = await computeBoostForRegistration(reg);
+
+      res.json({
+        success: true,
+        data: boostRecord,
+      });
+    } catch (error) {
+      logger.error({ err: error.message }, 'Error in recalculateSingleBoost');
+      res.status(500).json({ message: 'Error recalculating registration boost', error: error.message });
+    }
+  },
+
+  /**
+   * Recalculate all boosts across past events.
+   */
+  async recalculateAllBoosts(req, res) {
+    try {
+      await generateMasterClassAttendanceBoost();
+      res.json({
+        success: true,
+        message: 'MasterClass attendance boost recalculation completed.',
+      });
+    } catch (error) {
+      logger.error({ err: error.message }, 'Error in recalculateAllBoosts');
+      res.status(500).json({ message: 'Error recalculating boosts', error: error.message });
+    }
+  },
+};
+
+module.exports = sportsMasterClassRegistrationController;

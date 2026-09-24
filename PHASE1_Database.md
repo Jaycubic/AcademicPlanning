@@ -1,7 +1,7 @@
 # PHASE 1 — Database (Full SQL — you run this directly)
 ## Sports MasterClass Event — Attendance Boost Program
 
-**Owner:** You — this is not handed to an engineer, you run it yourself against the DB.
+**Owner:** Jofrey — this is not handed to an engineer, you run it yourself against the DB.
 **Depends on:** Nothing.
 **Delivers to:** Phases 2, 3 and 4 all assume every table/trigger/function in this file
 already exists in the database. No other phase creates or alters schema.

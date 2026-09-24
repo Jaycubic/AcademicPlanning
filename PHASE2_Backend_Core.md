@@ -1,7 +1,7 @@
 # PHASE 2 — Backend Core: Models, Admin APIs, Boost Engine
 ## Sports MasterClass Event — Attendance Boost Program
 
-**Assigned to:** Engineer A
+**Assigned to:** Hansel
 **Depends on:** Phase 1 (the database schema) must already be run — you build against it,
 you never create or alter tables yourself.
 **Delivers to:** Phase 4 (working admin APIs + boost engine); Phase 3 only needs Phase 1's

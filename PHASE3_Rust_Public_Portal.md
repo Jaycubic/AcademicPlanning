@@ -1,7 +1,7 @@
 # PHASE 3 — Rust Microservice + Public Registration Portal
 ## Sports MasterClass Event — Attendance Boost Program
 
-**Assigned to:** Engineer B
+**Assigned to:** Ibrah
 **Depends on:** Phase 1 (the database schema) must already be run.
 **Delivers to:** Phase 4 (a working public registration flow that writes directly into
 Phase 1's tables).

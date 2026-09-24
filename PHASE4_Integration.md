@@ -1,7 +1,7 @@
 # PHASE 4 — Integration
 ## Sports MasterClass Event — Attendance Boost Program
 
-**Assigned to:** You (Integrator)
+**Assigned to:** Jofrey (Integrator)
 **Depends on:** Phase 1 (schema), Phase 2 (working admin APIs + boost engine), and Phase 3
 (working public registration portal) all complete.
 **Delivers:** The finished, wired-together feature — admin UI, dashboard badges, exports.

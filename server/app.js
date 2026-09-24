@@ -125,6 +125,7 @@ const endTermFeedbackDashboardRoutes = require('./routes/endTermFeedbackDashboar
 const certificatesRoutes = require('./routes/certificatesRoutes.js');
 const visitingFacultyPaymentRoutes = require('./routes/visitingFacultyPaymentRoutes.js');
 const photoPortalRoutes = require('./routes/photoPortalRoutes.js');
+const masterClassPortalRoutes = require('./routes/masterClassPortalRoutes.js');
 const creditsAuditingRoutes = require('./routes/creditsAuditingRoutes');
 // BullMQ worker: runs in-process so the Express + Worker share one PM2 slot
 require('./workers/certificatesWorker');
@@ -173,10 +174,11 @@ app.use(cors({
   credentials: true // Allow credentials (cookies) if needed
 }));
 
-// ⚠️  Photo Upload Portal MUST be mounted BEFORE body-parsers.
+// ⚠️  Photo Upload Portal & MasterClass Portal MUST be mounted BEFORE body-parsers.
 // express.json() / bodyParser.urlencoded() consume the raw body stream, which
 // causes multer (busboy) to receive a truncated stream → "Unexpected end of form".
 app.use('/api/photo-portal', photoPortalRoutes);
+app.use('/api/masterclass-portal', masterClassPortalRoutes);
 
 app.use(express.json());
 app.use(bodyParser.json());
@@ -237,6 +239,7 @@ app.use('/api/sports-masterclass-registrations', sportsMasterClassRegistrationRo
 app.use('/api/sports-masterclass-qr', sportsMasterClassQrCodeRoutes);
 app.use('/api/sports-masterclass-settings', sportsMasterClassSettingsRoutes);
 app.use('/public/masterclass-qr', express.static(path.join(__dirname, 'public/masterclass-qr')));
+app.use('/masterclass-qr', express.static(path.join(__dirname, 'public/masterclass-qr')));
 app.use('/api/faculty-activation', facultyActivationRoutes);
 app.use('/api/degreeprogressaudit', degreeProgressAuditRoutes);
 app.use('/api/pg-degree-progress-audit', require('./routes/pgDegreeProgressAuditRoutes'));

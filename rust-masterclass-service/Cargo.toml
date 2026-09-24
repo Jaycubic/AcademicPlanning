@@ -1,0 +1,41 @@
+[package]
+name    = "rust-masterclass-service"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "rust-masterclass-service"
+path = "src/main.rs"
+
+[dependencies]
+# ── Web Framework ─────────────────────────────────────────────────────────────
+actix-web = "4"
+
+# ── Async Runtime ─────────────────────────────────────────────────────────────
+tokio = { version = "1", features = ["full"] }
+
+# ── Database: PostgreSQL async (sqlx) ─────────────────────────────────────────
+sqlx = { version = "0.7", features = ["runtime-tokio-rustls", "postgres", "chrono", "bigdecimal"] }
+
+# ── Serialization ─────────────────────────────────────────────────────────────
+serde      = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# ── Date & Numbers ────────────────────────────────────────────────────────────
+chrono     = { version = "0.4", features = ["serde"] }
+bigdecimal = { version = "0.4", features = ["serde"] }
+rand       = "0.8"
+regex      = "1"
+
+# ── Logging & Utilities ───────────────────────────────────────────────────────
+tracing            = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+anyhow             = "1"
+dotenv             = "0.15"
+jsonwebtoken       = "9"
+num_cpus           = "1"
+
+[profile.release]
+opt-level = 3
+lto       = true
+codegen-units = 1

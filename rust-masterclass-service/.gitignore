@@ -1,0 +1,9 @@
+# Rust build artifacts — never commit these
+/target/
+
+# Local env
+.env
+.env.local
+
+# Local cargo config (machine-specific linker paths)
+.cargo/

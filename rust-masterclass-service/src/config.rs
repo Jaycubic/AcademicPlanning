@@ -1,0 +1,68 @@
+// rust-masterclass-service/src/config.rs
+// Loads all environment variables once at startup.
+// Connects to PostgreSQL (academicplanning, app schema).
+
+use std::env;
+
+#[derive(Debug, Clone)]
+pub struct Config {
+    /// Full PostgreSQL connection string
+    pub database_url: String,
+    /// Port this microservice listens on (default 8087, internal only)
+    pub port: u16,
+    /// Secret key Node.js sends as X-Internal-Key to authenticate every call
+    pub internal_api_key: String,
+    /// Separate JWT secret for portal tokens
+    pub portal_jwt_secret: String,
+    /// Maximum DB pool connections (default 20)
+    pub db_pool_max: u32,
+}
+
+impl Config {
+    pub fn from_env() -> anyhow::Result<Self> {
+        dotenv::dotenv().ok();
+
+        // ── PostgreSQL ────────────────────────────────────────────────────────
+        let database_url = match env::var("DATABASE_URL") {
+            Ok(url) if url.starts_with("postgres") => {
+                tracing::info!("DB: using DATABASE_URL");
+                url
+            }
+            _ => {
+                let name = env::var("DBP_NAME").unwrap_or_else(|_| "academicplanning".into());
+                let user = env::var("DBP_USER").unwrap_or_else(|_| "postgres".into());
+                let pass = env::var("DBP_PASSWORD").unwrap_or_default();
+                let host = env::var("DBP_HOST").unwrap_or_else(|_| "127.0.0.1".into());
+                let port = env::var("DBP_PORT").unwrap_or_else(|_| "5432".into());
+                let url = format!("postgres://{}:{}@{}:{}/{}", user, pass, host, port, name);
+                tracing::info!("DB: using DBP_* vars → host={} db={}", host, name);
+                url
+            }
+        };
+
+        let port: u16 = env::var("RUST_MASTERCLASS_PORT")
+            .unwrap_or_else(|_| "8087".into())
+            .parse()
+            .unwrap_or(8087);
+
+        let internal_api_key = env::var("RUST_MASTERCLASS_INTERNAL_KEY")
+            .or_else(|_| env::var("RUST_INTERNAL_KEY"))
+            .unwrap_or_else(|_| "8f3a1d9e2b7c4f0a5e8d1b4c7f2e9a3d6b0c5e8f1a4d7b2c9e0f3a6d1b4e7c2a".into());
+
+        let portal_jwt_secret = env::var("MASTERCLASS_PORTAL_JWT_SECRET")
+            .unwrap_or_else(|_| "masterclass_portal_jwt_secret_flame_2026".into());
+
+        let db_pool_max: u32 = env::var("DB_POOL_MAX")
+            .unwrap_or_else(|_| "20".into())
+            .parse()
+            .unwrap_or(20);
+
+        Ok(Config {
+            database_url,
+            port,
+            internal_api_key,
+            portal_jwt_secret,
+            db_pool_max,
+        })
+    }
+}

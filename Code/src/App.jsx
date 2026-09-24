@@ -50,6 +50,7 @@ const CertificatesTable = lazy(() => import('./pages/CertificatesTable'))
 const VisitingFacultyPayment = lazy(() => import('./pages/VisitingFacultyPayment'))
 const FacultyPaymentView = lazy(() => import('./pages/FacultyPaymentView'))
 const PhotoUpload = lazy(() => import('./pages/PhotoUpload'))
+const MasterClassRegistration = lazy(() => import('./pages/MasterClassRegistration'))
 const PhotoIdDashboard = lazy(() => import('./pages/PhotoIdDashboard'))
 
 // Loading fallback component (restored to Chakra for theme consistency)
@@ -66,6 +67,7 @@ function App() {
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/PhotoUpload" element={<PhotoUpload />} />
+          <Route path="/MasterClassRegistration" element={<MasterClassRegistration />} />
 
           <Route
             element={

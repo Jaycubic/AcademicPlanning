@@ -164,7 +164,7 @@ const sportsMasterClassQrCodeController = {
       // Remove file from disk if present
       if (qrCode.image_path) {
         try {
-          const filePath = path.join(__dirname, '..', qrCode.image_path);
+          const filePath = path.join(QR_UPLOAD_DIR, path.basename(qrCode.image_path));
           if (fs.existsSync(filePath)) {
             fs.unlinkSync(filePath);
           }

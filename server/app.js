@@ -240,6 +240,7 @@ app.use('/api/sports-masterclass-qr', sportsMasterClassQrCodeRoutes);
 app.use('/api/sports-masterclass-settings', sportsMasterClassSettingsRoutes);
 app.use('/public/masterclass-qr', express.static(path.join(__dirname, 'public/masterclass-qr')));
 app.use('/masterclass-qr', express.static(path.join(__dirname, 'public/masterclass-qr')));
+app.use('/api/public/masterclass-qr', express.static(path.join(__dirname, 'public/masterclass-qr')));
 app.use('/api/faculty-activation', facultyActivationRoutes);
 app.use('/api/degreeprogressaudit', degreeProgressAuditRoutes);
 app.use('/api/pg-degree-progress-audit', require('./routes/pgDegreeProgressAuditRoutes'));

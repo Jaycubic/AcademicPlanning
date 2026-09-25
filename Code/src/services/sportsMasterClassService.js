@@ -100,7 +100,7 @@ class SportsMasterClassService {
   async uploadQrCode(formData) {
     const headers = await this._headers();
     const response = await axios.post(QR_URL, formData, {
-      headers: { ...headers, 'Content-Type': 'multipart/form-data' },
+      headers: { ...headers },
       withCredentials: true,
     });
     return response.data;

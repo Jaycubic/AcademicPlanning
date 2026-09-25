@@ -17,6 +17,29 @@ try {
 
 const sportsMasterClassQrCodeController = {
   /**
+   * Serve QR image file directly (accessible publicly without auth for <img> tags)
+   * GET /api/sports-masterclass-qr/image/:filename
+   */
+  getImage(req, res) {
+    try {
+      const filename = path.basename(req.params.filename || '');
+      if (!filename || filename.includes('..')) {
+        return res.status(400).json({ message: 'Invalid filename' });
+      }
+      const filePath = path.join(QR_UPLOAD_DIR, filename);
+      if (!fs.existsSync(filePath)) {
+        console.warn(`[QR Image] File not found at path: ${filePath}`);
+        return res.status(404).json({ message: 'QR image file not found' });
+      }
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      return res.sendFile(filePath);
+    } catch (err) {
+      console.error('[QR Image] Error serving QR image:', err);
+      return res.status(500).json({ message: 'Error serving QR image', error: err.message });
+    }
+  },
+
+  /**
    * List all QR codes (max 3 exist in total).
    */
   async getAllQrCodes(req, res) {
@@ -25,10 +48,17 @@ const sportsMasterClassQrCodeController = {
         order: [['created_at', 'ASC']],
       });
 
+      const normalized = qrCodes.map(qr => {
+        const plain = qr.get ? qr.get({ plain: true }) : qr;
+        const filename = path.basename(plain.image_path || '');
+        const image_path = filename ? `/api/sports-masterclass-qr/image/${filename}` : plain.image_path;
+        return { ...plain, image_path };
+      });
+
       res.json({
         success: true,
-        data: qrCodes,
-        total: qrCodes.length,
+        data: normalized,
+        total: normalized.length,
       });
     } catch (error) {
       logger.error({ err: error.message }, 'Error in getAllQrCodes');
@@ -47,6 +77,8 @@ const sportsMasterClassQrCodeController = {
       const uploaded_by_user_id = user.userId || user.id || 0;
       const uploaded_by_username = user.username || user.employeeName || 'admin';
 
+      console.log('[QR Upload] Processing upload. Body:', { label, account_holder_name, upi_vpa }, 'File:', req.file ? req.file.originalname : 'none');
+
       // 1. Check max 3 cap BEFORE attempting insert (requirement §5.3)
       const currentCount = await SportsMasterClassQrCode.count();
       if (currentCount >= 3) {
@@ -63,6 +95,7 @@ const sportsMasterClassQrCodeController = {
       }
 
       if (!req.file || !req.file.buffer) {
+        console.error('[QR Upload] Missing QR image file buffer in request');
         return res.status(400).json({
           message: 'Missing QR image file',
         });
@@ -70,6 +103,7 @@ const sportsMasterClassQrCodeController = {
 
       // 3. Ensure upload directory exists
       if (!fs.existsSync(QR_UPLOAD_DIR)) {
+        console.log(`[QR Upload] Creating upload directory: ${QR_UPLOAD_DIR}`);
         fs.mkdirSync(QR_UPLOAD_DIR, { recursive: true });
       }
 
@@ -78,9 +112,11 @@ const sportsMasterClassQrCodeController = {
       const safeName = `qr_${Date.now()}_${Math.random().toString(36).substring(2, 8)}${ext}`;
       const destPath = path.join(QR_UPLOAD_DIR, safeName);
 
+      console.log(`[QR Upload] Writing file to: ${destPath}`);
       fs.writeFileSync(destPath, req.file.buffer);
+      console.log(`[QR Upload] Successfully stored file (${req.file.buffer.length} bytes) at ${destPath}`);
 
-      const publicPath = `/public/masterclass-qr/${safeName}`;
+      const publicPath = `/api/sports-masterclass-qr/image/${safeName}`;
 
       // 5. Create database record
       const qrCode = await SportsMasterClassQrCode.create({
@@ -94,7 +130,7 @@ const sportsMasterClassQrCodeController = {
       });
 
       logger.info(
-        { qrId: qrCode.id, account_holder_name: qrCode.account_holder_name },
+        { qrId: qrCode.id, account_holder_name: qrCode.account_holder_name, destPath },
         'MasterClass QR code uploaded and created'
       );
 
@@ -103,6 +139,7 @@ const sportsMasterClassQrCodeController = {
         data: qrCode,
       });
     } catch (error) {
+      console.error('[QR Upload] Error in uploadQrCode:', error);
       logger.error({ err: error.message }, 'Error in uploadQrCode');
 
       if (error.message && error.message.includes('Maximum of 3 MasterClass QR codes')) {

@@ -1006,11 +1006,11 @@ export default function MasterClassRegistration() {
                   <VStack spacing={3}>
                     {/* QR Image */}
                     <Box
-                      w="200px"
-                      h="200px"
+                      w={{ base: "270px", sm: "310px" }}
+                      h={{ base: "270px", sm: "310px" }}
                       mx="auto"
                       p={2}
-                      borderRadius="xl"
+                      borderRadius="2xl"
                       border="1px solid"
                       borderColor="gray.200"
                       bg="white"
@@ -1023,9 +1023,10 @@ export default function MasterClassRegistration() {
                         <Image
                           src={activeQr.image_url}
                           alt="MasterClass UPI QR"
-                          maxW="100%"
-                          maxH="100%"
+                          w="100%"
+                          h="100%"
                           objectFit="contain"
+                          borderRadius="xl"
                         />
                       ) : (
                         <VStack spacing={2}>
@@ -1061,27 +1062,6 @@ export default function MasterClassRegistration() {
                       </HStack>
                     </Box>
 
-                    {/* Mobile Deep Link Button (§3.8) */}
-                    {upiDeepLink && (
-                      <Button
-                        as="a"
-                        href={upiDeepLink}
-                        colorScheme="green"
-                        size="md"
-                        w="full"
-                        h="46px"
-                        borderRadius="xl"
-                        fontWeight="bold"
-                        fontSize="xs"
-                        leftIcon={<SparklesIcon className="h-4 w-4" />}
-                      >
-                        Pay with UPI App (GPay / PhonePe / Paytm)
-                      </Button>
-                    )}
-
-                    <Text fontSize="10px" color="gray.400">
-                      Payment account randomly assigned to balance load
-                    </Text>
                   </VStack>
                 ) : (
                   <VStack py={4}>

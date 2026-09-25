@@ -5,6 +5,9 @@ const SportsAttendance = require('../models/SportsAttendance');
 const SportsAttendanceOverride = require('../models/SportsAttendanceOverride');
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const SportsCourseSetup = require('../models/SportsCourseSetup');
+const SportsMasterClassAttendanceBoost = require('../models/SportsMasterClassAttendanceBoost');
+const SportsMasterClassEvent = require('../models/SportsMasterClassEvent');
+const SportsMasterClassRegistration = require('../models/SportsMasterClassRegistration');
 const { isRebuilding, waitForRebuildComplete } = require('../service/generateSportsAttendance');
 require('dotenv').config();
 
@@ -486,6 +489,73 @@ async function getStudentCalendar(stuNum) {
     });
   });
 
+  // ─── MasterClass Boost Integration ───────────────────────────────────────────
+  // Query all attended boosts for this student
+  let masterclassBoosts = [];
+  try {
+    masterclassBoosts = await SportsMasterClassAttendanceBoost.findAll({
+      where: { stu_num: stuNum },
+      include: [{
+        model: SportsMasterClassRegistration,
+        as: 'registration',
+        attributes: ['event_uid', 'boosted_sport_course'],
+        include: [{
+          model: SportsMasterClassEvent,
+          as: 'event',
+          attributes: ['event_name', 'event_date', 'start_time', 'end_time'],
+        }],
+      }],
+      raw: false,
+    });
+  } catch (boostErr) {
+    console.error('Error fetching MasterClass boosts (non-fatal):', boostErr.message);
+  }
+
+  // Inject MasterClass event dates into calendar groups as dark-green badges
+  masterclassBoosts.forEach(boost => {
+    if (!boost.attended || !boost.registration?.event?.event_date) return;
+    const eventDate = new Date(boost.registration.event.event_date);
+    const dd = String(eventDate.getDate()).padStart(2, '0');
+    const mm = String(eventDate.getMonth() + 1).padStart(2, '0');
+    const yyyy = eventDate.getFullYear();
+    const dateKey = `${dd}-${mm}-${yyyy}`;
+    const weekday = eventDate.toLocaleDateString('en-US', { weekday: 'short' });
+    const boostedCourse = boost.registration.boosted_sport_course;
+
+    // Find the calendar group matching the boosted course
+    const targetGroup = calendarGroups.find(g => g.sports_course === boostedCourse);
+    if (targetGroup) {
+      // Only inject if no existing attendance entry or override it with MC badge
+      if (!targetGroup.dates[dateKey] || targetGroup.dates[dateKey].attendance === 'F') {
+        targetGroup.dates[dateKey] = {
+          date: dateKey,
+          weekday,
+          attendance: 'MC',
+          punchtime: boost.matched_punch_time || null,
+          color: '#145A32',
+          is_masterclass: true,
+          mc_event_name: boost.registration.event.event_name,
+          mc_boost_pct: boost.boost_percentage,
+        };
+      } else {
+        // Mark existing entry as also having MC
+        targetGroup.dates[dateKey].is_masterclass = true;
+        targetGroup.dates[dateKey].mc_event_name = boost.registration.event.event_name;
+        targetGroup.dates[dateKey].mc_boost_pct = boost.boost_percentage;
+      }
+    }
+  });
+
+  // Build per-course boost totals for percentage breakdown
+  const boostByCourse = {};
+  masterclassBoosts.forEach(boost => {
+    if (!boost.attended || !boost.registration) return;
+    const course = boost.registration.boosted_sport_course;
+    if (!boostByCourse[course]) boostByCourse[course] = { total_boost: 0, event_count: 0 };
+    boostByCourse[course].total_boost += parseFloat(boost.boost_percentage || 10);
+    boostByCourse[course].event_count += 1;
+  });
+
   // Calculate summary from the processed calendar groups (Single Source of Truth)
   const currentDateStr = getCurrentISTDate();
   const currentDate = new Date(currentDateStr);
@@ -494,8 +564,9 @@ async function getStudentCalendar(stuNum) {
 
   calendarGroups.forEach(group => {
     Object.values(group.dates).forEach(dateData => {
-      // Filter out status events and future dates
+      // Filter out status events, future dates, and MC-only entries from base count
       if (dateData.attendance === 'ENROLLED' || dateData.attendance === 'DROPPED') return;
+      if (dateData.attendance === 'MC') return; // MC is a boost, not a base session
 
       const [d, m, y] = dateData.date.split('-').map(Number);
       const dateObj = new Date(y, m - 1, d);
@@ -509,12 +580,31 @@ async function getStudentCalendar(stuNum) {
     });
   });
 
-  const percentage = totalSessions > 0 ? Math.round((totalPresent / totalSessions) * 100) : 100;
+  const basePercentage = totalSessions > 0 ? Math.round((totalPresent / totalSessions) * 100) : 100;
+
+  // Compute total boost across all courses for this student
+  const totalBoostPct = Object.values(boostByCourse).reduce((sum, b) => sum + b.total_boost, 0);
+  const totalBoostEvents = Object.values(boostByCourse).reduce((sum, b) => sum + b.event_count, 0);
+  const finalPercentage = Math.min(100, basePercentage + totalBoostPct);
+
+  // Build breakdown string: "64% (54% attendance + 10% MasterClass)"
+  let breakdownText = `${finalPercentage}%`;
+  if (totalBoostPct > 0) {
+    breakdownText = `${finalPercentage}% (${basePercentage}% attendance + ${totalBoostPct}% MasterClass`;
+    if (totalBoostEvents > 1) breakdownText += ` — ${totalBoostEvents} events`;
+    breakdownText += ')';
+  }
+
   const summary = {
     total: totalSessions,
     present: totalPresent,
     absent: totalSessions - totalPresent,
-    percentage,
+    percentage: finalPercentage,
+    base_percentage: basePercentage,
+    boost_percentage: totalBoostPct,
+    boost_events: totalBoostEvents,
+    breakdown: breakdownText,
+    boost_by_course: boostByCourse,
   };
 
   return {
@@ -522,6 +612,13 @@ async function getStudentCalendar(stuNum) {
     student_name: student_name,
     calendar: calendarGroups,
     summary: summary,
+    masterclass_boosts: masterclassBoosts.filter(b => b.attended).map(b => ({
+      event_name: b.registration?.event?.event_name,
+      event_date: b.registration?.event?.event_date,
+      boosted_sport_course: b.registration?.boosted_sport_course,
+      boost_percentage: b.boost_percentage,
+      matched_punch_time: b.matched_punch_time,
+    })),
   };
 }
 
@@ -782,6 +879,39 @@ const sportsAttendanceController = {
           : '0%';
       });
 
+      // ─── MasterClass Boost Data for Export ───────────────────────────────────
+      // Fetch all boost records to merge into consolidated data
+      let boostRows = [];
+      let registrationRows = [];
+      try {
+        boostRows = await SportsMasterClassAttendanceBoost.findAll({
+          where: { attended: true },
+          raw: true,
+        });
+        registrationRows = await SportsMasterClassRegistration.findAll({
+          include: [{
+            model: SportsMasterClassEvent,
+            as: 'event',
+            attributes: ['event_name', 'event_date'],
+          }],
+          raw: false,
+        });
+      } catch (boostErr) {
+        console.error('Error fetching MC boost data for export (non-fatal):', boostErr.message);
+      }
+
+      // Build boost lookup: { `${stu_num}_${boosted_sport_course}` => total_boost_pct }
+      const boostLookup = {};
+      boostRows.forEach(b => {
+        // Find matching registration to get boosted_sport_course
+        const reg = registrationRows.find(r => r.id === b.registration_id);
+        if (reg) {
+          const key = `${b.stu_num}_${reg.boosted_sport_course}`;
+          if (!boostLookup[key]) boostLookup[key] = 0;
+          boostLookup[key] += parseFloat(b.boost_percentage || 10);
+        }
+      });
+
       // 4. Create Excel
       const workbook = new ExcelJS.Workbook();
       const worksheet = workbook.addWorksheet('Consolidated Report');
@@ -793,11 +923,97 @@ const sportsAttendanceController = {
         { header: 'Total Sessions', key: 'total_sessions', width: 15 },
         { header: 'Total Present', key: 'total_present', width: 15 },
         { header: 'Total Absent', key: 'total_absent', width: 15 },
-        { header: 'Attendance Percentage', key: 'attendance_percentage', width: 20 },
+        { header: 'Base Attendance %', key: 'attendance_percentage', width: 20 },
+        { header: 'MC Boost %', key: 'mc_boost', width: 12 },
+        { header: 'Final %', key: 'final_percentage', width: 12 },
+        { header: 'Attendance Breakdown', key: 'breakdown', width: 30 },
       ];
       worksheet.getRow(1).font = { bold: true };
       worksheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9EAD3' } };
-      Object.values(consolidatedData).forEach(item => worksheet.addRow(item));
+      Object.values(consolidatedData).forEach(item => {
+        const boostKey = `${item.stu_num}_${item.sports_course}`;
+        const boostPct = boostLookup[boostKey] || 0;
+        const basePct = parseFloat(item.attendance_percentage) || 0;
+        const finalPct = Math.min(100, basePct + boostPct);
+        worksheet.addRow({
+          ...item,
+          mc_boost: boostPct > 0 ? `+${boostPct}%` : '',
+          final_percentage: `${finalPct.toFixed(2)}%`,
+          breakdown: boostPct > 0 ? `${basePct.toFixed(0)}% base + ${boostPct}% MC` : item.attendance_percentage,
+        });
+      });
+
+      // ─── MasterClassAttendance worksheet ──────────────────────────────────────
+      const mcSheet = workbook.addWorksheet('MasterClassAttendance');
+      mcSheet.columns = [
+        { header: 'Student Number', key: 'stu_num', width: 15 },
+        { header: 'Student Name', key: 'student_name', width: 30 },
+        { header: 'Boosted Sport Course', key: 'boosted_sport_course', width: 40 },
+        { header: 'Event Name', key: 'event_name', width: 30 },
+        { header: 'Event Date', key: 'event_date', width: 15 },
+        { header: 'Attended', key: 'attended', width: 10 },
+        { header: 'Boost %', key: 'boost_pct', width: 10 },
+        { header: 'QR Account Used', key: 'qr_account', width: 20 },
+        { header: 'UTR', key: 'utr', width: 18 },
+      ];
+      mcSheet.getRow(1).font = { bold: true };
+      mcSheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9EAD3' } };
+
+      registrationRows.forEach(reg => {
+        const regData = reg.toJSON ? reg.toJSON() : reg;
+        const matchingBoost = boostRows.find(b => b.registration_id === regData.id);
+        mcSheet.addRow({
+          stu_num: regData.stu_num,
+          student_name: regData.student_name,
+          boosted_sport_course: regData.boosted_sport_course,
+          event_name: regData.event?.event_name || regData.event_uid,
+          event_date: regData.event?.event_date ? new Date(regData.event.event_date).toLocaleDateString('en-IN') : '',
+          attended: matchingBoost ? 'Y' : 'N',
+          boost_pct: matchingBoost ? `+${matchingBoost.boost_percentage}%` : '',
+          qr_account: regData.qr_account_name || '',
+          utr: regData.transaction_id || '',
+        });
+      });
+
+      // ─── MasterClassPaymentReconciliation worksheet ───────────────────────────
+      const reconSheet = workbook.addWorksheet('MasterClassPaymentReconciliation');
+      reconSheet.columns = [
+        { header: 'Account Holder Name', key: 'account_name', width: 25 },
+        { header: 'UPI VPA', key: 'upi_vpa', width: 25 },
+        { header: 'Number of Registrations', key: 'reg_count', width: 22 },
+        { header: 'Total Expected', key: 'total_expected', width: 18 },
+      ];
+      reconSheet.getRow(1).font = { bold: true };
+      reconSheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9EAD3' } };
+
+      // Group registrations by qr_account_name
+      const accountGroups = {};
+      registrationRows.forEach(reg => {
+        const regData = reg.toJSON ? reg.toJSON() : reg;
+        const accName = regData.qr_account_name || 'Unknown';
+        if (!accountGroups[accName]) {
+          accountGroups[accName] = { count: 0, totalFee: 0 };
+        }
+        accountGroups[accName].count += 1;
+        accountGroups[accName].totalFee += parseFloat(regData.fee_charged || 200);
+      });
+
+      // Try to get UPI VPA from QR codes table
+      let qrVpaMap = {};
+      try {
+        const SportsMasterClassQrCode = require('../models/SportsMasterClassQrCode');
+        const qrCodes = await SportsMasterClassQrCode.findAll({ raw: true });
+        qrCodes.forEach(qr => { qrVpaMap[qr.account_holder_name] = qr.upi_vpa; });
+      } catch (e) { /* non-fatal */ }
+
+      Object.entries(accountGroups).forEach(([accName, data]) => {
+        reconSheet.addRow({
+          account_name: accName,
+          upi_vpa: qrVpaMap[accName] || '',
+          reg_count: data.count,
+          total_expected: `₹${data.totalFee.toLocaleString()}`,
+        });
+      });
 
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', 'attachment; filename=Sports_Consolidated_Attendance.xlsx');

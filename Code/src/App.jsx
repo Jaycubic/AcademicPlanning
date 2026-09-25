@@ -52,6 +52,10 @@ const FacultyPaymentView = lazy(() => import('./pages/FacultyPaymentView'))
 const PhotoUpload = lazy(() => import('./pages/PhotoUpload'))
 const MasterClassRegistration = lazy(() => import('./pages/MasterClassRegistration'))
 const PhotoIdDashboard = lazy(() => import('./pages/PhotoIdDashboard'))
+const SportsMasterClassEventSetup = lazy(() => import('./pages/SportsMasterClassEventSetup'))
+const SportsMasterClassDashboard = lazy(() => import('./pages/SportsMasterClassDashboard'))
+const SportsMasterClassQrManager = lazy(() => import('./pages/SportsMasterClassQrManager'))
+const SportsMasterClassRegistrationSettings = lazy(() => import('./pages/SportsMasterClassRegistrationSettings'))
 
 // Loading fallback component (restored to Chakra for theme consistency)
 const LoadingFallback = () => (
@@ -95,6 +99,10 @@ function App() {
             <Route path="/sports-registered" element={<SportsRegistredStudent />} />
             <Route path="/sports-dashboard" element={<SportsDashboard />} />
             <Route path="/sports-override-logs" element={<SportsAttendanceOverrideLogs />} />
+            <Route path="/sports-masterclass-events" element={<SportsMasterClassEventSetup />} />
+            <Route path="/sports-masterclass-dashboard" element={<SportsMasterClassDashboard />} />
+            <Route path="/sports-masterclass-qr" element={<SportsMasterClassQrManager />} />
+            <Route path="/sports-masterclass-settings" element={<SportsMasterClassRegistrationSettings />} />
             <Route path="/faculty-activation" element={<FacultyActivation />} />
             <Route path="/degree-progress-audit" element={<DegreeProgressAudit />} />
             <Route path="/auditing-console" element={<AuditingConsole />} />

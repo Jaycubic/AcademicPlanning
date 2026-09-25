@@ -356,6 +356,11 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) 
               <Heading size="md" color="blue.600">
                 Attendance Percentage - {studentDetails.summary.percentage}%
               </Heading>
+              {studentDetails.summary.boost_percentage > 0 && (
+                <Text fontSize="sm" color="gray.600" mt={1}>
+                  {studentDetails.summary.breakdown}
+                </Text>
+              )}
             </Box>
             <HStack spacing={3} mb={4} justify="center" flexWrap="wrap">
               <Text fontSize="sm" fontWeight="bold">Legend:</Text>
@@ -365,6 +370,7 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) 
               <Badge bg="#D5D8DC" color="white" px={3} py={1}>Scheduled</Badge>
               <Badge bg="#319795" color="white" px={3} py={1}>Enrolled</Badge>
               <Badge bg="#DD6B20" color="white" px={3} py={1}>Dropped</Badge>
+              <Badge bg="#145A32" color="white" px={3} py={1}>MasterClass Boost (+10%)</Badge>
             </HStack>
             {canEdit && (
               <Box bg="blue.50" p={2} borderRadius="md" mb={4} textAlign="center">

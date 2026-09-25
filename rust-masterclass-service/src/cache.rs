@@ -12,6 +12,7 @@ pub struct CacheService {
 }
 
 impl CacheService {
+    #[allow(dead_code)]
     pub fn new() -> Self {
         Self {
             _store: Arc::new(RwLock::new(HashMap::new())),

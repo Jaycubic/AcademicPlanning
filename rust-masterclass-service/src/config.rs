@@ -13,6 +13,7 @@ pub struct Config {
     /// Secret key Node.js sends as X-Internal-Key to authenticate every call
     pub internal_api_key: String,
     /// Separate JWT secret for portal tokens
+    #[allow(dead_code)]
     pub portal_jwt_secret: String,
     /// Maximum DB pool connections (default 20)
     pub db_pool_max: u32,

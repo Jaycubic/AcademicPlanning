@@ -31,8 +31,8 @@ impl Config {
             }
             _ => {
                 let name = env::var("DBP_NAME").unwrap_or_else(|_| "academicplanning".into());
-                let user = env::var("DBP_USER").unwrap_or_else(|_| "postgres".into());
-                let pass = env::var("DBP_PASSWORD").unwrap_or_default();
+                let user = env::var("DBP_USER").unwrap_or_else(|_| "jofrey".into());
+                let pass = env::var("DBP_PASSWORD").unwrap_or_else(|_| "2025".into());
                 let host = env::var("DBP_HOST").unwrap_or_else(|_| "127.0.0.1".into());
                 let port = env::var("DBP_PORT").unwrap_or_else(|_| "5432".into());
                 let url = format!("postgres://{}:{}@{}:{}/{}", user, pass, host, port, name);

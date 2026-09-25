@@ -141,7 +141,7 @@ export default function SportsMasterClassQrManager() {
         >
           <Button
             leftIcon={<Box as={PlusIcon} w={4} h={4} />}
-            colorScheme="teal" size="sm"
+            colorScheme="blue" size="sm"
             onClick={() => { resetForm(); onOpen(); }}
             isDisabled={!canUploadMore}
           >
@@ -159,11 +159,11 @@ export default function SportsMasterClassQrManager() {
       </Alert>
 
       {loading ? (
-        <Flex justify="center" p={10}><Spinner size="lg" color="teal.500" /></Flex>
+        <Flex justify="center" p={10}><Spinner size="lg" color="blue.500" /></Flex>
       ) : qrCodes.length === 0 ? (
         <Card bg={cardBg} p={10} shadow="sm" borderRadius="lg" textAlign="center">
           <Text color="gray.500" mb={3}>No QR codes uploaded yet</Text>
-          <Button colorScheme="teal" size="sm" onClick={() => { resetForm(); onOpen(); }}>
+          <Button colorScheme="blue" size="sm" onClick={() => { resetForm(); onOpen(); }}>
             Upload First QR Code
           </Button>
         </Card>
@@ -215,7 +215,7 @@ export default function SportsMasterClassQrManager() {
                 <HStack spacing={2}>
                   <Button
                     size="xs"
-                    colorScheme={qr.is_active ? 'gray' : 'green'}
+                    colorScheme={qr.is_active ? 'gray' : 'blue'}
                     variant="outline"
                     onClick={() => handleToggleActive(qr)}
                     flex={1}
@@ -266,7 +266,7 @@ export default function SportsMasterClassQrManager() {
                   ref={fileInputRef}
                   type="file" accept="image/*" size="sm"
                   onChange={handleFileSelect}
-                  sx={{ '::file-selector-button': { bg: 'teal.50', border: 'none', px: 3, py: 1, mr: 3, borderRadius: 'md', cursor: 'pointer', fontSize: 'sm' } }}
+                  sx={{ '::file-selector-button': { bg: 'blue.50', border: 'none', px: 3, py: 1, mr: 3, borderRadius: 'md', cursor: 'pointer', fontSize: 'sm' } }}
                 />
               </FormControl>
               {previewUrl && (
@@ -278,7 +278,7 @@ export default function SportsMasterClassQrManager() {
           </ModalBody>
           <ModalFooter>
             <Button variant="ghost" mr={3} onClick={onClose} size="sm">Cancel</Button>
-            <Button colorScheme="teal" size="sm" onClick={handleUpload} isLoading={uploading}
+            <Button colorScheme="blue" size="sm" onClick={handleUpload} isLoading={uploading}
               leftIcon={<Box as={ArrowUpTrayIcon} w={4} h={4} />}>
               Upload
             </Button>

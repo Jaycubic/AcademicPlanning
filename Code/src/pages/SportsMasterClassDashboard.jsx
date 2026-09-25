@@ -104,7 +104,7 @@ export default function SportsMasterClassDashboard() {
   };
 
   return (
-    <Box p={{ base: 4, md: 6 }} maxW="1400px" mx="auto">
+    <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
       <Flex justify="space-between" align="center" mb={6} flexWrap="wrap" gap={3}>
         <Box>
           <Heading size="lg" color="vrv.500">MasterClass Dashboard</Heading>
@@ -114,7 +114,7 @@ export default function SportsMasterClassDashboard() {
         </Box>
         <Button
           leftIcon={<Box as={ArrowPathIcon} w={4} h={4} />}
-          colorScheme="purple" size="sm" variant="outline"
+          colorScheme="blue" size="sm" variant="outline"
           onClick={handleRecalculateAll}
           isLoading={recalculating}
           loadingText="Recalculating…"
@@ -125,7 +125,7 @@ export default function SportsMasterClassDashboard() {
 
       {/* Summary Cards */}
       {summaryLoading ? (
-        <Flex justify="center" p={6}><Spinner size="lg" color="teal.500" /></Flex>
+        <Flex justify="center" p={6}><Spinner size="lg" color="blue.500" /></Flex>
       ) : summary && (
         <>
           {/* Overall Totals */}
@@ -139,7 +139,7 @@ export default function SportsMasterClassDashboard() {
             <Card bg={cardBg} p={4} shadow="sm" borderRadius="lg">
               <Stat>
                 <StatLabel fontSize="xs" color="gray.500">Unique Students</StatLabel>
-                <StatNumber fontSize="2xl" color="teal.600">{summary.totals?.total_unique_students || 0}</StatNumber>
+                <StatNumber fontSize="2xl" color="blue.600">{summary.totals?.total_unique_students || 0}</StatNumber>
               </Stat>
             </Card>
             <Card bg={cardBg} p={4} shadow="sm" borderRadius="lg">
@@ -163,7 +163,7 @@ export default function SportsMasterClassDashboard() {
           </SimpleGrid>
 
           {/* Per-Event and Per-Batch */}
-          <Tabs variant="enclosed" size="sm" colorScheme="teal" mb={6}>
+          <Tabs variant="enclosed" size="sm" colorScheme="blue" mb={6}>
             <TabList>
               <Tab>By Event ({summary.perEvent?.length || 0})</Tab>
               <Tab>By Batch ({summary.perBatch?.length || 0})</Tab>
@@ -189,7 +189,7 @@ export default function SportsMasterClassDashboard() {
                           <Text color="gray.500">Registrations</Text>
                         </VStack>
                         <VStack spacing={0}>
-                          <Text fontWeight="bold" color="teal.600">{ev.unique_students}</Text>
+                          <Text fontWeight="bold" color="blue.600">{ev.unique_students}</Text>
                           <Text color="gray.500">Students</Text>
                         </VStack>
                         <VStack spacing={0}>
@@ -252,7 +252,7 @@ export default function SportsMasterClassDashboard() {
 
       <Card bg={cardBg} shadow="sm" borderRadius="lg" overflow="hidden">
         {regLoading ? (
-          <Flex justify="center" p={10}><Spinner size="lg" color="teal.500" /></Flex>
+          <Flex justify="center" p={10}><Spinner size="lg" color="blue.500" /></Flex>
         ) : registrations.length === 0 ? (
           <Flex justify="center" p={10}><Text color="gray.500">No registrations found</Text></Flex>
         ) : (

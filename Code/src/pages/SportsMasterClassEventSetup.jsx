@@ -150,7 +150,7 @@ export default function SportsMasterClassEventSetup() {
   };
 
   return (
-    <Box p={{ base: 4, md: 6 }} maxW="1400px" mx="auto">
+    <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
       <Flex justify="space-between" align="center" mb={6} flexWrap="wrap" gap={3}>
         <Box>
           <Heading size="lg" color="vrv.500">MasterClass Events</Heading>
@@ -160,7 +160,7 @@ export default function SportsMasterClassEventSetup() {
         </Box>
         <Button
           leftIcon={<Box as={PlusIcon} w={4} h={4} />}
-          colorScheme="teal" size="sm"
+          colorScheme="blue" size="sm"
           onClick={handleCreateNew}
         >
           Create Event
@@ -193,7 +193,7 @@ export default function SportsMasterClassEventSetup() {
       {/* Table */}
       <Card bg={cardBg} shadow="sm" borderRadius="lg" overflow="hidden">
         {loading ? (
-          <Flex justify="center" p={10}><Spinner size="lg" color="teal.500" /></Flex>
+          <Flex justify="center" p={10}><Spinner size="lg" color="blue.500" /></Flex>
         ) : events.length === 0 ? (
           <Flex justify="center" p={10}><Text color="gray.500">No events found</Text></Flex>
         ) : (
@@ -362,7 +362,7 @@ export default function SportsMasterClassEventSetup() {
           </ModalBody>
           <ModalFooter>
             <Button variant="ghost" mr={3} onClick={onClose} size="sm">Cancel</Button>
-            <Button colorScheme="teal" size="sm" onClick={handleSubmit} isLoading={submitting}>
+            <Button colorScheme="blue" size="sm" onClick={handleSubmit} isLoading={submitting}>
               {editingEvent ? 'Save Changes' : 'Create Event'}
             </Button>
           </ModalFooter>

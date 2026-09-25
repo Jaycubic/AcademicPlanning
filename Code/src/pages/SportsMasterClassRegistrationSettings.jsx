@@ -124,7 +124,7 @@ export default function SportsMasterClassRegistrationSettings() {
   if (loading) {
     return (
       <Flex justify="center" align="center" minH="400px">
-        <Spinner size="lg" color="teal.500" />
+        <Spinner size="lg" color="blue.500" />
       </Flex>
     );
   }

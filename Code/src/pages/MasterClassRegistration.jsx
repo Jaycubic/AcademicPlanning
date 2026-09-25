@@ -270,7 +270,7 @@ export default function MasterClassRegistration() {
     if (!cleanId) {
       toast({
         title: 'Student ID Required',
-        description: 'Please enter your 10-digit Student ID',
+        description: 'Please enter your Student ID',
         status: 'warning',
         duration: 3000,
         isClosable: true,
@@ -596,7 +596,18 @@ export default function MasterClassRegistration() {
       >
         <Box maxW="580px" mx="auto" textAlign="center">
           <HStack justify="center" spacing={3} mb={2}>
-            <Image src="/Images/FLAME.png" alt="FLAME Logo" w="40px" h="40px" fallback={<Box />} />
+            <Box
+              bg="white"
+              boxSize="44px"
+              borderRadius="md"
+              display="flex"
+              alignItems="center"
+              justifyContent="center"
+              p={1}
+              boxShadow="sm"
+            >
+              <Image src="/Images/FLAME.png" alt="FLAME Logo" maxW="100%" maxH="100%" objectFit="contain" fallback={<Box />} />
+            </Box>
             <Text fontSize="lg" fontWeight="black" letterSpacing="tight">
               FLAME UNIVERSITY
             </Text>
@@ -654,7 +665,7 @@ export default function MasterClassRegistration() {
                 <VStack spacing={4} align="stretch">
                   <FormControl isRequired>
                     <FormLabel fontSize="xs" fontWeight="bold" color="gray.700">
-                      10-Digit Student ID (stu_num)
+                      Student ID (stu_num)
                     </FormLabel>
                     <InputGroup size="lg">
                       <InputLeftElement pointerEvents="none">
@@ -663,7 +674,7 @@ export default function MasterClassRegistration() {
                       <Input
                         value={stuNumInput}
                         onChange={(e) => setStuNumInput(e.target.value)}
-                        placeholder="e.g. 2023001234"
+                        placeholder="e.g. 260..."
                         inputMode="numeric"
                         pattern="[0-9]*"
                         borderRadius="xl"

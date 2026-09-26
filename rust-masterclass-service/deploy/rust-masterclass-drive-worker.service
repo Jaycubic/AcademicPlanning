@@ -1,0 +1,28 @@
+[Unit]
+Description=Academic Planning — Rust MasterClass Background Drive Upload Worker
+After=network.target postgresql.service
+Requires=postgresql.service
+# Completely independent from the main API and OCR worker
+Wants=rust-masterclass-service.service
+
+[Service]
+Type=simple
+
+User=jofrey
+Group=jofrey
+WorkingDirectory=/opt/View/AcademicPlanning/rust-masterclass-service
+
+EnvironmentFile=/opt/View/AcademicPlanning/rust-masterclass-service/.env
+
+ExecStart=/opt/View/AcademicPlanning/rust-masterclass-service/target/release/rust-masterclass-drive-worker
+
+Restart=on-failure
+RestartSec=15s
+
+NoNewPrivileges=true
+PrivateTmp=true
+
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

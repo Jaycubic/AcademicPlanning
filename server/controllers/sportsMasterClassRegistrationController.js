@@ -481,38 +481,67 @@ const sportsMasterClassRegistrationController = {
   },
 
   /**
-   * Serve local screenshot file for admin inspection.
+   * Serve local screenshot file for admin inspection / preview.
    * GET /api/sports-masterclass-registrations/:id/screenshot
    */
   async getScreenshot(req, res) {
     try {
       const { id } = req.params;
+      const fs = require('fs');
+      const path = require('path');
+
       const processing = await SportsMasterClassPaymentProcessing.findOne({
         where: { registration_id: id },
       });
 
-      if (!processing || !processing.screenshot_path) {
-        return res.status(404).json({ message: 'Screenshot not found' });
+      let rawPath = processing?.screenshot_path;
+      if (!rawPath) {
+        const reg = await SportsMasterClassRegistration.findByPk(id);
+        rawPath = reg?.payment_screenshot_path;
       }
 
-      const fs = require('fs');
-      const path = require('path');
-      let filePath = processing.screenshot_path;
-      if (!path.isAbsolute(filePath)) {
-        const candidates = [
-          path.resolve(process.cwd(), filePath),
-          path.resolve(__dirname, '../../rust-masterclass-service', filePath),
-          path.resolve(__dirname, '..', filePath),
-          path.resolve(__dirname, '../..', filePath),
-        ];
-        filePath = candidates.find(c => fs.existsSync(c)) || filePath;
+      const fileName = rawPath ? path.basename(rawPath) : `${id}.jpg`;
+      const candidates = [
+        rawPath ? (path.isAbsolute(rawPath) ? rawPath : null) : null,
+        rawPath ? path.resolve(process.cwd(), rawPath) : null,
+        rawPath ? path.resolve(process.cwd(), 'uploads/masterclass', rawPath) : null,
+        rawPath ? path.resolve(__dirname, '../../rust-masterclass-service', rawPath) : null,
+        rawPath ? path.resolve(__dirname, '../../rust-masterclass-service/uploads/masterclass', rawPath) : null,
+        path.resolve(__dirname, '../../rust-masterclass-service/uploads/masterclass/permanent', fileName),
+        path.resolve(__dirname, '../../rust-masterclass-service/uploads/masterclass/staging', fileName),
+        path.resolve(__dirname, '../../rust-masterclass-service/permanent', fileName),
+        path.resolve(__dirname, '..', rawPath || ''),
+        path.resolve(__dirname, '../..', rawPath || ''),
+        rawPath ? path.resolve('/opt/View/AcademicPlanning/rust-masterclass-service', rawPath) : null,
+        rawPath ? path.resolve('/opt/View/AcademicPlanning/rust-masterclass-service/uploads/masterclass', rawPath) : null,
+        path.resolve('/opt/View/AcademicPlanning/rust-masterclass-service/uploads/masterclass/permanent', fileName),
+        path.resolve('/opt/View/AcademicPlanning/rust-masterclass-service/uploads/masterclass/staging', fileName),
+        path.resolve('/opt/View/AcademicPlanning/rust-masterclass-service/permanent', fileName),
+      ];
+
+      // Also check various extensions for the registration ID
+      const exts = ['.jpg', '.jpeg', '.png', '.webp'];
+      for (const ext of exts) {
+        candidates.push(
+          path.resolve(__dirname, `../../rust-masterclass-service/uploads/masterclass/permanent/${id}${ext}`),
+          path.resolve(__dirname, `../../rust-masterclass-service/permanent/${id}${ext}`),
+          path.resolve(`/opt/View/AcademicPlanning/rust-masterclass-service/uploads/masterclass/permanent/${id}${ext}`),
+          path.resolve(`/opt/View/AcademicPlanning/rust-masterclass-service/permanent/${id}${ext}`)
+        );
       }
 
-      if (fs.existsSync(filePath)) {
-        return res.sendFile(path.resolve(filePath));
+      const validPath = candidates.find(c => c && fs.existsSync(c));
+
+      if (validPath) {
+        return res.sendFile(path.resolve(validPath));
       }
 
-      res.status(404).json({ message: 'Screenshot file does not exist on disk' });
+      // If local file is not found but Drive uploaded URL exists, redirect to it
+      if (processing?.google_drive_file_url) {
+        return res.redirect(processing.google_drive_file_url);
+      }
+
+      res.status(404).json({ message: 'Screenshot file does not exist on disk', rawPath, attempted: candidates.filter(Boolean) });
     } catch (error) {
       logger.error({ err: error.message }, 'Error in getScreenshot');
       res.status(500).json({ message: 'Error retrieving screenshot', error: error.message });

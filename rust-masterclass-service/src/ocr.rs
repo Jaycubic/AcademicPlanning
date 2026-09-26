@@ -7,8 +7,39 @@ use image::imageops::FilterType;
 use image::{DynamicImage, GenericImageView};
 use imageproc::contrast::stretch_contrast;
 use regex::Regex;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
+
+// ── Path resolution helper ───────────────────────────────────────────────────
+
+/// Resolve raw screenshot path (e.g. "permanent/2.jpg") to an actual existing file on disk.
+pub fn resolve_screenshot_path(screenshot_path: &str) -> PathBuf {
+    let direct = Path::new(screenshot_path);
+    if direct.exists() {
+        return direct.to_path_buf();
+    }
+    // Check relative to uploads/masterclass
+    let in_uploads = Path::new("uploads/masterclass").join(screenshot_path);
+    if in_uploads.exists() {
+        return in_uploads;
+    }
+    // Check filename in uploads/masterclass/permanent or staging
+    if let Some(name) = direct.file_name() {
+        let perm = Path::new("uploads/masterclass/permanent").join(name);
+        if perm.exists() {
+            return perm;
+        }
+        let stag = Path::new("uploads/masterclass/staging").join(name);
+        if stag.exists() {
+            return stag;
+        }
+        let perm_flat = Path::new("permanent").join(name);
+        if perm_flat.exists() {
+            return perm_flat;
+        }
+    }
+    direct.to_path_buf()
+}
 
 // ── Regex patterns ─────────────────────────────────────────────────────────────
 
@@ -45,14 +76,14 @@ pub enum OcrOutcome {
 /// Run the full OCR pipeline on the screenshot at `screenshot_path`.
 /// Must be called from `tokio::task::spawn_blocking` — all I/O is blocking.
 pub fn run_ocr_pipeline(screenshot_path: &str) -> OcrOutcome {
-    let path = Path::new(screenshot_path);
+    let resolved_path = resolve_screenshot_path(screenshot_path);
 
     // 1. Load full-resolution image.
-    let img = match image::open(path) {
+    let img = match image::open(&resolved_path) {
         Ok(i) => i,
         Err(e) => {
             return OcrOutcome::PipelineError {
-                message: format!("Failed to open image '{}': {}", screenshot_path, e),
+                message: format!("Failed to open image '{}' (resolved '{:?}'): {}", screenshot_path, resolved_path, e),
             }
         }
     };

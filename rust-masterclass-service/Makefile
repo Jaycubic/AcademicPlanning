@@ -86,16 +86,53 @@ logs-worker:
 status-worker:
 	sudo systemctl status $(WORKER_SERVICE) --no-pager
 
-## Restart both API service and worker
+# ── Drive Worker Targets (Independent Background Archiver) ───────────────────
+DRIVE_SERVICE = rust-masterclass-drive-worker
+
+## Install drive worker systemd unit
+install-drive-worker:
+	sudo cp deploy/rust-masterclass-drive-worker.service /etc/systemd/system/
+	sudo systemctl daemon-reload
+	sudo systemctl enable $(DRIVE_SERVICE)
+	@echo "✓ $(DRIVE_SERVICE) unit installed and enabled"
+
+## Start drive worker
+start-drive-worker:
+	sudo systemctl start $(DRIVE_SERVICE)
+	@echo "✓ $(DRIVE_SERVICE) started"
+
+## Stop drive worker
+stop-drive-worker:
+	sudo systemctl stop $(DRIVE_SERVICE)
+	@echo "✓ $(DRIVE_SERVICE) stopped"
+
+## Restart drive worker
+restart-drive-worker:
+	sudo systemctl restart $(DRIVE_SERVICE)
+	sudo systemctl status $(DRIVE_SERVICE) --no-pager
+	@echo "✓ $(DRIVE_SERVICE) restarted"
+
+## Drive worker live logs
+logs-drive-worker:
+	sudo journalctl -u $(DRIVE_SERVICE) -f
+
+## Drive worker status
+status-drive-worker:
+	sudo systemctl status $(DRIVE_SERVICE) --no-pager
+
+## Restart API service and OCR worker
 restart-all: build
 	sudo systemctl restart $(SERVICE)
 	sudo systemctl restart $(WORKER_SERVICE)
 	@echo "✓ Both $(SERVICE) and $(WORKER_SERVICE) restarted"
 
-## Status of both services
+## Status of all services
 status-all:
 	@echo "=== $(SERVICE) ==="
 	@sudo systemctl status $(SERVICE) --no-pager || true
 	@echo ""
-	@echo "=== $(WORKER_SERVICE) ==="
+	@echo "=== $(WORKER_SERVICE) (OCR) ==="
 	@sudo systemctl status $(WORKER_SERVICE) --no-pager || true
+	@echo ""
+	@echo "=== $(DRIVE_SERVICE) (Google Drive) ==="
+	@sudo systemctl status $(DRIVE_SERVICE) --no-pager || true

@@ -11,6 +11,10 @@ path = "src/main.rs"
 name = "rust-masterclass-worker"
 path = "src/bin/worker.rs"
 
+[[bin]]
+name = "rust-masterclass-drive-worker"
+path = "src/bin/drive_worker.rs"
+
 [dependencies]
 # ── Web Framework ─────────────────────────────────────────────────────────────
 actix-web       = "4"

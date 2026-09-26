@@ -1,4 +1,4 @@
-// server/controllers/sportsAttendanceController.js
+/// server/controllers/sportsAttendanceController.js
 const { Op, fn, col, Sequelize } = require('sequelize');
 const redisClient = require('../utils/redisClient');
 const SportsAttendance = require('../models/SportsAttendance');
@@ -8,6 +8,7 @@ const SportsCourseSetup = require('../models/SportsCourseSetup');
 const SportsMasterClassAttendanceBoost = require('../models/SportsMasterClassAttendanceBoost');
 const SportsMasterClassEvent = require('../models/SportsMasterClassEvent');
 const SportsMasterClassRegistration = require('../models/SportsMasterClassRegistration');
+const SportsMasterClassPaymentProcessing = require('../models/SportsMasterClassPaymentProcessing');
 const { isRebuilding, waitForRebuildComplete } = require('../service/generateSportsAttendance');
 require('dotenv').config();
 
@@ -889,11 +890,18 @@ const sportsAttendanceController = {
           raw: true,
         });
         registrationRows = await SportsMasterClassRegistration.findAll({
-          include: [{
-            model: SportsMasterClassEvent,
-            as: 'event',
-            attributes: ['event_name', 'event_date'],
-          }],
+          include: [
+            {
+              model: SportsMasterClassEvent,
+              as: 'event',
+              attributes: ['event_name', 'event_date'],
+            },
+            {
+              model: SportsMasterClassPaymentProcessing,
+              as: 'paymentProcessing',
+              attributes: ['extracted_utr', 'ocr_status', 'google_drive_file_url'],
+            },
+          ],
           raw: false,
         });
       } catch (boostErr) {
@@ -955,6 +963,9 @@ const sportsAttendanceController = {
         { header: 'Boost %', key: 'boost_pct', width: 10 },
         { header: 'QR Account Used', key: 'qr_account', width: 20 },
         { header: 'UTR', key: 'utr', width: 18 },
+        { header: 'Extracted UTR', key: 'extracted_utr', width: 18 },
+        { header: 'OCR Status', key: 'ocr_status', width: 18 },
+        { header: 'Screenshot (Drive Link)', key: 'drive_link', width: 40 },
       ];
       mcSheet.getRow(1).font = { bold: true };
       mcSheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9EAD3' } };
@@ -962,6 +973,7 @@ const sportsAttendanceController = {
       registrationRows.forEach(reg => {
         const regData = reg.toJSON ? reg.toJSON() : reg;
         const matchingBoost = boostRows.find(b => b.registration_id === regData.id);
+        const payProc = regData.paymentProcessing || {};
         mcSheet.addRow({
           stu_num: regData.stu_num,
           student_name: regData.student_name,
@@ -972,6 +984,9 @@ const sportsAttendanceController = {
           boost_pct: matchingBoost ? `+${matchingBoost.boost_percentage}%` : '',
           qr_account: regData.qr_account_name || '',
           utr: regData.transaction_id || '',
+          extracted_utr: payProc.extracted_utr || '',
+          ocr_status: payProc.ocr_status || '',
+          drive_link: payProc.google_drive_file_url || '',
         });
       });
 
@@ -982,6 +997,8 @@ const sportsAttendanceController = {
         { header: 'UPI VPA', key: 'upi_vpa', width: 25 },
         { header: 'Number of Registrations', key: 'reg_count', width: 22 },
         { header: 'Total Expected', key: 'total_expected', width: 18 },
+        { header: 'OCR-Verified Count', key: 'ocr_verified_count', width: 20 },
+        { header: 'Needs Review Count', key: 'needs_review_count', width: 20 },
       ];
       reconSheet.getRow(1).font = { bold: true };
       reconSheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9EAD3' } };
@@ -992,10 +1009,17 @@ const sportsAttendanceController = {
         const regData = reg.toJSON ? reg.toJSON() : reg;
         const accName = regData.qr_account_name || 'Unknown';
         if (!accountGroups[accName]) {
-          accountGroups[accName] = { count: 0, totalFee: 0 };
+          accountGroups[accName] = { count: 0, totalFee: 0, ocrVerifiedCount: 0, needsReviewCount: 0 };
         }
         accountGroups[accName].count += 1;
         accountGroups[accName].totalFee += parseFloat(regData.fee_charged || 200);
+
+        const ocrStatus = regData.paymentProcessing?.ocr_status;
+        if (ocrStatus === 'COMPLETED') {
+          accountGroups[accName].ocrVerifiedCount += 1;
+        } else if (ocrStatus === 'FAILED' || ocrStatus === 'DUPLICATE_FLAGGED') {
+          accountGroups[accName].needsReviewCount += 1;
+        }
       });
 
       // Try to get UPI VPA from QR codes table
@@ -1012,6 +1036,8 @@ const sportsAttendanceController = {
           upi_vpa: qrVpaMap[accName] || '',
           reg_count: data.count,
           total_expected: `₹${data.totalFee.toLocaleString()}`,
+          ocr_verified_count: data.ocrVerifiedCount,
+          needs_review_count: data.needsReviewCount,
         });
       });
 

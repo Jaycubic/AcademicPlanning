@@ -7,8 +7,12 @@ const { validateToken } = require('../middleware/auth');
 // All registration admin routes protected by validateToken
 router.get('/', validateToken, sportsMasterClassRegistrationController.getAllRegistrations);
 router.get('/summary', validateToken, sportsMasterClassRegistrationController.getRegistrationSummary);
+router.get('/:id/processing', validateToken, sportsMasterClassRegistrationController.getPaymentProcessing);
+router.get('/:id/screenshot', validateToken, sportsMasterClassRegistrationController.getScreenshot);
 router.post('/', validateToken, sportsMasterClassRegistrationController.createRegistration);
 router.post('/recalculate-all', validateToken, sportsMasterClassRegistrationController.recalculateAllBoosts);
 router.post('/:id/recalculate-boost', validateToken, sportsMasterClassRegistrationController.recalculateSingleBoost);
+router.post('/:id/retry-ocr', validateToken, sportsMasterClassRegistrationController.retryOcr);
+router.post('/:id/retry-drive-upload', validateToken, sportsMasterClassRegistrationController.retryDriveUpload);
 
 module.exports = router;

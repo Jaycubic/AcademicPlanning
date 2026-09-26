@@ -71,6 +71,7 @@ pub struct QualityResult {
 }
 
 impl QualityResult {
+    #[allow(dead_code)]
     pub fn fail(reasons: Vec<String>, file_size_bytes: usize) -> Self {
         Self {
             passed: false,

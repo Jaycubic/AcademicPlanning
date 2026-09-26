@@ -5,6 +5,7 @@
 use std::env;
 
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 pub struct Config {
     /// Full PostgreSQL connection string
     pub database_url: String,
@@ -37,6 +38,28 @@ pub struct Config {
     pub quality_min_contrast: f64,
     /// Minimum sharpness score (Laplacian variance)
     pub quality_min_sharpness: f64,
+
+    // ── OCR worker (Phase 4) ─────────────────────────────────────────────────
+    /// Maximum OCR attempts before a row is permanently marked FAILED
+    pub ocr_max_attempts: i32,
+    /// Seconds between OCR poll cycles
+    pub ocr_poll_interval_secs: u64,
+
+    // ── Drive worker (Phase 5) ───────────────────────────────────────────────
+    /// Google OAuth2 client ID (same as Node app — same Google Cloud project)
+    pub google_client_id: String,
+    /// Google OAuth2 client secret
+    pub google_client_secret: String,
+    /// Email whose refresh_token row in app.users is used for Drive uploads
+    pub google_drive_service_email: String,
+    /// Target Drive folder ID (SportsMasterClassPaymentScreenShot)
+    pub google_drive_folder_id: String,
+    /// Max concurrent Drive uploads (semaphore permit count)
+    pub drive_upload_concurrency: usize,
+    /// Seconds between Drive poll cycles
+    pub drive_poll_interval_secs: u64,
+    /// Maximum Drive upload attempts before a row is permanently marked FAILED
+    pub drive_max_attempts: i32,
 }
 
 impl Config {
@@ -126,6 +149,45 @@ impl Config {
             .and_then(|v| v.parse().ok())
             .unwrap_or(80.0);
 
+        // ── OCR worker ────────────────────────────────────────────────────────
+        let ocr_max_attempts: i32 = env::var("OCR_MAX_ATTEMPTS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(3);
+
+        let ocr_poll_interval_secs: u64 = env::var("OCR_POLL_INTERVAL_SECS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(15);
+
+        // ── Drive worker ──────────────────────────────────────────────────────
+        let google_client_id = env::var("GOOGLE_CLIENT_ID")
+            .unwrap_or_default();
+
+        let google_client_secret = env::var("GOOGLE_CLIENT_SECRET")
+            .unwrap_or_default();
+
+        let google_drive_service_email = env::var("GOOGLE_DRIVE_SERVICE_EMAIL")
+            .unwrap_or_else(|_| "sandeep.yadav@flame.edu.in".into());
+
+        let google_drive_folder_id = env::var("GOOGLE_DRIVE_FOLDER_ID")
+            .unwrap_or_else(|_| "19Ol4Z4ebyUF-V9Y9WpMG-2XWVjcucmXe".into());
+
+        let drive_upload_concurrency: usize = env::var("DRIVE_UPLOAD_CONCURRENCY")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(3);
+
+        let drive_poll_interval_secs: u64 = env::var("DRIVE_POLL_INTERVAL_SECS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(10);
+
+        let drive_max_attempts: i32 = env::var("DRIVE_MAX_ATTEMPTS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(5);
+
         Ok(Config {
             database_url,
             port,
@@ -142,6 +204,17 @@ impl Config {
             quality_max_brightness,
             quality_min_contrast,
             quality_min_sharpness,
+            // OCR worker
+            ocr_max_attempts,
+            ocr_poll_interval_secs,
+            // Drive worker
+            google_client_id,
+            google_client_secret,
+            google_drive_service_email,
+            google_drive_folder_id,
+            drive_upload_concurrency,
+            drive_poll_interval_secs,
+            drive_max_attempts,
         })
     }
 }

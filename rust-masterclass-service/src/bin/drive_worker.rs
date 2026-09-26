@@ -48,7 +48,7 @@ async fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn drive_loop(pool: PgPool, cfg: Arc<Config>, cache: drive::TokenCache) {
+async fn drive_loop(pool: PgPool, cfg: Arc<Config>, cache: Arc<drive::TokenCache>) {
     let max_attempts = cfg.drive_max_attempts;
     let poll_interval = Duration::from_secs(cfg.drive_poll_interval_secs);
     let semaphore = Arc::new(Semaphore::new(cfg.drive_upload_concurrency));

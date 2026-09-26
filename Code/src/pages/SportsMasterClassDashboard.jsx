@@ -6,8 +6,7 @@ import {
   useToast, useColorModeValue, Input, InputGroup, InputLeftElement,
   Stack, Spinner, HStack, VStack, Button, ButtonGroup, Badge,
   Heading, Select, SimpleGrid, Stat, StatLabel, StatNumber,
-  StatHelpText, IconButton, Tooltip, Tabs, TabList, TabPanels,
-  Tab, TabPanel, Divider, Modal, ModalOverlay, ModalContent,
+  StatHelpText, IconButton, Tooltip, Divider, Modal, ModalOverlay, ModalContent,
   ModalHeader, ModalFooter, ModalBody, ModalCloseButton, Image, Link,
 } from '@chakra-ui/react';
 import {
@@ -236,65 +235,6 @@ export default function SportsMasterClassDashboard() {
               </Stat>
             </Card>
           </SimpleGrid>
-
-          {/* Per-Event and Per-Batch */}
-          <Tabs variant="enclosed" size="sm" colorScheme="blue" mb={6}>
-            <TabList>
-              <Tab>By Event ({summary.perEvent?.length || 0})</Tab>
-              <Tab>By Batch ({summary.perBatch?.length || 0})</Tab>
-            </TabList>
-            <TabPanels>
-              <TabPanel p={0} pt={3}>
-                <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={3}>
-                  {(summary.perEvent || []).map(ev => (
-                    <Card key={ev.event_uid} bg={cardBg} p={4} shadow="sm" borderRadius="lg" borderLeft="3px solid"
-                      borderLeftColor={ev.status === 'ACTIVE' ? 'green.400' : ev.status === 'CANCELLED' ? 'red.400' : 'gray.400'}>
-                      <HStack justify="space-between" mb={2}>
-                        <Text fontWeight="bold" fontSize="sm" isTruncated maxW="200px">{ev.event_name}</Text>
-                        <Badge colorScheme={ev.status === 'ACTIVE' ? 'green' : ev.status === 'CANCELLED' ? 'red' : 'gray'} fontSize="xs">
-                          {ev.status}
-                        </Badge>
-                      </HStack>
-                      <Text fontSize="xs" color="gray.500" mb={2}>
-                        {formatDate(ev.event_date)} • {MASTERCLASS_TERMS.find(t => t.value === Number(ev.term))?.label || `Term ${ev.term}`}
-                      </Text>
-                      <HStack spacing={4} fontSize="xs">
-                        <VStack spacing={0}>
-                          <Text fontWeight="bold" color="blue.600">{ev.registration_count}</Text>
-                          <Text color="gray.500">Registrations</Text>
-                        </VStack>
-                        <VStack spacing={0}>
-                          <Text fontWeight="bold" color="blue.600">{ev.unique_students}</Text>
-                          <Text color="gray.500">Students</Text>
-                        </VStack>
-                        <VStack spacing={0}>
-                          <Text fontWeight="bold" color="green.600">₹{(ev.total_fees || 0).toLocaleString()}</Text>
-                          <Text color="gray.500">Fees</Text>
-                        </VStack>
-                        {ev.emergency_count > 0 && (
-                          <VStack spacing={0}>
-                            <Text fontWeight="bold" color="orange.500">{ev.emergency_count}</Text>
-                            <Text color="gray.500">Emergency</Text>
-                          </VStack>
-                        )}
-                      </HStack>
-                    </Card>
-                  ))}
-                </SimpleGrid>
-              </TabPanel>
-              <TabPanel p={0} pt={3}>
-                <SimpleGrid columns={{ base: 2, md: 4, lg: 6 }} spacing={3}>
-                  {(summary.perBatch || []).map(b => (
-                    <Card key={b.batch} bg={cardBg} p={3} shadow="sm" borderRadius="lg" textAlign="center">
-                      <Text fontWeight="bold" fontSize="sm" color="gray.700">{b.batch}</Text>
-                      <Text fontSize="xl" fontWeight="bold" color="blue.600">{b.registration_count}</Text>
-                      <Text fontSize="xs" color="gray.500">registrations</Text>
-                    </Card>
-                  ))}
-                </SimpleGrid>
-              </TabPanel>
-            </TabPanels>
-          </Tabs>
         </>
       )}
 
@@ -318,6 +258,14 @@ export default function SportsMasterClassDashboard() {
               onChange={(e) => { setEventFilter(e.target.value); setPage(1); }}>
               {summary.perEvent.map(ev => (
                 <option key={ev.event_uid} value={ev.event_uid}>{ev.event_name}</option>
+              ))}
+            </Select>
+          )}
+          {summary?.perBatch && (
+            <Select placeholder="All Batches" size="sm" maxW="160px" value={batchFilter}
+              onChange={(e) => { setBatchFilter(e.target.value); setPage(1); }}>
+              {summary.perBatch.map(b => (
+                <option key={b.batch} value={b.batch}>{b.batch}</option>
               ))}
             </Select>
           )}

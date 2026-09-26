@@ -900,22 +900,24 @@ export default function MasterClassRegistration() {
                                 </Box>
                               ) : (
                                 <VStack spacing={2} align="stretch">
-                                  <FormLabel fontSize="xs" fontWeight="bold" color="gray.700" m={0}>
-                                    Choose Course to Boost:
-                                  </FormLabel>
-                                  <Select
-                                    size="sm"
-                                    borderRadius="lg"
-                                    bg="white"
-                                    value={currentSelectedCourse || ''}
-                                    onChange={(e) => handleCourseChange(ev.event_uid, e.target.value)}
-                                  >
-                                    {studentData.eligible_courses.map(c => (
-                                      <option key={c.sports_course} value={c.sports_course}>
-                                        {c.sports_course} ({c.attendance_pct}% attendance)
-                                      </option>
-                                    ))}
-                                  </Select>
+                                  <FormControl>
+                                    <FormLabel fontSize="xs" fontWeight="bold" color="gray.700" mb={1}>
+                                      Choose Course to Boost:
+                                    </FormLabel>
+                                    <Select
+                                      size="sm"
+                                      borderRadius="lg"
+                                      bg="white"
+                                      value={currentSelectedCourse || ''}
+                                      onChange={(e) => handleCourseChange(ev.event_uid, e.target.value)}
+                                    >
+                                      {studentData.eligible_courses.map(c => (
+                                        <option key={c.sports_course} value={c.sports_course}>
+                                          {c.sports_course} ({c.attendance_pct}% attendance)
+                                        </option>
+                                      ))}
+                                    </Select>
+                                  </FormControl>
 
                                   {/* Soft notice if >= 75% */}
                                   {isHighAttendance && (
@@ -1095,7 +1097,7 @@ export default function MasterClassRegistration() {
               </Box>
 
               {/* Payment Screenshot Upload */}
-              <Box>
+              <FormControl isRequired>
                 <FormLabel fontSize="xs" fontWeight="bold" color="gray.800" mb={2}>
                   Upload Payment Screenshot
                 </FormLabel>
@@ -1171,7 +1173,7 @@ export default function MasterClassRegistration() {
                 <FormHelperText fontSize="11px" color="gray.500" mt={1.5}>
                   Take a screenshot of your UPI payment confirmation screen and upload it here.
                 </FormHelperText>
-              </Box>
+              </FormControl>
 
               {/* Action Buttons */}
               <HStack spacing={3} pt={2}>

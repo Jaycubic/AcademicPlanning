@@ -100,6 +100,7 @@ async fn main() -> anyhow::Result<()> {
             .service(
                 web::scope("/api/masterclass")
                     .wrap(middleware::from_fn(check_internal_key))
+                    .app_data(web::PayloadConfig::new(8 * 1024 * 1024))
                     .route("/status", web::get().to(handlers::status::get_status))
                     .route("/lookup", web::post().to(handlers::lookup::lookup_student))
                     .route("/active-qr", web::get().to(handlers::qr::get_active_qr))
@@ -107,8 +108,7 @@ async fn main() -> anyhow::Result<()> {
                     .route(
                         "/upload-screenshot",
                         web::post()
-                            .to(handlers::upload_screenshot::upload_screenshot)
-                            .app_data(web::PayloadConfig::new(8 * 1024 * 1024)),
+                            .to(handlers::upload_screenshot::upload_screenshot),
                     ),
             )
     })

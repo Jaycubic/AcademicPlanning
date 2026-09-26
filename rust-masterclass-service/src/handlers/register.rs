@@ -1,25 +1,26 @@
 // rust-masterclass-service/src/handlers/register.rs
 // POST /api/masterclass/register
-// Registers a student for one selected MasterClass event (§5.6)
+// Phase 3: Accepts screenshot_ref instead of transaction_id.
+// Validates the staged screenshot exists, inserts the registration with
+// transaction_id = NULL and payment_screenshot_path, moves the file from
+// staging to permanent storage, then inserts the payment_processing row
+// (both pipelines PENDING). Returns 201 immediately — no OCR, no Drive in path.
 
 use actix_web::{web, HttpResponse};
 use chrono::{DateTime, Utc};
 use rand::seq::SliceRandom;
-use regex::Regex;
 use serde::{Deserialize, Serialize};
-use std::sync::LazyLock;
+use std::path::PathBuf;
 use crate::handlers::AppState;
 use crate::models::errors::ServiceError;
 use crate::models::qr::{ActiveQrResponse, QrCodeRow};
-
-static UTR_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9]{12}$").unwrap());
 
 #[derive(Debug, Deserialize)]
 pub struct RegisterStudentRequest {
     pub stu_num: String,
     pub event_uid: String,
     pub boosted_sport_course: String,
-    pub transaction_id: String,
+    pub screenshot_ref: String,
     pub qr_code_id: i32,
 }
 
@@ -31,7 +32,6 @@ pub struct RegistrationCreatedResponse {
     pub student_name: String,
     pub batch: String,
     pub boosted_sport_course: String,
-    pub transaction_id: String,
     pub qr_account_name: Option<String>,
     pub fee_charged: Option<f64>,
     pub is_emergency_registration: bool,
@@ -79,7 +79,6 @@ struct InsertedRegRow {
     pub student_name: String,
     pub batch: Option<String>,
     pub boosted_sport_course: String,
-    pub transaction_id: String,
     pub qr_account_name: Option<String>,
     pub is_emergency_registration: bool,
     pub fee_charged_str: Option<String>,
@@ -93,11 +92,19 @@ pub async fn register_student(
     let stu_num = body.stu_num.trim();
     let event_uid = body.event_uid.trim();
     let boosted_sport_course = body.boosted_sport_course.trim();
-    let transaction_id = body.transaction_id.trim();
+    let screenshot_ref = body.screenshot_ref.trim();
     let qr_code_id = body.qr_code_id;
 
     if stu_num.is_empty() || event_uid.is_empty() || boosted_sport_course.is_empty() {
         return Err(ServiceError::BadRequest("stu_num, event_uid, and boosted_sport_course are required.".into()));
+    }
+    if screenshot_ref.is_empty() {
+        return Err(ServiceError::BadRequest("screenshot_ref is required — please upload your payment screenshot first.".into()));
+    }
+
+    // Sanitize screenshot_ref: reject path traversal attempts
+    if screenshot_ref.contains('/') || screenshot_ref.contains('\\') || screenshot_ref.contains("..") {
+        return Err(ServiceError::BadRequest("Invalid screenshot reference.".into()));
     }
 
     // 1. Re-check registration window & emergency override
@@ -136,12 +143,7 @@ pub async fn register_student(
         return Err(ServiceError::Closed("Registration is currently closed.".into()));
     }
 
-    // 2. Validate UTR format: exactly 12 numeric digits
-    if !UTR_REGEX.is_match(transaction_id) {
-        return Err(ServiceError::BadRequest("UTR must be exactly 12 numeric digits.".into()));
-    }
-
-    // 3. Verify event exists and is ACTIVE
+    // 2. Verify event exists and is ACTIVE
     let event_check = sqlx::query_as::<_, EventStatusRow>(
         r#"
         SELECT status
@@ -160,7 +162,7 @@ pub async fn register_student(
         None => return Err(ServiceError::NotFound("MasterClass event not found.".into())),
     }
 
-    // 4. Check for duplicate registration by same student for this event
+    // 3. Check for duplicate registration by same student for this event
     let existing_reg = sqlx::query_scalar::<_, i32>(
         r#"
         SELECT 1
@@ -179,27 +181,17 @@ pub async fn register_student(
         return Err(ServiceError::Conflict("You are already registered for this MasterClass event.".into()));
     }
 
-    // 5. Check duplicate UTR globally
-    let existing_utr = sqlx::query_scalar::<_, i32>(
-        r#"
-        SELECT 1
-        FROM app.sports_masterclass_registrations
-        WHERE transaction_id = $1
-        LIMIT 1
-        "#
-    )
-    .bind(transaction_id)
-    .fetch_optional(&state.db)
-    .await
-    .unwrap_or(None);
+    // 4. Resolve screenshot_ref to staging path and verify it exists
+    let staging_dir = std::path::Path::new(&state.config.screenshot_staging_dir);
+    let staged_path: PathBuf = staging_dir.join(screenshot_ref);
 
-    if existing_utr.is_some() {
+    if !staged_path.exists() {
         return Err(ServiceError::BadRequest(
-            "This UTR has already been used for a registration. If you paid separately for each event, use the UTR from that specific payment.".into()
+            "Your screenshot session expired — please upload your payment screenshot again.".into()
         ));
     }
 
-    // 6. Validate qr_code_id still active; if stale, trigger QR_STALE flow
+    // 5. Validate qr_code_id still active; if stale, trigger QR_STALE flow
     let qr_row = sqlx::query_as::<_, QrCodeRow>(
         r#"
         SELECT id, label, account_holder_name, upi_vpa, image_path, is_active
@@ -215,7 +207,6 @@ pub async fn register_student(
     let active_qr_row = match qr_row {
         Some(qr) if qr.is_active => qr,
         _ => {
-            // Find a fresh random active QR
             let active_qrs = sqlx::query_as::<_, QrCodeRow>(
                 r#"
                 SELECT id, label, account_holder_name, upi_vpa, image_path, is_active
@@ -245,7 +236,7 @@ pub async fn register_student(
         }
     };
 
-    // 7. Snapshot student info and courses
+    // 6. Snapshot student info and courses
     let student_courses = sqlx::query_as::<_, RegCourseRow>(
         r#"
         SELECT sports_course, student_name, add_drop_date
@@ -274,7 +265,6 @@ pub async fn register_student(
     let sport_course_2 = active_courses.get(1).cloned();
     let sport_course_3 = active_courses.get(2).cloned();
 
-    // Student name and batch from student_master or registered row
     let master_row = sqlx::query_as::<_, StudentNameBatchRow>(
         r#"
         SELECT first_name, last_name, student_batch
@@ -310,7 +300,6 @@ pub async fn register_student(
         }
     };
 
-    // Compute pre_registration_attendance_pct for boosted_sport_course
     let att_rows = sqlx::query_as::<_, AttRow>(
         r#"
         SELECT attendance
@@ -334,7 +323,17 @@ pub async fn register_student(
 
     let fee_num: f64 = fee_str.parse().unwrap_or(200.0);
 
-    // 8. Insert into app.sports_masterclass_registrations
+    // Derive extension from staged filename for the permanent filename
+    let ext = std::path::Path::new(screenshot_ref)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("jpg")
+        .to_string();
+
+    // Temporary sentinel path used pre-insert; updated to the real permanent path after INSERT
+    let temp_screenshot_path = format!("staging/{}", screenshot_ref);
+
+    // 7. Insert registration row (transaction_id = NULL, payment_screenshot_path set after move)
     let inserted = sqlx::query_as::<_, InsertedRegRow>(
         r#"
         INSERT INTO app.sports_masterclass_registrations (
@@ -352,9 +351,10 @@ pub async fn register_student(
             qr_account_name,
             is_emergency_registration,
             fee_charged,
-            submitted_at
+            submitted_at,
+            payment_screenshot_path
         ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, CURRENT_TIMESTAMP
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, NULL, $10, $11, $12, $13, CURRENT_TIMESTAMP, $14
         )
         RETURNING
             id,
@@ -363,7 +363,6 @@ pub async fn register_student(
             student_name,
             batch,
             boosted_sport_course,
-            transaction_id,
             qr_account_name,
             is_emergency_registration,
             fee_charged::text AS fee_charged_str,
@@ -379,23 +378,105 @@ pub async fn register_student(
     .bind(sport_course_3)
     .bind(boosted_sport_course)
     .bind(pre_att_pct)
-    .bind(transaction_id)
     .bind(active_qr_row.id)
     .bind(&active_qr_row.account_holder_name)
     .bind(is_emergency)
     .bind(fee_num)
+    .bind(&temp_screenshot_path)
     .fetch_one(&state.db)
     .await
     .map_err(|e| {
         tracing::error!("Error inserting registration row: {}", e);
-        if e.to_string().contains("uq_masterclass_reg_transaction_id") {
-            ServiceError::BadRequest("This UTR has already been used for a registration. If you paid separately for each event, use the UTR from that specific payment.".into())
-        } else if e.to_string().contains("uq_masterclass_reg_student_event") {
+        if e.to_string().contains("uq_masterclass_reg_student_event") {
             ServiceError::Conflict("You are already registered for this MasterClass event.".into())
         } else {
             ServiceError::Internal(format!("Failed to save registration: {}", e))
         }
     })?;
+
+    let registration_id = inserted.id;
+
+    // 8. Move staged screenshot to permanent storage, rename to registration_id
+    let permanent_dir = std::path::Path::new(&state.config.screenshot_permanent_dir);
+    if let Err(e) = tokio::fs::create_dir_all(permanent_dir).await {
+        tracing::error!(error = %e, "Failed to create permanent screenshot directory");
+        // Don't fail the registration — log and continue; file stays in staging
+    }
+
+    let permanent_filename = format!("{}.{}", registration_id, ext);
+    let permanent_path_full = permanent_dir.join(&permanent_filename);
+    let permanent_path_stored = format!("permanent/{}", permanent_filename);
+
+    let move_result = tokio::fs::rename(&staged_path, &permanent_path_full).await;
+
+    if let Err(e) = move_result {
+        tracing::error!(
+            error = %e,
+            from = ?staged_path,
+            to = ?permanent_path_full,
+            "Failed to move screenshot from staging to permanent"
+        );
+        // Don't fail — log it; the processing row will still have the staging path as fallback
+    }
+
+    // Determine the actual stored path (permanent if move succeeded, staging path otherwise)
+    let stored_screenshot_path = if permanent_path_full.exists() {
+        permanent_path_stored.clone()
+    } else {
+        format!("staging/{}", screenshot_ref)
+    };
+
+    // Update the registration row with the correct permanent path
+    let _ = sqlx::query(
+        r#"UPDATE app.sports_masterclass_registrations SET payment_screenshot_path = $1 WHERE id = $2"#
+    )
+    .bind(&stored_screenshot_path)
+    .bind(registration_id)
+    .execute(&state.db)
+    .await;
+
+    // Get file size from permanent path (best-effort; 0 if unavailable)
+    let file_size_bytes: i64 = tokio::fs::metadata(&permanent_path_full)
+        .await
+        .map(|m| m.len() as i64)
+        .unwrap_or(0);
+
+    // 9. Insert payment_processing row — both pipelines start PENDING
+    let _ = sqlx::query(
+        r#"
+        INSERT INTO app.sports_masterclass_payment_processing (
+            registration_id,
+            screenshot_path,
+            screenshot_original_filename,
+            file_size_bytes,
+            quality_passed,
+            quality_checked_at,
+            ocr_status,
+            drive_upload_status
+        ) VALUES (
+            $1, $2, $3, $4, true, CURRENT_TIMESTAMP, 'PENDING', 'PENDING'
+        )
+        ON CONFLICT (registration_id) DO NOTHING
+        "#
+    )
+    .bind(registration_id)
+    .bind(&stored_screenshot_path)
+    .bind(screenshot_ref)
+    .bind(file_size_bytes as i32)
+    .execute(&state.db)
+    .await
+    .map_err(|e| {
+        tracing::error!(registration_id, error = %e, "Failed to insert payment_processing row");
+    });
+
+    tracing::info!(
+        registration_id,
+        stu_num,
+        event_uid,
+        screenshot_ref,
+        stored_path = %stored_screenshot_path,
+        "Registration created successfully with screenshot; both OCR and Drive pipelines PENDING"
+    );
 
     Ok(HttpResponse::Created().json(RegistrationCreatedResponse {
         id: inserted.id,
@@ -404,7 +485,6 @@ pub async fn register_student(
         student_name: inserted.student_name,
         batch: inserted.batch.unwrap_or_default(),
         boosted_sport_course: inserted.boosted_sport_course,
-        transaction_id: inserted.transaction_id,
         qr_account_name: inserted.qr_account_name,
         fee_charged: inserted.fee_charged_str.and_then(|s| s.parse().ok()),
         is_emergency_registration: inserted.is_emergency_registration,

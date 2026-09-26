@@ -85,6 +85,29 @@ class MasterClassPortalService {
   }
 
   /**
+   * Upload a payment screenshot for quality-gate check.
+   * @param {FormData} formData  — must contain a `screenshot` file field
+   * @returns {Promise<{ screenshot_ref: string, width: number, height: number, file_size_bytes: number, brightness: number, contrast: number, sharpness: number }>}
+   */
+  async uploadScreenshot(formData) {
+    try {
+      const response = await axios.post(`${API_URL}/upload-screenshot`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      return response.data;
+    } catch (error) {
+      const data = error.response?.data;
+      const msg = data?.message || data?.error || error.message;
+      const reasons = data?.reasons || [];
+      const err = new Error(msg);
+      err.code = data?.code || null;
+      err.reasons = reasons;
+      err.rustError = data;
+      throw err;
+    }
+  }
+
+  /**
    * Health check for Node and Rust service
    */
   async healthCheck() {

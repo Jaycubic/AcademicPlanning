@@ -26,9 +26,6 @@ import {
   FormControl,
   FormLabel,
   FormHelperText,
-  InputGroup,
-  InputLeftElement,
-  InputRightElement,
   Alert,
   AlertIcon,
   AlertTitle,
@@ -41,7 +38,6 @@ import {
 } from '@chakra-ui/react';
 import {
   CheckCircleIcon,
-  XCircleIcon,
   ExclamationTriangleIcon,
   CalendarDaysIcon,
   ClockIcon,
@@ -53,7 +49,6 @@ import {
   QrCodeIcon,
   SparklesIcon,
   InformationCircleIcon,
-  ShieldCheckIcon,
   DocumentCheckIcon,
   ClipboardDocumentIcon,
 } from '@heroicons/react/24/outline';
@@ -98,7 +93,7 @@ function StepIndicator({ currentStep }) {
   const steps = [
     { key: 1, label: 'Verify ID' },
     { key: 2, label: 'Select Events' },
-    { key: 3, label: 'Pay & Confirm' },
+    { key: 3, label: 'Upload Payment Screenshot' },
     { key: 4, label: 'Done' },
   ];
 
@@ -167,12 +162,16 @@ export default function MasterClassRegistration() {
   // courseSelections: Map of event_uid -> boosted_sport_course
   const [courseSelections, setCourseSelections] = useState({});
 
-  // Step 3: QR Code & Payment
+  // Step 3: QR Code, Screenshot Upload & Payment
   const [activeQr, setActiveQr] = useState(null);
   const [qrLoading, setQrLoading] = useState(false);
-  const [utrNumber, setUtrNumber] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submissionProgress, setSubmissionProgress] = useState('');
+  // Screenshot quality gate
+  const [screenshotFile, setScreenshotFile] = useState(null);
+  const [screenshotRef, setScreenshotRef] = useState('');
+  const [qualityCheckStatus, setQualityCheckStatus] = useState('idle'); // idle | checking | passed | failed
+  const [qualityFailReasons, setQualityFailReasons] = useState([]);
 
   // Step 4: Completed Registrations
   const [completedRegistrations, setCompletedRegistrations] = useState([]);
@@ -188,7 +187,6 @@ export default function MasterClassRegistration() {
         if (parsed.studentData) setStudentData(parsed.studentData);
         if (parsed.selectedEventUids) setSelectedEventUids(parsed.selectedEventUids);
         if (parsed.courseSelections) setCourseSelections(parsed.courseSelections);
-        if (parsed.utrNumber) setUtrNumber(parsed.utrNumber);
         if (parsed.step && parsed.step > 1 && parsed.step < 4) setStep(parsed.step);
       }
     } catch (e) {
@@ -205,13 +203,12 @@ export default function MasterClassRegistration() {
         studentData,
         selectedEventUids,
         courseSelections,
-        utrNumber,
       };
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch (e) {
       // Ignore storage quota errors
     }
-  }, [step, stuNumInput, studentData, selectedEventUids, courseSelections, utrNumber]);
+  }, [step, stuNumInput, studentData, selectedEventUids, courseSelections]);
 
   // ── Fetch Status On Load ───────────────────────────────────────────────────
   const fetchStatus = useCallback(async () => {
@@ -367,10 +364,29 @@ export default function MasterClassRegistration() {
     setStep(3);
   };
 
-  // ── Step 3: UTR Validation ─────────────────────────────────────────────────
-  const isUtrValid = useMemo(() => {
-    return /^[0-9]{12}$/.test(utrNumber.trim());
-  }, [utrNumber]);
+  // ── Step 3: Screenshot Upload Handler ─────────────────────────────────────
+  const handleScreenshotChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setScreenshotFile(file);
+    setScreenshotRef('');
+    setQualityCheckStatus('checking');
+    setQualityFailReasons([]);
+    const formData = new FormData();
+    formData.append('screenshot', file);
+    try {
+      const result = await masterClassPortalService.uploadScreenshot(formData);
+      setScreenshotRef(result.screenshot_ref);
+      setQualityCheckStatus('passed');
+    } catch (err) {
+      setQualityCheckStatus('failed');
+      if (err.reasons && err.reasons.length > 0) {
+        setQualityFailReasons(err.reasons);
+      } else {
+        setQualityFailReasons([err.message || 'Quality check failed. Please retake the screenshot.']);
+      }
+    }
+  };
 
   const currentFeePerEvent = useMemo(() => {
     if (!portalStatus?.current_fee) return 200;
@@ -393,11 +409,11 @@ export default function MasterClassRegistration() {
 
   // ── Step 3 Handler: Submit Registration ────────────────────────────────────
   const handleFinalSubmit = async () => {
-    if (!isUtrValid) {
+    if (qualityCheckStatus !== 'passed' || !screenshotRef) {
       toast({
-        title: 'Invalid UTR',
-        description: 'The UTR must be exactly 12 numeric digits from your payment receipt.',
-        status: 'error',
+        title: 'Screenshot Required',
+        description: 'Please upload your UPI payment screenshot and wait for it to pass the quality check.',
+        status: 'warning',
         duration: 4000,
         isClosable: true,
       });
@@ -428,7 +444,7 @@ export default function MasterClassRegistration() {
           stu_num: studentData.stu_num,
           event_uid: eventUid,
           boosted_sport_course: boostedCourse,
-          transaction_id: utrNumber.trim(),
+          screenshot_ref: screenshotRef,
           qr_code_id: activeQr.id,
         };
 
@@ -479,7 +495,10 @@ export default function MasterClassRegistration() {
     setStudentData(null);
     setSelectedEventUids([]);
     setCourseSelections({});
-    setUtrNumber('');
+    setScreenshotFile(null);
+    setScreenshotRef('');
+    setQualityCheckStatus('idle');
+    setQualityFailReasons([]);
     setCompletedRegistrations([]);
     setStep(1);
     fetchStatus();
@@ -964,10 +983,10 @@ export default function MasterClassRegistration() {
             <VStack spacing={5} align="stretch">
               <Box textAlign="center">
                 <Text fontSize="md" fontWeight="bold" color="gray.800">
-                  Payment & UTR Verification
+                  Payment & Screenshot Upload
                 </Text>
                 <Text fontSize="xs" color="gray.500" mt={0.5}>
-                  Pay via UPI app or scan the rotated QR code below
+                  Pay via UPI app or scan the QR code, then upload your payment screenshot
                 </Text>
               </Box>
 
@@ -1071,50 +1090,83 @@ export default function MasterClassRegistration() {
                 )}
               </Box>
 
-              {/* 12-Digit UTR Entry Field (§3.5) */}
+              {/* Payment Screenshot Upload */}
               <Box>
-                <FormControl isRequired isInvalid={utrNumber.length > 0 && !isUtrValid}>
-                  <FormLabel fontSize="xs" fontWeight="bold" color="gray.800">
-                    UTR Number (12-digit UPI Reference)
-                  </FormLabel>
-                  <InputGroup size="lg">
-                    <InputLeftElement pointerEvents="none">
-                      <Icon as={ShieldCheckIcon} className="h-5 w-5 text-gray-400" />
-                    </InputLeftElement>
-                    <Input
-                      value={utrNumber}
-                      onChange={(e) => setUtrNumber(e.target.value.replace(/\D/g, '').slice(0, 12))}
-                      placeholder="e.g. 900377772692"
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      maxLength={12}
-                      borderRadius="xl"
-                      fontSize="md"
-                      fontWeight="bold"
-                      letterSpacing="widest"
-                      borderColor={isUtrValid ? 'green.400' : 'gray.300'}
-                      _focus={{
-                        borderColor: isUtrValid ? 'green.500' : '#2563EB',
-                        boxShadow: `0 0 0 1px ${isUtrValid ? '#22c55e' : '#2563EB'}`,
-                      }}
-                    />
-                    <InputRightElement>
-                      {isUtrValid ? (
-                        <CheckCircleIcon className="h-6 w-6 text-green-500 mr-2" />
-                      ) : utrNumber.length > 0 ? (
-                        <XCircleIcon className="h-6 w-6 text-red-500 mr-2" />
-                      ) : null}
-                    </InputRightElement>
-                  </InputGroup>
+                <FormLabel fontSize="xs" fontWeight="bold" color="gray.800" mb={2}>
+                  Upload Payment Screenshot
+                </FormLabel>
+                <Box
+                  as="label"
+                  htmlFor="screenshot-upload"
+                  display="block"
+                  p={4}
+                  borderRadius="xl"
+                  border="2px dashed"
+                  borderColor={
+                    qualityCheckStatus === 'passed' ? 'green.400'
+                    : qualityCheckStatus === 'failed' ? 'red.400'
+                    : 'gray.300'
+                  }
+                  bg={
+                    qualityCheckStatus === 'passed' ? 'green.50'
+                    : qualityCheckStatus === 'failed' ? 'red.50'
+                    : 'gray.50'
+                  }
+                  cursor="pointer"
+                  transition="all 0.2s ease"
+                  textAlign="center"
+                >
+                  <input
+                    id="screenshot-upload"
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    style={{ display: 'none' }}
+                    onChange={handleScreenshotChange}
+                  />
+                  {qualityCheckStatus === 'checking' ? (
+                    <VStack spacing={2} py={2}>
+                      <Spinner size="md" color="#2563EB" />
+                      <Text fontSize="xs" color="gray.500">Checking image quality...</Text>
+                    </VStack>
+                  ) : qualityCheckStatus === 'passed' ? (
+                    <HStack justify="center" spacing={2}>
+                      <CheckCircleIcon className="h-5 w-5 text-green-500" />
+                      <Box textAlign="left">
+                        <Text fontSize="xs" fontWeight="bold" color="green.700">Screenshot accepted</Text>
+                        <Text fontSize="10px" color="green.600">{screenshotFile?.name}</Text>
+                        <Text fontSize="10px" color="gray.500" mt={0.5}>Tap to replace</Text>
+                      </Box>
+                    </HStack>
+                  ) : (
+                    <VStack spacing={1} py={2}>
+                      <DocumentCheckIcon className="h-8 w-8 text-gray-400" />
+                      <Text fontSize="xs" fontWeight="bold" color="gray.700">Tap to upload screenshot</Text>
+                      <Text fontSize="10px" color="gray.500">Use your camera or gallery • JPG / PNG</Text>
+                    </VStack>
+                  )}
+                </Box>
 
-                  <FormHelperText fontSize="11px" color={isUtrValid ? 'green.600' : 'gray.500'}>
-                    {isUtrValid ? (
-                      '✓ Valid 12-digit UTR entered'
-                    ) : (
-                      "Found in your payment app under 'Transfer Details', labeled UTR or UPI Ref No. — NOT the app's internal ID."
-                    )}
-                  </FormHelperText>
-                </FormControl>
+                {qualityCheckStatus === 'failed' && qualityFailReasons.length > 0 && (
+                  <Alert status="error" borderRadius="xl" mt={2} fontSize="xs" alignItems="flex-start">
+                    <AlertIcon mt={0.5} />
+                    <Box>
+                      <AlertTitle fontSize="xs">Screenshot quality check failed</AlertTitle>
+                      <AlertDescription>
+                        <VStack align="stretch" spacing={0.5} mt={1}>
+                          {qualityFailReasons.map((r, i) => (
+                            <Text key={i}>• {r}</Text>
+                          ))}
+                        </VStack>
+                        <Text mt={1.5} color="red.600">Please retake or choose a clearer photo and try again.</Text>
+                      </AlertDescription>
+                    </Box>
+                  </Alert>
+                )}
+
+                <FormHelperText fontSize="11px" color="gray.500" mt={1.5}>
+                  Take a screenshot of your UPI payment confirmation screen and upload it here.
+                </FormHelperText>
               </Box>
 
               {/* Action Buttons */}
@@ -1144,7 +1196,7 @@ export default function MasterClassRegistration() {
                   _hover={{ bg: '#1d4ed8' }}
                   isLoading={submitting}
                   loadingText={submissionProgress || 'Submitting...'}
-                  isDisabled={!isUtrValid || !activeQr?.id}
+                  isDisabled={qualityCheckStatus !== 'passed' || !activeQr?.id}
                 >
                   Confirm & Submit
                 </Button>
@@ -1187,8 +1239,8 @@ export default function MasterClassRegistration() {
                     <Text fontSize="xs" fontWeight="bold" color="gray.900">{studentData?.student_name}</Text>
                   </Flex>
                   <Flex justify="space-between" align="center">
-                    <Text fontSize="xs" color="gray.600">Payment UTR:</Text>
-                    <Text fontSize="xs" fontWeight="bold" fontFamily="mono" color="gray.900">{utrNumber}</Text>
+                    <Text fontSize="xs" color="gray.600">Payment Screenshot:</Text>
+                    <Badge colorScheme="green" fontSize="10px">Uploaded & Verified</Badge>
                   </Flex>
                   {activeQr?.account_holder_name && (
                     <Flex justify="space-between" align="center">

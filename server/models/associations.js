@@ -1,4 +1,4 @@
-// server/models/associations.js
+/// server/models/associations.js
 //
 // Import this file ONCE in your server entry point (app.js / server.js) AFTER
 // all models have been required, so Sequelize can resolve the foreign keys.

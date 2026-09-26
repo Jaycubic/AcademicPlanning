@@ -89,6 +89,24 @@ class SportsMasterClassService {
     return response.data;
   }
 
+  async getPaymentProcessing(registrationId) {
+    const headers = await this._headers();
+    const response = await axios.get(`${REGISTRATIONS_URL}/${registrationId}/processing`, { headers, withCredentials: true });
+    return response.data;
+  }
+
+  async retryOcr(registrationId) {
+    const headers = await this._headers();
+    const response = await axios.post(`${REGISTRATIONS_URL}/${registrationId}/retry-ocr`, {}, { headers, withCredentials: true });
+    return response.data;
+  }
+
+  async retryDriveUpload(registrationId) {
+    const headers = await this._headers();
+    const response = await axios.post(`${REGISTRATIONS_URL}/${registrationId}/retry-drive-upload`, {}, { headers, withCredentials: true });
+    return response.data;
+  }
+
   // ─── QR Codes ────────────────────────────────────────────────────────────────
 
   async getQrCodes() {

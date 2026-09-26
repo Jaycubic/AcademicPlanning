@@ -1,4 +1,4 @@
-// src/pages/SportsMasterClassDashboard.jsx
+/// src/pages/SportsMasterClassDashboard.jsx
 // Admin screen: per-event registration counts by batch, search/list registrations
 import React, { useState, useEffect, useCallback } from 'react';
 import {
@@ -7,10 +7,12 @@ import {
   Stack, Spinner, HStack, VStack, Button, ButtonGroup, Badge,
   Heading, Select, SimpleGrid, Stat, StatLabel, StatNumber,
   StatHelpText, IconButton, Tooltip, Tabs, TabList, TabPanels,
-  Tab, TabPanel, Divider,
+  Tab, TabPanel, Divider, Modal, ModalOverlay, ModalContent,
+  ModalHeader, ModalFooter, ModalBody, ModalCloseButton, Image, Link,
 } from '@chakra-ui/react';
 import {
   MagnifyingGlassIcon, ArrowPathIcon, ChevronLeftIcon, ChevronRightIcon,
+  ArrowTopRightOnSquareIcon, CloudArrowUpIcon, ClockIcon,
 } from '@heroicons/react/24/outline';
 import { sportsMasterClassService } from '../services/sportsMasterClassService';
 
@@ -32,12 +34,20 @@ export default function SportsMasterClassDashboard() {
   const [search, setSearch] = useState('');
   const [eventFilter, setEventFilter] = useState('');
   const [batchFilter, setBatchFilter] = useState('');
+  const [needsReviewFilter, setNeedsReviewFilter] = useState(false);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalRegs, setTotalRegs] = useState(0);
 
   // Recalculate
   const [recalculating, setRecalculating] = useState(false);
+
+  // Payment Proof Modal & Retries
+  const [selectedReg, setSelectedReg] = useState(null);
+  const [processingData, setProcessingData] = useState(null);
+  const [processingLoading, setProcessingLoading] = useState(false);
+  const [retryingOcr, setRetryingOcr] = useState(false);
+  const [retryingDrive, setRetryingDrive] = useState(false);
 
   const toast = useToast();
   const cardBg = useColorModeValue('white', 'gray.800');
@@ -61,6 +71,7 @@ export default function SportsMasterClassDashboard() {
       const params = { page, limit: 30, search };
       if (eventFilter) params.event_uid = eventFilter;
       if (batchFilter) params.batch = batchFilter;
+      if (needsReviewFilter) params.needs_review = true;
       const data = await sportsMasterClassService.getRegistrations(params);
       setRegistrations(data.data || []);
       setTotalPages(data.pages || 1);
@@ -70,7 +81,7 @@ export default function SportsMasterClassDashboard() {
     } finally {
       setRegLoading(false);
     }
-  }, [page, search, eventFilter, batchFilter, toast]);
+  }, [page, search, eventFilter, batchFilter, needsReviewFilter, toast]);
 
   useEffect(() => { fetchSummary(); }, [fetchSummary]);
   useEffect(() => { fetchRegistrations(); }, [fetchRegistrations]);
@@ -86,6 +97,70 @@ export default function SportsMasterClassDashboard() {
       toast({ title: 'Error', description: error.response?.data?.message || error.message, status: 'error', duration: 4000 });
     } finally {
       setRecalculating(false);
+    }
+  };
+
+  const handleOpenProcessing = async (reg) => {
+    setSelectedReg(reg);
+    setProcessingData(null);
+    setProcessingLoading(true);
+    try {
+      const data = await sportsMasterClassService.getPaymentProcessing(reg.id);
+      setProcessingData(data);
+    } catch (error) {
+      toast({
+        title: 'Error loading processing details',
+        description: error.response?.data?.message || error.message,
+        status: 'error',
+        duration: 4000,
+      });
+    } finally {
+      setProcessingLoading(false);
+    }
+  };
+
+  const handleCloseModal = () => {
+    setSelectedReg(null);
+    setProcessingData(null);
+  };
+
+  const handleRetryOcr = async () => {
+    if (!selectedReg) return;
+    setRetryingOcr(true);
+    try {
+      const res = await sportsMasterClassService.retryOcr(selectedReg.id);
+      toast({ title: 'OCR retry scheduled successfully', status: 'success', duration: 3000 });
+      if (res.data) setProcessingData(res.data);
+      fetchRegistrations();
+    } catch (error) {
+      toast({
+        title: 'Failed to schedule OCR retry',
+        description: error.response?.data?.message || error.message,
+        status: 'error',
+        duration: 4000,
+      });
+    } finally {
+      setRetryingOcr(false);
+    }
+  };
+
+  const handleRetryDrive = async () => {
+    if (!selectedReg) return;
+    setRetryingDrive(true);
+    try {
+      const res = await sportsMasterClassService.retryDriveUpload(selectedReg.id);
+      toast({ title: 'Drive upload retry scheduled successfully', status: 'success', duration: 3000 });
+      if (res.data) setProcessingData(res.data);
+      fetchRegistrations();
+    } catch (error) {
+      toast({
+        title: 'Failed to schedule Drive upload retry',
+        description: error.response?.data?.message || error.message,
+        status: 'error',
+        duration: 4000,
+      });
+    } finally {
+      setRetryingDrive(false);
     }
   };
 
@@ -246,6 +321,14 @@ export default function SportsMasterClassDashboard() {
               ))}
             </Select>
           )}
+          <Button
+            size="sm"
+            variant={needsReviewFilter ? 'solid' : 'outline'}
+            colorScheme="orange"
+            onClick={() => { setNeedsReviewFilter(prev => !prev); setPage(1); }}
+          >
+            Needs Review
+          </Button>
           <Text fontSize="xs" color="gray.500" alignSelf="center">{totalRegs} total</Text>
         </Stack>
       </Card>
@@ -263,6 +346,8 @@ export default function SportsMasterClassDashboard() {
                   <Th>Student</Th>
                   <Th>Event</Th>
                   <Th>Boosted Course</Th>
+                  <Th>Payment Proof</Th>
+                  <Th>Backup</Th>
                   <Th>UTR</Th>
                   <Th>QR Account</Th>
                   <Th>Fee</Th>
@@ -287,7 +372,77 @@ export default function SportsMasterClassDashboard() {
                       </VStack>
                     </Td>
                     <Td fontSize="xs" maxW="180px" isTruncated>{reg.boosted_sport_course}</Td>
-                    <Td fontFamily="mono" fontSize="xs">{reg.transaction_id}</Td>
+                    <Td>
+                      {(() => {
+                        const pp = reg.paymentProcessing;
+                        if (!pp) {
+                          return <Badge colorScheme="gray" fontSize="xs">N/A</Badge>;
+                        }
+                        let color = 'gray';
+                        let label = 'Processing…';
+                        if (pp.ocr_status === 'COMPLETED') {
+                          color = 'green';
+                          label = 'Verified';
+                        } else if (pp.ocr_status === 'FAILED') {
+                          color = 'orange';
+                          label = 'Needs Review';
+                        } else if (pp.ocr_status === 'DUPLICATE_FLAGGED') {
+                          color = 'red';
+                          label = 'Duplicate UTR';
+                        } else if (pp.ocr_status === 'PENDING' || pp.ocr_status === 'PROCESSING') {
+                          color = 'gray';
+                          label = 'Processing…';
+                        }
+                        return (
+                          <Badge
+                            colorScheme={color}
+                            fontSize="xs"
+                            cursor="pointer"
+                            _hover={{ opacity: 0.8 }}
+                            onClick={() => handleOpenProcessing(reg)}
+                          >
+                            {label}
+                          </Badge>
+                        );
+                      })()}
+                    </Td>
+                    <Td>
+                      {(() => {
+                        const pp = reg.paymentProcessing;
+                        if (pp?.drive_upload_status === 'COMPLETED' && pp?.google_drive_file_url) {
+                          return (
+                            <Tooltip label="View in Google Drive" fontSize="xs">
+                              <Link
+                                href={pp.google_drive_file_url}
+                                isExternal
+                                _hover={{ textDecoration: 'none' }}
+                              >
+                                <Badge
+                                  colorScheme="blue"
+                                  fontSize="xs"
+                                  cursor="pointer"
+                                  display="inline-flex"
+                                  alignItems="center"
+                                  gap={1}
+                                >
+                                  <Box as={CloudArrowUpIcon} w={3.5} h={3.5} />
+                                  Drive
+                                </Badge>
+                              </Link>
+                            </Tooltip>
+                          );
+                        }
+                        return (
+                          <Tooltip label={`Drive status: ${pp?.drive_upload_status || 'Pending'}`} fontSize="xs">
+                            <Badge colorScheme="gray" fontSize="xs" display="inline-flex" alignItems="center" gap={1}>
+                              <Box as={ClockIcon} w={3} h={3} />
+                              Pending
+                            </Badge>
+                          </Tooltip>
+                        );
+                      })()}
+                    </Td>
+                    <Td fontFamily="mono" fontSize="xs">{reg.transaction_id || '—'}</Td>
                     <Td fontSize="xs">{reg.qr_account_name || '—'}</Td>
                     <Td>
                       <HStack spacing={1}>
@@ -324,6 +479,205 @@ export default function SportsMasterClassDashboard() {
           </Flex>
         )}
       </Card>
+
+      {/* Payment Proof Detail Modal */}
+      <Modal isOpen={Boolean(selectedReg)} onClose={handleCloseModal} size="xl">
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader pb={2}>
+            <Text fontSize="lg" fontWeight="bold">Payment Verification Details</Text>
+            {selectedReg && (
+              <Text fontSize="xs" color="gray.500" fontWeight="normal">
+                {selectedReg.student_name} ({selectedReg.stu_num}) • {selectedReg.event?.event_name || selectedReg.event_uid}
+              </Text>
+            )}
+          </ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            {processingLoading ? (
+              <Flex justify="center" align="center" p={8}>
+                <Spinner size="lg" color="blue.500" />
+              </Flex>
+            ) : processingData ? (
+              <VStack spacing={4} align="stretch">
+                {/* Status Badges & Metrics */}
+                <SimpleGrid columns={{ base: 2, md: 4 }} spacing={3}>
+                  <Card p={3} variant="outline">
+                    <Text fontSize="2xs" color="gray.500" textTransform="uppercase">OCR Status</Text>
+                    <Badge
+                      mt={1}
+                      colorScheme={
+                        processingData.ocr_status === 'COMPLETED' ? 'green' :
+                        processingData.ocr_status === 'FAILED' ? 'orange' :
+                        processingData.ocr_status === 'DUPLICATE_FLAGGED' ? 'red' : 'gray'
+                      }
+                      fontSize="xs"
+                    >
+                      {processingData.ocr_status}
+                    </Badge>
+                  </Card>
+                  <Card p={3} variant="outline">
+                    <Text fontSize="2xs" color="gray.500" textTransform="uppercase">Extracted UTR</Text>
+                    <Text mt={1} fontSize="xs" fontFamily="mono" fontWeight="bold">
+                      {processingData.extracted_utr || '—'}
+                    </Text>
+                  </Card>
+                  <Card p={3} variant="outline">
+                    <Text fontSize="2xs" color="gray.500" textTransform="uppercase">Confidence</Text>
+                    <Badge
+                      mt={1}
+                      colorScheme={
+                        processingData.ocr_confidence === 'HIGH' ? 'green' :
+                        processingData.ocr_confidence === 'MEDIUM' ? 'yellow' : 'gray'
+                      }
+                      fontSize="xs"
+                    >
+                      {processingData.ocr_confidence || '—'}
+                    </Badge>
+                  </Card>
+                  <Card p={3} variant="outline">
+                    <Text fontSize="2xs" color="gray.500" textTransform="uppercase">Drive Backup</Text>
+                    <Badge
+                      mt={1}
+                      colorScheme={processingData.drive_upload_status === 'COMPLETED' ? 'blue' : 'gray'}
+                      fontSize="xs"
+                    >
+                      {processingData.drive_upload_status || 'PENDING'}
+                    </Badge>
+                  </Card>
+                </SimpleGrid>
+
+                {/* Additional details */}
+                <HStack spacing={4} fontSize="xs" color="gray.600" flexWrap="wrap">
+                  <Text><Text as="span" fontWeight="medium">Label Matched:</Text> {processingData.ocr_matched_label || 'None'}</Text>
+                  <Text><Text as="span" fontWeight="medium">OCR Attempts:</Text> {processingData.ocr_attempts ?? 0}</Text>
+                  <Text><Text as="span" fontWeight="medium">Drive Attempts:</Text> {processingData.drive_attempts ?? 0}</Text>
+                  {processingData.google_drive_file_url && (
+                    <Link
+                      href={processingData.google_drive_file_url}
+                      isExternal
+                      color="blue.500"
+                      display="inline-flex"
+                      alignItems="center"
+                      gap={1}
+                    >
+                      Google Drive File <Box as={ArrowTopRightOnSquareIcon} w={3.5} h={3.5} />
+                    </Link>
+                  )}
+                </HStack>
+
+                {/* Errors if any */}
+                {(processingData.ocr_last_error || processingData.drive_last_error) && (
+                  <Box p={3} bg="red.50" border="1px solid" borderColor="red.200" borderRadius="md">
+                    {processingData.ocr_last_error && (
+                      <Text fontSize="xs" color="red.700">
+                        <Text as="span" fontWeight="bold">OCR Error:</Text> {processingData.ocr_last_error}
+                      </Text>
+                    )}
+                    {processingData.drive_last_error && (
+                      <Text fontSize="xs" color="red.700" mt={1}>
+                        <Text as="span" fontWeight="bold">Drive Error:</Text> {processingData.drive_last_error}
+                      </Text>
+                    )}
+                  </Box>
+                )}
+
+                {/* Screenshot Thumbnail */}
+                <Box>
+                  <Text fontSize="xs" fontWeight="bold" color="gray.700" mb={1}>Payment Screenshot</Text>
+                  <Box
+                    border="1px solid"
+                    borderColor="gray.200"
+                    borderRadius="md"
+                    overflow="hidden"
+                    bg="gray.50"
+                    p={2}
+                    textAlign="center"
+                  >
+                    {(() => {
+                      const screenshotUrl = `/api/sports-masterclass-registrations/${selectedReg?.id}/screenshot`;
+                      return (
+                        <VStack spacing={2}>
+                          <Image
+                            src={screenshotUrl}
+                            alt="Payment screenshot proof"
+                            maxH="280px"
+                            objectFit="contain"
+                            mx="auto"
+                            fallback={
+                              <Box p={6}>
+                                <Text fontSize="xs" color="gray.400">
+                                  {processingData.screenshot_path ? `Path: ${processingData.screenshot_path}` : 'No screenshot available'}
+                                </Text>
+                              </Box>
+                            }
+                          />
+                          <Link href={screenshotUrl} isExternal fontSize="xs" color="blue.500">
+                            Open screenshot in new tab
+                          </Link>
+                        </VStack>
+                      );
+                    })()}
+                  </Box>
+                </Box>
+
+                {/* Raw OCR Text */}
+                <Box>
+                  <Text fontSize="xs" fontWeight="bold" color="gray.700" mb={1}>Raw OCR Extracted Text</Text>
+                  <Box
+                    as="pre"
+                    fontSize="2xs"
+                    fontFamily="mono"
+                    p={3}
+                    bg={useColorModeValue('gray.100', 'gray.900')}
+                    color={useColorModeValue('gray.800', 'gray.100')}
+                    borderRadius="md"
+                    maxH="150px"
+                    overflowY="auto"
+                    whiteSpace="pre-wrap"
+                    wordBreak="break-word"
+                  >
+                    {processingData.ocr_raw_text || '(No raw OCR text available)'}
+                  </Box>
+                </Box>
+              </VStack>
+            ) : (
+              <Text fontSize="sm" color="gray.500" py={6} textAlign="center">
+                No payment processing data found for this registration.
+              </Text>
+            )}
+          </ModalBody>
+          <ModalFooter>
+            <HStack spacing={3}>
+              <Button
+                size="sm"
+                colorScheme="blue"
+                variant="outline"
+                onClick={handleRetryOcr}
+                isLoading={retryingOcr}
+                loadingText="Retrying OCR…"
+                isDisabled={!processingData || retryingOcr || retryingDrive}
+              >
+                Retry OCR
+              </Button>
+              <Button
+                size="sm"
+                colorScheme="purple"
+                variant="outline"
+                onClick={handleRetryDrive}
+                isLoading={retryingDrive}
+                loadingText="Retrying Drive…"
+                isDisabled={!processingData || retryingOcr || retryingDrive}
+              >
+                Retry Drive Upload
+              </Button>
+              <Button size="sm" onClick={handleCloseModal}>
+                Close
+              </Button>
+            </HStack>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
     </Box>
   );
 }

@@ -1,9 +1,10 @@
-// server/controllers/sportsMasterClassRegistrationController.js
+/// server/controllers/sportsMasterClassRegistrationController.js
 const { Op, fn, col, literal } = require('sequelize');
 const SportsMasterClassRegistration = require('../models/SportsMasterClassRegistration');
 const SportsMasterClassEvent = require('../models/SportsMasterClassEvent');
 const SportsMasterClassAttendanceBoost = require('../models/SportsMasterClassAttendanceBoost');
 const SportsMasterClassQrCode = require('../models/SportsMasterClassQrCode');
+const SportsMasterClassPaymentProcessing = require('../models/SportsMasterClassPaymentProcessing');
 const { computeBoostForRegistration, generateMasterClassAttendanceBoost } = require('../service/generateMasterClassAttendanceBoost');
 const logger = require('../utils/logger');
 
@@ -21,6 +22,7 @@ const sportsMasterClassRegistrationController = {
         sports_course,
         search = '',
         stu_num,
+        needs_review,
       } = req.query;
 
       const offset = (parseInt(page, 10) - 1) * parseInt(limit, 10);
@@ -53,6 +55,8 @@ const sportsMasterClassRegistrationController = {
         ];
       }
 
+      const isNeedsReview = needs_review === 'true' || needs_review === true;
+
       const { count, rows } = await SportsMasterClassRegistration.findAndCountAll({
         where,
         include: [
@@ -71,7 +75,37 @@ const sportsMasterClassRegistrationController = {
             as: 'qrCode',
             attributes: ['id', 'label', 'account_holder_name', 'upi_vpa'],
           },
+          {
+            model: SportsMasterClassPaymentProcessing,
+            as: 'paymentProcessing',
+            attributes: [
+              'id',
+              'registration_id',
+              'screenshot_path',
+              'quality_passed',
+              'ocr_status',
+              'extracted_utr',
+              'ocr_confidence',
+              'ocr_matched_label',
+              'ocr_attempts',
+              'ocr_last_error',
+              'drive_upload_status',
+              'drive_attempts',
+              'drive_last_error',
+              'google_drive_file_id',
+              'google_drive_file_url',
+            ],
+            required: isNeedsReview,
+            ...(isNeedsReview
+              ? {
+                  where: {
+                    ocr_status: { [Op.in]: ['FAILED', 'DUPLICATE_FLAGGED'] },
+                  },
+                }
+              : {}),
+          },
         ],
+        distinct: true,
         order: [['submitted_at', 'DESC']],
         limit: parseInt(limit, 10),
         offset,
@@ -355,6 +389,133 @@ const sportsMasterClassRegistrationController = {
     } catch (error) {
       logger.error({ err: error.message }, 'Error in recalculateAllBoosts');
       res.status(500).json({ message: 'Error recalculating boosts', error: error.message });
+    }
+  },
+
+  /**
+   * Get full payment processing row for one registration.
+   * GET /api/sports-masterclass-registrations/:id/processing
+   */
+  async getPaymentProcessing(req, res) {
+    try {
+      const { id } = req.params;
+      const processing = await SportsMasterClassPaymentProcessing.findOne({
+        where: { registration_id: id },
+      });
+
+      if (!processing) {
+        return res.status(404).json({ message: 'Payment processing record not found for this registration' });
+      }
+
+      res.json(processing);
+    } catch (error) {
+      logger.error({ err: error.message }, 'Error in getPaymentProcessing');
+      res.status(500).json({ message: 'Error fetching payment processing details', error: error.message });
+    }
+  },
+
+  /**
+   * Reset row's ocr_status='PENDING', ocr_attempts=0, ocr_last_error=NULL.
+   * POST /api/sports-masterclass-registrations/:id/retry-ocr
+   */
+  async retryOcr(req, res) {
+    try {
+      const { id } = req.params;
+      const processing = await SportsMasterClassPaymentProcessing.findOne({
+        where: { registration_id: id },
+      });
+
+      if (!processing) {
+        return res.status(404).json({ message: 'Payment processing record not found' });
+      }
+
+      await processing.update({
+        ocr_status: 'PENDING',
+        ocr_attempts: 0,
+        ocr_last_error: null,
+      });
+
+      logger.info({ registrationId: id }, 'OCR retry scheduled');
+      res.json({
+        success: true,
+        message: 'OCR retry scheduled successfully',
+        data: processing,
+      });
+    } catch (error) {
+      logger.error({ err: error.message }, 'Error in retryOcr');
+      res.status(500).json({ message: 'Error scheduling OCR retry', error: error.message });
+    }
+  },
+
+  /**
+   * Reset row's drive_upload_status='PENDING', drive_attempts=0, drive_last_error=NULL.
+   * POST /api/sports-masterclass-registrations/:id/retry-drive-upload
+   */
+  async retryDriveUpload(req, res) {
+    try {
+      const { id } = req.params;
+      const processing = await SportsMasterClassPaymentProcessing.findOne({
+        where: { registration_id: id },
+      });
+
+      if (!processing) {
+        return res.status(404).json({ message: 'Payment processing record not found' });
+      }
+
+      await processing.update({
+        drive_upload_status: 'PENDING',
+        drive_attempts: 0,
+        drive_last_error: null,
+      });
+
+      logger.info({ registrationId: id }, 'Drive upload retry scheduled');
+      res.json({
+        success: true,
+        message: 'Drive upload retry scheduled successfully',
+        data: processing,
+      });
+    } catch (error) {
+      logger.error({ err: error.message }, 'Error in retryDriveUpload');
+      res.status(500).json({ message: 'Error scheduling Drive upload retry', error: error.message });
+    }
+  },
+
+  /**
+   * Serve local screenshot file for admin inspection.
+   * GET /api/sports-masterclass-registrations/:id/screenshot
+   */
+  async getScreenshot(req, res) {
+    try {
+      const { id } = req.params;
+      const processing = await SportsMasterClassPaymentProcessing.findOne({
+        where: { registration_id: id },
+      });
+
+      if (!processing || !processing.screenshot_path) {
+        return res.status(404).json({ message: 'Screenshot not found' });
+      }
+
+      const fs = require('fs');
+      const path = require('path');
+      let filePath = processing.screenshot_path;
+      if (!path.isAbsolute(filePath)) {
+        const candidates = [
+          path.resolve(process.cwd(), filePath),
+          path.resolve(__dirname, '../../rust-masterclass-service', filePath),
+          path.resolve(__dirname, '..', filePath),
+          path.resolve(__dirname, '../..', filePath),
+        ];
+        filePath = candidates.find(c => fs.existsSync(c)) || filePath;
+      }
+
+      if (fs.existsSync(filePath)) {
+        return res.sendFile(path.resolve(filePath));
+      }
+
+      res.status(404).json({ message: 'Screenshot file does not exist on disk' });
+    } catch (error) {
+      logger.error({ err: error.message }, 'Error in getScreenshot');
+      res.status(500).json({ message: 'Error retrieving screenshot', error: error.message });
     }
   },
 };

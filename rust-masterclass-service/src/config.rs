@@ -5,6 +5,7 @@
 use std::env;
 
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 pub struct Config {
     /// Full PostgreSQL connection string
     pub database_url: String,

@@ -87,6 +87,23 @@ async function registerStudent(registrationData, clientIp) {
   }
 }
 
+/** POST /api/masterclass/upload-screenshot — forward multipart to Rust */
+async function uploadScreenshot(formData, clientIp) {
+  try {
+    const res = await client.post('/upload-screenshot', formData, {
+      headers: {
+        ...formData.getHeaders(),
+        'x-forwarded-for': clientIp,
+      },
+      maxBodyLength: 10 * 1024 * 1024,
+      maxContentLength: 10 * 1024 * 1024,
+    });
+    return res.data;
+  } catch (err) {
+    handleError(err);
+  }
+}
+
 /** GET /health — check Rust masterclass service is alive */
 async function healthCheck() {
   try {
@@ -103,5 +120,6 @@ module.exports = {
   lookupStudent,
   getActiveQr,
   registerStudent,
+  uploadScreenshot,
   healthCheck,
 };

@@ -9,6 +9,7 @@
 //   └──────────┘          └──────────────────┘                    └─────────────────────────┘
 
 const rustProxy = require('../service/rustMasterClassProxy');
+const FormData = require('form-data');
 
 function forwardRustError(err, res) {
   const status = err.status || 502;
@@ -23,6 +24,34 @@ function forwardRustError(err, res) {
 }
 
 const masterClassPortalController = {
+  /**
+   * POST /api/masterclass-portal/upload-screenshot
+   * Form-data: { screenshot: file }
+   * Public — synchronous image quality gate check.
+   */
+  async uploadScreenshot(req, res) {
+    try {
+      if (!req.file) {
+        return res.status(400).json({
+          quality_passed: false,
+          reasons: ['No screenshot file provided in upload'],
+        });
+      }
+
+      const clientIp = req.ip || req.connection?.remoteAddress || 'unknown';
+      const formData = new FormData();
+      formData.append('screenshot', req.file.buffer, {
+        filename: req.file.originalname,
+        contentType: req.file.mimetype,
+      });
+
+      const data = await rustProxy.uploadScreenshot(formData, clientIp);
+      res.status(200).json(data);
+    } catch (err) {
+      forwardRustError(err, res);
+    }
+  },
+
   /**
    * GET /api/masterclass-portal/status
    * Public — returns whether registration window is open, fees, and dates.

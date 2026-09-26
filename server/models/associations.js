@@ -83,3 +83,15 @@ SportsMasterClassAttendanceBoost.belongsTo(SportsMasterClassRegistration, {
   foreignKey: 'registration_id',
   as: 'registration',
 });
+
+// MasterClass Registration ↔ Payment Processing (OCR + Drive)
+const SportsMasterClassPaymentProcessing = require('./SportsMasterClassPaymentProcessing');
+SportsMasterClassRegistration.hasOne(SportsMasterClassPaymentProcessing, {
+  foreignKey: 'registration_id',
+  as: 'paymentProcessing',
+  onDelete: 'CASCADE',
+});
+SportsMasterClassPaymentProcessing.belongsTo(SportsMasterClassRegistration, {
+  foreignKey: 'registration_id',
+  as: 'registration',
+});

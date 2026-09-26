@@ -9,7 +9,9 @@ path = "src/main.rs"
 
 [dependencies]
 # ── Web Framework ─────────────────────────────────────────────────────────────
-actix-web = "4"
+actix-web       = "4"
+actix-multipart = "0.7"
+futures-util    = "0.3"
 
 # ── Async Runtime ─────────────────────────────────────────────────────────────
 tokio = { version = "1", features = ["full"] }
@@ -26,6 +28,11 @@ chrono     = { version = "0.4", features = ["serde"] }
 bigdecimal = { version = "0.4", features = ["serde"] }
 rand       = "0.8"
 regex      = "1"
+uuid       = { version = "1", features = ["v4", "serde"] }
+
+# ── Image processing (Phase 2 Quality Gate) ──────────────────────────────────
+image     = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+imageproc = "0.25"
 
 # ── Logging & Utilities ───────────────────────────────────────────────────────
 tracing            = "0.1"

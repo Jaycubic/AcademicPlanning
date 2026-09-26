@@ -9,10 +9,39 @@
 
 const express = require('express');
 const router = express.Router();
+const multer = require('multer');
 const ctrl = require('../controllers/masterClassPortalController');
+
+// Multer in-memory storage for screenshot uploads
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB max buffer limit
+});
+
+function handleMulterUpload(req, res, next) {
+  upload.single('screenshot')(req, res, (err) => {
+    if (err) {
+      console.error('[MasterClassPortal] Multer/upload error:', err.message);
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(400).json({
+          quality_passed: false,
+          reasons: ['Screenshot file exceeds maximum size of 8MB.'],
+        });
+      }
+      return res.status(400).json({
+        quality_passed: false,
+        reasons: ['Screenshot upload failed. Please try again.'],
+      });
+    }
+    next();
+  });
+}
 
 // JSON parser for requests mounted before global body-parsers
 const jsonParser = express.json({ limit: '1mb' });
+
+// Upload screenshot for synchronous quality gate check
+router.post('/upload-screenshot', handleMulterUpload, ctrl.uploadScreenshot);
 
 // Check registration window status, emergency override, and current fee
 router.get('/status', ctrl.getStatus);

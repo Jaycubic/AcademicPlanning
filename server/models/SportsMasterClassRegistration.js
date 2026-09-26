@@ -54,14 +54,21 @@ const SportsMasterClassRegistration = sequelize.define('sports_masterclass_regis
   },
   transaction_id: {
     type: DataTypes.STRING(12),
-    allowNull: false,
+    allowNull: true,
     unique: true,
     validate: {
-      is: {
-        args: /^[0-9]{12}$/,
-        msg: 'UTR must be exactly 12 digits',
+      is12Digits(value) {
+        if (value !== null && value !== undefined && value !== '') {
+          if (!/^[0-9]{12}$/.test(value)) {
+            throw new Error('UTR must be exactly 12 digits');
+          }
+        }
       },
     },
+  },
+  payment_screenshot_path: {
+    type: DataTypes.STRING(255),
+    allowNull: true,
   },
   qr_code_id: {
     type: DataTypes.INTEGER,

@@ -10,6 +10,7 @@ const SportsMasterClassRegistration = require('./SportsMasterClassRegistration')
 const SportsMasterClassAttendanceBoost = require('./SportsMasterClassAttendanceBoost');
 const SportsMasterClassQrCode = require('./SportsMasterClassQrCode');
 const SportsMasterClassRegistrationSettings = require('./SportsMasterClassRegistrationSettings');
+const SportsMasterClassPaymentProcessing = require('./SportsMasterClassPaymentProcessing');
 
 // Define associations
 User.belongsTo(Role, {
@@ -50,6 +51,7 @@ module.exports = {
   SportsMasterClassAttendanceBoost,
   SportsMasterClassQrCode,
   SportsMasterClassRegistrationSettings,
+  SportsMasterClassPaymentProcessing,
 };
 
 // Optional: Sync models with database (use in development)

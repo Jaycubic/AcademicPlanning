@@ -17,6 +17,26 @@ pub struct Config {
     pub portal_jwt_secret: String,
     /// Maximum DB pool connections (default 20)
     pub db_pool_max: u32,
+    /// Directory where uploaded screenshots are staged before registration
+    pub screenshot_staging_dir: String,
+    /// Permanent directory where screenshots are moved on successful registration
+    pub screenshot_permanent_dir: String,
+    /// Minimum width in pixels for screenshot quality gate
+    pub quality_min_width: u32,
+    /// Minimum height in pixels for screenshot quality gate
+    pub quality_min_height: u32,
+    /// Minimum file size in bytes for screenshot quality gate
+    pub quality_min_file_size_bytes: usize,
+    /// Maximum file size in bytes for screenshot quality gate
+    pub quality_max_file_size_bytes: usize,
+    /// Minimum brightness score (0-255)
+    pub quality_min_brightness: f64,
+    /// Maximum brightness score (0-255)
+    pub quality_max_brightness: f64,
+    /// Minimum contrast score
+    pub quality_min_contrast: f64,
+    /// Minimum sharpness score (Laplacian variance)
+    pub quality_min_sharpness: f64,
 }
 
 impl Config {
@@ -58,12 +78,70 @@ impl Config {
             .parse()
             .unwrap_or(20);
 
+        let screenshot_staging_dir = env::var("SCREENSHOT_STAGING_DIR")
+            .unwrap_or_else(|_| "./uploads/masterclass/staging".into());
+
+        let screenshot_permanent_dir = env::var("SCREENSHOT_PERMANENT_DIR")
+            .unwrap_or_else(|_| "./uploads/masterclass/permanent".into());
+
+        let quality_min_width: u32 = env::var("QUALITY_MIN_WIDTH")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(480);
+
+        let quality_min_height: u32 = env::var("QUALITY_MIN_HEIGHT")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(800);
+
+        let quality_min_file_size_kb: usize = env::var("QUALITY_MIN_FILE_SIZE_KB")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(15);
+        let quality_min_file_size_bytes = quality_min_file_size_kb * 1024;
+
+        let quality_max_file_size_mb: usize = env::var("QUALITY_MAX_FILE_SIZE_MB")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(8);
+        let quality_max_file_size_bytes = quality_max_file_size_mb * 1024 * 1024;
+
+        let quality_min_brightness: f64 = env::var("QUALITY_MIN_BRIGHTNESS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(15.0);
+
+        let quality_max_brightness: f64 = env::var("QUALITY_MAX_BRIGHTNESS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(240.0);
+
+        let quality_min_contrast: f64 = env::var("QUALITY_MIN_CONTRAST")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(15.0);
+
+        let quality_min_sharpness: f64 = env::var("QUALITY_MIN_SHARPNESS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(80.0);
+
         Ok(Config {
             database_url,
             port,
             internal_api_key,
             portal_jwt_secret,
             db_pool_max,
+            screenshot_staging_dir,
+            screenshot_permanent_dir,
+            quality_min_width,
+            quality_min_height,
+            quality_min_file_size_bytes,
+            quality_max_file_size_bytes,
+            quality_min_brightness,
+            quality_max_brightness,
+            quality_min_contrast,
+            quality_min_sharpness,
         })
     }
 }

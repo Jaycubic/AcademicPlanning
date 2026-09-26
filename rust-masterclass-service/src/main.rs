@@ -8,6 +8,7 @@ mod config;
 mod db;
 mod handlers;
 mod models;
+mod quality;
 
 use actix_web::dev::ServiceRequest;
 use actix_web::web::Data;
@@ -57,6 +58,7 @@ async fn main() -> anyhow::Result<()> {
 
     // ── Config ────────────────────────────────────────────────────────────────
     let config = Arc::new(config::Config::from_env()?);
+    let quality_config = quality::QualityConfig::from_app_config(&config);
     tracing::info!(port = config.port, "Starting rust-masterclass-service");
 
     // ── PostgreSQL Pool ───────────────────────────────────────────────────────
@@ -66,6 +68,7 @@ async fn main() -> anyhow::Result<()> {
     let state = web::Data::new(AppState {
         db,
         config: config.clone(),
+        quality_config,
     });
 
     let bind_addr = format!("127.0.0.1:{}", config.port);
@@ -100,7 +103,13 @@ async fn main() -> anyhow::Result<()> {
                     .route("/status", web::get().to(handlers::status::get_status))
                     .route("/lookup", web::post().to(handlers::lookup::lookup_student))
                     .route("/active-qr", web::get().to(handlers::qr::get_active_qr))
-                    .route("/register", web::post().to(handlers::register::register_student)),
+                    .route("/register", web::post().to(handlers::register::register_student))
+                    .route(
+                        "/upload-screenshot",
+                        web::post()
+                            .to(handlers::upload_screenshot::upload_screenshot)
+                            .app_data(web::PayloadConfig::new(8 * 1024 * 1024)),
+                    ),
             )
     })
     .bind(bind_addr)?

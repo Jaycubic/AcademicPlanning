@@ -26,6 +26,9 @@ import {
   FormControl,
   FormLabel,
   FormHelperText,
+  InputGroup,
+  InputLeftElement,
+  InputRightElement,
   Alert,
   AlertIcon,
   AlertTitle,
@@ -49,6 +52,7 @@ import {
   QrCodeIcon,
   SparklesIcon,
   InformationCircleIcon,
+  ShieldCheckIcon,
   DocumentCheckIcon,
   ClipboardDocumentIcon,
 } from '@heroicons/react/24/outline';

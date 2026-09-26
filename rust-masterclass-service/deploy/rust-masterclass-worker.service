@@ -1,0 +1,39 @@
+[Unit]
+Description=Academic Planning — Rust MasterClass Background Worker (OCR + Drive)
+After=network.target postgresql.service
+Requires=postgresql.service
+# The worker is independent of the main API service — it can start/stop separately.
+# Comment the line below if you want to start the worker without the API.
+Wants=rust-masterclass-service.service
+
+[Service]
+Type=simple
+
+# ── User and working directory ────────────────────────────────────────────────
+User=jofrey
+Group=jofrey
+WorkingDirectory=/opt/View/AcademicPlanning/rust-masterclass-service
+
+# Environment file — same .env as the main service (shares DB creds, OCR + Drive vars)
+EnvironmentFile=/opt/View/AcademicPlanning/rust-masterclass-service/.env
+
+# The worker binary — built alongside rust-masterclass-service from the same Cargo project
+ExecStart=/opt/View/AcademicPlanning/rust-masterclass-service/target/release/rust-masterclass-worker
+
+# Restart policy — on-failure means systemd restarts after a crash.
+# An in-flight OCR/Drive job that was mid-execution will be re-queued on restart
+# because the DB row stays in PROCESSING until the worker picks it up again;
+# the poll query only selects PENDING, so a crashed PROCESSING row needs a manual
+# reset or a separate stale-job reaper (add to Phase 6 admin actions if needed).
+Restart=on-failure
+RestartSec=10s
+
+# Security hardening
+NoNewPrivileges=true
+PrivateTmp=true
+
+# Resource limits
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

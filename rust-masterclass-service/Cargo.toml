@@ -7,6 +7,10 @@ edition = "2021"
 name = "rust-masterclass-service"
 path = "src/main.rs"
 
+[[bin]]
+name = "rust-masterclass-worker"
+path = "src/bin/worker.rs"
+
 [dependencies]
 # ── Web Framework ─────────────────────────────────────────────────────────────
 actix-web       = "4"
@@ -33,6 +37,10 @@ uuid       = { version = "1", features = ["v4", "serde"] }
 # ── Image processing (Phase 2 Quality Gate) ──────────────────────────────────
 image     = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 imageproc = "0.25"
+
+# ── HTTP client (Phase 5 — Google Drive upload) ───────────────────────────────
+reqwest   = { version = "0.11", default-features = false, features = ["json", "multipart", "rustls-tls"] }
+mime_guess = "2"
 
 # ── Logging & Utilities ───────────────────────────────────────────────────────
 tracing            = "0.1"

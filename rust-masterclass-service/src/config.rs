@@ -158,7 +158,7 @@ impl Config {
         let ocr_poll_interval_secs: u64 = env::var("OCR_POLL_INTERVAL_SECS")
             .ok()
             .and_then(|v| v.parse().ok())
-            .unwrap_or(15);
+            .unwrap_or(3);
 
         // ── Drive worker ──────────────────────────────────────────────────────
         let google_client_id = env::var("GOOGLE_CLIENT_ID")
@@ -181,7 +181,7 @@ impl Config {
         let drive_poll_interval_secs: u64 = env::var("DRIVE_POLL_INTERVAL_SECS")
             .ok()
             .and_then(|v| v.parse().ok())
-            .unwrap_or(10);
+            .unwrap_or(5);
 
         let drive_max_attempts: i32 = env::var("DRIVE_MAX_ATTEMPTS")
             .ok()

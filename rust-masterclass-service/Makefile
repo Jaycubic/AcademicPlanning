@@ -50,4 +50,52 @@ install:
 	sudo cp deploy/rust-masterclass-service.service /etc/systemd/system/
 	sudo systemctl daemon-reload
 	sudo systemctl enable $(SERVICE)
-	@echo "✓ systemd unit installed and enabled"
+	@echo "✓ $(SERVICE) unit installed and enabled"
+
+# ── Worker Targets ────────────────────────────────────────────────────────────
+WORKER_SERVICE = rust-masterclass-worker
+
+## Install worker systemd unit
+install-worker:
+	sudo cp deploy/rust-masterclass-worker.service /etc/systemd/system/
+	sudo systemctl daemon-reload
+	sudo systemctl enable $(WORKER_SERVICE)
+	@echo "✓ $(WORKER_SERVICE) unit installed and enabled"
+
+## Start worker
+start-worker:
+	sudo systemctl start $(WORKER_SERVICE)
+	@echo "✓ $(WORKER_SERVICE) started"
+
+## Stop worker
+stop-worker:
+	sudo systemctl stop $(WORKER_SERVICE)
+	@echo "✓ $(WORKER_SERVICE) stopped"
+
+## Restart worker
+restart-worker:
+	sudo systemctl restart $(WORKER_SERVICE)
+	sudo systemctl status $(WORKER_SERVICE) --no-pager
+	@echo "✓ $(WORKER_SERVICE) restarted"
+
+## Worker live logs
+logs-worker:
+	sudo journalctl -u $(WORKER_SERVICE) -f
+
+## Worker status
+status-worker:
+	sudo systemctl status $(WORKER_SERVICE) --no-pager
+
+## Restart both API service and worker
+restart-all: build
+	sudo systemctl restart $(SERVICE)
+	sudo systemctl restart $(WORKER_SERVICE)
+	@echo "✓ Both $(SERVICE) and $(WORKER_SERVICE) restarted"
+
+## Status of both services
+status-all:
+	@echo "=== $(SERVICE) ==="
+	@sudo systemctl status $(SERVICE) --no-pager || true
+	@echo ""
+	@echo "=== $(WORKER_SERVICE) ==="
+	@sudo systemctl status $(WORKER_SERVICE) --no-pager || true

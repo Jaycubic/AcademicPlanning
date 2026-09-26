@@ -99,17 +99,18 @@ const masterClassPortalController = {
 
   /**
    * POST /api/masterclass-portal/register
-   * Body: { stu_num, event_uid, boosted_sport_course, transaction_id, qr_code_id }
+   * Body: { stu_num, event_uid, boosted_sport_course, screenshot_ref, qr_code_id }
+   * Phase 3: screenshot_ref replaces transaction_id — OCR worker extracts UTR async.
    * Public — called once per selected event.
    */
   async register(req, res) {
     try {
-      const { stu_num, stuNum, event_uid, eventUid, boosted_sport_course, boostedSportCourse, transaction_id, transactionId, qr_code_id, qrCodeId } = req.body;
+      const { stu_num, stuNum, event_uid, eventUid, boosted_sport_course, boostedSportCourse, screenshot_ref, screenshotRef, qr_code_id, qrCodeId } = req.body;
       const normalizedPayload = {
         stu_num: (stu_num || stuNum || '').trim(),
         event_uid: (event_uid || eventUid || '').trim(),
         boosted_sport_course: (boosted_sport_course || boostedSportCourse || '').trim(),
-        transaction_id: (transaction_id || transactionId || '').trim(),
+        screenshot_ref: (screenshot_ref || screenshotRef || '').trim(),
         qr_code_id: Number(qr_code_id || qrCodeId),
       };
 
@@ -122,8 +123,8 @@ const masterClassPortalController = {
       if (!normalizedPayload.boosted_sport_course) {
         return res.status(400).json({ message: 'Boosted sport course is required' });
       }
-      if (!normalizedPayload.transaction_id) {
-        return res.status(400).json({ message: '12-digit UTR transaction ID is required' });
+      if (!normalizedPayload.screenshot_ref) {
+        return res.status(400).json({ message: 'Payment screenshot is required. Please upload your UPI screenshot first.' });
       }
 
       const clientIp = req.ip || req.connection?.remoteAddress || 'unknown';

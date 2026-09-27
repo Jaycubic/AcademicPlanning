@@ -475,8 +475,132 @@ pub async fn register_student(
         event_uid,
         screenshot_ref,
         stored_path = %stored_screenshot_path,
-        "Registration created successfully with screenshot; both OCR and Drive pipelines PENDING"
+        "Registration created successfully with screenshot; OCR will run inline-async"
     );
+
+    // 10. Fire-and-forget inline OCR — spawned as a tokio task so the HTTP response
+    //     returns immediately. The semaphore on AppState bounds parallelism: if 5
+    //     students submit at the same time, up to OCR_CONCURRENCY run in parallel and
+    //     the rest queue automatically (they're all async tasks, no thread starvation).
+    {
+        let db = state.db.clone();
+        let ocr_sem = state.ocr_semaphore.clone();
+        let screenshot_path_for_ocr = stored_screenshot_path.clone();
+        let reg_id = registration_id;
+
+        tokio::spawn(async move {
+            // Acquire semaphore permit — queues if all permits are taken
+            let _permit = match ocr_sem.acquire().await {
+                Ok(p) => p,
+                Err(_) => {
+                    tracing::error!(registration_id = reg_id, "OCR semaphore closed — skipping");
+                    return;
+                }
+            };
+
+            tracing::info!(registration_id = reg_id, "OCR: starting inline processing");
+
+            // Mark as PROCESSING
+            let _ = sqlx::query(
+                "UPDATE app.sports_masterclass_payment_processing \
+                 SET ocr_status = 'PROCESSING' WHERE registration_id = $1"
+            )
+            .bind(reg_id)
+            .execute(&db)
+            .await;
+
+            // Run OCR in blocking thread
+            let path = screenshot_path_for_ocr.clone();
+            let outcome = tokio::task::spawn_blocking(move || {
+                crate::ocr::run_ocr_pipeline(&path)
+            }).await;
+
+            let outcome = match outcome {
+                Ok(o) => o,
+                Err(e) => {
+                    tracing::error!(registration_id = reg_id, error = %e, "OCR: spawn_blocking panicked");
+                    let _ = sqlx::query(
+                        "UPDATE app.sports_masterclass_payment_processing \
+                         SET ocr_status = 'PENDING', ocr_attempts = ocr_attempts + 1, \
+                         ocr_last_error = $1 WHERE registration_id = $2"
+                    )
+                    .bind(format!("spawn_blocking panic: {}", e))
+                    .bind(reg_id)
+                    .execute(&db)
+                    .await;
+                    return;
+                }
+            };
+
+            // Apply OCR outcome
+            match outcome {
+                crate::ocr::OcrOutcome::Extracted { utr, confidence, matched_label, raw_text } => {
+                    // Check duplicate UTR
+                    let is_dup: bool = sqlx::query_scalar(
+                        "SELECT EXISTS(SELECT 1 FROM app.sports_masterclass_registrations \
+                         WHERE transaction_id = $1 AND id <> $2)"
+                    )
+                    .bind(&utr)
+                    .bind(reg_id)
+                    .fetch_one(&db)
+                    .await
+                    .unwrap_or(false);
+
+                    if is_dup {
+                        tracing::warn!(registration_id = reg_id, utr, "OCR: duplicate UTR — flagging");
+                        let _ = sqlx::query(
+                            "UPDATE app.sports_masterclass_payment_processing \
+                             SET ocr_status = 'DUPLICATE_FLAGGED', extracted_utr = $1, \
+                             ocr_confidence = $2, ocr_raw_text = $3, ocr_matched_label = $4, \
+                             ocr_completed_at = NOW() WHERE registration_id = $5"
+                        )
+                        .bind(&utr).bind(&confidence).bind(&raw_text).bind(&matched_label).bind(reg_id)
+                        .execute(&db).await;
+                    } else {
+                        tracing::info!(registration_id = reg_id, utr, confidence, "OCR: extracted UTR");
+                        let _ = sqlx::query(
+                            "UPDATE app.sports_masterclass_payment_processing \
+                             SET ocr_status = 'COMPLETED', extracted_utr = $1, \
+                             ocr_confidence = $2, ocr_raw_text = $3, ocr_matched_label = $4, \
+                             ocr_completed_at = NOW() WHERE registration_id = $5"
+                        )
+                        .bind(&utr).bind(&confidence).bind(&raw_text).bind(&matched_label).bind(reg_id)
+                        .execute(&db).await;
+
+                        let _ = sqlx::query(
+                            "UPDATE app.sports_masterclass_registrations \
+                             SET transaction_id = $1 WHERE id = $2"
+                        )
+                        .bind(&utr).bind(reg_id)
+                        .execute(&db).await;
+                    }
+                }
+                crate::ocr::OcrOutcome::NotFound { raw_text } => {
+                    tracing::info!(registration_id = reg_id, "OCR: no UTR found — marking FAILED");
+                    let _ = sqlx::query(
+                        "UPDATE app.sports_masterclass_payment_processing \
+                         SET ocr_status = 'FAILED', ocr_raw_text = $1, \
+                         ocr_last_error = 'No unambiguous UTR found in the image.', \
+                         ocr_completed_at = NOW() WHERE registration_id = $2"
+                    )
+                    .bind(&raw_text).bind(reg_id)
+                    .execute(&db).await;
+                }
+                crate::ocr::OcrOutcome::PipelineError { message } => {
+                    tracing::warn!(registration_id = reg_id, error = %message, "OCR: pipeline error");
+                    let _ = sqlx::query(
+                        "UPDATE app.sports_masterclass_payment_processing \
+                         SET ocr_status = 'PENDING', ocr_attempts = ocr_attempts + 1, \
+                         ocr_last_error = $1 WHERE registration_id = $2"
+                    )
+                    .bind(&message).bind(reg_id)
+                    .execute(&db).await;
+                }
+            }
+
+            tracing::info!(registration_id = reg_id, "OCR: inline processing complete");
+        });
+    }
 
     Ok(HttpResponse::Created().json(RegistrationCreatedResponse {
         id: inserted.id,

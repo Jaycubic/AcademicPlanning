@@ -11,6 +11,7 @@
 
 use rust_masterclass_service::{config::Config, db, drive, ocr::resolve_screenshot_path};
 
+use chrono::Timelike;
 use sqlx::PgPool;
 use std::sync::Arc;
 use std::time::Duration;
@@ -53,14 +54,33 @@ async fn drive_loop(pool: PgPool, cfg: Arc<Config>, cache: Arc<drive::TokenCache
     let poll_interval = Duration::from_secs(cfg.drive_poll_interval_secs);
     let semaphore = Arc::new(Semaphore::new(cfg.drive_upload_concurrency));
 
+    // DRIVE_MIDNIGHT_ONLY: if "true" (default), only process uploads between 00:00–05:59 local time.
+    let midnight_only = std::env::var("DRIVE_MIDNIGHT_ONLY")
+        .unwrap_or_else(|_| "true".to_string())
+        .to_lowercase() != "false";
+
     tracing::info!(
         max_attempts,
         poll_interval_secs = cfg.drive_poll_interval_secs,
         concurrency = cfg.drive_upload_concurrency,
+        midnight_only,
         "Drive worker loop started"
     );
 
     loop {
+        // Midnight-only gate: skip processing outside the 00–05 hour window.
+        if midnight_only {
+            let current_hour = chrono::Local::now().hour();
+            if current_hour >= 6 {
+                tracing::debug!(
+                    current_hour,
+                    "Drive: outside midnight window (00–05) — sleeping 30 min"
+                );
+                tokio::time::sleep(Duration::from_secs(30 * 60)).await;
+                continue;
+            }
+        }
+
         match poll_drive_batch(&pool, max_attempts).await {
             Ok(jobs) if jobs.is_empty() => {
                 tracing::debug!("Drive: no PENDING rows — sleeping");

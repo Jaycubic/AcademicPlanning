@@ -11,7 +11,7 @@ import {
 } from '@chakra-ui/react';
 import {
   MagnifyingGlassIcon, ArrowPathIcon, ChevronLeftIcon, ChevronRightIcon,
-  ArrowTopRightOnSquareIcon, CloudArrowUpIcon, ClockIcon,
+  ArrowTopRightOnSquareIcon, CloudArrowUpIcon, ClockIcon, EyeIcon,
 } from '@heroicons/react/24/outline';
 import { sportsMasterClassService } from '../services/sportsMasterClassService';
 
@@ -301,6 +301,7 @@ export default function SportsMasterClassDashboard() {
                   <Th>Fee</Th>
                   <Th>Boost Status</Th>
                   <Th>Submitted</Th>
+                  <Th>Action</Th>
                 </Tr>
               </Thead>
               <Tbody>
@@ -410,6 +411,18 @@ export default function SportsMasterClassDashboard() {
                       )}
                     </Td>
                     <Td fontSize="xs" color="gray.500">{formatDateTime(reg.submitted_at)}</Td>
+                    <Td>
+                      <Tooltip label="View Payment Screenshot" fontSize="xs">
+                        <IconButton
+                          icon={<Box as={EyeIcon} w={4} h={4} />}
+                          size="xs"
+                          variant="ghost"
+                          colorScheme="blue"
+                          aria-label="View screenshot"
+                          onClick={() => handleOpenProcessing(reg)}
+                        />
+                      </Tooltip>
+                    </Td>
                   </Tr>
                 ))}
               </Tbody>

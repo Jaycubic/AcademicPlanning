@@ -8,13 +8,15 @@ mod config;
 mod db;
 mod handlers;
 mod models;
+mod ocr;
 mod quality;
 
 use actix_web::dev::ServiceRequest;
 use actix_web::web::Data;
 use actix_web::{middleware, web, App, Error, HttpResponse, HttpServer};
-use handlers::AppState;
+use handlers::{AppState, OCR_CONCURRENCY};
 use std::sync::Arc;
+use tokio::sync::Semaphore;
 
 // ─── Auth middleware: X-Internal-Key ─────────────────────────────────────────
 async fn check_internal_key(
@@ -69,6 +71,7 @@ async fn main() -> anyhow::Result<()> {
         db,
         config: config.clone(),
         quality_config,
+        ocr_semaphore: Arc::new(Semaphore::new(OCR_CONCURRENCY)),
     });
 
     let bind_addr = format!("127.0.0.1:{}", config.port);

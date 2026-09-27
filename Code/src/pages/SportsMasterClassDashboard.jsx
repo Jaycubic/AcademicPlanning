@@ -556,7 +556,9 @@ export default function SportsMasterClassDashboard() {
                     textAlign="center"
                   >
                     {(() => {
-                      const screenshotUrl = `/api/sports-masterclass-registrations/${selectedReg?.id}/screenshot`;
+                      const token = typeof window !== 'undefined' ? (localStorage.getItem('token') || '') : '';
+                      const tokenParam = token ? `?token=${encodeURIComponent(token)}` : '';
+                      const screenshotUrl = `/api/sports-masterclass-registrations/${selectedReg?.id}/screenshot${tokenParam}`;
                       return (
                         <VStack spacing={2}>
                           <Image

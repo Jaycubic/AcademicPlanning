@@ -2,13 +2,13 @@
 const express = require('express');
 const router = express.Router();
 const sportsMasterClassRegistrationController = require('../controllers/sportsMasterClassRegistrationController');
-const { validateToken } = require('../middleware/auth');
+const { validateToken, validateTokenOnlyJwt } = require('../middleware/auth');
 
 // All registration admin routes protected by validateToken
 router.get('/', validateToken, sportsMasterClassRegistrationController.getAllRegistrations);
 router.get('/summary', validateToken, sportsMasterClassRegistrationController.getRegistrationSummary);
 router.get('/:id/processing', validateToken, sportsMasterClassRegistrationController.getPaymentProcessing);
-router.get('/:id/screenshot', validateToken, sportsMasterClassRegistrationController.getScreenshot);
+router.get('/:id/screenshot', validateTokenOnlyJwt, sportsMasterClassRegistrationController.getScreenshot);
 router.post('/', validateToken, sportsMasterClassRegistrationController.createRegistration);
 router.post('/recalculate-all', validateToken, sportsMasterClassRegistrationController.recalculateAllBoosts);
 router.post('/:id/recalculate-boost', validateToken, sportsMasterClassRegistrationController.recalculateSingleBoost);

@@ -190,7 +190,10 @@ const experientialLearningAuditingController = {
         where: { class_year: batch, ...cohortFilter },
         attributes: [
           'student_id',
-          [sequelize.fn('MAX', sequelize.cast(sequelize.col('my_term'), 'INTEGER')), 'max_term']
+          [
+            sequelize.literal(`MAX(CASE WHEN "my_term" ~ '^[0-9]+(\\.[0-9]+)?$' THEN CAST("my_term" AS NUMERIC) ELSE NULL END)`),
+            'max_term'
+          ]
         ],
         group: ['student_id'],
         raw: true

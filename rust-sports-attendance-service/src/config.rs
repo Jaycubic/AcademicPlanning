@@ -21,65 +21,126 @@ pub struct Config {
     pub lock_ttl_secs: usize,
 }
 
+/// Retrieves and sanitizes an environment variable:
+/// - Trims leading and trailing whitespace
+/// - Handles accidental inline comments (e.g. `VAL # comment` or `# comment`)
+/// - Strips enclosing quotes if present (e.g. `"val"` or `'val'`)
+/// - Returns `None` if empty
+fn clean_env(key: &str) -> Option<String> {
+    env::var(key).ok().and_then(|val| {
+        let trimmed = val.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+
+        // If quoted like "..." or '...', preserve inner content and strip quotes
+        if (trimmed.starts_with('"') && trimmed.ends_with('"') && trimmed.len() >= 2)
+            || (trimmed.starts_with('\'') && trimmed.ends_with('\'') && trimmed.len() >= 2)
+        {
+            let inner = trimmed[1..trimmed.len() - 1].trim();
+            if inner.is_empty() {
+                return None;
+            }
+            return Some(inner.to_string());
+        }
+
+        // Strip inline comments starting with '#'
+        let without_comment = match trimmed.find('#') {
+            Some(idx) => trimmed[..idx].trim(),
+            None => trimmed,
+        };
+
+        let final_val = without_comment.trim_matches(|c| c == '"' || c == '\'').trim();
+        if final_val.is_empty() {
+            None
+        } else {
+            Some(final_val.to_string())
+        }
+    })
+}
+
+fn percent_encode(s: &str) -> String {
+    let mut encoded = String::with_capacity(s.len());
+    for b in s.bytes() {
+        match b {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                encoded.push(b as char);
+            }
+            _ => {
+                encoded.push_str(&format!("%{:02X}", b));
+            }
+        }
+    }
+    encoded
+}
+
 impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
         dotenv::dotenv().ok();
 
         // ── PostgreSQL ───────────────────────────────────────────────────────────
-        let database_url = match env::var("DATABASE_URL") {
-            Ok(url) if url.starts_with("postgres") => {
+        let database_url = match clean_env("DATABASE_URL") {
+            Some(url) if url.starts_with("postgres") => {
                 tracing::info!("DB: using DATABASE_URL");
                 url
             }
             _ => {
-                let name = env::var("DBP_NAME").unwrap_or_else(|_| "academicplanning".into());
-                let user = env::var("DBP_USER").unwrap_or_else(|_| "postgres".into());
-                let pass = env::var("DBP_PASSWORD").unwrap_or_default();
-                let host = env::var("DBP_HOST").unwrap_or_else(|_| "127.0.0.1".into());
-                let port = env::var("DBP_PORT").unwrap_or_else(|_| "5432".into());
-                let url = format!("postgres://{}:{}@{}:{}/{}", user, pass, host, port, name);
+                let name = clean_env("DBP_NAME").unwrap_or_else(|| "academicplanning".into());
+                let user = clean_env("DBP_USER").unwrap_or_else(|| "postgres".into());
+                let pass = clean_env("DBP_PASSWORD").unwrap_or_default();
+                let host = clean_env("DBP_HOST").unwrap_or_else(|| "127.0.0.1".into());
+                let port = clean_env("DBP_PORT").unwrap_or_else(|| "5432".into());
+                let encoded_pass = percent_encode(&pass);
+                let url = format!("postgres://{}:{}@{}:{}/{}", user, encoded_pass, host, port, name);
                 tracing::info!("DB: using DBP_* vars -> host={} db={}", host, name);
                 url
             }
         };
 
         // ── Redis ────────────────────────────────────────────────────────────────
-        let redis_url = match env::var("REDIS_URL") {
-            Ok(url) if !url.is_empty() => url,
-            _ => {
-                let host = env::var("REDIS_HOST").unwrap_or_else(|_| "127.0.0.1".into());
-                let port = env::var("REDIS_PORT").unwrap_or_else(|_| "6379".into());
-                match env::var("REDIS_PASSWORD").ok().filter(|p| !p.is_empty()) {
-                    Some(pass) => format!("redis://:{}@{}:{}", pass, host, port),
+        let redis_url = match clean_env("REDIS_URL") {
+            Some(url) => {
+                tracing::info!("Redis: using REDIS_URL");
+                url
+            }
+            None => {
+                let host = clean_env("REDIS_HOST").unwrap_or_else(|| "127.0.0.1".into());
+                let port = clean_env("REDIS_PORT").unwrap_or_else(|| "6379".into());
+                let pass = clean_env("REDIS_PASSWORD");
+                let has_pass = pass.is_some();
+                let url = match pass {
+                    Some(p) => format!("redis://:{}@{}:{}", percent_encode(&p), host, port),
                     None => format!("redis://{}:{}", host, port),
-                }
+                };
+                tracing::info!(
+                    "Redis: using host={} port={} (authenticated: {})",
+                    host,
+                    port,
+                    has_pass
+                );
+                url
             }
         };
 
         Ok(Config {
             database_url,
             redis_url,
-            port: env::var("RUST_SPORTS_PORT")
-                .unwrap_or_else(|_| "8088".into())
-                .parse()
+            port: clean_env("RUST_SPORTS_PORT")
+                .and_then(|v| v.parse().ok())
                 .unwrap_or(8088),
-            internal_api_key: env::var("RUST_INTERNAL_KEY")
-                .unwrap_or_else(|_| "sports-attendance-internal-secret".into()),
-            max_concurrent_students: env::var("MAX_CONCURRENT_STUDENTS")
-                .unwrap_or_else(|_| "1".into())
-                .parse()
+            internal_api_key: clean_env("RUST_INTERNAL_KEY")
+                .unwrap_or_else(|| "sports-attendance-internal-secret".into()),
+            max_concurrent_students: clean_env("MAX_CONCURRENT_STUDENTS")
+                .and_then(|v| v.parse().ok())
                 .unwrap_or(1),
-            db_pool_max: env::var("DB_POOL_MAX")
-                .unwrap_or_else(|_| "6".into())
-                .parse()
+            db_pool_max: clean_env("DB_POOL_MAX")
+                .and_then(|v| v.parse().ok())
                 .unwrap_or(6),
-            schedule_interval_secs: env::var("SCHEDULE_INTERVAL_SECS")
-                .unwrap_or_else(|_| "120".into())
-                .parse()
+            schedule_interval_secs: clean_env("SCHEDULE_INTERVAL_SECS")
+                .and_then(|v| v.parse().ok())
                 .unwrap_or(120),
-            lock_ttl_secs: env::var("LOCK_TTL_SECS")
-                .unwrap_or_else(|_| "180".into())
-                .parse()
+            lock_ttl_secs: clean_env("LOCK_TTL_SECS")
+                .and_then(|v| v.parse().ok())
                 .unwrap_or(180),
         })
     }

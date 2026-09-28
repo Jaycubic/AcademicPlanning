@@ -378,6 +378,11 @@ async function generateSportsAttendance() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function startCronJob() {
+  if (process.env.DISABLE_NODE_SPORTS_ATTENDANCE_CRON === 'true') {
+    logger.info('Node sports attendance generation cron is disabled (handled by Rust sports attendance microservice).');
+    return;
+  }
+
   logger.info('Cron job started: Generating sports attendance every 2 minutes.');
 
   const lastSyncKey = 'lastSyncSportsAttendance';
@@ -403,32 +408,41 @@ async function startCronJob() {
 }
 
 /**
- * Returns true if the attendance rebuild cron is currently running.
+ * Checks whether attendance generation is currently running, either
+ * in this Node process or in the distributed Rust microservice (via Redis).
+ */
+async function isSystemRebuilding() {
+  if (isRunning) return true;
+  try {
+    const running = await redisClient.get('attendance:is_running');
+    if (running === '1') return true;
+    const lock = await redisClient.get('attendance:generation:lock');
+    return !!lock;
+  } catch (err) {
+    return isRunning;
+  }
+}
+
+/**
+ * Returns true if the attendance rebuild is currently running locally.
  */
 function isRebuilding() {
   return isRunning;
 }
 
 /**
- * Returns a promise that resolves once the current rebuild finishes.
+ * Returns a promise that resolves once the current rebuild finishes (locally or in Rust microservice).
  * If no rebuild is running, resolves immediately.
  * Polls every `intervalMs` (default 500ms), times out after `timeoutMs` (default 120s).
  */
-function waitForRebuildComplete(timeoutMs = 120000, intervalMs = 500) {
-  return new Promise((resolve, reject) => {
-    if (!isRunning) return resolve();
-    const start = Date.now();
-    const timer = setInterval(() => {
-      if (!isRunning) {
-        clearInterval(timer);
-        return resolve();
-      }
-      if (Date.now() - start > timeoutMs) {
-        clearInterval(timer);
-        return reject(new Error('Timed out waiting for attendance rebuild to complete'));
-      }
-    }, intervalMs);
-  });
+async function waitForRebuildComplete(timeoutMs = 120000, intervalMs = 500) {
+  const start = Date.now();
+  while (await isSystemRebuilding()) {
+    if (Date.now() - start > timeoutMs) {
+      throw new Error('Timed out waiting for attendance rebuild to complete');
+    }
+    await new Promise(resolve => setTimeout(resolve, intervalMs));
+  }
 }
 
-module.exports = { startCronJob, isRebuilding, waitForRebuildComplete };
+module.exports = { startCronJob, isRebuilding, waitForRebuildComplete, isSystemRebuilding };

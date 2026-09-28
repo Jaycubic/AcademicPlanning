@@ -2,7 +2,20 @@
 const { Op } = require('sequelize');
 const PgDegreeProgressAudit = require('../../models/PgDegreeProgressAudit');
 const PgGraduationProjectShortfall = require('../../models/PgMscAudit/PgGraduationProjectShortfall');
+const PgGraduationProjectCache = require('../../models/PgMscAudit/PgGraduationProjectCache');
 const { getAuditManager } = require('../../utils/AuditManager');
+
+/**
+ * Standardizes term inputs like "Term - 1", "Term- 1", "Term -1" -> "Term-1"
+ */
+function normalizeTerm(rawPeriod) {
+    if (!rawPeriod) return '';
+    const match = rawPeriod.match(/Term\s*-\s*(\d+)/i);
+    if (match) {
+        return `Term-${match[1]}`;
+    }
+    return rawPeriod.trim();
+}
 
 function normalizePeriod(s) {
     if (!s) return '';
@@ -11,6 +24,21 @@ function normalizePeriod(s) {
     const semMatch = s.toString().match(/Sem(ester)?\s*-?\s*(\d+)/i);
     if (semMatch) return parseInt(semMatch[2], 10);
     return null;
+}
+
+/**
+ * Builds an inclusive array of terms. E.g., Term-5 -> [Term-1, Term-2, Term-3, Term-4, Term-5]
+ */
+function getInclusiveTerms(targetTerm) {
+    const match = targetTerm.match(/Term-(\d+)/i);
+    if (!match) return [targetTerm];
+
+    const maxTerm = parseInt(match[1], 10);
+    const terms = [];
+    for (let i = 1; i <= maxTerm; i++) {
+        terms.push(`Term-${i}`);
+    }
+    return terms;
 }
 
 const pgGraduationProjectAuditController = {
@@ -31,6 +59,9 @@ const pgGraduationProjectAuditController = {
             return res.status(400).json({ message: 'Invalid period format detected. Must contain a numeric term.' });
         }
 
+        const normalizedPeriod = normalizeTerm(period);
+        const inclusiveTerms = getInclusiveTerms(normalizedPeriod);
+
         const auditManager = getAuditManager();
         let isLocked = false;
 
@@ -46,11 +77,35 @@ const pgGraduationProjectAuditController = {
                 where: { batch, academic_year: academicYear, period: period }
             });
 
-            // 2. Short Circuit check: Only trigger from Term 4 onwards
-            if (periodNum < 4) {
-                console.log(`[PG Graduation Project Audit] Audit skipped for term < 4 (current term: ${periodNum}) for ${batch}.`);
-                return res.status(200).json({ message: 'Audit skipped. Graduation Project starts in Term-4.', flaggedCount: 0 });
+            // 2. Look up the annexure cache to find which term(s) graduation project is scheduled
+            const gpCacheRecords = await PgGraduationProjectCache.findAll({
+                where: {
+                    batch,
+                    semester: { [Op.in]: inclusiveTerms }
+                },
+                attributes: ['semester', 'mandatory_courses'],
+                raw: true,
+            });
+
+            if (gpCacheRecords.length === 0) {
+                // No graduation project defined in annexure for this batch up to this term — skip
+                console.log(`[PG Graduation Project Audit] No Graduation Project found in annexure cache for ${batch} up to ${period}. Skipping.`);
+                return res.status(200).json({
+                    message: `Audit skipped. No Graduation Project scheduled up to ${period} for this batch.`,
+                    flaggedCount: 0
+                });
             }
+
+            // Find the earliest and latest scheduled terms from the cache
+            const scheduledTermNums = gpCacheRecords
+                .map(r => normalizePeriod(r.semester))
+                .filter(t => t !== null)
+                .sort((a, b) => a - b);
+
+            const earliestScheduledTerm = scheduledTermNums[0];
+            const latestScheduledTerm = scheduledTermNums[scheduledTermNums.length - 1];
+
+            console.log(`[PG Graduation Project Audit] Graduation Project scheduled at term(s): ${scheduledTermNums.join(', ')} for ${batch}. Auditing at term ${periodNum}.`);
 
             // 3. Fetch All Eligible Students for this batch
             const allStudents = await PgDegreeProgressAudit.findAll({
@@ -92,35 +147,35 @@ const pgGraduationProjectAuditController = {
                 });
             }
 
-            // 5. Audit Logic
+            // 5. Audit Logic — driven by annexure-scheduled term, not hardcoded
             const shortfallRecords = [];
             for (const student of allStudents) {
                 const sId = student.student_id;
                 const studentGradRecords = gradMap[sId] || [];
 
-                // Filter valid grad records to only those taken in Term-4 or higher
-                const validGradRecords = studentGradRecords.filter(r => r.termNum >= 4);
+                // Filter valid grad records to only those taken in the scheduled term or later
+                const validGradRecords = studentGradRecords.filter(r => r.termNum >= earliestScheduledTerm);
 
                 let missing = [];
                 let failed = [];
 
                 if (validGradRecords.length === 0) {
-                    // Rule: By Term 4, they must be enrolled
+                    // By the scheduled term, they must be enrolled
                     missing.push('Graduation Project');
                 } else {
                     // Evaluate grades
                     let hasPassed = validGradRecords.some(r => r.result === 'Pass');
 
                     if (!hasPassed) {
-                        if (periodNum === 4) {
-                            // In term 4, NULL is acceptable (means currently enrolled).
+                        if (periodNum <= latestScheduledTerm) {
+                            // In the scheduled term range, NULL/pending is acceptable (means currently enrolled).
                             const hasPending = validGradRecords.some(r => r.result === null || r.result === '');
                             if (!hasPending) {
-                                // If they have records but none are Pass and none are Pending, it means it's graded and failed
+                                // Has records but none Pass and none Pending = graded and failed
                                 failed.push('Graduation Project');
                             }
                         } else {
-                            // In term 5+, MUST have passed. Pending is no longer acceptable.
+                            // Past the scheduled term range, MUST have passed. Pending is no longer acceptable.
                             failed.push('Graduation Project');
                         }
                     }

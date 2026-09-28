@@ -49,6 +49,7 @@ const { startCapstoneCourseCronJob } = require('./cron/updatePgCapstoneCourse');
 const { startPgSpecializationCourseCronJob } = require('./cron/updatePgSpecializationCourse');
 const { startExperientialLearningCronJob } = require('./cron/updatePgExperientialLearningCourse');
 const { startPgElectiveCourseCronJob } = require('./cron/updatePgElectiveCourse');
+const { startGraduationProjectCourseCronJob } = require('./cron/updatePgGraduationProjectCourse');
 
 
 // Import and start background workers
@@ -365,6 +366,7 @@ const startServer = async () => {
     startPgSpecializationCourseCronJob();
     startExperientialLearningCronJob();
     startPgElectiveCourseCronJob();
+    startGraduationProjectCourseCronJob();
     logger.info(`Server running on port ${PORT}`);
   });
   return _server;

@@ -18,6 +18,7 @@ const PgSpecializationCache = require('../models/PgMscAudit/PgSpecializationCach
 const PgExperientialLearningCache = require('../models/PgMscAudit/PgExperientialLearningCache');
 const PgElectiveCourseCache = require('../models/PgMscAudit/PgElectiveCourseCache');
 const PgValueAddedCache = require('../models/PgMscAudit/PgValueAddedCache');
+const PgGraduationProjectCache = require('../models/PgMscAudit/PgGraduationProjectCache');
 
 // Cron update functions (to repopulate caches after import)
 const { updateMandatoryCoursesCache } = require('../cron/updateMandatoryCoursesCache');
@@ -31,6 +32,7 @@ const { updatePgSpecializationCourse } = require('../cron/updatePgSpecialization
 const { updatePgExperientialLearningCourse } = require('../cron/updatePgExperientialLearningCourse');
 const { updatePgElectiveCourse } = require('../cron/updatePgElectiveCourse');
 const { updatePgValueAddedCourse } = require('../cron/updatePgValueAddedCourse');
+const { updatePgGraduationProjectCourse } = require('../cron/updatePgGraduationProjectCourse');
 
 async function findUserRowWithRefreshToken() {
   const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
@@ -211,6 +213,7 @@ async function importAnnexureData() {
       await PgExperientialLearningCache.destroy({ where: {}, transaction: t });
       await PgElectiveCourseCache.destroy({ where: {}, transaction: t });
       await PgValueAddedCache.destroy({ where: {}, transaction: t });
+      await PgGraduationProjectCache.destroy({ where: {}, transaction: t });
       console.log('[ImportAnnexure] All dependent cache tables truncated.');
 
       let successCount = 0;
@@ -263,7 +266,8 @@ async function importAnnexureData() {
         updatePgSpecializationCourse(),
         updatePgExperientialLearningCourse(),
         updatePgElectiveCourse(),
-        updatePgValueAddedCourse()
+        updatePgValueAddedCourse(),
+        updatePgGraduationProjectCourse()
       ]).then(() => {
         console.log('[ImportAnnexure] All cache rebuilds completed successfully.');
       }).catch((err) => {

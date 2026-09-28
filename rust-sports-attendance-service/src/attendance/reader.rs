@@ -1,5 +1,4 @@
 // rust-sports-attendance-service/src/attendance/reader.rs
-use bigdecimal::BigDecimal;
 use chrono::NaiveDate;
 use sqlx::PgPool;
 use std::collections::HashSet;

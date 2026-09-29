@@ -297,8 +297,8 @@ def sync_devicelog():
       [PA] AS pa,
       [StuNum] AS stu_num
     FROM [dbo].[SportsAtt_DeviceLog1Part1]
-    WHERE CONVERT(date, [PunchDate], 105) >= CAST(? AS date)
-    ORDER BY CONVERT(date, [PunchDate], 105), [PunchTime]
+    WHERE (CASE WHEN LEN([PunchDate])=10 AND ISDATE(SUBSTRING([PunchDate],7,4)+SUBSTRING([PunchDate],4,2)+SUBSTRING([PunchDate],1,2))=1 THEN CONVERT(date, SUBSTRING([PunchDate],7,4)+SUBSTRING([PunchDate],4,2)+SUBSTRING([PunchDate],1,2), 112) END) >= CAST(? AS date)
+    ORDER BY (CASE WHEN LEN([PunchDate])=10 AND ISDATE(SUBSTRING([PunchDate],7,4)+SUBSTRING([PunchDate],4,2)+SUBSTRING([PunchDate],1,2))=1 THEN CONVERT(date, SUBSTRING([PunchDate],7,4)+SUBSTRING([PunchDate],4,2)+SUBSTRING([PunchDate],1,2), 112) END), [PunchTime]
     """
     source_df = pd.read_sql_query(qry_source, mssql_engine, params=(last_date_str,))
     print(f"[{datetime.now().isoformat()}] Fetched {len(source_df)} new records from source devicelog (since {last_date_str}).")
@@ -380,8 +380,8 @@ def sync_schedule():
       [Term] AS term,
       [TimeSlot] AS time_slot
     FROM [dbo].[SportsStudentScheduleandDate]
-    WHERE CONVERT(date, [Date], 105) >= CAST(? AS date) OR [Date] IS NULL
-    ORDER BY CONVERT(date, [Date], 105)
+    WHERE (CASE WHEN LEN([Date])=10 AND ISDATE(SUBSTRING([Date],7,4)+SUBSTRING([Date],4,2)+SUBSTRING([Date],1,2))=1 THEN CONVERT(date, SUBSTRING([Date],7,4)+SUBSTRING([Date],4,2)+SUBSTRING([Date],1,2), 112) END) >= CAST(? AS date) OR [Date] IS NULL
+    ORDER BY (CASE WHEN LEN([Date])=10 AND ISDATE(SUBSTRING([Date],7,4)+SUBSTRING([Date],4,2)+SUBSTRING([Date],1,2))=1 THEN CONVERT(date, SUBSTRING([Date],7,4)+SUBSTRING([Date],4,2)+SUBSTRING([Date],1,2), 112) END)
     """
     source_df = pd.read_sql_query(qry_source, mssql_engine, params=(last_date_str,))
     print(f"[{datetime.now().isoformat()}] Fetched {len(source_df)} new records from source schedule (since {last_date_str}).")
@@ -465,10 +465,10 @@ def sync_backfill():
 
     # ── Step 1: Get all distinct punch dates available in MSSQL for the window ──
     mssql_dates_sql = """
-    SELECT DISTINCT CONVERT(date, [PunchDate], 105) AS punch_date
+    SELECT DISTINCT (CASE WHEN LEN([PunchDate])=10 AND ISDATE(SUBSTRING([PunchDate],7,4)+SUBSTRING([PunchDate],4,2)+SUBSTRING([PunchDate],1,2))=1 THEN CONVERT(date, SUBSTRING([PunchDate],7,4)+SUBSTRING([PunchDate],4,2)+SUBSTRING([PunchDate],1,2), 112) END) AS punch_date
     FROM [dbo].[SportsAtt_DeviceLog1Part1]
-    WHERE CONVERT(date, [PunchDate], 105) >= CAST(? AS date)
-      AND CONVERT(date, [PunchDate], 105) <= CAST(? AS date)
+    WHERE (CASE WHEN LEN([PunchDate])=10 AND ISDATE(SUBSTRING([PunchDate],7,4)+SUBSTRING([PunchDate],4,2)+SUBSTRING([PunchDate],1,2))=1 THEN CONVERT(date, SUBSTRING([PunchDate],7,4)+SUBSTRING([PunchDate],4,2)+SUBSTRING([PunchDate],1,2), 112) END) >= CAST(? AS date)
+      AND (CASE WHEN LEN([PunchDate])=10 AND ISDATE(SUBSTRING([PunchDate],7,4)+SUBSTRING([PunchDate],4,2)+SUBSTRING([PunchDate],1,2))=1 THEN CONVERT(date, SUBSTRING([PunchDate],7,4)+SUBSTRING([PunchDate],4,2)+SUBSTRING([PunchDate],1,2), 112) END) <= CAST(? AS date)
     """
     mssql_dates_df = pd.read_sql_query(
         mssql_dates_sql, mssql_engine, params=(backfill_from, today_str)
@@ -518,8 +518,8 @@ def sync_backfill():
       [PA]          AS pa,
       [StuNum]      AS stu_num
     FROM [dbo].[SportsAtt_DeviceLog1Part1]
-    WHERE CONVERT(date, [PunchDate], 105) IN ({placeholders})
-    ORDER BY CONVERT(date, [PunchDate], 105), [PunchTime]
+    WHERE (CASE WHEN LEN([PunchDate])=10 AND ISDATE(SUBSTRING([PunchDate],7,4)+SUBSTRING([PunchDate],4,2)+SUBSTRING([PunchDate],1,2))=1 THEN CONVERT(date, SUBSTRING([PunchDate],7,4)+SUBSTRING([PunchDate],4,2)+SUBSTRING([PunchDate],1,2), 112) END) IN ({placeholders})
+    ORDER BY (CASE WHEN LEN([PunchDate])=10 AND ISDATE(SUBSTRING([PunchDate],7,4)+SUBSTRING([PunchDate],4,2)+SUBSTRING([PunchDate],1,2))=1 THEN CONVERT(date, SUBSTRING([PunchDate],7,4)+SUBSTRING([PunchDate],4,2)+SUBSTRING([PunchDate],1,2), 112) END), [PunchTime]
     """
     source_df = pd.read_sql_query(
         qry_source, mssql_engine, params=tuple(sorted(missing_dates))

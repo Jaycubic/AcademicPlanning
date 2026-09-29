@@ -47,4 +47,32 @@ lerna-debug.log*
 /server/generated_pdfs
 /font
 
-/Code/node_modules
+/Code/node_modules# Rust build output
+target/
+# Python
+__pycache__/
+*.pyc
+*.bak
+# Runtime/generated data
+server/temp/
+server/public/masterclass-qr/*
+rust-masterclass-service/uploads/
+# Secrets
+.env
+
+# Frontend model/wasm assets
+Code/public/mediapipe/
+
+# Rust lockfiles
+rust-comm-service/Cargo.lock
+rust-photo-service/Cargo.lock
+server/audit-engine-native/Cargo.lock
+
+# audit-engine-native generated files
+server/audit-engine-native/*.node
+server/audit-engine-native/index.js
+server/audit-engine-native/index.d.ts
+server/audit-engine-native/package-lock.json
+
+# Keep the QR folder itself tracked via .gitkeep
+!server/public/masterclass-qr/.gitkeep

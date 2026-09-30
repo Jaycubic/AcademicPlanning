@@ -62,19 +62,21 @@ static NUMERIC_DATE_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(0[1-9]|[12][0-9]|3[01])[-/.](0[1-9]|1[012])[-/.](202\d)\b").unwrap()
 });
 
-/// 2. Text month date: DD Mon YYYY (e.g. "27 Sep 2026", "27 Sep, 2026", "27 September 2026")
+/// 2. Text month date: DD Mon YYYY (e.g. "29 Sept 2026", "29 Sept, 2026", "29 Sep 2026", "29 September 2026")
+/// Supports: Jan, Feb, Mar, Apr, May, Jun, Jul, Aug, Sep, Sept, Oct, Nov, Dec with optional dots, ordinals (29th)
 static TEXT_DATE_REGEX: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b(0?[1-9]|[12][0-9]|3[01])\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?),?\s+(202\d)\b").unwrap()
+    Regex::new(r"(?i)\b(0?[1-9]|[12][0-9]|3[01])(?:st|nd|rd|th)?\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)[.,]?\s+(202\d)\b").unwrap()
 });
 
-/// 3. Month first date: Mon DD, YYYY (e.g. "Sep 27, 2026", "September 27 2026" - GPay/PhonePe)
+/// 3. Month first date: Mon DD, YYYY (e.g. "Sep 29, 2026", "Sept 29, 2026", "September 29 2026" - GPay/PhonePe)
 static MONTH_FIRST_DATE_REGEX: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(0?[1-9]|[12][0-9]|3[01]),?\s+(202\d)\b").unwrap()
+    Regex::new(r"(?i)\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)[.,]?\s+(0?[1-9]|[12][0-9]|3[01])(?:st|nd|rd|th)?,?\s+(202\d)\b").unwrap()
 });
 
-/// 4. Anchored labels: "Paid on ...", "Completed on ...", "Date: ..."
+/// 4. Anchored labels: "Completed ...", "Paid on ...", "Date: ..."
+/// Supports symbols before Completed (e.g. "©@ Completed\n29 Sept 2026, 1:28 pm")
 static ANCHORED_DATE_REGEX: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?:paid\s*on|completed\s*on|transferred\s*on|date\s*[:\-])\s*(\d{1,2}[-/\s][A-Za-z0-9]+[-/\s]\d{2,4})").unwrap()
+    Regex::new(r"(?i)(?:completed|paid(?:\s*on)?|transferred(?:\s*on)?|successful|date\s*[:\-])[\s\S]{0,40}?\b(0?[1-9]|[12][0-9]|3[01])(?:st|nd|rd|th)?\s+([A-Za-z]{3,9}\.?)\s+(202\d)\b").unwrap()
 });
 
 // ── Phase 7: Date verification types & logic ─────────────────────────────────
@@ -102,7 +104,8 @@ pub struct DateVerificationResult {
 
 /// Convert month name string to 1..=12
 fn month_name_to_number(name: &str) -> Option<u32> {
-    match name.to_lowercase().as_str() {
+    let clean = name.trim().trim_end_matches('.').to_lowercase();
+    match clean.as_str() {
         s if s.starts_with("jan") => Some(1),
         s if s.starts_with("feb") => Some(2),
         s if s.starts_with("mar") => Some(3),
@@ -111,7 +114,7 @@ fn month_name_to_number(name: &str) -> Option<u32> {
         s if s.starts_with("jun") => Some(6),
         s if s.starts_with("jul") => Some(7),
         s if s.starts_with("aug") => Some(8),
-        s if s.starts_with("sep") => Some(9),
+        s if s.starts_with("sep") => Some(9), // Handles "sep", "sept", "september"
         s if s.starts_with("oct") => Some(10),
         s if s.starts_with("nov") => Some(11),
         s if s.starts_with("dec") => Some(12),
@@ -122,13 +125,13 @@ fn month_name_to_number(name: &str) -> Option<u32> {
 /// Extract the first plausible date from OCR raw text and verify it against the
 /// submission timestamp.
 ///
-/// `max_age_hours` is typically 48 (configurable, but the fast gate uses 48 h).
+/// `max_age_hours` is typically 48 (configurable).
 pub fn verify_transaction_date(
     raw_text: &str,
     submission_time: chrono::DateTime<chrono::Utc>,
     max_age_hours: i64,
 ) -> DateVerificationResult {
-    match parse_date_from_text(raw_text) {
+    let result = match parse_date_from_text(raw_text) {
         Some(txn_date) => {
             let submission_date = submission_time.naive_utc().date();
             // Positive days_diff → transaction is in the past relative to submission
@@ -154,21 +157,35 @@ pub fn verify_transaction_date(
             status: DateStatus::Undetected,
             difference_hours: None,
         },
-    }
+    };
+
+    tracing::info!(
+        extracted_date = ?result.extracted_date,
+        status = ?result.status,
+        difference_hours = ?result.difference_hours,
+        "OCR transaction date verification result"
+    );
+
+    result
 }
 
 /// Attempt to extract the first plausible payment date from raw OCR text.
 /// Tries anchored labels first (most specific), then text-month, then month-first, then numeric.
 pub fn parse_date_from_text(raw_text: &str) -> Option<NaiveDate> {
-    // 1. Anchored label pattern ("Paid on 27 Sep 2026")
+    // 1. Anchored status pattern ("©@ Completed\n29 Sept 2026, 1:28 pm", "Paid on 27 Sep 2026")
     if let Some(cap) = ANCHORED_DATE_REGEX.captures(raw_text) {
-        let candidate = cap[1].trim();
-        if let Some(date) = try_parse_date(candidate) {
-            return Some(date);
+        if let (Ok(day), Some(month), Ok(year)) = (
+            cap[1].parse::<u32>(),
+            month_name_to_number(&cap[2]),
+            cap[3].parse::<i32>(),
+        ) {
+            if let Some(date) = NaiveDate::from_ymd_opt(year, month, day) {
+                return Some(date);
+            }
         }
     }
 
-    // 2. Text-month date ("27 Sep 2026", "27 Sep, 2026")
+    // 2. Text-month date ("29 Sept 2026", "29 Sep 2026", "29 September 2026")
     for cap in TEXT_DATE_REGEX.captures_iter(raw_text) {
         if let (Ok(day), Some(month), Ok(year)) = (
             cap[1].parse::<u32>(),
@@ -181,7 +198,7 @@ pub fn parse_date_from_text(raw_text: &str) -> Option<NaiveDate> {
         }
     }
 
-    // 3. Month-first date ("Sep 27, 2026", "September 27 2026")
+    // 3. Month-first date ("Sep 29, 2026", "Sept 29, 2026", "September 29 2026")
     for cap in MONTH_FIRST_DATE_REGEX.captures_iter(raw_text) {
         if let (Some(month), Ok(day), Ok(year)) = (
             month_name_to_number(&cap[1]),
@@ -194,7 +211,7 @@ pub fn parse_date_from_text(raw_text: &str) -> Option<NaiveDate> {
         }
     }
 
-    // 4. Numeric date ("27/09/2026")
+    // 4. Numeric date ("29/09/2026", "29-09-2026")
     for cap in NUMERIC_DATE_REGEX.captures_iter(raw_text) {
         if let (Ok(day), Ok(month), Ok(year)) = (
             cap[1].parse::<u32>(),
@@ -207,35 +224,6 @@ pub fn parse_date_from_text(raw_text: &str) -> Option<NaiveDate> {
         }
     }
 
-    None
-}
-
-/// Try to parse a raw string like "27 Sep 2026" into a NaiveDate.
-fn try_parse_text_month_date(s: &str) -> Option<NaiveDate> {
-    let formats = [
-        "%d %b %Y",  // "27 Sep 2026"
-        "%d %B %Y",  // "27 September 2026"
-    ];
-    for fmt in &formats {
-        if let Ok(date) = NaiveDate::parse_from_str(s, fmt) {
-            return Some(date);
-        }
-    }
-    None
-}
-
-/// Try to parse various date string layouts that don't fit the regex capture groups cleanly.
-fn try_parse_date(s: &str) -> Option<NaiveDate> {
-    // Normalise separators
-    let normalised = s.replace('-', "/").replace('.', "/");
-    // Numeric DD/MM/YYYY
-    if let Ok(date) = NaiveDate::parse_from_str(&normalised, "%d/%m/%Y") {
-        return Some(date);
-    }
-    // Text-month from anchored capture
-    if let Some(date) = try_parse_text_month_date(s) {
-        return Some(date);
-    }
     None
 }
 
@@ -464,3 +452,62 @@ fn extract_utr(raw_text: String) -> OcrOutcome {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    #[test]
+    fn test_completed_sept_training_example() {
+        let raw_text = "©@ Completed\n29 Sept 2026, 1:28 pm\nUPI Ref: 130411960212";
+        let date = parse_date_from_text(raw_text);
+        assert_eq!(date, Some(NaiveDate::from_ymd_opt(2026, 9, 29).unwrap()));
+
+        // Submission on 30 Sept 2026 at 11:00 UTC (approx 21.5 hours later)
+        let submission = chrono::Utc.with_ymd_and_hms(2026, 9, 30, 11, 0, 0).unwrap();
+        let result = verify_transaction_date(raw_text, submission, 48);
+        assert_eq!(result.status, DateStatus::Verified);
+        assert_eq!(result.extracted_date, Some(NaiveDate::from_ymd_opt(2026, 9, 29).unwrap()));
+    }
+
+    #[test]
+    fn test_date_variations() {
+        // Text month with comma and time
+        assert_eq!(
+            parse_date_from_text("Paid on 27 Sep 2026, 04:30 pm"),
+            Some(NaiveDate::from_ymd_opt(2026, 9, 27).unwrap())
+        );
+        // Ordinal text month
+        assert_eq!(
+            parse_date_from_text("Successful on 29th Sept 2026"),
+            Some(NaiveDate::from_ymd_opt(2026, 9, 29).unwrap())
+        );
+        // Month first
+        assert_eq!(
+            parse_date_from_text("September 29, 2026 at 1:28 PM"),
+            Some(NaiveDate::from_ymd_opt(2026, 9, 29).unwrap())
+        );
+        // Numeric DD/MM/YYYY
+        assert_eq!(
+            parse_date_from_text("Date: 29/09/2026"),
+            Some(NaiveDate::from_ymd_opt(2026, 9, 29).unwrap())
+        );
+    }
+
+    #[test]
+    fn test_stale_and_future_dates() {
+        let submission = chrono::Utc.with_ymd_and_hms(2026, 9, 30, 11, 0, 0).unwrap();
+        
+        // Stale: 15 August 2026 (over 45 days old)
+        let stale_text = "Completed\n15 Aug 2026, 10:00 am";
+        let stale_result = verify_transaction_date(stale_text, submission, 48);
+        assert_eq!(stale_result.status, DateStatus::StaleDate);
+
+        // Future: 15 October 2026
+        let future_text = "Completed\n15 Oct 2026, 10:00 am";
+        let future_result = verify_transaction_date(future_text, submission, 48);
+        assert_eq!(future_result.status, DateStatus::FutureDate);
+    }
+}
+

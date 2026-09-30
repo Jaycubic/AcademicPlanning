@@ -4,7 +4,7 @@
 // Phase 7 — Date extraction and verification added.
 // All functions here are designed to be called inside tokio::task::spawn_blocking.
 
-use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
+use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime};
 use image::imageops::FilterType;
 use image::{DynamicImage, GenericImageView};
 use imageproc::contrast::stretch_contrast;

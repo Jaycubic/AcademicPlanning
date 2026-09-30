@@ -137,6 +137,7 @@ async fn apply_ocr_outcome(
     } else {
         ocr::DateVerificationResult {
             extracted_date: None,
+            extracted_time: None,
             status: ocr::DateStatus::Undetected,
             difference_hours: None,
         }

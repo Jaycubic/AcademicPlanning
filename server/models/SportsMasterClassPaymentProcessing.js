@@ -129,6 +129,19 @@ const SportsMasterClassPaymentProcessing = sequelize.define('sports_masterclass_
     type: DataTypes.DATE,
     allowNull: true,
   },
+  ocr_extracted_date: {
+    type: DataTypes.DATEONLY,
+    allowNull: true,
+  },
+  date_verification_status: {
+    type: DataTypes.STRING(30),
+    allowNull: true,
+    defaultValue: 'PENDING',
+  },
+  date_difference_hours: {
+    type: DataTypes.DECIMAL(6, 2),
+    allowNull: true,
+  },
 }, {
   schema: 'app',
   tableName: 'sports_masterclass_payment_processing',

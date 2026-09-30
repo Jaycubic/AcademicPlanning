@@ -117,6 +117,16 @@ class SportsMasterClassService {
     return response.data;
   }
 
+  async flagSafe(registrationId, payload = {}) {
+    const headers = await this._headers();
+    const response = await axios.post(
+      `${REGISTRATIONS_URL}/${registrationId}/flag-safe`,
+      payload,
+      { headers, withCredentials: true }
+    );
+    return response.data;
+  }
+
   // ─── QR Codes ────────────────────────────────────────────────────────────────
 
   async getQrCodes() {

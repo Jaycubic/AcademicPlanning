@@ -22,5 +22,6 @@ router.post('/:id/recalculate-boost', validateToken, sportsMasterClassRegistrati
 router.post('/:id/retry-ocr', validateToken, sportsMasterClassRegistrationController.retryOcr);
 router.post('/:id/retry-drive-upload', validateToken, sportsMasterClassRegistrationController.retryDriveUpload);
 router.post('/:id/replace-screenshot', validateToken, screenshotUpload.single('screenshot'), sportsMasterClassRegistrationController.replaceScreenshot);
+router.post('/:id/flag-safe', validateToken, sportsMasterClassRegistrationController.flagSafe);
 
 module.exports = router;

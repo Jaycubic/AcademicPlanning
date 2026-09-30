@@ -132,5 +132,5 @@ export const NAVIGATION_DATA = [
 ]
 
 export const SECONDARY_NAVIGATION = [
-  { name: 'Logout', href: '#', icon: ArrowLeftOnRectangleIcon, roles: ['admin', 'Student', 'user', 'SportsFaculty', 'Visiting Faculty'] },
+  { name: 'Logout', href: '#', icon: ArrowLeftOnRectangleIcon, roles: ['admin', 'Student', 'user', 'SportsFaculty', 'Visiting Faculty', 'SportsVisitingFaculty', 'SportsSecretary'] },
 ]

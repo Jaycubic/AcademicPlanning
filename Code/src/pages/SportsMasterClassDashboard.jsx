@@ -12,7 +12,7 @@ import {
 import {
   MagnifyingGlassIcon, ArrowPathIcon, ChevronLeftIcon, ChevronRightIcon,
   ArrowTopRightOnSquareIcon, CloudArrowUpIcon, ClockIcon, EyeIcon,
-  PaperClipIcon,
+  PaperClipIcon, CheckCircleIcon,
 } from '@heroicons/react/24/outline';
 import { sportsMasterClassService } from '../services/sportsMasterClassService';
 
@@ -47,7 +47,7 @@ export default function SportsMasterClassDashboard() {
   const [processingData, setProcessingData] = useState(null);
   const [processingLoading, setProcessingLoading] = useState(false);
   const [retryingOcr, setRetryingOcr] = useState(false);
-  const [retryingDrive, setRetryingDrive] = useState(false);
+  const [flaggingSafe, setFlaggingSafe] = useState(false);
 
   // Replace Screenshot (Phase 7)
   const replaceInputRef = React.useRef(null);
@@ -152,23 +152,41 @@ export default function SportsMasterClassDashboard() {
     }
   };
 
-  const handleRetryDrive = async () => {
-    if (!selectedReg) return;
-    setRetryingDrive(true);
+  const handleFlagSafe = async (registrationId) => {
+    const regId = registrationId || selectedReg?.id;
+    if (!regId) return;
+    setFlaggingSafe(true);
     try {
-      const res = await sportsMasterClassService.retryDriveUpload(selectedReg.id);
-      toast({ title: 'Drive upload retry scheduled successfully', status: 'success', duration: 3000 });
-      if (res.data) setProcessingData(res.data);
+      const res = await sportsMasterClassService.flagSafe(regId);
+      toast({
+        title: 'Registration Flagged as Safe',
+        description: 'Payment status updated to Verified and cleared from Needs Review.',
+        status: 'success',
+        duration: 3500,
+        isClosable: true,
+      });
+      if (res.data) {
+        if (selectedReg && selectedReg.id === regId) {
+          setProcessingData(prev => ({
+            ...prev,
+            ...res.data,
+            ocr_status: 'COMPLETED',
+            date_verification_status: 'VERIFIED',
+          }));
+        }
+      }
       fetchRegistrations();
+      fetchSummary();
     } catch (error) {
       toast({
-        title: 'Failed to schedule Drive upload retry',
+        title: 'Failed to flag registration as safe',
         description: error.response?.data?.message || error.message,
         status: 'error',
         duration: 4000,
+        isClosable: true,
       });
     } finally {
-      setRetryingDrive(false);
+      setFlaggingSafe(false);
     }
   };
 
@@ -340,7 +358,6 @@ export default function SportsMasterClassDashboard() {
                   <Th>Event</Th>
                   <Th>Boosted Course</Th>
                   <Th>Payment Proof</Th>
-                  <Th>Backup</Th>
                   <Th>UTR</Th>
                   <Th>QR Account</Th>
                   <Th>Fee</Th>
@@ -374,10 +391,14 @@ export default function SportsMasterClassDashboard() {
                         }
                         let color = 'gray';
                         let label = 'Processing…';
-                        if (pp.ocr_status === 'COMPLETED') {
+                        const isDateIssue = pp.date_verification_status === 'STALE_DATE' ||
+                                            pp.date_verification_status === 'FUTURE_DATE' ||
+                                            pp.date_verification_status === 'UNDETECTED';
+
+                        if (pp.ocr_status === 'COMPLETED' && !isDateIssue) {
                           color = 'green';
                           label = 'Verified';
-                        } else if (pp.ocr_status === 'FAILED') {
+                        } else if (pp.ocr_status === 'FAILED' || isDateIssue) {
                           color = 'orange';
                           label = 'Needs Review';
                         } else if (pp.ocr_status === 'DUPLICATE_FLAGGED') {
@@ -397,42 +418,6 @@ export default function SportsMasterClassDashboard() {
                           >
                             {label}
                           </Badge>
-                        );
-                      })()}
-                    </Td>
-                    <Td>
-                      {(() => {
-                        const pp = reg.paymentProcessing;
-                        if (pp?.drive_upload_status === 'COMPLETED' && pp?.google_drive_file_url) {
-                          return (
-                            <Tooltip label="View in Google Drive" fontSize="xs">
-                              <Link
-                                href={pp.google_drive_file_url}
-                                isExternal
-                                _hover={{ textDecoration: 'none' }}
-                              >
-                                <Badge
-                                  colorScheme="blue"
-                                  fontSize="xs"
-                                  cursor="pointer"
-                                  display="inline-flex"
-                                  alignItems="center"
-                                  gap={1}
-                                >
-                                  <Box as={CloudArrowUpIcon} w={3.5} h={3.5} />
-                                  Drive
-                                </Badge>
-                              </Link>
-                            </Tooltip>
-                          );
-                        }
-                        return (
-                          <Tooltip label={`Drive status: ${pp?.drive_upload_status || 'Pending'}`} fontSize="xs">
-                            <Badge colorScheme="gray" fontSize="xs" display="inline-flex" alignItems="center" gap={1}>
-                              <Box as={ClockIcon} w={3} h={3} />
-                              Pending
-                            </Badge>
-                          </Tooltip>
                         );
                       })()}
                     </Td>
@@ -457,16 +442,44 @@ export default function SportsMasterClassDashboard() {
                     </Td>
                     <Td fontSize="xs" color="gray.500">{formatDateTime(reg.submitted_at)}</Td>
                     <Td>
-                      <Tooltip label="View Payment Screenshot" fontSize="xs">
-                        <IconButton
-                          icon={<Box as={EyeIcon} w={4} h={4} />}
-                          size="xs"
-                          variant="ghost"
-                          colorScheme="blue"
-                          aria-label="View screenshot"
-                          onClick={() => handleOpenProcessing(reg)}
-                        />
-                      </Tooltip>
+                      <HStack spacing={1}>
+                        <Tooltip label="View Payment Details" fontSize="xs">
+                          <IconButton
+                            icon={<Box as={EyeIcon} w={4} h={4} />}
+                            size="xs"
+                            variant="ghost"
+                            colorScheme="blue"
+                            aria-label="View details"
+                            onClick={() => handleOpenProcessing(reg)}
+                          />
+                        </Tooltip>
+                        {(() => {
+                          const pp = reg.paymentProcessing;
+                          const needsReview = pp && (
+                            pp.ocr_status === 'FAILED' ||
+                            pp.ocr_status === 'DUPLICATE_FLAGGED' ||
+                            pp.date_verification_status === 'STALE_DATE' ||
+                            pp.date_verification_status === 'UNDETECTED' ||
+                            pp.date_verification_status === 'FUTURE_DATE'
+                          );
+                          if (needsReview) {
+                            return (
+                              <Tooltip label="Flag as Safe (Verified)" fontSize="xs">
+                                <IconButton
+                                  icon={<Box as={CheckCircleIcon} w={4} h={4} />}
+                                  size="xs"
+                                  variant="ghost"
+                                  colorScheme="green"
+                                  aria-label="Flag as Safe"
+                                  isLoading={flaggingSafe}
+                                  onClick={() => handleFlagSafe(reg.id)}
+                                />
+                              </Tooltip>
+                            );
+                          }
+                          return null;
+                        })()}
+                      </HStack>
                     </Td>
                   </Tr>
                 ))}
@@ -700,25 +713,25 @@ export default function SportsMasterClassDashboard() {
             <HStack spacing={3}>
               <Button
                 size="sm"
+                colorScheme="green"
+                leftIcon={<Box as={CheckCircleIcon} w={4} h={4} />}
+                onClick={() => handleFlagSafe(selectedReg?.id)}
+                isLoading={flaggingSafe}
+                loadingText="Flagging Safe…"
+                isDisabled={!processingData || flaggingSafe || retryingOcr}
+              >
+                Flag as Safe
+              </Button>
+              <Button
+                size="sm"
                 colorScheme="blue"
                 variant="outline"
                 onClick={handleRetryOcr}
                 isLoading={retryingOcr}
                 loadingText="Retrying OCR…"
-                isDisabled={!processingData || retryingOcr || retryingDrive}
+                isDisabled={!processingData || retryingOcr || flaggingSafe}
               >
                 Retry OCR
-              </Button>
-              <Button
-                size="sm"
-                colorScheme="purple"
-                variant="outline"
-                onClick={handleRetryDrive}
-                isLoading={retryingDrive}
-                loadingText="Retrying Drive…"
-                isDisabled={!processingData || retryingOcr || retryingDrive}
-              >
-                Retry Drive Upload
               </Button>
               <Button size="sm" onClick={handleCloseModal}>
                 Close

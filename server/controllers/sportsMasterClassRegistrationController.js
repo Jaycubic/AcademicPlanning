@@ -94,12 +94,18 @@ const sportsMasterClassRegistrationController = {
               'drive_last_error',
               'google_drive_file_id',
               'google_drive_file_url',
+              'date_verification_status',
+              'ocr_extracted_date',
+              'date_difference_hours',
             ],
             required: isNeedsReview,
             ...(isNeedsReview
               ? {
                   where: {
-                    ocr_status: { [Op.in]: ['FAILED', 'DUPLICATE_FLAGGED'] },
+                    [Op.or]: [
+                      { ocr_status: { [Op.in]: ['FAILED', 'DUPLICATE_FLAGGED'] } },
+                      { date_verification_status: { [Op.in]: ['STALE_DATE', 'FUTURE_DATE', 'UNDETECTED'] } },
+                    ],
                   },
                 }
               : {}),
@@ -646,6 +652,79 @@ const sportsMasterClassRegistrationController = {
     } catch (error) {
       logger.error({ err: error.message }, 'Error in replaceScreenshot');
       res.status(500).json({ message: 'Error replacing screenshot', error: error.message });
+    }
+  },
+
+  /**
+   * Admin & SportsSecretary: Flag a registration record as Safe.
+   * Marks ocr_status='COMPLETED', date_verification_status='VERIFIED',
+   * clears OCR errors, and allows setting/confirming a manual UTR if provided.
+   * POST /api/sports-masterclass-registrations/:id/flag-safe
+   */
+  async flagSafe(req, res) {
+    try {
+      const { id } = req.params;
+      const { utr, notes } = req.body || {};
+      const user = req.user || {};
+      const username = user.username || user.employeeName || 'admin';
+
+      const reg = await SportsMasterClassRegistration.findByPk(id);
+      if (!reg) {
+        return res.status(404).json({ message: 'Registration not found' });
+      }
+
+      // If a valid 12-digit UTR is provided manually, update registration record
+      if (utr && /^[0-9]{12}$/.test(utr.trim())) {
+        await reg.update({
+          transaction_id: utr.trim(),
+          updated_at: new Date(),
+        });
+      }
+
+      let [processing] = await SportsMasterClassPaymentProcessing.findOrCreate({
+        where: { registration_id: id },
+        defaults: {
+          registration_id: id,
+          screenshot_path: reg.payment_screenshot_path || `permanent/${id}.jpg`,
+          ocr_status: 'COMPLETED',
+          ocr_confidence: 'HIGH',
+          date_verification_status: 'VERIFIED',
+          extracted_utr: utr ? utr.trim() : (reg.transaction_id || null),
+        },
+      });
+
+      const updateData = {
+        ocr_status: 'COMPLETED',
+        ocr_last_error: null,
+        date_verification_status: 'VERIFIED',
+        updated_at: new Date(),
+      };
+
+      if (utr && /^[0-9]{12}$/.test(utr.trim())) {
+        updateData.extracted_utr = utr.trim();
+      } else if (!processing.extracted_utr && reg.transaction_id) {
+        updateData.extracted_utr = reg.transaction_id;
+      }
+
+      if (!processing.ocr_confidence || processing.ocr_confidence === 'LOW') {
+        updateData.ocr_confidence = 'HIGH';
+      }
+
+      await processing.update(updateData);
+
+      logger.info(
+        { registrationId: id, flaggedBy: username, role: user.role, notes },
+        'Registration payment flagged as safe by admin/secretary'
+      );
+
+      return res.json({
+        success: true,
+        message: 'Registration flagged as safe successfully',
+        data: processing,
+      });
+    } catch (error) {
+      logger.error({ err: error.message }, 'Error in flagSafe');
+      res.status(500).json({ message: 'Error flagging registration as safe', error: error.message });
     }
   },
 };

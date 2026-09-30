@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use crate::handlers::AppState;
 use crate::models::errors::ServiceError;
 use crate::models::qr::{ActiveQrResponse, QrCodeRow};
-use crate::ocr::{run_ocr_pipeline, verify_transaction_date, DateStatus, OcrOutcome};
+use crate::ocr::{self, DateStatus};
 
 #[derive(Debug, Deserialize)]
 pub struct RegisterStudentRequest {
@@ -192,33 +192,24 @@ pub async fn register_student(
         ));
     }
 
-    // 4b. Immediate Synchronous OCR Worker:
-    // Run full OCR pipeline synchronously on the staged screenshot.
+    // 4b. Immediate Synchronous OCR: Run full OCR pipeline synchronously.
+    // UTR extraction and date verification are mutually exclusive — neither blocks the other.
     let staged_path_str = staged_path.to_string_lossy().to_string();
     let submission_time = Utc::now();
-    let ocr_outcome = tokio::task::spawn_blocking(move || {
-        run_ocr_pipeline(&staged_path_str)
+    let max_age = state.config.max_payment_age_hours;
+    let processed = tokio::task::spawn_blocking(move || {
+        ocr::run_full_ocr_pipeline(&staged_path_str, submission_time, max_age)
     })
     .await
     .map_err(|e| ServiceError::Internal(format!("OCR worker task failed: {}", e)))?;
 
-    let raw_text = match &ocr_outcome {
-        OcrOutcome::Extracted { raw_text, .. } => raw_text.as_str(),
-        OcrOutcome::NotFound { raw_text } => raw_text.as_str(),
-        OcrOutcome::PipelineError { .. } => "",
-    };
+    let ocr_outcome = processed.utr_outcome;
+    let date_result = processed.date_result;
 
-    // 1. Transaction Date Verification (Reject old or future receipts immediately)
-    let max_age = state.config.max_payment_age_hours;
-    let date_result = if !raw_text.is_empty() {
-        verify_transaction_date(raw_text, submission_time, max_age)
-    } else {
-        crate::ocr::DateVerificationResult {
-            extracted_date: None,
-            extracted_time: None,
-            status: DateStatus::Undetected,
-            difference_hours: None,
-        }
+    let raw_text = match &ocr_outcome {
+        ocr::OcrOutcome::Extracted { raw_text, .. } => raw_text.as_str(),
+        ocr::OcrOutcome::NotFound { raw_text } => raw_text.as_str(),
+        ocr::OcrOutcome::PipelineError { .. } => "",
     };
 
     tracing::info!(
@@ -246,15 +237,10 @@ pub async fn register_student(
             screenshot_ref,
             date = %date_label,
             diff_hours = ?date_result.difference_hours,
-            "Registration rejected: stale transaction date on receipt (> {}h)",
+            "Registration flagged for review: stale transaction date on receipt (> {}h)",
             max_age
         );
-        return Err(ServiceError::BadRequest(format!(
-            "Submission rejected: The uploaded receipt is dated {}{}. Only payments made within the last {} hours are accepted. Submissions with old receipts are rejected. Please upload your recent payment receipt.",
-            date_label, hours_str, max_age
-        )));
-    }
-    if date_result.status == DateStatus::FutureDate {
+    } else if date_result.status == DateStatus::FutureDate {
         let date_label = date_result
             .extracted_date
             .map(|d| d.format("%d %b %Y").to_string())
@@ -264,17 +250,13 @@ pub async fn register_student(
             screenshot_ref,
             date = %date_label,
             diff_hours = ?date_result.difference_hours,
-            "Registration rejected: future transaction date on receipt"
+            "Registration flagged for review: future transaction date on receipt"
         );
-        return Err(ServiceError::BadRequest(format!(
-            "Submission rejected: The uploaded receipt shows a future date ({}). Please upload an authentic payment receipt.",
-            date_label
-        )));
     }
 
     // 2. Duplicate UTR Verification: Reject if same screenshot / UTR already used
     let (extracted_utr, confidence, matched_label) = match &ocr_outcome {
-        OcrOutcome::Extracted { utr, confidence, matched_label, .. } => {
+        ocr::OcrOutcome::Extracted { utr, confidence, matched_label, .. } => {
             (Some(utr.clone()), Some(confidence.clone()), matched_label.clone())
         }
         _ => (None, None, None),
@@ -562,9 +544,15 @@ pub async fn register_student(
 
     // 9. Insert payment_processing row: OCR is immediately COMPLETED/FAILED, Drive is PENDING
     let ocr_status = match &ocr_outcome {
-        OcrOutcome::Extracted { .. } => "COMPLETED",
-        OcrOutcome::NotFound { .. } => "FAILED",
-        OcrOutcome::PipelineError { .. } => "PENDING",
+        ocr::OcrOutcome::Extracted { .. } => {
+            if date_result.status == DateStatus::StaleDate || date_result.status == DateStatus::FutureDate {
+                "FAILED"
+            } else {
+                "COMPLETED"
+            }
+        }
+        ocr::OcrOutcome::NotFound { .. } => "FAILED",
+        ocr::OcrOutcome::PipelineError { .. } => "PENDING",
     };
 
     let date_status_str = match date_result.status {

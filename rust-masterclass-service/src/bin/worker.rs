@@ -10,6 +10,7 @@
 // OCR and student verification happen immediately without any network or OAuth delays.
 
 use rust_masterclass_service::{config::Config, db, ocr};
+use chrono::Utc;
 
 use sqlx::PgPool;
 use std::sync::Arc;
@@ -45,15 +46,20 @@ async fn main() -> anyhow::Result<()> {
 
 async fn ocr_loop(pool: PgPool, cfg: Arc<Config>) {
     let max_attempts = cfg.ocr_max_attempts;
+    let max_age_hours = cfg.max_payment_age_hours;
     let poll_interval = Duration::from_secs(cfg.ocr_poll_interval_secs);
 
     tracing::info!(
         max_attempts,
+        max_age_hours,
         poll_interval_secs = cfg.ocr_poll_interval_secs,
         "OCR queue worker started"
     );
 
     loop {
+        // Recover any jobs stuck in PROCESSING for > 5 minutes (crash recovery)
+        let _ = recover_stuck_jobs(&pool).await;
+
         match poll_ocr_batch(&pool, max_attempts).await {
             Ok(jobs) if jobs.is_empty() => {
                 tracing::debug!("OCR: no PENDING rows — sleeping");
@@ -61,7 +67,7 @@ async fn ocr_loop(pool: PgPool, cfg: Arc<Config>) {
             Ok(jobs) => {
                 tracing::info!(count = jobs.len(), "OCR: processing batch");
                 for job in jobs {
-                    if let Err(e) = process_one_ocr_job(&pool, &job).await {
+                    if let Err(e) = process_one_ocr_job(&pool, &job, max_age_hours).await {
                         tracing::error!(
                             registration_id = job.registration_id,
                             error = %e,
@@ -76,6 +82,28 @@ async fn ocr_loop(pool: PgPool, cfg: Arc<Config>) {
         }
         tokio::time::sleep(poll_interval).await;
     }
+}
+
+/// Reset any jobs stuck in PROCESSING for more than 5 minutes back to PENDING.
+async fn recover_stuck_jobs(pool: &PgPool) -> anyhow::Result<()> {
+    let recovered = sqlx::query(
+        r#"
+        UPDATE app.sports_masterclass_payment_processing
+        SET ocr_status = 'PENDING',
+            ocr_last_error = 'Recovered from stuck PROCESSING state'
+        WHERE ocr_status = 'PROCESSING'
+          AND updated_at < NOW() - INTERVAL '5 minutes'
+        "#,
+    )
+    .execute(pool)
+    .await?;
+    if recovered.rows_affected() > 0 {
+        tracing::warn!(
+            count = recovered.rows_affected(),
+            "OCR: recovered stuck PROCESSING jobs back to PENDING"
+        );
+    }
+    Ok(())
 }
 
 /// Fetch up to 10 PENDING OCR jobs, locking rows with SKIP LOCKED.
@@ -97,51 +125,39 @@ async fn poll_ocr_batch(pool: &PgPool, max_attempts: i32) -> anyhow::Result<Vec<
 }
 
 /// Mark a single OCR job as PROCESSING, run the pipeline, apply the outcome.
-async fn process_one_ocr_job(pool: &PgPool, job: &OcrJob) -> anyhow::Result<()> {
+async fn process_one_ocr_job(pool: &PgPool, job: &OcrJob, max_age_hours: i64) -> anyhow::Result<()> {
     let reg_id = job.registration_id;
 
     // Mark as PROCESSING so another worker instance won't race on it.
     sqlx::query(
         "UPDATE app.sports_masterclass_payment_processing \
-         SET ocr_status = 'PROCESSING' \
+         SET ocr_status = 'PROCESSING', updated_at = NOW() \
          WHERE registration_id = $1",
     )
     .bind(reg_id)
     .execute(pool)
     .await?;
 
-    // Run OCR inside spawn_blocking — Command::output() and imageproc are blocking.
+    // Run OCR inside spawn_blocking — uses run_full_ocr_pipeline for mutually
+    // exclusive UTR extraction and date verification (neither blocks the other).
     let screenshot_path = job.screenshot_path.clone();
-    let outcome = tokio::task::spawn_blocking(move || {
-        ocr::run_ocr_pipeline(&screenshot_path)
+    let submission_time = Utc::now();
+    let processed = tokio::task::spawn_blocking(move || {
+        ocr::run_full_ocr_pipeline(&screenshot_path, submission_time, max_age_hours)
     })
     .await?;
 
-    apply_ocr_outcome(pool, reg_id, outcome).await
+    apply_ocr_outcome(pool, reg_id, processed).await
 }
 
-/// Write back the OCR result per §4.5.
+/// Write back the OCR result — UTR and date are already independently extracted.
 async fn apply_ocr_outcome(
     pool: &PgPool,
     registration_id: i64,
-    outcome: ocr::OcrOutcome,
+    processed: ocr::ProcessedOcr,
 ) -> anyhow::Result<()> {
-    let raw_text_ref = match &outcome {
-        ocr::OcrOutcome::Extracted { raw_text, .. } => raw_text.as_str(),
-        ocr::OcrOutcome::NotFound { raw_text } => raw_text.as_str(),
-        ocr::OcrOutcome::PipelineError { .. } => "",
-    };
-
-    let date_result = if !raw_text_ref.is_empty() {
-        ocr::verify_transaction_date(raw_text_ref, chrono::Utc::now(), 48)
-    } else {
-        ocr::DateVerificationResult {
-            extracted_date: None,
-            extracted_time: None,
-            status: ocr::DateStatus::Undetected,
-            difference_hours: None,
-        }
-    };
+    let date_result = processed.date_result;
+    let outcome = processed.utr_outcome;
 
     let date_status_str = match date_result.status {
         ocr::DateStatus::Verified => "VERIFIED",

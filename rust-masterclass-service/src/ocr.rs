@@ -45,9 +45,10 @@ pub fn resolve_screenshot_path(screenshot_path: &str) -> PathBuf {
 
 // ── Regex patterns ─────────────────────────────────────────────────────────────
 
-/// Label-anchored: UTR/UPI Ref/RRN/Ref ID/Txn ID/Transaction ID followed within 20 chars by a 12-digit run.
+/// Label-anchored: UTR / UPI Ref / RRN / Ref ID / Txn ID / Transaction ID / Transcion ID / ID / Payment ID / etc.
+/// followed within 25 non-digit chars by a 12-digit run.
 static LABEL_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(UTR|UPI\s*Ref(?:\s*No\.?)?|RRN|Ref\s*ID|Txn\s*ID|Transaction\s*ID|Google\s*Txn\s*ID)\D{0,20}(\d{12})").unwrap()
+    Regex::new(r"(?i)((?:\bID\b|UTR(?:\s*No\.?)?|UPI\s*(?:Ref(?:erence)?|Txn|Transaction)?(?:\s*No\.?|\s*ID)?|RRN(?:\s*No\.?)?|Ref(?:erence)?\s*(?:ID|No\.?)|Txn\s*(?:ID|No\.?)|Trans[a-z]*tion\s*(?:ID|No\.?)|Google\s*(?:Txn|Transaction)\s*ID|Payment\s*ID|Order\s*ID|Transfer\s*ID|Bank\s*Ref(?:erence)?(?:\s*No\.?)?|IMPS(?:\s*Ref(?:erence)?)?))\D{0,25}(\d{12})").unwrap()
 });
 
 /// Fallback: any standalone 12-digit run (word-boundary delimited).
@@ -534,51 +535,95 @@ fn run_tesseract(temp_png_path: &str) -> Result<String, String> {
 fn extract_utr(raw_text: String) -> OcrOutcome {
     let label_matches: Vec<_> = LABEL_PATTERN.captures_iter(&raw_text).collect();
 
-    match label_matches.len() {
-        1 => {
-            // Exactly one label-anchored match → HIGH confidence.
-            let cap = &label_matches[0];
-            let utr = cap[2].to_string();
-            let matched_label = cap[1].to_string();
+    if !label_matches.is_empty() {
+        let mut unique_utrs = std::collections::HashSet::new();
+        for cap in &label_matches {
+            unique_utrs.insert(cap[2].to_string());
+        }
+
+        if unique_utrs.len() == 1 {
+            // All matched labels point to the same 12-digit number (e.g. Transaction ID and UTR or ID)
+            let utr = unique_utrs.into_iter().next().unwrap();
+            let matched_label = label_matches[0][1].to_string();
             tracing::info!(utr, matched_label, "OCR extracted UTR (HIGH confidence)");
-            OcrOutcome::Extracted {
+            return OcrOutcome::Extracted {
                 utr,
                 confidence: "HIGH".to_string(),
                 matched_label: Some(matched_label),
                 raw_text,
-            }
+            };
+        } else {
+            tracing::info!(
+                candidate_count = unique_utrs.len(),
+                "Multiple differing label-anchored UTR candidates — flagging as ambiguous, needs admin review"
+            );
+            return OcrOutcome::NotFound { raw_text };
         }
-        0 => {
-            // No label match — try standalone 12-digit fallback.
-            let standalone_matches: Vec<_> = STANDALONE_PATTERN.captures_iter(&raw_text).collect();
-            match standalone_matches.len() {
-                1 => {
-                    let utr = standalone_matches[0][1].to_string();
-                    tracing::info!(utr, "OCR extracted UTR (MEDIUM confidence, standalone)");
-                    OcrOutcome::Extracted {
-                        utr,
-                        confidence: "MEDIUM".to_string(),
-                        matched_label: None,
-                        raw_text,
-                    }
-                }
-                n => {
-                    // 0 or >1 → ambiguous or absent → NotFound.
-                    tracing::info!(
-                        standalone_count = n,
-                        "No unambiguous UTR found via standalone fallback"
-                    );
-                    OcrOutcome::NotFound { raw_text }
-                }
+    }
+
+    // No label match — try standalone 12-digit fallback.
+    let standalone_matches: Vec<_> = STANDALONE_PATTERN.captures_iter(&raw_text).collect();
+    let mut unique_standalone = std::collections::HashSet::new();
+    for cap in &standalone_matches {
+        unique_standalone.insert(cap[1].to_string());
+    }
+
+    match unique_standalone.len() {
+        1 => {
+            let utr = unique_standalone.into_iter().next().unwrap();
+            tracing::info!(utr, "OCR extracted UTR (MEDIUM confidence, standalone)");
+            OcrOutcome::Extracted {
+                utr,
+                confidence: "MEDIUM".to_string(),
+                matched_label: None,
+                raw_text,
             }
         }
         n => {
-            // >1 label match → ambiguous → NotFound (do not guess between multiple candidates).
             tracing::info!(
-                label_count = n,
-                "Multiple label-anchored UTR candidates — flagging as ambiguous, needs admin review"
+                standalone_count = n,
+                "No unambiguous UTR found via standalone fallback"
             );
             OcrOutcome::NotFound { raw_text }
         }
+    }
+}
+
+// ── Independent Full OCR Result ───────────────────────────────────────────────
+
+#[derive(Debug)]
+pub struct ProcessedOcr {
+    pub utr_outcome: OcrOutcome,
+    pub date_result: DateVerificationResult,
+}
+
+/// Run full OCR pipeline extracting BOTH UTR and Date independently (mutually exclusive).
+/// Neither UTR extraction nor Date verification can fail or block the other.
+pub fn run_full_ocr_pipeline(
+    screenshot_path: &str,
+    submission_time: chrono::DateTime<chrono::Utc>,
+    max_age_hours: i64,
+) -> ProcessedOcr {
+    let outcome = run_ocr_pipeline(screenshot_path);
+    let raw_text = match &outcome {
+        OcrOutcome::Extracted { raw_text, .. } => raw_text.as_str(),
+        OcrOutcome::NotFound { raw_text } => raw_text.as_str(),
+        OcrOutcome::PipelineError { .. } => "",
+    };
+
+    let date_result = if !raw_text.is_empty() {
+        verify_transaction_date(raw_text, submission_time, max_age_hours)
+    } else {
+        DateVerificationResult {
+            extracted_date: None,
+            extracted_time: None,
+            status: DateStatus::Undetected,
+            difference_hours: None,
+        }
+    };
+
+    ProcessedOcr {
+        utr_outcome: outcome,
+        date_result,
     }
 }

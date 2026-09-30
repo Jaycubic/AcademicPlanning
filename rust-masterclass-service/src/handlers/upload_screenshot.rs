@@ -12,7 +12,7 @@ use std::time::Instant;
 use uuid::Uuid;
 
 use crate::handlers::AppState;
-use crate::ocr::{run_ocr_pipeline, verify_transaction_date, DateStatus, OcrOutcome};
+use crate::ocr::{self, DateStatus};
 use crate::quality::check_quality;
 
 pub async fn upload_screenshot(
@@ -141,108 +141,87 @@ pub async fn upload_screenshot(
         "Screenshot passed quality gate and staged successfully"
     );
 
-    // ── Phase 7 & Immediate Synchronous OCR Worker Gate ─────────────────────
+    // ── Phase 7 & Immediate Synchronous OCR Gate ────────────────────────────
     // Run full OCR pipeline synchronously on the staged screenshot.
-    // Verifies:
-    //   1. Payment Date: Reject immediately if older than 48 hours or in the future.
-    //   2. Duplicate UTR: Reject immediately if the screenshot's UTR was already used.
+    // UTR extraction and date verification are mutually exclusive — neither blocks the other.
     let staged_path_str = target_path.to_string_lossy().to_string();
     let submission_time = Utc::now();
-    let outcome = tokio::task::spawn_blocking(move || {
-        run_ocr_pipeline(&staged_path_str)
+    let max_age = state.config.max_payment_age_hours;
+    let processed = tokio::task::spawn_blocking(move || {
+        ocr::run_full_ocr_pipeline(&staged_path_str, submission_time, max_age)
     })
     .await
-    .unwrap_or(OcrOutcome::PipelineError {
-        message: "Worker task join error".into(),
+    .unwrap_or_else(|_| ocr::ProcessedOcr {
+        utr_outcome: ocr::OcrOutcome::PipelineError {
+            message: "Worker task join error".into(),
+        },
+        date_result: ocr::DateVerificationResult {
+            extracted_date: None,
+            extracted_time: None,
+            status: DateStatus::Undetected,
+            difference_hours: None,
+        },
     });
 
-    let raw_text = match &outcome {
-        OcrOutcome::Extracted { raw_text, .. } => raw_text.as_str(),
-        OcrOutcome::NotFound { raw_text } => raw_text.as_str(),
-        OcrOutcome::PipelineError { .. } => "",
-    };
+    let outcome = processed.utr_outcome;
+    let date_result = processed.date_result;
 
-    // 1. Transaction Date Verification (Reject old or future receipts)
-    if !raw_text.is_empty() {
-        let max_age = state.config.max_payment_age_hours;
-        let date_result = verify_transaction_date(raw_text, submission_time, max_age);
+    // 1. Transaction Date Verification (Log warnings for stale/future receipts)
+    tracing::info!(
+        screenshot_ref = %screenshot_ref,
+        date = ?date_result.extracted_date,
+        time = ?date_result.extracted_time,
+        diff_hours = ?date_result.difference_hours,
+        max_age_hours = max_age,
+        status = ?date_result.status,
+        "Upload screenshot gate: transaction date evaluated"
+    );
 
-        tracing::info!(
-            screenshot_ref = %screenshot_ref,
-            date = ?date_result.extracted_date,
-            time = ?date_result.extracted_time,
-            diff_hours = ?date_result.difference_hours,
-            max_age_hours = max_age,
-            status = ?date_result.status,
-            "Upload screenshot gate: transaction date evaluated"
-        );
-
-        match date_result.status {
-            DateStatus::StaleDate => {
-                let _ = tokio::fs::remove_file(&target_path).await;
-                let date_label = date_result
-                    .extracted_date
-                    .map(|d| d.format("%d %b %Y").to_string())
-                    .unwrap_or_else(|| "an older date".to_string());
-                let hours_str = date_result
-                    .difference_hours
-                    .map(|h| format!(" ({:.1} hours old)", h))
-                    .unwrap_or_default();
-                tracing::warn!(
-                    screenshot_ref = %screenshot_ref,
-                    date = %date_label,
-                    diff_hours = ?date_result.difference_hours,
-                    "Synchronous date gate rejected screenshot: stale transaction date (> {}h)",
-                    max_age
-                );
-                return Ok(HttpResponse::BadRequest().json(serde_json::json!({
-                    "quality_passed": false,
-                    "reasons": [format!(
-                        "Screenshot shows an old payment dated {}{}. Only payments made within the last {} hours are accepted. Submissions with old receipts are rejected. Please upload your recent payment receipt.",
-                        date_label, hours_str, max_age
-                    )]
-                })));
-            }
-            DateStatus::FutureDate => {
-                let _ = tokio::fs::remove_file(&target_path).await;
-                let date_label = date_result
-                    .extracted_date
-                    .map(|d| d.format("%d %b %Y").to_string())
-                    .unwrap_or_else(|| "a future date".to_string());
-                tracing::warn!(
-                    screenshot_ref = %screenshot_ref,
-                    date = %date_label,
-                    diff_hours = ?date_result.difference_hours,
-                    "Synchronous date gate rejected screenshot: future transaction date"
-                );
-                return Ok(HttpResponse::BadRequest().json(serde_json::json!({
-                    "quality_passed": false,
-                    "reasons": [format!(
-                        "Screenshot shows a payment dated {}, which is in the future. Please upload an authentic payment receipt.",
-                        date_label
-                    )]
-                })));
-            }
-            DateStatus::Verified => {
-                tracing::info!(
-                    screenshot_ref = %screenshot_ref,
-                    date = ?date_result.extracted_date,
-                    diff_hours = ?date_result.difference_hours,
-                    "Screenshot passed transaction date gate: VERIFIED (<= {}h)",
-                    max_age
-                );
-            }
-            DateStatus::Undetected => {
-                tracing::warn!(
-                    screenshot_ref = %screenshot_ref,
-                    "Screenshot transaction date could not be detected from OCR — passing to manual review"
-                );
-            }
+    match date_result.status {
+        DateStatus::StaleDate => {
+            let date_label = date_result
+                .extracted_date
+                .map(|d| d.format("%d %b %Y").to_string())
+                .unwrap_or_else(|| "an older date".to_string());
+            tracing::warn!(
+                screenshot_ref = %screenshot_ref,
+                date = %date_label,
+                diff_hours = ?date_result.difference_hours,
+                "Transaction date is older than configured max age (> {}h) — will be flagged for review",
+                max_age
+            );
+        }
+        DateStatus::FutureDate => {
+            let date_label = date_result
+                .extracted_date
+                .map(|d| d.format("%d %b %Y").to_string())
+                .unwrap_or_else(|| "a future date".to_string());
+            tracing::warn!(
+                screenshot_ref = %screenshot_ref,
+                date = %date_label,
+                diff_hours = ?date_result.difference_hours,
+                "Transaction date appears in future — will be flagged for review"
+            );
+        }
+        DateStatus::Verified => {
+            tracing::info!(
+                screenshot_ref = %screenshot_ref,
+                date = ?date_result.extracted_date,
+                diff_hours = ?date_result.difference_hours,
+                "Screenshot passed transaction date gate: VERIFIED (<= {}h)",
+                max_age
+            );
+        }
+        DateStatus::Undetected => {
+            tracing::warn!(
+                screenshot_ref = %screenshot_ref,
+                "Screenshot transaction date could not be detected from OCR — passing to manual review"
+            );
         }
     }
 
     // 2. Duplicate UTR Verification (Check if same screenshot / UTR used twice)
-    if let OcrOutcome::Extracted { ref utr, .. } = outcome {
+    if let ocr::OcrOutcome::Extracted { ref utr, .. } = outcome {
         let is_dup: bool = sqlx::query_scalar(
             r#"
             SELECT EXISTS(

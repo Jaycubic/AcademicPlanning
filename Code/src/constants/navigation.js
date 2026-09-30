@@ -26,7 +26,7 @@ import {
 } from '@heroicons/react/24/outline'
 
 export const NAVIGATION_DATA = [
-  { name: 'Dashboard', href: '/', icon: HomeIcon, roles: ['admin', 'Faculty', 'user', 'SportsFaculty', 'SportsVisitingFaculty', 'Visiting Faculty'] },
+  { name: 'Dashboard', href: '/', icon: HomeIcon, roles: ['admin', 'Faculty', 'user', 'SportsFaculty', 'SportsVisitingFaculty', 'Visiting Faculty', 'SportsSecretary'] },
   { name: 'My Profile', href: '/my-profile', icon: UserCircleIcon, roles: ['Visiting Faculty'] },
   { name: 'My Payments', href: '/my-payments', icon: ClipboardDocumentCheckIcon, roles: ['Visiting Faculty'] },
 
@@ -106,10 +106,10 @@ export const NAVIGATION_DATA = [
       { name: 'Registered-Students Records', href: '/sports-registered', icon: TrophyIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite', 'SportsFaculty', 'SportsVisitingFaculty'] },
       { name: 'Sports Schedule Records', href: '/sports-schedule', icon: CalendarIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite', 'SportsFaculty', 'SportsVisitingFaculty'] },
       { name: 'Attendance Override Logs', href: '/sports-override-logs', icon: ClipboardDocumentListIcon, roles: ['admin', 'SportsFaculty', 'SportsVisitingFaculty'] },
-      { name: 'MasterClass Events', href: '/sports-masterclass-events', icon: TrophyIcon, roles: ['admin', 'SportsFaculty', 'SportsVisitingFaculty'] },
-      { name: 'MasterClass Dashboard', href: '/sports-masterclass-dashboard', icon: HomeIcon, roles: ['admin', 'SportsFaculty', 'SportsVisitingFaculty'] },
-      { name: 'MasterClass QR Codes', href: '/sports-masterclass-qr', icon: ClipboardDocumentListIcon, roles: ['admin'] },
-      { name: 'MasterClass Registration Settings', href: '/sports-masterclass-settings', icon: ClipboardDocumentListIcon, roles: ['admin'] },
+      { name: 'MasterClass Events', href: '/sports-masterclass-events', icon: TrophyIcon, roles: ['admin', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSecretary'] },
+      { name: 'MasterClass Dashboard', href: '/sports-masterclass-dashboard', icon: HomeIcon, roles: ['admin', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSecretary'] },
+      { name: 'MasterClass QR Codes', href: '/sports-masterclass-qr', icon: ClipboardDocumentListIcon, roles: ['admin', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSecretary'] },
+      { name: 'MasterClass Registration Settings', href: '/sports-masterclass-settings', icon: ClipboardDocumentListIcon, roles: ['admin', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSecretary'] },
     ],
   },
 

@@ -164,7 +164,18 @@ pub async fn upload_screenshot(
 
     // 1. Transaction Date Verification (Reject old or future receipts)
     if !raw_text.is_empty() {
-        let date_result = verify_transaction_date(raw_text, submission_time, 48);
+        let max_age = state.config.max_payment_age_hours;
+        let date_result = verify_transaction_date(raw_text, submission_time, max_age);
+
+        tracing::info!(
+            screenshot_ref = %screenshot_ref,
+            date = ?date_result.extracted_date,
+            time = ?date_result.extracted_time,
+            diff_hours = ?date_result.difference_hours,
+            max_age_hours = max_age,
+            status = ?date_result.status,
+            "Upload screenshot gate: transaction date evaluated"
+        );
 
         match date_result.status {
             DateStatus::StaleDate => {
@@ -173,17 +184,22 @@ pub async fn upload_screenshot(
                     .extracted_date
                     .map(|d| d.format("%d %b %Y").to_string())
                     .unwrap_or_else(|| "an older date".to_string());
+                let hours_str = date_result
+                    .difference_hours
+                    .map(|h| format!(" ({:.1} hours old)", h))
+                    .unwrap_or_default();
                 tracing::warn!(
                     screenshot_ref = %screenshot_ref,
                     date = %date_label,
                     diff_hours = ?date_result.difference_hours,
-                    "Synchronous date gate rejected screenshot: stale transaction date"
+                    "Synchronous date gate rejected screenshot: stale transaction date (> {}h)",
+                    max_age
                 );
                 return Ok(HttpResponse::BadRequest().json(serde_json::json!({
                     "quality_passed": false,
                     "reasons": [format!(
-                        "Screenshot shows an old payment dated {}. Only payments made within the last 48 hours are accepted. Submissions with old receipts are rejected. Please upload your recent payment receipt.",
-                        date_label
+                        "Screenshot shows an old payment dated {}{}. Only payments made within the last {} hours are accepted. Submissions with old receipts are rejected. Please upload your recent payment receipt.",
+                        date_label, hours_str, max_age
                     )]
                 })));
             }
@@ -207,7 +223,21 @@ pub async fn upload_screenshot(
                     )]
                 })));
             }
-            DateStatus::Verified | DateStatus::Undetected => {}
+            DateStatus::Verified => {
+                tracing::info!(
+                    screenshot_ref = %screenshot_ref,
+                    date = ?date_result.extracted_date,
+                    diff_hours = ?date_result.difference_hours,
+                    "Screenshot passed transaction date gate: VERIFIED (<= {}h)",
+                    max_age
+                );
+            }
+            DateStatus::Undetected => {
+                tracing::warn!(
+                    screenshot_ref = %screenshot_ref,
+                    "Screenshot transaction date could not be detected from OCR — passing to manual review"
+                );
+            }
         }
     }
 

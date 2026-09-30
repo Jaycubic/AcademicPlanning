@@ -209,30 +209,49 @@ pub async fn register_student(
     };
 
     // 1. Transaction Date Verification (Reject old or future receipts immediately)
+    let max_age = state.config.max_payment_age_hours;
     let date_result = if !raw_text.is_empty() {
-        verify_transaction_date(raw_text, submission_time, 48)
+        verify_transaction_date(raw_text, submission_time, max_age)
     } else {
         crate::ocr::DateVerificationResult {
             extracted_date: None,
+            extracted_time: None,
             status: DateStatus::Undetected,
             difference_hours: None,
         }
     };
+
+    tracing::info!(
+        stu_num,
+        screenshot_ref,
+        date = ?date_result.extracted_date,
+        time = ?date_result.extracted_time,
+        diff_hours = ?date_result.difference_hours,
+        max_age_hours = max_age,
+        status = ?date_result.status,
+        "Registration: Transaction date evaluated"
+    );
 
     if date_result.status == DateStatus::StaleDate {
         let date_label = date_result
             .extracted_date
             .map(|d| d.format("%d %b %Y").to_string())
             .unwrap_or_else(|| "an older date".to_string());
+        let hours_str = date_result
+            .difference_hours
+            .map(|h| format!(" ({:.1} hours old)", h))
+            .unwrap_or_default();
         tracing::warn!(
             stu_num,
             screenshot_ref,
             date = %date_label,
-            "Registration rejected: stale transaction date on receipt"
+            diff_hours = ?date_result.difference_hours,
+            "Registration rejected: stale transaction date on receipt (> {}h)",
+            max_age
         );
         return Err(ServiceError::BadRequest(format!(
-            "Submission rejected: The uploaded receipt is dated {} (older than 48 hours). Submissions with old receipts are rejected. Please upload your recent payment receipt.",
-            date_label
+            "Submission rejected: The uploaded receipt is dated {}{}. Only payments made within the last {} hours are accepted. Submissions with old receipts are rejected. Please upload your recent payment receipt.",
+            date_label, hours_str, max_age
         )));
     }
     if date_result.status == DateStatus::FutureDate {
@@ -244,6 +263,7 @@ pub async fn register_student(
             stu_num,
             screenshot_ref,
             date = %date_label,
+            diff_hours = ?date_result.difference_hours,
             "Registration rejected: future transaction date on receipt"
         );
         return Err(ServiceError::BadRequest(format!(

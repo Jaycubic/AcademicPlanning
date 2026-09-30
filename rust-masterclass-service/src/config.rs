@@ -39,6 +39,9 @@ pub struct Config {
     /// Minimum sharpness score (Laplacian variance)
     pub quality_min_sharpness: f64,
 
+    /// Maximum age of payment transaction in hours before rejection (default 12, env MAX_PAYMENT_AGE_HOURS)
+    pub max_payment_age_hours: i64,
+
     // ── OCR worker (Phase 4) ─────────────────────────────────────────────────
     /// Maximum OCR attempts before a row is permanently marked FAILED
     pub ocr_max_attempts: i32,
@@ -188,6 +191,11 @@ impl Config {
             .and_then(|v| v.parse().ok())
             .unwrap_or(5);
 
+        let max_payment_age_hours: i64 = env::var("MAX_PAYMENT_AGE_HOURS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(12);
+
         Ok(Config {
             database_url,
             port,
@@ -204,6 +212,7 @@ impl Config {
             quality_max_brightness,
             quality_min_contrast,
             quality_min_sharpness,
+            max_payment_age_hours,
             // OCR worker
             ocr_max_attempts,
             ocr_poll_interval_secs,

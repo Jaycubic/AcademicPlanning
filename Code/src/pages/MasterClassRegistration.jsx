@@ -323,13 +323,7 @@ export default function MasterClassRegistration() {
 
   // ── Step 2 Handlers: Event & Course Selection ──────────────────────────────
   const toggleEventSelection = (eventUid) => {
-    setSelectedEventUids(prev => {
-      if (prev.includes(eventUid)) {
-        return prev.filter(id => id !== eventUid);
-      } else {
-        return [...prev, eventUid];
-      }
-    });
+    setSelectedEventUids(prev => (prev.includes(eventUid) ? [] : [eventUid]));
   };
 
   const handleCourseChange = (eventUid, course) => {
@@ -479,10 +473,10 @@ export default function MasterClassRegistration() {
         });
       } else {
         toast({
-          title: 'Registration Failed',
+          title: 'Registration Rejected',
           description: err.message || 'Could not complete registration. Please check your details.',
           status: 'error',
-          duration: 6000,
+          duration: 7000,
           isClosable: true,
         });
       }
@@ -792,7 +786,7 @@ export default function MasterClassRegistration() {
                     Available MasterClass Events ({studentData.open_events?.length || 0})
                   </Text>
                   <Text fontSize="11px" color="blue.600" fontWeight="medium">
-                    Multi-selection allowed
+                    Select 1 event per registration
                   </Text>
                 </Flex>
 
@@ -1133,7 +1127,7 @@ export default function MasterClassRegistration() {
                   {qualityCheckStatus === 'checking' ? (
                     <VStack spacing={2} py={2}>
                       <Spinner size="md" color="#2563EB" />
-                      <Text fontSize="xs" color="gray.500">Checking image quality...</Text>
+                      <Text fontSize="xs" color="gray.500">Verifying screenshot & payment details...</Text>
                     </VStack>
                   ) : qualityCheckStatus === 'passed' ? (
                     <HStack justify="center" spacing={2}>
@@ -1157,14 +1151,14 @@ export default function MasterClassRegistration() {
                   <Alert status="error" borderRadius="xl" mt={2} fontSize="xs" alignItems="flex-start">
                     <AlertIcon mt={0.5} />
                     <Box>
-                      <AlertTitle fontSize="xs">Screenshot quality check failed</AlertTitle>
+                      <AlertTitle fontSize="xs">Screenshot verification failed</AlertTitle>
                       <AlertDescription>
                         <VStack align="stretch" spacing={0.5} mt={1}>
                           {qualityFailReasons.map((r, i) => (
                             <Text key={i}>• {r}</Text>
                           ))}
                         </VStack>
-                        <Text mt={1.5} color="red.600">Please retake or choose a clearer photo and try again.</Text>
+                        <Text mt={1.5} color="red.600">Please upload a valid, recent payment receipt.</Text>
                       </AlertDescription>
                     </Box>
                   </Alert>

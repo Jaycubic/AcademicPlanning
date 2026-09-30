@@ -12,7 +12,7 @@ use std::time::Instant;
 use uuid::Uuid;
 
 use crate::handlers::AppState;
-use crate::ocr::{run_tesseract_on_path, verify_transaction_date, DateStatus};
+use crate::ocr::{run_ocr_pipeline, run_tesseract_on_path, verify_transaction_date, DateStatus, OcrOutcome};
 use crate::quality::check_quality;
 
 pub async fn upload_screenshot(
@@ -141,76 +141,107 @@ pub async fn upload_screenshot(
         "Screenshot passed quality gate and staged successfully"
     );
 
-    // ── Phase 7: Stage 1 fast date gate ─────────────────────────────────────
-    // Run Tesseract on the newly staged file to extract the date fast.
-    // We reject on the spot only for STALE or FUTURE dates.
-    // UNDETECTED is allowed through — admin will review via deep pipeline.
-    let staged_path_for_date = target_path.to_string_lossy().to_string();
+    // ── Phase 7 & Immediate Synchronous OCR Worker Gate ─────────────────────
+    // Run full OCR pipeline synchronously on the staged screenshot.
+    // Verifies:
+    //   1. Payment Date: Reject immediately if older than 48 hours or in the future.
+    //   2. Duplicate UTR: Reject immediately if the screenshot's UTR was already used.
+    let staged_path_str = target_path.to_string_lossy().to_string();
     let submission_time = Utc::now();
-    let date_result = tokio::task::spawn_blocking(move || {
-        match run_tesseract_on_path(&staged_path_for_date) {
-            Ok(raw_text) => verify_transaction_date(&raw_text, submission_time, 48),
-            Err(_) => {
-                // Tesseract failed — don't block the upload; worker will re-check
-                crate::ocr::DateVerificationResult {
-                    extracted_date: None,
-                    status: DateStatus::Undetected,
-                    difference_hours: None,
-                }
-            }
-        }
+    let outcome = tokio::task::spawn_blocking(move || {
+        run_ocr_pipeline(&staged_path_str)
     })
     .await
-    .unwrap_or(crate::ocr::DateVerificationResult {
-        extracted_date: None,
-        status: DateStatus::Undetected,
-        difference_hours: None,
+    .unwrap_or(OcrOutcome::PipelineError {
+        message: "Worker task join error".into(),
     });
 
-    match date_result.status {
-        DateStatus::StaleDate => {
-            // Delete the staged file — we're rejecting the upload
+    let raw_text = match &outcome {
+        OcrOutcome::Extracted { raw_text, .. } => raw_text.as_str(),
+        OcrOutcome::NotFound { raw_text } => raw_text.as_str(),
+        OcrOutcome::PipelineError { .. } => "",
+    };
+
+    // 1. Transaction Date Verification (Reject old or future receipts)
+    if !raw_text.is_empty() {
+        let date_result = verify_transaction_date(raw_text, submission_time, 48);
+
+        match date_result.status {
+            DateStatus::StaleDate => {
+                let _ = tokio::fs::remove_file(&target_path).await;
+                let date_label = date_result
+                    .extracted_date
+                    .map(|d| d.format("%d %b %Y").to_string())
+                    .unwrap_or_else(|| "an older date".to_string());
+                tracing::warn!(
+                    screenshot_ref = %screenshot_ref,
+                    date = %date_label,
+                    diff_hours = ?date_result.difference_hours,
+                    "Synchronous date gate rejected screenshot: stale transaction date"
+                );
+                return Ok(HttpResponse::BadRequest().json(serde_json::json!({
+                    "quality_passed": false,
+                    "reasons": [format!(
+                        "Screenshot shows an old payment dated {}. Only payments made within the last 48 hours are accepted. Submissions with old receipts are rejected. Please upload your recent payment receipt.",
+                        date_label
+                    )]
+                })));
+            }
+            DateStatus::FutureDate => {
+                let _ = tokio::fs::remove_file(&target_path).await;
+                let date_label = date_result
+                    .extracted_date
+                    .map(|d| d.format("%d %b %Y").to_string())
+                    .unwrap_or_else(|| "a future date".to_string());
+                tracing::warn!(
+                    screenshot_ref = %screenshot_ref,
+                    date = %date_label,
+                    diff_hours = ?date_result.difference_hours,
+                    "Synchronous date gate rejected screenshot: future transaction date"
+                );
+                return Ok(HttpResponse::BadRequest().json(serde_json::json!({
+                    "quality_passed": false,
+                    "reasons": [format!(
+                        "Screenshot shows a payment dated {}, which is in the future. Please upload an authentic payment receipt.",
+                        date_label
+                    )]
+                })));
+            }
+            DateStatus::Verified | DateStatus::Undetected => {}
+        }
+    }
+
+    // 2. Duplicate UTR Verification (Check if same screenshot / UTR used twice)
+    if let OcrOutcome::Extracted { ref utr, .. } = outcome {
+        let is_dup: bool = sqlx::query_scalar(
+            r#"
+            SELECT EXISTS(
+                SELECT 1 FROM app.sports_masterclass_registrations WHERE transaction_id = $1
+                UNION ALL
+                SELECT 1 FROM app.sports_masterclass_payment_processing 
+                WHERE extracted_utr = $1 AND ocr_status IN ('COMPLETED', 'DUPLICATE_FLAGGED')
+            )
+            "#,
+        )
+        .bind(utr)
+        .fetch_one(&state.db)
+        .await
+        .unwrap_or(false);
+
+        if is_dup {
             let _ = tokio::fs::remove_file(&target_path).await;
-            let date_label = date_result
-                .extracted_date
-                .map(|d| d.format("%d %b %Y").to_string())
-                .unwrap_or_else(|| "unknown date".to_string());
             tracing::warn!(
                 screenshot_ref = %screenshot_ref,
-                date = %date_label,
-                diff_hours = ?date_result.difference_hours,
-                "Stage-1 date gate rejected screenshot: stale transaction date"
+                utr = %utr,
+                "Synchronous UTR gate rejected screenshot: duplicate UTR detected"
             );
             return Ok(HttpResponse::BadRequest().json(serde_json::json!({
                 "quality_passed": false,
                 "reasons": [format!(
-                    "Screenshot shows a payment dated {}. Only payments made within the last 48 hours are accepted. Please upload your most recent payment receipt.",
-                    date_label
+                    "Duplicate payment detected: UTR {} has already been used for another registration. The same screenshot cannot be used twice.",
+                    utr
                 )]
             })));
-        }
-        DateStatus::FutureDate => {
-            let _ = tokio::fs::remove_file(&target_path).await;
-            let date_label = date_result
-                .extracted_date
-                .map(|d| d.format("%d %b %Y").to_string())
-                .unwrap_or_else(|| "a future date".to_string());
-            tracing::warn!(
-                screenshot_ref = %screenshot_ref,
-                date = %date_label,
-                diff_hours = ?date_result.difference_hours,
-                "Stage-1 date gate rejected screenshot: transaction date is in the future"
-            );
-            return Ok(HttpResponse::BadRequest().json(serde_json::json!({
-                "quality_passed": false,
-                "reasons": [format!(
-                    "Screenshot shows a payment dated {}, which is in the future. Please upload an authentic payment receipt.",
-                    date_label
-                )]
-            })));
-        }
-        DateStatus::Verified | DateStatus::Undetected => {
-            // Accepted — continue to success response
         }
     }
 

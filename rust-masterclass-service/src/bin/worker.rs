@@ -126,6 +126,31 @@ async fn apply_ocr_outcome(
     registration_id: i64,
     outcome: ocr::OcrOutcome,
 ) -> anyhow::Result<()> {
+    let raw_text_ref = match &outcome {
+        ocr::OcrOutcome::Extracted { raw_text, .. } => raw_text.as_str(),
+        ocr::OcrOutcome::NotFound { raw_text } => raw_text.as_str(),
+        ocr::OcrOutcome::PipelineError { .. } => "",
+    };
+
+    let date_result = if !raw_text_ref.is_empty() {
+        ocr::verify_transaction_date(raw_text_ref, chrono::Utc::now(), 48)
+    } else {
+        ocr::DateVerificationResult {
+            extracted_date: None,
+            status: ocr::DateStatus::Undetected,
+            difference_hours: None,
+        }
+    };
+
+    let date_status_str = match date_result.status {
+        ocr::DateStatus::Verified => "VERIFIED",
+        ocr::DateStatus::StaleDate => "STALE_DATE",
+        ocr::DateStatus::FutureDate => "FUTURE_DATE",
+        ocr::DateStatus::Undetected => "UNDETECTED",
+    };
+
+    let diff_hours_str = date_result.difference_hours.map(|h| format!("{:.2}", h));
+
     match outcome {
         ocr::OcrOutcome::Extracted {
             utr,
@@ -156,19 +181,25 @@ async fn apply_ocr_outcome(
                 sqlx::query(
                     r#"
                     UPDATE app.sports_masterclass_payment_processing
-                    SET ocr_status        = 'DUPLICATE_FLAGGED',
-                        extracted_utr     = $1,
-                        ocr_confidence    = $2,
-                        ocr_raw_text      = $3,
-                        ocr_matched_label = $4,
-                        ocr_completed_at  = NOW()
-                    WHERE registration_id = $5
+                    SET ocr_status               = 'DUPLICATE_FLAGGED',
+                        extracted_utr            = $1,
+                        ocr_confidence           = $2,
+                        ocr_raw_text             = $3,
+                        ocr_matched_label        = $4,
+                        ocr_completed_at         = NOW(),
+                        ocr_extracted_date       = $5,
+                        date_verification_status = $6,
+                        date_difference_hours    = ($7::text)::numeric
+                    WHERE registration_id = $8
                     "#,
                 )
                 .bind(&utr)
                 .bind(&confidence)
                 .bind(&raw_text)
                 .bind(&matched_label)
+                .bind(date_result.extracted_date)
+                .bind(date_status_str)
+                .bind(diff_hours_str.as_deref())
                 .bind(registration_id)
                 .execute(pool)
                 .await?;
@@ -178,19 +209,25 @@ async fn apply_ocr_outcome(
                 sqlx::query(
                     r#"
                     UPDATE app.sports_masterclass_payment_processing
-                    SET ocr_status        = 'COMPLETED',
-                        extracted_utr     = $1,
-                        ocr_confidence    = $2,
-                        ocr_raw_text      = $3,
-                        ocr_matched_label = $4,
-                        ocr_completed_at  = NOW()
-                    WHERE registration_id = $5
+                    SET ocr_status               = 'COMPLETED',
+                        extracted_utr            = $1,
+                        ocr_confidence           = $2,
+                        ocr_raw_text             = $3,
+                        ocr_matched_label        = $4,
+                        ocr_completed_at         = NOW(),
+                        ocr_extracted_date       = $5,
+                        date_verification_status = $6,
+                        date_difference_hours    = ($7::text)::numeric
+                    WHERE registration_id = $8
                     "#,
                 )
                 .bind(&utr)
                 .bind(&confidence)
                 .bind(&raw_text)
                 .bind(&matched_label)
+                .bind(date_result.extracted_date)
+                .bind(date_status_str)
+                .bind(diff_hours_str.as_deref())
                 .bind(registration_id)
                 .execute(pool)
                 .await?;
@@ -212,14 +249,20 @@ async fn apply_ocr_outcome(
             sqlx::query(
                 r#"
                 UPDATE app.sports_masterclass_payment_processing
-                SET ocr_status      = 'FAILED',
-                    ocr_raw_text    = $1,
-                    ocr_last_error  = 'No unambiguous UTR found in the image.',
-                    ocr_completed_at = NOW()
-                WHERE registration_id = $2
+                SET ocr_status               = 'FAILED',
+                    ocr_raw_text             = $1,
+                    ocr_last_error           = 'No unambiguous UTR found in the image.',
+                    ocr_completed_at         = NOW(),
+                    ocr_extracted_date       = $2,
+                    date_verification_status = $3,
+                    date_difference_hours    = ($4::text)::numeric
+                WHERE registration_id = $5
                 "#,
             )
             .bind(&raw_text)
+            .bind(date_result.extracted_date)
+            .bind(date_status_str)
+            .bind(diff_hours_str.as_deref())
             .bind(registration_id)
             .execute(pool)
             .await?;

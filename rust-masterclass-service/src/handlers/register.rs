@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use crate::handlers::AppState;
 use crate::models::errors::ServiceError;
 use crate::models::qr::{ActiveQrResponse, QrCodeRow};
+use crate::ocr::{run_ocr_pipeline, verify_transaction_date, DateStatus, OcrOutcome};
 
 #[derive(Debug, Deserialize)]
 pub struct RegisterStudentRequest {
@@ -191,6 +192,104 @@ pub async fn register_student(
         ));
     }
 
+    // 4b. Immediate Synchronous OCR Worker:
+    // Run full OCR pipeline synchronously on the staged screenshot.
+    let staged_path_str = staged_path.to_string_lossy().to_string();
+    let submission_time = Utc::now();
+    let ocr_outcome = tokio::task::spawn_blocking(move || {
+        run_ocr_pipeline(&staged_path_str)
+    })
+    .await
+    .map_err(|e| ServiceError::Internal(format!("OCR worker task failed: {}", e)))?;
+
+    let raw_text = match &ocr_outcome {
+        OcrOutcome::Extracted { raw_text, .. } => raw_text.as_str(),
+        OcrOutcome::NotFound { raw_text } => raw_text.as_str(),
+        OcrOutcome::PipelineError { .. } => "",
+    };
+
+    // 1. Transaction Date Verification (Reject old or future receipts immediately)
+    let date_result = if !raw_text.is_empty() {
+        verify_transaction_date(raw_text, submission_time, 48)
+    } else {
+        crate::ocr::DateVerificationResult {
+            extracted_date: None,
+            status: DateStatus::Undetected,
+            difference_hours: None,
+        }
+    };
+
+    if date_result.status == DateStatus::StaleDate {
+        let date_label = date_result
+            .extracted_date
+            .map(|d| d.format("%d %b %Y").to_string())
+            .unwrap_or_else(|| "an older date".to_string());
+        tracing::warn!(
+            stu_num,
+            screenshot_ref,
+            date = %date_label,
+            "Registration rejected: stale transaction date on receipt"
+        );
+        return Err(ServiceError::BadRequest(format!(
+            "Submission rejected: The uploaded receipt is dated {} (older than 48 hours). Submissions with old receipts are rejected. Please upload your recent payment receipt.",
+            date_label
+        )));
+    }
+    if date_result.status == DateStatus::FutureDate {
+        let date_label = date_result
+            .extracted_date
+            .map(|d| d.format("%d %b %Y").to_string())
+            .unwrap_or_else(|| "a future date".to_string());
+        tracing::warn!(
+            stu_num,
+            screenshot_ref,
+            date = %date_label,
+            "Registration rejected: future transaction date on receipt"
+        );
+        return Err(ServiceError::BadRequest(format!(
+            "Submission rejected: The uploaded receipt shows a future date ({}). Please upload an authentic payment receipt.",
+            date_label
+        )));
+    }
+
+    // 2. Duplicate UTR Verification: Reject if same screenshot / UTR already used
+    let (extracted_utr, confidence, matched_label) = match &ocr_outcome {
+        OcrOutcome::Extracted { utr, confidence, matched_label, .. } => {
+            (Some(utr.clone()), Some(confidence.clone()), matched_label.clone())
+        }
+        _ => (None, None, None),
+    };
+
+    if let Some(ref utr) = extracted_utr {
+        let is_dup: bool = sqlx::query_scalar(
+            r#"
+            SELECT EXISTS(
+                SELECT 1 FROM app.sports_masterclass_registrations WHERE transaction_id = $1
+                UNION ALL
+                SELECT 1 FROM app.sports_masterclass_payment_processing 
+                WHERE extracted_utr = $1 AND ocr_status IN ('COMPLETED', 'DUPLICATE_FLAGGED')
+            )
+            "#,
+        )
+        .bind(utr)
+        .fetch_one(&state.db)
+        .await
+        .unwrap_or(false);
+
+        if is_dup {
+            tracing::warn!(
+                stu_num,
+                screenshot_ref,
+                utr = %utr,
+                "Registration rejected: duplicate UTR detected"
+            );
+            return Err(ServiceError::Conflict(format!(
+                "Submission rejected: Duplicate payment detected. This payment receipt (UTR {}) has already been used. The same screenshot cannot be used twice.",
+                utr
+            )));
+        }
+    }
+
     // 5. Validate qr_code_id still active; if stale, trigger QR_STALE flow
     let qr_row = sqlx::query_as::<_, QrCodeRow>(
         r#"
@@ -333,7 +432,7 @@ pub async fn register_student(
     // Temporary sentinel path used pre-insert; updated to the real permanent path after INSERT
     let temp_screenshot_path = format!("staging/{}", screenshot_ref);
 
-    // 7. Insert registration row (transaction_id = NULL, payment_screenshot_path set after move)
+    // 7. Insert registration row (with extracted transaction_id if available)
     let inserted = sqlx::query_as::<_, InsertedRegRow>(
         r#"
         INSERT INTO app.sports_masterclass_registrations (
@@ -354,7 +453,7 @@ pub async fn register_student(
             submitted_at,
             payment_screenshot_path
         ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, NULL, $10, $11, $12, $13, CURRENT_TIMESTAMP, $14
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, CURRENT_TIMESTAMP, $15
         )
         RETURNING
             id,
@@ -378,6 +477,7 @@ pub async fn register_student(
     .bind(sport_course_3)
     .bind(boosted_sport_course)
     .bind(pre_att_pct)
+    .bind(extracted_utr.as_deref())
     .bind(active_qr_row.id)
     .bind(&active_qr_row.account_holder_name)
     .bind(is_emergency)
@@ -389,6 +489,8 @@ pub async fn register_student(
         tracing::error!("Error inserting registration row: {}", e);
         if e.to_string().contains("uq_masterclass_reg_student_event") {
             ServiceError::Conflict("You are already registered for this MasterClass event.".into())
+        } else if e.to_string().contains("uq_masterclass_reg_transaction_id") {
+            ServiceError::Conflict("Submission rejected: Duplicate UTR. This payment receipt has already been used.".into())
         } else {
             ServiceError::Internal(format!("Failed to save registration: {}", e))
         }
@@ -396,30 +498,27 @@ pub async fn register_student(
 
     let registration_id = inserted.id;
 
-    // 8. Move staged screenshot to permanent storage, rename to registration_id
+    // 8. Copy staged screenshot to permanent storage, named after registration_id
     let permanent_dir = std::path::Path::new(&state.config.screenshot_permanent_dir);
     if let Err(e) = tokio::fs::create_dir_all(permanent_dir).await {
         tracing::error!(error = %e, "Failed to create permanent screenshot directory");
-        // Don't fail the registration — log and continue; file stays in staging
     }
 
     let permanent_filename = format!("{}.{}", registration_id, ext);
     let permanent_path_full = permanent_dir.join(&permanent_filename);
     let permanent_path_stored = format!("permanent/{}", permanent_filename);
 
-    let move_result = tokio::fs::rename(&staged_path, &permanent_path_full).await;
-
-    if let Err(e) = move_result {
+    let copy_result = tokio::fs::copy(&staged_path, &permanent_path_full).await;
+    if let Err(e) = copy_result {
         tracing::error!(
             error = %e,
             from = ?staged_path,
             to = ?permanent_path_full,
-            "Failed to move screenshot from staging to permanent"
+            "Failed to copy screenshot from staging to permanent"
         );
-        // Don't fail — log it; the processing row will still have the staging path as fallback
     }
 
-    // Determine the actual stored path (permanent if move succeeded, staging path otherwise)
+    // Determine the actual stored path
     let stored_screenshot_path = if permanent_path_full.exists() {
         permanent_path_stored.clone()
     } else {
@@ -435,13 +534,28 @@ pub async fn register_student(
     .execute(&state.db)
     .await;
 
-    // Get file size from permanent path (best-effort; 0 if unavailable)
+    // Get file size from permanent path
     let file_size_bytes: i64 = tokio::fs::metadata(&permanent_path_full)
         .await
         .map(|m| m.len() as i64)
         .unwrap_or(0);
 
-    // 9. Insert payment_processing row — both pipelines start PENDING
+    // 9. Insert payment_processing row: OCR is immediately COMPLETED/FAILED, Drive is PENDING
+    let ocr_status = match &ocr_outcome {
+        OcrOutcome::Extracted { .. } => "COMPLETED",
+        OcrOutcome::NotFound { .. } => "FAILED",
+        OcrOutcome::PipelineError { .. } => "PENDING",
+    };
+
+    let date_status_str = match date_result.status {
+        DateStatus::Verified => "VERIFIED",
+        DateStatus::StaleDate => "STALE_DATE",
+        DateStatus::FutureDate => "FUTURE_DATE",
+        DateStatus::Undetected => "UNDETECTED",
+    };
+
+    let diff_hours_str = date_result.difference_hours.map(|h| format!("{:.2}", h));
+
     let _ = sqlx::query(
         r#"
         INSERT INTO app.sports_masterclass_payment_processing (
@@ -452,17 +566,43 @@ pub async fn register_student(
             quality_passed,
             quality_checked_at,
             ocr_status,
-            drive_upload_status
+            extracted_utr,
+            ocr_confidence,
+            ocr_raw_text,
+            ocr_matched_label,
+            ocr_completed_at,
+            drive_upload_status,
+            ocr_extracted_date,
+            date_verification_status,
+            date_difference_hours
         ) VALUES (
-            $1, $2, $3, $4, true, CURRENT_TIMESTAMP, 'PENDING', 'PENDING'
+            $1, $2, $3, $4, true, CURRENT_TIMESTAMP, $5, $6, $7, $8, $9, CURRENT_TIMESTAMP, 'PENDING', $10, $11, ($12::text)::numeric
         )
-        ON CONFLICT (registration_id) DO NOTHING
+        ON CONFLICT (registration_id) DO UPDATE SET
+            screenshot_path = EXCLUDED.screenshot_path,
+            ocr_status = EXCLUDED.ocr_status,
+            extracted_utr = EXCLUDED.extracted_utr,
+            ocr_confidence = EXCLUDED.ocr_confidence,
+            ocr_raw_text = EXCLUDED.ocr_raw_text,
+            ocr_matched_label = EXCLUDED.ocr_matched_label,
+            ocr_completed_at = EXCLUDED.ocr_completed_at,
+            ocr_extracted_date = EXCLUDED.ocr_extracted_date,
+            date_verification_status = EXCLUDED.date_verification_status,
+            date_difference_hours = EXCLUDED.date_difference_hours
         "#
     )
     .bind(registration_id)
     .bind(&stored_screenshot_path)
     .bind(screenshot_ref)
     .bind(file_size_bytes as i32)
+    .bind(ocr_status)
+    .bind(extracted_utr.as_deref())
+    .bind(confidence.as_deref())
+    .bind(if raw_text.is_empty() { None } else { Some(raw_text) })
+    .bind(matched_label.as_deref())
+    .bind(date_result.extracted_date)
+    .bind(date_status_str)
+    .bind(diff_hours_str.as_deref())
     .execute(&state.db)
     .await
     .map_err(|e| {
@@ -474,133 +614,10 @@ pub async fn register_student(
         stu_num,
         event_uid,
         screenshot_ref,
-        stored_path = %stored_screenshot_path,
-        "Registration created successfully with screenshot; OCR will run inline-async"
+        ocr_status,
+        extracted_utr = ?extracted_utr,
+        "Registration created with immediate synchronous OCR complete"
     );
-
-    // 10. Fire-and-forget inline OCR — spawned as a tokio task so the HTTP response
-    //     returns immediately. The semaphore on AppState bounds parallelism: if 5
-    //     students submit at the same time, up to OCR_CONCURRENCY run in parallel and
-    //     the rest queue automatically (they're all async tasks, no thread starvation).
-    {
-        let db = state.db.clone();
-        let ocr_sem = state.ocr_semaphore.clone();
-        let screenshot_path_for_ocr = stored_screenshot_path.clone();
-        let reg_id = registration_id;
-
-        tokio::spawn(async move {
-            // Acquire semaphore permit — queues if all permits are taken
-            let _permit = match ocr_sem.acquire().await {
-                Ok(p) => p,
-                Err(_) => {
-                    tracing::error!(registration_id = reg_id, "OCR semaphore closed — skipping");
-                    return;
-                }
-            };
-
-            tracing::info!(registration_id = reg_id, "OCR: starting inline processing");
-
-            // Mark as PROCESSING
-            let _ = sqlx::query(
-                "UPDATE app.sports_masterclass_payment_processing \
-                 SET ocr_status = 'PROCESSING' WHERE registration_id = $1"
-            )
-            .bind(reg_id)
-            .execute(&db)
-            .await;
-
-            // Run OCR in blocking thread
-            let path = screenshot_path_for_ocr.clone();
-            let outcome = tokio::task::spawn_blocking(move || {
-                crate::ocr::run_ocr_pipeline(&path)
-            }).await;
-
-            let outcome = match outcome {
-                Ok(o) => o,
-                Err(e) => {
-                    tracing::error!(registration_id = reg_id, error = %e, "OCR: spawn_blocking panicked");
-                    let _ = sqlx::query(
-                        "UPDATE app.sports_masterclass_payment_processing \
-                         SET ocr_status = 'PENDING', ocr_attempts = ocr_attempts + 1, \
-                         ocr_last_error = $1 WHERE registration_id = $2"
-                    )
-                    .bind(format!("spawn_blocking panic: {}", e))
-                    .bind(reg_id)
-                    .execute(&db)
-                    .await;
-                    return;
-                }
-            };
-
-            // Apply OCR outcome
-            match outcome {
-                crate::ocr::OcrOutcome::Extracted { utr, confidence, matched_label, raw_text } => {
-                    // Check duplicate UTR
-                    let is_dup: bool = sqlx::query_scalar(
-                        "SELECT EXISTS(SELECT 1 FROM app.sports_masterclass_registrations \
-                         WHERE transaction_id = $1 AND id <> $2)"
-                    )
-                    .bind(&utr)
-                    .bind(reg_id)
-                    .fetch_one(&db)
-                    .await
-                    .unwrap_or(false);
-
-                    if is_dup {
-                        tracing::warn!(registration_id = reg_id, utr, "OCR: duplicate UTR — flagging");
-                        let _ = sqlx::query(
-                            "UPDATE app.sports_masterclass_payment_processing \
-                             SET ocr_status = 'DUPLICATE_FLAGGED', extracted_utr = $1, \
-                             ocr_confidence = $2, ocr_raw_text = $3, ocr_matched_label = $4, \
-                             ocr_completed_at = NOW() WHERE registration_id = $5"
-                        )
-                        .bind(&utr).bind(&confidence).bind(&raw_text).bind(&matched_label).bind(reg_id)
-                        .execute(&db).await;
-                    } else {
-                        tracing::info!(registration_id = reg_id, utr, confidence, "OCR: extracted UTR");
-                        let _ = sqlx::query(
-                            "UPDATE app.sports_masterclass_payment_processing \
-                             SET ocr_status = 'COMPLETED', extracted_utr = $1, \
-                             ocr_confidence = $2, ocr_raw_text = $3, ocr_matched_label = $4, \
-                             ocr_completed_at = NOW() WHERE registration_id = $5"
-                        )
-                        .bind(&utr).bind(&confidence).bind(&raw_text).bind(&matched_label).bind(reg_id)
-                        .execute(&db).await;
-
-                        let _ = sqlx::query(
-                            "UPDATE app.sports_masterclass_registrations \
-                             SET transaction_id = $1 WHERE id = $2"
-                        )
-                        .bind(&utr).bind(reg_id)
-                        .execute(&db).await;
-                    }
-                }
-                crate::ocr::OcrOutcome::NotFound { raw_text } => {
-                    tracing::info!(registration_id = reg_id, "OCR: no UTR found — marking FAILED");
-                    let _ = sqlx::query(
-                        "UPDATE app.sports_masterclass_payment_processing \
-                         SET ocr_status = 'FAILED', ocr_raw_text = $1, \
-                         ocr_last_error = 'No unambiguous UTR found in the image.', \
-                         ocr_completed_at = NOW() WHERE registration_id = $2"
-                    )
-                    .bind(&raw_text).bind(reg_id)
-                    .execute(&db).await;
-                }
-                crate::ocr::OcrOutcome::PipelineError { message } => {
-                    tracing::warn!(registration_id = reg_id, error = %message, "OCR: pipeline error");
-                    let _ = sqlx::query(
-                        "UPDATE app.sports_masterclass_payment_processing \
-                         SET ocr_status = 'PENDING', ocr_attempts = ocr_attempts + 1, \
-                         ocr_last_error = $1 WHERE registration_id = $2"
-                    )
-                    .bind(&message).bind(reg_id)
-                    .execute(&db).await;
-                }
-            }
-
-            tracing::info!(registration_id = reg_id, "OCR: inline processing complete");
-        });
-    }
 
     Ok(HttpResponse::Created().json(RegistrationCreatedResponse {
         id: inserted.id,

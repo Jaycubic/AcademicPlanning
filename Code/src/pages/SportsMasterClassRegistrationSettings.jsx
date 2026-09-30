@@ -15,6 +15,30 @@ import {
 } from '@heroicons/react/24/outline';
 import { sportsMasterClassService } from '../services/sportsMasterClassService';
 
+// Convert UTC or date string to local "YYYY-MM-DDTHH:mm" for datetime-local input without timezone shift
+const toDateTimeLocalString = (dateInput) => {
+  if (!dateInput) return '';
+  const d = new Date(dateInput);
+  if (isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  const year = d.getFullYear();
+  const month = pad(d.getMonth() + 1);
+  const day = pad(d.getDate());
+  const hours = pad(d.getHours());
+  const minutes = pad(d.getMinutes());
+  return `${year}-${month}-${day}T${hours}:${minutes}`;
+};
+
+// Parse "YYYY-MM-DDTHH:mm" reliably into a Date object in the local timezone
+const parseDateTimeLocal = (str) => {
+  if (!str) return null;
+  const [datePart, timePart] = str.split('T');
+  if (!datePart || !timePart) return new Date(str);
+  const [year, month, day] = datePart.split('-').map(Number);
+  const [hours, minutes] = timePart.split(':').map(Number);
+  return new Date(year, month - 1, day, hours, minutes, 0, 0);
+};
+
 export default function SportsMasterClassRegistrationSettings() {
   const [settings, setSettings] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -38,12 +62,12 @@ export default function SportsMasterClassRegistrationSettings() {
       const res = await sportsMasterClassService.getSettings();
       const data = res.data;
       setSettings(data);
-      // Format dates for datetime-local input
+      // Format dates for datetime-local input in local timezone
       if (data.opens_at) {
-        setOpensAt(new Date(data.opens_at).toISOString().slice(0, 16));
+        setOpensAt(toDateTimeLocalString(data.opens_at));
       }
       if (data.closes_at) {
-        setClosesAt(new Date(data.closes_at).toISOString().slice(0, 16));
+        setClosesAt(toDateTimeLocalString(data.closes_at));
       }
     } catch (error) {
       toast({ title: 'Error loading settings', description: error.message, status: 'error', duration: 4000 });
@@ -59,15 +83,21 @@ export default function SportsMasterClassRegistrationSettings() {
       toast({ title: 'Both dates are required', status: 'warning', duration: 3000 });
       return;
     }
-    if (new Date(closesAt) <= new Date(opensAt)) {
+    const opensDate = parseDateTimeLocal(opensAt);
+    const closesDate = parseDateTimeLocal(closesAt);
+    if (!opensDate || !closesDate || isNaN(opensDate.getTime()) || isNaN(closesDate.getTime())) {
+      toast({ title: 'Invalid date/time format', status: 'warning', duration: 3000 });
+      return;
+    }
+    if (closesDate <= opensDate) {
       toast({ title: 'Closes At must be after Opens At', status: 'warning', duration: 3000 });
       return;
     }
     setSaving(true);
     try {
       await sportsMasterClassService.updateSettings({
-        opens_at: new Date(opensAt).toISOString(),
-        closes_at: new Date(closesAt).toISOString(),
+        opens_at: opensDate.toISOString(),
+        closes_at: closesDate.toISOString(),
       });
       toast({ title: 'Registration window updated', status: 'success', duration: 3000 });
       fetchSettings();

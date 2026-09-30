@@ -1,8 +1,10 @@
 // rust-masterclass-service/src/ocr.rs
 // Phase 4 — OCR pipeline: image preprocessing via `image`/`imageproc`,
 // Tesseract CLI shelled out via std::process::Command, UTR regex extraction.
+// Phase 7 — Date extraction and verification added.
 // All functions here are designed to be called inside tokio::task::spawn_blocking.
 
+use chrono::NaiveDate;
 use image::imageops::FilterType;
 use image::{DynamicImage, GenericImageView};
 use imageproc::contrast::stretch_contrast;
@@ -52,6 +54,151 @@ static LABEL_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
 static STANDALONE_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\b(\d{12})\b").unwrap()
 });
+
+// ── Phase 7: Date extraction regexes ──────────────────────────────────────────
+
+/// 1. Numeric date: DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY
+static NUMERIC_DATE_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(0[1-9]|[12][0-9]|3[01])[-/.](0[1-9]|1[012])[-/.](202\d)\b").unwrap()
+});
+
+/// 2. Text month date: DD Mon YYYY (e.g. "27 Sep 2026", "27 September 2026")
+static TEXT_DATE_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(0?[1-9]|[12][0-9]|3[01])\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(202\d)\b").unwrap()
+});
+
+/// 3. Anchored labels: "Paid on ...", "Completed on ...", "Date: ..."
+static ANCHORED_DATE_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)(?:paid\s*on|completed\s*on|transferred\s*on|date\s*[:\-])\s*(\d{1,2}[-/\s][A-Za-z0-9]+[-/\s]\d{2,4})").unwrap()
+});
+
+// ── Phase 7: Date verification types & logic ─────────────────────────────────
+
+/// Outcome of checking the transaction date against a submission time.
+#[derive(Debug, Clone, PartialEq)]
+pub enum DateStatus {
+    /// Transaction date is within the acceptable window (≤ `max_age_hours` before submission)
+    Verified,
+    /// Transaction date is older than `max_age_hours` before submission
+    StaleDate,
+    /// Transaction date is more than 2 hours *after* the server-side submission time
+    FutureDate,
+    /// No recognisable date found in the OCR text — requires manual admin check
+    Undetected,
+}
+
+#[derive(Debug)]
+pub struct DateVerificationResult {
+    pub extracted_date: Option<NaiveDate>,
+    pub status: DateStatus,
+    /// Positive = transaction is older than submission (hours); negative = future.
+    pub difference_hours: Option<f64>,
+}
+
+/// Extract the first plausible date from OCR raw text and verify it against the
+/// submission timestamp.
+///
+/// `max_age_hours` is typically 48 (configurable, but the fast gate uses 48 h).
+pub fn verify_transaction_date(
+    raw_text: &str,
+    submission_time: chrono::DateTime<chrono::Utc>,
+    max_age_hours: i64,
+) -> DateVerificationResult {
+    match parse_date_from_text(raw_text) {
+        Some(txn_date) => {
+            let submission_date = submission_time.naive_utc().date();
+            // Positive days_diff → transaction is in the past relative to submission
+            let days_diff = (submission_date - txn_date).num_days();
+            let hours_diff = (days_diff * 24) as f64;
+
+            let status = if hours_diff > max_age_hours as f64 {
+                DateStatus::StaleDate
+            } else if hours_diff < -2.0 {
+                DateStatus::FutureDate
+            } else {
+                DateStatus::Verified
+            };
+
+            DateVerificationResult {
+                extracted_date: Some(txn_date),
+                status,
+                difference_hours: Some(hours_diff),
+            }
+        }
+        None => DateVerificationResult {
+            extracted_date: None,
+            status: DateStatus::Undetected,
+            difference_hours: None,
+        },
+    }
+}
+
+/// Attempt to extract the first plausible payment date from raw OCR text.
+/// Tries anchored labels first (most specific), then text-month, then numeric.
+pub fn parse_date_from_text(raw_text: &str) -> Option<NaiveDate> {
+    // 1. Anchored label pattern ("Paid on 27 Sep 2026")
+    if let Some(cap) = ANCHORED_DATE_REGEX.captures(raw_text) {
+        let candidate = cap[1].trim();
+        if let Some(date) = try_parse_date(candidate) {
+            return Some(date);
+        }
+    }
+
+    // 2. Text-month date ("27 Sep 2026")
+    for cap in TEXT_DATE_REGEX.captures_iter(raw_text) {
+        let day_str = &cap[1];
+        let mon_str = &cap[2];
+        let year_str = &cap[3];
+        let formatted = format!("{} {} {}", day_str, mon_str, year_str);
+        if let Some(date) = try_parse_text_month_date(&formatted) {
+            return Some(date);
+        }
+    }
+
+    // 3. Numeric date ("27/09/2026")
+    for cap in NUMERIC_DATE_REGEX.captures_iter(raw_text) {
+        if let (Ok(day), Ok(month), Ok(year)) = (
+            cap[1].parse::<u32>(),
+            cap[2].parse::<u32>(),
+            cap[3].parse::<i32>(),
+        ) {
+            if let Some(date) = NaiveDate::from_ymd_opt(year, month, day) {
+                return Some(date);
+            }
+        }
+    }
+
+    None
+}
+
+/// Try to parse a raw string like "27 Sep 2026" into a NaiveDate.
+fn try_parse_text_month_date(s: &str) -> Option<NaiveDate> {
+    let formats = [
+        "%d %b %Y",  // "27 Sep 2026"
+        "%d %B %Y",  // "27 September 2026"
+    ];
+    for fmt in &formats {
+        if let Ok(date) = NaiveDate::parse_from_str(s, fmt) {
+            return Some(date);
+        }
+    }
+    None
+}
+
+/// Try to parse various date string layouts that don't fit the regex capture groups cleanly.
+fn try_parse_date(s: &str) -> Option<NaiveDate> {
+    // Normalise separators
+    let normalised = s.replace('-', "/").replace('.', "/");
+    // Numeric DD/MM/YYYY
+    if let Ok(date) = NaiveDate::parse_from_str(&normalised, "%d/%m/%Y") {
+        return Some(date);
+    }
+    // Text-month from anchored capture
+    if let Some(date) = try_parse_text_month_date(s) {
+        return Some(date);
+    }
+    None
+}
 
 // ── Public result type ─────────────────────────────────────────────────────────
 
@@ -189,6 +336,13 @@ fn write_temp_png(img: &DynamicImage) -> Result<String, String> {
     path.to_str()
         .map(|s| s.to_string())
         .ok_or_else(|| "Temp path is not valid UTF-8".to_string())
+}
+
+/// Run Tesseract directly on `path` (no preprocessing) and return the raw stdout text.
+/// Used by the Stage-1 fast date gate in `upload_screenshot.rs`.
+/// Must be called from `tokio::task::spawn_blocking`.
+pub fn run_tesseract_on_path(path: &str) -> Result<String, String> {
+    run_tesseract(path)
 }
 
 /// Shell out to the `tesseract` CLI binary with --psm 6.

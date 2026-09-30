@@ -1,15 +1,18 @@
 // rust-masterclass-service/src/handlers/upload_screenshot.rs
 // Handler for POST /api/masterclass/upload-screenshot
 // Synchronously validates screenshot quality and stages the raw image to disk.
+// Phase 7: After staging, runs a fast Tesseract pass to gate stale/future dates.
 
 use actix_multipart::Multipart;
 use actix_web::{web, HttpResponse, Responder};
+use chrono::Utc;
 use futures_util::StreamExt;
 use std::path::Path;
 use std::time::Instant;
 use uuid::Uuid;
 
 use crate::handlers::AppState;
+use crate::ocr::{run_tesseract_on_path, verify_transaction_date, DateStatus};
 use crate::quality::check_quality;
 
 pub async fn upload_screenshot(
@@ -137,6 +140,79 @@ pub async fn upload_screenshot(
         sharpness = quality_result.sharpness,
         "Screenshot passed quality gate and staged successfully"
     );
+
+    // ── Phase 7: Stage 1 fast date gate ─────────────────────────────────────
+    // Run Tesseract on the newly staged file to extract the date fast.
+    // We reject on the spot only for STALE or FUTURE dates.
+    // UNDETECTED is allowed through — admin will review via deep pipeline.
+    let staged_path_for_date = target_path.to_string_lossy().to_string();
+    let submission_time = Utc::now();
+    let date_result = tokio::task::spawn_blocking(move || {
+        match run_tesseract_on_path(&staged_path_for_date) {
+            Ok(raw_text) => verify_transaction_date(&raw_text, submission_time, 48),
+            Err(_) => {
+                // Tesseract failed — don't block the upload; worker will re-check
+                crate::ocr::DateVerificationResult {
+                    extracted_date: None,
+                    status: DateStatus::Undetected,
+                    difference_hours: None,
+                }
+            }
+        }
+    })
+    .await
+    .unwrap_or(crate::ocr::DateVerificationResult {
+        extracted_date: None,
+        status: DateStatus::Undetected,
+        difference_hours: None,
+    });
+
+    match date_result.status {
+        DateStatus::StaleDate => {
+            // Delete the staged file — we're rejecting the upload
+            let _ = tokio::fs::remove_file(&target_path).await;
+            let date_label = date_result
+                .extracted_date
+                .map(|d| d.format("%d %b %Y").to_string())
+                .unwrap_or_else(|| "unknown date".to_string());
+            tracing::warn!(
+                screenshot_ref = %screenshot_ref,
+                date = %date_label,
+                diff_hours = ?date_result.difference_hours,
+                "Stage-1 date gate rejected screenshot: stale transaction date"
+            );
+            return Ok(HttpResponse::BadRequest().json(serde_json::json!({
+                "quality_passed": false,
+                "reasons": [format!(
+                    "Screenshot shows a payment dated {}. Only payments made within the last 48 hours are accepted. Please upload your most recent payment receipt.",
+                    date_label
+                )]
+            })));
+        }
+        DateStatus::FutureDate => {
+            let _ = tokio::fs::remove_file(&target_path).await;
+            let date_label = date_result
+                .extracted_date
+                .map(|d| d.format("%d %b %Y").to_string())
+                .unwrap_or_else(|| "a future date".to_string());
+            tracing::warn!(
+                screenshot_ref = %screenshot_ref,
+                date = %date_label,
+                diff_hours = ?date_result.difference_hours,
+                "Stage-1 date gate rejected screenshot: transaction date is in the future"
+            );
+            return Ok(HttpResponse::BadRequest().json(serde_json::json!({
+                "quality_passed": false,
+                "reasons": [format!(
+                    "Screenshot shows a payment dated {}, which is in the future. Please upload an authentic payment receipt.",
+                    date_label
+                )]
+            })));
+        }
+        DateStatus::Verified | DateStatus::Undetected => {
+            // Accepted — continue to success response
+        }
+    }
 
     Ok(HttpResponse::Ok().json(serde_json::json!({
         "screenshot_ref": screenshot_ref,

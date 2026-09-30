@@ -12,6 +12,7 @@ import {
 import {
   MagnifyingGlassIcon, ArrowPathIcon, ChevronLeftIcon, ChevronRightIcon,
   ArrowTopRightOnSquareIcon, CloudArrowUpIcon, ClockIcon, EyeIcon,
+  PaperClipIcon,
 } from '@heroicons/react/24/outline';
 import { sportsMasterClassService } from '../services/sportsMasterClassService';
 
@@ -47,6 +48,12 @@ export default function SportsMasterClassDashboard() {
   const [processingLoading, setProcessingLoading] = useState(false);
   const [retryingOcr, setRetryingOcr] = useState(false);
   const [retryingDrive, setRetryingDrive] = useState(false);
+
+  // Replace Screenshot (Phase 7)
+  const replaceInputRef = React.useRef(null);
+  const [replacePending, setReplacePending] = useState(null); // { file, name }
+  const [isReplaceConfirmOpen, setIsReplaceConfirmOpen] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
 
   const toast = useToast();
   const cardBg = useColorModeValue('white', 'gray.800');
@@ -121,6 +128,8 @@ export default function SportsMasterClassDashboard() {
   const handleCloseModal = () => {
     setSelectedReg(null);
     setProcessingData(null);
+    setReplacePending(null);
+    setIsReplaceConfirmOpen(false);
   };
 
   const handleRetryOcr = async () => {
@@ -160,6 +169,42 @@ export default function SportsMasterClassDashboard() {
       });
     } finally {
       setRetryingDrive(false);
+    }
+  };
+
+  // Phase 7: Replace Screenshot handlers
+  const handleFileReplacement = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setReplacePending({ file, name: file.name });
+    setIsReplaceConfirmOpen(true);
+    // Reset input so selecting same file again triggers onChange
+    e.target.value = '';
+  };
+
+  const handleConfirmReplace = async () => {
+    if (!replacePending || !selectedReg) return;
+    setIsUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('screenshot', replacePending.file);
+      await sportsMasterClassService.replaceScreenshot(selectedReg.id, formData);
+      toast({ title: 'Screenshot replaced. OCR re-queued.', status: 'success', duration: 3000 });
+      // Refresh processing data in the modal
+      const updated = await sportsMasterClassService.getPaymentProcessing(selectedReg.id);
+      setProcessingData(updated);
+      fetchRegistrations();
+    } catch (error) {
+      toast({
+        title: 'Failed to replace screenshot',
+        description: error.response?.data?.message || error.message,
+        status: 'error',
+        duration: 4000,
+      });
+    } finally {
+      setIsUploading(false);
+      setReplacePending(null);
+      setIsReplaceConfirmOpen(false);
     }
   };
 
@@ -462,7 +507,7 @@ export default function SportsMasterClassDashboard() {
             ) : processingData ? (
               <VStack spacing={4} align="stretch">
                 {/* Status Badges & Metrics */}
-                <SimpleGrid columns={{ base: 2, md: 4 }} spacing={3}>
+                <SimpleGrid columns={{ base: 2, md: 3 }} spacing={3}>
                   <Card p={3} variant="outline">
                     <Text fontSize="2xs" color="gray.500" textTransform="uppercase">OCR Status</Text>
                     <Badge
@@ -506,6 +551,26 @@ export default function SportsMasterClassDashboard() {
                       {processingData.drive_upload_status || 'PENDING'}
                     </Badge>
                   </Card>
+                  {/* Phase 7: Date Verification badge */}
+                  <Card p={3} variant="outline">
+                    <Text fontSize="2xs" color="gray.500" textTransform="uppercase">Date Verified</Text>
+                    {(() => {
+                      const dvs = processingData.date_verification_status;
+                      const dateLabel = processingData.ocr_extracted_date
+                        ? new Date(processingData.ocr_extracted_date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+                        : null;
+                      if (dvs === 'VERIFIED') {
+                        return <Badge mt={1} colorScheme="green" fontSize="xs">✓ Date Valid{dateLabel ? ` (${dateLabel})` : ''}</Badge>;
+                      } else if (dvs === 'STALE_DATE') {
+                        return <Badge mt={1} colorScheme="red" fontSize="xs">Stale{dateLabel ? `: ${dateLabel}` : ''}</Badge>;
+                      } else if (dvs === 'FUTURE_DATE') {
+                        return <Badge mt={1} colorScheme="red" fontSize="xs">Future Date{dateLabel ? ` (${dateLabel})` : ''}</Badge>;
+                      } else if (dvs === 'UNDETECTED') {
+                        return <Badge mt={1} colorScheme="yellow" fontSize="xs">Verify Manually</Badge>;
+                      }
+                      return <Badge mt={1} colorScheme="gray" fontSize="xs">{dvs || 'PENDING'}</Badge>;
+                    })()}
+                  </Card>
                 </SimpleGrid>
 
                 {/* Additional details */}
@@ -545,7 +610,28 @@ export default function SportsMasterClassDashboard() {
 
                 {/* Screenshot Thumbnail */}
                 <Box>
-                  <Text fontSize="xs" fontWeight="bold" color="gray.700" mb={1}>Payment Screenshot</Text>
+                  <Flex align="center" justify="space-between" mb={1}>
+                    <Text fontSize="xs" fontWeight="bold" color="gray.700">Payment Screenshot</Text>
+                    {/* Phase 7: Replace Screenshot button */}
+                    <Button
+                      size="xs"
+                      colorScheme="orange"
+                      variant="outline"
+                      leftIcon={<Box as={PaperClipIcon} w={3.5} h={3.5} />}
+                      onClick={() => replaceInputRef.current?.click()}
+                      isLoading={isUploading}
+                      loadingText="Uploading…"
+                    >
+                      Replace Screenshot
+                    </Button>
+                    <input
+                      type="file"
+                      ref={replaceInputRef}
+                      style={{ display: 'none' }}
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleFileReplacement}
+                    />
+                  </Flex>
                   <Box
                     border="1px solid"
                     borderColor="gray.200"
@@ -636,6 +722,42 @@ export default function SportsMasterClassDashboard() {
               </Button>
               <Button size="sm" onClick={handleCloseModal}>
                 Close
+              </Button>
+            </HStack>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      {/* Phase 7: Replace Screenshot Confirm Modal */}
+      <Modal isOpen={isReplaceConfirmOpen} onClose={() => { setIsReplaceConfirmOpen(false); setReplacePending(null); }} isCentered size="sm">
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader pb={2}>Replace Screenshot</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            <Text fontSize="sm">
+              Replace screenshot for{' '}
+              <Text as="span" fontWeight="bold">{selectedReg?.student_name}</Text>{' '}
+              (ID: {selectedReg?.stu_num})?{' '}
+              This will overwrite the stored image and re-run OCR extraction.
+            </Text>
+            {replacePending && (
+              <Text fontSize="xs" color="gray.500" mt={2}>File: {replacePending.name}</Text>
+            )}
+          </ModalBody>
+          <ModalFooter>
+            <HStack spacing={3}>
+              <Button
+                size="sm"
+                colorScheme="orange"
+                onClick={handleConfirmReplace}
+                isLoading={isUploading}
+                loadingText="Uploading…"
+              >
+                Confirm Replace
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => { setIsReplaceConfirmOpen(false); setReplacePending(null); }}>
+                Cancel
               </Button>
             </HStack>
           </ModalFooter>

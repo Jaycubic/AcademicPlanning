@@ -107,6 +107,16 @@ class SportsMasterClassService {
     return response.data;
   }
 
+  async replaceScreenshot(registrationId, formData) {
+    const headers = await this._headers();
+    const response = await axios.post(
+      `${REGISTRATIONS_URL}/${registrationId}/replace-screenshot`,
+      formData,
+      { headers, withCredentials: true }
+    );
+    return response.data;
+  }
+
   // ─── QR Codes ────────────────────────────────────────────────────────────────
 
   async getQrCodes() {

@@ -547,6 +547,107 @@ const sportsMasterClassRegistrationController = {
       res.status(500).json({ message: 'Error retrieving screenshot', error: error.message });
     }
   },
+  /**
+   * Admin: replace the payment screenshot for a registration.
+   * POST /api/sports-masterclass-registrations/:id/replace-screenshot
+   * Payload: multipart/form-data, field name "screenshot".
+   */
+  async replaceScreenshot(req, res) {
+    try {
+      const { id } = req.params;
+      const fs = require('fs');
+      const path = require('path');
+      const axios = require('axios');
+      const file = req.file;
+
+      if (!file) {
+        return res.status(400).json({ message: 'No screenshot file provided' });
+      }
+
+      // 1. Fetch registration record
+      const reg = await SportsMasterClassRegistration.findByPk(id);
+      if (!reg) {
+        return res.status(404).json({ message: 'Registration not found' });
+      }
+
+      // 2. Determine target permanent path on disk
+      const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
+      const targetFileName = `${id}${ext}`;
+      const permanentDir = path.resolve(
+        process.env.SCREENSHOT_PERMANENT_DIR ||
+          '/opt/View/AcademicPlanning/rust-masterclass-service/uploads/masterclass/permanent'
+      );
+
+      if (!fs.existsSync(permanentDir)) {
+        fs.mkdirSync(permanentDir, { recursive: true });
+      }
+
+      const targetPath = path.join(permanentDir, targetFileName);
+
+      // 3. Overwrite permanent image file
+      fs.writeFileSync(targetPath, file.buffer);
+
+      // 4. Update / create payment processing row
+      const [processing] = await SportsMasterClassPaymentProcessing.findOrCreate({
+        where: { registration_id: id },
+        defaults: {
+          registration_id: id,
+          screenshot_path: `permanent/${targetFileName}`,
+          screenshot_original_filename: file.originalname,
+          file_size_bytes: file.size,
+          ocr_status: 'PENDING',
+          drive_upload_status: 'PENDING',
+        },
+      });
+
+      await processing.update({
+        screenshot_path: `permanent/${targetFileName}`,
+        screenshot_original_filename: file.originalname,
+        file_size_bytes: file.size,
+        ocr_status: 'PENDING',
+        ocr_extracted_utr: null,
+        ocr_confidence: null,
+        ocr_matched_label: null,
+        ocr_raw_text: null,
+        ocr_attempts: 0,
+        ocr_last_error: null,
+        drive_upload_status: 'PENDING',
+        drive_attempts: 0,
+        drive_last_error: null,
+        updated_at: new Date(),
+      });
+
+      // 5. Update main registration record
+      await reg.update({
+        payment_screenshot_path: `permanent/${targetFileName}`,
+        updated_at: new Date(),
+      });
+
+      // 6. Trigger immediate OCR re-processing (best-effort)
+      try {
+        const rustUrl = process.env.RUST_MASTERCLASS_URL || 'http://127.0.0.1:8087';
+        const internalKey = process.env.RUST_MASTERCLASS_INTERNAL_KEY || process.env.RUST_INTERNAL_KEY || '';
+        await axios.post(
+          `${rustUrl}/api/masterclass/registrations/${id}/ocr-retry`,
+          {},
+          { timeout: 10000, headers: { 'x-internal-key': internalKey } }
+        );
+      } catch (err) {
+        logger.warn({ err: err.message }, 'Failed to trigger immediate OCR on Rust after screenshot replacement; worker will pick it up.');
+      }
+
+      logger.info({ registrationId: id, targetFileName }, 'Admin replaced payment screenshot and reset OCR pipeline');
+
+      return res.json({
+        success: true,
+        message: 'Screenshot replaced successfully. OCR re-queued.',
+        screenshot_path: `permanent/${targetFileName}`,
+      });
+    } catch (error) {
+      logger.error({ err: error.message }, 'Error in replaceScreenshot');
+      res.status(500).json({ message: 'Error replacing screenshot', error: error.message });
+    }
+  },
 };
 
 module.exports = sportsMasterClassRegistrationController;

@@ -228,10 +228,6 @@ pub async fn register_student(
             .extracted_date
             .map(|d| d.format("%d %b %Y").to_string())
             .unwrap_or_else(|| "an older date".to_string());
-        let hours_str = date_result
-            .difference_hours
-            .map(|h| format!(" ({:.1} hours old)", h))
-            .unwrap_or_default();
         tracing::warn!(
             stu_num,
             screenshot_ref,

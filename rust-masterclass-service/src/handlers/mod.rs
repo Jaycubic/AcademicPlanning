@@ -22,5 +22,6 @@ pub struct AppState {
     pub config: Arc<Config>,
     pub quality_config: QualityConfig,
     /// Bounded semaphore controlling concurrent inline OCR tasks.
+    #[allow(dead_code)]
     pub ocr_semaphore: Arc<Semaphore>,
 }

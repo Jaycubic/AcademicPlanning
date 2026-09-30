@@ -254,7 +254,10 @@ pub enum OcrOutcome {
     /// The registration remains fully valid — this is not an error state for the student.
     NotFound { raw_text: String },
     /// Tesseract missing/crashed, file unreadable, etc. — retry-eligible.
-    PipelineError { message: String },
+    PipelineError {
+        #[allow(dead_code)]
+        message: String,
+    },
 }
 
 // ── Public entry point ─────────────────────────────────────────────────────────
@@ -380,6 +383,7 @@ fn write_temp_png(img: &DynamicImage) -> Result<String, String> {
 /// Run Tesseract directly on `path` (no preprocessing) and return the raw stdout text.
 /// Used by the Stage-1 fast date gate in `upload_screenshot.rs`.
 /// Must be called from `tokio::task::spawn_blocking`.
+#[allow(dead_code)]
 pub fn run_tesseract_on_path(path: &str) -> Result<String, String> {
     run_tesseract(path)
 }

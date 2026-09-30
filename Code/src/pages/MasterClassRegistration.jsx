@@ -1120,7 +1120,6 @@ export default function MasterClassRegistration() {
                     id="screenshot-upload"
                     type="file"
                     accept="image/*"
-                    capture="environment"
                     style={{ display: 'none' }}
                     onChange={handleScreenshotChange}
                   />

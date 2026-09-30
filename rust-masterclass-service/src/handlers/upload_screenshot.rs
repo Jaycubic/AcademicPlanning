@@ -12,7 +12,7 @@ use std::time::Instant;
 use uuid::Uuid;
 
 use crate::handlers::AppState;
-use crate::ocr::{run_ocr_pipeline, run_tesseract_on_path, verify_transaction_date, DateStatus, OcrOutcome};
+use crate::ocr::{run_ocr_pipeline, verify_transaction_date, DateStatus, OcrOutcome};
 use crate::quality::check_quality;
 
 pub async fn upload_screenshot(

@@ -96,6 +96,55 @@ const formatDate = (date) => {
     return `${day}-${month}-${year}`;
 };
 
+// ── Name font-size configuration ──────────────────────────────────────────
+//
+// THRESHOLD    – character count of "Anjana Kuppuswamy S" (19).
+//                Names strictly longer than this trigger auto-shrink.
+//                Raise this number if you want shrinking to kick in later.
+//
+// DEFAULT_SIZE – font size used when the name fits comfortably (≤ threshold).
+//
+// MIN_SIZE     – the smallest size we will ever render a name.
+//                Lower this (e.g. to 6) if very long names are still clipped.
+//
+// FIELD_PADDING – points subtracted from the field width to account for the
+//                 inner left+right padding that the PDF viewer adds.
+//                 Increase if text is still visually touching the field edge.
+//
+const NAME_FONT = {
+    DEFAULT_SIZE  : 10,   // pt  — normal name font size
+    MIN_SIZE      :  7,   // pt  — floor; go lower if names are still cut off
+    THRESHOLD     : 19,   // chars — length of "Anjana Kuppuswamy S"
+    FIELD_PADDING :  6,   // pt  — estimated left+right inner padding of the field
+};
+
+/**
+ * Return the largest font size at which `name` fits inside `fieldWidth`.
+ * Only activates when the name is strictly longer than NAME_FONT.THRESHOLD.
+ *
+ * @param {string}  name        – student's full name
+ * @param {number}  fieldWidth  – width of the PDF form field in points
+ * @param {object}  font        – embedded PDFFont (used to measure text width)
+ * @returns {number} font size, clamped to [NAME_FONT.MIN_SIZE, NAME_FONT.DEFAULT_SIZE]
+ */
+const getNameFontSize = (name, fieldWidth, font) => {
+    // Short names: use the normal size, no measurement needed
+    if (!name || name.length <= NAME_FONT.THRESHOLD) {
+        return NAME_FONT.DEFAULT_SIZE;
+    }
+
+    const usableWidth = fieldWidth - NAME_FONT.FIELD_PADDING;
+    let size = NAME_FONT.DEFAULT_SIZE;
+
+    // Step down by 0.5 pt increments until the text fits or we hit the floor
+    while (size > NAME_FONT.MIN_SIZE) {
+        if (font.widthOfTextAtSize(name, size) <= usableWidth) break;
+        size -= 0.5;
+    }
+
+    return Math.max(size, NAME_FONT.MIN_SIZE);
+};
+
 // ── Multi-template helpers ──────────────────────────────────────────────────
 
 // Template base directory (production path)
@@ -134,8 +183,8 @@ const computePagePlan = (total) => {
  * Render a single page: load the appropriate template, fill text fields,
  * draw Batch in white, and place photos.
  *
- * @param {PDFDocument} finalDoc  – the output document to append to
- * @param {Array}       students  – slice of student objects for this page
+ * @param {PDFDocument} finalDoc    – the output document to append to
+ * @param {Array}       students    – slice of student objects for this page
  * @param {number}      slotsOnPage – how many card slots the template has (1–5)
  */
 const renderPage = async (finalDoc, students, slotsOnPage) => {
@@ -161,7 +210,26 @@ const renderPage = async (finalDoc, students, slotsOnPage) => {
                     txt = `: ${student[key]}`;
                 }
                 field.setText(txt);
-                const size = (label === 'Name' || label === 'StudentID') ? 10 : 8;
+
+                let size;
+                if (label === 'Name') {
+                    // Auto-shrink: measure the actual field width from the PDF widget
+                    // so the font scales precisely to what this template allows.
+                    const widgets    = field.acroField.getWidgets();
+                    const fieldWidth = widgets.length
+                        ? widgets[0].getRectangle().width
+                        : 120; // safe fallback if widget info unavailable
+                    size = getNameFontSize(txt, fieldWidth, boldFont);
+                    if (size < NAME_FONT.DEFAULT_SIZE) {
+                        console.log(
+                            `[PDF] Name auto-shrink: "${txt}" → ${size}pt` +
+                            ` (field ${fieldWidth}pt, chars ${txt.length})`
+                        );
+                    }
+                } else {
+                    size = (label === 'StudentID') ? 10 : 8;
+                }
+
                 field.setFontSize(size);
                 field.updateAppearances(boldFont);
             } catch (_) { /* field absent on template — ignore */ }
@@ -426,8 +494,6 @@ const updateValidityByBatch = async (req, res) => {
             { where: { Batch: batch } }
         );
 
-
-
         res.json({ message: `Validity updated for ${affectedCount} students in batch ${batch}`, count: affectedCount });
     } catch (error) {
         console.error('Error in updateValidityByBatch:', error);
@@ -456,8 +522,6 @@ const updateValidityByStudent = async (req, res) => {
             { Validity: validityDate },
             { where: { StudentCvueNo: Number(studentId) } }
         );
-
-
 
         res.json({
             message: `Validity updated for ${student.StudentName} (ID: ${studentId})`,

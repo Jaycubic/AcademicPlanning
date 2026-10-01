@@ -10,6 +10,7 @@ mod handlers;
 mod models;
 mod ocr;
 mod quality;
+mod utr_classifier;
 
 use actix_web::dev::ServiceRequest;
 use actix_web::web::Data;

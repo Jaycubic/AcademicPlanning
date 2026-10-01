@@ -26,7 +26,7 @@ import {
 } from '@heroicons/react/24/outline'
 
 export const NAVIGATION_DATA = [
-  { name: 'Dashboard', href: '/', icon: HomeIcon, roles: ['admin', 'Faculty', 'user', 'SportsFaculty', 'SportsVisitingFaculty', 'Visiting Faculty', 'SportsSecretary'] },
+  { name: 'Dashboard', href: '/', icon: HomeIcon, roles: ['admin', 'Faculty', 'user', 'SportsFaculty', 'SportsVisitingFaculty', 'Visiting Faculty'] },
   { name: 'My Profile', href: '/my-profile', icon: UserCircleIcon, roles: ['Visiting Faculty'] },
   { name: 'My Payments', href: '/my-payments', icon: ClipboardDocumentCheckIcon, roles: ['Visiting Faculty'] },
 

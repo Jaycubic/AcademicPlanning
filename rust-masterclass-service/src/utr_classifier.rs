@@ -52,7 +52,7 @@ pub struct ClassifierConfig {
 // ── Embedded training data (compile-time include) ─────────────────────────────
 
 static CLASSIFIER: LazyLock<ClassifierConfig> = LazyLock::new(|| {
-    let json_str = include_str!("../training_data/utr_examples.json");
+    let json_str = include_str!("utr_examples.json");
     match serde_json::from_str::<ClassifierConfig>(json_str) {
         Ok(cfg) => {
             let total = cfg.training_examples.len();
@@ -108,8 +108,8 @@ fn self_test(cfg: &ClassifierConfig) -> (usize, usize) {
             })
             .collect();
 
-        let raw_text = &ex.raw_text_snippet;
-        let result = classify_with_config(&candidates, raw_text, cfg);
+        // Training examples don't carry full OCR text; use empty string for context scoring
+        let result = classify_with_config(&candidates, "", cfg);
 
         let is_ambiguous_example = ex.correct_utr == "AMBIGUOUS";
 

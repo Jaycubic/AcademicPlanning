@@ -1,0 +1,311 @@
+{
+  "meta": {
+    "version": "1.1",
+    "description": "Procedural UTR classifier training data for Indian UPI payment screenshots. Label weights and context bonuses were derived from these annotated examples. Add more examples to guide future weight tuning. No neural networks — pure feature-score lookup.",
+    "total_examples": 28
+  },
+
+  "label_weights": {
+    "UTR": 100,
+    "UTR No": 100,
+    "UTR No.": 100,
+    "UPI Ref": 92,
+    "UPI Reference": 92,
+    "UPI Ref No": 92,
+    "UPI Ref No.": 92,
+    "UPI Transaction ID": 88,
+    "UPI Txn ID": 88,
+    "RRN": 85,
+    "RRN No": 85,
+    "Transaction ID": 80,
+    "Txn ID": 78,
+    "Bank Ref": 70,
+    "Bank Reference": 70,
+    "Bank Ref No": 70,
+    "IMPS Ref": 68,
+    "IMPS": 65,
+    "Reference ID": 60,
+    "Ref ID": 60,
+    "Ref No": 58,
+    "Reference No": 58,
+    "Google Txn ID": 80,
+    "Google Transaction ID": 80,
+    "Payment ID": 45,
+    "Transfer ID": 40,
+    "Order ID": 18,
+    "Order No": 16,
+    "Merchant Ref": 14,
+    "ID": 8
+  },
+
+  "context_keywords": {
+    "positive": {
+      "success": 15,
+      "successful": 15,
+      "completed": 12,
+      "approved": 12,
+      "debited": 14,
+      "credited": 14,
+      "sent": 10,
+      "received": 10,
+      "transfer": 10,
+      "neft": 20,
+      "rtgs": 20,
+      "imps": 20,
+      "upi": 18,
+      "payment": 10,
+      "transaction": 10,
+      "bank": 8,
+      "paid": 10,
+      "debit": 10,
+      "credit": 10,
+      "amount": 6,
+      "beneficiary": 8,
+      "remitter": 8
+    },
+    "negative": {
+      "order": -10,
+      "merchant": -14,
+      "shop": -10,
+      "store": -10,
+      "invoice": -12,
+      "cart": -10,
+      "item": -6,
+      "product": -6,
+      "delivery": -8,
+      "shipment": -8,
+      "booking": -8
+    }
+  },
+
+  "position_first_bonus": 12,
+
+  "min_score_gap_to_decide": 22.0,
+
+  "training_examples": [
+    {
+      "description": "PhonePe: Transaction ID is the real UTR; Order ID is the merchant-side order reference",
+      "raw_text_snippet": "Payment Successful\nTransaction ID 412034567890\nOrder ID 987600012345\nAmount ₹200",
+      "candidates": ["412034567890", "987600012345"],
+      "labels": ["Transaction ID", "Order ID"],
+      "correct_utr": "412034567890",
+      "notes": "Transaction ID wins by label weight 80 vs 18"
+    },
+    {
+      "description": "Google Pay: Google Txn ID is UTR; Order Number is separate merchant ref",
+      "raw_text_snippet": "Payment complete\nGoogle Txn ID 102938475610\nOrder Number 567812345678\nPaid ₹200",
+      "candidates": ["102938475610", "567812345678"],
+      "labels": ["Google Txn ID", "Order Number"],
+      "correct_utr": "102938475610",
+      "notes": "Google Txn ID (mapped weight 80) beats unlisted 'Order Number' (treated as ID=8)"
+    },
+    {
+      "description": "BHIM UPI: UTR No. is golden; Ref ID is a secondary reference",
+      "raw_text_snippet": "BHIM UPI\nUTR No. 315674892011\nRef ID 204560123456\nStatus: Success",
+      "candidates": ["315674892011", "204560123456"],
+      "labels": ["UTR No.", "Ref ID"],
+      "correct_utr": "315674892011",
+      "notes": "UTR No. weight 100 vs Ref ID weight 60 — large gap, easy prediction"
+    },
+    {
+      "description": "Paytm: Transaction ID is UTR; Order ID is Paytm internal order",
+      "raw_text_snippet": "Paytm\nTransaction ID 609182734561\nOrder ID 112233445566\nMerchant: XYZ Store",
+      "candidates": ["609182734561", "112233445566"],
+      "labels": ["Transaction ID", "Order ID"],
+      "correct_utr": "609182734561",
+      "notes": "Merchant context adds negative to Order ID score; Transaction ID wins cleanly"
+    },
+    {
+      "description": "SBI YONO: UTR No. vs Reference No. — UTR wins",
+      "raw_text_snippet": "SBI YONO\nNEFT Transfer Successful\nUTR No 408273645190\nReference No 201039283746\nBeneficiary: Rahul",
+      "candidates": ["408273645190", "201039283746"],
+      "labels": ["UTR No", "Reference No"],
+      "correct_utr": "408273645190",
+      "notes": "UTR No (100) vs Ref No (58), NEFT context adds +20 to both but gap still decisive"
+    },
+    {
+      "description": "HDFC Bank IMPS: RRN is the UTR; Reference ID is bank-internal",
+      "raw_text_snippet": "IMPS Transfer\nRRN 734920183746\nReference ID 123456789012\nStatus Successful",
+      "candidates": ["734920183746", "123456789012"],
+      "labels": ["RRN", "Reference ID"],
+      "correct_utr": "734920183746",
+      "notes": "RRN (85) vs Reference ID (60) plus IMPS context boosts both; gap sufficient"
+    },
+    {
+      "description": "ICICI iMobile: Transaction ID is UTR; Bank Ref No is internal",
+      "raw_text_snippet": "Fund Transfer Successful\nTransaction ID 510293847561\nBank Ref No 678901234567\nAmount: 200.00",
+      "candidates": ["510293847561", "678901234567"],
+      "labels": ["Transaction ID", "Bank Ref No"],
+      "correct_utr": "510293847561",
+      "notes": "Transaction ID (80) vs Bank Ref No (70) — close! Context keywords from 'Fund Transfer' and 'Successful' tip it over the gap threshold"
+    },
+    {
+      "description": "Axis Bank: UTR vs Payee Merchant ID — UTR wins decisively",
+      "raw_text_snippet": "Axis Mobile\nUPI Payment Successful\nUTR 619283746502\nMerchant ID 112200334455",
+      "candidates": ["619283746502", "112200334455"],
+      "labels": ["UTR", "Merchant ID"],
+      "correct_utr": "619283746502",
+      "notes": "UTR (100) and Merchant ID gets heavy negative from 'merchant' in context"
+    },
+    {
+      "description": "Kotak 811: UPI Ref vs Transfer ID — UPI Ref wins",
+      "raw_text_snippet": "Kotak Pay\nUPI Ref No. 391827465091\nTransfer ID 564738291045\nPaid Successfully",
+      "candidates": ["391827465091", "564738291045"],
+      "labels": ["UPI Ref No.", "Transfer ID"],
+      "correct_utr": "391827465091",
+      "notes": "UPI Ref No. (92) vs Transfer ID (40) — gap of 52 before context, clearly decided"
+    },
+    {
+      "description": "Bank of Baroda: UTR No vs Order Ref — UTR wins",
+      "raw_text_snippet": "BOB UPI\nUTR No 723640192837\nOrder Ref 890123456789\nDebit ₹200",
+      "candidates": ["723640192837", "890123456789"],
+      "labels": ["UTR No", "Order Ref"],
+      "correct_utr": "723640192837",
+      "notes": "UTR No (100) vs Order Ref which resolves to lower weight via partial match; 'Debit' context adds to UTR area"
+    },
+    {
+      "description": "RazorPay QR: Payment ID vs Order ID — Payment ID wins (closer call)",
+      "raw_text_snippet": "RazorPay\nPayment Successful\nPayment ID 523614789032\nOrder ID 812903456789",
+      "candidates": ["523614789032", "812903456789"],
+      "labels": ["Payment ID", "Order ID"],
+      "correct_utr": "523614789032",
+      "notes": "Payment ID (45) vs Order ID (18) — not huge gap but 'Payment Successful' context clinches it"
+    },
+    {
+      "description": "NEFT confirmation SMS: UTR No. is always the bank UTR in NEFT",
+      "raw_text_snippet": "NEFT CR 27Sep26 SBIN0001234 412938465701 123456789012 UTR No 412938465701 Ref No 123456789012",
+      "candidates": ["412938465701", "123456789012"],
+      "labels": ["UTR No", "Ref No"],
+      "correct_utr": "412938465701",
+      "notes": "NEFT context strong positive; UTR No (100) vs Ref No (58)"
+    },
+    {
+      "description": "IMPS bank notification: RRN is the UTR, other number is sender account digits",
+      "raw_text_snippet": "IMPS received Rs 200\nRRN 509182736401\nRef ID 283746019283\nFrom: HDFC XXXX1234",
+      "candidates": ["509182736401", "283746019283"],
+      "labels": ["RRN", "Ref ID"],
+      "correct_utr": "509182736401",
+      "notes": "RRN (85) vs Ref ID (60) in IMPS context — decisive"
+    },
+    {
+      "description": "PhonePe with OCR artefact: Transacion ID (OCR drops 't') — garbled label goes to admin review",
+      "raw_text_snippet": "Payment Done\nTransacion ID 630928471650\nOrder ID 120034567890",
+      "candidates": ["630928471650", "120034567890"],
+      "labels": ["Transacion ID", "Order ID"],
+      "correct_utr": "AMBIGUOUS",
+      "notes": "OCR drops 't' — 'Transacion' does not partial-match 'Transaction ID' safely. Weight defaults to 8 vs Order ID 18. Gap too small to decide safely; admin review is the right call. Fix at source: improve image quality so Tesseract reads the label correctly."
+    },
+    {
+      "description": "Google Pay: UPI Transaction ID vs a second spurious 12-digit merchant code in footer",
+      "raw_text_snippet": "Paid\nUPI Transaction ID 721038465902\nFor: Shop 283746192038\nAmount ₹200",
+      "candidates": ["721038465902", "283746192038"],
+      "labels": ["UPI Transaction ID", "ID"],
+      "correct_utr": "721038465902",
+      "notes": "UPI Transaction ID (88) vs bare ID (8); shop context penalises second candidate"
+    },
+    {
+      "description": "BHIM Ref and Txn ID both present, Txn ID wins as primary",
+      "raw_text_snippet": "BHIM\nTxn ID 412836501927\nRef No 293847561029\nSuccess",
+      "candidates": ["412836501927", "293847561029"],
+      "labels": ["Txn ID", "Ref No"],
+      "correct_utr": "412836501927",
+      "notes": "Txn ID (78) vs Ref No (58) — gap of 20 right at threshold; 'Success' context tops it up"
+    },
+    {
+      "description": "Airtel Payments Bank: UPI Ref No vs Order ID, clear winner",
+      "raw_text_snippet": "Airtel Payments\nUPI Ref No 810293746510\nOrder ID 456789012345\nPaid ₹200",
+      "candidates": ["810293746510", "456789012345"],
+      "labels": ["UPI Ref No", "Order ID"],
+      "correct_utr": "810293746510",
+      "notes": "UPI Ref No (92) vs Order ID (18) — 74-point gap, very confident"
+    },
+    {
+      "description": "Juspay payment gateway: Transaction ID is UTR, Merchant Order ID is noise",
+      "raw_text_snippet": "Payment Gateway\nTransaction ID 630019283746\nMerchant Order ID 102938475601",
+      "candidates": ["630019283746", "102938475601"],
+      "labels": ["Transaction ID", "Merchant Order ID"],
+      "correct_utr": "630019283746",
+      "notes": "Merchant Order ID — partial match to Order ID (18) plus merchant penalty -14"
+    },
+    {
+      "description": "Zepto/quick-commerce: Order ID vs Transaction ID — Transaction ID wins",
+      "raw_text_snippet": "Payment Successful\nTransaction ID 902837465019\nOrder ID 561029384756\nDelivery order",
+      "candidates": ["902837465019", "561029384756"],
+      "labels": ["Transaction ID", "Order ID"],
+      "correct_utr": "902837465019",
+      "notes": "Delivery context only mild; Transaction ID (80) vs Order ID (18) with delivery penalty"
+    },
+    {
+      "description": "UPI Ref and Reference No both present — UPI Ref is always the UTR",
+      "raw_text_snippet": "UPI\nUPI Ref 518273640192\nReference No 847561029384\nAmount Rs 200",
+      "candidates": ["518273640192", "847561029384"],
+      "labels": ["UPI Ref", "Reference No"],
+      "correct_utr": "518273640192",
+      "notes": "UPI Ref (92) vs Reference No (58); UPI context adds to first candidate"
+    },
+    {
+      "description": "State Bank of India Yono: NEFT UTR No vs Beneficiary Account last 12 digits misidentified",
+      "raw_text_snippet": "SBI NEFT\nUTR No 603948271560\nAccount No 500120034567\nTransfer Successful",
+      "candidates": ["603948271560", "500120034567"],
+      "labels": ["UTR No", "Account No"],
+      "correct_utr": "603948271560",
+      "notes": "Account No is not in label_weights so gets default low score; UTR No (100) wins easily"
+    },
+    {
+      "description": "Hdfc bank app: Bank Ref vs Transaction ID — Txn ID is the real UTR here",
+      "raw_text_snippet": "Transfer Complete\nTransaction ID 417283940561\nBank Ref 209384756102\nNEFT Successful",
+      "candidates": ["417283940561", "209384756102"],
+      "labels": ["Transaction ID", "Bank Ref"],
+      "correct_utr": "417283940561",
+      "notes": "Transaction ID (80) vs Bank Ref (70) — close; NEFT and Successful context keywords tip it"
+    },
+    {
+      "description": "Transaction ID vs Reference ID in fund transfer context — Transaction ID IS the UTR",
+      "raw_text_snippet": "Transfer\nTransaction ID 910283746501\nReference ID 837465019283",
+      "candidates": ["910283746501", "837465019283"],
+      "labels": ["Transaction ID", "Reference ID"],
+      "correct_utr": "910283746501",
+      "notes": "Transaction ID (80) vs Reference ID (60), plus position bonus and 'transfer'+'transaction' context — gap ~32, decisively above threshold. Transaction ID is always the UTR in UPI flows."
+    },
+    {
+      "description": "Bank Reference vs Ref No in bank transfer — Bank Reference is the more specific UTR label",
+      "raw_text_snippet": "Bank Transfer\nBank Reference 102938475601\nRef No 293847561029",
+      "candidates": ["102938475601", "293847561029"],
+      "labels": ["Bank Reference", "Ref No"],
+      "correct_utr": "102938475601",
+      "notes": "Bank Reference (70) + bank/transfer context vs Ref No (58) + same context — position bonus tips gap above threshold. Bank Reference is the definitive bank-side UTR."
+    },
+    {
+      "description": "Cred: Payment ID vs Order ID in shopping context — Payment ID wins despite negative context",
+      "raw_text_snippet": "Cred\nPayment ID 748291036502\nOrder ID 310293847561\nMerchant: Fashion store\nPayment successful",
+      "candidates": ["748291036502", "310293847561"],
+      "labels": ["Payment ID", "Order ID"],
+      "correct_utr": "748291036502",
+      "notes": "Payment ID (45) vs Order ID (18); merchant penalty -14 on both since both are in context window; 'payment successful' saves Payment ID"
+    },
+    {
+      "description": "Amazon Pay UPI: UPI Txn ID is UTR; Order ID is Amazon order",
+      "raw_text_snippet": "Amazon Pay\nUPI Txn ID 510293847610\nOrder ID 402983710293\nFor: Electronics",
+      "candidates": ["510293847610", "402983710293"],
+      "labels": ["UPI Txn ID", "Order ID"],
+      "correct_utr": "510293847610",
+      "notes": "UPI Txn ID (88) vs Order ID (18) — very easy; product context adds mild negative to Order ID"
+    },
+    {
+      "description": "Swiggy checkout: Txn ID vs Order No — Txn ID wins",
+      "raw_text_snippet": "Swiggy Payment\nTxn ID 620193847502\nOrder No 193847502619\nFood delivery",
+      "candidates": ["620193847502", "193847502619"],
+      "labels": ["Txn ID", "Order No"],
+      "correct_utr": "620193847502",
+      "notes": "Txn ID (78) vs Order No (16); delivery/booking context adds penalty to Order No area"
+    },
+    {
+      "description": "OCR artefact: 'UTR' misread as 'UTfl' — label too garbled to classify safely",
+      "raw_text_snippet": "Payment\nUTfl 609283741502\nOrder ID 384750192837",
+      "candidates": ["609283741502", "384750192837"],
+      "labels": ["UTfl", "Order ID"],
+      "correct_utr": "AMBIGUOUS",
+      "notes": "UTfl does not partial-match any known label key — falls to default weight 8. Order ID is 18. Payment context adds equally to both candidates. Gap is too small; classifier correctly defers to admin review. Correct fix is image preprocessing quality."
+    }
+  ]
+}

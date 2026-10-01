@@ -10,4 +10,5 @@ pub mod db;
 pub mod models;
 pub mod quality;
 pub mod ocr;
+pub mod utr_classifier;
 pub mod drive;

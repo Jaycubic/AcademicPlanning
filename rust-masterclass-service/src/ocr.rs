@@ -2,8 +2,11 @@
 // Phase 4 — OCR pipeline: image preprocessing via `image`/`imageproc`,
 // Tesseract CLI shelled out via std::process::Command, UTR regex extraction.
 // Phase 7 — Date extraction and verification added.
+// Phase 8 — Procedural UTR classifier (utr_classifier.rs) resolves ambiguous
+//            multi-candidate situations instead of always failing to manual review.
 // All functions here are designed to be called inside tokio::task::spawn_blocking.
 
+use crate::utr_classifier;
 use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime};
 use image::imageops::FilterType;
 use image::{DynamicImage, GenericImageView};
@@ -553,11 +556,57 @@ fn extract_utr(raw_text: String) -> OcrOutcome {
                 raw_text,
             };
         } else {
+            // ── Phase 8: Procedural classifier ─────────────────────────────────
+            // Multiple *different* 12-digit values — each under its own label.
+            // Instead of immediately giving up, feed every capture to the
+            // utr_classifier which scores each candidate using:
+            //   • label priority weights (from training_data/utr_examples.json)
+            //   • context keyword bonuses (NEFT/UPI/success vs order/merchant)
+            //   • position-in-text bonus for the first-appearing label
+            // Only decides when the score gap exceeds min_score_gap_to_decide.
+            let candidate_count = unique_utrs.len();
             tracing::info!(
-                candidate_count = unique_utrs.len(),
-                "Multiple differing label-anchored UTR candidates — flagging as ambiguous, needs admin review"
+                candidate_count,
+                "Multiple differing label-anchored UTR candidates — running procedural classifier"
             );
-            return OcrOutcome::NotFound { raw_text };
+
+            // Build UtrCandidate list preserving byte-position for context windowing.
+            let candidates: Vec<utr_classifier::UtrCandidate> = label_matches
+                .iter()
+                .map(|cap| utr_classifier::UtrCandidate {
+                    utr: cap[2].to_string(),
+                    label: cap[1].to_string(),
+                    match_start: cap.get(0).map(|m| m.start()).unwrap_or(0),
+                })
+                .collect();
+
+            return match utr_classifier::classify_candidates(&candidates, &raw_text) {
+                utr_classifier::ClassifierResult::Predicted { utr, label, score_gap } => {
+                    tracing::info!(
+                        utr,
+                        matched_label = label,
+                        score_gap,
+                        candidate_count,
+                        "UTR classifier resolved ambiguity — extracted UTR (MEDIUM confidence)"
+                    );
+                    OcrOutcome::Extracted {
+                        utr,
+                        // Downgraded from HIGH: classifier was needed, so flag
+                        // for lighter review rather than full manual review.
+                        confidence: "MEDIUM".to_string(),
+                        matched_label: Some(label),
+                        raw_text,
+                    }
+                }
+                utr_classifier::ClassifierResult::Ambiguous { top_candidates } => {
+                    tracing::info!(
+                        candidate_count = top_candidates.len(),
+                        top_candidates = ?top_candidates,
+                        "UTR classifier scores too close — flagging for admin review"
+                    );
+                    OcrOutcome::NotFound { raw_text }
+                }
+            };
         }
     }
 

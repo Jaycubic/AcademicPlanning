@@ -1,18 +1,17 @@
 // rust-masterclass-service/src/handlers/upload_screenshot.rs
 // Handler for POST /api/masterclass/upload-screenshot
-// Synchronously validates screenshot quality and stages the raw image to disk.
-// Phase 7: After staging, runs a fast Tesseract pass to gate stale/future dates.
+// Synchronously validates screenshot quality (blur/sharpness, dimensions, file size)
+// and stages the raw image to disk. Date verification and UTR extraction are handled
+// by the background worker so students can comfortably upload screenshots without delay.
 
 use actix_multipart::Multipart;
 use actix_web::{web, HttpResponse, Responder};
-use chrono::Utc;
 use futures_util::StreamExt;
 use std::path::Path;
 use std::time::Instant;
 use uuid::Uuid;
 
 use crate::handlers::AppState;
-use crate::ocr::{self, DateStatus};
 use crate::quality::check_quality;
 
 pub async fn upload_screenshot(
@@ -138,121 +137,8 @@ pub async fn upload_screenshot(
         width = quality_result.width,
         height = quality_result.height,
         sharpness = quality_result.sharpness,
-        "Screenshot passed quality gate and staged successfully"
+        "Screenshot passed quality gate (sharpness/blur check) and staged successfully"
     );
-
-    // ── Phase 7 & Immediate Synchronous OCR Gate ────────────────────────────
-    // Run full OCR pipeline synchronously on the staged screenshot.
-    // UTR extraction and date verification are mutually exclusive — neither blocks the other.
-    let staged_path_str = target_path.to_string_lossy().to_string();
-    let submission_time = Utc::now();
-    let max_age = state.config.max_payment_age_hours;
-    let processed = tokio::task::spawn_blocking(move || {
-        ocr::run_full_ocr_pipeline(&staged_path_str, submission_time, max_age)
-    })
-    .await
-    .unwrap_or_else(|_| ocr::ProcessedOcr {
-        utr_outcome: ocr::OcrOutcome::PipelineError {
-            message: "Worker task join error".into(),
-        },
-        date_result: ocr::DateVerificationResult {
-            extracted_date: None,
-            extracted_time: None,
-            status: DateStatus::Undetected,
-            difference_hours: None,
-        },
-    });
-
-    let outcome = processed.utr_outcome;
-    let date_result = processed.date_result;
-
-    // 1. Transaction Date Verification (Log warnings for stale/future receipts)
-    tracing::info!(
-        screenshot_ref = %screenshot_ref,
-        date = ?date_result.extracted_date,
-        time = ?date_result.extracted_time,
-        diff_hours = ?date_result.difference_hours,
-        max_age_hours = max_age,
-        status = ?date_result.status,
-        "Upload screenshot gate: transaction date evaluated"
-    );
-
-    match date_result.status {
-        DateStatus::StaleDate => {
-            let date_label = date_result
-                .extracted_date
-                .map(|d| d.format("%d %b %Y").to_string())
-                .unwrap_or_else(|| "an older date".to_string());
-            tracing::warn!(
-                screenshot_ref = %screenshot_ref,
-                date = %date_label,
-                diff_hours = ?date_result.difference_hours,
-                "Transaction date is older than configured max age (> {}h) — will be flagged for review",
-                max_age
-            );
-        }
-        DateStatus::FutureDate => {
-            let date_label = date_result
-                .extracted_date
-                .map(|d| d.format("%d %b %Y").to_string())
-                .unwrap_or_else(|| "a future date".to_string());
-            tracing::warn!(
-                screenshot_ref = %screenshot_ref,
-                date = %date_label,
-                diff_hours = ?date_result.difference_hours,
-                "Transaction date appears in future — will be flagged for review"
-            );
-        }
-        DateStatus::Verified => {
-            tracing::info!(
-                screenshot_ref = %screenshot_ref,
-                date = ?date_result.extracted_date,
-                diff_hours = ?date_result.difference_hours,
-                "Screenshot passed transaction date gate: VERIFIED (<= {}h)",
-                max_age
-            );
-        }
-        DateStatus::Undetected => {
-            tracing::warn!(
-                screenshot_ref = %screenshot_ref,
-                "Screenshot transaction date could not be detected from OCR — passing to manual review"
-            );
-        }
-    }
-
-    // 2. Duplicate UTR Verification (Check if same screenshot / UTR used twice)
-    if let ocr::OcrOutcome::Extracted { ref utr, .. } = outcome {
-        let is_dup: bool = sqlx::query_scalar(
-            r#"
-            SELECT EXISTS(
-                SELECT 1 FROM app.sports_masterclass_registrations WHERE transaction_id = $1
-                UNION ALL
-                SELECT 1 FROM app.sports_masterclass_payment_processing 
-                WHERE extracted_utr = $1 AND ocr_status IN ('COMPLETED', 'DUPLICATE_FLAGGED')
-            )
-            "#,
-        )
-        .bind(utr)
-        .fetch_one(&state.db)
-        .await
-        .unwrap_or(false);
-
-        if is_dup {
-            let _ = tokio::fs::remove_file(&target_path).await;
-            tracing::warn!(
-                screenshot_ref = %screenshot_ref,
-                utr = %utr,
-                "Synchronous UTR gate rejected screenshot: duplicate UTR detected"
-            );
-            return Ok(HttpResponse::BadRequest().json(serde_json::json!({
-                "quality_passed": false,
-                "reasons": [format!(
-                    "Duplicate payment detected: UTR {} has already been used for another registration. The same screenshot cannot be used twice.",
-                    utr
-                )]
-            })));
-        }
-    }
 
     Ok(HttpResponse::Ok().json(serde_json::json!({
         "screenshot_ref": screenshot_ref,

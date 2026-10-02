@@ -31,12 +31,14 @@ pub struct ContextKeywords {
 }
 
 #[derive(Debug, Deserialize, Clone)]
+#[allow(dead_code)]
 pub struct TrainingExample {
     pub description: String,
     pub candidates: Vec<String>,
     pub labels: Vec<String>,
     pub correct_utr: String,
     #[serde(default)]
+    #[allow(dead_code)]
     pub notes: String,
 }
 

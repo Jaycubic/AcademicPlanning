@@ -67,13 +67,27 @@ function Login() {
     const query = new URLSearchParams(location.search);
     const user = query.get('user');
     const expiresAt = query.get('expiresAt');
+    const token = query.get('token');
     const errorMsg = query.get('error');
     if (user && expiresAt) {
       localStorage.setItem('user', user);
       localStorage.setItem('expiresAt', expiresAt);
+      if (token) {
+        localStorage.setItem('token', token);
+      }
       toast({ title: 'Login Successful', status: 'success', duration: 3000 });
       setIsNavigating(true);
-      setTimeout(() => navigate('/'), 1500);
+
+      let targetPath = '/';
+      try {
+        const parsed = typeof user === 'string' ? JSON.parse(user) : user;
+        if (parsed?.role === 'SportsSecretary') {
+          targetPath = '/sports-masterclass-dashboard';
+        }
+      } catch (e) {
+        // fallback to '/'
+      }
+      setTimeout(() => navigate(targetPath), 1500);
     } else if (errorMsg) {
       setError(decodeURIComponent(errorMsg));
       // Clear the error from URL so it doesn't persist on reload
@@ -238,14 +252,22 @@ function Login() {
   const handleGoogleSignIn = async (e) => {
     e.preventDefault();
     setError('');
+    if (!email || !email.trim()) {
+      setError('Please enter your email above before clicking Sign in with Google');
+      return;
+    }
     setIsLoading(true);
     try {
-      const result = await authService.googleSignIn(email);
+      const result = await authService.googleSignIn(email.trim());
       // Silent auth succeeded — user is already authenticated
       if (result && typeof result === 'object' && result.silentSuccess) {
         toast({ title: 'Login Successful', status: 'success', duration: 3000 });
         setIsNavigating(true);
-        setTimeout(() => navigate('/'), 1500);
+        const currentUser = authService.getCurrentUser();
+        const targetPath = currentUser?.role === 'SportsSecretary'
+          ? '/sports-masterclass-dashboard'
+          : '/';
+        setTimeout(() => navigate(targetPath), 1500);
         return;
       }
       // Need OAuth redirect

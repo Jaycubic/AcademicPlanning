@@ -10,9 +10,10 @@ function ProtectedRoute({ children }) {
   const isAuthenticated = authService.isAuthenticated()
 
   useEffect(() => {
-    // Check if token exists in localStorage
+    // Check if token exists in localStorage or authService confirms user is authenticated
     const token = localStorage.getItem('token')
-    if (!token) {
+    const isAuth = authService.isAuthenticated()
+    if (!token && !isAuth) {
       navigate('/login', { replace: true })
     }
   }, [navigate])

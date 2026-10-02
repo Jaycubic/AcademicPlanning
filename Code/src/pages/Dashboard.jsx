@@ -1,5 +1,6 @@
 // src/pages/Dashboard.jsx
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { io } from "socket.io-client";
 import { motion } from 'framer-motion';
 import {
@@ -168,8 +169,15 @@ function SkeletonChart({ height = '400px' }) {
 }
 
 function Dashboard() {
+  const navigate = useNavigate();
   const user = JSON.parse(localStorage.getItem('user'));
   const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    if (user?.role === 'SportsSecretary') {
+      navigate('/sports-masterclass-dashboard', { replace: true });
+    }
+  }, [user, navigate]);
 
   // Existing Data
   const [totalStudents, setTotalStudents] = useState(0);

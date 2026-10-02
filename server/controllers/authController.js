@@ -546,14 +546,18 @@ const authController = {
   async googleSignIn(req, res) {
     const deviceId = req.query.deviceId || 'unknown';
     const email = req.query.email || null;
+    let isSportsSecretary = req.query.role === 'SportsSecretary';
 
     // ── Silent auth: if email provided, try using stored refresh token ──
     if (email) {
       try {
         const user = await User.findOne({ where: { email } });
-        if (user && user.refresh_token) {
+        if (user) {
           const role = await Role.findByPk(user.role_id);
-          if (role && role.name !== 'admin' && role.name !== 'SportsVisitingFaculty' && role.name !== 'SportsFaculty' && role.name !== 'Visiting Faculty') {
+          if (role && role.name === 'SportsSecretary') {
+            isSportsSecretary = true;
+          }
+          if (user.refresh_token && role && role.name !== 'admin' && role.name !== 'SportsVisitingFaculty' && role.name !== 'SportsFaculty' && role.name !== 'Visiting Faculty') {
             // Try to refresh the Google access token silently
             const silentClient = new google.auth.OAuth2(
               process.env.GOOGLE_CLIENT_ID,
@@ -589,6 +593,7 @@ const authController = {
               console.log('Silent Google auth succeeded for:', email);
               return res.json({
                 message: 'success',
+                token: encryptedToken,
                 expiresAt: exp,
                 user: {
                   id: user.id,
@@ -610,23 +615,37 @@ const authController = {
     }
 
     // ── Standard OAuth flow: redirect to Google consent ──
-    const authUrl = oAuth2Client.generateAuthUrl({
+    const scopes = isSportsSecretary
+      ? [
+          'https://www.googleapis.com/auth/userinfo.email',
+          'https://www.googleapis.com/auth/userinfo.profile',
+          'openid',
+        ]
+      : [
+          'https://www.googleapis.com/auth/userinfo.email',
+          'https://www.googleapis.com/auth/userinfo.profile',
+          'https://mail.google.com/',
+          'https://www.googleapis.com/auth/gmail.modify',
+          'https://www.googleapis.com/auth/gmail.compose',
+          'https://www.googleapis.com/auth/gmail.readonly',
+          'https://www.googleapis.com/auth/spreadsheets',
+          'https://www.googleapis.com/auth/calendar',
+          'https://www.googleapis.com/auth/drive',
+          'https://www.googleapis.com/auth/forms.responses.readonly',
+        ];
+
+    const authUrlOptions = {
       access_type: 'offline',
       prompt: 'consent',
-      scope: [
-        'https://www.googleapis.com/auth/userinfo.email',
-        'https://www.googleapis.com/auth/userinfo.profile',
-        'https://mail.google.com/',
-        'https://www.googleapis.com/auth/gmail.modify',
-        'https://www.googleapis.com/auth/gmail.compose',
-        'https://www.googleapis.com/auth/gmail.readonly',
-        'https://www.googleapis.com/auth/spreadsheets',
-        'https://www.googleapis.com/auth/calendar',
-        'https://www.googleapis.com/auth/drive',
-        'https://www.googleapis.com/auth/forms.responses.readonly',
-      ],
-      state: JSON.stringify({ googleSignIn: true, deviceId })
-    });
+      scope: scopes,
+      state: JSON.stringify({ googleSignIn: true, deviceId, isSportsSecretary })
+    };
+
+    if (email) {
+      authUrlOptions.login_hint = email;
+    }
+
+    const authUrl = oAuth2Client.generateAuthUrl(authUrlOptions);
     res.json({ url: authUrl });
   },
   async googleCallback(req, res) {
@@ -690,7 +709,7 @@ const authController = {
       }));
       return res.redirect(
         302,
-        `${frontendUrl}/login?expiresAt=${exp}&user=${userData}`
+        `${frontendUrl}/login?expiresAt=${exp}&user=${userData}&token=${encodeURIComponent(encryptedToken)}`
       );
     } catch (error) {
       console.error('Google callback error:', error);
@@ -1013,19 +1032,28 @@ const authController = {
         }
       }
       if (needsRedirect) {
+        const isSportsSecretary = role && role.name === 'SportsSecretary';
+        const scopes = isSportsSecretary
+          ? [
+              'https://www.googleapis.com/auth/userinfo.email',
+              'https://www.googleapis.com/auth/userinfo.profile',
+              'openid',
+            ]
+          : [
+              'https://www.googleapis.com/auth/userinfo.email',
+              'https://www.googleapis.com/auth/userinfo.profile',
+              'https://www.googleapis.com/auth/gmail.readonly',
+              'https://www.googleapis.com/auth/spreadsheets',
+              'https://www.googleapis.com/auth/calendar',
+              'https://www.googleapis.com/auth/drive.readonly',
+              'https://www.googleapis.com/auth/forms.responses.readonly',
+            ];
         const authUrl = oAuth2Client.generateAuthUrl({
           access_type: 'offline',
           prompt: 'consent',
-          scope: [
-            'https://www.googleapis.com/auth/userinfo.email',
-            'https://www.googleapis.com/auth/userinfo.profile',
-            'https://www.googleapis.com/auth/gmail.readonly',
-            'https://www.googleapis.com/auth/spreadsheets',
-            'https://www.googleapis.com/auth/calendar',
-            'https://www.googleapis.com/auth/drive.readonly',
-            'https://www.googleapis.com/auth/forms.responses.readonly',
-          ],
-          state: JSON.stringify({ googleSignIn: true, deviceId })
+          login_hint: user.email,
+          scope: scopes,
+          state: JSON.stringify({ googleSignIn: true, deviceId, isSportsSecretary })
         });
         return res.json({ message: 'redirect', url: authUrl });
       }

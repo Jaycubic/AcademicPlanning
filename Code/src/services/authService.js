@@ -137,6 +137,9 @@ class AuthService {
       if (data.message === 'success') {
         localStorage.setItem('expiresAt', data.expiresAt);
         localStorage.setItem('user', JSON.stringify(data.user));
+        if (data.token) {
+          localStorage.setItem('token', data.token);
+        }
         this.setAutoLogout();
         return { silentSuccess: true, data };
       }

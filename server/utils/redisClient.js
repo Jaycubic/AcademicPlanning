@@ -29,9 +29,24 @@ redisClient.on('error', (err) => {
   logger.error(err, 'Redis Client Error');
 });
 
+// Ensure eviction policy is 'noeviction' (required by BullMQ queues to prevent job loss)
+async function ensureNoEvictionPolicy() {
+  try {
+    const policy = await redisClient.configGet('maxmemory-policy');
+    const current = policy && (policy['maxmemory-policy'] || policy.maxmemory_policy);
+    if (current && current !== 'noeviction') {
+      await redisClient.configSet('maxmemory-policy', 'noeviction');
+      logger.info({ previous: current, current: 'noeviction' }, 'Updated Redis maxmemory-policy to noeviction for BullMQ');
+    }
+  } catch (err) {
+    logger.debug({ err: err.message }, 'Could not auto-set Redis maxmemory-policy via CONFIG SET');
+  }
+}
+
 redisClient.on('connect', () => {
   logger.info('Redis Client Connected');
   isConnected = true;
+  ensureNoEvictionPolicy();
 });
 
 redisClient.on('reconnecting', () => {
@@ -47,6 +62,7 @@ redisClient.on('end', () => {
     try {
       if (!redisClient.isOpen) {
         await redisClient.connect();
+        await ensureNoEvictionPolicy();
       }
     } catch (err) {
       logger.error(err, 'Redis Client failed to reconnect after end event');
@@ -59,6 +75,7 @@ redisClient.on('end', () => {
   try {
     if (!redisClient.isOpen) {
       await redisClient.connect();
+      await ensureNoEvictionPolicy();
     }
   } catch (err) {
     logger.error(err, 'Failed to connect to Redis on startup');

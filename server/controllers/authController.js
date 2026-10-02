@@ -498,16 +498,21 @@ const authController = {
           }
           oAuth2Client.setCredentials({ refresh_token: user.refresh_token });
           try {
-            const { tokens } = await oAuth2Client.refreshAccessToken();
-            await user.update({
-              access_token: tokens.access_token,
-              refresh_token: tokens.refresh_token || user.refresh_token,
-              expiry_date: tokens.expiry_date ? new Date(tokens.expiry_date) : null,
-              updated_at: new Date()
-            });
+            const refreshRes = await oAuth2Client.refreshAccessToken();
+            const creds = refreshRes?.credentials || refreshRes?.tokens || refreshRes;
+            if (creds && creds.access_token) {
+              await user.update({
+                access_token: creds.access_token,
+                refresh_token: creds.refresh_token || user.refresh_token,
+                expiry_date: creds.expiry_date ? new Date(creds.expiry_date) : null,
+                updated_at: new Date()
+              });
+            }
           } catch (refreshError) {
             console.error('Failed to refresh Google token:', refreshError);
-            return res.status(401).json({ message: 'Google authorization expired. Please log in again.' });
+            if (role.name !== 'SportsSecretary') {
+              return res.status(401).json({ message: 'Google authorization expired. Please log in again.' });
+            }
           }
         }
       }
@@ -1016,13 +1021,16 @@ const authController = {
         if (user.refresh_token) {
           oAuth2Client.setCredentials({ refresh_token: user.refresh_token });
           try {
-            const { tokens } = await oAuth2Client.refreshAccessToken();
-            await user.update({
-              access_token: tokens.access_token,
-              refresh_token: tokens.refresh_token || user.refresh_token,
-              expiry_date: tokens.expiry_date ? new Date(tokens.expiry_date) : null,
-              updated_at: new Date()
-            });
+            const refreshRes = await oAuth2Client.refreshAccessToken();
+            const creds = refreshRes?.credentials || refreshRes?.tokens || refreshRes;
+            if (creds && creds.access_token) {
+              await user.update({
+                access_token: creds.access_token,
+                refresh_token: creds.refresh_token || user.refresh_token,
+                expiry_date: creds.expiry_date ? new Date(creds.expiry_date) : null,
+                updated_at: new Date()
+              });
+            }
           } catch (err) {
             console.error('Refresh failed:', err);
             needsRedirect = true;

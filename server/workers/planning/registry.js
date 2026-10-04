@@ -34,11 +34,12 @@ function loadHandlers() {
   }
 }
 
-// Load handlers on initialization
+// Attach exports BEFORE loading handlers so that handler files can
+// require('./registry').register without hitting an empty circular ref.
+exports.handlers = handlers;
+exports.register = register;
+exports.loadHandlers = loadHandlers;
+
+// Now auto-discover handlers — they can safely access exports.register
 loadHandlers();
 
-module.exports = {
-  handlers,
-  register,
-  loadHandlers,
-};

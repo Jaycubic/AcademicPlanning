@@ -9,8 +9,9 @@ import { StatusChip } from './StatusChip'
  * Cycle selector dropdown.
  * Props: { cycles, selectedId, onSelect(id), isLoading }
  */
-export function CycleSwitcher({ cycles = [], selectedId, onSelect, isLoading }) {
-  const selected = cycles.find((c) => c.id === selectedId)
+export function CycleSwitcher({ cycles, selectedId, onSelect, isLoading }) {
+  const safeCycles = Array.isArray(cycles) ? cycles : []
+  const selected = safeCycles.find((c) => c.id === selectedId)
 
   if (isLoading) return <Skeleton height="32px" width="160px" borderRadius="8px" />
 

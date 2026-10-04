@@ -1,0 +1,46 @@
+[
+  {
+    "id": 1,
+    "course_code": "ACCT201",
+    "area": "Accounting",
+    "department": "Finance & Accounting",
+    "school": "School of Business",
+    "department_id": 1,
+    "school_id": 1,
+    "area_id": 10,
+    "source": "OWNER_TABLE"
+  },
+  {
+    "id": 2,
+    "course_code": "CS101",
+    "area": "Computer Science",
+    "department": "Computing Sciences",
+    "school": "School of Technology",
+    "department_id": 2,
+    "school_id": 2,
+    "area_id": 20,
+    "source": "OWNER_TABLE"
+  },
+  {
+    "id": 3,
+    "course_code": "BIO101",
+    "area": "Biology",
+    "department": "Life Sciences",
+    "school": null,
+    "department_id": null,
+    "school_id": null,
+    "area_id": null,
+    "source": "XLSX"
+  },
+  {
+    "id": 4,
+    "course_code": "HIST205",
+    "area": "History",
+    "department": "Humanities",
+    "school": "School of Liberal Arts",
+    "department_id": 4,
+    "school_id": null,
+    "area_id": null,
+    "source": "XLSX"
+  }
+]

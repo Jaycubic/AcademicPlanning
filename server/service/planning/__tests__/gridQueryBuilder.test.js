@@ -80,6 +80,8 @@ test('gridQueryBuilder: buildSectionsQuery produces parameterised SQL with secti
   const query = {
     q: 'Intro',
     section_id: 'UGSEM3',
+    offering_id: '42',
+    section_id_missing: 'true',
     batch: 'UG2025',
     faculty_status: 'tbd,missing',
     employment_type: 'Regular',
@@ -98,6 +100,7 @@ test('gridQueryBuilder: buildSectionsQuery produces parameterised SQL with secti
 
   // Verify replacements
   assert.equal(replacements.cycle_id, 5);
+  assert.equal(replacements.offering_id, 42);
   assert.equal(replacements.q, '%Intro%');
   assert.equal(replacements.section_id_prefix, 'UGSEM3%');
   assert.deepEqual(replacements.batch_in, ['UG2025']);
@@ -109,6 +112,8 @@ test('gridQueryBuilder: buildSectionsQuery produces parameterised SQL with secti
   assert.equal(dataSql.includes('Regular'), false);
 
   // Verify SQL conditions
+  assert.match(dataSql, /sec\.offering_id = :offering_id/);
+  assert.match(dataSql, /sec\.section_id IS NULL/);
   assert.match(dataSql, /sec\.section_id ILIKE :section_id_prefix/);
   assert.match(dataSql, /p\.is_tbd = true/);
   assert.match(dataSql, /p\.id IS NULL/);

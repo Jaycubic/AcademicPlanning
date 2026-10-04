@@ -1,6 +1,6 @@
 // App.jsx
 import { Suspense, lazy } from 'react'
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import { Center, Spinner } from '@chakra-ui/react'
 import Layout from './components/layout/Layout'
 import ProtectedRoute from './components/auth/ProtectedRoute'
@@ -56,6 +56,14 @@ const SportsMasterClassEventSetup = lazy(() => import('./pages/SportsMasterClass
 const SportsMasterClassDashboard = lazy(() => import('./pages/SportsMasterClassDashboard'))
 const SportsMasterClassQrManager = lazy(() => import('./pages/SportsMasterClassQrManager'))
 const SportsMasterClassRegistrationSettings = lazy(() => import('./pages/SportsMasterClassRegistrationSettings'))
+
+// ===== PLANNING ENGINE (Phase 7 owns this block) =====
+const PlanningConsole = lazy(() => import('./pages/planning/PlanningConsole'))
+const PlanningGrid = lazy(() => import('./pages/planning/PlanningGrid'))
+const FacultyAssignment = lazy(() => import('./pages/planning/FacultyAssignment'))
+const DeanReview = lazy(() => import('./pages/planning/DeanReview'))
+const ReportsExport = lazy(() => import('./pages/planning/ReportsExport'))
+// ===== END PLANNING ENGINE =====
 
 // Loading fallback component (restored to Chakra for theme consistency)
 const LoadingFallback = () => (
@@ -125,6 +133,14 @@ function App() {
             <Route path="/visiting-faculty-payment" element={<VisitingFacultyPayment />} />
             <Route path="/my-payments" element={<FacultyPaymentView />} />
             <Route path="/photo-id-dashboard" element={<PhotoIdDashboard />} />
+            {/* ===== PLANNING ENGINE (Phase 7 owns this block) ===== */}
+            <Route path="/planning" element={<Navigate to="/planning/console" replace />} />
+            <Route path="/planning/console"   element={<PlanningConsole />} />
+            <Route path="/planning/grid"      element={<PlanningGrid />} />
+            <Route path="/planning/workspace" element={<FacultyAssignment />} />
+            <Route path="/planning/review"    element={<DeanReview />} />
+            <Route path="/planning/reports"   element={<ReportsExport />} />
+            {/* ===== END PLANNING ENGINE ===== */}
             <Route path="/" element={<Dashboard />} />
           </Route>
 

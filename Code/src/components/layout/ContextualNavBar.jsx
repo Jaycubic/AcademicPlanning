@@ -12,6 +12,7 @@ import {
     useBreakpointValue,
 } from '@chakra-ui/react'
 import { NAVIGATION_DATA } from '../../constants/navigation'
+import { findActiveGroup, isChildActive } from '../../constants/navUtils'
 import { authService } from '../../services/authService'
 
 const ContextualNavBar = () => {
@@ -36,12 +37,7 @@ const ContextualNavBar = () => {
 
     // Find the active group based on current URL
     const activeGroup = useMemo(() => {
-        return NAVIGATION_DATA.find(item => {
-            if (item.type === 'group') {
-                return item.children.some(child => location.pathname === child.href)
-            }
-            return false
-        })
+        return findActiveGroup(NAVIGATION_DATA, location.pathname)
     }, [location.pathname])
 
     // Filter children based on user role
@@ -119,7 +115,7 @@ const ContextualNavBar = () => {
                         mr={0}
                     >
                         {visibleChildren.map((child) => {
-                            const isActive = location.pathname === child.href
+                            const isActive = isChildActive(child, location.pathname)
                             return (
                                 <Box
                                     key={child.name}

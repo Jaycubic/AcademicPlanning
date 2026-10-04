@@ -23,6 +23,11 @@ import {
   UserCircleIcon,
   EnvelopeIcon,
   ChartBarIcon,
+  Cog8ToothIcon,
+  TableCellsIcon,
+  UserPlusIcon,
+  DocumentChartBarIcon,
+  CircleStackIcon,
 } from '@heroicons/react/24/outline'
 
 export const NAVIGATION_DATA = [
@@ -36,12 +41,13 @@ export const NAVIGATION_DATA = [
     name: 'Academic Planning',
     icon: AcademicCapIcon,
     children: [
-      { name: 'Major & Minor Records', href: '/majorminor', icon: AcademicCapIcon, roles: ['admin', 'Faculty'] },
-      { name: 'Annexure Records', href: '/annexure', icon: DocumentIcon, roles: ['admin', 'Faculty', 'user'] },
-      { name: 'Course Allocation Records', href: '/annexureStudent', icon: CalendarIcon, roles: ['admin', 'Faculty'] },
-      { name: 'Foundation Core Records', href: '/foundation-core-planning', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
-      { name: 'Negative Prerequisites Records', href: '/negative-courses', icon: XMarkIcon, roles: ['admin', 'Faculty', 'user'] },
-    ]
+      { name: 'Course Allocation', href: '/annexureStudent', icon: CalendarIcon, roles: ['admin', 'Faculty'] },
+      { name: 'Planning Console', href: '/planning/console', icon: Cog8ToothIcon, roles: ['admin'], landingRoles: ['admin'], activePrefixes: ['/planning/console'] },
+      { name: 'Planning Grid', href: '/planning/grid', icon: TableCellsIcon, roles: ['admin'], activePrefixes: ['/planning/grid'] },
+      { name: 'Faculty Assignment', href: '/planning/workspace', icon: UserPlusIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'], landingRoles: ['Faculty', 'user', 'AdminLite'], activePrefixes: ['/planning/workspace'] },
+      { name: 'Dean Review', href: '/planning/review', icon: ClipboardDocumentCheckIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'], activePrefixes: ['/planning/review'] },
+      { name: 'Reports & Export', href: '/planning/reports', icon: DocumentChartBarIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'], activePrefixes: ['/planning/reports'] },
+    ],
   },
 
   // Group: Academic Audit
@@ -56,7 +62,21 @@ export const NAVIGATION_DATA = [
       { name: 'UG Data Upload', href: '/degree-progress-audit', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
       { name: 'PG Data Upload', href: '/pg-degree-progress-audit', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
       { name: 'Study Abroad Data Upload', href: '/study-abroad', icon: MapPinIcon, roles: ['admin', 'Faculty', 'user'] },
-    ]
+      { name: 'Negative Prerequisites Records', href: '/negative-courses', icon: XMarkIcon, roles: ['admin', 'Faculty', 'user'] },
+    ],
+  },
+
+  // Group: Planning References (source data the plan is computed from)
+  {
+    type: 'group',
+    name: 'Planning References',
+    icon: CircleStackIcon,
+    children: [
+      { name: 'Annexure Records', href: '/annexure', icon: DocumentIcon, roles: ['admin', 'Faculty', 'user'] },
+      { name: 'Major & Minor Records', href: '/majorminor', icon: AcademicCapIcon, roles: ['admin', 'Faculty'] },
+      { name: 'Foundation Core Records', href: '/foundation-core-planning', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
+      { name: 'Course Area Master', href: '/coursearea-master', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
+    ],
   },
 
   // Group: Academic Master Data
@@ -67,9 +87,8 @@ export const NAVIGATION_DATA = [
     children: [
       { name: 'Student Master Records', href: '/student-master', icon: UsersIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
       { name: 'Academic Cluster Records', href: '/academic-cluster', icon: BuildingOfficeIcon, roles: ['admin', 'AdminLite'] },
-      { name: 'CourseAreaMaster Records', href: '/coursearea-master', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
       { name: 'Specialization Prerequisites', href: '/specs-course-preq', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
-    ]
+    ],
   },
 
   // Group: Faculty Management
@@ -82,7 +101,7 @@ export const NAVIGATION_DATA = [
       { name: 'Faculty Activation Records', href: '/faculty-activation', icon: KeyIcon, roles: ['admin', 'AdminLite'] },
       { name: 'Faculty Profile', href: '/faculty-profile', icon: UserCircleIcon, roles: ['admin'] },
       { name: 'Visiting Faculty Payment', href: '/visiting-faculty-payment', icon: ClipboardDocumentCheckIcon, roles: ['admin'] },
-    ]
+    ],
   },
 
   {
@@ -125,7 +144,7 @@ export const NAVIGATION_DATA = [
       { name: '4th Year ID Cards Generation', href: '/fourth-year-id-cards', icon: IdentificationIcon, roles: ['admin', 'AdminLite'] },
       { name: 'Task Allocation', href: '/task-manager', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'] },
       { name: 'Academic Calendar Records', href: '/calendar', icon: CalendarIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite', 'Student', 'Council'] },
-    ]
+    ],
   },
   { name: 'Users', href: '/users', icon: UserGroupIcon, roles: ['admin'] },
   { name: 'Settings', href: '/settings', icon: Cog6ToothIcon, roles: ['admin'] },

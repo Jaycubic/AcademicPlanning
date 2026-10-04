@@ -10,7 +10,7 @@ import { Virtuoso } from 'react-virtuoso';
 import { FILTERABLE_COLUMNS, COLUMN_LABELS, TOKENS } from './constants';
 import { annexureStudentCoursesService } from '../../services/annexureStudentCoursesService';
 
-function ColumnFilterPanel({ column, selected, onChange }) {
+function ColumnFilterPanel({ column, selected, onChange, labels = COLUMN_LABELS, getUnique = annexureStudentCoursesService.getUnique }) {
   const [filterText, setFilterText] = useState('');
   const [values, setValues] = useState([]);
   const [blanksMatch, setBlanksMatch] = useState(true);
@@ -20,7 +20,7 @@ function ColumnFilterPanel({ column, selected, onChange }) {
     setBlanksMatch(filterText === '' || '(blank)'.includes(lc));
     const timer = setTimeout(async () => {
       try {
-        const vals = await annexureStudentCoursesService.getUnique(column, filterText);
+        const vals = await getUnique(column, filterText);
         const sorted = [...vals].sort((a, b) => {
           const aStr = String(a), bStr = String(b);
           const aStarts = aStr.toLowerCase().startsWith(lc);
@@ -92,9 +92,18 @@ function ColumnFilterPanel({ column, selected, onChange }) {
   );
 }
 
-export default function FilterDrawer({ isOpen, onClose, columnFilters, setColumnFilters, onClearAll }) {
+export default function FilterDrawer({
+  isOpen,
+  onClose,
+  columnFilters,
+  setColumnFilters,
+  onClearAll,
+  columns = FILTERABLE_COLUMNS,
+  labels = COLUMN_LABELS,
+  getUnique = annexureStudentCoursesService.getUnique,
+}) {
   const activeCount = (col) => columnFilters[col]?.length || 0;
-  const totalActive = FILTERABLE_COLUMNS.reduce((sum, c) => sum + activeCount(c), 0);
+  const totalActive = columns.reduce((sum, c) => sum + activeCount(c), 0);
 
   return (
     <Drawer isOpen={isOpen} placement="right" onClose={onClose} size="sm">
@@ -109,12 +118,12 @@ export default function FilterDrawer({ isOpen, onClose, columnFilters, setColumn
         </DrawerHeader>
         <DrawerBody p={0}>
           <Accordion allowMultiple defaultIndex={[]}>
-            {FILTERABLE_COLUMNS.map(column => (
+            {columns.map(column => (
               <AccordionItem key={column} borderColor={TOKENS.cardBorder}>
                 <AccordionButton py={3}>
                   <Flex flex="1" align="center" gap={2} textAlign="left">
                     <Text fontSize="14px" fontWeight={600} color={TOKENS.titleColor}>
-                      {COLUMN_LABELS[column] || column}
+                      {labels[column] || column}
                     </Text>
                     {activeCount(column) > 0 && (
                       <Badge colorScheme="blue" borderRadius="full" fontSize="10px">
@@ -129,6 +138,8 @@ export default function FilterDrawer({ isOpen, onClose, columnFilters, setColumn
                     column={column}
                     selected={columnFilters[column] || []}
                     onChange={(vals) => setColumnFilters(prev => ({ ...prev, [column]: vals }))}
+                    labels={labels}
+                    getUnique={getUnique}
                   />
                 </AccordionPanel>
               </AccordionItem>

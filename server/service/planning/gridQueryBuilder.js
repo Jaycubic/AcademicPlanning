@@ -299,6 +299,19 @@ function buildSectionsQuery({ cycleId, query = {}, req = null }) {
     whereClauses.push('(sec.course_code ILIKE :q OR o.course_title ILIKE :q)');
   }
 
+  // Offering ID filter
+  if (query.offering_id) {
+    replacements.offering_id = parseInt(query.offering_id, 10);
+    whereClauses.push('sec.offering_id = :offering_id');
+  }
+
+  // Section ID missing filter
+  if (query.section_id_missing === 'true') {
+    whereClauses.push('(sec.section_id IS NULL OR TRIM(sec.section_id) = \'\')');
+  } else if (query.section_id_missing === 'false') {
+    whereClauses.push('(sec.section_id IS NOT NULL AND TRIM(sec.section_id) != \'\')');
+  }
+
   // Section ID prefix search
   if (query.section_id && String(query.section_id).trim()) {
     replacements.section_id_prefix = `${String(query.section_id).trim()}%`;

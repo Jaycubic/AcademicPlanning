@@ -3,9 +3,15 @@ import React from 'react';
 import { Wrap, WrapItem, Tag, TagLabel, TagCloseButton, Button } from '@chakra-ui/react';
 import { COLUMN_LABELS, FILTERABLE_COLUMNS } from './constants';
 
-export default function ActiveFilterChips({ columnFilters, setColumnFilters, onClearAll }) {
+export default function ActiveFilterChips({
+  columnFilters,
+  setColumnFilters,
+  onClearAll,
+  columns = FILTERABLE_COLUMNS,
+  labels = COLUMN_LABELS,
+}) {
   const chips = [];
-  FILTERABLE_COLUMNS.forEach(column => {
+  columns.forEach(column => {
     (columnFilters[column] || []).forEach(value => {
       chips.push({ column, value });
     });
@@ -26,7 +32,7 @@ export default function ActiveFilterChips({ columnFilters, setColumnFilters, onC
         <WrapItem key={`${column}-${value}-${idx}`}>
           <Tag size="sm" borderRadius="full" variant="subtle" colorScheme="blue" py={1} pl={3}>
             <TagLabel fontWeight={600}>
-              {COLUMN_LABELS[column] || column}: {value === '' ? '(Blank)' : value}
+              {labels[column] || column}: {value === '' ? '(Blank)' : value}
             </TagLabel>
             <TagCloseButton onClick={() => removeChip(column, value)} />
           </Tag>

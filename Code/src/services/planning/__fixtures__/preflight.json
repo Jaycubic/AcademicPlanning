@@ -1,0 +1,45 @@
+{
+  "ok": true,
+  "blockers": [],
+  "warnings": [
+    {
+      "code": "SOME_WITHOUT_MAJOR",
+      "message": "15 students in UGLE2027 have not declared a major yet."
+    }
+  ],
+  "stats": {
+    "criteria_enabled": true,
+    "ledger_rows": 12450,
+    "annexure_rows": 320,
+    "eligible_batches_count": 8
+  },
+  "eligible_batches": [
+    {
+      "batch": "UGLE2026",
+      "year_idx": 3,
+      "students": 320,
+      "with_major": 320,
+      "without_major": 0,
+      "ledger_students": 320,
+      "ledger_rows": 2560
+    },
+    {
+      "batch": "UGLE2027",
+      "year_idx": 2,
+      "students": 340,
+      "with_major": 325,
+      "without_major": 15,
+      "ledger_students": 340,
+      "ledger_rows": 2720
+    },
+    {
+      "batch": "BDES2026",
+      "year_idx": 3,
+      "students": 85,
+      "with_major": 85,
+      "without_major": 0,
+      "ledger_students": 85,
+      "ledger_rows": 680
+    }
+  ]
+}

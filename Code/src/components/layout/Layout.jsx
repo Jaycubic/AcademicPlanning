@@ -4,15 +4,14 @@ import Header from './Header'
 import Sidebar from './Sidebar'
 import ContextualNavBar from './ContextualNavBar'
 import { NAVIGATION_DATA } from '../../constants/navigation'
+import { findActiveGroup } from '../../constants/navUtils'
 
 function Layout() {
   const location = useLocation()
   const isDashboard = location.pathname === '/' || location.pathname === '/dashboard'
 
   // Check if current page has a contextual bar (belongs to a group's children)
-  const hasContextualBar = NAVIGATION_DATA.some(item =>
-    item.type === 'group' && item.children.some(child => location.pathname === child.href)
-  )
+  const hasContextualBar = !!findActiveGroup(NAVIGATION_DATA, location.pathname)
 
   const showHeader = isDashboard || !hasContextualBar
 

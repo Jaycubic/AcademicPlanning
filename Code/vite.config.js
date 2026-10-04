@@ -44,11 +44,14 @@ export default defineConfig({
     ],
   },
   server: {
-  server: {
-    host: '0.0.0.0',       // same as host: '0.0.0.0'
+    host: '0.0.0.0',
     port: 5173,
     strictPort: true,
     https: false
-  }
-  }
+  },
+  test: {
+    environment: 'jsdom',
+    globals: true,
+    setupFiles: './src/test/setup.js',
+  },
 })

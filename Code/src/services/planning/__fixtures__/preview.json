@@ -1,0 +1,48 @@
+{
+  "summary": {
+    "offerings_processed": 8,
+    "sections_created": 14,
+    "sections_updated": 2,
+    "sections_cancelled": 0,
+    "sections_deleted": 0
+  },
+  "rows": [
+    {
+      "offering_id": 101,
+      "batch": "UGLE2026",
+      "semester": "Sem-3",
+      "course_code": "ACCT201",
+      "course_title": "Financial Accounting",
+      "demand": 300,
+      "capacity": 40,
+      "capacity_source": "POLICY_COURSE",
+      "sizes": [40, 40, 40, 40, 40, 40, 30, 30],
+      "section_ids": ["UGSEM3A", "UGSEM3B", "UGSEM3C", "UGSEM3D", "UGSEM3E", "UGSEM3F", "UGSEM3G", "UGSEM3H"]
+    },
+    {
+      "offering_id": 102,
+      "batch": "UGLE2027",
+      "semester": "Term-4",
+      "course_code": "CS101",
+      "course_title": "Introduction to Computer Science",
+      "demand": 120,
+      "capacity": 40,
+      "capacity_source": "CYCLE_DEFAULT",
+      "sizes": [40, 40, 40],
+      "section_ids": ["UGTERM4A", "UGTERM4B", "UGTERM4C"]
+    },
+    {
+      "offering_id": 103,
+      "batch": "BDES2026",
+      "semester": "Sem-4",
+      "course_code": "DES204",
+      "course_title": "Design Thinking & Innovation",
+      "demand": 80,
+      "capacity": 40,
+      "capacity_source": "POLICY_BATCH_COURSE",
+      "sizes": [40, 40],
+      "section_ids": ["UGSEM4A", "UGSEM4B"]
+    }
+  ],
+  "warnings": []
+}

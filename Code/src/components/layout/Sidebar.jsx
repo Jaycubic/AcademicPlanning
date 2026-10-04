@@ -33,6 +33,7 @@ import { Portal } from '@chakra-ui/react'
 
 import Logo from '../../assets/img/FLAME.png'
 import { NAVIGATION_DATA, SECONDARY_NAVIGATION } from '../../constants/navigation'
+import { isChildActive, pickLandingHref } from '../../constants/navUtils'
 
 function Sidebar() {
   const navigate = useNavigate()
@@ -269,17 +270,17 @@ function Sidebar() {
   }
 
   const NavItem = ({ item, isSecondary = false, onClose, activeItemBg, hoverBg, isCollapsed, iconSize, fontSize, textColor, iconColor, activeTextColor, activeIconColor, activeIndicatorColor }) => {
-    // Determine active state: for groups, active if current path is in children
+    // Determine active state: for groups, active if any child is active
     const isActive = useMemo(() => {
       if (item.type === 'group') {
-        return item.children.some(child => location.pathname === child.href)
+        return item.children.some(child => isChildActive(child, location.pathname))
       }
       return location.pathname === item.href
     }, [item, location.pathname])
 
-    // Target href: for groups, take first child the current user can access
+    // Target href: for groups, take first child the current user can access using landing preference
     const targetHref = item.type === 'group'
-      ? (item.children.find(child => child.roles.includes(user?.role))?.href ?? item.children[0].href)
+      ? pickLandingHref(item, user?.role)
       : item.href
 
     const handleAction = () => {

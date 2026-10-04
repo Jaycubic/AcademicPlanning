@@ -1,0 +1,31 @@
+[
+  {
+    "rule": "V005",
+    "severity": "ERROR",
+    "message": "Section credits mismatch: Primary 2 + Secondary 0 ≠ Course 4",
+    "hint": "Adjust faculty credit split to equal 4 credits",
+    "offering_id": 102,
+    "section_pk": 1004,
+    "course_code": "CS101",
+    "batch": "UGLE2027"
+  },
+  {
+    "rule": "V006",
+    "severity": "WARN",
+    "message": "Primary faculty is marked as TBD",
+    "hint": "Assign an instructor before Dean review deadline",
+    "offering_id": 101,
+    "section_pk": 1002,
+    "course_code": "ACCT201",
+    "batch": "UGLE2026"
+  },
+  {
+    "rule": "V002",
+    "severity": "WARN",
+    "message": "Course offering has no sections generated",
+    "hint": "Run sectioning or manually add a section",
+    "offering_id": 102,
+    "course_code": "CS101",
+    "batch": "UGLE2027"
+  }
+]

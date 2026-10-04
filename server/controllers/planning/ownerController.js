@@ -64,22 +64,39 @@ const ownerController = {
    */
   async listOwners(req, res) {
     try {
-      const { q, department, page = 1, limit = 50 } = req.query;
+      const { q, department, unresolved, page = 1, limit = 50 } = req.query;
       const offset = (Math.max(1, parseInt(page, 10)) - 1) * parseInt(limit, 10);
       const parsedLimit = Math.min(200, Math.max(1, parseInt(limit, 10)));
 
-      const where = {};
+      const whereConditions = [];
       if (q) {
-        where[Op.or] = [
-          { course_code: { [Op.iLike]: `%${q.trim()}%` } },
-          { area: { [Op.iLike]: `%${q.trim()}%` } },
-          { department: { [Op.iLike]: `%${q.trim()}%` } },
-          { school: { [Op.iLike]: `%${q.trim()}%` } },
-        ];
+        whereConditions.push({
+          [Op.or]: [
+            { course_code: { [Op.iLike]: `%${q.trim()}%` } },
+            { area: { [Op.iLike]: `%${q.trim()}%` } },
+            { department: { [Op.iLike]: `%${q.trim()}%` } },
+            { school: { [Op.iLike]: `%${q.trim()}%` } },
+          ],
+        });
       }
       if (department) {
-        where.department = { [Op.iLike]: `%${department.trim()}%` };
+        whereConditions.push({ department: { [Op.iLike]: `%${department.trim()}%` } });
       }
+      if (unresolved === 'true') {
+        whereConditions.push({
+          [Op.or]: [
+            { department_id: null },
+            { school_id: null },
+          ],
+        });
+      } else if (unresolved === 'false') {
+        whereConditions.push({
+          department_id: { [Op.ne]: null },
+          school_id: { [Op.ne]: null },
+        });
+      }
+
+      const where = whereConditions.length > 0 ? { [Op.and]: whereConditions } : {};
 
       const { count, rows } = await PlanCourseOwner.findAndCountAll({
         where,

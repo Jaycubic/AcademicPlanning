@@ -226,7 +226,7 @@ P1 ──┬─► P2 ─► P3 ────────────────
 | `GET/PUT /cycles/:id/policies` · `GET/PUT /section-id-rules` · `GET/PUT /course-owners` | P1 | |
 | `POST /cycles/:id/demand/preflight` · `POST /cycles/:id/demand/run` · `POST /cycles/:id/copy-forward/run` · `POST /import/xlsx` · `GET /jobs/:jobId` | P2 | |
 | `POST /cycles/:id/sections/generate` · `POST /cycles/:id/validate` | P3 (via Node proxy) | |
-| `GET /cycles/:id/offerings` · `GET /cycles/:id/sections` · `PATCH /sections/:pk` · `PATCH /offerings/:id` · `POST /offerings/:id/resplit` · `POST /offerings/:id/sections` · `DELETE /sections/:pk` · `POST /sections/merge` · `POST /sections/:pk/unmerge` | P4 | |
+| `GET /cycles/:id/offerings` · `GET /cycles/:id/sections` · `GET /cycles/:id/sections/unique` · `GET /offerings/:id` · `GET /sections/:pk/history` · `PATCH /sections/:pk` · `DELETE /sections/:pk` · `POST /sections/merge` · `POST /sections/:pk/unmerge` · `POST /sections/bulk-update` · `PATCH /offerings/:id` · `POST /offerings/:id/resplit` · `POST /offerings/:id/sections` · `POST /offerings/:id/reletter` | P4 | Planning Grid CRUD, capacity resplit, merge/unmerge, and history |
 | `GET /me/scope` · `GET /cycles/:id/submissions` · `POST /cycles/:id/submissions/:departmentId/{submit|return|approve}` | P5 | |
 | `GET /faculty/search` · `GET /faculty/:id/feedback-summary` · `PUT /sections/:pk/faculty` · `POST /sections/bulk-assign` · `GET/POST /faculty/aliases` · `GET /faculty/unlinked` | P6 | |
 | `GET /cycles/:id/summary/{school|department|unique-courses|faculty-sufficiency|faculty-list|faculty-load}` · `GET /cycles/:id/export.xlsx` · `GET /cycles/:id/parity` · `GET /cycles/:id/timetable-feed` | P9 | |

@@ -23,7 +23,7 @@ import {
   Center,
 } from '@chakra-ui/react';
 import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
-import { reportService } from '../../services/planning/reportService';
+import { reportService } from '../../../services/planning/reportService';
 
 export function FacultyListTab({
   cycleId,

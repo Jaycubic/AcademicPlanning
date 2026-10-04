@@ -20,7 +20,7 @@ import {
   SimpleGrid,
 } from '@chakra-ui/react';
 import { format } from 'date-fns';
-import { reportService } from '../../services/planning/reportService';
+import { reportService } from '../../../services/planning/reportService';
 
 const ACTION_COLORS = {
   CREATE: 'green',

@@ -33,7 +33,7 @@ import {
   MagnifyingGlassIcon,
 } from '@heroicons/react/24/outline';
 import { StatTile } from '../StatTile';
-import { reportService } from '../../services/planning/reportService';
+import { reportService } from '../../../services/planning/reportService';
 
 export function UniqueCoursesTab({
   cycleId,

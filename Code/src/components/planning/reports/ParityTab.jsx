@@ -27,7 +27,7 @@ import {
 } from '@chakra-ui/react';
 import { useNavigate } from 'react-router-dom';
 import { GoldenChecks } from './GoldenChecks';
-import { reportService } from '../../services/planning/reportService';
+import { reportService } from '../../../services/planning/reportService';
 
 const CATEGORY_COLORS = {
   ONLY_IN_CYCLE: 'purple',

@@ -37,8 +37,8 @@ import {
 } from '@heroicons/react/24/outline';
 import * as XLSX from 'xlsx';
 import { StatTile } from '../StatTile';
-import { reportService } from '../../services/planning/reportService';
-import { downloadBlob } from '../../utils/planning/downloadBlob';
+import { reportService } from '../../../services/planning/reportService';
+import { downloadBlob } from '../../../utils/planning/downloadBlob';
 
 export function FacultyLoadTab({
   cycleId,

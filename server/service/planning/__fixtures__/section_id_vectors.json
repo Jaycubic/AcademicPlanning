@@ -1,0 +1,30 @@
+{
+  "letters": [
+    [0, "A"],
+    [25, "Z"],
+    [26, "AA"],
+    [27, "BB"],
+    [51, "ZZ"],
+    [52, "AAA"],
+    [53, "BBB"]
+  ],
+  "merge": [
+    [["A", "B", "C", "D"], "ABCD"],
+    [["M", "N", "AA", "BB", "CC", "DD"], "MNAABBCCDD"]
+  ],
+  "ids": [
+    {"batch": "UGLE2026", "semester": "Sem-3", "letters": "A", "total": 9, "expect": "UGSEM3A"},
+    {"batch": "UGLE2026", "semester": "Sem-3", "letters": "A", "total": 1, "expect": "UGSEM3"},
+    {"batch": "UGLE2027/BDES2027", "semester": "Term-4", "letters": "B", "total": 3, "expect": "UGTERM4B"},
+    {"batch": "UGLE2027/BDES2027", "semester": "Term 1", "letters": "AA", "total": 30, "expect": "UGTERM4AA"},
+    {"batch": "UGLE2026", "semester": "Term 1", "letters": "A", "total": 2, "expect": "UGTERM1A"},
+    {"batch": "BDES2026", "semester": "Sem-4", "letters": "C", "total": 4, "expect": "UGSEM4C"},
+    {"batch": "PGB2027", "semester": "Term 2", "letters": "A", "total": 2, "expect": "PGTERM2A"},
+    {"batch": "PGC2026", "semester": "Term 7", "letters": "B", "total": 2, "expect": "PGTERM7B"},
+    {"batch": "PGPEI2027", "semester": "Term 3", "letters": "B", "total": 2, "expect": "PGPEIT3B"},
+    {"batch": "MSC2027", "semester": "Sem-2", "letters": "A", "total": 2, "expect": "MSCSEM2A"},
+    {"batch": "PHD2027", "semester": "Sem-1", "letters": "A", "total": 2, "expect": "PHDSEM1A"},
+    {"batch": "UGLE2027/BDES2027", "semester": "Sem-1/2", "letters": "A", "total": 2, "expect": null},
+    {"batch": "UGLE2024", "semester": "Summer Term", "letters": "A", "total": 2, "expect": null}
+  ]
+}

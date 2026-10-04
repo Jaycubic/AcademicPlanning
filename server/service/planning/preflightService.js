@@ -1,0 +1,217 @@
+// server/service/planning/preflightService.js
+'use strict';
+
+const { QueryTypes } = require('sequelize');
+const sequelize = require('../../config/connection');
+const { academicYearStart, cohortYearIndex } = require('./planningConfig');
+const { isDemandDrivenBatch } = require('./yearShift');
+
+/**
+ * Runs preflight validation on the database state before initiating a demand run.
+ * Read-only. Never modifies database.
+ * @param {object} cycle - PlanCycle instance or plain object
+ * @returns {Promise<object>} preflight report
+ */
+async function runPreflight(cycle) {
+  const ay = cycle.annexure_academic_year || cycle.academic_year;
+  const ayStart = academicYearStart(cycle.academic_year);
+
+  const blockers = [];
+  const warnings = [];
+
+  // 1. Ledger counts & source_type check
+  const [ledgerStats] = await sequelize.query(
+    `SELECT 
+       COUNT(*) AS total_rows,
+       COUNT(*) FILTER (WHERE source_type IS NOT NULL) AS with_source_type,
+       COUNT(*) FILTER (WHERE source_type IS NULL) AS null_source_type
+     FROM app.annexurestudentcourses
+     WHERE academic_year = :ay`,
+    { replacements: { ay }, type: QueryTypes.SELECT }
+  );
+
+  const totalLedgerRows = parseInt(ledgerStats?.total_rows || '0', 10);
+  const nullSourceTypeCount = parseInt(ledgerStats?.null_source_type || '0', 10);
+
+  if (totalLedgerRows === 0) {
+    blockers.push({
+      code: 'LEDGER_EMPTY',
+      message: `Enable "${ay}" in Criteria and run Populate (annexureStudentCourses) first.`,
+    });
+  } else if (nullSourceTypeCount > 0) {
+    blockers.push({
+      code: 'LEDGER_NO_SOURCE_TYPE',
+      message: `Ledger contains ${nullSourceTypeCount} rows with NULL source_type for academic year "${ay}". Re-run populate (Phase 1 Task 7 columns).`,
+    });
+  }
+
+  const withSourceTypePct = totalLedgerRows > 0
+    ? Math.round((parseInt(ledgerStats?.with_source_type || '0', 10) / totalLedgerRows) * 100)
+    : 0;
+
+  // 2. Criteria check
+  const criteriaRows = await sequelize.query(
+    `SELECT enabled FROM app.criteria WHERE academic_year = :ay`,
+    { replacements: { ay }, type: QueryTypes.SELECT }
+  );
+  const criteriaEnabled = criteriaRows.length > 0 && Boolean(criteriaRows[0].enabled);
+  if (!criteriaEnabled) {
+    warnings.push({
+      code: 'CRITERIA_DISABLED',
+      message: `Criteria entry for academic year "${ay}" is not enabled or missing. (Ledger rows exist anyway).`,
+    });
+  }
+
+  // 3. Annexure rules check
+  const [annexureStats] = await sequelize.query(
+    `SELECT COUNT(*) AS total_rows FROM app.annexure WHERE academic_year = :ay`,
+    { replacements: { ay }, type: QueryTypes.SELECT }
+  );
+  const totalAnnexureRows = parseInt(annexureStats?.total_rows || '0', 10);
+  if (totalAnnexureRows === 0) {
+    blockers.push({
+      code: 'NO_ANNEXURE_RULES',
+      message: `No curriculum rules found in app.annexure for academic year "${ay}".`,
+    });
+  }
+
+  // 4. Owner table check
+  const [ownerStats] = await sequelize.query(
+    `SELECT COUNT(*) AS total_rows FROM app.plan_course_owner`,
+    { type: QueryTypes.SELECT }
+  );
+  const totalOwners = parseInt(ownerStats?.total_rows || '0', 10);
+  if (totalOwners === 0) {
+    warnings.push({
+      code: 'OWNER_TABLE_EMPTY',
+      message: 'app.plan_course_owner is empty. Run seedCourseOwnersFromXlsx to populate authoritative course ownership.',
+    });
+  }
+
+  // 5. Batches in StudentsMajorMinor & Ledger analysis
+  const smmBatches = await sequelize.query(
+    `SELECT 
+       batch,
+       COUNT(*) AS total_students,
+       COUNT(*) FILTER (WHERE major IS NOT NULL AND TRIM(major) != '') AS with_major,
+       COUNT(*) FILTER (WHERE major IS NULL OR TRIM(major) = '') AS without_major
+     FROM app.studentsmajorminor
+     GROUP BY batch
+     ORDER BY batch`,
+    { type: QueryTypes.SELECT }
+  );
+
+  const ledgerPerBatch = await sequelize.query(
+    `SELECT 
+       batch,
+       COUNT(DISTINCT student_id) AS ledger_students,
+       COUNT(*) AS ledger_rows
+     FROM app.annexurestudentcourses
+     WHERE academic_year = :ay
+     GROUP BY batch`,
+    { replacements: { ay }, type: QueryTypes.SELECT }
+  );
+
+  const ledgerBatchMap = new Map();
+  for (const lb of ledgerPerBatch) {
+    ledgerBatchMap.set(lb.batch, {
+      ledger_students: parseInt(lb.ledger_students || '0', 10),
+      ledger_rows: parseInt(lb.ledger_rows || '0', 10),
+    });
+  }
+
+  const eligibleBatches = [];
+
+  for (const bRow of smmBatches) {
+    const batch = bRow.batch;
+    if (!isDemandDrivenBatch(batch, cycle)) {
+      continue;
+    }
+
+    const yearIdx = ayStart ? cohortYearIndex(batch, ayStart) : null;
+    const lStats = ledgerBatchMap.get(batch) || { ledger_students: 0, ledger_rows: 0 };
+    const withoutMajorCount = parseInt(bRow.without_major || '0', 10);
+
+    eligibleBatches.push({
+      batch,
+      year_index: yearIdx,
+      students: parseInt(bRow.total_students || '0', 10),
+      with_major: parseInt(bRow.with_major || '0', 10),
+      without_major: withoutMajorCount,
+      ledger_students: lStats.ledger_students,
+      ledger_rows: lStats.ledger_rows,
+    });
+
+    if (lStats.ledger_rows === 0) {
+      warnings.push({
+        code: 'BATCH_NO_LEDGER',
+        message: `Eligible demand batch "${batch}" has 0 rows in ledger for academic year "${ay}".`,
+      });
+    }
+
+    if (withoutMajorCount > 0) {
+      warnings.push({
+        code: 'STUDENTS_WITHOUT_MAJOR',
+        message: `Batch "${batch}" has ${withoutMajorCount} students without a declared major.`,
+        batch,
+        count: withoutMajorCount,
+      });
+    }
+  }
+
+  // 6. Unmatched Major/Minor names check
+  const unmatchedQuery = await sequelize.query(
+    `WITH student_choices AS (
+       SELECT DISTINCT batch, UPPER(TRIM(major)) AS area_choice
+       FROM app.studentsmajorminor
+       WHERE major IS NOT NULL AND TRIM(major) != ''
+       UNION
+       SELECT DISTINCT batch, UPPER(TRIM(secondary_major)) AS area_choice
+       FROM app.studentsmajorminor
+       WHERE secondary_major IS NOT NULL AND TRIM(secondary_major) != ''
+       UNION
+       SELECT DISTINCT batch, UPPER(TRIM(minor)) AS area_choice
+       FROM app.studentsmajorminor
+       WHERE minor IS NOT NULL AND TRIM(minor) != ''
+     ),
+     annexure_areas AS (
+       SELECT DISTINCT batch, UPPER(TRIM(area)) AS area
+       FROM app.annexure
+       WHERE academic_year = :ay AND area IS NOT NULL AND TRIM(area) != ''
+     )
+     SELECT sc.batch, sc.area_choice
+     FROM student_choices sc
+     LEFT JOIN annexure_areas aa 
+       ON sc.batch = aa.batch AND sc.area_choice = aa.area
+     WHERE aa.area IS NULL
+     ORDER BY sc.batch, sc.area_choice
+     LIMIT 50`,
+    { replacements: { ay }, type: QueryTypes.SELECT }
+  );
+
+  if (unmatchedQuery.length > 0) {
+    const items = unmatchedQuery.map(u => `Batch ${u.batch}: "${u.area_choice}"`);
+    warnings.push({
+      code: 'MAJOR_NAME_UNMATCHED',
+      message: `${unmatchedQuery.length} student major/minor selection(s) do not match any annexure area for "${ay}". These students receive no course allocations for these areas.`,
+      items,
+    });
+  }
+
+  return {
+    ok: blockers.length === 0,
+    blockers,
+    warnings,
+    eligible_batches: eligibleBatches,
+    criteria_enabled: criteriaEnabled,
+    ledger: {
+      rows: totalLedgerRows,
+      with_source_type_pct: withSourceTypePct,
+    },
+    annexure_rows: totalAnnexureRows,
+  };
+}
+
+module.exports = {
+  runPreflight,
+};

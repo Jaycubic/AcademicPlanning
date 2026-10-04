@@ -1,0 +1,124 @@
+// server/service/planning/planningConfig.js
+'use strict';
+
+const DEFAULT_CONFIG = {
+  demand_years: [2, 3, 4],                      // UG years driven by Major/Minor demand (Q2)
+  demand_programs_regex: '^(UGLE|BDES)\\d{4}$',
+  single_section_suffix: 'NONE',              // or 'A'
+  allow_tbd_on_submit: true,
+  employment_types: ['Regular', 'Visiting', 'Adjunct', 'Academic Specialist'],
+  strength_filter: { active_values: ['yes', 'y', 'true', '1', 'active'] },   // finalized from discovery (Q7)
+  attribute_mixed_rule: 'CORE_WINS',          // Q4
+  sufficiency_rule: 'STRENGTH_MINUS_REQUIRED',// Q1
+  copy_forward_year_shift: 1,
+};
+
+/**
+ * Validates a planning configuration object.
+ * Throws { code: 'CONFIG_INVALID', message: string } if validation fails.
+ * @param {object} cfg
+ * @returns {object} validated config
+ */
+function validateConfig(cfg) {
+  if (!cfg || typeof cfg !== 'object') {
+    const err = new Error('Config must be a non-null object');
+    err.code = 'CONFIG_INVALID';
+    throw err;
+  }
+
+  if (cfg.demand_years !== undefined) {
+    if (!Array.isArray(cfg.demand_years) || !cfg.demand_years.every(y => typeof y === 'number' && Number.isInteger(y))) {
+      const err = new Error('demand_years must be an array of integers');
+      err.code = 'CONFIG_INVALID';
+      throw err;
+    }
+  }
+
+  if (cfg.demand_programs_regex !== undefined) {
+    try {
+      new RegExp(cfg.demand_programs_regex);
+    } catch {
+      const err = new Error('demand_programs_regex is not a valid regular expression');
+      err.code = 'CONFIG_INVALID';
+      throw err;
+    }
+  }
+
+  if (cfg.single_section_suffix !== undefined) {
+    if (!['NONE', 'A'].includes(cfg.single_section_suffix)) {
+      const err = new Error('single_section_suffix must be "NONE" or "A"');
+      err.code = 'CONFIG_INVALID';
+      throw err;
+    }
+  }
+
+  if (cfg.allow_tbd_on_submit !== undefined && typeof cfg.allow_tbd_on_submit !== 'boolean') {
+    const err = new Error('allow_tbd_on_submit must be a boolean');
+    err.code = 'CONFIG_INVALID';
+    throw err;
+  }
+
+  if (cfg.employment_types !== undefined) {
+    if (!Array.isArray(cfg.employment_types) || cfg.employment_types.length === 0) {
+      const err = new Error('employment_types must be a non-empty array of strings');
+      err.code = 'CONFIG_INVALID';
+      throw err;
+    }
+  }
+
+  if (cfg.strength_filter !== undefined) {
+    if (!cfg.strength_filter || !Array.isArray(cfg.strength_filter.active_values) || cfg.strength_filter.active_values.length === 0) {
+      const err = new Error('strength_filter.active_values must be a non-empty array of strings');
+      err.code = 'CONFIG_INVALID';
+      throw err;
+    }
+  }
+
+  if (cfg.copy_forward_year_shift !== undefined) {
+    if (typeof cfg.copy_forward_year_shift !== 'number' || !Number.isInteger(cfg.copy_forward_year_shift)) {
+      const err = new Error('copy_forward_year_shift must be an integer');
+      err.code = 'CONFIG_INVALID';
+      throw err;
+    }
+  }
+
+  return cfg;
+}
+
+/**
+ * Extracts start calendar year from academic year string.
+ * e.g. 'AY 2027-28' -> 2027, '2027-2028' -> 2027
+ * @param {string} ay
+ * @returns {number|null}
+ */
+function academicYearStart(ay) {
+  if (!ay) return null;
+  const match = String(ay).match(/\b(\d{4})\b/);
+  return match ? parseInt(match[1], 10) : null;
+}
+
+/**
+ * Computes cohort year index (1-based: 1 for 1st year, 2 for 2nd year, etc.)
+ * ayStart - batchYear + 1
+ * for 'UGLE2026', 2027 -> 2027 - 2026 + 1 = 2
+ * for 'UGLE2027/BDES2027', 2027 -> 2027 - 2027 + 1 = 1
+ * for 'PGB2026', 2027 -> 2027 - 2026 + 1 = 2
+ * @param {string} batch
+ * @param {number} ayStart
+ * @returns {number|null}
+ */
+function cohortYearIndex(batch, ayStart) {
+  if (!batch || typeof ayStart !== 'number') return null;
+  // Match first 4-digit year in batch
+  const match = String(batch).match(/\b[A-Za-z]*(\d{4})\b/);
+  if (!match) return null;
+  const batchYear = parseInt(match[1], 10);
+  return ayStart - batchYear + 1;
+}
+
+module.exports = {
+  DEFAULT_CONFIG,
+  validateConfig,
+  academicYearStart,
+  cohortYearIndex,
+};

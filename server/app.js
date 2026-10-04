@@ -256,6 +256,18 @@ app.use('/api/section-coding', sectionCodingRoutes);
 app.use('/api/specialization-auditing', specializationAuditingRoutes);
 app.use('/api/credits-auditing',        creditsAuditingRoutes);
 app.use('/api/foundationcoreplanning', foundationCorePlanningRoutes);
+
+// ===== PLANNING ENGINE (Phase 1 owns this block; others only edit their own route file) =====
+require('./models/planning');                       // registers plan_* models before sequelize.sync()
+require('./workers/planningWorker');
+app.use('/api/planning', require('./routes/planningCycleRoutes'));
+app.use('/api/planning', require('./routes/planningPipelineRoutes'));
+app.use('/api/planning', require('./routes/planningGridRoutes'));
+app.use('/api/planning', require('./routes/planningWorkflowRoutes'));
+app.use('/api/planning', require('./routes/planningFacultyRoutes'));
+app.use('/api/planning', require('./routes/planningReportRoutes'));
+// ===== END PLANNING ENGINE =====
+
 app.use('/api/foundation-core-auditing', foundationCoreAuditingRoutes);
 app.use('/api/experiential-learning-auditing', experientialLearningAuditingRoutes);
 app.use('/api/export', exportRoutes);

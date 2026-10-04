@@ -57,6 +57,14 @@ const AnnexureStudentCourses = sequelize.define('annexurestudentcourses', {
     type: DataTypes.TEXT,
     allowNull: false,
   },
+  source_type: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  annexure_id: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+  },
   created_at: {
     type: DataTypes.DATE,
     allowNull: false,
@@ -75,6 +83,7 @@ const AnnexureStudentCourses = sequelize.define('annexurestudentcourses', {
     { fields: ['area'] },
     { fields: ['department'] },
     { fields: ['student_id', 'batch'] },
+    { fields: ['academic_year', 'batch', 'semester', 'course_code'] },
   ],
 });
 

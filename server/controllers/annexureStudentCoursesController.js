@@ -131,9 +131,9 @@ populateQueue.process('populate', async (job) => {
     console.log(`Job ${job.id}: Starting bulk insert with UNION ALL query...`);
     await sequelize.query(`
       INSERT INTO app.annexurestudentcourses 
-        (student_id, student_name, batch, academic_year, semester, course_code, course_title, credits, year, attribute, department, area)
+        (student_id, student_name, batch, academic_year, semester, course_code, course_title, credits, year, attribute, department, area, source_type, annexure_id)
       SELECT 
-        s.student_id, s.student_name, s.batch, a.academic_year, a.semester, a.course_code, a.course_title, a.credits, a.year, a.attribute, a.department, a.area
+        s.student_id, s.student_name, s.batch, a.academic_year, a.semester, a.course_code, a.course_title, a.credits, a.year, a.attribute, a.department, a.area, 'MAJOR', a.id
       FROM app.studentsmajorminor s
       JOIN app.annexure a ON TRIM(UPPER(a.area)) = TRIM(UPPER(s.major)) AND a.batch = s.batch
       WHERE s.major IS NOT NULL AND TRIM(s.major) != ''${whereExt}
@@ -141,7 +141,7 @@ populateQueue.process('populate', async (job) => {
       UNION ALL
       
       SELECT 
-        s.student_id, s.student_name, s.batch, a.academic_year, a.semester, a.course_code, a.course_title, a.credits, a.year, a.attribute, a.department, a.area
+        s.student_id, s.student_name, s.batch, a.academic_year, a.semester, a.course_code, a.course_title, a.credits, a.year, a.attribute, a.department, a.area, 'SECONDARY_MAJOR', a.id
       FROM app.studentsmajorminor s
       JOIN app.annexure a ON TRIM(UPPER(a.area)) = TRIM(UPPER(s.secondary_major)) AND a.batch = s.batch
       WHERE s.secondary_major IS NOT NULL AND TRIM(s.secondary_major) != ''${whereExt}
@@ -149,7 +149,7 @@ populateQueue.process('populate', async (job) => {
       UNION ALL
       
       SELECT 
-        s.student_id, s.student_name, s.batch, a.academic_year, a.semester, a.course_code, a.course_title, a.credits, a.year, a.attribute, a.department, a.area
+        s.student_id, s.student_name, s.batch, a.academic_year, a.semester, a.course_code, a.course_title, a.credits, a.year, a.attribute, a.department, a.area, 'MINOR', a.id
       FROM app.studentsmajorminor s
       JOIN app.annexure a ON TRIM(UPPER(a.area)) = TRIM(UPPER(s.minor)) AND a.batch = s.batch
       WHERE s.minor IS NOT NULL AND TRIM(s.minor) != ''${whereExt}

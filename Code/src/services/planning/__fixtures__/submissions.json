@@ -1,0 +1,86 @@
+[
+  {
+    "id": 101,
+    "department_id": 1,
+    "department_name": "Computer Science & Engineering",
+    "school_id": 10,
+    "school_name": "School of Engineering & Applied Sciences",
+    "hod_name": "Dr. Sarah Jenkins",
+    "status": "OPEN",
+    "completeness": {
+      "total_sections": 61,
+      "with_pf": 42,
+      "tbd": 12,
+      "missing": 7,
+      "credit_mismatch": 2,
+      "has_remark": 15,
+      "pct": 69
+    },
+    "submitted_at": null,
+    "reviewed_at": null,
+    "review_note": null
+  },
+  {
+    "id": 102,
+    "department_id": 2,
+    "department_name": "Electrical & Electronics Engineering",
+    "school_id": 10,
+    "school_name": "School of Engineering & Applied Sciences",
+    "hod_name": "Dr. Alan Turing",
+    "status": "SUBMITTED",
+    "completeness": {
+      "total_sections": 38,
+      "with_pf": 38,
+      "tbd": 0,
+      "missing": 0,
+      "credit_mismatch": 0,
+      "has_remark": 8,
+      "pct": 100
+    },
+    "submitted_at": "2026-10-04T14:30:00Z",
+    "reviewed_at": null,
+    "review_note": "Ready for Dean review."
+  },
+  {
+    "id": 103,
+    "department_id": 3,
+    "department_name": "Mechanical Engineering",
+    "school_id": 10,
+    "school_name": "School of Engineering & Applied Sciences",
+    "hod_name": "Dr. Nikola Tesla",
+    "status": "RETURNED",
+    "completeness": {
+      "total_sections": 45,
+      "with_pf": 35,
+      "tbd": 8,
+      "missing": 2,
+      "credit_mismatch": 3,
+      "has_remark": 5,
+      "pct": 78
+    },
+    "submitted_at": "2026-10-02T10:00:00Z",
+    "reviewed_at": "2026-10-03T11:20:00Z",
+    "review_note": "Please assign primary faculty for ME301 sections instead of leaving as TBD, and check credit splits on lab courses."
+  },
+  {
+    "id": 104,
+    "department_id": 4,
+    "department_name": "Civil Engineering",
+    "school_id": 10,
+    "school_name": "School of Engineering & Applied Sciences",
+    "hod_name": "Dr. Emily Roebling",
+    "status": "APPROVED",
+    "completeness": {
+      "total_sections": 28,
+      "with_pf": 28,
+      "tbd": 0,
+      "missing": 0,
+      "credit_mismatch": 0,
+      "has_remark": 4,
+      "pct": 100
+    },
+    "submitted_at": "2026-09-30T09:00:00Z",
+    "reviewed_at": "2026-10-01T15:00:00Z",
+    "review_note": "Plan approved."
+  }
+]

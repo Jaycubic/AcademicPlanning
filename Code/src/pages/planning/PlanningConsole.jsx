@@ -1,29 +1,28 @@
 // src/pages/planning/PlanningConsole.jsx
-import { useState, useCallback } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useState } from 'react'
+import { useSearchParams, useNavigate } from 'react-router-dom'
 import {
   Tabs, TabList, Tab, TabPanels, TabPanel,
-  Button, Icon, useToast, Alert, AlertIcon, Text, VStack,
+  Button, Icon, useToast, useDisclosure,
 } from '@chakra-ui/react'
-import { PlusIcon } from '@heroicons/react/24/outline'
+import { PlusIcon, AcademicCapIcon } from '@heroicons/react/24/outline'
 
 import { PageShell } from '../../components/planning/PageShell'
 import { PlanningGuard } from '../../components/planning/PlanningGuard'
 import { LifecycleBar } from '../../components/planning/console/LifecycleBar'
 import { EmptyState } from '../../components/planning/EmptyState'
-import { FindingsList } from '../../components/planning/FindingsList'
-import { JobProgress } from '../../components/planning/JobProgress'
-import { StatTile } from '../../components/planning/StatTile'
+import { CreateCycleModal } from '../../components/planning/console/CreateCycleModal'
+import { PipelineTab } from '../../components/planning/console/PipelineTab'
+import { SettingsTab } from '../../components/planning/console/SettingsTab'
+import { PoliciesTab } from '../../components/planning/console/PoliciesTab'
+import { SectionIdRulesTab } from '../../components/planning/console/SectionIdRulesTab'
+import { OwnersTab } from '../../components/planning/console/OwnersTab'
+import { ImportTab } from '../../components/planning/console/ImportTab'
 
 import { usePlanningQuery } from '../../hooks/planning/usePlanningQuery'
 import { usePlanningCycle } from '../../hooks/planning/usePlanningCycle'
-import { usePlanningJob } from '../../hooks/planning/usePlanningJob'
 import { cycleService } from '../../services/planning/cycleService'
-import { pipelineService } from '../../services/planning/pipelineService'
 import { describeError } from '../../utils/planning/describeError'
-
-import { AcademicCapIcon } from '@heroicons/react/24/outline'
-import { useNavigate } from 'react-router-dom'
 
 const TABS = ['pipeline', 'settings', 'policies', 'section-id-rules', 'owners', 'import']
 
@@ -31,6 +30,7 @@ export default function PlanningConsole() {
   const [searchParams, setSearchParams] = useSearchParams()
   const toast = useToast()
   const navigate = useNavigate()
+  const createModal = useDisclosure()
 
   // Cycle selection
   const [selectedCycleId, setSelectedCycleId] = useState(() => {
@@ -45,16 +45,43 @@ export default function PlanningConsole() {
     setSearchParams((prev) => { prev.set('tab', TABS[idx]); return prev })
   }
 
+  function handleNavigateToTab(tabName, extraParams = {}) {
+    setSearchParams((prev) => {
+      prev.set('tab', tabName)
+      for (const [k, v] of Object.entries(extraParams)) {
+        prev.set(k, v)
+      }
+      return prev
+    })
+  }
+
   // Cycles list
   const { data: cycles = [], isLoading: cyclesLoading, refetch: refetchCycles } = usePlanningQuery(
     'cycles', () => cycleService.list().then((r) => r?.data ?? r)
   )
 
-  const { cycle, isLoading: cycleLoading, refetch: refetchCycle, isLocked } = usePlanningCycle(selectedCycleId)
+  const { cycle, refetch: refetchCycle, isLocked } = usePlanningCycle(selectedCycleId)
+
+  // Auto-select latest cycle if none selected
+  useState(() => {
+    if (!selectedCycleId && cycles.length > 0) {
+      const active = cycles.find((c) => !c.is_baseline) || cycles[0]
+      if (active?.id) {
+        setSelectedCycleId(active.id)
+      }
+    }
+  })
 
   function handleCycleSelect(id) {
     setSelectedCycleId(id)
-    setSearchParams((prev) => { prev.set('cycle', id); return prev })
+    setSearchParams((prev) => { prev.set('cycle', String(id)); return prev })
+  }
+
+  function handleCycleCreated(newId) {
+    refetchCycles()
+    if (newId) {
+      handleCycleSelect(newId)
+    }
   }
 
   // Transition
@@ -65,6 +92,7 @@ export default function PlanningConsole() {
       await cycleService.transition(selectedCycleId, { to, reason })
       toast({ status: 'success', title: `Cycle moved to ${to}`, duration: 3000 })
       refetchCycle()
+      refetchCycles()
     } catch (err) {
       const { title, description } = describeError(err)
       toast({ status: 'error', title, description, duration: 6000, isClosable: true })
@@ -72,12 +100,6 @@ export default function PlanningConsole() {
       setIsTransitioning(false)
     }
   }
-
-  // Pipeline job
-  const pipelineJob = usePlanningJob({
-    onDone: () => { refetchCycle(); toast({ status: 'success', title: 'Job completed', duration: 3000 }) },
-    onError: (err) => toast({ status: 'error', title: 'Job failed', description: String(err), isClosable: true }),
-  })
 
   return (
     <PlanningGuard require="admin">
@@ -95,10 +117,7 @@ export default function PlanningConsole() {
             colorScheme="blue"
             leftIcon={<Icon as={PlusIcon} boxSize={4} />}
             borderRadius="8px"
-            onClick={() => {
-              // CreateCycleModal would open here
-              toast({ status: 'info', title: 'Create cycle modal — coming soon', duration: 2000 })
-            }}
+            onClick={createModal.onOpen}
           >
             New Cycle
           </Button>
@@ -108,9 +127,9 @@ export default function PlanningConsole() {
           <EmptyState
             icon={AcademicCapIcon}
             title="No planning cycle selected"
-            description="Select a cycle from the dropdown above, or create a new one."
+            description="Select a cycle from the dropdown above, or create a new one to begin planning."
             primaryLabel="New Cycle"
-            onPrimary={() => toast({ status: 'info', title: 'Create cycle modal — coming soon' })}
+            onPrimary={createModal.onOpen}
           />
         ) : (
           <>
@@ -131,164 +150,61 @@ export default function PlanningConsole() {
               </TabList>
 
               <TabPanels>
-                {/* Pipeline */}
+                {/* 1. Pipeline */}
                 <TabPanel p={0}>
-                  <VStack spacing={4} align="stretch">
-                    <JobProgress
-                      jobType={pipelineJob.jobId ? 'Running pipeline job' : null}
-                      progress={pipelineJob.progress}
-                      status={pipelineJob.status}
-                      error={pipelineJob.error}
-                    />
-
-                    {/* Preflight Card placeholder */}
-                    <PipelineCard
-                      step={1}
-                      title="Preflight Check"
-                      description="Verify ledger and annexure data before running demand."
-                      buttonLabel="Run preflight"
-                      isDisabled={isLocked}
-                      onRun={async () => {
-                        const res = await pipelineService.preflight(selectedCycleId)
-                        toast({ status: res?.data?.ok ? 'success' : 'warning', title: res?.data?.ok ? 'Preflight passed' : 'Preflight has issues', duration: 4000 })
-                      }}
-                    />
-
-                    <PipelineCard
-                      step={2}
-                      title="Demand"
-                      description="Compute student demand from Course Allocation ledger."
-                      buttonLabel="Run demand"
-                      isDisabled={isLocked}
-                      onRun={async () => {
-                        const res = await pipelineService.runDemand(selectedCycleId)
-                        const jobId = res?.data?.job_id ?? res?.job_id
-                        if (jobId) pipelineJob.startJob(jobId)
-                      }}
-                    />
-
-                    <PipelineCard
-                      step={3}
-                      title="Copy Forward"
-                      description="Copy sections from a prior cycle or Foundation Core Planning."
-                      buttonLabel="Open Copy Forward"
-                      isDisabled={isLocked}
-                      onRun={() => toast({ status: 'info', title: 'Copy Forward modal — full implementation in this PR' })}
-                    />
-
-                    <PipelineCard
-                      step={4}
-                      title="Sectioning"
-                      description="Generate sections using the Rust engine."
-                      buttonLabel="Preview sections"
-                      isDisabled={isLocked}
-                      onRun={() => toast({ status: 'info', title: 'Sectioning preview — full implementation in this PR' })}
-                    />
-
-                    <PipelineCard
-                      step={5}
-                      title="Validate"
-                      description="Run validation rules and check for errors before advancing."
-                      buttonLabel="Run validation"
-                      isDisabled={false}
-                      onRun={async () => {
-                        const res = await pipelineService.validate(selectedCycleId)
-                        const findings = res?.data ?? []
-                        const errors = findings.filter((f) => f.severity === 'ERROR').length
-                        toast({
-                          status: errors > 0 ? 'error' : 'success',
-                          title: errors > 0 ? `${errors} error(s) found` : 'Validation passed — no errors',
-                          duration: 4000,
-                        })
-                      }}
-                    />
-                  </VStack>
+                  <PipelineTab
+                    cycle={cycle}
+                    cycles={cycles}
+                    isLocked={isLocked}
+                    onNavigateToTab={handleNavigateToTab}
+                    onRefetchCycle={refetchCycle}
+                  />
                 </TabPanel>
 
-                {/* Settings, Policies, Rules, Owners, Import — full implementations are large; using rich stubs */}
+                {/* 2. Settings */}
                 <TabPanel p={0}>
-                  <Alert status="info" borderRadius="12px" fontSize="sm">
-                    <AlertIcon />
-                    Settings form — fields: default capacity, min tail ratio, sectioning strategy, workload credits, annexure AY, config options.
-                  </Alert>
+                  <SettingsTab
+                    cycle={cycle}
+                    isLocked={isLocked}
+                    onCycleUpdated={refetchCycle}
+                  />
                 </TabPanel>
+
+                {/* 3. Capacity Policies */}
                 <TabPanel p={0}>
-                  <Alert status="info" borderRadius="12px" fontSize="sm">
-                    <AlertIcon />
-                    Capacity Policies tab — editable table with batch, course, area, capacity, notes columns and Excel paste support.
-                  </Alert>
+                  <PoliciesTab
+                    cycle={cycle}
+                    isLocked={isLocked}
+                    onNavigateToTab={handleNavigateToTab}
+                  />
                 </TabPanel>
+
+                {/* 4. Section ID Rules */}
                 <TabPanel p={0}>
-                  <Alert status="info" borderRadius="12px" fontSize="sm">
-                    <AlertIcon />
-                    Section ID Rules tab — reorderable table with regex editors and tester card.
-                  </Alert>
+                  <SectionIdRulesTab />
                 </TabPanel>
+
+                {/* 5. Course Owners */}
                 <TabPanel p={0}>
-                  <Alert status="info" borderRadius="12px" fontSize="sm">
-                    <AlertIcon />
-                    Course Owners tab — paginated table with unresolved filter, inline department/area editing, and Excel paste.
-                  </Alert>
+                  <OwnersTab initialUnresolved={searchParams.get('unresolved') === 'true'} />
                 </TabPanel>
+
+                {/* 6. Import */}
                 <TabPanel p={0}>
-                  <Alert status="info" borderRadius="12px" fontSize="sm">
-                    <AlertIcon />
-                    Import tab — drag-and-drop XLSX baseline import with job progress.
-                  </Alert>
+                  <ImportTab cycle={cycle} />
                 </TabPanel>
               </TabPanels>
             </Tabs>
           </>
         )}
+
+        <CreateCycleModal
+          isOpen={createModal.isOpen}
+          onClose={createModal.onClose}
+          cycles={cycles}
+          onCycleCreated={handleCycleCreated}
+        />
       </PageShell>
     </PlanningGuard>
-  )
-}
-
-// Compact pipeline step card
-function PipelineCard({ step, title, description, buttonLabel, isDisabled, onRun }) {
-  const [loading, setLoading] = useState(false)
-  const toast = useToast()
-
-  async function run() {
-    setLoading(true)
-    try {
-      await onRun()
-    } catch (err) {
-      const { title: t, description: d } = describeError(err)
-      toast({ status: 'error', title: t, description: d, isClosable: true })
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  return (
-    <Alert
-      status="info"
-      variant="left-accent"
-      borderRadius="12px"
-      flexDirection={{ base: 'column', md: 'row' }}
-      alignItems={{ base: 'flex-start', md: 'center' }}
-      gap={4}
-      p={4}
-    >
-      <Text fontWeight="700" fontSize="sm" minW="20px">{step}.</Text>
-      <VStack align="flex-start" spacing={0} flex="1">
-        <Text fontWeight="600" fontSize="sm">{title}</Text>
-        <Text fontSize="xs" color="gray.500">{description}</Text>
-      </VStack>
-      <Button
-        size="sm"
-        colorScheme="blue"
-        variant="outline"
-        onClick={run}
-        isLoading={loading}
-        isDisabled={isDisabled}
-        borderRadius="8px"
-        flexShrink={0}
-      >
-        {buttonLabel}
-      </Button>
-    </Alert>
   )
 }

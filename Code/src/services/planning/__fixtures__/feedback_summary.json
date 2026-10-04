@@ -1,0 +1,26 @@
+{
+  "faculty_id": 501,
+  "overall_avg": 4.6,
+  "scale_max": 5.0,
+  "total_responses": 340,
+  "terms_count": 6,
+  "trend": "UP",
+  "band": "GOOD",
+  "last_term": {
+    "term": "2025-26 Term 2",
+    "avg": 4.7,
+    "responses": 120
+  },
+  "history": [
+    { "term": "2023-24 T1", "avg": 4.3 },
+    { "term": "2023-24 T2", "avg": 4.5 },
+    { "term": "2024-25 T1", "avg": 4.4 },
+    { "term": "2024-25 T2", "avg": 4.6 },
+    { "term": "2025-26 T1", "avg": 4.5 },
+    { "term": "2025-26 T2", "avg": 4.7 }
+  ],
+  "by_course": [
+    { "course_code": "CS101", "terms": 4, "avg": 4.6, "responses": 210 },
+    { "course_code": "CS201", "terms": 2, "avg": 4.5, "responses": 130 }
+  ]
+}

@@ -32,10 +32,10 @@ export const facultyService = {
     return api('GET', `/faculty/${id}/load`, { params: { cycle_id: cycleId } });
   },
 
-  /** GET /faculty/:id/course-history?cycle_id=&code= */
+  /** GET /courses/:code/faculty-history?cycle_id= */
   async courseHistory(code, cycleId) {
-    return api('GET', '/faculty/course-history', {
-      params: { code, cycle_id: cycleId },
+    return api('GET', `/courses/${encodeURIComponent(code)}/faculty-history`, {
+      params: { cycle_id: cycleId },
     });
   },
 

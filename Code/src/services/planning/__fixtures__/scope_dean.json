@@ -1,0 +1,13 @@
+{
+  "is_admin": false,
+  "email": "dean.eng@university.edu",
+  "departments": [],
+  "schools": [
+    { "id": 10, "name": "School of Engineering & Applied Sciences" }
+  ],
+  "can": {
+    "assign": false,
+    "submit": false,
+    "review": true
+  }
+}

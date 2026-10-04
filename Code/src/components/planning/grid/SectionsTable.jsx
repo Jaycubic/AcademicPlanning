@@ -8,6 +8,7 @@ import {
 import { ChevronUpIcon, ChevronDownIcon, LockClosedIcon } from '@heroicons/react/24/outline'
 import { SECTION_COLUMNS, CELL_RENDERERS } from './columns'
 import { SourceBadge } from '../SourceBadge'
+import { RowActionsMenu } from './RowActionsMenu'
 import { TOKENS } from '../tokens'
 
 const DEFAULT_HEIGHT = 'calc(100vh - 24rem)'
@@ -41,6 +42,15 @@ export function SectionsTable({
   cellRenderers: externalRenderers,
   rowActions,
   onRowClick,
+  onResplit,
+  onAddSection,
+  onMerge,
+  onUnmerge,
+  onToggleLock,
+  onCancelSection,
+  onHardDelete,
+  onViewHistory,
+  onOpenOffering,
   disabledReason,
   ctx,
   height = DEFAULT_HEIGHT,
@@ -130,7 +140,7 @@ export function SectionsTable({
               {value ?? '—'}
             </Text>
           )
-        case '_actions':
+        case '_actions': {
           if (disabled && reason) {
             return (
               <Tooltip label={reason}>
@@ -138,7 +148,26 @@ export function SectionsTable({
               </Tooltip>
             )
           }
-          return null
+          const customActs = rowActions ? rowActions(row) : []
+          return (
+            <RowActionsMenu
+              row={row}
+              canStructEdit={mode === 'ADMIN' && !disabled}
+              disabledReason={reason}
+              onEdit={onRowClick}
+              onResplit={onResplit}
+              onAddSection={onAddSection}
+              onMerge={onMerge}
+              onUnmerge={onUnmerge}
+              onToggleLock={onToggleLock}
+              onCancelSection={onCancelSection}
+              onHardDelete={onHardDelete}
+              onViewHistory={onViewHistory}
+              onOpenOffering={onOpenOffering}
+              customActions={customActs}
+            />
+          )
+        }
         default:
           return (
             <Text fontSize="sm" noOfLines={1} title={value != null ? String(value) : undefined}>

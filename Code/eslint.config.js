@@ -10,7 +10,7 @@ export default [
     files: ['**/*.{js,jsx}'],
     languageOptions: {
       ecmaVersion: 2020,
-      globals: globals.browser,
+      globals: Object.fromEntries(Object.entries(globals.browser).map(([k, v]) => [k.trim(), v])),
       parserOptions: {
         ecmaVersion: 'latest',
         ecmaFeatures: { jsx: true },

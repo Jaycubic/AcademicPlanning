@@ -1,5 +1,4 @@
-// src/hooks/planning/useSubmission.js
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { workflowService } from '../../services/planning/workflowService';
 
 /**
@@ -27,6 +26,10 @@ export function useSubmission(cycleId, departmentId) {
       setIsLoading(false);
     }
   }, [cycleId, departmentId]);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
 
   const submit = useCallback(
     async ({ note } = {}) => {

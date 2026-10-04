@@ -1,0 +1,42 @@
+{
+  "501": {
+    "faculty_id": 501,
+    "avg": 4.6,
+    "scale_max": 5.0,
+    "responses": 340,
+    "terms": 6,
+    "trend": "UP",
+    "band": "GOOD",
+    "latest_term": "2025-26 Term 2"
+  },
+  "502": {
+    "faculty_id": 502,
+    "avg": 4.4,
+    "scale_max": 5.0,
+    "responses": 280,
+    "terms": 5,
+    "trend": "FLAT",
+    "band": "GOOD",
+    "latest_term": "2025-26 Term 2"
+  },
+  "503": {
+    "faculty_id": 503,
+    "avg": 3.8,
+    "scale_max": 5.0,
+    "responses": 190,
+    "terms": 4,
+    "trend": "DOWN",
+    "band": "OK",
+    "latest_term": "2025-26 Term 2"
+  },
+  "504": {
+    "faculty_id": 504,
+    "avg": 2.9,
+    "scale_max": 5.0,
+    "responses": 85,
+    "terms": 2,
+    "trend": "DOWN",
+    "band": "LOW",
+    "latest_term": "2025-26 Term 1"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "is_admin": false,
+  "email": "hod.cs@university.edu",
+  "departments": [
+    { "id": 1, "name": "Computer Science & Engineering", "school_id": 10 }
+  ],
+  "schools": [],
+  "can": {
+    "assign": true,
+    "submit": true,
+    "review": false
+  }
+}

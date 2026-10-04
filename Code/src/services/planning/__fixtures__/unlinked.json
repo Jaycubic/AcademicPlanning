@@ -1,0 +1,23 @@
+[
+  {
+    "raw_name": "Jaslene Bawa",
+    "sections_count": 4,
+    "course_codes": ["CS101", "CS201"],
+    "is_joint": false,
+    "suggestions": [
+      {
+        "faculty_id": 501,
+        "name": "Dr. Jaslene Bawa",
+        "department_name": "Computer Science & Engineering",
+        "match_score": 0.95
+      }
+    ]
+  },
+  {
+    "raw_name": "Miller / Rostova",
+    "sections_count": 2,
+    "course_codes": ["CS301"],
+    "is_joint": true,
+    "suggestions": []
+  }
+]

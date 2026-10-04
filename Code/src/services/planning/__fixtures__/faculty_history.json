@@ -1,0 +1,24 @@
+[
+  {
+    "faculty_id": 501,
+    "name": "Dr. Jaslene Bawa",
+    "designation": "Associate Professor",
+    "department_name": "Computer Science & Engineering",
+    "employment_type": "Regular",
+    "avg": 4.6,
+    "terms": 4,
+    "last_term": "2025-26 Term 2",
+    "tag": "Taught before"
+  },
+  {
+    "faculty_id": 502,
+    "name": "Prof. David Miller",
+    "designation": "Professor",
+    "department_name": "Computer Science & Engineering",
+    "employment_type": "Regular",
+    "avg": 4.4,
+    "terms": 3,
+    "last_term": "2025-26 Term 1",
+    "tag": "Assigned last year"
+  }
+]

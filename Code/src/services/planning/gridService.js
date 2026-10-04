@@ -15,9 +15,9 @@ export const gridService = {
     return api('GET', `/cycles/${id}/sections`, { params, signal });
   },
 
-  /** GET /cycles/:id/unique?column=&search= */
+  /** GET /cycles/:id/sections/unique?column=&search= */
   async unique(id, column, search, signal) {
-    return api('GET', `/cycles/${id}/unique`, {
+    return api('GET', `/cycles/${id}/sections/unique`, {
       params: { column, search },
       signal,
     });

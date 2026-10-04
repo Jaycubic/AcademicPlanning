@@ -1,5 +1,5 @@
 // src/pages/planning/PlanningGrid.jsx
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import { Box, useToast, useDisclosure } from '@chakra-ui/react'
 
@@ -8,7 +8,17 @@ import { PlanningGuard } from '../../components/planning/PlanningGuard'
 import { GridToolbar } from '../../components/planning/grid/GridToolbar'
 import { GridStats } from '../../components/planning/grid/GridStats'
 import { SectionsTable } from '../../components/planning/grid/SectionsTable'
+import { OfferingsTable } from '../../components/planning/grid/OfferingsTable'
 import { GridFilterDrawer } from '../../components/planning/grid/GridFilterDrawer'
+import { BulkBar } from '../../components/planning/grid/BulkBar'
+import { SectionEditModal } from '../../components/planning/grid/SectionEditModal'
+import { OfferingEditModal } from '../../components/planning/grid/OfferingEditModal'
+import { ResplitModal } from '../../components/planning/grid/ResplitModal'
+import { AddSectionModal } from '../../components/planning/grid/AddSectionModal'
+import { MergeModal } from '../../components/planning/grid/MergeModal'
+import { UnmergeConfirm } from '../../components/planning/grid/UnmergeConfirm'
+import { HistoryDrawer } from '../../components/planning/grid/HistoryDrawer'
+import { ConfirmDialog } from '../../components/planning/ConfirmDialog'
 
 import { usePlanningQuery } from '../../hooks/planning/usePlanningQuery'
 import { usePlanningCycle } from '../../hooks/planning/usePlanningCycle'
@@ -16,6 +26,7 @@ import { useSectionsQuery } from '../../hooks/planning/useSectionsQuery'
 import { cycleService } from '../../services/planning/cycleService'
 import { gridService } from '../../services/planning/gridService'
 import { buildGridParams } from '../../utils/planning/gridParams'
+import { describeError } from '../../utils/planning/describeError'
 
 export default function PlanningGrid() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -37,31 +48,86 @@ export default function PlanningGrid() {
 
   const filterDrawer = useDisclosure()
 
+  // Modal states
+  const [activeSection, setActiveSection] = useState(null)
+  const [isSectionEditOpen, setIsSectionEditOpen] = useState(false)
+
+  const [activeOffering, setActiveOffering] = useState(null)
+  const [isOfferingEditOpen, setIsOfferingEditOpen] = useState(false)
+
+  const [resplitTarget, setResplitTarget] = useState(null)
+  const [isResplitOpen, setIsResplitOpen] = useState(false)
+
+  const [addSectionTarget, setAddSectionTarget] = useState(null)
+  const [isAddSectionOpen, setIsAddSectionOpen] = useState(false)
+
+  const [isMergeOpen, setIsMergeOpen] = useState(false)
+
+  const [unmergeTarget, setUnmergeTarget] = useState(null)
+  const [isUnmergeOpen, setIsUnmergeOpen] = useState(false)
+
+  const [historyTarget, setHistoryTarget] = useState(null)
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false)
+
+  const [cancelTarget, setCancelTarget] = useState(null)
+  const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false)
+
+  const [hardDeleteTarget, setHardDeleteTarget] = useState(null)
+  const [isHardDeleteOpen, setIsHardDeleteOpen] = useState(false)
+
   // Cycles list
   const { data: cycles = [], isLoading: cyclesLoading } = usePlanningQuery(
     'cycles', () => cycleService.list().then((r) => r?.data ?? r)
   )
-  const { cycle, isLoading: cycleLoading, isLocked, canStructEdit } = usePlanningCycle(selectedCycleId)
+  const { cycle, isLocked, canStructEdit } = usePlanningCycle(selectedCycleId)
 
-  function setView(v) { setSearchParams((p) => { p.set('view', v); return p }) }
+  // Offerings list (for offerings view)
+  const { data: offeringsData, isLoading: offeringsLoading, refetch: refetchOfferings } = usePlanningQuery(
+    ['offerings', selectedCycleId, search, columnFilters],
+    () => {
+      if (!selectedCycleId || view !== 'offerings') return Promise.resolve({ data: [] })
+      const qParams = buildGridParams({ search, filters: columnFilters, page: 1, limit: 500 })
+      return gridService.listOffering(selectedCycleId, qParams)
+    },
+    [selectedCycleId, view, search, columnFilters]
+  )
+  const offerings = offeringsData?.data ?? offeringsData ?? []
+
+  function setView(v) {
+    setSearchParams((p) => { p.set('view', v); return p })
+  }
+
   function handleCycleSelect(id) {
     setSelectedCycleId(id)
     setSearchParams((p) => { p.set('cycle', String(id)); return p })
   }
 
-  // Build query params
-  const params = buildGridParams({ page, limit: pageSize, sortField: sort.field, sortDir: sort.dir, search, filters: columnFilters })
-  // Add offering_id if in URL (from ValidateCard link)
+  // Build query params for sections
+  const params = buildGridParams({
+    page,
+    limit: pageSize,
+    sortField: sort.field,
+    sortDir: sort.dir,
+    search,
+    filters: columnFilters,
+  })
+
+  // Add offering_id if in URL
   const offeringId = searchParams.get('offering')
   if (offeringId) params.offering_id = offeringId
 
   // Sections query
-  const { rows, meta, isLoading, error, refetch, patchRow, removeRow } = useSectionsQuery(selectedCycleId, params)
+  const { rows, meta, isLoading, refetch, patchRow, removeRow } = useSectionsQuery(selectedCycleId, params)
 
-  // Sync cycle from URL on mount
+  // Sync cycle from URL or default to first
   useEffect(() => {
-    if (cycleId && cycleId !== selectedCycleId) setSelectedCycleId(cycleId)
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+    if (cycleId && cycleId !== selectedCycleId) {
+      setSelectedCycleId(cycleId)
+    } else if (!selectedCycleId && cycles.length > 0) {
+      const active = cycles.find((c) => !c.is_baseline) || cycles[0]
+      if (active?.id) setSelectedCycleId(active.id)
+    }
+  }, [cycleId, cycles]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function handleSortChange(field) {
     setSort((prev) => ({
@@ -82,6 +148,58 @@ export default function PlanningGrid() {
     { key: 'merged', label: 'Merged', active: columnFilters.merged === 'true', onClick: () => setColumnFilters((p) => ({ ...p, merged: p.merged === 'true' ? '' : 'true' })) },
     { key: 'has_remark', label: 'Has remark', active: columnFilters.has_remark === 'true', onClick: () => setColumnFilters((p) => ({ ...p, has_remark: p.has_remark === 'true' ? '' : 'true' })) },
   ]
+
+  // Handlers for section actions
+  async function handleToggleLock(row) {
+    try {
+      const res = await gridService.patchSection(row.section_pk, {
+        locked: !row.locked,
+        expected_updated_at: row.updated_at,
+      })
+      toast({ status: 'success', title: row.locked ? 'Section unlocked' : 'Section locked', duration: 2000 })
+      patchRow(row.section_pk, res?.data ?? res)
+    } catch (err) {
+      const { title, description } = describeError(err)
+      toast({ status: 'error', title, description, duration: 4000, isClosable: true })
+    }
+  }
+
+  async function handleConfirmCancel() {
+    if (!cancelTarget) return
+    try {
+      await gridService.cancelSection(cancelTarget.section_pk, { hard: false })
+      toast({ status: 'success', title: 'Section cancelled', duration: 2500 })
+      refetch()
+    } catch (err) {
+      const { title, description } = describeError(err)
+      toast({ status: 'error', title, description, duration: 4000, isClosable: true })
+    } finally {
+      setIsCancelConfirmOpen(false)
+      setCancelTarget(null)
+    }
+  }
+
+  async function handleConfirmHardDelete() {
+    if (!hardDeleteTarget) return
+    try {
+      await gridService.cancelSection(hardDeleteTarget.section_pk, { hard: true })
+      toast({ status: 'success', title: 'Manual section deleted', duration: 2500 })
+      removeRow?.(hardDeleteTarget.section_pk)
+      refetch()
+    } catch (err) {
+      const { title, description } = describeError(err)
+      toast({ status: 'error', title, description, duration: 4000, isClosable: true })
+    } finally {
+      setIsHardDeleteOpen(false)
+      setHardDeleteTarget(null)
+    }
+  }
+
+  // Selected row objects for BulkBar / Merge
+  const selectedRowsList = useMemo(() => {
+    if (!selection || selection.size === 0) return []
+    return rows.filter((r) => selection.has(r.section_pk))
+  }, [rows, selection])
 
   return (
     <PlanningGuard require="admin">
@@ -120,7 +238,7 @@ export default function PlanningGrid() {
           />
         </Box>
 
-        {/* Grid */}
+        {/* Grid View */}
         {view === 'sections' ? (
           <SectionsTable
             rows={rows}
@@ -133,16 +251,98 @@ export default function PlanningGrid() {
             visibleColumnKeys={visibleColumnKeys}
             patchRow={patchRow}
             refetch={refetch}
-            disabledReason={(row) => isLocked ? 'Cycle is locked' : null}
+            disabledReason={() => (isLocked ? 'Cycle is locked' : null)}
             onRowClick={(row) => {
-              // SectionEditModal would open here
-              toast({ status: 'info', title: `Section: ${row.section_id ?? '—'}`, duration: 1500 })
+              setActiveSection(row)
+              setIsSectionEditOpen(true)
+            }}
+            onResplit={(row) => {
+              setResplitTarget({
+                offeringId: row.offering_id,
+                courseCode: row.course_code,
+                batch: row.batch,
+                demand: row.demand ?? 40,
+                capacity: row.capacity ?? 40,
+              })
+              setIsResplitOpen(true)
+            }}
+            onAddSection={(row) => {
+              setAddSectionTarget({
+                offeringId: row.offering_id,
+                courseCode: row.course_code,
+              })
+              setIsAddSectionOpen(true)
+            }}
+            onMerge={(row) => {
+              setIsSelectMode(true)
+              setSelection(new Set([row.section_pk]))
+              toast({ status: 'info', title: 'Selected section for merge. Select additional sections and click Merge in the bottom bar.', duration: 4000 })
+            }}
+            onUnmerge={(row) => {
+              setUnmergeTarget(row)
+              setIsUnmergeOpen(true)
+            }}
+            onToggleLock={handleToggleLock}
+            onCancelSection={(row) => {
+              setCancelTarget(row)
+              setIsCancelConfirmOpen(true)
+            }}
+            onHardDelete={(row) => {
+              setHardDeleteTarget(row)
+              setIsHardDeleteOpen(true)
+            }}
+            onViewHistory={(row) => {
+              setHistoryTarget(row)
+              setIsHistoryOpen(true)
+            }}
+            onOpenOffering={(row) => {
+              setView('offerings')
+              setSearch(row.course_code)
             }}
           />
         ) : (
-          <Box bg="white" border="1px solid #E2E8F0" borderRadius="16px" p={8} textAlign="center" color="gray.400" fontSize="sm">
-            Offerings view — OfferingsTable coming in this PR
-          </Box>
+          <OfferingsTable
+            offerings={offerings}
+            isLoading={offeringsLoading}
+            canStructEdit={canStructEdit}
+            onEditOffering={(offering) => {
+              setActiveOffering(offering)
+              setIsOfferingEditOpen(true)
+            }}
+            onResplitOffering={(offering) => {
+              setResplitTarget({
+                offeringId: offering.id,
+                courseCode: offering.course_code,
+                batch: offering.batch,
+                demand: offering.demand ?? 40,
+                capacity: offering.capacity_resolved ?? offering.capacity ?? 40,
+              })
+              setIsResplitOpen(true)
+            }}
+            onAddSection={(offering) => {
+              setAddSectionTarget({
+                offeringId: offering.id,
+                courseCode: offering.course_code,
+              })
+              setIsAddSectionOpen(true)
+            }}
+            onRefresh={refetchOfferings}
+          />
+        )}
+
+        {/* Sticky Bulk Action Bar */}
+        {isSelectMode && (
+          <BulkBar
+            selectedCount={selection.size}
+            selectedPks={Array.from(selection)}
+            onClear={() => setSelection(new Set())}
+            onOpenMerge={() => setIsMergeOpen(true)}
+            onUpdated={() => {
+              setSelection(new Set())
+              refetch()
+            }}
+            isLocked={isLocked}
+          />
         )}
 
         {/* Filter Drawer */}
@@ -152,7 +352,127 @@ export default function PlanningGrid() {
           columnFilters={columnFilters}
           setColumnFilters={setColumnFilters}
           onClearAll={() => setColumnFilters({})}
-          getUnique={(col, search) => gridService.unique(selectedCycleId, col, search).then((r) => r?.data ?? [])}
+          getUnique={(col, s) => gridService.unique(selectedCycleId, col, s).then((r) => r?.data ?? [])}
+        />
+
+        {/* Section Edit Modal */}
+        <SectionEditModal
+          isOpen={isSectionEditOpen}
+          onClose={() => {
+            setIsSectionEditOpen(false)
+            setActiveSection(null)
+          }}
+          row={activeSection}
+          onSaved={(updated) => patchRow(updated.section_pk, updated)}
+        />
+
+        {/* Offering Edit Modal */}
+        <OfferingEditModal
+          isOpen={isOfferingEditOpen}
+          onClose={() => {
+            setIsOfferingEditOpen(false)
+            setActiveOffering(null)
+          }}
+          offering={activeOffering}
+          onSaved={() => {
+            refetchOfferings()
+            refetch()
+          }}
+        />
+
+        {/* Resplit Modal */}
+        <ResplitModal
+          isOpen={isResplitOpen}
+          onClose={() => {
+            setIsResplitOpen(false)
+            setResplitTarget(null)
+          }}
+          offeringId={resplitTarget?.offeringId}
+          courseCode={resplitTarget?.courseCode}
+          batch={resplitTarget?.batch}
+          demand={resplitTarget?.demand}
+          initialCapacity={resplitTarget?.capacity}
+          onSplitted={() => {
+            refetch()
+            if (view === 'offerings') refetchOfferings()
+          }}
+        />
+
+        {/* Add Section Modal */}
+        <AddSectionModal
+          isOpen={isAddSectionOpen}
+          onClose={() => {
+            setIsAddSectionOpen(false)
+            setAddSectionTarget(null)
+          }}
+          offeringId={addSectionTarget?.offeringId}
+          courseCode={addSectionTarget?.courseCode}
+          onAdded={() => {
+            refetch()
+            if (view === 'offerings') refetchOfferings()
+          }}
+        />
+
+        {/* Merge Modal */}
+        <MergeModal
+          isOpen={isMergeOpen}
+          onClose={() => setIsMergeOpen(false)}
+          selectedRows={selectedRowsList}
+          onMerged={() => {
+            setSelection(new Set())
+            refetch()
+          }}
+        />
+
+        {/* Unmerge Confirm */}
+        <UnmergeConfirm
+          isOpen={isUnmergeOpen}
+          onClose={() => {
+            setIsUnmergeOpen(false)
+            setUnmergeTarget(null)
+          }}
+          row={unmergeTarget}
+          onUnmerged={() => refetch()}
+        />
+
+        {/* History Drawer */}
+        <HistoryDrawer
+          isOpen={isHistoryOpen}
+          onClose={() => {
+            setIsHistoryOpen(false)
+            setHistoryTarget(null)
+          }}
+          sectionPk={historyTarget?.section_pk}
+          sectionId={historyTarget?.section_id}
+        />
+
+        {/* Cancel Section Confirmation */}
+        <ConfirmDialog
+          isOpen={isCancelConfirmOpen}
+          onClose={() => {
+            setIsCancelConfirmOpen(false)
+            setCancelTarget(null)
+          }}
+          onConfirm={handleConfirmCancel}
+          title="Cancel Section"
+          body={`Are you sure you want to cancel section ${cancelTarget?.section_id || cancelTarget?.course_code}? Enrolled students will be unassigned.`}
+          confirmLabel="Cancel Section"
+          tone="danger"
+        />
+
+        {/* Hard Delete Manual Section Confirmation */}
+        <ConfirmDialog
+          isOpen={isHardDeleteOpen}
+          onClose={() => {
+            setIsHardDeleteOpen(false)
+            setHardDeleteTarget(null)
+          }}
+          onConfirm={handleConfirmHardDelete}
+          title="Hard Delete Manual Section"
+          body={`This will permanently remove section ${hardDeleteTarget?.section_id || hardDeleteTarget?.course_code} from the database. Type DELETE to confirm.`}
+          confirmLabel="Permanently Delete"
+          tone="danger"
+          requireText="DELETE"
         />
       </PageShell>
     </PlanningGuard>

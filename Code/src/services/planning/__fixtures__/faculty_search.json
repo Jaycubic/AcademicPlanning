@@ -1,0 +1,67 @@
+[
+  {
+    "faculty_id": 501,
+    "name": "Dr. Jaslene Bawa",
+    "designation": "Associate Professor",
+    "department_id": 1,
+    "department_name": "Computer Science & Engineering",
+    "employment_type": "Regular",
+    "planned_load": 8,
+    "workload": 12,
+    "feedback_band": "GOOD",
+    "feedback_avg": 4.6,
+    "is_active": true
+  },
+  {
+    "faculty_id": 502,
+    "name": "Prof. David Miller",
+    "designation": "Professor",
+    "department_id": 1,
+    "department_name": "Computer Science & Engineering",
+    "employment_type": "Regular",
+    "planned_load": 12,
+    "workload": 12,
+    "feedback_band": "GOOD",
+    "feedback_avg": 4.4,
+    "is_active": true
+  },
+  {
+    "faculty_id": 503,
+    "name": "Dr. Elena Rostova",
+    "designation": "Assistant Professor",
+    "department_id": 1,
+    "department_name": "Computer Science & Engineering",
+    "employment_type": "Regular",
+    "planned_load": 14,
+    "workload": 12,
+    "feedback_band": "OK",
+    "feedback_avg": 3.8,
+    "is_active": true
+  },
+  {
+    "faculty_id": 504,
+    "name": "Vikram Sethi",
+    "designation": "Adjunct Faculty",
+    "department_id": 1,
+    "department_name": "Computer Science & Engineering",
+    "employment_type": "Adjunct",
+    "planned_load": 4,
+    "workload": 8,
+    "feedback_band": "LOW",
+    "feedback_avg": 2.9,
+    "is_active": true
+  },
+  {
+    "faculty_id": 505,
+    "name": "Sarah Connor",
+    "designation": "Visiting Faculty",
+    "department_id": 1,
+    "department_name": "Computer Science & Engineering",
+    "employment_type": "Visiting",
+    "planned_load": 6,
+    "workload": 6,
+    "feedback_band": null,
+    "feedback_avg": null,
+    "is_active": true
+  }
+]

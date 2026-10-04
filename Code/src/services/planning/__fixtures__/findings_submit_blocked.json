@@ -1,0 +1,32 @@
+[
+  {
+    "rule": "V005",
+    "severity": "ERROR",
+    "course_code": "CS201",
+    "section_id": "UGSEM3A",
+    "section_pk": 1001,
+    "offering_id": 201,
+    "message": "Faculty credits mismatch: PF 2.0 + SF 0.0 != 3.0",
+    "hint": "Adjust primary or secondary faculty credits so their sum equals course credits (3.0)."
+  },
+  {
+    "rule": "V011",
+    "severity": "ERROR",
+    "course_code": "CS301",
+    "section_id": "UGSEM5A",
+    "section_pk": 1002,
+    "offering_id": 202,
+    "message": "Primary faculty missing on section",
+    "hint": "Assign a primary faculty or mark as TBD if permitted."
+  },
+  {
+    "rule": "V012",
+    "severity": "WARN",
+    "course_code": "CS101",
+    "section_id": "UGSEM1B",
+    "section_pk": 1003,
+    "offering_id": 203,
+    "message": "Section primary faculty marked as TBD",
+    "hint": "Confirm whether this course will be covered by visiting faculty."
+  }
+]

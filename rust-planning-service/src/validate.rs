@@ -53,6 +53,7 @@ struct V005Row {
 }
 
 #[derive(Debug, sqlx::FromRow)]
+#[allow(dead_code)]
 struct V006Row {
     section_pk: i32,
     offering_id: i32,

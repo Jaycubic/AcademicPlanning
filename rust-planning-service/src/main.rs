@@ -3,9 +3,8 @@
 // and PostgreSQL pool for Academic Planning sectioning and cycle validation.
 // Binds to 127.0.0.1:8088 (internal only — Node.js proxies all traffic).
 
-use actix_web::middleware::from_fn;
 use actix_web::web::Data;
-use actix_web::{middleware, web, App, HttpResponse, HttpServer};
+use actix_web::{middleware, web, App, HttpServer};
 use std::sync::Arc;
 
 use rust_planning_service::auth::{check_internal_key, AppState};
@@ -27,11 +26,11 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!(port = config.port, "Starting rust-planning-service");
 
     // ── PostgreSQL Pool ───────────────────────────────────────────────────────
-    let db = db::create_pool(&config.database_url, config.db_pool_max).await?;
+    let pool = db::create_pool(&config.database_url, config.db_pool_max).await?;
 
     // ── Shared State ──────────────────────────────────────────────────────────
     let state = Data::new(AppState {
-        db,
+        db: pool,
         config: config.clone(),
     });
 
@@ -46,21 +45,23 @@ async fn main() -> anyhow::Result<()> {
                 web::JsonConfig::default()
                     .limit(8 * 1024 * 1024)
                     .error_handler(|err, _| {
-                        let resp = HttpResponse::BadRequest().json(serde_json::json!({
-                            "error": err.to_string(),
-                            "code": "BAD_REQUEST",
-                        }));
+                        let resp = actix_web::HttpResponse::BadRequest().json(
+                            serde_json::json!({
+                                "error": err.to_string(),
+                                "code": "BAD_REQUEST",
+                            }),
+                        );
                         actix_web::error::InternalError::from_response(err, resp).into()
                     }),
             )
             .wrap(middleware::Logger::default())
             .wrap(middleware::Compress::default())
-            .wrap(from_fn(check_internal_key))
-            // Public health endpoint
+            // Health — public, no auth
             .route("/health", web::get().to(handlers::health::health_check))
-            // Authenticated v1 API endpoints
+            // All /v1/* require X-Internal-Key
             .service(
                 web::scope("/v1")
+                    .wrap(middleware::from_fn(check_internal_key))
                     .service(
                         web::scope("/sectioning")
                             .route("/plan", web::post().to(handlers::sectioning::plan))

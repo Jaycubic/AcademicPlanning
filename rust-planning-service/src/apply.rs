@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use crate::dto::{
     ApplyMode, ApplyReq, ApplyResp, OfferingPreview, Skipped, Warning,
 };
-use crate::engine::capacity::{self, CapacitySource, OfferingScope, PolicyRow};
+use crate::engine::capacity::{self, OfferingScope, PolicyRow};
 use crate::engine::letters::{self, LetterSource};
 use crate::engine::section_id::{self, CompiledRule, NumberMode, Rule, SingleSuffix};
 use crate::engine::sectioning::{plan_sizes, PlanInput, Strategy};
@@ -16,6 +16,7 @@ use crate::engine::semester;
 use crate::errors::AppError;
 
 #[derive(Debug, sqlx::FromRow)]
+#[allow(dead_code)]
 struct CycleRow {
     id: i32,
     status: String,
@@ -48,6 +49,7 @@ struct RuleDbRow {
 }
 
 #[derive(Debug, sqlx::FromRow)]
+#[allow(dead_code)]
 struct OfferingDbRow {
     id: i32,
     cycle_id: i32,
@@ -69,6 +71,7 @@ struct OfferingDbRow {
 }
 
 #[derive(Debug, sqlx::FromRow, Clone)]
+#[allow(dead_code)]
 struct SectionDbRow {
     id: i32,
     cycle_id: i32,

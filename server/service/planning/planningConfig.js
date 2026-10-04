@@ -11,6 +11,9 @@ const DEFAULT_CONFIG = {
   attribute_mixed_rule: 'CORE_WINS',          // Q4
   sufficiency_rule: 'STRENGTH_MINUS_REQUIRED',// Q1
   copy_forward_year_shift: 1,
+  feedback_scale_max: 5,
+  feedback_bands: { good: 0.8, ok: 0.7 },
+  feedback_terms_default: 6,
 };
 
 /**
@@ -77,6 +80,36 @@ function validateConfig(cfg) {
   if (cfg.copy_forward_year_shift !== undefined) {
     if (typeof cfg.copy_forward_year_shift !== 'number' || !Number.isInteger(cfg.copy_forward_year_shift)) {
       const err = new Error('copy_forward_year_shift must be an integer');
+      err.code = 'CONFIG_INVALID';
+      throw err;
+    }
+  }
+
+  if (cfg.feedback_scale_max !== undefined) {
+    if (typeof cfg.feedback_scale_max !== 'number' || cfg.feedback_scale_max <= 0) {
+      const err = new Error('feedback_scale_max must be a positive number');
+      err.code = 'CONFIG_INVALID';
+      throw err;
+    }
+  }
+
+  if (cfg.feedback_bands !== undefined) {
+    if (!cfg.feedback_bands || typeof cfg.feedback_bands !== 'object') {
+      const err = new Error('feedback_bands must be an object');
+      err.code = 'CONFIG_INVALID';
+      throw err;
+    }
+    const { good, ok } = cfg.feedback_bands;
+    if (typeof good !== 'number' || typeof ok !== 'number' || good <= 0 || ok <= 0 || good <= ok) {
+      const err = new Error('feedback_bands must contain positive numbers with good > ok');
+      err.code = 'CONFIG_INVALID';
+      throw err;
+    }
+  }
+
+  if (cfg.feedback_terms_default !== undefined) {
+    if (typeof cfg.feedback_terms_default !== 'number' || !Number.isInteger(cfg.feedback_terms_default) || cfg.feedback_terms_default <= 0) {
+      const err = new Error('feedback_terms_default must be a positive integer');
       err.code = 'CONFIG_INVALID';
       throw err;
     }

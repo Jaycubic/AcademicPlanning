@@ -11,6 +11,7 @@ const PlanSectionFaculty = require('./PlanSectionFaculty');
 const PlanSubmission = require('./PlanSubmission');
 const PlanFacultyAlias = require('./PlanFacultyAlias');
 const PlanAuditLog = require('./PlanAuditLog');
+const PlanFeedbackIndex = require('./PlanFeedbackIndex');
 
 // Existing models for relations
 const Faculty = require('../Faculty');
@@ -67,4 +68,5 @@ module.exports = {
   PlanSubmission,
   PlanFacultyAlias,
   PlanAuditLog,
+  PlanFeedbackIndex,
 };

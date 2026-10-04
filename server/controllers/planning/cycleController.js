@@ -328,19 +328,72 @@ const cycleController = {
         }
       }
 
-      // Guard: -> LOCKED requires all plan_submission.status = 'APPROVED'
-      if (to === 'LOCKED') {
-        const unapprovedCount = await PlanSubmission.count({
+      // Helper to find departments with >= 1 active section in this cycle
+      async function getApplicableDepartmentIds() {
+        const applicableDepts = await PlanOffering.findAll({
+          attributes: [[sequelize.fn('DISTINCT', sequelize.col('plan_offering.department_id')), 'department_id']],
+          include: [{
+            model: PlanSection,
+            as: 'sections',
+            attributes: [],
+            where: { status: 'ACTIVE' },
+            required: true,
+          }],
           where: {
             cycle_id: cycle.id,
-            status: { [sequelize.Sequelize.Op.ne]: 'APPROVED' },
+            status: 'ACTIVE',
+            department_id: { [sequelize.Sequelize.Op.ne]: null },
           },
+          raw: true,
         });
-        if (unapprovedCount > 0) {
-          return res.status(400).json({
-            message: `Cannot lock cycle: ${unapprovedCount} department submissions are not yet APPROVED`,
-            code: 'SUBMISSIONS_INCOMPLETE',
+        return applicableDepts.map(d => Number(d.department_id));
+      }
+
+      // Guard: FACULTY_ENTRY -> UNDER_REVIEW: allowed when all_submitted or admin passes {force:true, reason}
+      if (cycle.status === 'FACULTY_ENTRY' && to === 'UNDER_REVIEW') {
+        const applicableDeptIds = await getApplicableDepartmentIds();
+        if (applicableDeptIds.length > 0) {
+          const unsubmitted = await PlanSubmission.findAll({
+            where: {
+              cycle_id: cycle.id,
+              department_id: { [sequelize.Sequelize.Op.in]: applicableDeptIds },
+              status: { [sequelize.Sequelize.Op.notIn]: ['SUBMITTED', 'APPROVED'] },
+            },
+            raw: true,
           });
+
+          const isAdmin = req.user?.role === 'admin';
+          const isForced = isAdmin && req.body.force === true && req.body.reason && String(req.body.reason).trim().length > 0;
+
+          if (unsubmitted.length > 0 && !isForced) {
+            return res.status(400).json({
+              message: `Cannot transition to UNDER_REVIEW: ${unsubmitted.length} active department submissions are not yet SUBMITTED or APPROVED`,
+              code: 'SUBMISSIONS_INCOMPLETE',
+              details: unsubmitted,
+            });
+          }
+        }
+      }
+
+      // Guard: -> LOCKED requires all applicable department submissions to be APPROVED
+      if (to === 'LOCKED') {
+        const applicableDeptIds = await getApplicableDepartmentIds();
+        if (applicableDeptIds.length > 0) {
+          const unapproved = await PlanSubmission.findAll({
+            where: {
+              cycle_id: cycle.id,
+              department_id: { [sequelize.Sequelize.Op.in]: applicableDeptIds },
+              status: { [sequelize.Sequelize.Op.ne]: 'APPROVED' },
+            },
+            raw: true,
+          });
+          if (unapproved.length > 0) {
+            return res.status(400).json({
+              message: `Cannot lock cycle: ${unapproved.length} active department submissions are not yet APPROVED`,
+              code: 'SUBMISSIONS_INCOMPLETE',
+              details: unapproved,
+            });
+          }
         }
         cycle.locked_at = new Date();
         cycle.locked_by = req.user?.userId ? parseInt(req.user.userId, 10) : null;

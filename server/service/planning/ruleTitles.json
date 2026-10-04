@@ -1,0 +1,14 @@
+{
+  "V001": "Unsectioned offerings in active cycle",
+  "V002": "Orphan sections without valid offering",
+  "V003": "Capacity discrepancy against resolved offering",
+  "V004": "Duplicate section identifier",
+  "V005": "Credit allocation mismatch",
+  "V006": "Primary faculty is TBD or unassigned",
+  "V007": "Secondary faculty requires a valid primary faculty",
+  "V008": "Named faculty missing employment type",
+  "V009": "Faculty planned workload exceeds capacity",
+  "V010": "Section sequence discontinuity",
+  "V011": "Course offering owner missing",
+  "V012": "Course offering credits invalid"
+}

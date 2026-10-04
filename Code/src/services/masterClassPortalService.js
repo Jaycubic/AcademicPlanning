@@ -92,7 +92,9 @@ class MasterClassPortalService {
   async uploadScreenshot(formData) {
     try {
       const response = await axios.post(`${API_URL}/upload-screenshot`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+        // Do NOT manually set 'Content-Type': 'multipart/form-data' — doing so strips
+        // the multipart boundary, causing multer/busboy on Node to crash with "Unexpected end of form".
+        timeout: 60000,
       });
       return response.data;
     } catch (error) {

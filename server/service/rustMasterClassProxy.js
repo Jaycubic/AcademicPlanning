@@ -95,8 +95,8 @@ async function uploadScreenshot(formData, clientIp) {
         ...formData.getHeaders(),
         'x-forwarded-for': clientIp,
       },
-      maxBodyLength: 10 * 1024 * 1024,
-      maxContentLength: 10 * 1024 * 1024,
+      maxBodyLength: 25 * 1024 * 1024,
+      maxContentLength: 25 * 1024 * 1024,
     });
     return res.data;
   } catch (err) {

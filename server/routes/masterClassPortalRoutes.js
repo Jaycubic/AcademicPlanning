@@ -15,7 +15,7 @@ const ctrl = require('../controllers/masterClassPortalController');
 // Multer in-memory storage for screenshot uploads
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB max buffer limit
+  limits: { fileSize: 25 * 1024 * 1024 }, // 25MB max buffer limit to prevent truncation on large raw/high-res captures
 });
 
 function handleMulterUpload(req, res, next) {
@@ -25,12 +25,12 @@ function handleMulterUpload(req, res, next) {
       if (err.code === 'LIMIT_FILE_SIZE') {
         return res.status(400).json({
           quality_passed: false,
-          reasons: ['Screenshot file exceeds maximum size of 8MB.'],
+          reasons: ['Screenshot file exceeds maximum size of 25MB.'],
         });
       }
       return res.status(400).json({
         quality_passed: false,
-        reasons: ['Screenshot upload failed. Please try again.'],
+        reasons: ['Screenshot upload failed (file stream interrupted or invalid). Please try again.'],
       });
     }
     next();

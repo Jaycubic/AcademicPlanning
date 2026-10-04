@@ -55,7 +55,7 @@ export default function ReportsExport() {
   const selectedCycleId = useMemo(() => {
     const fromParam = searchParams.get('cycle');
     if (fromParam) return Number(fromParam);
-    if (cycles.length > 0) return cycles[0].id;
+    if (cycles?.length > 0) return cycles[0].id;
     return null;
   }, [searchParams, cycles]);
 

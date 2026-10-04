@@ -1,0 +1,12 @@
+// rust-planning-service/src/lib.rs
+// Library export for rust-planning-service, enabling integration tests and engine reuse.
+
+pub mod apply;
+pub mod auth;
+pub mod config;
+pub mod db;
+pub mod dto;
+pub mod engine;
+pub mod errors;
+pub mod handlers;
+pub mod validate;

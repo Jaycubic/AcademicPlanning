@@ -1,0 +1,29 @@
+[Unit]
+Description=Academic Planning — Rust Sectioning & Planning Microservice
+After=network.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=simple
+
+# ── User and working directory ────────────────────────────────────────────────
+User=jofrey
+Group=jofrey
+WorkingDirectory=/opt/View/AcademicPlanning/rust-planning-service
+
+# Environment file
+EnvironmentFile=/opt/View/AcademicPlanning/rust-planning-service/.env
+
+ExecStart=/opt/View/AcademicPlanning/rust-planning-service/target/release/rust-planning-service
+Restart=on-failure
+RestartSec=5s
+
+# Security hardening
+NoNewPrivileges=true
+PrivateTmp=true
+
+# Resource limits
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

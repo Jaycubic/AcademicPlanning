@@ -4,6 +4,7 @@
 const { PlanCycle } = require('../../models/planning');
 const { addPlanningJob, planningQueue } = require('../../queues/planningQueue');
 const { runPreflight } = require('../../service/planning/preflightService');
+const rustPlanningProxy = require('../../service/planning/rustPlanningProxy');
 
 const pipelineController = {
   // =========================================================================
@@ -238,6 +239,142 @@ const pipelineController = {
         message: 'Failed to fetch job status',
         code: 'SERVER_ERROR',
         details: err.message,
+      });
+    }
+  },
+
+  // =========================================================================
+  // PHASE 3 (Rust Sectioning Engine + Cycle Validation)
+  // =========================================================================
+
+  /**
+   * POST /api/planning/cycles/:id/sections/generate
+   * Enqueues SECTIONING_APPLY job.
+   */
+  async generateSections(req, res) {
+    try {
+      const cycleId = parseInt(req.params.id, 10);
+      const cycle = await PlanCycle.findByPk(cycleId);
+      if (!cycle) {
+        return res.status(404).json({ message: 'Cycle not found', code: 'CYCLE_NOT_FOUND' });
+      }
+
+      const { mode, offering_ids, batches } = req.body || {};
+      const allowed = ['DEMAND_READY', 'SECTIONED'];
+      const hasOfferingIds = Array.isArray(offering_ids) && offering_ids.length > 0;
+      if (!allowed.includes(cycle.status) && !(cycle.status === 'FACULTY_ENTRY' && hasOfferingIds)) {
+        return res.status(409).json({
+          message: `Cannot run sectioning on cycle in state "${cycle.status}". Allowed states: ${allowed.join(', ')}`,
+          code: 'CYCLE_STATE',
+        });
+      }
+
+      const job = await addPlanningJob('SECTIONING_APPLY', {
+        cycleId,
+        mode: mode || 'FILL_MISSING',
+        offering_ids: offering_ids || null,
+        batches: batches || null,
+        dry_run: false,
+        user: {
+          userId: req.user?.userId,
+          username: req.user?.username,
+        },
+      });
+
+      return res.status(202).json({
+        data: {
+          jobId: job.id,
+          type: 'SECTIONING_APPLY',
+          cycleId,
+        },
+      });
+    } catch (err) {
+      console.error('[pipelineController.generateSections]', err);
+      return res.status(err.status || 500).json({
+        message: err.message || 'Failed to enqueue sectioning job',
+        code: err.code || 'SERVER_ERROR',
+        details: err.rustError || err.message,
+      });
+    }
+  },
+
+  /**
+   * POST /api/planning/cycles/:id/sections/preview
+   * Synchronous preview of sectioning calculation without persisting mutations.
+   */
+  async previewSections(req, res) {
+    try {
+      const cycleId = parseInt(req.params.id, 10);
+      const cycle = await PlanCycle.findByPk(cycleId);
+      if (!cycle) {
+        return res.status(404).json({ message: 'Cycle not found', code: 'CYCLE_NOT_FOUND' });
+      }
+
+      const { mode, offering_ids, batches } = req.body || {};
+      const previewResp = await rustPlanningProxy.apply({
+        cycle_id: cycleId,
+        mode: mode || 'FILL_MISSING',
+        offering_ids: offering_ids || null,
+        batches: batches || null,
+        dry_run: true,
+        user_id: req.user?.userId,
+      });
+
+      return res.json({ data: previewResp });
+    } catch (err) {
+      console.error('[pipelineController.previewSections]', err);
+      return res.status(err.status || 500).json({
+        message: err.message || 'Failed to generate section preview',
+        code: err.code || 'SERVER_ERROR',
+        details: err.rustError || err.message,
+      });
+    }
+  },
+
+  /**
+   * POST /api/planning/cycles/:id/validate
+   * Proxies cycle validation catalogue (V001..V012) to Rust engine.
+   */
+  async validateCycle(req, res) {
+    try {
+      const cycleId = parseInt(req.params.id, 10);
+      const cycle = await PlanCycle.findByPk(cycleId);
+      if (!cycle) {
+        return res.status(404).json({ message: 'Cycle not found', code: 'CYCLE_NOT_FOUND' });
+      }
+
+      const { department_id, rules } = req.body || {};
+      const report = await rustPlanningProxy.validate({
+        cycle_id: cycleId,
+        department_id: department_id || null,
+        rules: rules || null,
+      });
+
+      return res.json({ data: report });
+    } catch (err) {
+      console.error('[pipelineController.validateCycle]', err);
+      return res.status(err.status || 500).json({
+        message: err.message || 'Cycle validation failed',
+        code: err.code || 'SERVER_ERROR',
+        details: err.rustError || err.message,
+      });
+    }
+  },
+
+  /**
+   * GET /api/planning/engine/health
+   * Proxies health check to Rust planning microservice.
+   */
+  async getEngineHealth(req, res) {
+    try {
+      const health = await rustPlanningProxy.health();
+      return res.json({ data: health });
+    } catch (err) {
+      console.error('[pipelineController.getEngineHealth]', err);
+      return res.status(err.status || 502).json({
+        message: err.message || 'Planning engine unreachable',
+        code: err.code || 'RUST_DOWN',
+        details: err.rustError || err.message,
       });
     }
   },

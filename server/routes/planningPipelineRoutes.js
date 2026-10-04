@@ -64,4 +64,32 @@ router.get(
 
 // ===== P3 ROUTES BELOW (Member A, Phase 3) =====
 
+router.post(
+  '/cycles/:id/sections/generate',
+  validateToken,
+  requireAdmin,
+  pipelineController.generateSections
+);
+
+router.post(
+  '/cycles/:id/sections/preview',
+  validateToken,
+  requireAdmin,
+  pipelineController.previewSections
+);
+
+router.post(
+  '/cycles/:id/validate',
+  validateToken,
+  requireAdmin,
+  pipelineController.validateCycle
+);
+
+router.get(
+  '/engine/health',
+  validateToken,
+  requireAdmin,
+  pipelineController.getEngineHealth
+);
+
 module.exports = router;

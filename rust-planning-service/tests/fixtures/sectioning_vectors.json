@@ -1,0 +1,121 @@
+[
+  {
+    "n": 300,
+    "cap": 40,
+    "ratio_pct": 75,
+    "strategy": "FILL_THEN_REBALANCE",
+    "expect": [40, 40, 40, 40, 40, 40, 30, 30]
+  },
+  {
+    "n": 0,
+    "cap": 40,
+    "ratio_pct": 75,
+    "strategy": "FILL_THEN_REBALANCE",
+    "expect": []
+  },
+  {
+    "n": 3,
+    "cap": 40,
+    "ratio_pct": 75,
+    "strategy": "FILL_THEN_REBALANCE",
+    "expect": [3]
+  },
+  {
+    "n": 5,
+    "cap": 40,
+    "ratio_pct": 75,
+    "strategy": "FILL_THEN_REBALANCE",
+    "expect": [5]
+  },
+  {
+    "n": 40,
+    "cap": 40,
+    "ratio_pct": 75,
+    "strategy": "FILL_THEN_REBALANCE",
+    "expect": [40]
+  },
+  {
+    "n": 41,
+    "cap": 40,
+    "ratio_pct": 75,
+    "strategy": "FILL_THEN_REBALANCE",
+    "expect": [21, 20]
+  },
+  {
+    "n": 70,
+    "cap": 40,
+    "ratio_pct": 75,
+    "strategy": "FILL_THEN_REBALANCE",
+    "expect": [40, 30]
+  },
+  {
+    "n": 80,
+    "cap": 40,
+    "ratio_pct": 75,
+    "strategy": "FILL_THEN_REBALANCE",
+    "expect": [40, 40]
+  },
+  {
+    "n": 130,
+    "cap": 40,
+    "ratio_pct": 75,
+    "strategy": "FILL_THEN_REBALANCE",
+    "expect": [40, 40, 25, 25]
+  },
+  {
+    "n": 290,
+    "cap": 40,
+    "ratio_pct": 75,
+    "strategy": "FILL_THEN_REBALANCE",
+    "expect": [40, 40, 40, 40, 40, 40, 25, 25]
+  },
+  {
+    "n": 75,
+    "cap": 75,
+    "ratio_pct": 75,
+    "strategy": "FILL_THEN_REBALANCE",
+    "expect": [75]
+  },
+  {
+    "n": 76,
+    "cap": 75,
+    "ratio_pct": 75,
+    "strategy": "FILL_THEN_REBALANCE",
+    "expect": [38, 38]
+  },
+  {
+    "n": 300,
+    "cap": 750,
+    "ratio_pct": 75,
+    "strategy": "FILL_THEN_REBALANCE",
+    "expect": [300]
+  },
+  {
+    "n": 300,
+    "cap": 40,
+    "ratio_pct": 75,
+    "strategy": "EVEN",
+    "expect": [38, 38, 38, 38, 37, 37, 37, 37]
+  },
+  {
+    "n": 41,
+    "cap": 40,
+    "ratio_pct": 75,
+    "strategy": "EVEN",
+    "expect": [21, 20]
+  },
+  {
+    "n": 10,
+    "cap": 25,
+    "ratio_pct": 100,
+    "strategy": "FILL_THEN_REBALANCE",
+    "expect": [10]
+  },
+  {
+    "n": 60,
+    "cap": 25,
+    "ratio_pct": 75,
+    "strategy": "FILL_THEN_REBALANCE",
+    "expect": [25, 18, 17]
+  }
+]

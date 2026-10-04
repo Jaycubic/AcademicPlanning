@@ -1,5 +1,36 @@
 // server/routes/planningReportRoutes.js
+'use strict';
+
 const express = require('express');
 const router = express.Router();
-// OWNER: Phase 9 — fill in. Do not add routes from other phases here.
+const { validateToken } = require('../middleware/auth');
+const { attachScope } = require('../middleware/planningScope');
+const reportController = require('../controllers/planning/reportController');
+
+// All report and export routes require authentication and planning scope
+router.use(validateToken);
+router.use(attachScope);
+
+// Summaries
+router.get('/cycles/:id/summary/school', reportController.getSchoolSummary);
+router.get('/cycles/:id/summary/department', reportController.getDepartmentSummary);
+router.get('/cycles/:id/summary/unique-courses', reportController.getUniqueCourses);
+router.get('/cycles/:id/summary/faculty-sufficiency', reportController.getFacultySufficiency);
+router.get('/cycles/:id/summary/faculty-list', reportController.getFacultyList);
+router.get('/cycles/:id/summary/faculty-load', reportController.getFacultyLoad);
+
+// Export Job and Download
+router.post('/cycles/:id/export', reportController.startExport);
+router.get('/exports/:fileId', reportController.downloadExport);
+
+// Parity & Quality Assurance
+router.get('/cycles/:id/parity', reportController.getParity);
+
+// Timetable Readiness Feed
+router.get('/cycles/:id/timetable-feed', reportController.getTimetableFeed);
+
+// Audit Logs
+router.get('/cycles/:id/audit', reportController.getAudit);
+router.get('/cycles/:id/audit/:logId', reportController.getAuditDetail);
+
 module.exports = router;

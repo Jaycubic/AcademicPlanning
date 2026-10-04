@@ -1,0 +1,24 @@
+{
+  "rows": [
+    { "department": "CDS", "courses": 76, "credits": 247 },
+    { "department": "DAP", "courses": 108, "credits": 289 },
+    { "department": "Economics", "courses": 57, "credits": 185 },
+    { "department": "Entrepreneurship", "courses": 63, "credits": 137 },
+    { "department": "Finance", "courses": 39, "credits": 96 },
+    { "department": "HRM", "courses": 35, "credits": 84 },
+    { "department": "Humanities&Lang", "courses": 128, "credits": 314 },
+    { "department": "Marketing", "courses": 39, "credits": 97 },
+    { "department": "Media&Journalism", "courses": 154, "credits": 387 },
+    { "department": "Ops&Analytics", "courses": 59, "credits": 146 },
+    { "department": "Phys&Nat Sci", "courses": 37, "credits": 104 },
+    { "department": "Psych", "courses": 31, "credits": 92 },
+    { "department": "Social Sci", "courses": 83, "credits": 242 }
+  ],
+  "total": {
+    "courses": 909,
+    "credits": 2420
+  },
+  "meta": {
+    "rule": "First occurrence of each course code"
+  }
+}

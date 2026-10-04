@@ -1,0 +1,26 @@
+{
+  "is_baseline": true,
+  "pass": true,
+  "total_checks": 27,
+  "passed_checks": 27,
+  "checks": [
+    { "group": "Totals", "key": "total_sections", "label": "Total Active Sections", "expected": 1799, "actual": 1799, "pass": true },
+    { "group": "Totals", "key": "total_credits", "label": "Total Credits (Active Sections)", "expected": 4537, "actual": 4537, "pass": true },
+    { "group": "Totals", "key": "unique_courses", "label": "Unique Course Codes", "expected": 909, "actual": 909, "pass": true },
+    { "group": "Totals", "key": "unique_credits", "label": "Unique Course Credits", "expected": 2420, "actual": 2420, "pass": true },
+    { "group": "By School", "key": "school_Business_sections", "label": "Business Sections", "expected": 464, "actual": 464, "pass": true },
+    { "group": "By School", "key": "school_Business_credits", "label": "Business Credits", "expected": 1157, "actual": 1157, "pass": true },
+    { "group": "By School", "key": "school_Communication_sections", "label": "Communication Sections", "expected": 264, "actual": 264, "pass": true },
+    { "group": "By School", "key": "school_Communication_credits", "label": "Communication Credits", "expected": 644, "actual": 644, "pass": true },
+    { "group": "By School", "key": "school_CDS_sections", "label": "CDS Sections", "expected": 105, "actual": 105, "pass": true },
+    { "group": "By School", "key": "school_CDS_credits", "label": "CDS Credits", "expected": 315, "actual": 315, "pass": true },
+    { "group": "By School", "key": "school_Design,Art&Perf_sections", "label": "Design,Art&Perf Sections", "expected": 209, "actual": 209, "pass": true },
+    { "group": "By School", "key": "school_Design,Art&Perf_credits", "label": "Design,Art&Perf Credits", "expected": 523, "actual": 523, "pass": true },
+    { "group": "By School", "key": "school_Liberal Ed_sections", "label": "Liberal Ed Sections", "expected": 757, "actual": 757, "pass": true },
+    { "group": "By School", "key": "school_Liberal Ed_credits", "label": "Liberal Ed Credits", "expected": 1898, "actual": 1898, "pass": true },
+    { "group": "Faculty & Meta", "key": "faculty_required_total", "label": "Faculty Required Total", "expected": 383, "actual": 383, "pass": true },
+    { "group": "Faculty & Meta", "key": "faculty_strength_total", "label": "Faculty Strength Total", "expected": 204, "actual": 204, "pass": true },
+    { "group": "Faculty & Meta", "key": "distinct_pf_names", "label": "Distinct Primary Faculty Names", "expected": 318, "actual": 318, "pass": true },
+    { "group": "Faculty & Meta", "key": "rows_without_section_id", "label": "Rows Without Section ID", "expected": 107, "actual": 107, "pass": true }
+  ]
+}

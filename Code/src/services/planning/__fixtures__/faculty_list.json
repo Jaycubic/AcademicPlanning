@@ -1,0 +1,62 @@
+{
+  "data": [
+    {
+      "sr_no": 1,
+      "employee_id": "EMP001",
+      "name": "Dr. Ada Lovelace",
+      "designation": "Associate Professor",
+      "designation_with_area": "Associate Professor - Computer Science",
+      "school": "Centre for Data Science",
+      "school_code": "CDS",
+      "reporting_manager": "Dean CDS",
+      "department": "CDS",
+      "area": "Computer Science",
+      "regular_visiting": "Regular",
+      "workload": 12,
+      "active": "Yes",
+      "doj": null,
+      "secondary_designation": null
+    },
+    {
+      "sr_no": 2,
+      "employee_id": "EMP002",
+      "name": "Prof. Alan Turing",
+      "designation": "Professor",
+      "designation_with_area": "Professor - Artificial Intelligence",
+      "school": "Centre for Data Science",
+      "school_code": "CDS",
+      "reporting_manager": "Dean CDS",
+      "department": "CDS",
+      "area": "Artificial Intelligence",
+      "regular_visiting": "Regular",
+      "workload": 12,
+      "active": "Yes",
+      "doj": null,
+      "secondary_designation": null
+    },
+    {
+      "sr_no": 3,
+      "employee_id": "EMP003",
+      "name": "Dr. Sarah Connor",
+      "designation": "Assistant Professor",
+      "designation_with_area": "Assistant Professor - Corporate Finance",
+      "school": "School of Business",
+      "school_code": "SOB",
+      "reporting_manager": "HOD Finance",
+      "department": "Finance",
+      "area": "Corporate Finance",
+      "regular_visiting": "Regular",
+      "workload": 12,
+      "active": "Yes",
+      "doj": null,
+      "secondary_designation": null
+    }
+  ],
+  "meta": {
+    "total": 204,
+    "page": 1,
+    "limit": 50,
+    "total_pages": 5,
+    "gaps": ["doj", "secondary_designation"]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "rows": [
+    { "department": "CDS", "school": "CDS", "sections": 105, "credits": 315 },
+    { "department": "DAP", "school": "Design,Art&Perf", "sections": 209, "credits": 523 },
+    { "department": "Economics", "school": "Liberal Ed", "sections": 121, "credits": 371 },
+    { "department": "Entrepreneurship", "school": "Business", "sections": 102, "credits": 208 },
+    { "department": "Finance", "school": "Business", "sections": 114, "credits": 312 },
+    { "department": "HRM", "school": "Business", "sections": 58, "credits": 142 },
+    { "department": "Humanities&Lang", "school": "Liberal Ed", "sections": 377, "credits": 814 },
+    { "department": "Marketing", "school": "Business", "sections": 81, "credits": 210 },
+    { "department": "Media&Journalism", "school": "Communication", "sections": 264, "credits": 644 },
+    { "department": "Ops&Analytics", "school": "Business", "sections": 109, "credits": 285 },
+    { "department": "Phys&Nat Sci", "school": "Liberal Ed", "sections": 54, "credits": 139 },
+    { "department": "Psych", "school": "Liberal Ed", "sections": 102, "credits": 290 },
+    { "department": "Social Sci", "school": "Liberal Ed", "sections": 103, "credits": 284 }
+  ],
+  "total": {
+    "sections": 1799,
+    "credits": 4537
+  }
+}

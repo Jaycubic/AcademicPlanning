@@ -1,0 +1,64 @@
+{
+  "summary": {
+    "only_in_cycle": 12,
+    "only_in_baseline": 8,
+    "section_count_diff": 15,
+    "capacity_diff": 24,
+    "same": 850,
+    "total_keys": 909
+  },
+  "rows": [
+    {
+      "batch": "UG2027",
+      "semester": "Sem-1",
+      "course_code": "CS101",
+      "course_title": "Introduction to Computer Science",
+      "base": { "sections": 4, "capacity": 160 },
+      "cur": { "sections": 5, "capacity": 200 },
+      "category": "SECTION_COUNT_DIFF"
+    },
+    {
+      "batch": "PGB2026",
+      "semester": "Term 2",
+      "course_code": "FIN201",
+      "course_title": "Corporate Finance",
+      "base": { "sections": 2, "capacity": 80 },
+      "cur": { "sections": 2, "capacity": 90 },
+      "category": "CAPACITY_DIFF"
+    },
+    {
+      "batch": "UG2027",
+      "semester": "Sem-1",
+      "course_code": "AI101",
+      "course_title": "Foundations of AI",
+      "base": null,
+      "cur": { "sections": 2, "capacity": 80 },
+      "category": "ONLY_IN_CYCLE"
+    },
+    {
+      "batch": "UG2027",
+      "semester": "Sem-1",
+      "course_code": "OLD99",
+      "course_title": "Deprecated Elective",
+      "base": { "sections": 1, "capacity": 40 },
+      "cur": null,
+      "category": "ONLY_IN_BASELINE"
+    },
+    {
+      "batch": "UG2027",
+      "semester": "Sem-1",
+      "course_code": "ECO101",
+      "course_title": "Principles of Microeconomics",
+      "base": { "sections": 3, "capacity": 120 },
+      "cur": { "sections": 3, "capacity": 120 },
+      "category": "SAME"
+    }
+  ],
+  "meta": {
+    "total": 5,
+    "page": 1,
+    "limit": 50,
+    "total_pages": 1,
+    "batch_year_shift": 0
+  }
+}

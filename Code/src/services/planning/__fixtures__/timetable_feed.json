@@ -1,0 +1,97 @@
+{
+  "rows": [
+    {
+      "section_pk": 1001,
+      "section_id": "CS101-A",
+      "batch": "UG2027",
+      "semester": "Sem-1",
+      "semester_no": 1,
+      "course_code": "CS101",
+      "course_title": "Introduction to Computer Science",
+      "credits": 4,
+      "sessions": 30,
+      "capacity": 45,
+      "enrolled": 42,
+      "is_merged": false,
+      "department": "CDS",
+      "school": "CDS",
+      "area": "Computing",
+      "pf": {
+        "faculty_id": 102,
+        "name": "Prof. Alan Turing",
+        "employment_type": "Regular",
+        "is_tbd": false
+      },
+      "sf": null,
+      "remark": null,
+      "needs_large_room": false
+    },
+    {
+      "section_pk": 1002,
+      "section_id": "CS101-B",
+      "batch": "UG2027",
+      "semester": "Sem-1",
+      "semester_no": 1,
+      "course_code": "CS101",
+      "course_title": "Introduction to Computer Science",
+      "credits": 4,
+      "sessions": null,
+      "capacity": 130,
+      "enrolled": 125,
+      "is_merged": true,
+      "department": "CDS",
+      "school": "CDS",
+      "area": "Computing",
+      "pf": {
+        "faculty_id": null,
+        "name": "TBD",
+        "employment_type": null,
+        "is_tbd": true
+      },
+      "sf": null,
+      "remark": "Auditorium preferred",
+      "needs_large_room": true
+    },
+    {
+      "section_pk": 1003,
+      "section_id": "FIN201-A",
+      "batch": "PGB2026",
+      "semester": "Term 2",
+      "semester_no": 2,
+      "course_code": "FIN201",
+      "course_title": "Corporate Finance",
+      "credits": 3,
+      "sessions": 24,
+      "capacity": 40,
+      "enrolled": 36,
+      "is_merged": false,
+      "department": "Finance",
+      "school": "Business",
+      "area": "Finance",
+      "pf": {
+        "faculty_id": 101,
+        "name": "Dr. Sarah Connor",
+        "employment_type": "Regular",
+        "is_tbd": false
+      },
+      "sf": null,
+      "remark": null,
+      "needs_large_room": false
+    }
+  ],
+  "meta": {
+    "sections": 3,
+    "missing_sessions": 1,
+    "rooms": {
+      "count": 48,
+      "max_capacity": 120,
+      "by_type": {
+        "Lecture Hall": 30,
+        "Lab": 12,
+        "Auditorium": 6
+      }
+    },
+    "sections_over_max_room": 1,
+    "tbd_primary": 1
+  }
+}

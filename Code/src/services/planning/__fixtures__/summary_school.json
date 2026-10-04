@@ -1,0 +1,13 @@
+{
+  "rows": [
+    { "school": "Business", "sections": 464, "credits": 1157 },
+    { "school": "Communication", "sections": 264, "credits": 644 },
+    { "school": "CDS", "sections": 105, "credits": 315 },
+    { "school": "Design,Art&Perf", "sections": 209, "credits": 523 },
+    { "school": "Liberal Ed", "sections": 757, "credits": 1898 }
+  ],
+  "total": {
+    "sections": 1799,
+    "credits": 4537
+  }
+}

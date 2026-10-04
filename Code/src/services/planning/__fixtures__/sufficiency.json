@@ -1,0 +1,29 @@
+{
+  "rows": [
+    { "department": "CDS", "school": "CDS", "credits": 315, "required": 27, "strength": 15, "strength_all": 15, "regular_strength": 12, "sufficiency": -12 },
+    { "department": "DAP", "school": "Design,Art&Perf", "credits": 523, "required": 44, "strength": 24, "strength_all": 24, "regular_strength": 18, "sufficiency": -20 },
+    { "department": "Economics", "school": "Liberal Ed", "credits": 371, "required": 31, "strength": 18, "strength_all": 18, "regular_strength": 15, "sufficiency": -13 },
+    { "department": "Entrepreneurship", "school": "Business", "credits": 208, "required": 18, "strength": 10, "strength_all": 10, "regular_strength": 8, "sufficiency": -8 },
+    { "department": "Finance", "school": "Business", "credits": 312, "required": 26, "strength": 15, "strength_all": 15, "regular_strength": 12, "sufficiency": -11 },
+    { "department": "HRM", "school": "Business", "credits": 142, "required": 12, "strength": 8, "strength_all": 8, "regular_strength": 6, "sufficiency": -4 },
+    { "department": "Humanities&Lang", "school": "Liberal Ed", "credits": 814, "required": 68, "strength": 36, "strength_all": 36, "regular_strength": 28, "sufficiency": -32 },
+    { "department": "Marketing", "school": "Business", "credits": 210, "required": 18, "strength": 11, "strength_all": 11, "regular_strength": 9, "sufficiency": -7 },
+    { "department": "Media&Journalism", "school": "Communication", "credits": 644, "required": 54, "strength": 28, "strength_all": 28, "regular_strength": 22, "sufficiency": -26 },
+    { "department": "Ops&Analytics", "school": "Business", "credits": 285, "required": 24, "strength": 13, "strength_all": 13, "regular_strength": 10, "sufficiency": -11 },
+    { "department": "Phys&Nat Sci", "school": "Liberal Ed", "credits": 139, "required": 12, "strength": 7, "strength_all": 7, "regular_strength": 6, "sufficiency": -5 },
+    { "department": "Psych", "school": "Liberal Ed", "credits": 290, "required": 25, "strength": 11, "strength_all": 11, "regular_strength": 9, "sufficiency": -14 },
+    { "department": "Social Sci", "school": "Liberal Ed", "credits": 284, "required": 24, "strength": 8, "strength_all": 8, "regular_strength": 6, "sufficiency": -16 }
+  ],
+  "total": {
+    "credits": 4537,
+    "required": 383,
+    "strength": 204,
+    "strength_all": 204,
+    "regular_strength": 161,
+    "sufficiency": -179
+  },
+  "meta": {
+    "workload": 12,
+    "rule": "STRENGTH_MINUS_REQUIRED"
+  }
+}

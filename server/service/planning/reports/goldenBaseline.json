@@ -1,0 +1,47 @@
+{
+  "total_sections": 1799,
+  "total_credits": 4537,
+  "unique_courses": 909,
+  "unique_credits": 2420,
+  "by_school": {
+    "Business": { "sections": 464, "credits": 1157 },
+    "Communication": { "sections": 264, "credits": 644 },
+    "CDS": { "sections": 105, "credits": 315 },
+    "Design,Art&Perf": { "sections": 209, "credits": 523 },
+    "Liberal Ed": { "sections": 757, "credits": 1898 }
+  },
+  "by_department": {
+    "CDS": { "sections": 105, "credits": 315 },
+    "DAP": { "sections": 209, "credits": 523 },
+    "Economics": { "sections": 121, "credits": 371 },
+    "Entrepreneurship": { "sections": 102, "credits": 208 },
+    "Finance": { "sections": 114, "credits": 312 },
+    "HRM": { "sections": 58, "credits": 142 },
+    "Humanities&Lang": { "sections": 377, "credits": 814 },
+    "Marketing": { "sections": 81, "credits": 210 },
+    "Media&Journalism": { "sections": 264, "credits": 644 },
+    "Ops&Analytics": { "sections": 109, "credits": 285 },
+    "Phys&Nat Sci": { "sections": 54, "credits": 139 },
+    "Psych": { "sections": 102, "credits": 290 },
+    "Social Sci": { "sections": 103, "credits": 284 }
+  },
+  "unique_by_department": {
+    "CDS": { "courses": 76, "credits": 247 },
+    "DAP": { "courses": 108, "credits": 289 },
+    "Economics": { "courses": 57, "credits": 185 },
+    "Entrepreneurship": { "courses": 63, "credits": 137 },
+    "Finance": { "courses": 39, "credits": 96 },
+    "HRM": { "courses": 35, "credits": 84 },
+    "Humanities&Lang": { "courses": 128, "credits": 314 },
+    "Marketing": { "courses": 39, "credits": 97 },
+    "Media&Journalism": { "courses": 154, "credits": 387 },
+    "Ops&Analytics": { "courses": 59, "credits": 146 },
+    "Phys&Nat Sci": { "courses": 37, "credits": 104 },
+    "Psych": { "courses": 31, "credits": 92 },
+    "Social Sci": { "courses": 83, "credits": 242 }
+  },
+  "faculty_required_total": 383,
+  "faculty_strength_total": 204,
+  "distinct_pf_names": 318,
+  "rows_without_section_id": 107
+}

@@ -1,0 +1,12 @@
+{
+  "jobId": "export_12345",
+  "type": "EXPORT_XLSX",
+  "status": "DONE",
+  "progress": 100,
+  "result": {
+    "file_id": "file_uuid_abc123",
+    "filename": "Academic_Planning_AY_2027-28.xlsx",
+    "size_bytes": 184520,
+    "expires_at": "2026-10-05T23:30:00.000Z"
+  }
+}

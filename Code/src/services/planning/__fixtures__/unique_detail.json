@@ -1,0 +1,76 @@
+{
+  "data": [
+    {
+      "course_code": "BIO101",
+      "course_title": "General Biology",
+      "credits": 4,
+      "department": "Phys&Nat Sci",
+      "school": "Liberal Ed",
+      "area": "Natural Sciences",
+      "first_batch": "UGLE2027",
+      "first_semester": "Sem-1",
+      "first_section_id": "BIO101-A",
+      "sections_total_across_cycle": 2,
+      "batches_count": 1
+    },
+    {
+      "course_code": "CS101",
+      "course_title": "Introduction to Computer Science",
+      "credits": 4,
+      "department": "CDS",
+      "school": "CDS",
+      "area": "Computing",
+      "first_batch": "UG2027",
+      "first_semester": "Sem-1",
+      "first_section_id": "CS101-A",
+      "sections_total_across_cycle": 4,
+      "batches_count": 2
+    },
+    {
+      "course_code": "ECO101",
+      "course_title": "Principles of Microeconomics",
+      "credits": 3,
+      "department": "Economics",
+      "school": "Liberal Ed",
+      "area": "Social Sciences",
+      "first_batch": "UG2027",
+      "first_semester": "Sem-1",
+      "first_section_id": "ECO101-A",
+      "sections_total_across_cycle": 3,
+      "batches_count": 1
+    },
+    {
+      "course_code": "FIN201",
+      "course_title": "Corporate Finance",
+      "credits": 3,
+      "department": "Finance",
+      "school": "Business",
+      "area": "Finance",
+      "first_batch": "PGB2026",
+      "first_semester": "Term 2",
+      "first_section_id": "FIN201-A",
+      "sections_total_across_cycle": 2,
+      "batches_count": 1
+    },
+    {
+      "course_code": "MKT101",
+      "course_title": "Marketing Management",
+      "credits": 3,
+      "department": "Marketing",
+      "school": "Business",
+      "area": "Marketing",
+      "first_batch": "PGB2026",
+      "first_semester": "Term 1",
+      "first_section_id": "MKT101-A",
+      "sections_total_across_cycle": 3,
+      "batches_count": 1
+    }
+  ],
+  "meta": {
+    "total": 909,
+    "page": 1,
+    "limit": 50,
+    "total_pages": 19,
+    "rule": "First occurrence of each course code"
+  }
+}

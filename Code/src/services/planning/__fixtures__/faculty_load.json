@@ -1,0 +1,77 @@
+{
+  "data": [
+    {
+      "faculty_id": 101,
+      "name": "Dr. Sarah Connor",
+      "department": "Finance",
+      "employment_type": "Regular",
+      "workload": 12,
+      "planned": 16,
+      "planned_in_department": 16,
+      "delta": 4,
+      "over": true,
+      "sections": 4
+    },
+    {
+      "faculty_id": 102,
+      "name": "Prof. Alan Turing",
+      "department": "CDS",
+      "employment_type": "Regular",
+      "workload": 12,
+      "planned": 15,
+      "planned_in_department": 12,
+      "delta": 3,
+      "over": true,
+      "sections": 4
+    },
+    {
+      "faculty_id": 103,
+      "name": "Dr. Ada Lovelace",
+      "department": "CDS",
+      "employment_type": "Regular",
+      "workload": 12,
+      "planned": 12,
+      "planned_in_department": 12,
+      "delta": 0,
+      "over": false,
+      "sections": 3
+    },
+    {
+      "faculty_id": 104,
+      "name": "Dr. John Nash",
+      "department": "Economics",
+      "employment_type": "Visiting",
+      "workload": 6,
+      "planned": 6,
+      "planned_in_department": 6,
+      "delta": 0,
+      "over": false,
+      "sections": 2
+    },
+    {
+      "faculty_id": 105,
+      "name": "Prof. Adam Smith",
+      "department": "Economics",
+      "employment_type": "Regular",
+      "workload": 12,
+      "planned": 8,
+      "planned_in_department": 8,
+      "delta": -4,
+      "over": false,
+      "sections": 2
+    }
+  ],
+  "meta": {
+    "total": 5,
+    "page": 1,
+    "limit": 50,
+    "total_pages": 1,
+    "unassigned": {
+      "tbd_sections": 8,
+      "tbd_credits": 24,
+      "missing_sections": 3,
+      "missing_credits": 9,
+      "unlinked_names": ["Visiting Faculty 1", "Guest Lecturer A"]
+    }
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "data": [
+    {
+      "id": "1",
+      "created_at": "2026-10-04T10:15:30.000Z",
+      "entity": "SECTION",
+      "entity_id": "1001",
+      "action": "UPDATE",
+      "username": "admin",
+      "summary": "capacity, section_id"
+    },
+    {
+      "id": "2",
+      "created_at": "2026-10-04T09:45:12.000Z",
+      "entity": "FACULTY_ASSIGNMENT",
+      "entity_id": "1002",
+      "action": "CREATE",
+      "username": "hod_cds",
+      "summary": "faculty_id, role, credits"
+    },
+    {
+      "id": "3",
+      "created_at": "2026-10-03T16:20:00.000Z",
+      "entity": "CYCLE",
+      "entity_id": "1",
+      "action": "TRANSITION",
+      "username": "admin",
+      "summary": "status: SECTIONED -> FACULTY_ENTRY"
+    }
+  ],
+  "meta": {
+    "total": 3,
+    "page": 1,
+    "limit": 50,
+    "total_pages": 1
+  }
+}

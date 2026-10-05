@@ -1,0 +1,42 @@
+{
+  "state": "DONE",
+  "next_step_key": "OPEN_FACULTY_ENTRY",
+  "cycle_status": "SECTIONED",
+  "steps": [
+    {
+      "step": "PREFLIGHT",
+      "state": "DONE",
+      "summary": "Preflight passed: 6 batches eligible",
+      "duration_ms": 120,
+      "warnings": []
+    },
+    {
+      "step": "DEMAND",
+      "state": "DONE",
+      "summary": "Demand calculated: 450 created, 0 updated",
+      "duration_ms": 1450,
+      "warnings": []
+    },
+    {
+      "step": "COPY_FORWARD",
+      "state": "DONE",
+      "summary": "Copied 35 offerings, 50 sections",
+      "duration_ms": 620,
+      "warnings": []
+    },
+    {
+      "step": "SECTIONING",
+      "state": "DONE",
+      "summary": "Created sections for 485 offerings (1799 sections)",
+      "duration_ms": 3100,
+      "warnings": []
+    },
+    {
+      "step": "VALIDATE",
+      "state": "DONE",
+      "summary": "Validation passed (0 errors, 2 warnings)",
+      "duration_ms": 480,
+      "warnings": ["V006: 2 sections missing room requirement"]
+    }
+  ]
+}

@@ -58,6 +58,7 @@ const SportsMasterClassQrManager = lazy(() => import('./pages/SportsMasterClassQ
 const SportsMasterClassRegistrationSettings = lazy(() => import('./pages/SportsMasterClassRegistrationSettings'))
 
 // ===== PLANNING ENGINE (Phase 7 owns this block) =====
+const PlanningHome = lazy(() => import('./pages/planning/PlanningHome'))
 const PlanningConsole = lazy(() => import('./pages/planning/PlanningConsole'))
 const PlanningGrid = lazy(() => import('./pages/planning/PlanningGrid'))
 const FacultyAssignment = lazy(() => import('./pages/planning/FacultyAssignment'))
@@ -134,7 +135,8 @@ function App() {
             <Route path="/my-payments" element={<FacultyPaymentView />} />
             <Route path="/photo-id-dashboard" element={<PhotoIdDashboard />} />
             {/* ===== PLANNING ENGINE (Phase 7 owns this block) ===== */}
-            <Route path="/planning" element={<Navigate to="/planning/console" replace />} />
+            <Route path="/planning" element={<Navigate to="/planning/home" replace />} />
+            <Route path="/planning/home"      element={<PlanningHome />} />
             <Route path="/planning/console"   element={<PlanningConsole />} />
             <Route path="/planning/grid"      element={<PlanningGrid />} />
             <Route path="/planning/workspace" element={<FacultyAssignment />} />

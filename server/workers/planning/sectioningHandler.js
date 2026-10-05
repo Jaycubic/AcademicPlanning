@@ -17,12 +17,24 @@ register('SECTIONING_APPLY', async (job) => {
     user_id: user?.userId || null,
   });
 
-  // Advance cycle state from DEMAND_READY to SECTIONED if sections were generated
-  if (!dry_run && res.offerings_processed > 0) {
+  // Advance cycle state from DEMAND_READY to SECTIONED if sections were generated and persist run metadata
+  if (!dry_run) {
     const cycle = await PlanCycle.findByPk(cycleId);
-    if (cycle && cycle.status === 'DEMAND_READY') {
-      await cycle.update({ status: 'SECTIONED' });
-      console.log(`[sectioningHandler] Cycle ${cycleId} status advanced to SECTIONED`);
+    if (cycle) {
+      const updates = {};
+      if (cycle.status === 'DEMAND_READY' && res.offerings_processed > 0) {
+        updates.status = 'SECTIONED';
+        console.log(`[sectioningHandler] Cycle ${cycleId} status advanced to SECTIONED`);
+      }
+      const runs = { ...(cycle.config?.runs || {}) };
+      runs.sectioning = {
+        at: new Date().toISOString(),
+        by: user?.userId || null,
+        mode: mode || 'FILL_MISSING',
+        summary: res,
+      };
+      updates.config = { ...cycle.config, runs };
+      await cycle.update(updates);
     }
   }
 

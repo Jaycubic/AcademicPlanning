@@ -124,6 +124,24 @@ function getExportFilePath(fileId) {
   return null;
 }
 
+function hasRecentExport(cycleId, sinceDate) {
+  try {
+    ensureDir();
+    const files = fs.readdirSync(EXPORT_DIR);
+    for (const file of files) {
+      if (!file.endsWith('.json')) continue;
+      const meta = JSON.parse(fs.readFileSync(path.join(EXPORT_DIR, file), 'utf8'));
+      if (Number(meta.cycle_id) === Number(cycleId)) {
+        if (!sinceDate) return true;
+        if (new Date(meta.created_at) >= new Date(sinceDate)) return true;
+      }
+    }
+  } catch {
+    /* ignore read errors */
+  }
+  return false;
+}
+
 module.exports = {
   EXPORT_DIR,
   ensureDir,
@@ -131,4 +149,5 @@ module.exports = {
   saveExport,
   getExportMetadata,
   getExportFilePath,
+  hasRecentExport,
 };

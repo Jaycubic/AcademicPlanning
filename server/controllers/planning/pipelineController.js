@@ -24,6 +24,22 @@ const pipelineController = {
       }
 
       const report = await runPreflight(cycle);
+
+      try {
+        const runs = { ...(cycle.config?.runs || {}) };
+        runs.preflight = {
+          at: new Date().toISOString(),
+          by: req.user?.userId || null,
+          ok: Boolean(report.ok),
+          blockers: (report.blockers || []).map((b) => b.code),
+          ledger_rows: report.ledger?.rows || 0,
+        };
+        cycle.config = { ...cycle.config, runs };
+        await cycle.save();
+      } catch (saveErr) {
+        console.warn('[pipelineController.preflight] Failed to cache preflight run:', saveErr.message);
+      }
+
       return res.json({ data: report });
     } catch (err) {
       console.error('[pipelineController.preflight]', err);
@@ -349,6 +365,21 @@ const pipelineController = {
         department_id: department_id || null,
         rules: rules || null,
       });
+
+      // Persist validate run
+      try {
+        const errorFindings = (report.findings || []).filter((f) => f.severity === 'ERROR');
+        const runs = { ...(cycle.config?.runs || {}) };
+        runs.validate = {
+          at: new Date().toISOString(),
+          counts: report.counts || {},
+          error_rules: errorFindings.map((f) => f.rule_id),
+        };
+        cycle.config = { ...cycle.config, runs };
+        await cycle.save();
+      } catch (saveErr) {
+        console.warn('[pipelineController.validateCycle] Failed to cache validate run:', saveErr.message);
+      }
 
       return res.json({ data: report });
     } catch (err) {

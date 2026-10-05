@@ -1,0 +1,38 @@
+{
+  "ledger_years": [
+    {
+      "academic_year": "2027-28",
+      "rows": 120441,
+      "students": 2310,
+      "batches": ["UGLE2026", "UGLE2025", "UGLE2024", "BDES2026", "BDES2025", "BDES2024"],
+      "with_source_type_pct": 100,
+      "has_cycle": false,
+      "cycle_id": null,
+      "criteria_enabled": true
+    },
+    {
+      "academic_year": "2026-27",
+      "rows": 115200,
+      "students": 2180,
+      "batches": ["UGLE2025", "UGLE2024", "UGLE2023"],
+      "with_source_type_pct": 100,
+      "has_cycle": true,
+      "cycle_id": 3,
+      "criteria_enabled": true
+    }
+  ],
+  "cycles": [
+    { "id": 3, "academic_year": "AY 2026-27", "status": "LOCKED", "is_baseline": false }
+  ],
+  "suggested": {
+    "academic_year": "AY 2027-28",
+    "annexure_academic_year": "2027-28",
+    "prior_cycle_id": 3,
+    "prior_reason": "Latest locked plan (AY 2026-27)",
+    "default_capacity": 40
+  },
+  "blockers": [],
+  "my": {
+    "is_admin": true
+  }
+}

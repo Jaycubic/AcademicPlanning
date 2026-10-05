@@ -1,0 +1,43 @@
+{
+  "cycle": {
+    "id": 8,
+    "academic_year": "AY 2027-28",
+    "annexure_academic_year": "2027-28",
+    "status": "DRAFT",
+    "is_baseline": false,
+    "created_at": "2026-10-04T12:00:00Z",
+    "default_capacity": 40,
+    "prior_cycle_id": 3
+  },
+  "next_step_key": "LEDGER",
+  "steps": [
+    {
+      "key": "LEDGER",
+      "title": "Course allocation is up to date",
+      "owner": "ADMIN",
+      "state": "BLOCKED",
+      "metrics": { "rows": 0, "with_source_type_pct": 0 },
+      "blockers": [
+        { "code": "NO_LEDGER", "message": "No course allocation data found. Run Course Allocation first.", "route": "/annexureStudent" }
+      ],
+      "stale": false,
+      "cta": { "type": "ROUTE", "label": "Open Course Allocation", "route": "/annexureStudent" },
+      "last_run_at": null
+    },
+    { "key": "SETUP", "title": "Review planning settings", "owner": "ADMIN", "state": "OPTIONAL", "metrics": { "default_capacity": 40, "workload": 12, "strategy": "FILL_THEN_REBALANCE" }, "blockers": [], "stale": false, "cta": { "type": "ROUTE", "label": "Review Settings", "route": "/planning/console?tab=settings" }, "last_run_at": null },
+    { "key": "PREFLIGHT", "title": "Check data", "owner": "ADMIN", "state": "BLOCKED", "metrics": { "ok": false, "blockers_count": 1 }, "blockers": [], "stale": false, "cta": { "type": "ACTION", "label": "Run Preflight Check", "action": "RUN_PREFLIGHT" }, "last_run_at": null },
+    { "key": "DEMAND", "title": "Calculate demand", "owner": "ADMIN", "state": "BLOCKED", "metrics": { "demand_offerings": 0, "inserted": 0, "updated": 0 }, "blockers": [], "stale": false, "cta": { "type": "ACTION", "label": "Calculate demand", "action": "RUN_DEMAND" }, "last_run_at": null },
+    { "key": "COPY_FORWARD", "title": "Copy last year's fixed classes", "owner": "ADMIN", "state": "READY", "metrics": { "offerings_copied": 0, "sections_copied": 0 }, "blockers": [], "stale": false, "cta": { "type": "ACTION", "label": "Copy last year's plan", "action": "RUN_COPY_FORWARD" }, "last_run_at": null },
+    { "key": "SECTIONING", "title": "Create sections", "owner": "ADMIN", "state": "BLOCKED", "metrics": { "offerings_without_sections": 0, "needs_resection": 0 }, "blockers": [], "stale": false, "cta": { "type": "ACTION", "label": "Create sections", "action": "RUN_SECTIONING" }, "last_run_at": null },
+    { "key": "DATA_QUALITY", "title": "Fix data issues", "owner": "ADMIN", "state": "BLOCKED", "metrics": { "owner_unresolved": 0, "critical_errors": false, "error_rules": [] }, "blockers": [], "stale": false, "cta": { "type": "ROUTE", "label": "Fix data issues", "route": "/planning/console?tab=pipeline" }, "last_run_at": null },
+    { "key": "OPEN_FACULTY_ENTRY", "title": "Open for HODs", "owner": "ADMIN", "state": "BLOCKED", "metrics": {}, "blockers": [], "stale": false, "cta": { "type": "ACTION", "label": "Open for HODs", "action": "ADVANCE_CYCLE" }, "last_run_at": null },
+    { "key": "FACULTY_ENTRY", "title": "HODs assign faculty", "owner": "HOD", "state": "BLOCKED", "metrics": { "submitted": 0, "total": 13, "pct": 0 }, "blockers": [], "stale": false, "cta": { "type": "ROUTE", "label": "Assign faculty", "route": "/planning/workspace" }, "last_run_at": null },
+    { "key": "REVIEW", "title": "Deans review", "owner": "DEAN", "state": "BLOCKED", "metrics": { "approved": 0, "total": 13, "awaiting": 0 }, "blockers": [], "stale": false, "cta": { "type": "ROUTE", "label": "Review submissions", "route": "/planning/review" }, "last_run_at": null },
+    { "key": "LOCK", "title": "Lock the plan", "owner": "ADMIN", "state": "BLOCKED", "metrics": {}, "blockers": [], "stale": false, "cta": { "type": "ACTION", "label": "Lock planning year", "action": "LOCK_CYCLE" }, "last_run_at": null },
+    { "key": "EXPORT", "title": "Export to Excel", "owner": "ANY", "state": "READY", "metrics": {}, "blockers": [], "stale": false, "cta": { "type": "ROUTE", "label": "Export to Excel", "route": "/planning/reports" }, "last_run_at": null }
+  ],
+  "roles": {
+    "HOD": { "departments": [] },
+    "DEAN": { "awaiting": 0 }
+  }
+}

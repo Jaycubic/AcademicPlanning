@@ -411,6 +411,7 @@ async function runDemand(cycleId, { user, onProgress } = {}) {
       updated,
       zero_demand: zeroDemandCount,
       warnings_count: warningsCount,
+      ledger_rows: preflight.ledger?.rows || 0,
     };
 
     cycle.config = { ...cycle.config, runs };

@@ -3,10 +3,13 @@ import {
   Box, Flex, Heading, Text, HStack, Alert, AlertIcon, Spinner, Center,
 } from '@chakra-ui/react'
 import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { CycleSwitcher } from './CycleSwitcher'
 import { TOKENS } from './tokens'
 import { pipelineService } from '../../services/planning/pipelineService'
 import { authService } from '../../services/authService'
+import { NextStepBanner } from './guide/NextStepBanner'
+import { HelpButton } from './guide/HelpButton'
 
 /**
  * Standard page shell for all planning pages.
@@ -27,6 +30,7 @@ export function PageShell({
 }) {
   const user = authService.getCurrentUser()
   const isAdmin = user?.role === 'admin'
+  const location = useLocation()
 
   // Engine health banner (admin pages only, poll every 30s)
   const [engineDown, setEngineDown] = useState(false)
@@ -70,6 +74,9 @@ export function PageShell({
         </Alert>
       )}
 
+      {/* Next-step guide banner (hidden on Planning Home) */}
+      <NextStepBanner cycleId={cycle?.id || selectedCycleId} />
+
       {/* Header row */}
       <Flex
         align={{ base: 'flex-start', md: 'center' }}
@@ -100,6 +107,7 @@ export function PageShell({
             />
           )}
           {actions}
+          <HelpButton currentRoute={location.pathname} />
         </HStack>
       </Flex>
 

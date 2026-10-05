@@ -1,0 +1,35 @@
+{
+  "cycle": {
+    "id": 7,
+    "academic_year": "AY 2027-28",
+    "annexure_academic_year": "2027-28",
+    "status": "FACULTY_ENTRY",
+    "is_baseline": false,
+    "created_at": "2026-10-04T10:00:00Z",
+    "default_capacity": 40,
+    "prior_cycle_id": 3
+  },
+  "next_step_key": "FACULTY_ENTRY",
+  "steps": [
+    { "key": "LEDGER", "title": "Course allocation is up to date", "owner": "ADMIN", "state": "DONE", "metrics": { "rows": 120441, "with_source_type_pct": 100 }, "blockers": [], "stale": false, "last_run_at": null },
+    { "key": "SETUP", "title": "Review planning settings", "owner": "ADMIN", "state": "DONE", "metrics": { "default_capacity": 40, "workload": 12, "strategy": "FILL_THEN_REBALANCE" }, "blockers": [], "stale": false, "last_run_at": null },
+    { "key": "PREFLIGHT", "title": "Check data", "owner": "ADMIN", "state": "DONE", "metrics": { "ok": true, "blockers_count": 0 }, "blockers": [], "stale": false, "last_run_at": "2026-10-04T10:05:00Z" },
+    { "key": "DEMAND", "title": "Calculate demand", "owner": "ADMIN", "state": "DONE", "metrics": { "demand_offerings": 450, "inserted": 450, "updated": 0 }, "blockers": [], "stale": false, "last_run_at": "2026-10-04T10:10:00Z" },
+    { "key": "COPY_FORWARD", "title": "Copy last year's fixed classes", "owner": "ADMIN", "state": "DONE", "metrics": { "offerings_copied": 35, "sections_copied": 50 }, "blockers": [], "stale": false, "last_run_at": "2026-10-04T10:12:00Z" },
+    { "key": "SECTIONING", "title": "Create sections", "owner": "ADMIN", "state": "DONE", "metrics": { "offerings_without_sections": 0, "needs_resection": 0 }, "blockers": [], "stale": false, "last_run_at": "2026-10-04T10:15:00Z" },
+    { "key": "DATA_QUALITY", "title": "Fix data issues", "owner": "ADMIN", "state": "DONE", "metrics": { "owner_unresolved": 0, "critical_errors": false, "error_rules": [] }, "blockers": [], "stale": false, "last_run_at": "2026-10-04T10:20:00Z" },
+    { "key": "OPEN_FACULTY_ENTRY", "title": "Open for HODs", "owner": "ADMIN", "state": "DONE", "metrics": {}, "blockers": [], "stale": false, "last_run_at": null },
+    { "key": "FACULTY_ENTRY", "title": "HODs assign faculty", "owner": "HOD", "state": "IN_PROGRESS", "metrics": { "submitted": 5, "total": 13, "pct": 38 }, "blockers": [], "stale": false, "cta": { "type": "ROUTE", "label": "Assign faculty", "route": "/planning/workspace" }, "last_run_at": null },
+    { "key": "REVIEW", "title": "Deans review", "owner": "DEAN", "state": "READY", "metrics": { "approved": 0, "total": 13, "awaiting": 5 }, "blockers": [], "stale": false, "last_run_at": null },
+    { "key": "LOCK", "title": "Lock the plan", "owner": "ADMIN", "state": "BLOCKED", "metrics": {}, "blockers": [], "stale": false, "last_run_at": null },
+    { "key": "EXPORT", "title": "Export to Excel", "owner": "ANY", "state": "READY", "metrics": {}, "blockers": [], "stale": false, "cta": { "type": "ROUTE", "label": "Export to Excel", "route": "/planning/reports" }, "last_run_at": null }
+  ],
+  "roles": {
+    "HOD": {
+      "departments": [
+        { "department_id": 7, "department": "Finance", "status": "OPEN", "pct": 42 }
+      ]
+    },
+    "DEAN": { "awaiting": 0 }
+  }
+}

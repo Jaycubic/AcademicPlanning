@@ -3,7 +3,7 @@
 
 /**
  * Axios wrapper forwarding requests from Node.js to the Rust planning microservice
- * running on 127.0.0.1:8088.
+ * running on 127.0.0.1:8078.
  *
  * Node.js remains the public-facing layer; the Rust service is internal-only
  * and authenticated via X-Internal-Key.
@@ -12,7 +12,7 @@
 const axios = require('axios');
 require('dotenv').config();
 
-const RUST_BASE = process.env.PLANNING_RUST_URL || 'http://127.0.0.1:8088';
+const RUST_BASE = process.env.PLANNING_RUST_URL || 'http://127.0.0.1:8078';
 const INTERNAL_KEY =
   process.env.PLANNING_RUST_INTERNAL_KEY ||
   process.env.INTERNAL_API_KEY ||

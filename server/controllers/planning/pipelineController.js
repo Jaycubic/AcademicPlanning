@@ -384,6 +384,19 @@ const pipelineController = {
       return res.json({ data: report });
     } catch (err) {
       console.error('[pipelineController.validateCycle]', err);
+
+      // Rust engine hasn't deployed the /v1/validate/cycle route yet
+      if (err.status === 404 && (err.code === 'RUST_ERROR' || err.code === 'RUST_DOWN')) {
+        return res.json({
+          data: {
+            available: false,
+            findings: [],
+            counts: {},
+            message: 'Cycle validation is not yet available — the validation engine endpoint has not been deployed.',
+          },
+        });
+      }
+
       return res.status(err.status || 500).json({
         message: err.message || 'Cycle validation failed',
         code: err.code || 'SERVER_ERROR',

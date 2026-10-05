@@ -63,21 +63,21 @@ export const NAVIGATION_DATA = [
       { name: 'Communication Dashboard', href: '/audit-communication', icon: EnvelopeIcon, roles: ['admin', 'Faculty', 'user'] },
       { name: 'UG Data Upload', href: '/degree-progress-audit', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
       { name: 'PG Data Upload', href: '/pg-degree-progress-audit', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
-      { name: 'Study Abroad Data Upload', href: '/study-abroad', icon: MapPinIcon, roles: ['admin', 'Faculty', 'user'] },
-      { name: 'Negative Prerequisites Records', href: '/negative-courses', icon: XMarkIcon, roles: ['admin', 'Faculty', 'user'] },
     ],
   },
 
-  // Group: Planning References (source data the plan is computed from)
+  // Group: Academic References (source data the plan is computed from)
   {
     type: 'group',
-    name: 'Planning References',
+    name: 'Academic References',
     icon: CircleStackIcon,
     children: [
       { name: 'Annexure Records', href: '/annexure', icon: DocumentIcon, roles: ['admin', 'Faculty', 'user'] },
       { name: 'Major & Minor Records', href: '/majorminor', icon: AcademicCapIcon, roles: ['admin', 'Faculty'] },
       { name: 'Foundation Core Records', href: '/foundation-core-planning', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
-      { name: 'Course Area Master', href: '/coursearea-master', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
+      { name: 'Specialization Prerequisites', href: '/specs-course-preq', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
+      { name: 'Study Abroad Data Upload', href: '/study-abroad', icon: MapPinIcon, roles: ['admin', 'Faculty', 'user'] },
+      { name: 'Negative Prerequisites Records', href: '/negative-courses', icon: XMarkIcon, roles: ['admin', 'Faculty', 'user'] },
     ],
   },
 
@@ -89,7 +89,7 @@ export const NAVIGATION_DATA = [
     children: [
       { name: 'Student Master Records', href: '/student-master', icon: UsersIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
       { name: 'Academic Cluster Records', href: '/academic-cluster', icon: BuildingOfficeIcon, roles: ['admin', 'AdminLite'] },
-      { name: 'Specialization Prerequisites', href: '/specs-course-preq', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
+      { name: 'Course Area Master', href: '/coursearea-master', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
     ],
   },
 

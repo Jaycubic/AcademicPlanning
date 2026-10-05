@@ -4,7 +4,7 @@ import {
   Modal, ModalOverlay, ModalContent, ModalHeader, ModalFooter, ModalBody, ModalCloseButton,
   Button, FormControl, FormLabel, NumberInput, NumberInputField,
   RadioGroup, Radio, Stack, Table, Thead, Tbody, Tr, Th, Td,
-  Text, Alert, AlertIcon, Badge, Flex, useToast,
+  Text, Alert, AlertIcon, Badge, Flex, Box, useToast,
 } from '@chakra-ui/react'
 import { gridService } from '../../../services/planning/gridService'
 import { describeError } from '../../../utils/planning/describeError'

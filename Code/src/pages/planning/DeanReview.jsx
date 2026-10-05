@@ -44,9 +44,10 @@ export default function DeanReview() {
   const [allSchools, setAllSchools] = useState([]);
   const [selectedIds, setSelectedIds] = useState(new Set());
 
-  const { data: cycles = [], isLoading: cyclesLoading } = usePlanningQuery(
+  const { data: rawCycles, isLoading: cyclesLoading } = usePlanningQuery(
     'cycles', () => cycleService.list().then((r) => r?.data ?? r)
   );
+  const cycles = Array.isArray(rawCycles) ? rawCycles : [];
   const { cycle } = usePlanningCycle(selectedCycleId);
   const { scope } = usePlanningScope();
 

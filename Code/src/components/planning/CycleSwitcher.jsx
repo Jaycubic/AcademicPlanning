@@ -34,12 +34,12 @@ export function CycleSwitcher({ cycles, selectedId, onSelect, isLoading }) {
         </HStack>
       </MenuButton>
       <MenuList borderRadius="12px" boxShadow="xl" border="1px solid #E2E8F0" minW="220px">
-        {cycles.length === 0 && (
+        {safeCycles.length === 0 && (
           <MenuItem isDisabled fontSize="sm" color="gray.400">
             No cycles found
           </MenuItem>
         )}
-        {cycles.map((c) => (
+        {safeCycles.map((c) => (
           <MenuItem
             key={c.id}
             onClick={() => onSelect(c.id)}

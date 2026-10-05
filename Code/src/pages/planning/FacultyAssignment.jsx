@@ -100,9 +100,10 @@ export default function FacultyAssignment() {
   const [allDepartments, setAllDepartments] = useState([]);
   const [unlinkedCount, setUnlinkedCount] = useState(0);
 
-  const { data: cycles = [], isLoading: cyclesLoading } = usePlanningQuery(
+  const { data: rawCycles, isLoading: cyclesLoading } = usePlanningQuery(
     'cycles', () => cycleService.list().then((r) => r?.data ?? r)
   );
+  const cycles = Array.isArray(rawCycles) ? rawCycles : [];
   const { cycle } = usePlanningCycle(selectedCycleId);
   const { scope } = usePlanningScope();
   const { submission, refresh: refreshSubmission } = useSubmission(selectedCycleId, selectedDeptId);

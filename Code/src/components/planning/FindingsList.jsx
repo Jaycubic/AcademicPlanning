@@ -20,13 +20,14 @@ const SEVERITY_ICONS = {
  */
 export function FindingsList({ findings = [], groupBy = 'rule', onNavigate }) {
   const [severityFilter, setSeverityFilter] = useState('ALL')
+  const safeFindings = Array.isArray(findings) ? findings : (findings?.findings || [])
 
   const filtered = useMemo(
     () =>
       severityFilter === 'ALL'
-        ? findings
-        : findings.filter((f) => f.severity === severityFilter),
-    [findings, severityFilter]
+        ? safeFindings
+        : safeFindings.filter((f) => f.severity === severityFilter),
+    [safeFindings, severityFilter]
   )
 
   // Group by rule
@@ -47,8 +48,8 @@ export function FindingsList({ findings = [], groupBy = 'rule', onNavigate }) {
     })
   }, [filtered, groupBy])
 
-  const errorCount = findings.filter((f) => f.severity === 'ERROR').length
-  const warnCount = findings.filter((f) => f.severity === 'WARN').length
+  const errorCount = safeFindings.filter((f) => f.severity === 'ERROR').length
+  const warnCount = safeFindings.filter((f) => f.severity === 'WARN').length
 
   return (
     <Box>

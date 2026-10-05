@@ -16,7 +16,11 @@ export function ReviewFindingsTab({ cycleId, departmentId }) {
     if (!cycleId || !departmentId) return;
     setIsLoading(true);
     workflowService.findings(cycleId, departmentId)
-      .then((res) => setFindings(res?.data ?? []))
+      .then((res) => {
+        const payload = res?.data ?? res;
+        const list = Array.isArray(payload) ? payload : (payload?.findings ?? []);
+        setFindings(list);
+      })
       .catch(() => setFindings([]))
       .finally(() => setIsLoading(false));
   }

@@ -27,12 +27,17 @@ export function ApproveDialog({
     setIsFetching(true);
     setFindings(null);
     workflowService.findings(cycleId, departmentId)
-      .then((res) => setFindings(res?.data ?? []))
+      .then((res) => {
+        const payload = res?.data ?? res;
+        const list = Array.isArray(payload) ? payload : (payload?.findings ?? []);
+        setFindings(list);
+      })
       .catch(() => setFindings([]))
       .finally(() => setIsFetching(false));
   }, [isOpen, cycleId, departmentId]);
 
-  const errors = findings?.filter((f) => f.severity === 'ERROR') ?? [];
+  const findingsList = Array.isArray(findings) ? findings : (findings?.findings ?? []);
+  const errors = findingsList.filter((f) => f.severity === 'ERROR');
   const hasErrors = errors.length > 0;
   const canApprove = !isFetching && (!hasErrors || (isAdmin && forceApprove && forceReason.trim().length >= 10));
 

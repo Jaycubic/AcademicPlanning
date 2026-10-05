@@ -15,14 +15,23 @@ export function ValidateCard({ cycleId, onValidateDone }) {
 
   const [isValidating, setIsValidating] = useState(false)
   const [findings, setFindings] = useState(null)
+  const [reportMeta, setReportMeta] = useState(null)
 
   async function handleValidate() {
     if (!cycleId) return
     setIsValidating(true)
     try {
       const res = await pipelineService.validate(cycleId)
-      const list = res?.data ?? res ?? []
+      const data = res?.data ?? res
+      const list = Array.isArray(data)
+        ? data
+        : Array.isArray(data?.findings)
+        ? data.findings
+        : Array.isArray(res?.findings)
+        ? res.findings
+        : []
       setFindings(list)
+      setReportMeta(data)
       onValidateDone?.(list)
     } catch (err) {
       console.error('Validation failed', err)
@@ -39,9 +48,10 @@ export function ValidateCard({ cycleId, onValidateDone }) {
     }
   }
 
-  const errors = (findings || []).filter((f) => f.severity === 'ERROR')
-  const warnings = (findings || []).filter((f) => f.severity === 'WARN' || f.severity === 'WARNING')
-  const isPassed = findings !== null && errors.length === 0
+  const safeFindings = Array.isArray(findings) ? findings : (findings?.findings || [])
+  const errors = safeFindings.filter((f) => f.severity === 'ERROR')
+  const warnings = safeFindings.filter((f) => f.severity === 'WARN' || f.severity === 'WARNING')
+  const isPassed = findings !== null && reportMeta?.available !== false && errors.length === 0
 
   return (
     <Box bg="white" border="1px solid #E2E8F0" borderRadius="16px" p={5} shadow="xs">
@@ -86,6 +96,19 @@ export function ValidateCard({ cycleId, onValidateDone }) {
         </Button>
       </Flex>
 
+      {/* Engine unavailable state */}
+      {reportMeta?.available === false && (
+        <Alert status="info" borderRadius="12px" mb={3} fontSize="xs">
+          <AlertIcon />
+          <Box>
+            <AlertTitle fontWeight="600">Validation Engine Unavailable</AlertTitle>
+            <AlertDescription>
+              {reportMeta.message || 'Cycle validation is not yet available.'}
+            </AlertDescription>
+          </Box>
+        </Alert>
+      )}
+
       {/* Ready for entry state */}
       {isPassed && (
         <Alert status="success" borderRadius="12px" mb={3} fontSize="xs">
@@ -100,9 +123,9 @@ export function ValidateCard({ cycleId, onValidateDone }) {
       )}
 
       {/* Findings List */}
-      {findings !== null && findings.length > 0 && (
+      {findings !== null && safeFindings.length > 0 && (
         <Box mt={3}>
-          <FindingsList findings={findings} onNavigate={handleNavigate} />
+          <FindingsList findings={safeFindings} onNavigate={handleNavigate} />
         </Box>
       )}
     </Box>

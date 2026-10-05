@@ -22,13 +22,18 @@ export function SubmitDialog({ isOpen, onClose, cycleId, departmentId, onSubmit,
     if (!isOpen || !cycleId || !departmentId) return;
     setIsFetching(true);
     workflowService.findings(cycleId, departmentId)
-      .then((res) => setFindings(res?.data ?? []))
+      .then((res) => {
+        const payload = res?.data ?? res;
+        const list = Array.isArray(payload) ? payload : (payload?.findings ?? []);
+        setFindings(list);
+      })
       .catch(() => setFindings([]))
       .finally(() => setIsFetching(false));
   }, [isOpen, cycleId, departmentId]);
 
-  const errors = findings?.filter((f) => f.severity === 'ERROR') ?? [];
-  const warns = findings?.filter((f) => f.severity !== 'ERROR') ?? [];
+  const findingsList = Array.isArray(findings) ? findings : (findings?.findings ?? []);
+  const errors = findingsList.filter((f) => f.severity === 'ERROR');
+  const warns = findingsList.filter((f) => f.severity !== 'ERROR');
   const hasTbd = warns.some((f) => f.rule === 'V012');
   const canSubmit = !isFetching && errors.length === 0 && (!hasTbd || tbdAck);
 

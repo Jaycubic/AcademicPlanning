@@ -1,5 +1,5 @@
 // src/pages/planning/PlanningConsole.jsx
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import {
   Tabs, TabList, Tab, TabPanels, TabPanel,
@@ -56,21 +56,22 @@ export default function PlanningConsole() {
   }
 
   // Cycles list
-  const { data: cycles = [], isLoading: cyclesLoading, refetch: refetchCycles } = usePlanningQuery(
+  const { data: rawCycles, isLoading: cyclesLoading, refetch: refetchCycles } = usePlanningQuery(
     'cycles', () => cycleService.list().then((r) => r?.data ?? r)
   )
+  const cycles = Array.isArray(rawCycles) ? rawCycles : []
 
   const { cycle, refetch: refetchCycle, isLocked } = usePlanningCycle(selectedCycleId)
 
   // Auto-select latest cycle if none selected
-  useState(() => {
+  useEffect(() => {
     if (!selectedCycleId && cycles.length > 0) {
       const active = cycles.find((c) => !c.is_baseline) || cycles[0]
       if (active?.id) {
         setSelectedCycleId(active.id)
       }
     }
-  })
+  }, [selectedCycleId, cycles])
 
   function handleCycleSelect(id) {
     setSelectedCycleId(id)

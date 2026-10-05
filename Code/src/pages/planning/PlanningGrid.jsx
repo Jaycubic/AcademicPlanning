@@ -76,9 +76,10 @@ export default function PlanningGrid() {
   const [isHardDeleteOpen, setIsHardDeleteOpen] = useState(false)
 
   // Cycles list
-  const { data: cycles = [], isLoading: cyclesLoading } = usePlanningQuery(
+  const { data: rawCycles, isLoading: cyclesLoading } = usePlanningQuery(
     'cycles', () => cycleService.list().then((r) => r?.data ?? r)
   )
+  const cycles = Array.isArray(rawCycles) ? rawCycles : []
   const { cycle, isLocked, canStructEdit } = usePlanningCycle(selectedCycleId)
 
   // Offerings list (for offerings view)

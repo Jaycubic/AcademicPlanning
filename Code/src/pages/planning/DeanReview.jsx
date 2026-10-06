@@ -63,7 +63,7 @@ export default function DeanReview() {
 
   useEffect(() => {
     if (scope?.is_admin) {
-      lookupService.schools?.()?.then?.((r) => setAllSchools(r?.data ?? [])).catch(() => {});
+      lookupService.schools().then((r) => setAllSchools(Array.isArray(r) ? r : (r?.data ?? []))).catch(() => {});
     }
   }, [scope?.is_admin]);
 

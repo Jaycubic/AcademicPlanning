@@ -20,13 +20,15 @@ async function getDeviceId() {
 // Error class
 // ---------------------------------------------------------------------------
 export class PlanningApiError extends Error {
-  constructor({ status, code, message, details, data } = {}) {
+  constructor({ status, code, message, details, data, url, method } = {}) {
     super(message || 'Planning API error');
     this.name = 'PlanningApiError';
     this.status = status ?? 0;
     this.code = code ?? 'UNKNOWN';
     this.details = details ?? null;
     this.data = data ?? null;
+    this.url = url ?? null;
+    this.method = method ?? null;
   }
 }
 
@@ -70,15 +72,24 @@ export async function api(method, url, { params, data, signal, headers } = {}) {
     return res.data;
   } catch (err) {
     if (axios.isCancel(err)) throw err; // let AbortController errors propagate
+    const serverBody = err.response?.data;
     const status = err.response?.status ?? 0;
-    const code =
-      err.response?.data?.code ?? (status === 0 ? 'NETWORK' : 'UNKNOWN');
+    const hasCode = !!serverBody?.code;
+    const code = hasCode
+      ? serverBody.code
+      : (status === 404 ? 'ROUTE_NOT_FOUND' : (status === 0 ? 'NETWORK' : 'UNKNOWN'));
+    const message = (status === 404 && !hasCode)
+      ? `The server has no endpoint ${method} ${url}. This is a bug — please report it.`
+      : (serverBody?.message ?? serverBody?.error ?? err.message);
+
     throw new PlanningApiError({
       status,
       code,
-      message: err.response?.data?.message ?? err.message,
-      details: err.response?.data?.details ?? null,
-      data: err.response?.data ?? null,
+      message,
+      details: serverBody?.details ?? null,
+      data: serverBody ?? null,
+      url,
+      method,
     });
   }
 }
@@ -97,15 +108,24 @@ export async function upload(url, formData) {
     });
     return res.data;
   } catch (err) {
+    const serverBody = err.response?.data;
     const status = err.response?.status ?? 0;
-    const code =
-      err.response?.data?.code ?? (status === 0 ? 'NETWORK' : 'UNKNOWN');
+    const hasCode = !!serverBody?.code;
+    const code = hasCode
+      ? serverBody.code
+      : (status === 404 ? 'ROUTE_NOT_FOUND' : (status === 0 ? 'NETWORK' : 'UNKNOWN'));
+    const message = (status === 404 && !hasCode)
+      ? `The server has no endpoint POST ${url}. This is a bug — please report it.`
+      : (serverBody?.message ?? serverBody?.error ?? err.message);
+
     throw new PlanningApiError({
       status,
       code,
-      message: err.response?.data?.message ?? err.message,
-      details: err.response?.data?.details ?? null,
-      data: err.response?.data ?? null,
+      message,
+      details: serverBody?.details ?? null,
+      data: serverBody ?? null,
+      url,
+      method: 'POST',
     });
   }
 }

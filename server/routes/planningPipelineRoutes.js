@@ -41,6 +41,14 @@ router.post(
   pipelineController.enqueueDemand
 );
 
+// Backward-compatible alias for cached frontend bundles
+router.post(
+  '/cycles/:id/demand',
+  validateToken,
+  requireAdmin,
+  pipelineController.enqueueDemand
+);
+
 router.post(
   '/cycles/:id/copy-forward/run',
   validateToken,

@@ -88,9 +88,9 @@ const pipelineController = {
       });
     } catch (err) {
       console.error('[pipelineController.enqueueDemand]', err);
-      return res.status(500).json({
-        message: 'Failed to enqueue demand job',
-        code: 'SERVER_ERROR',
+      return res.status(err.status || 500).json({
+        message: err.message || 'Failed to enqueue demand job',
+        code: err.code || 'SERVER_ERROR',
         details: err.message,
       });
     }
@@ -162,9 +162,9 @@ const pipelineController = {
       });
     } catch (err) {
       console.error('[pipelineController.enqueueCopyForward]', err);
-      return res.status(500).json({
-        message: 'Failed to enqueue copy-forward job',
-        code: 'SERVER_ERROR',
+      return res.status(err.status || 500).json({
+        message: err.message || 'Failed to enqueue copy-forward job',
+        code: err.code || 'SERVER_ERROR',
         details: err.message,
       });
     }
@@ -213,9 +213,9 @@ const pipelineController = {
       });
     } catch (err) {
       console.error('[pipelineController.enqueueXlsxImport]', err);
-      return res.status(500).json({
-        message: 'Failed to enqueue workbook import job',
-        code: 'SERVER_ERROR',
+      return res.status(err.status || 500).json({
+        message: err.message || 'Failed to enqueue workbook import job',
+        code: err.code || 'SERVER_ERROR',
         details: err.message,
       });
     }

@@ -362,7 +362,7 @@ function evaluateReadiness({
     cta: {
       type: 'ROUTE',
       label: 'Fix data issues',
-      route: ownerUnresolved > 0 ? '/planning/console?tab=owners' : '/planning/console?tab=pipeline',
+      route: ownerUnresolved > 0 ? '/planning/console?tab=ownership' : '/planning/console?tab=pipeline',
     },
     last_run_at: validateRun?.at || null,
   });

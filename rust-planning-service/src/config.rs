@@ -7,7 +7,7 @@ use std::env;
 pub struct Config {
     /// Full PostgreSQL connection string
     pub database_url: String,
-    /// Internal port (default 8088)
+    /// Internal port (default 8078)
     pub port: u16,
     /// Shared secret authenticating Node.js -> Rust calls (x-internal-key header)
     pub internal_api_key: String,
@@ -45,9 +45,9 @@ impl Config {
 
         let port: u16 = env::var("PORT")
             .or_else(|_| env::var("RUST_PLANNING_PORT"))
-            .unwrap_or_else(|_| "8088".into())
+            .unwrap_or_else(|_| "8078".into())
             .parse()
-            .unwrap_or(8088);
+            .unwrap_or(8078);
 
         let internal_api_key = env::var("INTERNAL_API_KEY")
             .or_else(|_| env::var("RUST_PLANNING_INTERNAL_KEY"))

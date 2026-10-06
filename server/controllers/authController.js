@@ -218,7 +218,35 @@ const authController = {
       console.log('User role:', role.name);
       if (role.name !== 'admin' && role.name !== 'SportsVisitingFaculty' && role.name !== 'SportsFaculty' && role.name !== 'Visiting Faculty') {
         console.log('Google sign-in required for role:', role.name);
-        return res.status(403).json({ message: 'Please use Google Sign-In.' });
+        const deviceId = req.body.deviceId || 'unknown';
+        const isSportsSecretary = role.name === 'SportsSecretary';
+        const isRecruitment = user.email && user.email.toLowerCase() === 'recruitments@flame.edu.in';
+        const scopes = isRecruitment
+          ? [
+              'https://www.googleapis.com/auth/userinfo.email',
+              'https://www.googleapis.com/auth/userinfo.profile',
+              'https://mail.google.com/',
+              'https://www.googleapis.com/auth/gmail.modify',
+              'https://www.googleapis.com/auth/gmail.compose',
+              'https://www.googleapis.com/auth/gmail.readonly',
+              'https://www.googleapis.com/auth/spreadsheets',
+              'https://www.googleapis.com/auth/calendar',
+              'https://www.googleapis.com/auth/drive',
+              'https://www.googleapis.com/auth/forms.responses.readonly',
+            ]
+          : [
+              'https://www.googleapis.com/auth/userinfo.email',
+              'https://www.googleapis.com/auth/userinfo.profile',
+              'openid',
+            ];
+        const authUrl = oAuth2Client.generateAuthUrl({
+          access_type: 'offline',
+          prompt: 'consent',
+          login_hint: user.email,
+          scope: scopes,
+          state: JSON.stringify({ googleSignIn: true, deviceId, isSportsSecretary })
+        });
+        return res.json({ message: 'redirect', url: authUrl });
       }
       if (role.name === 'admin' || role.name === 'SportsVisitingFaculty' || role.name === 'SportsFaculty' || role.name === 'Visiting Faculty') {
         if (!password) {
@@ -620,13 +648,9 @@ const authController = {
     }
 
     // ── Standard OAuth flow: redirect to Google consent ──
-    const scopes = isSportsSecretary
+    const isRecruitment = req.query.role === 'recruitment' || req.query.scope === 'recruitment' || (email && email.toLowerCase() === 'recruitments@flame.edu.in');
+    const scopes = isRecruitment
       ? [
-          'https://www.googleapis.com/auth/userinfo.email',
-          'https://www.googleapis.com/auth/userinfo.profile',
-          'openid',
-        ]
-      : [
           'https://www.googleapis.com/auth/userinfo.email',
           'https://www.googleapis.com/auth/userinfo.profile',
           'https://mail.google.com/',
@@ -637,6 +661,11 @@ const authController = {
           'https://www.googleapis.com/auth/calendar',
           'https://www.googleapis.com/auth/drive',
           'https://www.googleapis.com/auth/forms.responses.readonly',
+        ]
+      : [
+          'https://www.googleapis.com/auth/userinfo.email',
+          'https://www.googleapis.com/auth/userinfo.profile',
+          'openid',
         ];
 
     const authUrlOptions = {
@@ -1041,7 +1070,8 @@ const authController = {
       }
       if (needsRedirect) {
         const isSportsSecretary = role && role.name === 'SportsSecretary';
-        const scopes = isSportsSecretary
+        const isRecruitment = user.email && user.email.toLowerCase() === 'recruitments@flame.edu.in';
+        const scopes = (isSportsSecretary || !isRecruitment)
           ? [
               'https://www.googleapis.com/auth/userinfo.email',
               'https://www.googleapis.com/auth/userinfo.profile',

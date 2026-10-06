@@ -290,6 +290,7 @@ export function SectioningCard({
       {jobId && (
         <Box mb={4}>
           <JobProgress
+            jobId={jobId}
             jobType="Generating Sections"
             progress={progress}
             status={status}

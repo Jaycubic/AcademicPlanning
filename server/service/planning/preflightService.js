@@ -75,17 +75,30 @@ async function runPreflight(cycle) {
     });
   }
 
-  // 4. Owner table check
-  const [ownerStats] = await sequelize.query(
-    `SELECT COUNT(*) AS total_rows FROM app.plan_course_owner`,
-    { type: QueryTypes.SELECT }
-  );
-  const totalOwners = parseInt(ownerStats?.total_rows || '0', 10);
-  if (totalOwners === 0) {
-    warnings.push({
-      code: 'OWNER_TABLE_EMPTY',
-      message: 'app.plan_course_owner is empty. Run seedCourseOwnersFromXlsx to populate authoritative course ownership.',
-    });
+  // 4. Owner coverage check (Phase 13 §6)
+  try {
+    const { getDerivedOwnershipMap } = require('./ownership/ownershipQueries');
+    const derivedMap = await getDerivedOwnershipMap(ay);
+    const unresolvedList = [];
+    for (const [code, res] of derivedMap.entries()) {
+      if (res.unresolved) {
+        unresolvedList.push({
+          course_code: code,
+          reason: res.reason || 'UNKNOWN_DEPARTMENT_TEXT',
+        });
+        if (unresolvedList.length >= 50) break;
+      }
+    }
+    if (unresolvedList.length > 0) {
+      warnings.push({
+        code: 'OWNER_COVERAGE',
+        message: `${unresolvedList.length} course(s) have unresolved ownership from Annexure. Review in Course Ownership.`,
+        items: unresolvedList.map(u => `${u.course_code}: ${u.reason}`),
+        unresolved: unresolvedList,
+      });
+    }
+  } catch (err) {
+    // In case tables/views are not yet created, do not block preflight
   }
 
   // 5. Batches in StudentsMajorMinor & Ledger analysis

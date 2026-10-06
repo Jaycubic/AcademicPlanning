@@ -48,7 +48,7 @@ clean:
 
 ## Check health endpoint
 health:
-	curl -s http://127.0.0.1:8088/health | python3 -m json.tool
+	curl -s http://127.0.0.1:8078/health | python3 -m json.tool
 
 ## Install systemd unit (first-time setup only)
 install:

@@ -4,6 +4,7 @@ import { jobService } from '../../services/planning/jobService';
 import { getSocket } from '../../services/planning/socket';
 
 const POLL_INTERVAL_MS = 3000;
+const TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes
 
 /**
  * Manages a background planning job (socket + polling fallback).
@@ -14,10 +15,11 @@ const POLL_INTERVAL_MS = 3000;
 export function usePlanningJob({ onDone, onError } = {}) {
   const [jobId, setJobId] = useState(null);
   const [progress, setProgress] = useState(null);
-  const [status, setStatus] = useState(null); // 'PENDING'|'RUNNING'|'DONE'|'ERROR'
+  const [status, setStatus] = useState(null); // 'PENDING'|'RUNNING'|'DONE'|'ERROR'|'TIMEOUT'
   const [error, setError] = useState(null);
 
   const pollRef = useRef(null);
+  const timeoutRef = useRef(null);
   const mountedRef = useRef(true);
 
   const isRunning = !!(jobId && (status === 'PENDING' || status === 'RUNNING'));
@@ -26,6 +28,10 @@ export function usePlanningJob({ onDone, onError } = {}) {
     if (pollRef.current) {
       clearInterval(pollRef.current);
       pollRef.current = null;
+    }
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
     }
     try {
       const socket = getSocket();
@@ -46,13 +52,16 @@ export function usePlanningJob({ onDone, onError } = {}) {
       setProgress(job.progress ?? null);
       setStatus(job.status);
 
-      if (job.status === 'DONE') {
+      if (job.status === 'DONE' || job.status === 'COMPLETED') {
         cleanup();
+        setStatus('DONE');
         onDone?.(job);
-      } else if (job.status === 'ERROR') {
+      } else if (job.status === 'ERROR' || job.status === 'FAILED') {
         cleanup();
-        setError(job.error ?? 'Job failed');
-        onError?.(job.error);
+        setStatus('ERROR');
+        const errObj = job.error ?? { message: 'Job failed' };
+        setError(errObj);
+        onError?.(errObj);
       }
     } catch (err) {
       if (!mountedRef.current) return;
@@ -68,6 +77,19 @@ export function usePlanningJob({ onDone, onError } = {}) {
     setProgress(null);
     setStatus('PENDING');
     setError(null);
+
+    // Timeout after 10 minutes
+    timeoutRef.current = setTimeout(() => {
+      if (!mountedRef.current) return;
+      setStatus('TIMEOUT');
+      const timeoutErr = {
+        code: 'TIMEOUT',
+        message: 'Still running or stuck — check the server log',
+      };
+      setError(timeoutErr);
+      cleanup();
+      onError?.(timeoutErr);
+    }, TIMEOUT_MS);
 
     // Try socket first
     try {
@@ -89,9 +111,10 @@ export function usePlanningJob({ onDone, onError } = {}) {
       socket.on('job:error', (data) => {
         if (data.jobId !== id || !mountedRef.current) return;
         setStatus('ERROR');
-        setError(data.error ?? 'Job failed');
+        const errObj = data.error ?? { message: 'Job failed' };
+        setError(errObj);
         cleanup();
-        onError?.(data.error);
+        onError?.(errObj);
       });
     } catch {
       /* no socket — fall through to polling */

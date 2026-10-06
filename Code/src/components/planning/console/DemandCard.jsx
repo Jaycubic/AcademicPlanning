@@ -23,6 +23,7 @@ export function DemandCard({
   onDemandDone,
 }) {
   const [demandResult, setDemandResult] = useState(null)
+  const [actionError, setActionError] = useState(null)
 
   const { startJob, jobId, status, progress, error, isRunning } = usePlanningJob({
     onDone: (result) => {
@@ -33,6 +34,7 @@ export function DemandCard({
 
   async function handleRunDemand() {
     if (!cycleId) return
+    setActionError(null)
     try {
       const res = await pipelineService.runDemand(cycleId)
       const jId = res?.data?.job_id ?? res?.job_id
@@ -45,6 +47,7 @@ export function DemandCard({
       }
     } catch (err) {
       console.error('Failed to trigger demand run', err)
+      setActionError(describeError(err))
     }
   }
 
@@ -104,10 +107,21 @@ export function DemandCard({
         </Alert>
       )}
 
+      {actionError && (
+        <Alert status={actionError.status || 'error'} variant="subtle" borderRadius="12px" fontSize="xs" mb={3}>
+          <AlertIcon />
+          <Box>
+            <Text fontWeight="600">{actionError.title}</Text>
+            <Text>{actionError.description}</Text>
+          </Box>
+        </Alert>
+      )}
+
       {/* Job Progress */}
       {jobId && (
         <Box mb={4}>
           <JobProgress
+            jobId={jobId}
             jobType="Demand Computation"
             progress={progress}
             status={status}

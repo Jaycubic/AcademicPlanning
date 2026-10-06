@@ -75,6 +75,7 @@ export function CopyForwardCard({
       {jobId && (
         <Box mb={4}>
           <JobProgress
+            jobId={jobId}
             jobType="Copy Forward Job"
             progress={progress}
             status={status}

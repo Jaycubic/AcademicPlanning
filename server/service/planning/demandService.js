@@ -17,6 +17,7 @@ const { runPreflight } = require('./preflightService');
 const { normalizeSemester, parseCredits } = require('./normalizers');
 const { deriveAttributes } = require('./attributeDeriver');
 const { resolveOwner } = require('./ownerResolver');
+const { getDerivedOwnershipMap } = require('./ownership/ownershipQueries');
 const { logAudit } = require('./auditLogger');
 
 /**
@@ -71,7 +72,7 @@ async function runDemand(cycleId, { user, onProgress } = {}) {
   const ay = cycle.annexure_academic_year || cycle.academic_year;
 
   // 3. Preload lookups for owner resolver
-  const [ownersList, priorOfferingsList, departments, schools, areas] = await Promise.all([
+  const [ownersList, priorOfferingsList, departments, schools, areas, derivedMap] = await Promise.all([
     PlanCourseOwner.findAll({ raw: true }),
     cycle.prior_cycle_id
       ? PlanOffering.findAll({ where: { cycle_id: cycle.prior_cycle_id }, raw: true })
@@ -79,6 +80,7 @@ async function runDemand(cycleId, { user, onProgress } = {}) {
     Department.findAll({ raw: true }),
     School.findAll({ raw: true }),
     Area.findAll({ raw: true }),
+    getDerivedOwnershipMap(ay),
   ]);
 
   const ownersMap = new Map();
@@ -224,6 +226,7 @@ async function runDemand(cycleId, { user, onProgress } = {}) {
     const owner = resolveOwner({
       courseCode,
       ownersMap,
+      derivedMap,
       priorOfferingsMap,
       annexureHint: {
         department: row.ann_department,

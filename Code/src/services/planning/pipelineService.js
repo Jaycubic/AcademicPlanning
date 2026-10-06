@@ -3,31 +3,31 @@ import { api, upload, isMockMode } from './http';
 import { mockResponse, fixtures } from './mock';
 
 export const pipelineService = {
-  /** POST /cycles/:id/preflight */
+  /** POST /cycles/:id/demand/preflight */
   async preflight(id) {
     if (isMockMode()) return mockResponse(fixtures.preflight);
-    return api('POST', `/cycles/${id}/preflight`);
+    return api('POST', `/cycles/${id}/demand/preflight`);
   },
 
-  /** POST /cycles/:id/demand → returns a job */
+  /** POST /cycles/:id/demand/run → returns a job */
   async runDemand(id) {
-    return api('POST', `/cycles/${id}/demand`);
+    return api('POST', `/cycles/${id}/demand/run`);
   },
 
-  /** POST /cycles/:id/copy-forward */
+  /** POST /cycles/:id/copy-forward/run */
   async runCopyForward(id, opts) {
-    return api('POST', `/cycles/${id}/copy-forward`, { data: opts });
+    return api('POST', `/cycles/${id}/copy-forward/run`, { data: opts });
   },
 
-  /** POST /cycles/import (multipart) */
+  /** POST /import/xlsx (multipart) */
   async importXlsx(formData) {
-    return upload('/cycles/import', formData);
+    return upload('/import/xlsx', formData);
   },
 
-  /** POST /cycles/:id/section-preview */
+  /** POST /cycles/:id/sections/preview */
   async previewSectioning(id, body) {
     if (isMockMode()) return mockResponse(fixtures.preview);
-    return api('POST', `/cycles/${id}/section-preview`, { data: body });
+    return api('POST', `/cycles/${id}/sections/preview`, { data: body });
   },
 
   /** POST /cycles/:id/sections/generate → returns a job */

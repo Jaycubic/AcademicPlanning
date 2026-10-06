@@ -62,8 +62,8 @@ export const facultyService = {
     return api('POST', '/faculty/aliases', { data: body });
   },
 
-  /** GET /faculty/:facultyId/aliases */
+  /** GET /faculty/aliases?faculty_id= */
   async listAliases(facultyId) {
-    return api('GET', `/faculty/${facultyId}/aliases`);
+    return api('GET', '/faculty/aliases', { params: { faculty_id: facultyId } });
   },
 };

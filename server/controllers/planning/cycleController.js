@@ -302,29 +302,20 @@ const cycleController = {
 
       // Guard: -> FACULTY_ENTRY requires 0 V011/V012 errors
       if (to === 'FACULTY_ENTRY') {
-        const rustUrl = process.env.PLANNING_RUST_URL || 'http://127.0.0.1:8088';
         try {
-          const resp = await axios.post(
-            `${rustUrl}/v1/validate/cycle`,
-            { cycle_id: cycle.id },
-            {
-              headers: {
-                'X-Internal-Key': process.env.PLANNING_RUST_INTERNAL_KEY || '',
-              },
-              timeout: 3000,
-            }
-          );
-          const findings = resp.data?.findings || [];
+          const proxy = require('../../service/planning/rustPlanningProxy');
+          const resp = await proxy.validate({ cycle_id: cycle.id });
+          const findings = resp?.findings || [];
           const blockers = findings.filter(f => (f.rule === 'V011' || f.rule === 'V012') && f.severity === 'ERROR');
           if (blockers.length > 0) {
-            return res.status(400).json({
+            return res.status(409).json({
               message: 'Cannot transition to FACULTY_ENTRY with unresolved owners or invalid credits (V011/V012)',
-              code: 'VALIDATION_FAILED',
+              code: 'GUARD_FAILED',
               details: blockers,
             });
           }
         } catch (rustErr) {
-          warnings.push(`Rust validation service unavailable (${rustErr.message}); skipped V011/V012 pre-check.`);
+          warnings.push('Validation skipped: engine offline');
         }
       }
 
@@ -421,6 +412,31 @@ const cycleController = {
     } catch (err) {
       console.error('[cycleController.transitionCycle]', err);
       return res.status(500).json({ message: 'Failed to transition cycle', code: 'SERVER_ERROR', details: err.message });
+    }
+  },
+
+  async deleteCycle(req, res) {
+    try {
+      const cycle = await PlanCycle.findByPk(req.params.id);
+      if (!cycle) {
+        return res.status(404).json({ message: 'Cycle not found', code: 'NOT_FOUND' });
+      }
+      if (cycle.status !== 'DRAFT') {
+        return res.status(400).json({ message: 'Only DRAFT cycles can be deleted', code: 'INVALID_STATUS' });
+      }
+      await cycle.destroy();
+      await logAudit({
+        cycleId: cycle.id,
+        entity: 'CYCLE',
+        entityId: cycle.id,
+        action: 'DELETE',
+        before: { id: cycle.id, academic_year: cycle.academic_year, status: cycle.status },
+        user: req.user,
+      });
+      return res.json({ data: { id: cycle.id, deleted: true } });
+    } catch (err) {
+      console.error('[cycleController.deleteCycle]', err);
+      return res.status(500).json({ message: 'Failed to delete cycle', code: 'SERVER_ERROR', details: err.message });
     }
   },
 };

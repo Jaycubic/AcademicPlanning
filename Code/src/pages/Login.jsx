@@ -252,13 +252,10 @@ function Login() {
   const handleGoogleSignIn = async (e) => {
     e.preventDefault();
     setError('');
-    if (!email || !email.trim()) {
-      setError('Please enter your email above before clicking Sign in with Google');
-      return;
-    }
     setIsLoading(true);
     try {
-      const result = await authService.googleSignIn(email.trim());
+      const emailParam = email && email.trim() ? email.trim() : null;
+      const result = await authService.googleSignIn(emailParam);
       // Silent auth succeeded — user is already authenticated
       if (result && typeof result === 'object' && result.silentSuccess) {
         toast({ title: 'Login Successful', status: 'success', duration: 3000 });

@@ -2,59 +2,111 @@
 'use strict';
 
 /**
- * Resolves course owner (area, department, school, FK IDs) using a prioritized fallback chain:
- * 1. plan_course_owner table (OWNER_TABLE)
- * 2. Prior cycle offering snapshot (PRIOR_PLAN)
- * 3. Annexure department/area mode hint (ANNEXURE)
+ * Resolves course owner (area, department, school, FK IDs) using the Phase 13 prioritized fallback chain:
+ * 1. Manual override (plan_course_owner with source='MANUAL'; source='XLSX' is ignored)
+ * 2. Annexure derivation (derivedMap from Annexure)
+ * 3. Prior plan (priorOfferingsMap, only when course has no Annexure rows at all)
  * 4. Unresolved fallback
  *
  * @param {object} params
  * @param {string} params.courseCode
  * @param {Map<string, object>} [params.ownersMap] - Map of course_code (uppercase) -> PlanCourseOwner
- * @param {Map<string, object>} [params.priorOfferingsMap] - Map of course_code -> PlanOffering
- * @param {{ department?: string, area?: string }} [params.annexureHint] - Mode department and area from annexure
- * @param {object} params.lookups - Preloaded entity dictionaries
- * @param {Map<string, object>} params.lookups.deptByName - lower(trim(description)) -> { id, school_id, description }
- * @param {Map<number, object>} [params.lookups.schoolById] - id -> { id, description }
- * @param {Map<string, object>} [params.lookups.schoolByName] - lower(trim(description)) -> { id, description }
- * @param {Map<string, object>} [params.lookups.areaByName] - lower(trim(name)) -> { id, department_id, name }
- * @returns {{ area: string|null, department: string|null, school: string|null, department_id: number|null, school_id: number|null, source: string, unresolved: boolean }}
+ * @param {Map<string, object>} [params.derivedMap] - Map of course_code (uppercase) -> OwnerResult from deriveAll
+ * @param {Map<string, object>} [params.priorOfferingsMap] - Map of course_code (uppercase) -> PlanOffering
+ * @param {{ department?: string, area?: string }} [params.annexureHint] - Mode department/area fallback
+ * @param {object} [params.lookups] - Preloaded entity dictionaries
+ * @returns {{
+ *   area: string|null,
+ *   department: string|null,
+ *   school: string|null,
+ *   department_id: number|null,
+ *   school_id: number|null,
+ *   area_id: number|null,
+ *   source: string,
+ *   method: string|null,
+ *   confidence: string|null,
+ *   ambiguous: boolean,
+ *   unresolved: boolean,
+ *   reason?: string|null,
+ *   candidates?: Array
+ * }}
  */
-function resolveOwner({ courseCode, ownersMap, priorOfferingsMap, annexureHint, lookups = {} }) {
+function resolveOwner({
+  courseCode,
+  ownersMap,
+  derivedMap,
+  priorOfferingsMap,
+  annexureHint,
+  lookups = {},
+}) {
   const code = String(courseCode || '').trim().toUpperCase();
 
-  // 1. Owner table
+  // 1. Manual override (source='MANUAL'; source='XLSX' strictly ignored)
   if (ownersMap && ownersMap.has(code)) {
     const owner = ownersMap.get(code);
-    let deptId = owner.department_id || null;
-    let schoolId = owner.school_id || null;
+    const ownerSource = String(owner.source || '').toUpperCase();
 
-    if (!deptId && owner.department && lookups.deptByName) {
-      const d = lookups.deptByName.get(owner.department.trim().toLowerCase());
-      if (d) {
-        deptId = d.id;
-        if (!schoolId && d.school_id) schoolId = d.school_id;
+    if (ownerSource !== 'XLSX') {
+      let deptId = owner.department_id || null;
+      let schoolId = owner.school_id || null;
+
+      if (!deptId && owner.department && lookups.deptByName) {
+        const d = lookups.deptByName.get(owner.department.trim().toLowerCase());
+        if (d) {
+          deptId = d.id;
+          if (!schoolId && d.school_id) schoolId = d.school_id;
+        }
       }
-    }
 
-    if (!schoolId && owner.school && lookups.schoolByName) {
-      const s = lookups.schoolByName.get(owner.school.trim().toLowerCase());
-      if (s) schoolId = s.id;
-    }
+      if (!schoolId && owner.school && lookups.schoolByName) {
+        const s = lookups.schoolByName.get(owner.school.trim().toLowerCase());
+        if (s) schoolId = s.id;
+      }
 
-    return {
-      area: owner.area || null,
-      department: owner.department || null,
-      school: owner.school || null,
-      department_id: deptId,
-      school_id: schoolId,
-      source: 'OWNER_TABLE',
-      unresolved: !deptId || !schoolId,
-    };
+      return {
+        area: owner.area || null,
+        department: owner.department || null,
+        school: owner.school || null,
+        department_id: deptId,
+        school_id: schoolId,
+        area_id: owner.area_id || null,
+        source: owner.source || 'OWNER_TABLE',
+        method: 'MANUAL',
+        confidence: 'HIGH',
+        ambiguous: false,
+        unresolved: !deptId || !schoolId,
+        reason: (!deptId || !schoolId) ? 'MANUAL_OVERRIDE_INCOMPLETE' : null,
+      };
+    }
   }
 
-  // 2. Prior cycle offering
-  if (priorOfferingsMap && priorOfferingsMap.has(code)) {
+  // 2. Annexure derivation
+  if (derivedMap && derivedMap.has(code)) {
+    const der = derivedMap.get(code);
+    if (!der.unresolved) {
+      return {
+        area: der.area || null,
+        department: der.department || null,
+        school: der.school || null,
+        department_id: der.department_id || null,
+        school_id: der.school_id || null,
+        area_id: der.area_id || null,
+        source: der.method || 'ANNEXURE',
+        method: der.method || 'ANNEXURE_UNIQUE',
+        confidence: der.confidence || 'HIGH',
+        ambiguous: Boolean(der.ambiguous),
+        unresolved: false,
+        reason: null,
+        candidates: der.candidates || [],
+      };
+    }
+  }
+
+  // 3. Prior cycle offering (only if course has no Annexure rows)
+  const der = derivedMap ? derivedMap.get(code) : null;
+  const hasNoAnnexureRows = !der || der.reason === 'NO_ANNEXURE_ROWS';
+
+  if (hasNoAnnexureRows && priorOfferingsMap && priorOfferingsMap.has(code)) {
     const prior = priorOfferingsMap.get(code);
     return {
       area: prior.area || null,
@@ -62,13 +114,18 @@ function resolveOwner({ courseCode, ownersMap, priorOfferingsMap, annexureHint, 
       school: prior.school || null,
       department_id: prior.department_id || null,
       school_id: prior.school_id || null,
+      area_id: prior.area_id || null,
       source: 'PRIOR_PLAN',
+      method: 'PRIOR_PLAN',
+      confidence: 'MEDIUM',
+      ambiguous: false,
       unresolved: !prior.department_id || !prior.school_id,
+      reason: (!prior.department_id || !prior.school_id) ? 'PRIOR_PLAN_INCOMPLETE' : null,
     };
   }
 
-  // 3. Annexure hint
-  if (annexureHint && (annexureHint.department || annexureHint.area)) {
+  // Fallback: legacy annexureHint if derivedMap was not provided
+  if (!derivedMap && annexureHint && (annexureHint.department || annexureHint.area)) {
     const deptStr = (annexureHint.department || '').trim();
     const areaStr = (annexureHint.area || '').trim();
 
@@ -94,7 +151,11 @@ function resolveOwner({ courseCode, ownersMap, priorOfferingsMap, annexureHint, 
       school: schoolDesc || null,
       department_id: deptId,
       school_id: schoolId,
+      area_id: null,
       source: 'ANNEXURE',
+      method: 'ANNEXURE_UNIQUE',
+      confidence: 'HIGH',
+      ambiguous: false,
       unresolved: !deptId || !schoolId,
     };
   }
@@ -106,8 +167,14 @@ function resolveOwner({ courseCode, ownersMap, priorOfferingsMap, annexureHint, 
     school: null,
     department_id: null,
     school_id: null,
+    area_id: null,
     source: 'UNRESOLVED',
+    method: null,
+    confidence: null,
+    ambiguous: der ? Boolean(der.ambiguous) : false,
     unresolved: true,
+    reason: der ? der.reason : 'NO_ANNEXURE_ROWS',
+    candidates: der ? (der.candidates || []) : [],
   };
 }
 

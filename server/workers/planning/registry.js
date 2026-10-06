@@ -43,3 +43,5 @@ exports.loadHandlers = loadHandlers;
 // Now auto-discover handlers — they can safely access exports.register
 loadHandlers();
 
+console.log(`[planning] handlers: ${Array.from(handlers.keys()).join(', ')}`);
+

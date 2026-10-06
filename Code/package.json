@@ -8,6 +8,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "test": "vitest run",
+    "test:planning:contract": "node ../server/scripts/planning/checkContract.js",
     "preview": "vite preview"
   },
   "dependencies": {

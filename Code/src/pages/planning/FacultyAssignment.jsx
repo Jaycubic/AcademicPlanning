@@ -111,7 +111,7 @@ export default function FacultyAssignment() {
   // Load department list for admin
   useEffect(() => {
     if (scope?.is_admin) {
-      lookupService.departments().then((r) => setAllDepartments(r?.data ?? [])).catch(() => {});
+      lookupService.departments().then((r) => setAllDepartments(Array.isArray(r) ? r : (r?.data ?? []))).catch(() => {});
     }
   }, [scope?.is_admin]);
 

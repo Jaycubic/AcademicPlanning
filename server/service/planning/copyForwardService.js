@@ -18,6 +18,7 @@ const Area = require('../../models/Area');
 const { shiftBatchYears, isDemandDrivenBatch } = require('./yearShift');
 const { normalizeSemester, parseCredits } = require('./normalizers');
 const { resolveOwner } = require('./ownerResolver');
+const { getDerivedOwnershipMap } = require('./ownership/ownershipQueries');
 const { buildFacultyIndex } = require('./facultyLinker');
 const { resolveRule, buildSectionId } = require('./sectionIdBuilder');
 const { lettersFor } = require('./sectionLetters');
@@ -56,13 +57,14 @@ async function runCopyForward(cycleId, opts = {}, { user, onProgress } = {}) {
   if (onProgress) onProgress(5);
 
   // Load section rules and lookups
-  const [sectionRules, ownersList, departments, schools, areas, facultyLinker] = await Promise.all([
+  const [sectionRules, ownersList, departments, schools, areas, facultyLinker, derivedMap] = await Promise.all([
     PlanSectionIdRule.findAll({ where: { enabled: true }, order: [['priority', 'ASC']], raw: true }),
     PlanCourseOwner.findAll({ raw: true }),
     Department.findAll({ raw: true }),
     School.findAll({ raw: true }),
     Area.findAll({ raw: true }),
     buildFacultyIndex(),
+    getDerivedOwnershipMap(cycle.annexure_academic_year || cycle.academic_year),
   ]);
 
   const ownersMap = new Map();
@@ -262,10 +264,11 @@ async function runCopyForward(cycleId, opts = {}, { user, onProgress } = {}) {
         }
       }
 
-      // Resolve owner: owner table wins over source row
+      // Resolve owner: manual override wins, then annexure derivation, then source row
       const owner = resolveOwner({
         courseCode,
         ownersMap,
+        derivedMap,
         lookups,
         annexureHint: {
           department: src.department,

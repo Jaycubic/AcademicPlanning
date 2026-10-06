@@ -1,7 +1,7 @@
 // rust-planning-service/src/main.rs
 // Entry point — wires up actix-web with routes, middleware,
 // and PostgreSQL pool for Academic Planning sectioning and cycle validation.
-// Binds to 127.0.0.1:8088 (internal only — Node.js proxies all traffic).
+// Binds to 127.0.0.1:8078 (internal only — Node.js proxies all traffic).
 
 use actix_web::web::Data;
 use actix_web::{middleware, web, App, HttpServer};

@@ -56,9 +56,9 @@ export const cycleService = {
     return api('GET', '/course-owners', { params });
   },
 
-  /** PATCH /course-owners/:code */
+  /** PUT /course-owners/:code */
   async putOwner(code, body) {
-    return api('PATCH', `/course-owners/${encodeURIComponent(code)}`, { data: body });
+    return api('PUT', `/course-owners/${encodeURIComponent(code)}`, { data: body });
   },
 
   /** POST /course-owners/bulk */

@@ -12,6 +12,9 @@
 const axios = require('axios');
 require('dotenv').config();
 
+if (!process.env.PLANNING_RUST_URL) {
+  console.warn('[planning] PLANNING_RUST_URL not set, using http://127.0.0.1:8078');
+}
 const RUST_BASE = process.env.PLANNING_RUST_URL || 'http://127.0.0.1:8078';
 const INTERNAL_KEY =
   process.env.PLANNING_RUST_INTERNAL_KEY ||

@@ -37,5 +37,6 @@ router.get('/cycles', validateToken, cycleController.listCycles);
 router.post('/cycles', validateToken, requireAdmin, cycleController.createCycle);
 router.get('/cycles/:id', validateToken, cycleController.getCycle);
 router.patch('/cycles/:id', validateToken, requireAdmin, cycleController.updateCycle);
+router.delete('/cycles/:id', validateToken, requireAdmin, cycleController.deleteCycle);
 
 module.exports = router;

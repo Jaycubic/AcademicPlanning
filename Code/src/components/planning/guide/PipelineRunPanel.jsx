@@ -13,6 +13,7 @@ import {
   Text,
   Badge,
   Box,
+  Flex,
   Progress,
   Alert,
   AlertIcon,
@@ -25,10 +26,13 @@ import {
   ExclamationTriangleIcon,
   ArrowPathIcon,
   SparklesIcon,
+  DocumentDuplicateIcon,
+  CheckIcon,
 } from '@heroicons/react/24/outline';
 import { useNavigate } from 'react-router-dom';
 import { guideService } from '../../../services/planning/guideService';
 import { usePlanningJob } from '../../../hooks/planning/usePlanningJob';
+import { describeError } from '../../../utils/planning/describeError';
 import { FindingsList } from '../FindingsList';
 
 const PIPELINE_STEPS = [
@@ -88,6 +92,11 @@ export function PipelineRunPanel({
       }
     } catch (err) {
       console.error('[PipelineRunPanel] Launch failed:', err);
+      const desc = describeError(err);
+      setPipelineResult({
+        state: 'FAILED',
+        error: `${desc.title}: ${desc.description}`,
+      });
     }
   };
 
@@ -195,14 +204,31 @@ export function PipelineRunPanel({
             )}
 
             {isComplete && (overallState === 'FAILED' || overallState === 'BLOCKED') && (
-              <Alert status="error" borderRadius="10px" mt={3}>
-                <AlertIcon />
-                <Box>
-                  <AlertTitle fontSize="sm">Pipeline halted</AlertTitle>
-                  <AlertDescription fontSize="xs">
-                    {error || 'One or more required steps could not complete.'}
-                  </AlertDescription>
-                </Box>
+              <Alert status="error" borderRadius="10px" mt={3} flexDirection="column" alignItems="flex-start" gap={2}>
+                <Flex align="center" gap={2} w="full">
+                  <AlertIcon />
+                  <AlertTitle fontSize="sm" flex="1">Pipeline halted</AlertTitle>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    colorScheme="red"
+                    leftIcon={<DocumentDuplicateIcon width={14} />}
+                    onClick={() => {
+                      const payload = {
+                        jobId: jobId || 'sync-pipeline',
+                        type: 'PIPELINE_RUN',
+                        error: error || pipelineResult?.error || 'Pipeline run halted',
+                        time: new Date().toISOString(),
+                      };
+                      navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
+                    }}
+                  >
+                    Copy details
+                  </Button>
+                </Flex>
+                <AlertDescription fontSize="xs" pl={7}>
+                  {typeof error === 'string' ? error : (error?.message || pipelineResult?.error || 'One or more required steps could not complete.')}
+                </AlertDescription>
               </Alert>
             )}
           </VStack>

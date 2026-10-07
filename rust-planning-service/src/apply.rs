@@ -32,6 +32,7 @@ struct PolicyDbRow {
     course_code: Option<String>,
     area: Option<String>,
     capacity: Option<i32>,
+    balance: Option<String>,
 }
 
 #[derive(Debug, sqlx::FromRow)]
@@ -68,6 +69,7 @@ struct OfferingDbRow {
     source: String,
     status: String,
     flags: serde_json::Value,
+    split_plan: Option<serde_json::Value>,
 }
 
 #[derive(Debug, sqlx::FromRow, Clone)]
@@ -182,7 +184,7 @@ pub async fn apply_sectioning(pool: &PgPool, req: ApplyReq) -> Result<ApplyResp,
     // 3. Load Policies
     let policy_rows = sqlx::query_as::<_, PolicyDbRow>(
         r#"
-        SELECT batch, course_code, area, capacity
+        SELECT batch, course_code, area, capacity, balance
         FROM app.plan_course_policy
         WHERE cycle_id = $1
         "#
@@ -193,11 +195,19 @@ pub async fn apply_sectioning(pool: &PgPool, req: ApplyReq) -> Result<ApplyResp,
 
     let policies: Vec<PolicyRow> = policy_rows
         .into_iter()
-        .map(|r| PolicyRow {
-            batch: r.batch,
-            course_code: r.course_code,
-            area: r.area,
-            capacity: r.capacity,
+        .map(|r| {
+            let balance = r.balance.as_deref().and_then(|b| match b.to_uppercase().as_str() {
+                "EVEN" => Some(Strategy::Even),
+                "FILL_THEN_REBALANCE" => Some(Strategy::FillThenRebalance),
+                _ => None,
+            });
+            PolicyRow {
+                batch: r.batch,
+                course_code: r.course_code,
+                area: r.area,
+                capacity: r.capacity,
+                balance,
+            }
         })
         .collect();
 
@@ -271,7 +281,7 @@ pub async fn apply_sectioning(pool: &PgPool, req: ApplyReq) -> Result<ApplyResp,
         r#"
         SELECT id, cycle_id, batch, semester, course_code, course_title, credits::float8 as credits,
                area, department, school, department_id, school_id, demand_count, capacity_resolved,
-               source, status, flags
+               source, status, flags, split_plan
         FROM app.plan_offering
         WHERE cycle_id = $1 AND status = 'ACTIVE'
         "#

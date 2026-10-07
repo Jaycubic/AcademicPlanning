@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 use crate::engine::sectioning::Strategy;
+use crate::engine::split::{SplitPlan, SplitStats};
 
 // ── Pure Sectioning Plan DTOs (/v1/sectioning/plan) ──────────────────────────
 
@@ -20,6 +21,8 @@ pub struct PlanReqItem {
     pub ratio_pct: u32,
     #[serde(default)]
     pub strategy: Strategy,
+    #[serde(default)]
+    pub plan: Option<SplitPlan>,
 }
 
 fn default_ratio_pct() -> u32 {
@@ -36,6 +39,7 @@ pub struct PlanRespItem {
     pub key: String,
     pub sizes: Vec<u32>,
     pub count: usize,
+    pub stats: SplitStats,
 }
 
 // ── Sectioning Apply DTOs (/v1/sectioning/apply) ─────────────────────────────

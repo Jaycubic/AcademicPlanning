@@ -29,12 +29,15 @@ impl CapacitySource {
     }
 }
 
+use crate::engine::sectioning::Strategy;
+
 #[derive(Debug, Clone)]
 pub struct PolicyRow {
     pub batch: Option<String>,
     pub course_code: Option<String>,
     pub area: Option<String>,
     pub capacity: Option<i32>,
+    pub balance: Option<Strategy>,
 }
 
 #[derive(Debug, Clone)]
@@ -55,7 +58,7 @@ pub fn resolve(
     policies: &[PolicyRow],
     offering: &OfferingScope,
     annexure_cap: Option<i32>,
-) -> (u32, CapacitySource) {
+) -> (u32, CapacitySource, Option<Strategy>) {
     let batch = offering.batch.trim();
     let course_code = offering.course_code.trim();
     let area_norm = offering
@@ -73,7 +76,7 @@ pub fn resolve(
                     && p_batch.eq_ignore_ascii_case(batch)
                     && p_code.eq_ignore_ascii_case(course_code)
                 {
-                    return (cap as u32, CapacitySource::PolicyBatchCourse);
+                    return (cap as u32, CapacitySource::PolicyBatchCourse, p.balance);
                 }
             }
         }
@@ -86,7 +89,7 @@ pub fn resolve(
             let p_code = p.course_code.as_deref().unwrap_or("").trim();
             if let Some(cap) = p.capacity {
                 if cap > 0 && p_batch.is_empty() && p_code.eq_ignore_ascii_case(course_code) {
-                    return (cap as u32, CapacitySource::PolicyCourse);
+                    return (cap as u32, CapacitySource::PolicyCourse, p.balance);
                 }
             }
         }
@@ -105,7 +108,7 @@ pub fn resolve(
                 .to_lowercase();
             if let Some(cap) = p.capacity {
                 if cap > 0 && p_batch.is_empty() && p_code.is_empty() && p_area == area_norm {
-                    return (cap as u32, CapacitySource::PolicyArea);
+                    return (cap as u32, CapacitySource::PolicyArea, p.balance);
                 }
             }
         }
@@ -114,7 +117,7 @@ pub fn resolve(
     // 4. Annexure capacity > 0
     if let Some(ac) = annexure_cap {
         if ac > 0 {
-            return (ac as u32, CapacitySource::Annexure);
+            return (ac as u32, CapacitySource::Annexure, None);
         }
     }
 
@@ -124,5 +127,5 @@ pub fn resolve(
     } else {
         40
     };
-    (fallback, CapacitySource::CycleDefault)
+    (fallback, CapacitySource::CycleDefault, None)
 }

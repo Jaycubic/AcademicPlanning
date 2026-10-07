@@ -14,6 +14,8 @@ const DEFAULT_CONFIG = {
   feedback_scale_max: 5,
   feedback_bands: { good: 0.8, ok: 0.7 },
   feedback_terms_default: 6,
+  section_size_limits: { min: 10, max: 150 },
+  default_headroom: 0,
 };
 
 /**
@@ -110,6 +112,29 @@ function validateConfig(cfg) {
   if (cfg.feedback_terms_default !== undefined) {
     if (typeof cfg.feedback_terms_default !== 'number' || !Number.isInteger(cfg.feedback_terms_default) || cfg.feedback_terms_default <= 0) {
       const err = new Error('feedback_terms_default must be a positive integer');
+      err.code = 'CONFIG_INVALID';
+      throw err;
+    }
+  }
+
+  if (cfg.section_size_limits !== undefined) {
+    if (
+      !cfg.section_size_limits ||
+      typeof cfg.section_size_limits !== 'object' ||
+      typeof cfg.section_size_limits.min !== 'number' ||
+      typeof cfg.section_size_limits.max !== 'number' ||
+      cfg.section_size_limits.min < 1 ||
+      cfg.section_size_limits.max < cfg.section_size_limits.min
+    ) {
+      const err = new Error('section_size_limits must be an object with valid min and max numbers');
+      err.code = 'CONFIG_INVALID';
+      throw err;
+    }
+  }
+
+  if (cfg.default_headroom !== undefined) {
+    if (typeof cfg.default_headroom !== 'number' || cfg.default_headroom < 0) {
+      const err = new Error('default_headroom must be a non-negative number');
       err.code = 'CONFIG_INVALID';
       throw err;
     }

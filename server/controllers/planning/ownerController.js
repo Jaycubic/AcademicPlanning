@@ -163,13 +163,46 @@ const ownerController = {
         user: req.user,
       });
 
+      const { PlanOffering } = require('../../models/planning');
+      const affects_offerings = await PlanOffering.count({ where: { course_code: courseCode, status: 'ACTIVE' } }).catch(() => 0);
+
       return res.json({
         data: owner,
         warnings,
+        affects_offerings,
+        needs_demand_rerun: true,
       });
     } catch (err) {
       console.error('[ownerController.upsertOwner]', err);
       return res.status(500).json({ message: 'Failed to save course owner', code: 'SERVER_ERROR', details: err.message });
+    }
+  },
+
+  /**
+   * DELETE /api/planning/course-owners/:courseCode
+   * Removes manual course owner override.
+   */
+  async deleteOwner(req, res) {
+    try {
+      const courseCode = String(req.params.courseCode || req.params.code).trim().toUpperCase();
+      const existing = await PlanCourseOwner.findOne({ where: { course_code: courseCode } });
+      if (existing) {
+        const before = existing.toJSON();
+        await PlanCourseOwner.destroy({ where: { course_code: courseCode } });
+        await logAudit({
+          cycleId: null,
+          entity: 'COURSE_OWNER',
+          entityId: courseCode,
+          action: 'DELETE',
+          before,
+          after: null,
+          user: req.user,
+        });
+      }
+      return res.json({ success: true, message: `Owner override removed for ${courseCode}` });
+    } catch (err) {
+      console.error('[ownerController.deleteOwner]', err);
+      return res.status(500).json({ message: 'Failed to delete course owner', code: 'SERVER_ERROR', details: err.message });
     }
   },
 

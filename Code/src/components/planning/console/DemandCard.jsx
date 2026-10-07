@@ -216,9 +216,9 @@ export function DemandCard({
                       size="xs"
                       colorScheme="red"
                       variant="solid"
-                      onClick={() => onNavigateToTab?.('owners', { unresolved: 'true' })}
+                      onClick={() => onNavigateToTab?.('ownership', { status: 'unresolved' })}
                     >
-                      Fix in Course Owners
+                      Review ownership
                     </Button>
                   </Flex>
                   <Text fontSize="xs" color="gray.600">

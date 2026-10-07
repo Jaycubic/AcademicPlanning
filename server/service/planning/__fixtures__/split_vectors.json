@@ -1,0 +1,28 @@
+{
+  "sizes": [
+    { "n": 111, "plan": { "mode": "TARGET_SIZE", "size": 37, "balance": "EVEN" }, "expect": [37, 37, 37] },
+    { "n": 111, "plan": { "mode": "TARGET_SIZE", "size": 40, "balance": "EVEN" }, "expect": [37, 37, 37] },
+    { "n": 300, "plan": { "mode": "TARGET_SIZE", "size": 35, "balance": "EVEN" }, "expect": [34, 34, 34, 33, 33, 33, 33, 33, 33] },
+    { "n": 300, "plan": { "mode": "TARGET_SIZE", "size": 40, "balance": "EVEN" }, "expect": [38, 38, 38, 38, 37, 37, 37, 37] },
+    { "n": 300, "plan": { "mode": "TARGET_SIZE", "size": 40, "balance": "FILL_THEN_REBALANCE" }, "min_tail_pct": 75, "expect": [40, 40, 40, 40, 40, 40, 30, 30] },
+    { "n": 300, "plan": { "mode": "SECTION_COUNT", "count": 8 }, "expect": [38, 38, 38, 38, 37, 37, 37, 37] },
+    { "n": 7, "plan": { "mode": "SECTION_COUNT", "count": 7 }, "expect": [1, 1, 1, 1, 1, 1, 1] },
+    { "n": 5, "plan": { "mode": "TARGET_SIZE", "size": 40, "balance": "EVEN" }, "expect": [5] },
+    { "n": 0, "plan": { "mode": "TARGET_SIZE", "size": 40, "balance": "EVEN" }, "expect": [] },
+    { "n": 100, "plan": { "mode": "CUSTOM", "sizes": [60, 40] }, "expect": [60, 40] },
+    { "n": 100, "plan": { "mode": "CUSTOM", "sizes": [60, 30] }, "expect": "STALE" },
+    { "n": 10, "plan": { "mode": "SECTION_COUNT", "count": 11 }, "expect": "ERROR" }
+  ],
+  "bounds": [
+    { "n": 300, "min": 10, "max": 40, "expect": [8, 30] },
+    { "n": 300, "min": 10, "max": 75, "expect": [4, 30] },
+    { "n": 111, "min": 10, "max": 40, "expect": [3, 11] },
+    { "n": 6, "min": 10, "max": 40, "expect": [1, 1] },
+    { "n": 0, "min": 10, "max": 40, "expect": [0, 0] }
+  ],
+  "divider_moves": [
+    { "sizes": [40, 40, 40], "i": 1, "d": 5, "min": 10, "expect": [45, 35, 40] },
+    { "sizes": [40, 40, 40], "i": 1, "d": -50, "min": 10, "expect": [10, 70, 40] },
+    { "sizes": [40, 40, 40], "i": 2, "d": 50, "min": 10, "expect": [40, 70, 10] }
+  ]
+}

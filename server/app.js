@@ -267,6 +267,7 @@ app.use('/api/planning', require('./routes/planningGridRoutes'));
 app.use('/api/planning', require('./routes/planningWorkflowRoutes'));
 app.use('/api/planning', require('./routes/planningFacultyRoutes'));
 app.use('/api/planning', require('./routes/planningReportRoutes'));
+app.use('/api/planning', require('./routes/planningOwnershipRoutes'));
 // ===== END PLANNING ENGINE =====
 
 app.use('/api/foundation-core-auditing', foundationCoreAuditingRoutes);

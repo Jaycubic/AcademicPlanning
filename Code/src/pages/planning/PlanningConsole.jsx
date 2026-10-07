@@ -16,7 +16,7 @@ import { PipelineTab } from '../../components/planning/console/PipelineTab'
 import { SettingsTab } from '../../components/planning/console/SettingsTab'
 import { PoliciesTab } from '../../components/planning/console/PoliciesTab'
 import { SectionIdRulesTab } from '../../components/planning/console/SectionIdRulesTab'
-import { OwnersTab } from '../../components/planning/console/OwnersTab'
+import { OwnershipTab } from '../../components/planning/console/OwnershipTab'
 import { ImportTab } from '../../components/planning/console/ImportTab'
 
 import { usePlanningQuery } from '../../hooks/planning/usePlanningQuery'
@@ -24,7 +24,7 @@ import { usePlanningCycle } from '../../hooks/planning/usePlanningCycle'
 import { cycleService } from '../../services/planning/cycleService'
 import { describeError } from '../../utils/planning/describeError'
 
-const TABS = ['pipeline', 'settings', 'policies', 'section-id-rules', 'owners', 'import']
+const TABS = ['pipeline', 'settings', 'policies', 'section-id-rules', 'ownership', 'import']
 
 export default function PlanningConsole() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -38,7 +38,8 @@ export default function PlanningConsole() {
     return id ? Number(id) : null
   })
 
-  const tabParam = searchParams.get('tab') ?? 'pipeline'
+  const rawTab = searchParams.get('tab') ?? 'pipeline'
+  const tabParam = rawTab === 'owners' ? 'ownership' : rawTab
   const tabIndex = Math.max(0, TABS.indexOf(tabParam))
 
   function setTab(idx) {
@@ -146,7 +147,7 @@ export default function PlanningConsole() {
                 <Tab fontSize="sm">Settings</Tab>
                 <Tab fontSize="sm">Capacity Policies</Tab>
                 <Tab fontSize="sm">Section ID Rules</Tab>
-                <Tab fontSize="sm">Course Owners</Tab>
+                <Tab fontSize="sm">Course Ownership</Tab>
                 <Tab fontSize="sm">Import</Tab>
               </TabList>
 
@@ -185,9 +186,9 @@ export default function PlanningConsole() {
                   <SectionIdRulesTab />
                 </TabPanel>
 
-                {/* 5. Course Owners */}
+                {/* 5. Course Ownership */}
                 <TabPanel p={0}>
-                  <OwnersTab initialUnresolved={searchParams.get('unresolved') === 'true'} />
+                  <OwnershipTab cycle={cycle} />
                 </TabPanel>
 
                 {/* 6. Import */}

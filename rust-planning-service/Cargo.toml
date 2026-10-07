@@ -3,6 +3,8 @@ name = "rust-planning-service"
 version = "0.1.0"
 edition = "2021"
 
+[workspace]
+
 [lib]
 name = "rust_planning_service"
 path = "src/lib.rs"

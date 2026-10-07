@@ -43,6 +43,13 @@ const PlanCoursePolicy = sequelize.define('plan_course_policy', {
       return raw !== null && raw !== undefined ? parseFloat(raw) : null;
     },
   },
+  balance: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+    validate: {
+      isIn: [['EVEN', 'FILL_THEN_REBALANCE']],
+    },
+  },
   notes: {
     type: DataTypes.TEXT,
     allowNull: true,

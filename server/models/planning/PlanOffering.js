@@ -135,6 +135,10 @@ const PlanOffering = sequelize.define('plan_offering', {
     allowNull: false,
     defaultValue: {},
   },
+  split_plan: {
+    type: DataTypes.JSONB,
+    allowNull: true,
+  },
   annexure_id: {
     type: DataTypes.INTEGER,
     allowNull: true,

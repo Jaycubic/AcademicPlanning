@@ -24,6 +24,7 @@ router.put('/section-id-rules', validateToken, requireAdmin, ruleController.repl
 router.get('/course-owners', validateToken, ownerController.listOwners);
 router.post('/course-owners/bulk', validateToken, requireAdmin, ownerController.bulkUpsertOwners);
 router.put('/course-owners/:courseCode', validateToken, requireAdmin, ownerController.upsertOwner);
+router.delete('/course-owners/:courseCode', validateToken, requireAdmin, ownerController.deleteOwner);
 
 // --- Cycle Policies (scoped under /cycles/:id/policies) ---
 router.get('/cycles/:id/policies', validateToken, policyController.getPolicies);

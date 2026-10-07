@@ -6,3 +6,4 @@ pub mod letters;
 pub mod section_id;
 pub mod sectioning;
 pub mod semester;
+pub mod split;

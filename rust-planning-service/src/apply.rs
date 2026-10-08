@@ -460,7 +460,7 @@ pub async fn apply_sectioning(pool: &PgPool, req: ApplyReq) -> Result<ApplyResp,
             enrolled: remaining,
             cap,
             min_tail_hundredths,
-            strategy,
+            strategy: strategy.unwrap_or_default(),
         })
         .map_err(|e| {
             AppError::Internal(format!(

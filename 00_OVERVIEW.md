@@ -1,249 +1,664 @@
-# AcademicPlanning — Course Planning Engine: OVERVIEW
+# AcademicPlanning — Architecture Redesign / 9-Phase Implementation Plan
 
-> **Audience:** 3 engineers using Antigravity on the existing source. **Author role:** architect (no code written here, only instructions).
-> **Read this file fully before opening any Phase doc.** Every Phase doc assumes the vocabulary, contracts and rules defined here.
+## 0. Document status
 
----
+**Status:** Authoritative replacement architecture
 
-## 1. Goal (one paragraph)
+**Repository:** `AcademicPlanning`
 
-Today the university's yearly **Academic Planning** (which course, which batch, which semester, how many sections, who teaches, how many credits) is built by hand in Excel (`Academic_Planning_AY_2027-28.xlsx`, 6 tabs, 1,799 section-rows). We are building the **rule-based (no ML)** system that produces the same workbook: *Annexure (rulebook) + StudentsMajorMinor (who picked what) → demand per course → sections (A, B, C…) → Deans/HODs assign Primary/Secondary faculty → summaries & faculty sufficiency → Excel export identical in shape to today's file.* It must also be **ready for the later Timetable project** (classrooms, sessions).
+**Primary implementation artifacts:** existing `Code/`, `server/`, `rust-planning-service/`
 
-**Success test:** run the system for AY 2027-28 and the exported workbook matches the manual one on the *golden numbers* in §9.
+**Golden reference:** `Academic Planning AY 2027-28.xlsx`
 
----
+**Team shape:** 3 engineers × 3 phases each
 
-## 2. The "story" — which existing files matter (and nothing else)
+This document and `PHASE_1...PHASE_9...` are the new implementation plan. They **supersede the previous 15-phase design and Phase 17** for planning-generation architecture.
 
-| Concept | File (read this, ignore the rest) | What it gives us |
-|---|---|---|
-| Rule book | `server/models/Annexure.js` | Per `academic_year + batch + semester + course_code + area`: credits, `capacity` (default per course), `attribute` (Core/Elective), `department`, `area`, `sessions`. `credits` is **TEXT**. |
-| Who picked what | `server/models/StudentsMajorMinor.js` | Per student: `batch`, `major`, `secondary_major`, `minor`. |
-| Existing allocation | `server/controllers/annexureStudentCoursesController.js` (esp. the `populateQueue.process('populate')` SQL) | Joins `annexure.area == major / secondary_major / minor` **and** `annexure.batch == student.batch`, filtered by `criteria.enabled` academic years, `TRUNCATE`s and rebuilds `app.annexurestudentcourses`. Uses Bull + Redis + `global.io`. |
-| Allocation read-APIs | `annexureStudentCoursesStatsController.js`, `annexureStudentCoursesStudentsController.js`, `utils/annexureStudentCoursesQueryBuilder.js`, `routes/annexureStudentCoursesRoutes.js` | Student-level stats. **They are not the planning Summary** (see §6). |
-| Section letters | `server/models/SectionCoding.js` (`code` unique, `section_alphabet`), `controllers/sectionCodingController.js`, UI in `src/pages/SDAHManager.jsx` tab 5 | Existing master list for section letters. **Actual rows are unknown to us — Phase 1 discovery script must dump them.** |
-| Org structure | `models/School.js` (has `dean`, `email_id`), `Department.js` (`school_id`), `Area.js` (`department_id`), `Hod.js` (`email`, `department_id`, `active`), `Faculty.js` (`department_id`, `area_id`, `regular_visiting`, `workload`, `active`) | Ownership chain Area→Department→School, and who may edit what. |
-| Prior-year plan (first years) | `models/FoundationCorePlanning.js` + `controllers/foundationCorePlanningController.js` + `importFoundationCorePlanningController.js` | Existing year-plan table: has `section_id`, `capacity`, `faculty_name`, `regular_visiting`, `department`, `area`, `school`. Precedent + possible copy-forward source. |
-| Feedback | `models/EndTermSemFacultyFeedback.js` | Keyed by **name strings**: `primary_faculty_full_name`, `secondary_faculty_full_name`, `third_…`, `fourth_…`, with `*_instructor_average`, `*_response_count`, `*_instructor_weighted_average`, `term`, `course_offering` (text). |
-| Later project | `models/ClassroomMaster.js` (`capacity` is **TEXT**, `classroom_type`) | Timetable readiness only. |
-| Conventions to copy | `server/app.js` (route mounting at ~L214-258; `sequelize.sync()` at L337, **no `alter`**), `middleware/auth.js` (`validateToken`, `requireAdmin`; JWT payload = `{userId, username, role, fpHash}`; roles seen: `admin`, `Faculty`, `user`), `server/queues/*` + `server/workers/*` (BullMQ), `rust-masterclass-service/` (Rust microservice pattern), frontend `src/App.jsx`, `src/constants/navigation.js`, Chakra UI v2 pages, per-feature `src/services/*Service.js` (axios + `x-device-id`). |
+Do not implement the old phases in sequence and then add these phases on top. That would recreate the complexity this redesign is intended to remove.
+
+The previous phases remain useful as a source of existing models, UI components, workflow logic, reports, and migrations. This document explicitly identifies which pieces are retained and which are retired.
 
 ---
 
-## 3. What the Excel actually encodes (reverse-engineered — treat as spec)
+# 1. Executive architecture decision
 
-### 3.1 Tab 1 `Academic Planning AY 2027-28` (and tab 2 `Unique Course 27-28`)
-One row **per section**. Columns → system fields:
+Academic Planning should have two fundamentally different experiences:
 
-| Excel col | Meaning | System field |
-|---|---|---|
-| A Academic Year (`AY 2027-28`) | cycle | `plan_cycle.academic_year` |
-| B Batch (`UGLE2026`, `UGLE2027/BDES2027`, `PGB2027`, `MSC2026`, `PGPEI2027`, `PHD2027`, `BDES2025` …) | cohort | `plan_offering.batch` |
-| C Semester (`Sem-3`, `Term 1`, `Term-4`, `Sem-1/2`, `Summer Term`) | period | `plan_offering.semester` (raw) + `semester_no` (parsed) |
-| D/E/F Code/Title/Credits | course | `plan_offering.*` |
-| G Section ID (`UGSEM3A`) | section | `plan_section.section_id` |
-| H Capacity | section cap | `plan_section.capacity` |
-| I Major / J Minor (`Core`/`Elective`/`-`) | how the course counts for Major vs Minor students | `plan_offering.major_attribute` / `minor_attribute` (section may override) |
-| K Area / L Department / M School | owner | `plan_offering.area/department/school` |
-| N PF Regular/Visiting, O PF name, P PF credits | primary faculty | `plan_section_faculty` role `PRIMARY` |
-| Q SF name, R SF type, S SF credits | secondary faculty | `plan_section_faculty` role `SECONDARY` |
-| T Remark | free text | `plan_section.remark` |
-| U `=P+S`, V `=U=F` | **integrity check: PF credits + SF credits must equal course credits** | rule V005 |
+1. **Pre-generation:** one simple Generate Plan action. The backend owns the complexity.
+2. **Post-generation:** a highly flexible Planning Workspace where human users can safely inspect, batch edit, surgically edit, re-section, assign faculty, apply rules, and review the result.
 
-### 3.2 Facts measured from the file (design inputs, not guesses)
-- **Section ID grammar:** `{PROGRAM}{UNIT}{N}{LETTERS}`. Examples: `UGSEM3A`, `PGTERM1B`, `MSCSEM2A`, `PGPEIT1A`, `PHDSEM1A`. First-year combined cohort `UGLE2027/BDES2027` uses **`UGTERM4`** for *all* of Terms 1-4 (fixed number 4). `UGLE2026` Term 1/2 foundation rows use `UGTERM1/2`.
-- **Single vs multi section:** an offering with exactly **one** section uses the **bare ID** (`UGSEM3`, no letter) — 730 of 828 single-section offerings do. Offerings with **≥2** sections use letters starting at `A` (`UGSEM3A`, `UGSEM3B`…). Rule is configurable: `plan_cycle.config.single_section_suffix = "NONE"` (default) | `"A"`.
-- **Letters go past Z by doubling:** `…Y, Z, AA, BB, CC, DD…` (seen in `UGTERM4MNAABBCCDD`).
-- **Merged sections** exist: `UGTERM4ABCD` (cap 150), `UGTERM4OPQRST`, `UGTERM4GH` (cap 60 = two 30-sections G+H). A bare `UGTERM4` with cap 750 (Financial Literacy) and `UGSEM5` cap 300 (HRMS341) are single huge sections.
-- **107 of 1,799 rows have no Section ID** (91 are `Sem-1/2` first-year electives). 20 rows have blank capacity; one is the string `"30 - 50"`.
-- **Capacity distribution:** 40 (1,156 rows), 30 (237), 25 (139), 60, 20, 50, 75, 150 … → default 40, but heavily course-specific → **adjustable per course/batch/section**.
-- **Dirty vocab to normalise:** semesters `Term 4` vs `Term-4`; attributes `core`/`Core`/`NA`/`--`/`-`/blank; area `EXPERIENCE DESIGN` (caps); faculty names with titles (`Prof. Nehal Shah` vs `Nehal Shah`) and joint names (`Prof Sujit Shedage/Prof Faizul Haque`, `Prof. Purvi & Prof. Subhadra`).
-- **Faculty types seen:** `Regular` (535), `Visiting` (1,234), `Adjunct` (24), `Academic Specialist` (6). **`TBD` is a legitimate value: 1,030 of 1,799 rows (57%) are TBD.**
-- **Credit split:** 25 rows have a secondary faculty; PF credits + SF credits = course credits (e.g. 3 = 2 + 1).
-- **Ownership is ambiguous for 36 course codes** (same code appears under >1 department/area) → ownership is stored **per offering**, not only per course.
-- **`Unique Course` tab = FIRST occurrence of each `Course Code` in tab-1 order** (verified: 909/909 rows match; credits sum 2,420). Same code appears in many batches (62 codes in >1 batch).
+The system is **not** a machine-learning system. The phrase “learn the rules” means reverse-engineer and encode the deterministic rules currently embodied in the Annexure, allocation tables, previous plans, SectionCoding, existing services, and the manually prepared workbook.
 
-### 3.3 Other tabs
-| Tab | Formula / rule |
+The desired flow becomes:
+
+```mermaid
+flowchart LR
+    A[Annexure / Course Rule Book] --> G
+    B[AnnexureStudentCourses / Demand Ledger] --> G
+    C[StudentsMajorMinor / Allocation Context] --> G
+    D[Previous Academic Plan] --> G
+    E[Plan Settings / Policies] --> G
+
+    G[Direct Plan Generator] --> I[Plan IR]
+    I --> R[Rust Deterministic Section Engine]
+    R --> I2[Normalized Plan IR]
+    I2 --> T[(Single DB Transaction)]
+
+    T --> W[Planning Workspace]
+    W --> BE[Batch + Surgical Editing]
+    W --> FA[Faculty / Feedback]
+    W --> RV[Review / Lock]
+    W --> EX[Excel / Reports / Timetable Feed]
+```
+
+The critical change is that **the UI does not orchestrate demand → copy-forward → sectioning → validation one step at a time**. Those are backend implementation details inside one `generatePlan()` operation.
+
+---
+
+# 2. The non-negotiable design rules
+
+These rules apply to every phase and override older instructions where they conflict.
+
+### Rule 1 — No planning queue
+
+Planning generation is a direct HTTP request executed on the server process and, where necessary, a direct HTTP call from Node.js to the Rust microservice.
+
+Do not enqueue planning generation in BullMQ. Do not add `PIPELINE_RUN`, `DEMAND_RUN`, `COPYFWD_RUN`, or `SECTIONING_APPLY` jobs for generation.
+
+Queues may still be used for genuinely asynchronous tasks such as notification delivery or large Excel export, but **not for creating the plan**.
+
+### Rule 2 — One backend generation command
+
+The primary command is:
+
+```http
+POST /api/planning/cycles/:id/generate
+```
+
+The request accepts a small settings override object and returns the completed generation result.
+
+The frontend must never call separate “run demand”, “run copy forward”, and “run sectioning” endpoints during normal planning.
+
+### Rule 3 — No faculty during generation
+
+Generation creates courses, offerings, sections, capacities, ownership snapshots, and section IDs.
+
+Generation does **not** assign Primary Faculty or Secondary Faculty.
+
+`plan_section_faculty` rows are not created unless needed for an explicit TBD placeholder workflow. Prefer no row until a human assignment exists.
+
+### Rule 4 — UI stays simple
+
+The UI should expose only the settings a planner actually needs:
+
+- Academic Year
+- source/previous cycle
+- default section capacity
+- sectioning strategy
+- workload credits per faculty
+- a small number of optional advanced rules
+
+The UI must not expose implementation concepts such as `demand_handler`, `cohort_year_index`, `owner_resolver`, Rust DTO names, queue names, Redis locks, internal regexes, or raw SQL concepts.
+
+### Rule 5 — Human flexibility comes after generation
+
+The main product value is the workspace after the plan exists.
+
+Users must be able to:
+
+- edit one section
+- edit many sections
+- change capacity
+- re-section/rebalance
+- add or cancel sections
+- change section IDs
+- change remarks
+- change Major/Minor attributes
+- bulk-assign faculty
+- replace faculty
+- clear faculty
+- filter and preview the affected rows before applying a mass change
+- audit what was changed and by whom
+
+### Rule 6 — Server is the rule authority
+
+All complex rules live in backend services. The frontend sends intent, filters, and edits. It does not duplicate planning mathematics.
+
+### Rule 7 — Rust is stateless computation
+
+Rust is a deterministic compute engine. It should receive all relevant inputs explicitly and return a computation result.
+
+Rust must not query or mutate the AcademicPlanning database in the final architecture.
+
+### Rule 8 — Node owns the transaction
+
+Node.js owns the database transaction for generation and editing. Rust never partially commits a plan.
+
+### Rule 9 — Previous plan is a source, not a faculty snapshot
+
+For copy-forward cohorts/programs, the previous plan can provide structure, course rows, sections, capacities, and IDs.
+
+Faculty assignment is never copied automatically into a newly generated cycle.
+
+### Rule 10 — Excel is an output, not an input
+
+The uploaded `Academic Planning AY 2027-28.xlsx` is the golden reference for development/parity testing.
+
+It is not the runtime source of truth.
+
+The runtime source of truth is the database plus the explicit generation rules.
+
+---
+
+# 3. What we learned from the existing implementation
+
+The codebase already contains most of the hard domain pieces needed for this redesign. The problem is primarily orchestration and UX architecture.
+
+Important existing assets to preserve:
+
+| Existing asset | New role |
 |---|---|
-| `Summary` | Two pivots over tab 1 (**section rows**): by School and by Department → `COUNTA(Course Code)` (= number of section rows) and `SUM(Credits)` (= sum of section rows' credits). Grand total 1,799 / 4,537. |
-| `Unique Course Summary` | Same pivot over `Unique Course` tab (909 / 2,420). |
-| `Faculty Sufficiency` | per Department: `B = SUMIFS(credits by dept)`; `C = ROUNDUP(B/12,0)` (**12 credits = one FTE workload**); `D = COUNTIFS('Faculty List'!Department)`; `E` = **hard-coded numbers that do NOT equal D−C** (CDS: 15−27=−12 but E=−9). → **Open Question Q1.** |
-| `Faculty List` | 204 faculty: Emp Code, Name, DOJ, Designation, Faculty-of (school), Reporting Manager, Department, Area. Strength = count per department. |
+| `Annexure` | Curriculum/rulebook source |
+| `AnnexureStudentCourses` | Demand ledger |
+| `StudentsMajorMinor` | Major/minor selection context and allocation provenance |
+| `PlanCycle` | Generation/settings/lifecycle container |
+| `PlanOffering` | Generated course offering snapshot |
+| `PlanSection` | Human-editable section row |
+| `PlanSectionFaculty` | Human faculty assignment |
+| `SectionCoding` | Section letter source |
+| `Faculty`, `Department`, `School`, `Hod`, `Area` | Post-generation ownership/faculty/workflow data |
+| `EndTermSemFacultyFeedback` / `PlanFeedbackIndex` | Faculty picker feedback |
+| `PlanningGrid` and section-edit components | Post-generation workspace |
+| `FacultyPicker` / feedback components | Dean/HOD faculty assignment |
+| planning report queries/exporter | Reporting/export foundation |
+| Rust sectioning engines | Deterministic section calculation |
+
+The current planning queue and job-polling path should not remain the primary generation path.
+
+A concrete frontend/backend contract mismatch currently exists in the old job path: the backend job response exposes a state field while the frontend hook reads a status field, and the backend worker event is not the same event family the frontend hook listens for. That is enough to make a successful run look inert from the UI. The redesign avoids this entire class of failure by making generation direct and returning a complete result.
+
+There is also a likely schema/engine mismatch around `plan_course_policy.balance`: the existing Rust `apply` path queries `balance`, while the original planning schema shown in the earlier phase set does not establish that field. The new design eliminates Rust-side database queries entirely, so this discrepancy cannot survive into the new contract.
 
 ---
 
-## 4. Target architecture
+# 4. Golden workbook findings that the implementation must reproduce
 
+The uploaded reference workbook is not treated as a runtime source, but it is a crucial acceptance oracle.
+
+Observed reference facts:
+
+- Main sheet: `Academic Planning AY 2027-28`
+- Main sheet columns: 20
+- Main sheet data rows: **1,799**
+- Unique course codes: **909**
+- Total section-row credits: **4,537**
+- Unique offerings `(Batch, Semester, Course Code)`: **1,160**
+- Summary includes school and department totals.
+- Faculty sufficiency uses **12 credits per faculty** and produces **383 required faculty** against **204 current faculty**, i.e. **-186 sufficiency**.
+- Section capacity is not always 40. Common capacities include 40, 30, 25, 60, 20, 50, 75, and 150, with special/manual cases.
+- The workbook contains merged section-letter patterns and other manual structures that cannot be reduced to one fixed “capacity 40” rule.
+- The first-year cohorts contain substantial copied-forward structure.
+- The workbook contains 107 rows without Section ID, mostly around first-year material; these must not be treated automatically as errors.
+
+The most important sectioning example remains:
+
+```text
+Demand = 300
+Default capacity = 40
+Minimum tail ratio = 0.75
+
+Naive fill:       40,40,40,40,40,40,40,20
+Tail is below 75% of 40 (30)
+Rebalanced:       40,40,40,40,40,40,30,30
 ```
-                 ┌─────────────────────────────────────────────────────────────┐
-                 │                     React (Chakra v2)                        │
-                 │  Admin Console (P7) · Planning Grid (P7) · Dean/HOD UI (P8)  │
-                 │  Summaries/Sufficiency/Export (P9)                           │
-                 └───────────────────────────────┬─────────────────────────────┘
-                                                 │  /api/planning/*  (JWT, x-device-id)
-┌────────────────────────────────────────────────▼────────────────────────────────────────────┐
-│ Node/Express  (server/)                                                                        │
-│  P1 cycles/config/rules/models  P2 demand+copy-forward  P4 grid CRUD  P5 scope+workflow          │
-│  P6 faculty+feedback            P9 summaries+export+timetable-feed                               │
-│  BullMQ queue `planning` (+ socket.io `planning:*` events)                                      │
-└───────────────┬──────────────────────────────────────────────────────┬──────────────────────┘
-                │ SQL (Sequelize / raw)                               │ HTTP, X-Internal-Key
-                ▼                                                      ▼
-        PostgreSQL schema `app`                          Rust `rust-planning-service` (127.0.0.1:8088)   (P3)
-  (existing tables + new `plan_*`)  ◄── sqlx ───────────  • sectioning plan + apply (writes plan_section)
-                                                          • cycle validation (rules in §7)
-```
 
-**Why Rust here (decision record):** you provided `rust-masterclass-service` as the house pattern (actix-web + sqlx + `X-Internal-Key` + Node proxy + systemd + Makefile). The sectioning and validation logic is **pure, deterministic, heavily unit-testable**, so it lives in an isolated Rust crate with golden tests. Everything that needs Sequelize models, Redis, auth, or socket.io stays in Node. *Honest note:* data volume is small (≈2k rows); Rust is chosen for isolation/testability and consistency with your stack, not raw speed. The sectioning *contract* (Phase 3 §3.2) is language-agnostic, so it could be re-implemented in Node without touching any other phase.
-
-### 4.1 Pipeline (the whole product in 7 steps)
-1. **Cycle** is created for an academic year (P1), with config (default capacity 40, etc.).
-2. **Preflight + Demand** (P2): count distinct students per `(batch, semester, course_code)` from `annexurestudentcourses` for that AY → `plan_offering`.
-3. **Copy-forward** (P2): first-years, PG, foundation & anything with no demand are copied from the previous cycle (batch years shifted −1 to find the source).
-4. **Sectioning** (P3): offerings → sections with IDs (`UGSEM3A…`), balanced sizes, merge support.
-5. **Adjust** (P4): admin tweaks capacity per course/section, re-splits, merges, adds, cancels — locked sections survive re-runs.
-6. **Faculty entry & approval** (P5/P6/P8): HODs fill PF/SF/type/credits/remark (with feedback scores), submit; Deans approve/return; admin locks.
-7. **Reports & export** (P9): Summary, Unique Course, Faculty Sufficiency, Faculty List, plus the 20-column sheet → `.xlsx` identical to today's.
-
-### 4.2 Cycle status machine
-`DRAFT → DEMAND_READY → SECTIONED → FACULTY_ENTRY → UNDER_REVIEW → LOCKED`
-- Backward moves allowed by admin only: `SECTIONED ⇢ DEMAND_READY` (re-run demand), `UNDER_REVIEW ⇢ FACULTY_ENTRY`, `LOCKED ⇢ UNDER_REVIEW` (requires reason, audit-logged).
-- Edits by role/status are defined once, in P5 §4 table. Nobody else re-implements them.
+This exact rule is already represented in the Rust `FillThenRebalance` engine and should become the canonical implementation.
 
 ---
 
-## 5. Data model (summary — full DDL in Phase 1)
+# 5. New lifecycle
 
-New tables (schema `app`, models in `server/models/planning/`):
-`plan_cycle`, `plan_course_policy`, `plan_section_id_rule`, `plan_course_owner`, `plan_offering`, `plan_section`, `plan_section_faculty`, `plan_submission`, `plan_faculty_alias`, `plan_audit_log`.
-Altered existing table: `app.annexurestudentcourses` + `source_type TEXT`, `annexure_id INTEGER` (so we can tell **Major vs Secondary-major vs Minor** route — needed for Excel cols I/J — and trace to the rule row).
+Keep the existing database statuses where practical to minimize migration risk, but simplify their user-facing meaning.
 
-**Capacity resolution order (single function, `resolveCapacity`, used by P2/P3/P4):**
-`section override` > `policy(batch+course)` > `policy(course)` > `policy(area)` > `annexure.capacity (if >0)` > `cycle.default_capacity (40)`.
-
----
-
-## 6. Known weaknesses in existing code we deliberately do NOT fix in place
-- `annexureStudentCoursesController.populate` **TRUNCATEs the whole table globally** and runs from `criteria.enabled` years. We **do not change that behaviour**; the planning engine *reads* the table and refuses to run if the target AY isn't present (P2 preflight). Only one additive change: emit `source_type` and `annexure_id` in the 3 `SELECT`s (P1 Task 7).
-- `annexureStudentCoursesStatsController` computes **student-level** stats. The Excel `Summary` is **section-level**. We leave the old controller untouched and add `planningSummaryController` (P9). Don't "fix" the old one.
-- A student reaching a course through both Major and Minor appears twice (UNION ALL). **Always `COUNT(DISTINCT student_id)`** when counting demand.
-
----
-
-## 7. Validation rule catalogue (shared IDs — implement once, reference everywhere)
-
-| ID | Severity | Rule | Implemented in |
-|---|---|---|---|
-| V001 | ERROR | Offering with `demand_count>0` has no active section | Rust (P3) |
-| V002 | ERROR | `SUM(section.capacity)` < `demand_count` | Rust |
-| V003 | WARN | Active section has NULL `section_id` | Rust |
-| V004 | ERROR | Duplicate `section_id` within one offering | Rust |
-| V005 | ERROR (on submit) | `PF credits + SF credits ≠ course credits` (when PF set) | Node per-edit (P6) **and** Rust cycle-level |
-| V006 | WARN | PF missing/TBD (Excel has 57% TBD — config `allow_tbd_on_submit=true`) | Node/Rust |
-| V007 | ERROR | SF set but PF missing/TBD | Node/Rust |
-| V008 | WARN | Faculty named but employment type empty | Node/Rust |
-| V009 | WARN | Faculty planned load > `faculty.workload` (default 12) | Node (P9) |
-| V010 | ERROR | `capacity` < 1 or > 1000 | Node/Rust |
-| V011 | ERROR | Offering owner (department/school) unresolved | Rust |
-| V012 | ERROR | `credits` not numeric | Rust |
-| V013 | ERROR | Duplicate offering key `(cycle,batch,semester,course_code)` | DB unique |
-| V014 | ERROR | Merged section's `merged_letters` don't all exist/cancelled-consistent | Node (P4) |
-
-Findings shape (everywhere): `{ rule: "V002", severity: "ERROR", offering_id, section_pk, message, hint }`.
-
----
-
-## 8. Cross-cutting conventions (all phases)
-
-1. **No ML.** Pure rules. Every rule has a unit test with a hand-computed case.
-2. **API prefix:** `/api/planning/…`. Auth: `validateToken` on everything; admin-only endpoints add `requireAdmin`; Dean/HOD endpoints use `planningScope` (P5). Responses: success `{ data, meta? }`; failure `{ message, code, details? }` with HTTP 4xx/5xx. (Old controllers return raw arrays; **new code uses the envelope**.)
-3. **Naming:** tables `plan_*`; Sequelize models `Plan*`; files `server/models/planning/Plan*.js`; routes `server/routes/planning*Routes.js`; controllers `server/controllers/planning/*Controller.js`; services `server/service/planning/*.js`.
-4. **Audit:** every mutation writes `plan_audit_log` through `server/service/planning/auditLogger.js` (P1).
-5. **Jobs:** long work (demand run, sectioning apply, export) → BullMQ queue `planning` (`server/queues/planningQueue.js`, `server/workers/planningWorker.js`), progress via `global.io.emit('planning:job', {jobId, state, progress, result|error})`.
-6. **Idempotency & locks:** engine re-runs **never** overwrite rows with `locked=true` or `source='MANUAL'` (P3/P4 define precisely).
-7. **Migrations:** `sequelize.sync()` creates new tables but **never alters existing ones**. Every schema change ships as an idempotent SQL file in `server/db/planning/NNN_*.sql` (P1) *and* the matching model.
-8. **Secrets/env:** new env keys listed in P1 §6 and P3 §6. Never commit `.env`.
-9. **Frontend:** Chakra UI v2 only (no new UI libs), one `src/services/planning/*` HTTP layer, pages in `src/pages/planning/`.
-10. **PR rules:** one PR per Phase task-group; PR description lists files touched against the Phase doc; do not touch files in another Phase's "Owns" list.
-
----
-
-## 9. Golden numbers (the Excel is the acceptance test)
-
-Import the workbook into a baseline cycle (P2 Task 8) and assert (P9 parity endpoint):
-
-| Metric | Expected |
+| Database state | New meaning in UI |
 |---|---|
-| Section rows | **1,799** |
-| Sum of credits over section rows | **4,537** |
-| Unique course codes | **909** |
-| Sum of credits over unique rows | **2,420** |
-| By School (rows / credits) | Business 464/1,157 · Communication 264/644 · CDS 105/315 · Design,Art&Perf 209/523 · Liberal Ed 757/1,898 |
-| By Dept (rows / credits) | CDS 105/315 · DAP 209/523 · Economics 121/371 · Entrepreneurship 102/208 · Finance 114/312 · HRM 58/142 · Humanities&Lang 377/814 · Marketing 81/210 · Media&Journalism 264/644 · Ops&Analytics 109/285 · Phys&Nat Sci 54/139 · Psych 102/290 · Social Sci 103/284 |
-| Unique by Dept (courses/credits) | CDS 76/247 · DAP 108/289 · Econ 57/185 · Entrep 63/137 · Fin 39/96 · HRM 35/84 · H&L 128/314 · Mktg 39/97 · M&J 154/387 · O&A 59/146 · PNS 37/104 · Psych 31/92 · SocSci 83/242 |
-| Faculty required (`ROUNDUP(credits/12)`) | total **383** (sum of per-dept roundups) |
-| Faculty strength | total **204** |
-| Distinct PF names | 318 (incl. `TBD`) |
+| `DRAFT` | Cycle exists, no generated plan yet |
+| `SECTIONED` | Plan has been generated and is ready for editing/faculty assignment |
+| `FACULTY_ENTRY` | Department/HOD/Dean assignment stage |
+| `UNDER_REVIEW` | Review/approval |
+| `LOCKED` | Finalized |
 
-For **engine-generated** cycles (not the baseline) exact equality is not expected — the parity report lists differences per `(batch, semester, course_code)` for human review.
+`DEMAND_READY` can remain for backwards compatibility with old cycles, but no new cycle should require a user to see or operate a separate demand stage.
 
----
+During a direct generation request the lifecycle is transient:
 
-## 10. Team split & dependency graph
-
-| Member | Track | Phases | Primary tech |
-|---|---|---|---|
-| **A** | Data & Engine | **P1** Foundation · **P2** Demand & Copy-forward · **P3** Rust Sectioning & Validation | Postgres, Node, Rust |
-| **B** | Workflow & Faculty | **P4** Planning Grid API · **P5** Access & Approval Workflow · **P6** Faculty Assignment & Feedback | Node/Express, Sequelize |
-| **C** | Frontend & Reporting | **P7** Shell & Admin Console · **P8** Dean/HOD Interface · **P9** Summaries, Sufficiency, Export, Timetable feed | React/Chakra, exceljs |
-
+```text
+DRAFT
+  -> acquire generation lock
+  -> load inputs
+  -> build demand + copy-forward IR
+  -> Rust section calculation
+  -> validate IR
+  -> DB transaction
+  -> SECTIONED
 ```
-P1 ──┬─► P2 ─► P3 ─────────────────────────────┐
-     ├─► P4 ─► P5 ─► P6 ───────────────────────┤──► integration week (see §11)
-     └─► P7 ─► P8 (needs P5+P6 contracts)      │
-              └─► P9 (needs P2 baseline import + P6 data)
+
+There is no user-visible intermediate state.
+
+---
+
+# 6. Team allocation
+
+## Team A — Engine / Backend Generation
+
+### Phase 1
+Direct execution, contract reset, queue removal for planning.
+
+### Phase 2
+Deterministic plan generator: Annexure + demand + copy-forward + normalisation.
+
+### Phase 3
+Rust stateless section planner + Node integration + golden section tests.
+
+Team A owns the **generation engine**.
+
+---
+
+## Team B — Persistence / Editing / Console
+
+### Phase 4
+Plan persistence, summary/statistics, generation result API.
+
+### Phase 5
+Surgical editing API, bulk operations, audit/change sets.
+
+### Phase 6
+Planning Console redesign and settings UX.
+
+Team B owns the **data mutation and planning management layer**.
+
+---
+
+## Team C — Workspace / Faculty / Final Product
+
+### Phase 7
+Planning Grid transformation into a high-flexibility editing workspace.
+
+### Phase 8
+Faculty, feedback, HOD/Dean assignment, review workflow.
+
+### Phase 9
+Reports, Excel export, timetable readiness, parity tests, hardening, and end-to-end validation.
+
+Team C owns the **human planning experience**.
+
+---
+
+# 7. Dependency / merge order
+
+```mermaid
+graph TD
+    P1[Phase 1\nContract + Direct Execution] --> P2[Phase 2\nGenerator]
+    P1 --> P3[Phase 3\nRust Engine]
+    P2 --> P3
+    P2 --> P4[Phase 4\nPersistence + Summary]
+    P3 --> P4
+    P4 --> P5[Phase 5\nSurgical Editing API]
+    P4 --> P6[Phase 6\nConsole + Settings]
+    P5 --> P7[Phase 7\nGrid Workspace]
+    P6 --> P7
+    P4 --> P8[Phase 8\nFaculty + Workflow]
+    P7 --> P8
+    P7 --> P9[Phase 9\nReports + Hardening]
+    P8 --> P9
 ```
-- **P1 is the only hard blocker. Target: 2–3 working days.** B and C start with the *API contracts in §12 + fixtures* so they never wait on A beyond P1.
-- **File-conflict firewall:** P1 creates *stub* route files, stub pages and registration blocks. Each phase fills only its own stubs (listed in each doc's **Owns** section).
+
+Recommended merge order:
+
+```text
+A1 -> A2 -> A3
+          \      
+           -> B4 -> B5 -> B6
+                       \     \
+                        -> C7 -> C8 -> C9
+```
+
+Parallel work is allowed only after the endpoint/data contracts in the preceding phase are frozen.
 
 ---
 
-## 11. Integration week checklist (everyone)
-1. Run baseline import (P2) → `GET /api/planning/cycles/:baselineId/parity` all green on §9.
-2. Create real cycle AY 2027-28 → preflight → demand → copy-forward → sectioning → compare with baseline (diff report).
-3. HOD (test user) fills 20 sections incl. PF/SF split; feedback chips show; submit → Dean returns → fix → approve → admin locks.
-4. Export `.xlsx`, open in Excel, tab/column order identical to the original.
-5. Run each Phase's acceptance checklist again on the merged branch.
+# 8. Old phase disposition
+
+| Old phase | Disposition |
+|---|---|
+| P1 Foundation | **Superseded as architecture**; keep the planning tables/models already useful |
+| P2 Demand/Copy Forward | **Reimplemented inside new Phase 2** |
+| P3 Rust Sectioning | **Reimplemented as stateless Rust in new Phase 3** |
+| P4 Grid API | **Retained and extended in Phase 5 + Phase 7** |
+| P5 Access/Workflow | **Retained; simplified in Phase 8** |
+| P6 Faculty/Feedback | **Retained and integrated in Phase 8** |
+| P7 UI shell/admin console | **Superseded by Phase 6** |
+| P8 Dean/HOD workspace | **Retained and simplified in Phase 8** |
+| P9 Reports/export | **Retained/expanded in Phase 9** |
+| P10 Guided start API | **Superseded** by one direct generation contract |
+| P11 Planning Home / Guided flow | **Superseded** |
+| P12 Stabilization/contracts | Folded into every phase; final contract checks in Phase 9 |
+| P13 Ownership | Ownership is incorporated into Phase 2 + Phase 6 admin settings |
+| P14 Flexible sectioning | Reimplemented more broadly in Phase 5 + Phase 7 |
+| P15 Remove Excel / Year 1 seed | Keep **remove runtime Excel dependency**; year-1 becomes deterministic copy-forward |
+| P17 Remove Planning Home | Superseded by the new Console UX in Phase 6 |
+
+Do not implement retired queue handlers merely because old phase docs mention them.
 
 ---
 
-## 12. API contract index (frozen at end of P1; changes need an OVERVIEW PR)
+# 9. New source-of-truth matrix
 
-| Method & path | Phase | Notes |
-|---|---|---|
-| `GET/POST /cycles`, `GET/PATCH /cycles/:id`, `POST /cycles/:id/transition` | P1 | |
-| `GET/PUT /cycles/:id/policies` · `GET/PUT /section-id-rules` · `GET/PUT /course-owners` | P1 | |
-| `POST /cycles/:id/demand/preflight` · `POST /cycles/:id/demand/run` · `POST /cycles/:id/copy-forward/run` · `POST /import/xlsx` · `GET /jobs/:jobId` | P2 | |
-| `POST /cycles/:id/sections/generate` · `POST /cycles/:id/validate` | P3 (via Node proxy) | |
-| `GET /cycles/:id/offerings` · `GET /cycles/:id/sections` · `GET /cycles/:id/sections/unique` · `GET /offerings/:id` · `GET /sections/:pk/history` · `PATCH /sections/:pk` · `DELETE /sections/:pk` · `POST /sections/merge` · `POST /sections/:pk/unmerge` · `POST /sections/bulk-update` · `PATCH /offerings/:id` · `POST /offerings/:id/resplit` · `POST /offerings/:id/sections` · `POST /offerings/:id/reletter` | P4 | Planning Grid CRUD, capacity resplit, merge/unmerge, and history |
-| `GET /me/scope` · `GET /cycles/:id/submissions` · `POST /cycles/:id/submissions/:departmentId/{submit|return|approve}` | P5 | |
-| `GET /faculty/search` · `GET /faculty/:id/feedback-summary` · `PUT /sections/:pk/faculty` · `POST /sections/bulk-assign` · `GET/POST /faculty/aliases` · `GET /faculty/unlinked` | P6 | |
-| `GET /cycles/:id/summary/{school|department|unique-courses|faculty-sufficiency|faculty-list|faculty-load}` · `GET /cycles/:id/export.xlsx` · `GET /cycles/:id/parity` · `GET /cycles/:id/timetable-feed` | P9 | |
-
-Rust internal (never exposed to browser): `POST /v1/sectioning/plan`, `POST /v1/sectioning/apply`, `POST /v1/validate/cycle`, `GET /health` on `127.0.0.1:8088`.
+| Data | Source of truth | Used at generation | Editable after generation |
+|---|---|---:|---:|
+| Course title/credits | Annexure | Yes | Yes, with controlled manual override |
+| Batch / academic year | Cycle + source records | Yes | Yes only through explicit admin operation |
+| Major/minor demand | AnnexureStudentCourses | Yes | Not manually edited at section row level |
+| Student major/minor selections | StudentsMajorMinor / allocation provenance | Indirectly | No |
+| Previous structure | Previous PlanCycle | Yes for copy-forward | Yes post-generation |
+| Capacity default | PlanCycle settings | Yes | Yes |
+| Course-specific capacity | PlanCoursePolicy | Yes | Yes through settings/admin |
+| Section letters | SectionCoding + deterministic rule | Yes | Yes via controlled reletter operation |
+| Faculty | Faculty table | No | Yes |
+| Faculty feedback | EndTermSemFacultyFeedback / PlanFeedbackIndex | No | Read-only signal in picker |
+| Ownership | Annexure + resolved master data + manual owner override | Yes | Yes in admin settings |
+| Classroom | ClassroomMaster | No | Future timetable integration |
+| Excel | Export artifact | No | N/A |
 
 ---
 
-## 13. Assumptions I made — **please confirm or correct** (each is switchable by config unless noted)
+# 10. API contract philosophy
 
-| # | Assumption | If wrong |
-|---|---|---|
-| Q1 | `Faculty Sufficiency` = `Strength − Required`. The Excel's column E is hard-coded and inconsistent with D−C. | Tell us the true rule; it's one function (`P9 §3.4`). |
-| Q2 | "Second and fourth years" means **UG years 2, 3, 4** are demand-driven (major/minor); **Year 1, PG (PGB/PGC/PGPEI/MSC/PHD), and Foundation Core** are copy-forward. | Flip `config.demand_years` in cycle. |
-| Q3 | Default sectioning = **fill to capacity, then rebalance the tail** (300 @40 → 40×6 + 30 + 30), with `min_tail_ratio=0.75`. | Switch `sectioning_strategy` to `EVEN`. |
-| Q4 | If a course is reached as Core by some students and Elective by others in the same route (major), offering attribute = `Core`. | One function in P2. |
-| Q5 | `SectionCoding` supplies the ordered letter list; if empty, generator `A…Z, AA…ZZ, AAA…` is used. | Phase 1 discovery shows the real rows. |
-| Q6 | Dean/HOD identity is matched by **e-mail**: `User.email` ↔ `School.email_id` (Dean) / `Hod.email` (HOD). No new roles created. | P5 has a single resolver to change. |
-| Q7 | Faculty Strength counts all `faculty` rows with `active` truthy per `department_id` (Excel counts all 204 incl. Adjunct). | `config.strength_filter`. |
-| Q8 | Timetable project will consume a flat feed (P9 §3.6); no timetable tables now. | — |
+Every planning mutation endpoint must return a predictable envelope:
+
+```json
+{
+  "data": {},
+  "meta": {
+    "request_id": "..."
+  }
+}
+```
+
+Every planning error should use:
+
+```json
+{
+  "error": {
+    "code": "PLANNING_INPUT_MISSING",
+    "message": "No course allocation exists for AY 2027-28.",
+    "details": {}
+  },
+  "meta": {
+    "request_id": "..."
+  }
+}
+```
+
+Frontend code must branch on `error.code`, not on message text.
+
+The direct generation result must include at least:
+
+```json
+{
+  "cycle_id": 123,
+  "status": "SECTIONED",
+  "summary": {
+    "section_rows": 1799,
+    "offerings": 1160,
+    "unique_courses": 909,
+    "total_credits": 4537,
+    "faculty_assigned": 0
+  },
+  "source_summary": {
+    "demand_offerings": 803,
+    "copied_forward_offerings": 357,
+    "manual_offerings": 0
+  },
+  "warnings": []
+}
+```
+
+Do not return BullMQ job IDs for this operation.
+
+---
+
+# 11. Generation algorithm at a glance
+
+```text
+1. Validate cycle.
+2. Lock cycle for generation.
+3. Load the Annexure rules for the target AY.
+4. Load allocated student-course demand.
+5. Determine cohort year for each batch.
+6. For demand-driven cohorts/programs:
+      aggregate demand by batch + semester + course_code.
+7. For carry-forward cohorts/programs:
+      map previous plan to the target batch.
+8. Resolve ownership from Annexure/master data, then explicit manual overrides.
+9. Resolve effective capacity.
+10. Build in-memory Plan IR.
+11. Send sectioning inputs to Rust.
+12. Receive section sizes + canonical IDs.
+13. Merge Rust output into Plan IR.
+14. Validate no duplicate course/section keys.
+15. Persist offerings and sections in one transaction.
+16. Remove/avoid faculty assignments on newly generated rows.
+17. Mark cycle SECTIONED.
+18. Return summary + warnings.
+```
+
+Every step except the Rust calculation is business logic owned by Node.js.
+
+---
+
+# 12. Post-generation editing model
+
+The post-generation API must accept **intent**, not implementation details.
+
+Preferred shape:
+
+```json
+POST /api/planning/cycles/123/edits/preview
+{
+  "scope": "sections",
+  "filters": {
+    "batch": ["UGLE2026"],
+    "semester": ["Sem-3"],
+    "course_code": ["ACCT201"]
+  },
+  "operation": {
+    "type": "SET_CAPACITY",
+    "value": 35
+  }
+}
+```
+
+The server responds with a count and a sample, then the user confirms:
+
+```json
+POST /api/planning/cycles/123/edits/apply
+{
+  "change_set_id": "...",
+  "scope": "sections",
+  "filters": {...},
+  "operation": {...},
+  "reason": "Increase section size for accreditation workshop"
+}
+```
+
+The backend re-resolves the filter. Never trust the preview's row IDs alone for a mass edit.
+
+---
+
+# 13. UI mental model
+
+The final UI should feel like this:
+
+```text
+Academic Planning
+
+[AY 2027-28 ▼]     [Generate / Regenerate Plan]
+
+--------------------------------------------------
+Plan generated
+1,799 sections · 1,160 offerings · 909 courses
+--------------------------------------------------
+
+[ Search courses, batches, faculty ... ] [Filters]
+
+[ Edit capacity ] [ Re-section ] [ Assign faculty ] [ Remark ] [ More ]
+
+□ UGLE2026  Sem-3  ACCT201  A  40  ...
+□ UGLE2026  Sem-3  ACCT201  B  40  ...
+□ UGLE2026  Sem-3  ACCT201  C  40  ...
+...
+
+Click any row → inspector
+Select multiple → bulk toolbar
+
+[Apply Rule] → choose filters → preview affected rows → confirm
+```
+
+The user should not have to understand how the system got those rows.
+
+---
+
+# 14. Required validation categories
+
+Every implementation phase must include tests for:
+
+- normal case
+- empty input
+- duplicate input
+- invalid cycle state
+- permission denial
+- concurrent mutation
+- partial/missing source data
+- service unavailable
+- transaction rollback
+- special section IDs
+- non-default capacities
+- merged section letters
+- copy-forward edge cases
+- “no faculty assigned yet” state
+
+---
+
+# 15. Definition of done for the whole redesign
+
+The redesign is complete only when all of the following are true:
+
+### Generation
+
+- User clicks **Generate Plan** once.
+- No planning BullMQ job is created.
+- Browser gets an explicit loading state and then a deterministic success/error result.
+- Generation creates a populated plan with zero faculty assignments.
+- Demand-driven sectioning handles tail rebalancing.
+- First-year and non-demand-driven programs are copied from the previous plan according to configured rules.
+- Ownership is populated from real master data without importing Excel.
+
+### Editing
+
+- A user can edit one section quickly.
+- A user can edit hundreds of sections using filter + preview + apply.
+- Re-sectioning works without manual section-by-section work.
+- Audit history identifies who changed what.
+- Locked plans cannot be mutated.
+
+### Faculty
+
+- HOD/Dean can search faculty.
+- Feedback is visible in the picker when available.
+- Primary/Secondary and Regular/Visiting are supported.
+- Faculty assignment is completely separate from plan generation.
+
+### Reporting
+
+- Summary is generated from live plan data.
+- Unique course summary works.
+- Faculty sufficiency works.
+- Excel output matches the expected workbook layout.
+- Reference parity checks can be run in tests.
+
+### Reliability
+
+- Rust endpoint is directly testable.
+- Node/Rust contract test catches mismatches.
+- A Rust outage fails safely without partial DB writes.
+- No generation route depends on Redis.
+- No frontend component depends on `job.status`/`job.state` for generation.
+
+---
+
+# 16. Engineer instructions
+
+Each engineer must:
+
+1. Read this overview completely.
+2. Read their assigned phase document before touching code.
+3. Modify only files listed in the phase unless a listed dependency requires a tiny import/router change.
+4. Do not “clean up” unrelated code.
+5. Do not rename existing tables/models casually.
+6. Do not introduce a second planning data model.
+7. Do not implement features from later phases early unless explicitly required by the phase.
+8. Run every verification command listed in the phase.
+9. Include a PR note containing:
+   - changed files
+   - migration run
+   - tests run
+   - exact endpoint smoke results
+   - any deviations from the MD
+10. If an instruction conflicts with an old phase document, follow this redesign document and note the conflict in the PR.
+
+---
+
+# 17. Final note on the Rust/Node boundary
+
+The most important architectural boundary is:
+
+```text
+Node.js:
+    domain rules
+    source loading
+    copy-forward
+    demand aggregation
+    ownership
+    persistence
+    audit
+    authorization
+
+Rust:
+    deterministic mathematics
+    section sizing
+    section-letter generation
+    stateless validation primitives
+```
+
+This makes the system easier to debug than the current design where Rust can independently read and mutate planning tables.
+
+The direct call should therefore be boring:
+
+```text
+Node builds request
+   ↓
+HTTP POST /v1/sectioning/plan
+   ↓
+Rust validates JSON
+   ↓
+Rust computes sections
+   ↓
+Rust returns JSON
+   ↓
+Node validates response
+   ↓
+Node commits transaction
+```
+
+That simplicity is intentional.

@@ -399,7 +399,7 @@ pub async fn apply_sectioning(pool: &PgPool, req: ApplyReq) -> Result<ApplyResp,
             area: offering.area.as_deref(),
         };
 
-        let (cap, cap_src) =
+        let (cap, cap_src, strategy) =
             capacity::resolve(cycle.default_capacity, &policies, &scope, annexure_cap);
 
         let parsed = semester::parse(Some(&offering.semester));

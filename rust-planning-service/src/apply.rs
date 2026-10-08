@@ -174,7 +174,7 @@ pub async fn apply_sectioning(pool: &PgPool, req: ApplyReq) -> Result<ApplyResp,
         .and_then(|v| v.as_str())
         .unwrap_or("SIZE");
 
-    let strategy = match cycle.sectioning_strategy.as_str() {
+    let _strategy = match cycle.sectioning_strategy.as_str() {
         "EVEN" | "Even" => Strategy::Even,
         _ => Strategy::FillThenRebalance,
     };

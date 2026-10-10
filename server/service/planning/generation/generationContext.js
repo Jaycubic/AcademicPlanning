@@ -30,6 +30,7 @@ function createGenerationContext({ cycle = {}, actor = {}, requestId = null, opt
   };
 
   return {
+    cycle: cycle || null,
     cycleId: cycle.id !== undefined ? cycle.id : null,
     academicYear: cycle.academic_year || cycle.academicYear || '',
     annexureAcademicYear: cycle.annexure_academic_year || cycle.annexureAcademicYear || cycle.academic_year || '',

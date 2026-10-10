@@ -265,7 +265,7 @@ function scopeWhere(req, alias = 'o') {
   const scopeDepartmentIds = scope?.departments?.map(d => Number(d.id)).filter(id => !isNaN(id)) || [];
   if (scopeDepartmentIds.length > 0) {
     return {
-      sql: ` AND ${alias}.department_id = ANY(:scopeDepartmentIds)`,
+      sql: ` AND ${alias}.department_id IN (:scopeDepartmentIds)`,
       replacements: { scopeDepartmentIds },
     };
   }

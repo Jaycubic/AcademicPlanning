@@ -12,7 +12,7 @@ export const generationService = {
    */
   async generate(cycleId, settingsOverride = {}) {
     return api('POST', `/cycles/${cycleId}/generate`, {
-      data: settingsOverride,
+      data: { force: true, ...settingsOverride },
     });
   },
 

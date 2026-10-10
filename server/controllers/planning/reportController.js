@@ -22,6 +22,7 @@ const {
 } = require('../../service/planning/reports/currentPlanSummary');
 const goldenParity = require('../../service/planning/reports/goldenParity');
 const timetableReadiness = require('../../service/planning/reports/timetableReadiness');
+const { buildPlanningWorkbook } = require('../../service/planning/reports/xlsxExporter');
 
 /**
  * Extracts scope department IDs for non-admin requests.
@@ -226,6 +227,64 @@ const reportController = {
   },
 
   /**
+   * GET /api/planning/cycles/:id/export
+   * Direct Excel streaming download handled synchronously by Node.js.
+   */
+  async directExport(req, res) {
+    try {
+      const cycleId = parseInt(req.params.id, 10);
+      const cycle = await PlanCycle.findByPk(cycleId);
+      if (!cycle) {
+        return res.status(404).json({ message: 'Cycle not found', code: 'CYCLE_NOT_FOUND' });
+      }
+
+      permissionGate.assert(req, { action: 'REPORT_READ', cycle });
+
+      const scope = req?.planningScope;
+      const user = req?.user;
+      const isAdmin = (scope && scope.is_admin) || (user && user.role === 'admin');
+
+      let exportScope = req.query?.scope || req.body?.scope || 'FULL';
+      let rawDeptIds = req.query?.department_ids || req.body?.department_ids || null;
+      let departmentIds = null;
+
+      if (typeof rawDeptIds === 'string') {
+        departmentIds = rawDeptIds.split(',').map(Number).filter(id => !isNaN(id));
+      } else if (Array.isArray(rawDeptIds)) {
+        departmentIds = rawDeptIds.map(Number).filter(id => !isNaN(id));
+      }
+
+      // Non-admins are forced to DEPARTMENT scope with their own departments
+      if (!isAdmin) {
+        exportScope = 'DEPARTMENT';
+        departmentIds = scope?.departments?.map(d => Number(d.id)).filter(id => !isNaN(id)) || [];
+      } else if (exportScope === 'DEPARTMENT' && Array.isArray(departmentIds)) {
+        departmentIds = departmentIds.map(Number).filter(id => !isNaN(id));
+      }
+
+      const workbook = await buildPlanningWorkbook(cycleId, {
+        scope: exportScope,
+        department_ids: departmentIds,
+      });
+
+      const safeYear = (cycle.academic_year || `cycle_${cycleId}`).replace(/[^a-zA-Z0-9_-]/g, '_');
+      const filename = `Academic_Planning_${safeYear}.xlsx`;
+
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      );
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+
+      await workbook.xlsx.write(res);
+      res.end();
+    } catch (err) {
+      console.error('[reportController.directExport]', err);
+      return handleError(res, err, 'directExport');
+    }
+  },
+
+  /**
    * POST /api/planning/cycles/:id/export
    */
   async startExport(req, res) {
@@ -253,23 +312,33 @@ const reportController = {
         departmentIds = departmentIds.map(Number).filter(id => !isNaN(id));
       }
 
-      const job = await addPlanningJob('EXPORT_XLSX', {
-        cycleId,
-        scope: exportScope,
-        department_ids: departmentIds,
-        user: {
-          userId: user?.userId || null,
-          username: user?.username || null,
-        },
-      });
+      // Check if client requested direct export
+      if (req.query?.direct === 'true' || req.body?.direct === true) {
+        return reportController.directExport(req, res);
+      }
 
-      return res.status(202).json({
-        data: {
-          jobId: job.id,
-          type: 'EXPORT_XLSX',
+      try {
+        const job = await addPlanningJob('EXPORT_XLSX', {
           cycleId,
-        },
-      });
+          scope: exportScope,
+          department_ids: departmentIds,
+          user: {
+            userId: user?.userId || null,
+            username: user?.username || null,
+          },
+        });
+
+        return res.status(202).json({
+          data: {
+            jobId: job.id,
+            type: 'EXPORT_XLSX',
+            cycleId,
+          },
+        });
+      } catch (jobErr) {
+        console.warn('[reportController.startExport] BullMQ queue unavailable, falling back to direct export:', jobErr.message);
+        return reportController.directExport(req, res);
+      }
     } catch (err) {
       return handleError(res, err, 'startExport');
     }

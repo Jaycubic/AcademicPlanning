@@ -58,6 +58,12 @@ PlanCourseOwner.belongsTo(Area, { foreignKey: 'area_id', as: 'areaRecord' });
 PlanOffering.belongsTo(Department, { foreignKey: 'department_id', as: 'departmentRecord' });
 PlanOffering.belongsTo(School, { foreignKey: 'school_id', as: 'schoolRecord' });
 
+// Faculty <-> Department
+if (!Faculty.associations?.department && !Faculty.associations?.Department) {
+  Faculty.belongsTo(Department, { foreignKey: 'department_id' });
+  Department.hasMany(Faculty, { foreignKey: 'department_id' });
+}
+
 module.exports = {
   PlanCycle,
   PlanCoursePolicy,

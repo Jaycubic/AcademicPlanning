@@ -20,7 +20,7 @@ function buildScopeClause(scopeDepartmentIds, alias = 'o') {
     return { sql: ' AND FALSE', replacements: {} };
   }
   return {
-    sql: ` AND ${alias}.department_id = ANY(:scopeDepartmentIds)`,
+    sql: ` AND ${alias}.department_id IN (:scopeDepartmentIds)`,
     replacements: { scopeDepartmentIds: ids },
   };
 }

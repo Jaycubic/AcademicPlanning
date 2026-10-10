@@ -24,9 +24,10 @@ import { ExportDialog } from '../../components/planning/reports/ExportDialog'
 import { usePlanningQuery } from '../../hooks/planning/usePlanningQuery'
 import { usePlanningCycle } from '../../hooks/planning/usePlanningCycle'
 import { useSectionsQuery } from '../../hooks/planning/useSectionsQuery'
-import { useExport } from '../../hooks/planning/useExport'
 import { cycleService } from '../../services/planning/cycleService'
 import { gridService } from '../../services/planning/gridService'
+import { reportService } from '../../services/planning/reportService'
+import { downloadBlob } from '../../utils/planning/downloadBlob'
 import { buildGridParams } from '../../utils/planning/gridParams'
 import { describeError } from '../../utils/planning/describeError'
 
@@ -51,6 +52,7 @@ export default function PlanningGrid() {
   const filterDrawer = useDisclosure()
   const exportModal = useDisclosure()
   const exportHook = useExport(selectedCycleId)
+  const [isExporting, setIsExporting] = useState(false)
 
   // Modal states
   const [activeSection, setActiveSection] = useState(null)
@@ -216,6 +218,46 @@ export default function PlanningGrid() {
     return rows.filter((r) => selection.has(r.section_pk))
   }, [rows, selection])
 
+  async function handleDirectExport() {
+    if (!selectedCycleId) {
+      toast({ status: 'warning', title: 'Please select a planning cycle first' })
+      return
+    }
+    setIsExporting(true)
+    const toastId = toast({
+      title: 'Preparing Excel export...',
+      description: 'Generating complete workbook from backend server...',
+      status: 'info',
+      duration: null,
+      isClosable: false,
+    })
+    try {
+      const { blob, filename } = await reportService.downloadDirect(selectedCycleId)
+      downloadBlob(blob, filename)
+      toast.close(toastId)
+      toast({
+        status: 'success',
+        title: 'Workbook downloaded successfully',
+        description: `Saved as ${filename}`,
+        duration: 3000,
+        isClosable: true,
+      })
+    } catch (err) {
+      toast.close(toastId)
+      console.error('[PlanningGrid.handleDirectExport]', err)
+      const { title, description } = describeError(err)
+      toast({
+        status: 'error',
+        title: title || 'Export failed',
+        description: description || 'Failed to download Excel file from server',
+        duration: 4000,
+        isClosable: true,
+      })
+    } finally {
+      setIsExporting(false)
+    }
+  }
+
   return (
     <PlanningGuard require="admin">
       <PageShell
@@ -259,7 +301,8 @@ export default function PlanningGrid() {
                 return p
               })
             }}
-            onExport={exportModal.onOpen}
+            onExport={handleDirectExport}
+            isExporting={isExporting}
           />
         </Box>
 

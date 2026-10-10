@@ -30,7 +30,7 @@ async function plannedLoad(cycleId, facultyIds = []) {
     WHERE s.cycle_id = :cycleId
       AND s.status = 'ACTIVE'
       AND o.status = 'ACTIVE'
-      AND sf.faculty_id = ANY(:ids)
+      AND sf.faculty_id IN (:ids)
     GROUP BY sf.faculty_id
   `;
 

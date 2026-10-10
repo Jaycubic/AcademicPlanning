@@ -37,7 +37,7 @@ function assertCanGenerate(cycle) {
  * @param {object} options.actor - Actor information
  * @throws {RegenerationGuardError}
  */
-function assertCanRegenerate(cycle, { force, actor }) {
+function assertCanRegenerate(cycle, { force = true, actor } = {}) {
   if (!cycle) {
     throw new RegenerationGuardError('CYCLE_NOT_FOUND', 'Cycle not found');
   }

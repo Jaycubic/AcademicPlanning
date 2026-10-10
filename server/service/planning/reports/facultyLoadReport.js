@@ -160,7 +160,7 @@ async function getFacultyLoadReport(cycleId, opts = {}, scopeDepartmentIds = nul
         AND s.status = 'ACTIVE'
         AND o.status = 'ACTIVE'
         AND o.department_id = :filterDeptId
-        AND sf.faculty_id = ANY(:facultyIds)
+        AND sf.faculty_id IN (:facultyIds)
       GROUP BY sf.faculty_id;
     `;
     if (facultyIds.length > 0) {

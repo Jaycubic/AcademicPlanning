@@ -30,7 +30,7 @@ function normalizeGenerationRequest(body = {}, cycleId = null) {
 
   const rawOptions = body?.options && typeof body.options === 'object' ? body.options : body;
 
-  const force = Boolean(rawOptions.force);
+  const force = rawOptions.force !== undefined ? Boolean(rawOptions.force) : true;
 
   let defaultCapacity = null;
   const rawCap = rawOptions.defaultCapacity !== undefined ? rawOptions.defaultCapacity : rawOptions.default_capacity;

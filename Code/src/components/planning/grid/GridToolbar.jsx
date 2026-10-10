@@ -31,6 +31,7 @@ export function GridToolbar({
   totalCount = 0,
   onPageChange,
   onExport,
+  isExporting = false,
 }) {
   return (
     <Flex direction="column" gap={3}>
@@ -99,6 +100,8 @@ export function GridToolbar({
             variant="outline"
             leftIcon={<Icon as={ArrowDownTrayIcon} boxSize={4} />}
             onClick={onExport}
+            isLoading={isExporting}
+            loadingText="Exporting..."
             borderRadius="8px"
           >
             Export

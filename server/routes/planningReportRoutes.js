@@ -19,7 +19,11 @@ router.get('/cycles/:id/summary/faculty-sufficiency', reportController.getFacult
 router.get('/cycles/:id/summary/faculty-list', reportController.getFacultyList);
 router.get('/cycles/:id/summary/faculty-load', reportController.getFacultyLoad);
 
-// Export Job and Download
+// Export Job and Direct Download
+router.get('/cycles/:id/export', reportController.directExport);
+router.get('/cycles/:id/export-xlsx', reportController.directExport);
+router.get('/cycles/:id/export/direct', reportController.directExport);
+router.post('/cycles/:id/export/direct', reportController.directExport);
 router.post('/cycles/:id/export', reportController.startExport);
 router.get('/exports/:fileId', reportController.downloadExport);
 

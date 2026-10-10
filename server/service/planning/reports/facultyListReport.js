@@ -43,7 +43,7 @@ async function getFacultyList(cycleId, opts = {}, scopeDepartmentIds = null) {
     if (ids.length === 0) {
       whereClauses.push('FALSE');
     } else {
-      whereClauses.push('f.department_id = ANY(:scopeDepartmentIds)');
+      whereClauses.push('f.department_id IN (:scopeDepartmentIds)');
       replacements.scopeDepartmentIds = ids;
     }
   }

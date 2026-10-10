@@ -158,9 +158,9 @@ test('permissionGate: scopeWhere generates correct SQL snippet', () => {
   assert.equal(adminRes.sql, '');
   assert.deepEqual(adminRes.replacements, {});
 
-  // Scoped user: parameterized ANY(:scopeDepartmentIds)
+  // Scoped user: parameterized IN (:scopeDepartmentIds)
   const hodRes = scopeWhere(hodReq, 'o');
-  assert.equal(hodRes.sql, ' AND o.department_id = ANY(:scopeDepartmentIds)');
+  assert.equal(hodRes.sql, ' AND o.department_id IN (:scopeDepartmentIds)');
   assert.deepEqual(hodRes.replacements, { scopeDepartmentIds: [10] });
 
   // Unprivileged user with no departments: AND FALSE

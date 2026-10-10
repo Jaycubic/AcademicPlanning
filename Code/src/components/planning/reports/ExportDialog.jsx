@@ -28,6 +28,8 @@ import {
   DocumentArrowDownIcon,
 } from '@heroicons/react/24/outline';
 import { JobProgress } from '../JobProgress';
+import { reportService } from '../../../services/planning/reportService';
+import { downloadBlob } from '../../../utils/planning/downloadBlob';
 
 export function ExportDialog({
   isOpen,
@@ -41,6 +43,7 @@ export function ExportDialog({
   const [scopeMode, setScopeMode] = useState('FULL'); // 'FULL' | 'PLANNING_ONLY'
   const [filterDept, setFilterDept] = useState(false);
   const [selectedDeptId, setSelectedDeptId] = useState('');
+  const [isDirectDownloading, setIsDirectDownloading] = useState(false);
 
   const {
     start,
@@ -64,6 +67,24 @@ export function ExportDialog({
       await start(body);
     } catch (err) {
       console.error('[ExportDialog] Start export failed:', err);
+    }
+  }
+
+  async function handleDirectDownload() {
+    setIsDirectDownloading(true);
+    try {
+      const isDeptScope = !isAdmin || scopeMode === 'PLANNING_ONLY' || filterDept;
+      const params = {
+        scope: isDeptScope ? 'DEPARTMENT' : 'FULL',
+        ...(filterDept && selectedDeptId ? { department_ids: selectedDeptId } : {}),
+      };
+      const { blob, filename: resolvedFilename } = await reportService.downloadDirect(cycleId, params);
+      downloadBlob(blob, resolvedFilename || 'Academic_Planning.xlsx');
+      handleClose();
+    } catch (err) {
+      console.error('[ExportDialog] Direct download failed:', err);
+    } finally {
+      setIsDirectDownloading(false);
     }
   }
 
@@ -239,11 +260,22 @@ export function ExportDialog({
               </Button>
               <Button
                 size="sm"
+                variant="outline"
+                colorScheme="blue"
+                leftIcon={<Icon as={ArrowDownTrayIcon} />}
+                isLoading={isDirectDownloading}
+                loadingText="Downloading..."
+                onClick={handleDirectDownload}
+              >
+                Instant Download
+              </Button>
+              <Button
+                size="sm"
                 colorScheme="blue"
                 leftIcon={<Icon as={DocumentArrowDownIcon} />}
                 onClick={handleStart}
               >
-                Start Export
+                Background Export
               </Button>
             </HStack>
           )}

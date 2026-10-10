@@ -24,7 +24,7 @@ async function computeCompleteness(cycleId, departmentIds) {
   const replacements = { cycleId: parseInt(cycleId, 10) };
 
   if (deptArray && deptArray.length > 0) {
-    filterSql = ' AND o.department_id = ANY(:deptArray)';
+    filterSql = ' AND o.department_id IN (:deptArray)';
     replacements.deptArray = deptArray;
   }
 

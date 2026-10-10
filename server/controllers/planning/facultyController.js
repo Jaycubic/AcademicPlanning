@@ -21,6 +21,11 @@ const { checkStalenessAndEnqueue } = require('../../service/planning/feedbackInd
 const { assignSectionFaculty, bulkAssign } = require('../../service/planning/facultyAssign');
 const { addPlanningJob } = require('../../queues/planningQueue');
 
+if (!Faculty.associations?.department && !Faculty.associations?.Department) {
+  Faculty.belongsTo(Department, { foreignKey: 'department_id' });
+  Department.hasMany(Faculty, { foreignKey: 'department_id' });
+}
+
 /**
  * Calculates Jaccard similarity between two names based on normalized tokens.
  * @param {string} a
@@ -700,7 +705,7 @@ const facultyController = {
       let deptFilterSql = '';
       const replacements = { cycleId: cycle.id };
       if (!isAdmin && scopedDeptIds.length > 0) {
-        deptFilterSql = ' AND o.department_id = ANY(:scopedDeptIds)';
+        deptFilterSql = ' AND o.department_id IN (:scopedDeptIds)';
         replacements.scopedDeptIds = scopedDeptIds;
       }
 
@@ -736,7 +741,7 @@ const facultyController = {
       const allFaculty = await Faculty.findAll({
         where: { active: 'yes' },
         attributes: ['id', 'name', 'department_id'],
-        include: [{ model: Department, attributes: ['description'] }],
+        include: [{ model: Department, attributes: ['description'], required: false }],
         raw: false,
       });
 
@@ -758,7 +763,7 @@ const facultyController = {
               suggestions.push({
                 faculty_id: f.id,
                 name: f.name,
-                department: f.department?.description || null,
+                department: f.department?.description || f.Department?.description || null,
                 score: Number(score.toFixed(2)),
               });
             }

@@ -118,6 +118,35 @@ export const reportService = {
   },
 
   /**
+   * GET /cycles/:id/export (Direct binary workbook download)
+   */
+  async downloadDirect(cycleId, params = {}) {
+    if (isMockMode()) {
+      const mockBlob = new Blob(['Mock Excel File Content'], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      return { blob: mockBlob, filename: `Academic_Planning_Cycle_${cycleId}.xlsx` };
+    }
+
+    const deviceId = localStorage.getItem('deviceId') || '';
+    const res = await axios.get(`/api/planning/cycles/${cycleId}/export`, {
+      params,
+      responseType: 'blob',
+      withCredentials: true,
+      headers: {
+        'x-device-id': deviceId,
+      },
+    });
+
+    const filename = parseFilename(
+      res.headers['content-disposition'],
+      `Academic_Planning_Cycle_${cycleId}.xlsx`
+    );
+
+    return { blob: res.data, filename };
+  },
+
+  /**
    * GET /cycles/:id/parity
    */
   async parity(cycleId, params = {}) {

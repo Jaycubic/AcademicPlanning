@@ -1,5 +1,5 @@
 // src/hooks/planning/useSectionsQuery.js
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { gridService } from '../../services/planning/gridService';
 
 /**
@@ -17,9 +17,17 @@ export function useSectionsQuery(cycleId, params) {
   const [error, setError] = useState(null);
 
   const abortRef = useRef(null);
+  const mountedRef = useRef(true);
+
+  const serializedParams = JSON.stringify(params || {});
 
   const refetch = useCallback(async () => {
-    if (!cycleId) return;
+    if (!cycleId) {
+      setRows([]);
+      setMeta(null);
+      setIsLoading(false);
+      return;
+    }
 
     if (abortRef.current) abortRef.current.abort();
     const controller = new AbortController();
@@ -30,16 +38,25 @@ export function useSectionsQuery(cycleId, params) {
 
     try {
       const res = await gridService.listSections(cycleId, params, controller.signal);
-      if (controller.signal.aborted) return;
+      if (!mountedRef.current || controller.signal.aborted) return;
       setRows(res?.data ?? []);
       setMeta(res?.meta ?? null);
     } catch (err) {
-      if (controller.signal.aborted || err?.name === 'AbortError') return;
+      if (!mountedRef.current || controller.signal.aborted || err?.name === 'AbortError') return;
       setError(err);
     } finally {
-      if (!controller.signal.aborted) setIsLoading(false);
+      if (mountedRef.current && !controller.signal.aborted) setIsLoading(false);
     }
-  }, [cycleId, JSON.stringify(params)]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cycleId, serializedParams]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    mountedRef.current = true;
+    refetch();
+    return () => {
+      mountedRef.current = false;
+      if (abortRef.current) abortRef.current.abort();
+    };
+  }, [refetch]);
 
   // Optimistic local row update
   const patchRow = useCallback((pk, updatedRow) => {

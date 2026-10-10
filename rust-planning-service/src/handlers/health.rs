@@ -5,6 +5,7 @@ use actix_web::HttpResponse;
 use serde_json::json;
 
 pub async fn health_check() -> HttpResponse {
+    tracing::info!("Health check (/health) called -> returning ok");
     HttpResponse::Ok().json(json!({
         "status": "ok",
         "db": true,

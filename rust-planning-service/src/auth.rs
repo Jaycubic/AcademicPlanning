@@ -36,6 +36,12 @@ pub async fn check_internal_key(
         .unwrap_or("");
 
     if key.is_empty() || key != expected {
+        tracing::warn!(
+            path = req.path(),
+            key_provided = !key.is_empty(),
+            expected_empty = expected.is_empty(),
+            "Unauthorized internal request: invalid x-internal-key header"
+        );
         let resp = HttpResponse::Unauthorized().json(serde_json::json!({
             "error": "Unauthorized — invalid internal key",
             "code": "UNAUTHORIZED"
@@ -43,5 +49,6 @@ pub async fn check_internal_key(
         return Ok(req.into_response(resp));
     }
 
+    tracing::info!(path = req.path(), "Authorized internal request");
     next.call(req).await
 }

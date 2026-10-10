@@ -515,6 +515,12 @@ function buildSectionsQuery({ cycleId, query = {}, req = null }) {
           )
         ELSE NULL
       END AS sf,
+      COALESCE(pf_fac.name, p.faculty_name_raw) AS pf_name,
+      p.employment_type AS pf_type,
+      p.credits::float8 AS pf_credits,
+      COALESCE(sf_fac.name, s.faculty_name_raw) AS sf_name,
+      s.employment_type AS sf_type,
+      s.credits::float8 AS sf_credits,
       (COALESCE(p.credits, 0) + COALESCE(s.credits, 0))::float8 AS total_faculty_credits,
       CASE 
         WHEN p.id IS NOT NULL THEN

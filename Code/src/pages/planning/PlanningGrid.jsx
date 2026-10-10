@@ -82,15 +82,16 @@ export default function PlanningGrid() {
   const cycles = Array.isArray(rawCycles) ? rawCycles : []
   const { cycle, isLocked, canStructEdit } = usePlanningCycle(selectedCycleId)
 
-  // Offerings list (for offerings view)
+  // Offerings list (only fetched when in offerings view)
+  const shouldFetchOfferings = view === 'offerings' && !!selectedCycleId
   const { data: offeringsData, isLoading: offeringsLoading, refetch: refetchOfferings } = usePlanningQuery(
-    ['offerings', selectedCycleId, search, columnFilters],
+    ['offerings', selectedCycleId, view, search, columnFilters],
     () => {
-      if (!selectedCycleId || view !== 'offerings') return Promise.resolve({ data: [] })
+      if (!shouldFetchOfferings) return Promise.resolve({ data: [] })
       const qParams = buildGridParams({ search, filters: columnFilters, page: 1, limit: 500 })
       return gridService.listOffering(selectedCycleId, qParams)
     },
-    [selectedCycleId, view, search, columnFilters]
+    [selectedCycleId, view, search, columnFilters, shouldFetchOfferings]
   )
   const offerings = offeringsData?.data ?? offeringsData ?? []
 
@@ -103,19 +104,22 @@ export default function PlanningGrid() {
     setSearchParams((p) => { p.set('cycle', String(id)); return p })
   }
 
-  // Build query params for sections
-  const params = buildGridParams({
-    page,
-    limit: pageSize,
-    sortField: sort.field,
-    sortDir: sort.dir,
-    search,
-    filters: columnFilters,
-  })
-
-  // Add offering_id if in URL
+  // Offering ID from URL
   const offeringId = searchParams.get('offering')
-  if (offeringId) params.offering_id = offeringId
+
+  // Build query params for sections (memoized)
+  const params = useMemo(() => {
+    const p = buildGridParams({
+      page,
+      limit: pageSize,
+      sortField: sort.field,
+      sortDir: sort.dir,
+      search,
+      filters: columnFilters,
+    })
+    if (offeringId) p.offering_id = offeringId
+    return p
+  }, [page, pageSize, sort.field, sort.dir, search, columnFilters, offeringId])
 
   // Sections query
   const { rows, meta, isLoading, refetch, patchRow, removeRow } = useSectionsQuery(selectedCycleId, params)
@@ -126,7 +130,13 @@ export default function PlanningGrid() {
       setSelectedCycleId(cycleId)
     } else if (!selectedCycleId && cycles.length > 0) {
       const active = cycles.find((c) => !c.is_baseline) || cycles[0]
-      if (active?.id) setSelectedCycleId(active.id)
+      if (active?.id) {
+        setSelectedCycleId(active.id)
+        setSearchParams((p) => {
+          if (!p.get('cycle')) p.set('cycle', String(active.id))
+          return p
+        }, { replace: true })
+      }
     }
   }, [cycleId, cycles]) // eslint-disable-line react-hooks/exhaustive-deps
 

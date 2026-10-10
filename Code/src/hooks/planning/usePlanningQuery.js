@@ -18,6 +18,12 @@ export function usePlanningQuery(key, fn, deps = []) {
 
   const mountedRef = useRef(true);
   const abortRef = useRef(null);
+  const fnRef = useRef(fn);
+  fnRef.current = fn;
+
+  // Serialize key and deps to prevent object/array identity re-creation loops
+  const serializedKey = typeof key === 'object' ? JSON.stringify(key) : String(key);
+  const serializedDeps = JSON.stringify(deps);
 
   const fetch = useCallback(async () => {
     // Abort previous request
@@ -30,7 +36,7 @@ export function usePlanningQuery(key, fn, deps = []) {
     setState((prev) => ({ ...prev, isLoading: true, error: null }));
 
     try {
-      const result = await fn(controller.signal);
+      const result = await fnRef.current(controller.signal);
       if (!mountedRef.current || controller.signal.aborted) return;
 
       setState({
@@ -46,7 +52,7 @@ export function usePlanningQuery(key, fn, deps = []) {
       setState((prev) => ({ ...prev, error: err, isLoading: false }));
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, ...deps]);
+  }, [serializedKey, serializedDeps]);
 
   useEffect(() => {
     mountedRef.current = true;

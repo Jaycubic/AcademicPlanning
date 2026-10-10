@@ -40,6 +40,35 @@ const client = axios.create({
   },
 });
 
+client.interceptors.request.use(
+  (req) => {
+    req._startTime = Date.now();
+    console.log(`[rustPlanningProxy] -> ${req.method?.toUpperCase()} ${RUST_BASE}${req.url} (internal-key: ${INTERNAL_KEY ? 'SET' : 'MISSING'})`);
+    return req;
+  },
+  (err) => {
+    console.error('[rustPlanningProxy] Request setup error:', err.message);
+    return Promise.reject(err);
+  }
+);
+
+client.interceptors.response.use(
+  (res) => {
+    const duration = res.config?._startTime ? Date.now() - res.config._startTime : 0;
+    console.log(`[rustPlanningProxy] <- ${res.config?.method?.toUpperCase()} ${res.config?.url} ${res.status} OK (${duration}ms)`);
+    return res;
+  },
+  (err) => {
+    const duration = err.config?._startTime ? Date.now() - err.config._startTime : 0;
+    const status = err.response ? err.response.status : 'NO_RESPONSE (CONN_REFUSED/TIMEOUT)';
+    console.error(
+      `[rustPlanningProxy] <- FAILED ${err.config?.method?.toUpperCase()} ${err.config?.url} Status=${status} (${duration}ms):`,
+      err.response?.data || err.message
+    );
+    return Promise.reject(err);
+  }
+);
+
 function handleError(err) {
   const msg = err.response?.data?.error || err.response?.data?.message || err.message;
   const status = err.response?.status || 502;
@@ -60,6 +89,8 @@ function handleError(err) {
  */
 async function computeSectionPlanStateless(payload, options = {}) {
   const { timeoutMs = 30000 } = options;
+  const offeringCount = payload?.offerings?.length || 0;
+  console.log(`[rustPlanningProxy.computeSectionPlanStateless] Sending ${offeringCount} offerings to Rust (timeout: ${timeoutMs}ms)...`);
   try {
     const res = await client.post('/v1/sectioning/plan', payload, {
       ...options,
@@ -69,8 +100,11 @@ async function computeSectionPlanStateless(payload, options = {}) {
     // Validate response shape
     assertSectioningPlanResponse(res.data);
     
+    const resultCount = res.data?.offerings?.length || 0;
+    console.log(`[rustPlanningProxy.computeSectionPlanStateless] Received ${resultCount} offerings back from Rust successfully.`);
     return res.data;
   } catch (err) {
+    console.error(`[rustPlanningProxy.computeSectionPlanStateless] Call failed:`, err.code || err.name, err.message);
     if (err.response?.status === 400) {
       const error = new Error(err.response?.data?.error || 'Rust returned invalid request');
       error.status = 422;
@@ -80,7 +114,7 @@ async function computeSectionPlanStateless(payload, options = {}) {
     }
     if (!err.response) {
       // Network failure
-      const error = new Error('Rust planning service unavailable');
+      const error = new Error(`Rust planning service unavailable at ${RUST_BASE}: ${err.message}`);
       error.status = 503;
       error.code = 'PLANNING_ENGINE_UNAVAILABLE';
       throw error;

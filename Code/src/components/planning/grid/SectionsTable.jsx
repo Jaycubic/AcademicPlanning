@@ -118,8 +118,9 @@ export function SectionsTable({
           )
         }
         case 'pf_name': {
-          if (!value) return <Text color="gray.300" fontSize="xs">—</Text>
-          const isTbd = value === 'TBD'
+          const facultyName = value || row.pf?.name
+          if (!facultyName) return <Text color="gray.300" fontSize="xs">—</Text>
+          const isTbd = facultyName === 'TBD' || row.pf?.is_tbd
           return (
             <Tag
               size="sm"
@@ -128,10 +129,20 @@ export function SectionsTable({
               borderRadius="6px"
               fontSize="xs"
             >
-              {value}
+              {facultyName}
             </Tag>
           )
         }
+        case 'pf_type':
+          return <Text fontSize="xs">{value || row.pf?.type || '—'}</Text>
+        case 'pf_credits':
+          return <Text fontSize="xs" textAlign="right">{value != null ? value : (row.pf?.credits != null ? row.pf.credits : '—')}</Text>
+        case 'sf_name':
+          return <Text fontSize="xs">{value || row.sf?.name || '—'}</Text>
+        case 'sf_type':
+          return <Text fontSize="xs">{value || row.sf?.type || '—'}</Text>
+        case 'sf_credits':
+          return <Text fontSize="xs" textAlign="right">{value != null ? value : (row.sf?.credits != null ? row.sf.credits : '—')}</Text>
         case 'source':
           return <SourceBadge source={value} />
         case 'capacity':

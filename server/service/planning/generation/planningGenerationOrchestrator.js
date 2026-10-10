@@ -117,8 +117,10 @@ async function generatePlan({ cycleId, actor = {}, requestId = null, options = {
       await services.calculateSections(plan, context);
     } else {
       // Default: use Rust stateless section engine
+      console.log('[planningOrchestrator] Invoking Rust microservice for section calculation...');
       const payload = buildSectioningPayload(plan, inputs.sectionCoding, inputs.sectionIdRules);
       const rustResult = await computeSectionPlanStateless(payload, { timeoutMs: 30000 });
+      console.log(`[planningOrchestrator] Rust microservice section calculation completed (${rustResult?.offerings?.length || 0} offerings processed).`);
       plan = applySectioningResult(plan, rustResult);
       
       // Add any warnings from Rust

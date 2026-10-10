@@ -64,7 +64,7 @@ impl Config {
             .unwrap_or(10);
 
         let rust_log = env::var("RUST_LOG")
-            .unwrap_or_else(|_| "rust_planning_service=info,actix_web=warn".into());
+            .unwrap_or_else(|_| "rust_planning_service=info,actix_web=info".into());
 
         Ok(Config {
             database_url,

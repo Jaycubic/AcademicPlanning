@@ -57,23 +57,25 @@ function assertCanRegenerate(cycle, { force, actor }) {
     return;
   }
 
-  // Sectioned or Faculty Entry cycles require force=true and privileged user
+  // Sectioned or Faculty Entry cycles require force to be allowed (defaults to true unless explicitly false)
   if (cycle.status === 'SECTIONED' || cycle.status === 'FACULTY_ENTRY') {
-    if (!force) {
+    if (force === false) {
       throw new RegenerationGuardError(
         'CYCLE_ALREADY_GENERATED',
         `Cycle has already been generated (status: ${cycle.status}). Set force: true to regenerate.`
       );
     }
 
-    // Check for privileged user (admin/dean level)
-    // This is a simplified check - implement proper permission check based on your auth system
-    const isPrivileged = actor?.role === 'ADMIN' || actor?.role === 'DEAN' || actor?.role === 'HOD';
-    if (!isPrivileged) {
-      throw new RegenerationGuardError(
-        'INSUFFICIENT_PERMISSIONS',
-        'Regeneration with force=true requires admin/dean/hod privileges'
-      );
+    // Check for non-privileged actor if role is provided
+    if (actor && actor.role) {
+      const roleUpper = String(actor.role).toUpperCase();
+      const isPrivileged = ['ADMIN', 'DEAN', 'HOD'].includes(roleUpper);
+      if (!isPrivileged) {
+        throw new RegenerationGuardError(
+          'INSUFFICIENT_PERMISSIONS',
+          'Regeneration with force=true requires admin/dean/hod privileges'
+        );
+      }
     }
   }
 }

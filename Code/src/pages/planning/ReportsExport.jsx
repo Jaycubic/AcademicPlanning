@@ -155,10 +155,10 @@ export default function ReportsExport() {
     }
   }, [selectedCycleId, cycle?.is_baseline, loadGoldenParity]);
 
-  // Cycle status check for non-admins
+  // Cycle status check for non-admins (available once sectioned)
   const cycleStatus = cycle?.status;
-  const isFacultyEntryOrLater = ['FACULTY_ENTRY', 'UNDER_REVIEW', 'LOCKED'].includes(cycleStatus);
-  const showEmptyStateForNonAdmin = !isAdmin && !cycle?.is_baseline && !isFacultyEntryOrLater;
+  const isAvailableStatus = ['SECTIONED', 'FACULTY_ENTRY', 'UNDER_REVIEW', 'LOCKED'].includes(cycleStatus);
+  const showEmptyStateForNonAdmin = !isAdmin && !cycle?.is_baseline && !isAvailableStatus;
 
   return (
     <PlanningGuard require="planner">

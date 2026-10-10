@@ -19,10 +19,12 @@ import { MergeModal } from '../../components/planning/grid/MergeModal'
 import { UnmergeConfirm } from '../../components/planning/grid/UnmergeConfirm'
 import { HistoryDrawer } from '../../components/planning/grid/HistoryDrawer'
 import { ConfirmDialog } from '../../components/planning/ConfirmDialog'
+import { ExportDialog } from '../../components/planning/reports/ExportDialog'
 
 import { usePlanningQuery } from '../../hooks/planning/usePlanningQuery'
 import { usePlanningCycle } from '../../hooks/planning/usePlanningCycle'
 import { useSectionsQuery } from '../../hooks/planning/useSectionsQuery'
+import { useExport } from '../../hooks/planning/useExport'
 import { cycleService } from '../../services/planning/cycleService'
 import { gridService } from '../../services/planning/gridService'
 import { buildGridParams } from '../../utils/planning/gridParams'
@@ -47,6 +49,8 @@ export default function PlanningGrid() {
   const [visibleColumnKeys, setVisibleColumnKeys] = useState(null)
 
   const filterDrawer = useDisclosure()
+  const exportModal = useDisclosure()
+  const exportHook = useExport(selectedCycleId)
 
   // Modal states
   const [activeSection, setActiveSection] = useState(null)
@@ -246,6 +250,16 @@ export default function PlanningGrid() {
               setIsSelectMode((m) => !m)
               if (isSelectMode) setSelection(new Set())
             }}
+            page={page}
+            totalPages={meta?.pages || 1}
+            totalCount={meta?.total || rows.length}
+            onPageChange={(newPage) => {
+              setSearchParams((p) => {
+                p.set('page', String(newPage))
+                return p
+              })
+            }}
+            onExport={exportModal.onOpen}
           />
         </Box>
 
@@ -484,6 +498,15 @@ export default function PlanningGrid() {
           confirmLabel="Permanently Delete"
           tone="danger"
           requireText="DELETE"
+        />
+        {/* Export Dialog */}
+        <ExportDialog
+          isOpen={exportModal.isOpen}
+          onClose={exportModal.onClose}
+          cycleId={selectedCycleId}
+          cycle={cycle}
+          isAdmin={true}
+          exportHook={exportHook}
         />
       </PageShell>
     </PlanningGuard>

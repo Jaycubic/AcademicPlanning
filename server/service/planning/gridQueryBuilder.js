@@ -544,6 +544,7 @@ function buildSectionsQuery({ cycleId, query = {}, req = null }) {
     SELECT 
       COUNT(*)::int AS sections,
       COALESCE(SUM(o.credits), 0)::float8 AS credits,
+      COALESCE(SUM(sec.capacity), 0)::int AS capacity,
       COUNT(CASE WHEN p.id IS NOT NULL AND p.is_tbd = true THEN 1 END)::int AS tbd_primary,
       COUNT(CASE WHEN p.id IS NULL THEN 1 END)::int AS missing_primary
     ${fromJoinsSql}

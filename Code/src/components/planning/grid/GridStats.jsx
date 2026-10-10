@@ -24,11 +24,11 @@ export function GridStats({ meta, isLoading, view = 'sections' }) {
 
   return (
     <Flex gap={3} flexWrap="wrap" mb={4}>
-      <StatTile icon={TableCellsIcon} accent="batch" title="Sections" value={totals.total} isLoading={isLoading} />
+      <StatTile icon={TableCellsIcon} accent="batch" title="Sections" value={totals.total ?? totals.sections ?? meta?.total} isLoading={isLoading} />
       <StatTile icon={CalculatorIcon} accent="classSize" title="Total Credits" value={totals.credits} isLoading={isLoading} caption="Σ per section row" />
       <StatTile icon={UserGroupIcon} accent="department" title="Total Capacity" value={totals.capacity} isLoading={isLoading} />
-      <StatTile icon={ExclamationTriangleIcon} accent="area" title="Primary = TBD" value={totals.tbd} isLoading={isLoading} tone={totals.tbd > 0 ? 'warning' : undefined} />
-      <StatTile icon={ExclamationTriangleIcon} accent={{ solid: '#DC2626', soft: '#FEF2F2', text: '#B91C1C' }} title="Primary Missing" value={totals.missing_pf} isLoading={isLoading} tone={totals.missing_pf > 0 ? 'danger' : undefined} />
+      <StatTile icon={ExclamationTriangleIcon} accent="area" title="Primary = TBD" value={totals.tbd ?? totals.tbd_primary} isLoading={isLoading} tone={(totals.tbd ?? totals.tbd_primary) > 0 ? 'warning' : undefined} />
+      <StatTile icon={ExclamationTriangleIcon} accent={{ solid: '#DC2626', soft: '#FEF2F2', text: '#B91C1C' }} title="Primary Missing" value={totals.missing_pf ?? totals.missing_primary} isLoading={isLoading} tone={(totals.missing_pf ?? totals.missing_primary) > 0 ? 'danger' : undefined} />
     </Flex>
   )
 }

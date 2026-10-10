@@ -97,9 +97,12 @@ async function replaceGeneratedPlan({ cycleId, plan, context, transaction }) {
  * @returns {Promise<object>} Summary of persisted plan
  */
 async function insertGeneratedPlan({ cycleId, plan, context, transaction }) {
-  // Clean up any stale data from prior failed generation attempts.
-  // findOrCreate doesn't fail on existing rows, but bulkCreate will hit
-  // unique constraint violations if sections already exist.
+  // Clean up any existing data for this cycle before generating fresh sections.
+  // We delete faculty assignments first to maintain foreign key integrity, then sections, then offerings.
+  await sequelize.query(
+    `DELETE FROM app.plan_section_faculty WHERE section_pk IN (SELECT id FROM app.plan_section WHERE cycle_id = :cycleId)`,
+    { replacements: { cycleId }, transaction }
+  );
   await PlanSection.destroy({ where: { cycle_id: cycleId }, transaction });
   await PlanOffering.destroy({ where: { cycle_id: cycleId }, transaction });
 

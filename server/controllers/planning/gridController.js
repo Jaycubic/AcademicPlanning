@@ -164,7 +164,7 @@ const gridController = {
         sequelize.query(countSql, { replacements, type: sequelize.QueryTypes.SELECT }),
       ]);
 
-      const totalsRow = countRows[0] || { sections: 0, credits: 0, tbd_primary: 0, missing_primary: 0 };
+      const totalsRow = countRows[0] || { sections: 0, credits: 0, capacity: 0, tbd_primary: 0, missing_primary: 0 };
       const totalSections = parseInt(totalsRow.sections, 10) || 0;
       const pages = Math.ceil(totalSections / limit) || 1;
 
@@ -175,9 +175,13 @@ const gridController = {
           pages,
           total: totalSections,
           totals: {
+            total: totalSections,
             sections: totalSections,
             credits: parseFloat(totalsRow.credits) || 0,
+            capacity: parseInt(totalsRow.capacity, 10) || 0,
+            tbd: parseInt(totalsRow.tbd_primary, 10) || 0,
             tbd_primary: parseInt(totalsRow.tbd_primary, 10) || 0,
+            missing_pf: parseInt(totalsRow.missing_primary, 10) || 0,
             missing_primary: parseInt(totalsRow.missing_primary, 10) || 0,
           },
         },

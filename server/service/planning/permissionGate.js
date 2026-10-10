@@ -43,6 +43,7 @@ function assert(req, { action, cycle, departmentId, submission } = {}) {
 
   const cycleStatus = cycle?.status;
   const cycleIdx = cycleStatus ? CYCLE_STEPS.indexOf(cycleStatus) : -1;
+  const sectionedIdx = CYCLE_STEPS.indexOf('SECTIONED');
   const facultyEntryIdx = CYCLE_STEPS.indexOf('FACULTY_ENTRY');
   const subStatus = submission?.status;
 
@@ -67,9 +68,9 @@ function assert(req, { action, cycle, departmentId, submission } = {}) {
         throw createGateError(`Access denied for department ${targetDeptId}.`, 403, 'FORBIDDEN');
       }
 
-      if (cycle && cycleIdx !== -1 && cycleIdx < facultyEntryIdx) {
+      if (cycle && cycleIdx !== -1 && cycleIdx < sectionedIdx) {
         throw createGateError(
-          `Grid and report access is available once cycle reaches FACULTY_ENTRY (current: ${cycleStatus}).`,
+          `Grid and report access is available once cycle reaches SECTIONED (current: ${cycleStatus}).`,
           409,
           'CYCLE_STATE'
         );

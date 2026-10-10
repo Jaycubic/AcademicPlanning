@@ -136,12 +136,21 @@ export function OfferingsTable({
             const gap = capTotal - demandVal
             const isDeficit = gap < 0
 
-            const flags = offering.flags || []
-            const hasNeedsResection = flags.includes('needs_resection') || offering.flag === 'needs_resection'
-            const hasNoDemand = demandVal === 0 || flags.includes('no_demand')
-            const hasOwnerUnresolved = flags.includes('owner_unresolved') || !offering.department
-            const hasCapacityConflict = flags.includes('capacity_conflict')
-            const hasAttributeMixed = flags.includes('attribute_mixed')
+            const flagsRaw = offering.flags
+            let flagsList = []
+            if (Array.isArray(flagsRaw)) {
+              flagsList = flagsRaw
+            } else if (flagsRaw && typeof flagsRaw === 'object') {
+              flagsList = Object.keys(flagsRaw).filter((k) => flagsRaw[k])
+            } else if (typeof flagsRaw === 'string') {
+              flagsList = [flagsRaw]
+            }
+
+            const hasNeedsResection = flagsList.includes('needs_resection') || offering.flag === 'needs_resection'
+            const hasNoDemand = demandVal === 0 || flagsList.includes('no_demand')
+            const hasOwnerUnresolved = flagsList.includes('owner_unresolved') || !offering.department
+            const hasCapacityConflict = flagsList.includes('capacity_conflict')
+            const hasAttributeMixed = flagsList.includes('attribute_mixed')
 
             return (
               <>

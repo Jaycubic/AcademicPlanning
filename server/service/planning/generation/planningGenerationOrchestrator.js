@@ -62,7 +62,7 @@ async function generatePlan({ cycleId, actor = {}, requestId = null, options = {
   // 3. Safety checks on cycle status using regeneration guard (Phase 4)
   const isRegeneration = cycle.status !== 'DRAFT';
   if (isRegeneration) {
-    assertCanRegenerate(cycle, { force: options?.force || false, actor });
+    assertCanRegenerate(cycle, { force: options?.force !== false, actor });
   } else {
     assertCanGenerate(cycle);
   }

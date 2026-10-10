@@ -5,6 +5,7 @@ const { PlanCycle } = require('../../models/planning');
 const { addPlanningJob, planningQueue } = require('../../queues/planningQueue');
 const { runPreflight } = require('../../service/planning/preflightService');
 const rustPlanningProxy = require('../../service/planning/rustPlanningProxy');
+const cycleValidator = require('../../service/planning/cycleValidator');
 
 const pipelineController = {
   // =========================================================================
@@ -360,11 +361,23 @@ const pipelineController = {
       }
 
       const { department_id, rules } = req.body || {};
-      const report = await rustPlanningProxy.validate({
-        cycle_id: cycleId,
-        department_id: department_id || null,
-        rules: rules || null,
-      });
+      let report;
+      try {
+        report = await rustPlanningProxy.validate({
+          cycle_id: cycleId,
+          department_id: department_id || null,
+          rules: rules || null,
+        });
+      } catch (rustErr) {
+        console.warn(
+          '[pipelineController.validateCycle] Rust validator unavailable, using Node.js validator fallback:',
+          rustErr.message
+        );
+        report = await cycleValidator.validateCycle(cycleId, {
+          department_id,
+          rules,
+        });
+      }
 
       // Persist validate run
       try {
@@ -373,7 +386,7 @@ const pipelineController = {
         runs.validate = {
           at: new Date().toISOString(),
           counts: report.counts || {},
-          error_rules: errorFindings.map((f) => f.rule_id),
+          error_rules: errorFindings.map((f) => f.rule || f.rule_id),
         };
         cycle.config = { ...cycle.config, runs };
         await cycle.save();
@@ -384,18 +397,6 @@ const pipelineController = {
       return res.json({ data: report });
     } catch (err) {
       console.error('[pipelineController.validateCycle]', err);
-
-      // Rust engine hasn't deployed the /v1/validate/cycle route yet
-      if (err.status === 404 && (err.code === 'RUST_ERROR' || err.code === 'RUST_DOWN')) {
-        return res.json({
-          data: {
-            available: false,
-            findings: [],
-            counts: {},
-            message: 'Cycle validation is not yet available — the validation engine endpoint has not been deployed.',
-          },
-        });
-      }
 
       return res.status(err.status || 500).json({
         message: err.message || 'Cycle validation failed',

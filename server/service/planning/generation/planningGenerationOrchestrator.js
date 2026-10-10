@@ -209,7 +209,12 @@ async function generatePlan({ cycleId, actor = {}, requestId = null, options = {
     throw createGenerationError(
       'PLANNING_PERSIST_FAILED',
       err.message || 'An unexpected error occurred during plan generation.',
-      { original: err.message }
+      {
+        original: err.message,
+        errors: Array.isArray(err.errors)
+          ? err.errors.map(e => ({ field: e.path, message: e.message, value: e.value }))
+          : undefined,
+      }
     );
   }
 }

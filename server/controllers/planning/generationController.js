@@ -55,7 +55,7 @@ const generationController = {
       // Synchronous completion returns 200 (not 202)
       return res.status(200).json(response);
     } catch (err) {
-      console.error('[generationController.generate]', err.code || err.name, err.message, err.details || '');
+      console.error('[generationController.generate]', err.code || err.name, err.message, JSON.stringify(err.details || {}, null, 2));
       const status = err.status || httpStatusForGenerationError(err.code);
       return res.status(status).json(formatErrorEnvelope(err, requestId));
     }

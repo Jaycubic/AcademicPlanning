@@ -201,23 +201,39 @@ async function insertSections({ cycleId, offeringIdMap, offerings, transaction }
     }
 
     for (const section of offering.sections || []) {
+      // merged_letters must be an array or null (DB column is ARRAY(TEXT))
+      let mergedLetters = section.mergedLetters || section.merged_letters || null;
+      if (mergedLetters && typeof mergedLetters === 'string') {
+        mergedLetters = mergedLetters.split(',').map(s => s.trim()).filter(Boolean);
+      }
+      if (Array.isArray(mergedLetters) && mergedLetters.length === 0) {
+        mergedLetters = null;
+      }
+
+      // source must be one of ENGINE, COPY_FORWARD, MANUAL, XLSX
+      const VALID_SECTION_SOURCES = ['ENGINE', 'COPY_FORWARD', 'MANUAL', 'XLSX'];
+      let source = section.source || 'ENGINE';
+      if (!VALID_SECTION_SOURCES.includes(source)) {
+        source = 'ENGINE';
+      }
+
       sectionRows.push({
         cycle_id: cycleId,
         offering_id: offeringId,
         batch,
         semester,
         course_code: courseCode,
-        seq: section.seq,
+        seq: section.seq || 1,
         section_id: section.sectionId || section.section_id || null,
         section_letters: section.sectionLetters || section.section_letters || null,
-        merged_letters: section.mergedLetters || section.merged_letters || null,
+        merged_letters: mergedLetters,
         is_merged: Boolean(section.isMerged ?? section.is_merged ?? false),
         capacity: section.capacity || null,
         enrolled: section.enrolled || 0,
         major_attribute: section.majorAttribute || section.major_attribute || null,
         minor_attribute: section.minorAttribute || section.minor_attribute || null,
         remark: section.remark || null,
-        source: section.source || 'ENGINE',
+        source,
         locked: section.locked || false,
         status: 'ACTIVE',
         revision: 0,

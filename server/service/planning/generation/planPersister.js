@@ -240,12 +240,17 @@ async function insertSections({ cycleId, offeringIdMap, offerings, transaction }
  * @returns {Promise<void>}
  */
 async function clearGeneratedFaculty({ cycleId, transaction }) {
-  await PlanSectionFaculty.destroy({
-    where: {
-      cycle_id: cycleId,
-    },
-    transaction,
-  });
+  const sequelize = require('../../../config/connection');
+  await sequelize.query(
+    `DELETE FROM app.plan_section_faculty
+     WHERE section_pk IN (
+       SELECT id FROM app.plan_section WHERE cycle_id = :cycleId
+     )`,
+    {
+      replacements: { cycleId: parseInt(cycleId, 10) },
+      transaction,
+    }
+  );
 }
 
 /**

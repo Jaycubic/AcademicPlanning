@@ -69,7 +69,7 @@ async function buildPlanSnapshot(cycleId, { transaction } = {}) {
   const facultySql = `
     SELECT COUNT(DISTINCT psf.faculty_id)::int AS count
     FROM app.plan_section_faculty psf
-    JOIN app.plan_section s ON s.id = psf.section_id
+    JOIN app.plan_section s ON s.id = psf.section_pk
     WHERE s.cycle_id = :cycleId
       AND s.status = 'ACTIVE'
   `;

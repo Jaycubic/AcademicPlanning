@@ -42,7 +42,7 @@ async function getCurrentPlanSummary(cycleId, options = {}) {
       COUNT(DISTINCT CASE WHEN s.locked = true THEN s.id END)::int AS locked_sections
     FROM app.plan_section s
     JOIN app.plan_offering o ON o.id = s.offering_id
-    LEFT JOIN app.plan_section_faculty psf ON psf.section_id = s.id
+    LEFT JOIN app.plan_section_faculty psf ON psf.section_pk = s.id
     WHERE o.cycle_id = :cycleId
       ${scope.sql}
   `;

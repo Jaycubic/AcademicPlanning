@@ -54,20 +54,23 @@ async fn main() -> anyhow::Result<()> {
             // Health — public, no auth, no database
             .route("/health", web::get().to(handlers::health::health_check))
             // All /v1/* require X-Internal-Key
-            .service(
-                web::scope("/v1")
+            .service({
+                let v1 = web::scope("/v1")
                     .wrap(middleware::from_fn(check_internal_key))
                     .service(
                         web::scope("/sectioning")
                             // New stateless /plan endpoint (preferred for generation)
                             .route("/plan", web::post().to(handlers::sectioning_plan::plan)),
-                    )
-                    #[cfg(feature = "database")]
-                    .service(
-                        web::scope("/validate")
-                            .route("/cycle", web::post().to(handlers::validate::validate)),
-                    ),
-            )
+                    );
+
+                #[cfg(feature = "database")]
+                let v1 = v1.service(
+                    web::scope("/validate")
+                        .route("/cycle", web::post().to(handlers::validate::validate)),
+                );
+
+                v1
+            })
     })
     .bind(&bind_addr)?
     .run()

@@ -11,6 +11,7 @@ import { LinkIcon } from '@heroicons/react/24/outline';
 import { PageShell } from '../../components/planning/PageShell';
 import { PlanningGuard } from '../../components/planning/PlanningGuard';
 import { SectionsTable } from '../../components/planning/grid/SectionsTable';
+import { OfferingsTable } from '../../components/planning/grid/OfferingsTable';
 import { GridFilterDrawer } from '../../components/planning/grid/GridFilterDrawer';
 import { GridToolbar } from '../../components/planning/grid/GridToolbar';
 import { EmptyState } from '../../components/planning/EmptyState';
@@ -87,6 +88,7 @@ export default function FacultyAssignment() {
 
   const cycleId = searchParams.get('cycle') ? Number(searchParams.get('cycle')) : null;
   const deptParam = searchParams.get('dept') ? Number(searchParams.get('dept')) : null;
+  const view = searchParams.get('view') ?? 'sections';
 
   const [selectedCycleId, setSelectedCycleId] = useState(cycleId);
   const [selectedDeptId, setSelectedDeptId] = useState(deptParam);
@@ -142,8 +144,30 @@ export default function FacultyAssignment() {
     limit: pageSize,
   });
 
+  function setView(v) {
+    setSearchParams((p) => { p.set('view', v); return p; });
+  }
+
   const { rows, meta, isLoading, refetch, patchRow } = useSectionsQuery(selectedCycleId, params);
   const { feedbackMap } = useFeedbackMap(rows);
+
+  // Offerings list (when in offerings view)
+  const shouldFetchOfferings = view === 'offerings' && !!selectedCycleId;
+  const { data: offeringsData, isLoading: offeringsLoading, refetch: refetchOfferings } = usePlanningQuery(
+    ['offerings', selectedCycleId, view, search, columnFilters, selectedDeptId],
+    () => {
+      if (!shouldFetchOfferings) return Promise.resolve({ data: [] });
+      const qParams = buildGridParams({
+        search,
+        filters: { ...columnFilters, department_id: selectedDeptId },
+        page: 1,
+        limit: 500,
+      });
+      return gridService.listOffering(selectedCycleId, qParams);
+    },
+    [selectedCycleId, view, search, columnFilters, selectedDeptId, shouldFetchOfferings]
+  );
+  const offerings = offeringsData?.data ?? offeringsData ?? [];
 
   const ctx = { cycle, scope, department: selectedDeptId, feedbackMap, toast };
 
@@ -277,8 +301,8 @@ export default function FacultyAssignment() {
         {/* Toolbar */}
         <Box mb={3}>
           <GridToolbar
-            view="sections"
-            onViewChange={() => {}}
+            view={view}
+            onViewChange={setView}
             search={search}
             onSearch={setSearch}
             filterCount={Object.values(columnFilters).filter((v) => v?.length > 0).length}
@@ -319,46 +343,61 @@ export default function FacultyAssignment() {
           />
         </Box>
 
-        {/* Sections grid */}
-        <SectionsTable
-          rows={rows}
-          isLoading={isLoading}
-          sort={sort}
-          onSortChange={(f) => setSort((p) => ({ field: f, dir: p.field === f && p.dir === 'ASC' ? 'DESC' : 'ASC' }))}
-          mode="FACULTY"
-          visibleColumnKeys={FACULTY_VISIBLE_KEYS}
-          columnsOverride={COLUMNS_OVERRIDE}
-          cellRenderers={CELL_RENDERERS}
-          patchRow={patchRow}
-          refetch={refetch}
-          ctx={ctx}
-          selection={isSelectMode ? selection : undefined}
-          onSelectionChange={isSelectMode ? setSelection : undefined}
-          disabledReason={(row) => {
-            if (isMobile) return 'Use a laptop to edit faculty assignments';
-            const { reason } = canEditFaculty({ scope, cycle, submission, departmentId: row.department_id });
-            return reason;
-          }}
-          rowActions={(row) => [
-            {
-              key: 'copy-offering',
-              label: 'Copy faculty to all sections of this course',
-              onClick: () => {
-                // bulk-assign fill_empty for the offering's sections
+        {/* Sections or Offerings grid */}
+        {view === 'sections' ? (
+          <SectionsTable
+            rows={rows}
+            isLoading={isLoading}
+            sort={sort}
+            onSortChange={(f) => setSort((p) => ({ field: f, dir: p.field === f && p.dir === 'ASC' ? 'DESC' : 'ASC' }))}
+            mode="FACULTY"
+            visibleColumnKeys={FACULTY_VISIBLE_KEYS}
+            columnsOverride={COLUMNS_OVERRIDE}
+            cellRenderers={CELL_RENDERERS}
+            patchRow={patchRow}
+            refetch={refetch}
+            ctx={ctx}
+            selection={isSelectMode ? selection : undefined}
+            onSelectionChange={isSelectMode ? setSelection : undefined}
+            disabledReason={(row) => {
+              if (isMobile) return 'Use a laptop to edit faculty assignments';
+              const { reason } = canEditFaculty({ scope, cycle, submission, departmentId: row.department_id });
+              return reason;
+            }}
+            rowActions={(row) => [
+              {
+                key: 'copy-offering',
+                label: 'Copy faculty to all sections of this course',
+                onClick: () => {
+                  // bulk-assign fill_empty for the offering's sections
+                },
               },
-            },
-            {
-              key: 'clear',
-              label: 'Clear faculty',
-              onClick: () => {},
-            },
-            {
-              key: 'feedback',
-              label: 'View faculty feedback',
-              isDisabled: !row.pf_faculty_id,
-            },
-          ]}
-        />
+              {
+                key: 'clear',
+                label: 'Clear faculty',
+                onClick: () => {},
+              },
+              {
+                key: 'feedback',
+                label: 'View faculty feedback',
+                isDisabled: !row.pf_faculty_id,
+              },
+            ]}
+          />
+        ) : (
+          <OfferingsTable
+            offerings={offerings}
+            isLoading={offeringsLoading}
+            sort={sort}
+            onSortChange={(f) => setSort((p) => ({ field: f, dir: p.field === f && p.dir === 'ASC' ? 'DESC' : 'ASC' }))}
+            disabledReason={() => null}
+            refetch={refetchOfferings}
+            onRowClick={(offering) => {
+              setSearch(offering.course_code);
+              setView('sections');
+            }}
+          />
+        )}
 
         {/* Filter drawer */}
         <GridFilterDrawer

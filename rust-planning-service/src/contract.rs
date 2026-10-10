@@ -7,13 +7,21 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct SectioningPlanRequest {
+    #[serde(default = "default_version")]
     pub version: String,
+    #[serde(default)]
     pub defaults: SectioningDefaults,
+    #[serde(default)]
     pub letter_sets: Vec<LetterSet>,
+    #[serde(default)]
     pub offerings: Vec<SectioningOfferingInput>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+fn default_version() -> String {
+    "1.0".to_string()
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
 pub struct SectioningDefaults {
     #[serde(default = "default_strategy")]
     pub strategy: SectioningStrategy,
@@ -29,9 +37,10 @@ fn default_min_tail_ratio() -> f64 {
     0.75
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Default)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum SectioningStrategy {
+    #[default]
     FillThenRebalance,
     Even,
 }

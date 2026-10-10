@@ -1,6 +1,7 @@
 // server/service/planning/generation/planPersister.js
 'use strict';
 
+const sequelize = require('../../../config/connection');
 const { PlanCycle, PlanOffering, PlanSection, PlanSectionFaculty } = require('../../../models/planning');
 const { logGeneration } = require('../auditLogger');
 
@@ -265,7 +266,6 @@ async function insertSections({ cycleId, offeringIdMap, offerings, transaction }
  * @returns {Promise<void>}
  */
 async function clearGeneratedFaculty({ cycleId, transaction }) {
-  const sequelize = require('../../../config/connection');
   await sequelize.query(
     `DELETE FROM app.plan_section_faculty
      WHERE section_pk IN (

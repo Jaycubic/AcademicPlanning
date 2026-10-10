@@ -176,12 +176,74 @@ function assertSectioningPlanResponse(value) {
  * @returns {Promise<{ items: Array<{ key: string, sizes: number[], count: number }> }>}
  */
 async function computeSectionPlan(payload, options = {}) {
+  const rawItems = Array.isArray(payload) ? payload : (payload?.items || [payload]);
+
+  // If payload already has version and offerings, forward directly
+  if (payload && payload.version && payload.offerings) {
+    try {
+      const res = await client.post('/v1/sectioning/plan', payload, options);
+      return res.data;
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
   try {
-    const body = Array.isArray(payload) ? { items: payload } : payload;
-    const res = await client.post('/v1/sectioning/plan', body, options);
+    const requestPayload = {
+      version: '1.0',
+      defaults: {
+        strategy: rawItems[0]?.strategy || 'FILL_THEN_REBALANCE',
+        min_tail_ratio: (rawItems[0]?.ratio_pct || 75) / 100,
+      },
+      letter_sets: [],
+      offerings: rawItems.map((item, idx) => ({
+        offering_id: Number(item.key) || (idx + 1),
+        course_code: item.course_code || `OFF_${item.key || idx}`,
+        batch: item.batch || 'DEFAULT',
+        semester: item.semester || 'DEFAULT',
+        credits: item.credits || 3,
+        demand: item.enrolled ?? item.demand ?? 40,
+        target_capacity: item.cap ?? 40,
+        override_strategy: item.strategy || null,
+        min_tail_ratio: item.ratio_pct ? item.ratio_pct / 100 : null,
+        preserve_sections: [],
+        custom_rule: null,
+      })),
+    };
+
+    const res = await client.post('/v1/sectioning/plan', requestPayload, options);
+
+    if (res.data?.offerings) {
+      const items = res.data.offerings.map(o => ({
+        key: String(o.offering_id),
+        sizes: (o.sections || []).map(s => s.capacity),
+        count: o.section_count || o.sections?.length || 0,
+      }));
+      return { items };
+    }
     return res.data;
   } catch (err) {
-    handleError(err);
+    // If Rust fails, calculate sizes locally as fallback
+    const items = rawItems.map(item => {
+      const demand = item.enrolled ?? item.demand ?? 0;
+      const cap = item.cap ?? 40;
+      const count = cap > 0 && demand > 0 ? Math.ceil(demand / cap) : 0;
+      const sizes = [];
+      if (count > 0) {
+        const base = Math.floor(demand / count);
+        const rem = demand % count;
+        for (let i = 0; i < count; i++) {
+          sizes.push(base + (i < rem ? 1 : 0));
+        }
+      }
+      return {
+        key: String(item.key),
+        sizes,
+        count,
+      };
+    });
+    console.warn('[rustPlanningProxy.plan] Rust preview unavailable, used local fallback:', err.message);
+    return { items };
   }
 }
 

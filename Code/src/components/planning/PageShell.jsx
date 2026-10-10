@@ -8,7 +8,6 @@ import { CycleSwitcher } from './CycleSwitcher'
 import { TOKENS } from './tokens'
 import { pipelineService } from '../../services/planning/pipelineService'
 import { authService } from '../../services/authService'
-import { NextStepBanner } from './guide/NextStepBanner'
 import { HelpButton } from './guide/HelpButton'
 
 /**
@@ -73,9 +72,6 @@ export function PageShell({
           This cycle is <strong>LOCKED</strong> — structural edits are disabled.
         </Alert>
       )}
-
-      {/* Next-step guide banner (hidden on Planning Home) */}
-      <NextStepBanner cycleId={cycle?.id || selectedCycleId} />
 
       {/* Header row */}
       <Flex

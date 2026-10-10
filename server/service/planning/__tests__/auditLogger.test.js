@@ -3,7 +3,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { diff } = require('../auditLogger');
+const { diff, logGeneration, logChangeSet } = require('../auditLogger');
 
 test('auditLogger.diff: returns only modified keys', () => {
   const before = { a: 1, b: 'old', c: [1, 2], d: 'keep' };
@@ -18,4 +18,12 @@ test('auditLogger.diff: handles null or empty objects', () => {
   const result = diff(null, { a: 1 });
   assert.deepEqual(result.before, {});
   assert.deepEqual(result.after, { a: 1 });
+});
+
+test('auditLogger.logGeneration: exists and is callable', () => {
+  assert.strictEqual(typeof logGeneration, 'function');
+});
+
+test('auditLogger.logChangeSet: exists and is callable', () => {
+  assert.strictEqual(typeof logChangeSet, 'function');
 });

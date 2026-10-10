@@ -1,0 +1,248 @@
+// server/service/planning/generation/inputLoader.js
+'use strict';
+
+const { QueryTypes } = require('sequelize');
+const sequelize = require('../../../config/connection');
+const {
+  PlanCycle,
+  PlanOffering,
+  PlanSection,
+  PlanCoursePolicy,
+  PlanSectionIdRule,
+  PlanCourseOwner,
+} = require('../../../models/planning');
+const SectionCoding = require('../../../models/SectionCoding');
+const Department = require('../../../models/Department');
+const School = require('../../../models/School');
+const Area = require('../../../models/Area');
+const { getDerivedOwnershipMap } = require('../ownership/ownershipQueries');
+
+/**
+ * Loads curriculum Annexure rows for the cycle's target academic year.
+ * Only selects necessary columns (§4).
+ *
+ * @param {object} params
+ * @param {object} params.cycle
+ * @param {import('sequelize').Transaction} [params.transaction]
+ * @returns {Promise<Array<object>>}
+ */
+async function loadAnnexureInputs({ cycle, transaction } = {}) {
+  const ay = cycle?.annexure_academic_year || cycle?.academic_year;
+  if (!ay) return [];
+
+  return sequelize.query(
+    `SELECT id, code, academic_year, batch, semester, course_code, course_title,
+            credits, capacity, attribute, department, area, sessions
+     FROM app.annexure
+     WHERE academic_year = :ay`,
+    {
+      replacements: { ay },
+      type: QueryTypes.SELECT,
+      transaction,
+    }
+  );
+}
+
+/**
+ * Loads aggregated student demand rows from app.annexurestudentcourses.
+ * Aggregates in SQL by distinct student_id to avoid loading millions of individual rows into memory (§4, §6, §18).
+ *
+ * @param {object} params
+ * @param {object} params.cycle
+ * @param {import('sequelize').Transaction} [params.transaction]
+ * @returns {Promise<Array<object>>}
+ */
+async function loadDemandInputs({ cycle, transaction } = {}) {
+  const ay = cycle?.annexure_academic_year || cycle?.academic_year;
+  if (!ay) return [];
+
+  return sequelize.query(
+    `SELECT s.batch, s.semester, s.course_code,
+            MAX(s.course_title) AS course_title,
+            MAX(s.credits)      AS credits_text,
+            COUNT(DISTINCT s.student_id)                                           AS demand,
+            COUNT(DISTINCT s.student_id) FILTER (WHERE s.source_type='MAJOR')           AS major_demand,
+            COUNT(DISTINCT s.student_id) FILTER (WHERE s.source_type='SECONDARY_MAJOR') AS secondary_major_demand,
+            COUNT(DISTINCT s.student_id) FILTER (WHERE s.source_type='MINOR')           AS minor_demand,
+            mode() WITHIN GROUP (ORDER BY a.capacity) FILTER (WHERE a.capacity > 0)     AS annexure_capacity,
+            mode() WITHIN GROUP (ORDER BY a.sessions)   AS sessions,
+            mode() WITHIN GROUP (ORDER BY a.department) AS ann_department,
+            mode() WITHIN GROUP (ORDER BY a.area)       AS ann_area,
+            json_agg(DISTINCT jsonb_build_object('t', s.source_type, 'a', s.attribute)) AS attr_pairs,
+            MIN(a.id) AS annexure_id
+     FROM app.annexurestudentcourses s
+     LEFT JOIN app.annexure a ON a.id = s.annexure_id
+     WHERE s.academic_year = :ay
+     GROUP BY s.batch, s.semester, s.course_code`,
+    {
+      replacements: { ay },
+      type: QueryTypes.SELECT,
+      transaction,
+    }
+  );
+}
+
+/**
+ * Loads prior cycle offerings and sections if prior_cycle_id is configured.
+ *
+ * @param {object} params
+ * @param {object} params.cycle
+ * @param {import('sequelize').Transaction} [params.transaction]
+ * @returns {Promise<{ priorCycle: object|null, priorOfferings: Array<object>, priorSections: Array<object> }>}
+ */
+async function loadPriorCycleInputs({ cycle, transaction } = {}) {
+  const priorCycleId = cycle?.prior_cycle_id;
+  if (!priorCycleId) {
+    return {
+      priorCycle: null,
+      priorOfferings: [],
+      priorSections: [],
+    };
+  }
+
+  const [priorCycle, priorOffers, priorSecs] = await Promise.all([
+    PlanCycle.findByPk(priorCycleId, { transaction }),
+    PlanOffering.findAll({
+      attributes: [
+        'id', 'cycle_id', 'batch', 'semester', 'course_code', 'course_title',
+        'credits', 'area', 'department', 'school', 'department_id', 'school_id',
+        'major_attribute', 'minor_attribute', 'sessions', 'source', 'capacity_resolved'
+      ],
+      where: { cycle_id: priorCycleId, status: 'ACTIVE' },
+      order: [['id', 'ASC']],
+      raw: true,
+      transaction,
+    }),
+    PlanSection.findAll({
+      attributes: [
+        'id', 'offering_id', 'seq', 'section_id', 'section_letters',
+        'capacity', 'enrolled', 'source', 'is_merged', 'merged_letters', 'status'
+      ],
+      where: { cycle_id: priorCycleId, status: 'ACTIVE' },
+      order: [['offering_id', 'ASC'], ['seq', 'ASC']],
+      raw: true,
+      transaction,
+    }),
+  ]);
+
+  return {
+    priorCycle,
+    priorOfferings: priorOffers || [],
+    priorSections: priorSecs || [],
+  };
+}
+
+/**
+ * Loads policies, section id rules, section coding, and master data lookups.
+ *
+ * @param {object} params
+ * @param {object} params.cycle
+ * @param {import('sequelize').Transaction} [params.transaction]
+ * @returns {Promise<object>}
+ */
+async function loadSectioningRules({ cycle, transaction } = {}) {
+  const cycleId = cycle?.id;
+  const ay = cycle?.annexure_academic_year || cycle?.academic_year;
+
+  const [
+    coursePolicies,
+    sectionIdRules,
+    sectionCoding,
+    courseOwners,
+    departments,
+    schools,
+    areas,
+    derivedMap,
+  ] = await Promise.all([
+    cycleId
+      ? PlanCoursePolicy.findAll({ where: { cycle_id: cycleId }, raw: true, transaction })
+      : Promise.resolve([]),
+    PlanSectionIdRule.findAll({ where: { enabled: true }, order: [['priority', 'ASC']], raw: true, transaction }),
+    SectionCoding.findAll({ order: [['code', 'ASC']], raw: true, transaction }),
+    PlanCourseOwner.findAll({ raw: true, transaction }),
+    Department.findAll({ raw: true, transaction }),
+    School.findAll({ raw: true, transaction }),
+    Area.findAll({ raw: true, transaction }),
+    ay ? getDerivedOwnershipMap(ay) : new Map(),
+  ]);
+
+  // Index lookups
+  const deptByName = new Map();
+  for (const d of departments) {
+    if (d.description) deptByName.set(d.description.trim().toLowerCase(), d);
+  }
+
+  const schoolById = new Map();
+  const schoolByName = new Map();
+  for (const s of schools) {
+    schoolById.set(s.id, s);
+    if (s.description) schoolByName.set(s.description.trim().toLowerCase(), s);
+  }
+
+  const areaByName = new Map();
+  for (const a of areas) {
+    if (a.name) areaByName.set(a.name.trim().toLowerCase(), a);
+  }
+
+  return {
+    coursePolicies: coursePolicies || [],
+    sectionIdRules: sectionIdRules || [],
+    sectionCoding: sectionCoding || [],
+    courseOwners: courseOwners || [],
+    lookups: {
+      departments,
+      schools,
+      areas,
+      deptByName,
+      schoolById,
+      schoolByName,
+      areaByName,
+      derivedMap: derivedMap || new Map(),
+    },
+  };
+}
+
+/**
+ * Loads all generation inputs into one read-only input bundle (§4).
+ *
+ * @param {object} params
+ * @param {number|string} params.cycleId
+ * @param {import('sequelize').Transaction} [params.transaction]
+ * @returns {Promise<object>}
+ */
+async function loadGenerationInputs({ cycleId, transaction } = {}) {
+  const cycle = await PlanCycle.findByPk(cycleId, { transaction });
+  if (!cycle) {
+    throw new Error(`Cycle ${cycleId} not found`);
+  }
+
+  const [annexureRows, demandRows, priorCycleData, rulesData] = await Promise.all([
+    loadAnnexureInputs({ cycle, transaction }),
+    loadDemandInputs({ cycle, transaction }),
+    loadPriorCycleInputs({ cycle, transaction }),
+    loadSectioningRules({ cycle, transaction }),
+  ]);
+
+  return {
+    cycle,
+    annexureRows,
+    demandRows,
+    majorMinorRows: [], // allocated demand already aggregates major/minor provenance
+    priorCycle: priorCycleData.priorCycle,
+    priorOfferings: priorCycleData.priorOfferings,
+    priorSections: priorCycleData.priorSections,
+    coursePolicies: rulesData.coursePolicies,
+    sectionIdRules: rulesData.sectionIdRules,
+    sectionCoding: rulesData.sectionCoding,
+    courseOwners: rulesData.courseOwners,
+    lookups: rulesData.lookups,
+  };
+}
+
+module.exports = {
+  loadGenerationInputs,
+  loadAnnexureInputs,
+  loadDemandInputs,
+  loadPriorCycleInputs,
+  loadSectioningRules,
+};

@@ -1,0 +1,100 @@
+[
+  {
+    "description": "Standard major and minor demand with duplicate row deduplication",
+    "rows": [
+      {
+        "student_id": "S001",
+        "batch": "UGLE2026",
+        "semester": "Sem-3",
+        "course_code": "ACCT201",
+        "course_title": "Accounting 201",
+        "credits": "4",
+        "source_type": "MAJOR",
+        "attribute": "Core"
+      },
+      {
+        "student_id": "S002",
+        "batch": "UGLE2026",
+        "semester": "Sem-3",
+        "course_code": "ACCT201",
+        "course_title": "Accounting 201",
+        "credits": "4",
+        "source_type": "MAJOR",
+        "attribute": "Core"
+      },
+      {
+        "student_id": "S003",
+        "batch": "UGLE2026",
+        "semester": "Sem-3",
+        "course_code": "ACCT201",
+        "course_title": "Accounting 201",
+        "credits": "4",
+        "source_type": "MINOR",
+        "attribute": "Elective"
+      },
+      {
+        "student_id": "S003",
+        "batch": "UGLE2026",
+        "semester": "Sem-3",
+        "course_code": "ACCT201",
+        "course_title": "Accounting 201",
+        "credits": "4",
+        "source_type": "MINOR",
+        "attribute": "Elective"
+      }
+    ],
+    "expected": {
+      "key": "UGLE2026|Sem-3|ACCT201",
+      "demandCount": 3,
+      "majorDemand": 2,
+      "secondaryMajorDemand": 0,
+      "minorDemand": 1,
+      "majorAttribute": "Core",
+      "minorAttribute": "Elective"
+    }
+  },
+  {
+    "description": "Secondary major and multiple attribute collapse with CORE_WINS",
+    "rows": [
+      {
+        "student_id": "S101",
+        "batch": "UGLE2025",
+        "semester": "Sem-5",
+        "course_code": "CS301",
+        "course_title": "Operating Systems",
+        "credits": "4",
+        "source_type": "MAJOR",
+        "attribute": "Elective"
+      },
+      {
+        "student_id": "S102",
+        "batch": "UGLE2025",
+        "semester": "Sem-5",
+        "course_code": "CS301",
+        "course_title": "Operating Systems",
+        "credits": "4",
+        "source_type": "MAJOR",
+        "attribute": "Core"
+      },
+      {
+        "student_id": "S103",
+        "batch": "UGLE2025",
+        "semester": "Sem-5",
+        "course_code": "CS301",
+        "course_title": "Operating Systems",
+        "credits": "4",
+        "source_type": "SECONDARY_MAJOR",
+        "attribute": "Core"
+      }
+    ],
+    "expected": {
+      "key": "UGLE2025|Sem-5|CS301",
+      "demandCount": 3,
+      "majorDemand": 2,
+      "secondaryMajorDemand": 1,
+      "minorDemand": 0,
+      "majorAttribute": "Core",
+      "minorAttribute": null
+    }
+  }
+]

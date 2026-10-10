@@ -7,11 +7,11 @@ use actix_web::{middleware, Error, HttpResponse};
 use std::sync::Arc;
 
 use crate::config::Config;
-use sqlx::PgPool;
 
 #[derive(Clone)]
 pub struct AppState {
-    pub db: PgPool,
+    #[cfg(feature = "database")]
+    pub db: Option<sqlx::PgPool>,
     pub config: Arc<Config>,
 }
 

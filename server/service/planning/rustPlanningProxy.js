@@ -5,8 +5,11 @@
  * Axios wrapper forwarding requests from Node.js to the Rust planning microservice
  * running on 127.0.0.1:8078.
  *
- * Node.js remains the public-facing layer; the Rust service is internal-only
- * and authenticated via X-Internal-Key.
+ * Architecture Rule (§2 Rule 7, §16):
+ * - Rust is a stateless compute engine. It receives inputs explicitly and returns a calculation result.
+ * - Rust does NOT query or mutate the AcademicPlanning database.
+ * - Node owns the database transaction.
+ * - No DB mutation `apply` endpoint is exposed.
  */
 
 const axios = require('axios');
@@ -49,13 +52,99 @@ function handleError(err) {
 }
 
 /**
- * Pure sectioning calculation (no DB writes).
- * @param {Array<object>} items - [{ key, enrolled, cap, ratio_pct, strategy }]
+ * Stateless sectioning calculation via Rust (no DB reads or writes).
+ * Uses the new stateless contract DTOs from Phase 3.
+ * @param {object} payload - SectioningPlanRequest with version, defaults, letter_sets, offerings
+ * @param {object} [options={}] - Axios request options override
+ * @returns {Promise<object>} SectioningPlanResponse
+ */
+async function computeSectionPlanStateless(payload, options = {}) {
+  const { timeoutMs = 30000 } = options;
+  try {
+    const res = await client.post('/v1/sectioning/plan', payload, {
+      ...options,
+      timeout: timeoutMs,
+    });
+    
+    // Validate response shape
+    assertSectioningPlanResponse(res.data);
+    
+    return res.data;
+  } catch (err) {
+    if (err.response?.status === 400) {
+      const error = new Error(err.response?.data?.error || 'Rust returned invalid request');
+      error.status = 422;
+      error.code = 'PLANNING_ENGINE_INVALID_RESPONSE';
+      error.rustError = err.response?.data || null;
+      throw error;
+    }
+    if (!err.response) {
+      // Network failure
+      const error = new Error('Rust planning service unavailable');
+      error.status = 503;
+      error.code = 'PLANNING_ENGINE_UNAVAILABLE';
+      throw error;
+    }
+    handleError(err);
+  }
+}
+
+/**
+ * Asserts that the Rust response matches the expected SectioningPlanResponse shape.
+ * @param {object} value - Response data to validate
+ * @throws {Error} If validation fails
+ */
+function assertSectioningPlanResponse(value) {
+  if (!value || typeof value !== 'object') {
+    throw new Error('Invalid response: not an object');
+  }
+  
+  if (value.version !== '1') {
+    throw new Error(`Invalid response version: ${value.version}`);
+  }
+  
+  if (!Array.isArray(value.offerings)) {
+    throw new Error('Invalid response: offerings array required');
+  }
+  
+  // Check for duplicate output keys
+  const keys = new Set();
+  for (const offering of value.offerings) {
+    if (!offering.key) {
+      throw new Error('Invalid response: offering missing key');
+    }
+    if (keys.has(offering.key)) {
+      throw new Error(`Invalid response: duplicate offering key ${offering.key}`);
+    }
+    keys.add(offering.key);
+    
+    if (!Array.isArray(offering.sections)) {
+      throw new Error(`Invalid response: offering ${offering.key} missing sections array`);
+    }
+    
+    // Check sections
+    for (const section of offering.sections) {
+      if (section.capacity < 0) {
+        throw new Error(`Invalid response: negative capacity in ${offering.key}`);
+      }
+      if (section.enrolled < 0) {
+        throw new Error(`Invalid response: negative enrolled in ${offering.key}`);
+      }
+    }
+  }
+}
+
+/**
+ * Stateless sectioning calculation via Rust (no DB reads or writes).
+ * Uses legacy DTOs for backward compatibility.
+ * @param {object|Array} payload - { items: [...] } or Array of items
+ * @param {object} [options={}] - Axios request options override
  * @returns {Promise<{ items: Array<{ key: string, sizes: number[], count: number }> }>}
  */
-async function plan(items) {
+async function computeSectionPlan(payload, options = {}) {
   try {
-    const res = await client.post('/v1/sectioning/plan', { items });
+    const body = Array.isArray(payload) ? { items: payload } : payload;
+    const res = await client.post('/v1/sectioning/plan', body, options);
     return res.data;
   } catch (err) {
     handleError(err);
@@ -63,27 +152,14 @@ async function plan(items) {
 }
 
 /**
- * Transactional sectioning apply or preview.
- * @param {object} body - ApplyReq { cycle_id, mode, offering_ids?, batches?, dry_run?, user_id? }
- * @returns {Promise<object>} ApplyResp
- */
-async function apply(body) {
-  try {
-    const res = await client.post('/v1/sectioning/apply', body);
-    return res.data;
-  } catch (err) {
-    handleError(err);
-  }
-}
-
-/**
- * Cycle validation against rule catalogue (V001..V012).
- * @param {object} body - ValidateReq { cycle_id, department_id?, rules? }
+ * Stateless cycle/plan validation via Rust (no DB reads or writes).
+ * @param {object} payload - Validation input payload
+ * @param {object} [options={}] - Axios request options override
  * @returns {Promise<object>} ValidateResp
  */
-async function validate(body) {
+async function validateSectionPlan(payload, options = {}) {
   try {
-    const res = await client.post('/v1/validate/cycle', body);
+    const res = await client.post('/v1/validate/cycle', payload, options);
     return res.data;
   } catch (err) {
     handleError(err);
@@ -92,11 +168,12 @@ async function validate(body) {
 
 /**
  * Health check endpoint (public, unauthenticated).
+ * @param {object} [options={}] - Axios request options override
  * @returns {Promise<{ status: string, db: boolean, service: string }>}
  */
-async function health() {
+async function health(options = {}) {
   try {
-    const res = await client.get('/health');
+    const res = await client.get('/health', options);
     return res.data;
   } catch (err) {
     handleError(err);
@@ -104,9 +181,12 @@ async function health() {
 }
 
 module.exports = {
-  plan,
-  apply,
-  validate,
+  computeSectionPlan,
+  computeSectionPlanStateless,
+  validateSectionPlan,
   health,
+  // Backward-compatible alias for existing callers:
+  plan: computeSectionPlan,
+  validate: validateSectionPlan,
   handleError,
 };

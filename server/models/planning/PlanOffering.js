@@ -143,6 +143,11 @@ const PlanOffering = sequelize.define('plan_offering', {
     type: DataTypes.INTEGER,
     allowNull: true,
   },
+  revision: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 0,
+  },
   created_at: {
     type: DataTypes.DATE,
     allowNull: false,

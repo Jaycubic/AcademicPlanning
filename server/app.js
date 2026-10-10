@@ -260,6 +260,8 @@ app.use('/api/foundationcoreplanning', foundationCorePlanningRoutes);
 // ===== PLANNING ENGINE (Phase 1 owns this block; others only edit their own route file) =====
 require('./models/planning');                       // registers plan_* models before sequelize.sync()
 require('./workers/planningWorker');
+app.use('/api/planning', require('./routes/planningGenerationRoutes'));
+app.use('/api/planning', require('./routes/planningGenerationSummaryRoutes'));
 app.use('/api/planning', require('./routes/planningGuideRoutes'));
 app.use('/api/planning', require('./routes/planningCycleRoutes'));
 app.use('/api/planning', require('./routes/planningPipelineRoutes'));

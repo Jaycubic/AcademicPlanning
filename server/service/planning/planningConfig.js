@@ -174,9 +174,143 @@ function cohortYearIndex(batch, ayStart) {
   return ayStart - batchYear + 1;
 }
 
+const DEFAULT_PLANNING_CONFIG = {
+  generation: {
+    demandCohortYears: [2, 3, 4],
+    demandPrograms: ['UGLE', 'BDES'],
+    copyForwardOtherPrograms: true,
+  },
+  sectioning: {
+    defaultCapacity: 40,
+    minTailRatio: 0.75,
+    strategy: 'FILL_THEN_REBALANCE',
+  },
+  faculty: {
+    autoAssign: false,
+    workloadCredits: 12,
+  },
+  ownership: {
+    priority: ['MANUAL', 'ANNEXURE', 'PRIOR_PLAN'],
+  },
+  firstYear: {
+    source: 'PRIOR_CYCLE',
+  },
+};
+
+/**
+ * Returns a deep copy of the default planning configuration.
+ * @returns {object}
+ */
+function getDefaultPlanningConfig() {
+  return JSON.parse(JSON.stringify(DEFAULT_PLANNING_CONFIG));
+}
+
+/**
+ * Merges a cycle configuration object over the default planning configuration.
+ * @param {object} [cycleConfig={}]
+ * @returns {object}
+ */
+function mergePlanningConfig(cycleConfig = {}) {
+  const base = getDefaultPlanningConfig();
+  if (!cycleConfig || typeof cycleConfig !== 'object') {
+    return base;
+  }
+
+  return {
+    generation: {
+      ...base.generation,
+      ...(cycleConfig.generation || {}),
+    },
+    sectioning: {
+      ...base.sectioning,
+      ...(cycleConfig.sectioning || {}),
+    },
+    faculty: {
+      ...base.faculty,
+      ...(cycleConfig.faculty || {}),
+    },
+    ownership: {
+      ...base.ownership,
+      ...(cycleConfig.ownership || {}),
+    },
+    firstYear: {
+      ...base.firstYear,
+      ...(cycleConfig.firstYear || {}),
+    },
+  };
+}
+
+/**
+ * Validates the new planning configuration tree.
+ * @param {object} cfg
+ * @returns {object}
+ */
+function validatePlanningConfig(cfg) {
+  if (!cfg || typeof cfg !== 'object') {
+    const err = new Error('Planning configuration must be a non-null object');
+    err.code = 'CONFIG_INVALID';
+    throw err;
+  }
+
+  if (cfg.sectioning) {
+    if (cfg.sectioning.defaultCapacity !== undefined) {
+      const cap = cfg.sectioning.defaultCapacity;
+      if (typeof cap !== 'number' || !Number.isInteger(cap) || cap < 1 || cap > 1000) {
+        const err = new Error('sectioning.defaultCapacity must be an integer between 1 and 1000');
+        err.code = 'CONFIG_INVALID';
+        throw err;
+      }
+    }
+    if (cfg.sectioning.minTailRatio !== undefined) {
+      const ratio = cfg.sectioning.minTailRatio;
+      if (typeof ratio !== 'number' || ratio < 0.10 || ratio > 1.00) {
+        const err = new Error('sectioning.minTailRatio must be a number between 0.10 and 1.00');
+        err.code = 'CONFIG_INVALID';
+        throw err;
+      }
+    }
+    if (cfg.sectioning.strategy !== undefined) {
+      if (!['FILL_THEN_REBALANCE', 'EVEN'].includes(cfg.sectioning.strategy)) {
+        const err = new Error('sectioning.strategy must be "FILL_THEN_REBALANCE" or "EVEN"');
+        err.code = 'CONFIG_INVALID';
+        throw err;
+      }
+    }
+  }
+
+  if (cfg.generation) {
+    if (cfg.generation.demandCohortYears !== undefined) {
+      if (
+        !Array.isArray(cfg.generation.demandCohortYears) ||
+        !cfg.generation.demandCohortYears.every((y) => typeof y === 'number' && Number.isInteger(y))
+      ) {
+        const err = new Error('generation.demandCohortYears must be an array of integers');
+        err.code = 'CONFIG_INVALID';
+        throw err;
+      }
+    }
+    if (cfg.generation.demandPrograms !== undefined) {
+      if (
+        !Array.isArray(cfg.generation.demandPrograms) ||
+        !cfg.generation.demandPrograms.every((p) => typeof p === 'string')
+      ) {
+        const err = new Error('generation.demandPrograms must be an array of strings');
+        err.code = 'CONFIG_INVALID';
+        throw err;
+      }
+    }
+  }
+
+  return cfg;
+}
+
 module.exports = {
   DEFAULT_CONFIG,
   validateConfig,
   academicYearStart,
   cohortYearIndex,
+  DEFAULT_PLANNING_CONFIG,
+  getDefaultPlanningConfig,
+  mergePlanningConfig,
+  validatePlanningConfig,
 };

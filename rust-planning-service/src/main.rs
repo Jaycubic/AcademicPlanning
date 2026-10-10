@@ -1,7 +1,7 @@
 // rust-planning-service/src/main.rs
-// Entry point — wires up actix-web with routes, middleware,
-// and PostgreSQL pool for Academic Planning sectioning and cycle validation.
+// Entry point — wires up actix-web with routes for stateless sectioning.
 // Binds to 127.0.0.1:8078 (internal only — Node.js proxies all traffic).
+// This service is now stateless and does not require PostgreSQL.
 
 use actix_web::web::Data;
 use actix_web::{middleware, web, App, HttpServer};
@@ -9,7 +9,6 @@ use std::sync::Arc;
 
 use rust_planning_service::auth::{check_internal_key, AppState};
 use rust_planning_service::config::Config;
-use rust_planning_service::db;
 use rust_planning_service::handlers;
 
 #[actix_web::main]
@@ -23,14 +22,10 @@ async fn main() -> anyhow::Result<()> {
 
     tracing_subscriber::fmt().with_env_filter(env_filter).init();
 
-    tracing::info!(port = config.port, "Starting rust-planning-service");
+    tracing::info!(port = config.port, "Starting rust-planning-service (stateless mode)");
 
-    // ── PostgreSQL Pool ───────────────────────────────────────────────────────
-    let pool = db::create_pool(&config.database_url, config.db_pool_max).await?;
-
-    // ── Shared State ──────────────────────────────────────────────────────────
+    // ── Shared State (no database pool) ──────────────────────────────────────
     let state = Data::new(AppState {
-        db: pool,
         config: config.clone(),
     });
 
@@ -56,7 +51,7 @@ async fn main() -> anyhow::Result<()> {
             )
             .wrap(middleware::Logger::default())
             .wrap(middleware::Compress::default())
-            // Health — public, no auth
+            // Health — public, no auth, no database
             .route("/health", web::get().to(handlers::health::health_check))
             // All /v1/* require X-Internal-Key
             .service(
@@ -64,9 +59,10 @@ async fn main() -> anyhow::Result<()> {
                     .wrap(middleware::from_fn(check_internal_key))
                     .service(
                         web::scope("/sectioning")
-                            .route("/plan", web::post().to(handlers::sectioning::plan))
-                            .route("/apply", web::post().to(handlers::sectioning::apply)),
+                            // New stateless /plan endpoint (preferred for generation)
+                            .route("/plan", web::post().to(handlers::sectioning_plan::plan)),
                     )
+                    #[cfg(feature = "database")]
                     .service(
                         web::scope("/validate")
                             .route("/cycle", web::post().to(handlers::validate::validate)),

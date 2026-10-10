@@ -17,8 +17,15 @@ router.get('/start-context', guideController.getStartContext);
 // Guided cycle creation (admin)
 router.post('/cycles/start', requireAdmin, guideController.startCycle);
 
-// One-click pipeline run (admin)
-router.post('/cycles/:id/pipeline/run', requireAdmin, guideController.runPipeline);
+// RETIRED in Phase 1: Replaced by direct generation POST /api/planning/cycles/:id/generate
+router.post('/cycles/:id/pipeline/run', requireAdmin, (req, res) => {
+  return res.status(410).json({
+    error: {
+      code: 'ROUTE_RETIRED',
+      message: 'Pipeline runner job has been retired. Use POST /api/planning/cycles/:id/generate.',
+    },
+  });
+});
 
 // Readiness checklist and next-step guidance (any planner, role-scoped)
 router.get('/cycles/:id/readiness', guideController.getReadiness);

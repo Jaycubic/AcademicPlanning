@@ -85,6 +85,11 @@ const PlanCycle = sequelize.define('plan_cycle', {
     type: DataTypes.INTEGER,
     allowNull: true,
   },
+  generation_version: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 0,
+  },
   created_at: {
     type: DataTypes.DATE,
     allowNull: false,

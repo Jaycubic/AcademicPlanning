@@ -1,0 +1,268 @@
+// server/service/planning/generation/planPersister.js
+'use strict';
+
+const { PlanCycle, PlanOffering, PlanSection, PlanSectionFaculty } = require('../../../models/planning');
+const { logGeneration } = require('../auditLogger');
+
+/**
+ * Persists a generated Plan IR atomically within a transaction.
+ * This is the primary entry point for saving a generated plan.
+ *
+ * @param {object} params
+ * @param {object} params.plan - Plan IR with offerings and sections
+ * @param {object} params.context - Generation context
+ * @param {object} params.transaction - Sequelize transaction
+ * @returns {Promise<object>} Summary of persisted plan
+ */
+async function persistPlanIR({ plan, context, transaction }) {
+  const cycleId = context.cycle.id;
+  const isRegeneration = context.cycle.status !== 'DRAFT';
+
+  if (isRegeneration) {
+    return replaceGeneratedPlan({ cycleId, plan, context, transaction });
+  }
+
+  return insertGeneratedPlan({ cycleId, plan, context, transaction });
+}
+
+/**
+ * Replaces an existing generated plan with a new one atomically.
+ * Used for regeneration operations.
+ *
+ * @param {object} params
+ * @param {number} params.cycleId
+ * @param {object} params.plan - New Plan IR
+ * @param {object} params.context - Generation context
+ * @param {object} params.transaction - Sequelize transaction
+ * @returns {Promise<object>} Summary of persisted plan
+ */
+async function replaceGeneratedPlan({ cycleId, plan, context, transaction }) {
+  const cycle = await PlanCycle.findByPk(cycleId, { transaction });
+  if (!cycle) {
+    throw new Error(`Cycle ${cycleId} not found for regeneration`);
+  }
+
+  const beforeSnapshot = {
+    generation_version: cycle.generation_version,
+    status: cycle.status,
+  };
+
+  // Delete old generated sections and offerings
+  await PlanSection.destroy({
+    where: { cycle_id: cycleId },
+    transaction,
+  });
+
+  await PlanOffering.destroy({
+    where: { cycle_id: cycleId },
+    transaction,
+  });
+
+  // Clear any faculty assignments for this cycle
+  await clearGeneratedFaculty({ cycleId, transaction });
+
+  // Insert new plan
+  const result = await insertGeneratedPlan({ cycleId, plan, context, transaction });
+
+  // Increment generation version
+  cycle.generation_version = (cycle.generation_version || 0) + 1;
+  await cycle.save({ transaction });
+
+  // Log regeneration
+  await logGeneration({
+    cycleId,
+    actor: context.actor,
+    transaction,
+    before: beforeSnapshot,
+    after: {
+      generation_version: cycle.generation_version,
+      status: cycle.status,
+      summary: result,
+    },
+    reason: context.options?.regenerationReason || 'Plan regeneration',
+  });
+
+  return result;
+}
+
+/**
+ * Inserts a new generated plan for a cycle.
+ * Used for initial generation.
+ *
+ * @param {object} params
+ * @param {number} params.cycleId
+ * @param {object} params.plan - Plan IR
+ * @param {object} params.context - Generation context
+ * @param {object} params.transaction - Sequelize transaction
+ * @returns {Promise<object>} Summary of persisted plan
+ */
+async function insertGeneratedPlan({ cycleId, plan, context, transaction }) {
+  const offeringIdMap = await upsertOfferings({ cycleId, offerings: plan.offerings, transaction });
+  await insertSections({ offeringIdMap, offerings: plan.offerings, transaction });
+
+  const summary = {
+    offerings: plan.offerings.length,
+    sections: plan.offerings.reduce((sum, o) => sum + (o.sections?.length || 0), 0),
+  };
+
+  return summary;
+}
+
+/**
+ * Upserts offerings for a cycle.
+ * Returns a map from offering key to database ID.
+ *
+ * @param {object} params
+ * @param {number} params.cycleId
+ * @param {Array<object>} params.offerings - Plan IR offerings
+ * @param {object} params.transaction - Sequelize transaction
+ * @returns {Promise<Map<string, number>>} Map of offering key to ID
+ */
+async function upsertOfferings({ cycleId, offerings, transaction }) {
+  const offeringIdMap = new Map();
+
+  for (const offering of offerings) {
+    const key = `${offering.batch}|${offering.semester}|${offering.course_code}`;
+
+    const [dbOffering] = await PlanOffering.findOrCreate({
+      where: {
+        cycle_id: cycleId,
+        batch: offering.batch,
+        semester: offering.semester,
+        course_code: offering.course_code,
+      },
+      defaults: {
+        cycle_id: cycleId,
+        batch: offering.batch,
+        semester: offering.semester,
+        semester_unit: offering.semester_unit || null,
+        semester_no: offering.semester_no || null,
+        course_code: offering.course_code,
+        course_title: offering.course_title,
+        credits: offering.credits,
+        area: offering.area || null,
+        department: offering.department || null,
+        school: offering.school || null,
+        department_id: offering.department_id || null,
+        school_id: offering.school_id || null,
+        major_attribute: offering.major_attribute || null,
+        minor_attribute: offering.minor_attribute || null,
+        demand_count: offering.demand_count || 0,
+        major_demand: offering.major_demand || 0,
+        secondary_major_demand: offering.secondary_major_demand || 0,
+        minor_demand: offering.minor_demand || 0,
+        capacity_resolved: offering.capacity_resolved || null,
+        sessions: offering.sessions || null,
+        source: offering.source || 'DEMAND',
+        status: 'ACTIVE',
+        flags: offering.flags || {},
+        split_plan: offering.split_plan || null,
+        annexure_id: offering.annexure_id || null,
+        revision: 0,
+      },
+      transaction,
+    });
+
+    offeringIdMap.set(key, dbOffering.id);
+  }
+
+  return offeringIdMap;
+}
+
+/**
+ * Inserts sections for offerings.
+ *
+ * @param {object} params
+ * @param {Map<string, number>} params.offeringIdMap - Map of offering key to ID
+ * @param {Array<object>} params.offerings - Plan IR offerings with sections
+ * @param {object} params.transaction - Sequelize transaction
+ * @returns {Promise<void>}
+ */
+async function insertSections({ offeringIdMap, offerings, transaction }) {
+  const sectionRows = [];
+
+  for (const offering of offerings) {
+    const key = `${offering.batch}|${offering.semester}|${offering.course_code}`;
+    const offeringId = offeringIdMap.get(key);
+
+    if (!offeringId) {
+      console.error(`[planPersister] Offering ID not found for key: ${key}`);
+      continue;
+    }
+
+    for (const section of offering.sections || []) {
+      sectionRows.push({
+        cycle_id: offering.cycle_id,
+        offering_id: offeringId,
+        batch: offering.batch,
+        semester: offering.semester,
+        course_code: offering.course_code,
+        seq: section.seq,
+        section_id: section.section_id || null,
+        section_letters: section.section_letters || null,
+        merged_letters: section.merged_letters || null,
+        is_merged: section.is_merged || false,
+        capacity: section.capacity || null,
+        enrolled: section.enrolled || 0,
+        major_attribute: section.major_attribute || null,
+        minor_attribute: section.minor_attribute || null,
+        remark: section.remark || null,
+        source: section.source || 'ENGINE',
+        locked: section.locked || false,
+        status: 'ACTIVE',
+        revision: 0,
+      });
+    }
+  }
+
+  if (sectionRows.length > 0) {
+    await PlanSection.bulkCreate(sectionRows, { transaction });
+  }
+}
+
+/**
+ * Clears faculty assignments for a cycle.
+ * This ensures no faculty rows remain on regenerated sections.
+ *
+ * @param {object} params
+ * @param {number} params.cycleId
+ * @param {object} params.transaction - Sequelize transaction
+ * @returns {Promise<void>}
+ */
+async function clearGeneratedFaculty({ cycleId, transaction }) {
+  await PlanSectionFaculty.destroy({
+    where: {
+      cycle_id: cycleId,
+    },
+    transaction,
+  });
+}
+
+/**
+ * Marks a cycle as generated by incrementing generation version.
+ * Note: status transition is handled by the orchestrator.
+ *
+ * @param {object} params
+ * @param {number} params.cycleId
+ * @param {object} params.summary - Generation summary
+ * @param {object} params.transaction - Sequelize transaction
+ * @returns {Promise<void>}
+ */
+async function markCycleGenerated({ cycleId, summary, transaction }) {
+  const cycle = await PlanCycle.findByPk(cycleId, { transaction });
+  if (!cycle) {
+    throw new Error(`Cycle ${cycleId} not found`);
+  }
+
+  cycle.generation_version = (cycle.generation_version || 0) + 1;
+  await cycle.save({ transaction });
+}
+
+module.exports = {
+  persistPlanIR,
+  replaceGeneratedPlan,
+  upsertOfferings,
+  insertSections,
+  clearGeneratedFaculty,
+  markCycleGenerated,
+};

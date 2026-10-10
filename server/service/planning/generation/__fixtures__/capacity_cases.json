@@ -1,0 +1,51 @@
+[
+  {
+    "description": "Level 1: Policy batch + course_code wins over all lower levels",
+    "cycle": { "default_capacity": 40 },
+    "policies": [
+      { "batch": "UGLE2026", "course_code": "CS101", "capacity": 25 },
+      { "course_code": "CS101", "capacity": 30 },
+      { "area": "Computer Science", "capacity": 35 }
+    ],
+    "offering": { "batch": "UGLE2026", "course_code": "CS101", "area": "Computer Science" },
+    "annexureCapacity": 50,
+    "expected": { "value": 25, "source": "POLICY_BATCH_COURSE" }
+  },
+  {
+    "description": "Level 2: Policy course_code wins when batch does not match",
+    "cycle": { "default_capacity": 40 },
+    "policies": [
+      { "course_code": "CS101", "capacity": 30 },
+      { "area": "Computer Science", "capacity": 35 }
+    ],
+    "offering": { "batch": "UGLE2025", "course_code": "CS101", "area": "Computer Science" },
+    "annexureCapacity": 50,
+    "expected": { "value": 30, "source": "POLICY_COURSE" }
+  },
+  {
+    "description": "Level 3: Policy area wins when course has no policy",
+    "cycle": { "default_capacity": 40 },
+    "policies": [
+      { "area": "computer science", "capacity": 35 }
+    ],
+    "offering": { "batch": "UGLE2025", "course_code": "CS999", "area": "Computer Science" },
+    "annexureCapacity": 50,
+    "expected": { "value": 35, "source": "POLICY_AREA" }
+  },
+  {
+    "description": "Level 4: Annexure capacity wins when no policies exist",
+    "cycle": { "default_capacity": 40 },
+    "policies": [],
+    "offering": { "batch": "UGLE2025", "course_code": "CS999", "area": "Computer Science" },
+    "annexureCapacity": 50,
+    "expected": { "value": 50, "source": "ANNEXURE" }
+  },
+  {
+    "description": "Level 5: Cycle default capacity is fallback",
+    "cycle": { "default_capacity": 45 },
+    "policies": [],
+    "offering": { "batch": "UGLE2025", "course_code": "CS999", "area": "Computer Science" },
+    "annexureCapacity": 0,
+    "expected": { "value": 45, "source": "CYCLE_DEFAULT" }
+  }
+]

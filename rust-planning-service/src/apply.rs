@@ -1,20 +1,32 @@
 // rust-planning-service/src/apply.rs
 // Transactional sectioning apply engine with in-place updates, letter reservation, and audit logging.
+// This module is only available when the "database" feature is enabled.
 
+#[cfg(feature = "database")]
 use serde_json::json;
+#[cfg(feature = "database")]
 use sqlx::{PgPool, Postgres, Transaction};
+#[cfg(feature = "database")]
 use std::collections::{HashMap, HashSet};
 
+#[cfg(feature = "database")]
 use crate::dto::{
     ApplyMode, ApplyReq, ApplyResp, OfferingPreview, Skipped, Warning,
 };
+#[cfg(feature = "database")]
 use crate::engine::capacity::{self, OfferingScope, PolicyRow};
+#[cfg(feature = "database")]
 use crate::engine::letters::{self, LetterSource};
+#[cfg(feature = "database")]
 use crate::engine::section_id::{self, CompiledRule, NumberMode, Rule, SingleSuffix};
+#[cfg(feature = "database")]
 use crate::engine::sectioning::{plan_sizes, PlanInput, Strategy};
+#[cfg(feature = "database")]
 use crate::engine::semester;
+#[cfg(feature = "database")]
 use crate::errors::AppError;
 
+#[cfg(feature = "database")]
 #[derive(Debug, sqlx::FromRow)]
 #[allow(dead_code)]
 struct CycleRow {
@@ -26,6 +38,7 @@ struct CycleRow {
     config: serde_json::Value,
 }
 
+#[cfg(feature = "database")]
 #[derive(Debug, sqlx::FromRow)]
 struct PolicyDbRow {
     batch: Option<String>,
@@ -35,6 +48,7 @@ struct PolicyDbRow {
     balance: Option<String>,
 }
 
+#[cfg(feature = "database")]
 #[derive(Debug, sqlx::FromRow)]
 struct RuleDbRow {
     id: i32,
@@ -49,6 +63,7 @@ struct RuleDbRow {
     notes: Option<String>,
 }
 
+#[cfg(feature = "database")]
 #[derive(Debug, sqlx::FromRow)]
 #[allow(dead_code)]
 struct OfferingDbRow {
@@ -72,6 +87,7 @@ struct OfferingDbRow {
     split_plan: Option<serde_json::Value>,
 }
 
+#[cfg(feature = "database")]
 #[derive(Debug, sqlx::FromRow, Clone)]
 #[allow(dead_code)]
 struct SectionDbRow {
@@ -94,6 +110,7 @@ struct SectionDbRow {
     has_faculty: bool,
 }
 
+#[cfg(feature = "database")]
 struct UpdateSectionItem {
     id: i32,
     seq: i32,
@@ -103,6 +120,7 @@ struct UpdateSectionItem {
     enrolled: i32,
 }
 
+#[cfg(feature = "database")]
 struct InsertSectionItem {
     cycle_id: i32,
     offering_id: i32,
@@ -116,12 +134,14 @@ struct InsertSectionItem {
     enrolled: i32,
 }
 
+#[cfg(feature = "database")]
 struct UpdateOfferingItem {
     id: i32,
     capacity_resolved: i32,
     flags_patch: serde_json::Value,
 }
 
+#[cfg(feature = "database")]
 pub async fn apply_sectioning(pool: &PgPool, req: ApplyReq) -> Result<ApplyResp, AppError> {
     let dry_run = req.dry_run.unwrap_or(false);
 

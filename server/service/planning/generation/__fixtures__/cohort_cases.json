@@ -1,0 +1,82 @@
+[
+  {
+    "batch": "UGLE2027",
+    "academicYear": "AY 2027-28",
+    "expectedCohortYear": 1,
+    "expectedProgram": "UGLE",
+    "expectedIsDemand": false,
+    "expectedMode": "COPY_FORWARD"
+  },
+  {
+    "batch": "UGLE2026",
+    "academicYear": "AY 2027-28",
+    "expectedCohortYear": 2,
+    "expectedProgram": "UGLE",
+    "expectedIsDemand": true,
+    "expectedMode": "DEMAND"
+  },
+  {
+    "batch": "UGLE2025",
+    "academicYear": "AY 2027-28",
+    "expectedCohortYear": 3,
+    "expectedProgram": "UGLE",
+    "expectedIsDemand": true,
+    "expectedMode": "DEMAND"
+  },
+  {
+    "batch": "UGLE2024",
+    "academicYear": "AY 2027-28",
+    "expectedCohortYear": 4,
+    "expectedProgram": "UGLE",
+    "expectedIsDemand": true,
+    "expectedMode": "DEMAND"
+  },
+  {
+    "batch": "BDES2025",
+    "academicYear": "AY 2027-28",
+    "expectedCohortYear": 3,
+    "expectedProgram": "BDES",
+    "expectedIsDemand": true,
+    "expectedMode": "DEMAND"
+  },
+  {
+    "batch": "PGB2027",
+    "academicYear": "AY 2027-28",
+    "expectedCohortYear": 1,
+    "expectedProgram": "PGB",
+    "expectedIsDemand": false,
+    "expectedMode": "COPY_FORWARD"
+  },
+  {
+    "batch": "PGB2026",
+    "academicYear": "AY 2027-28",
+    "expectedCohortYear": 2,
+    "expectedProgram": "PGB",
+    "expectedIsDemand": false,
+    "expectedMode": "COPY_FORWARD"
+  },
+  {
+    "batch": "MSC2026",
+    "academicYear": "AY 2027-28",
+    "expectedCohortYear": 2,
+    "expectedProgram": "MSC",
+    "expectedIsDemand": false,
+    "expectedMode": "COPY_FORWARD"
+  },
+  {
+    "batch": "PHD2025",
+    "academicYear": "AY 2027-28",
+    "expectedCohortYear": 3,
+    "expectedProgram": "PHD",
+    "expectedIsDemand": false,
+    "expectedMode": "COPY_FORWARD"
+  },
+  {
+    "batch": "INVALID_BATCH",
+    "academicYear": "AY 2027-28",
+    "expectedCohortYear": null,
+    "expectedProgram": null,
+    "expectedIsDemand": false,
+    "expectedMode": "UNRESOLVED"
+  }
+]

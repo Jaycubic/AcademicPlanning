@@ -16,7 +16,7 @@ path = "src/main.rs"
 [dependencies]
 actix-web  = "4"
 tokio      = { version = "1", features = ["full"] }
-sqlx       = { version = "0.7", features = ["runtime-tokio-rustls", "postgres", "chrono", "json"] }
+sqlx       = { version = "0.7", features = ["runtime-tokio-rustls", "postgres", "chrono", "json"], optional = true }
 serde      = { version = "1", features = ["derive"] }
 serde_json = "1"
 regex      = "1"
@@ -26,6 +26,14 @@ thiserror  = "1"
 tracing    = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 dotenv     = "0.15"
+
+[features]
+default = []
+database = ["sqlx"]
+
+[[test]]
+name = "golden_sectioning"
+path = "tests/golden_sectioning.rs"
 
 [profile.release]
 opt-level = 3

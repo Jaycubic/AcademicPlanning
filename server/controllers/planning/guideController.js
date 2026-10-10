@@ -7,7 +7,6 @@ const { PlanCycle, PlanSubmission } = require('../../models/planning');
 const Area = require('../../models/Area');
 const { DEFAULT_CONFIG, validateConfig } = require('../../service/planning/planningConfig');
 const { logAudit } = require('../../service/planning/auditLogger');
-const { addPlanningJob } = require('../../queues/planningQueue');
 const { getStartContext } = require('../../service/planning/guide/startContext');
 const { getReadiness } = require('../../service/planning/guide/readiness');
 
@@ -167,26 +166,9 @@ const guideController = {
         user: req.user,
       });
 
-      // If run_pipeline is requested, enqueue PIPELINE_RUN
-      let jobId = null;
-      if (run_pipeline) {
-        const job = await addPlanningJob('PIPELINE_RUN', {
-          cycleId: cycle.id,
-          body: {
-            copy_forward,
-          },
-          user: {
-            userId: req.user?.userId,
-            username: req.user?.username,
-          },
-        });
-        jobId = job.id;
-      }
-
       return res.status(201).json({
         data: {
           cycle,
-          ...(jobId ? { jobId } : {}),
         },
       });
     } catch (err) {
@@ -202,51 +184,15 @@ const guideController = {
 
   /**
    * POST /api/planning/cycles/:id/pipeline/run
-   * Admin-only: Enqueues PIPELINE_RUN job.
+   * RETIRED in Phase 1: Replaced by direct generation POST /api/planning/cycles/:id/generate
    */
   async runPipeline(req, res) {
-    try {
-      const cycleId = parseInt(req.params.id, 10);
-      const cycle = await PlanCycle.findByPk(cycleId);
-      if (!cycle) {
-        return res.status(404).json({
-          message: `Cycle ${cycleId} not found`,
-          code: 'CYCLE_NOT_FOUND',
-        });
-      }
-
-      const allowed = ['DRAFT', 'DEMAND_READY', 'SECTIONED'];
-      if (!allowed.includes(cycle.status)) {
-        return res.status(409).json({
-          message: `Cannot run pipeline on cycle in state "${cycle.status}". Allowed states: ${allowed.join(', ')}`,
-          code: 'CYCLE_STATE',
-        });
-      }
-
-      const job = await addPlanningJob('PIPELINE_RUN', {
-        cycleId,
-        body: req.body || {},
-        user: {
-          userId: req.user?.userId,
-          username: req.user?.username,
-        },
-      });
-
-      return res.status(202).json({
-        data: {
-          jobId: job.id,
-          type: 'PIPELINE_RUN',
-          cycleId,
-        },
-      });
-    } catch (err) {
-      console.error('[guideController.runPipeline]', err);
-      return res.status(err.status || 500).json({
-        message: err.message || 'Failed to enqueue pipeline job',
-        code: err.code || 'SERVER_ERROR',
-        details: err.message,
-      });
-    }
+    return res.status(410).json({
+      error: {
+        code: 'ROUTE_RETIRED',
+        message: 'Pipeline runner job has been retired. Use POST /api/planning/cycles/:id/generate.',
+      },
+    });
   },
 
   /**

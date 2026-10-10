@@ -43,6 +43,23 @@ const PlanAuditLog = sequelize.define('plan_audit_log', {
     type: DataTypes.TEXT,
     allowNull: true,
   },
+  change_set_id: {
+    type: DataTypes.UUID,
+    allowNull: true,
+  },
+  reason: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  operation_type: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  metadata: {
+    type: DataTypes.JSONB,
+    allowNull: false,
+    defaultValue: {},
+  },
   created_at: {
     type: DataTypes.DATE,
     allowNull: false,

@@ -73,7 +73,91 @@ async function logAudit({ cycleId, entity, entityId, action, before, after, user
   }
 }
 
+/**
+ * Logs a generation or regeneration event.
+ * @param {object} params
+ * @param {number} params.cycleId
+ * @param {object} params.actor - Actor information { userId, username, role }
+ * @param {object} [params.transaction] - Optional Sequelize transaction
+ * @param {object} [params.before] - State before generation
+ * @param {object} [params.after] - State after generation
+ * @param {string} [params.reason] - Reason for regeneration
+ */
+async function logGeneration({ cycleId, actor, transaction, before, after, reason }) {
+  try {
+    const PlanAuditLog = require('../../models/planning/PlanAuditLog');
+
+    const userId = actor?.userId ? parseInt(actor.userId, 10) : null;
+    const username = actor?.username ? String(actor.username) : (actor?.name || null);
+
+    const operationType = before && before.generation_version !== undefined
+      ? 'REGENERATE_PLAN'
+      : 'GENERATE_PLAN';
+
+    await PlanAuditLog.create({
+      cycle_id: cycleId,
+      entity: 'CYCLE',
+      entity_id: String(cycleId),
+      action: operationType,
+      before: before || null,
+      after: after || null,
+      user_id: isNaN(userId) ? null : userId,
+      username: username,
+      reason: reason || null,
+      operation_type: operationType,
+      metadata: {
+        generation_version_before: before?.generation_version,
+        generation_version_after: after?.generation_version,
+      },
+    }, { transaction });
+  } catch (err) {
+    console.error('[PlanAuditLog] Failed to write generation audit log:', err.message);
+  }
+}
+
+/**
+ * Logs a change set operation (bulk edits, etc.).
+ * @param {object} params
+ * @param {number} params.cycleId
+ * @param {string} params.changeSetId - UUID of the change set
+ * @param {object} params.actor - Actor information { userId, username, role }
+ * @param {string} params.operationType - Type of operation (e.g., 'SET_CAPACITY', 'ASSIGN_FACULTY')
+ * @param {string} [params.reason] - Reason for the change
+ * @param {number} params.affectedCount - Number of affected rows
+ * @param {object} [params.metadata] - Additional metadata
+ * @param {object} [params.transaction] - Optional Sequelize transaction
+ */
+async function logChangeSet({ cycleId, changeSetId, actor, operationType, reason, affectedCount, metadata, transaction }) {
+  try {
+    const PlanAuditLog = require('../../models/planning/PlanAuditLog');
+
+    const userId = actor?.userId ? parseInt(actor.userId, 10) : null;
+    const username = actor?.username ? String(actor.username) : (actor?.name || null);
+
+    await PlanAuditLog.create({
+      cycle_id: cycleId,
+      entity: 'CHANGE_SET',
+      entity_id: changeSetId,
+      action: operationType,
+      before: null,
+      after: {
+        affected_count: affectedCount,
+      },
+      user_id: isNaN(userId) ? null : userId,
+      username: username,
+      change_set_id: changeSetId,
+      reason: reason || null,
+      operation_type: operationType,
+      metadata: metadata || {},
+    }, { transaction });
+  } catch (err) {
+    console.error('[PlanAuditLog] Failed to write change set audit log:', err.message);
+  }
+}
+
 module.exports = {
   logAudit,
+  logGeneration,
+  logChangeSet,
   diff,
 };

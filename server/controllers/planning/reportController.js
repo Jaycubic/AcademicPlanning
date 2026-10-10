@@ -14,6 +14,12 @@ const parity = require('../../service/planning/reports/parity');
 const timetableFeed = require('../../service/planning/reports/timetableFeed');
 const exportStore = require('../../service/planning/reports/exportStore');
 const { diff } = require('../../service/planning/auditLogger');
+const {
+  getCurrentPlanSummary,
+  getSchoolSummary,
+  getDepartmentSummary,
+  getUniqueCourseSummary,
+} = require('../../service/planning/reports/currentPlanSummary');
 
 /**
  * Extracts scope department IDs for non-admin requests.
@@ -56,7 +62,8 @@ const reportController = {
       permissionGate.assert(req, { action: 'REPORT_READ', cycle });
       const scopeDeptIds = getScopeDepartmentIds(req);
 
-      const result = await summaryQueries.getSchoolSummary(cycleId, scopeDeptIds);
+      // Use Phase 4 canonical summary query
+      const result = await getSchoolSummary(cycleId, { scopeDepartmentIds: scopeDeptIds });
       return res.json({ data: result });
     } catch (err) {
       return handleError(res, err, 'getSchoolSummary');
@@ -77,7 +84,8 @@ const reportController = {
       permissionGate.assert(req, { action: 'REPORT_READ', cycle });
       const scopeDeptIds = getScopeDepartmentIds(req);
 
-      const result = await summaryQueries.getDepartmentSummary(cycleId, scopeDeptIds);
+      // Use Phase 4 canonical summary query
+      const result = await getDepartmentSummary(cycleId, { scopeDepartmentIds: scopeDeptIds });
       return res.json({ data: result });
     } catch (err) {
       return handleError(res, err, 'getDepartmentSummary');
@@ -100,19 +108,19 @@ const reportController = {
 
       const isDetail = req.query.detail === 'true' || req.query.detail === 1;
       if (isDetail) {
-        const result = await uniqueCourses.getUniqueCoursesDetail(cycleId, req.query, scopeDeptIds);
+        // Use Phase 4 canonical summary query for detail view
+        const result = await getUniqueCourseSummary(cycleId, { scopeDepartmentIds: scopeDeptIds });
         return res.json({
-          data: result.rows,
+          data: result,
           meta: {
-            total: result.total,
-            page: result.page,
-            limit: result.limit,
-            total_pages: result.total_pages,
-            ...result.meta,
+            cycle_id: cycleId,
+            generated_at: cycle.updated_at,
+            total: result.length,
           },
         });
       }
 
+      // Summary view - use existing uniqueCourses for backwards compatibility
       const result = await uniqueCourses.getUniqueCoursesSummary(cycleId, scopeDeptIds);
       return res.json({
         data: {

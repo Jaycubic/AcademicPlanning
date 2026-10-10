@@ -34,26 +34,19 @@ router.post(
   pipelineController.preflight
 );
 
+// RETIRED in Phase 1: Replaced by POST /api/planning/cycles/:id/generate
 router.post(
-  '/cycles/:id/demand/run',
+  ['/cycles/:id/demand/run', '/cycles/:id/demand', '/cycles/:id/copy-forward/run'],
   validateToken,
   requireAdmin,
-  pipelineController.enqueueDemand
-);
-
-// Backward-compatible alias for cached frontend bundles
-router.post(
-  '/cycles/:id/demand',
-  validateToken,
-  requireAdmin,
-  pipelineController.enqueueDemand
-);
-
-router.post(
-  '/cycles/:id/copy-forward/run',
-  validateToken,
-  requireAdmin,
-  pipelineController.enqueueCopyForward
+  (req, res) => {
+    return res.status(410).json({
+      error: {
+        code: 'ROUTE_RETIRED',
+        message: 'Individual stage generation endpoints have been retired. Use POST /api/planning/cycles/:id/generate.',
+      },
+    });
+  }
 );
 
 router.post(
@@ -72,11 +65,19 @@ router.get(
 
 // ===== P3 ROUTES BELOW (Member A, Phase 3) =====
 
+// RETIRED in Phase 1: Replaced by POST /api/planning/cycles/:id/generate
 router.post(
   '/cycles/:id/sections/generate',
   validateToken,
   requireAdmin,
-  pipelineController.generateSections
+  (req, res) => {
+    return res.status(410).json({
+      error: {
+        code: 'ROUTE_RETIRED',
+        message: 'Section generation via queue has been retired. Use POST /api/planning/cycles/:id/generate.',
+      },
+    });
+  }
 );
 
 router.post(

@@ -83,3 +83,46 @@ pub fn next_free(source: &LetterSource, used: &HashSet<String>, count: usize) ->
     }
     res
 }
+
+/// Normalizes a list of letter strings.
+/// Ensures all letters are uppercase and trimmed.
+pub fn normalize_letters(input: &[String]) -> Result<Vec<String>, String> {
+    if input.is_empty() {
+        return Ok(vec![]);
+    }
+    
+    let normalized: Result<Vec<String>, String> = input
+        .iter()
+        .map(|s| {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                return Err("Letter cannot be empty".to_string());
+            }
+            Ok(trimmed.to_uppercase())
+        })
+        .collect();
+    
+    normalized
+}
+
+/// Returns the letter at a given index from a list.
+/// Handles multi-character letters (e.g., "AA", "AB").
+pub fn letter_at(index: usize, letters: &[String]) -> String {
+    if index < letters.len() {
+        letters[index].clone()
+    } else {
+        // Fallback to generated letters if index exceeds list
+        letters_for(index)
+    }
+}
+
+impl LetterSource {
+    /// Returns the first n letters from this source.
+    pub fn nth_list(&self, n: usize) -> Vec<String> {
+        let mut res = Vec::with_capacity(n);
+        for i in 0..n {
+            res.push(self.nth(i));
+        }
+        res
+    }
+}

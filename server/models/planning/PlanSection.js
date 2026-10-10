@@ -101,6 +101,11 @@ const PlanSection = sequelize.define('plan_section', {
       isIn: [['ACTIVE', 'CANCELLED']],
     },
   },
+  revision: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 0,
+  },
   created_at: {
     type: DataTypes.DATE,
     allowNull: false,

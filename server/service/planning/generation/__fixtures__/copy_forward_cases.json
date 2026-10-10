@@ -1,0 +1,53 @@
+[
+  {
+    "description": "First-year cohort mapped from prior cycle with zero faculty assigned",
+    "priorOffering": {
+      "batch": "UGLE2026",
+      "semester": "Sem-1",
+      "course_code": "AAA101",
+      "course_title": "Introduction to Humanities",
+      "credits": 3,
+      "area": "Humanities",
+      "department": "Philosophy",
+      "school": "SOLA",
+      "department_id": 12,
+      "school_id": 2,
+      "major_attribute": "Foundation Core",
+      "minor_attribute": null,
+      "sessions": 28,
+      "sections": [
+        {
+          "seq": 1,
+          "section_id": "UGLE2026-SEM1-AAA101-A",
+          "section_letters": "A",
+          "capacity": 40,
+          "enrolled": 38,
+          "faculty": [{ "faculty_id": 99, "role": "PRIMARY" }]
+        },
+        {
+          "seq": 2,
+          "section_id": "UGLE2026-SEM1-AAA101-B",
+          "section_letters": "B",
+          "capacity": 40,
+          "enrolled": 39,
+          "faculty": [{ "faculty_id": 100, "role": "PRIMARY" }]
+        }
+      ]
+    },
+    "targetContext": {
+      "targetAcademicYear": "AY 2027-28",
+      "yearShift": 1
+    },
+    "expectedOffering": {
+      "batch": "UGLE2027",
+      "semester": "Sem-1",
+      "courseCode": "AAA101",
+      "courseTitle": "Introduction to Humanities",
+      "credits": 3,
+      "sectionsCount": 2,
+      "sectionLetters": ["A", "B"],
+      "sectionCapacities": [40, 40],
+      "facultyAssignedTotal": 0
+    }
+  }
+]

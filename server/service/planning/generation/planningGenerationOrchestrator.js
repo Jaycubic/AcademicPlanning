@@ -158,7 +158,6 @@ async function generatePlan({ cycleId, actor = {}, requestId = null, options = {
     if (typeof services.markCycleGenerated === 'function') {
       await services.markCycleGenerated(context, transaction);
     } else {
-      // Default: use Phase 4 mark cycle generated
       // Update cycle settings if provided
       if (normalized.options.defaultCapacity !== null) {
         cycle.default_capacity = normalized.options.defaultCapacity;
@@ -169,6 +168,9 @@ async function generatePlan({ cycleId, actor = {}, requestId = null, options = {
       if (normalized.options.minTailRatio !== null) {
         cycle.min_tail_ratio = normalized.options.minTailRatio;
       }
+
+      // Transition cycle status to SECTIONED
+      cycle.status = 'SECTIONED';
       await cycle.save({ transaction });
 
       await markCycleGenerated({

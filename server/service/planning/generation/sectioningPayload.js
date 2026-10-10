@@ -16,13 +16,14 @@ function buildSectioningPayload(plan, sectionCoding = [], sectionIdRules = []) {
   }
 
   const letterSets = buildLetterSets(sectionCoding);
+  const defaultCapacity = plan.cycle?.defaultCapacity || 40;
   const offerings = plan.offerings.map(offering => ({
     key: offering.key,
     batch: offering.batch,
     semester: offering.semester,
     course_code: offering.courseCode,
     demand_count: offering.demandCount || 0,
-    capacity: offering.capacity || 40,
+    capacity: offering.capacityResolved || offering.capacity || defaultCapacity,
     section_prefix: buildSectionPrefix(offering, sectionIdRules),
   }));
 

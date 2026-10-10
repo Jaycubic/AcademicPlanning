@@ -4,7 +4,7 @@
 // No I/O after request parsing.
 
 use crate::contract::{
-    SectioningOfferingInput, SectioningOfferingOutput, SectioningPlanOutput, SectioningPlanRequest,
+    SectioningOfferingInput, SectioningOfferingOutput, SectionPlanOutput, SectioningPlanRequest,
     SectioningPlanResponse, SectioningStrategy,
 };
 use crate::engine::letters::{letter_at, normalize_letters, LetterSource};

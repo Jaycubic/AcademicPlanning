@@ -12,4 +12,5 @@ pub mod dto;
 pub mod engine;
 pub mod errors;
 pub mod handlers;
+#[cfg(feature = "database")]
 pub mod validate;

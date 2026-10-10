@@ -11,6 +11,7 @@ const { isActiveToken } = require('../activeFlag');
 const { buildScopeClause, getSchoolSummary, getDepartmentSummary } = require('./summaryQueries');
 const { getUniqueCoursesSummary } = require('./uniqueCourses');
 const { getFacultySufficiency } = require('./sufficiency');
+const { getPlanningWorkbookRows } = require('./planningWorkbookView');
 
 const HEADER_FILL = {
   type: 'pattern',

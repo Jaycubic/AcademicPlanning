@@ -20,6 +20,8 @@ const {
   getDepartmentSummary,
   getUniqueCourseSummary,
 } = require('../../service/planning/reports/currentPlanSummary');
+const goldenParity = require('../../service/planning/reports/goldenParity');
+const timetableReadiness = require('../../service/planning/reports/timetableReadiness');
 
 /**
  * Extracts scope department IDs for non-admin requests.
@@ -359,12 +361,49 @@ const reportController = {
         return res.json({ data: goldenResult });
       }
 
-      return res.status(400).json({
-        message: 'Cycle is not a baseline cycle. Please provide ?against=<baselineCycleId> to compute parity diff.',
-        code: 'MISSING_PARAM',
-      });
+      // Default: run structural golden parity against reference fixture
+      const goldenResult = await goldenParity.compareCycleToGolden(cycleId);
+      return res.json({ data: goldenResult });
     } catch (err) {
       return handleError(res, err, 'getParity');
+    }
+  },
+
+  /**
+   * GET /api/planning/cycles/:id/golden-parity
+   */
+  async getGoldenParity(req, res) {
+    try {
+      const cycleId = parseInt(req.params.id, 10);
+      const cycle = await PlanCycle.findByPk(cycleId);
+      if (!cycle) {
+        return res.status(404).json({ message: 'Cycle not found', code: 'CYCLE_NOT_FOUND' });
+      }
+
+      permissionGate.assert(req, { action: 'REPORT_READ', cycle });
+      const result = await goldenParity.compareCycleToGolden(cycleId);
+      return res.json({ data: result });
+    } catch (err) {
+      return handleError(res, err, 'getGoldenParity');
+    }
+  },
+
+  /**
+   * GET /api/planning/cycles/:id/timetable-readiness
+   */
+  async getTimetableReadiness(req, res) {
+    try {
+      const cycleId = parseInt(req.params.id, 10);
+      const cycle = await PlanCycle.findByPk(cycleId);
+      if (!cycle) {
+        return res.status(404).json({ message: 'Cycle not found', code: 'CYCLE_NOT_FOUND' });
+      }
+
+      permissionGate.assert(req, { action: 'REPORT_READ', cycle });
+      const result = await timetableReadiness.getTimetableReadiness(cycleId);
+      return res.json({ data: result });
+    } catch (err) {
+      return handleError(res, err, 'getTimetableReadiness');
     }
   },
 

@@ -1,0 +1,52 @@
+{
+  "academic_year": "AY 2027-28",
+  "section_rows": 1799,
+  "unique_offerings": 1160,
+  "unique_courses": 909,
+  "total_credits": 4537,
+  "school_summary": [
+    { "school": "Business", "sections": 464, "credits": 1157 },
+    { "school": "Communication", "sections": 264, "credits": 644 },
+    { "school": "CDS", "sections": 105, "credits": 315 },
+    { "school": "Design,Art&Perf", "sections": 209, "credits": 523 },
+    { "school": "Liberal Ed", "sections": 757, "credits": 1898 }
+  ],
+  "department_summary": [
+    { "department": "CDS", "sections": 105, "credits": 315 },
+    { "department": "DAP", "sections": 209, "credits": 523 },
+    { "department": "Economics", "sections": 121, "credits": 371 },
+    { "department": "Entrepreneurship", "sections": 102, "credits": 208 },
+    { "department": "Finance", "sections": 114, "credits": 312 },
+    { "department": "HRM", "sections": 58, "credits": 142 },
+    { "department": "Humanities&Lang", "sections": 377, "credits": 814 },
+    { "department": "Marketing", "sections": 81, "credits": 210 },
+    { "department": "Media&Journalism", "sections": 264, "credits": 644 },
+    { "department": "Ops&Analytics", "sections": 109, "credits": 285 },
+    { "department": "Phys&Nat Sci", "sections": 54, "credits": 139 },
+    { "department": "Psych", "sections": 102, "credits": 290 },
+    { "department": "Social Sci", "sections": 103, "credits": 284 }
+  ],
+  "faculty_sufficiency": {
+    "required": 383,
+    "strength": 204,
+    "sufficiency": -186
+  },
+  "capacity_distribution": {
+    "40": 1358,
+    "30": 110,
+    "25": 84,
+    "60": 62,
+    "20": 48,
+    "50": 40,
+    "75": 32,
+    "150": 10,
+    "other": 55
+  },
+  "section_count_distribution": {
+    "1": 842,
+    "2": 196,
+    "3": 64,
+    "4": 30,
+    "5+": 28
+  }
+}

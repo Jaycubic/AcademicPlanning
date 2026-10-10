@@ -25,8 +25,10 @@ router.get('/exports/:fileId', reportController.downloadExport);
 
 // Parity & Quality Assurance
 router.get('/cycles/:id/parity', reportController.getParity);
+router.get('/cycles/:id/golden-parity', reportController.getGoldenParity);
 
-// Timetable Readiness Feed
+// Timetable Readiness & Feed
+router.get('/cycles/:id/timetable-readiness', reportController.getTimetableReadiness);
 router.get('/cycles/:id/timetable-feed', reportController.getTimetableFeed);
 
 // Audit Logs

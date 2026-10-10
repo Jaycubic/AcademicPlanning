@@ -1,5 +1,5 @@
 // server/config/connection.js
-require('dotenv').config(); // make sure you have dotenv installed if you use a .env file
+try { require('dotenv').config(); } catch { /* dotenv optional */ }
 
 const { Sequelize } = require('sequelize');
 

@@ -128,6 +128,20 @@ export const reportService = {
   },
 
   /**
+   * GET /cycles/:id/golden-parity
+   */
+  async goldenParity(cycleId) {
+    return api('GET', `/cycles/${cycleId}/golden-parity`);
+  },
+
+  /**
+   * GET /cycles/:id/timetable-readiness
+   */
+  async timetableReadiness(cycleId) {
+    return api('GET', `/cycles/${cycleId}/timetable-readiness`);
+  },
+
+  /**
    * GET /cycles/:id/timetable-feed (JSON)
    */
   async timetableFeed(cycleId, params = {}) {

@@ -145,6 +145,7 @@ async function getTimetableFeed(cycleId, opts = {}, scopeDepartmentIds = null) {
     }
 
     return {
+      cycle_id: Number(cycleId),
       section_pk: Number(r.section_pk),
       section_id: r.section_id || null,
       batch: r.batch,
@@ -160,6 +161,8 @@ async function getTimetableFeed(cycleId, opts = {}, scopeDepartmentIds = null) {
       department: r.department,
       school: r.school,
       area: r.area || null,
+      primary_faculty_id: pf?.faculty_id || null,
+      secondary_faculty_id: r.sf?.faculty_id || null,
       pf: pf ? {
         faculty_id: pf.faculty_id || null,
         name: pf.name || null,

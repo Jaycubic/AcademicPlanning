@@ -98,7 +98,7 @@ async function replaceGeneratedPlan({ cycleId, plan, context, transaction }) {
  */
 async function insertGeneratedPlan({ cycleId, plan, context, transaction }) {
   const offeringIdMap = await upsertOfferings({ cycleId, offerings: plan.offerings, transaction });
-  await insertSections({ offeringIdMap, offerings: plan.offerings, transaction });
+  await insertSections({ cycleId, offeringIdMap, offerings: plan.offerings, transaction });
 
   const summary = {
     offerings: plan.offerings.length,
@@ -122,42 +122,49 @@ async function upsertOfferings({ cycleId, offerings, transaction }) {
   const offeringIdMap = new Map();
 
   for (const offering of offerings) {
-    const key = `${offering.batch}|${offering.semester}|${offering.course_code}`;
+    // Plan IR uses camelCase; map to snake_case DB columns with fallbacks
+    const batch = offering.batch || '';
+    const semester = offering.semester || '';
+    const courseCode = offering.courseCode || offering.course_code || '';
+    const courseTitle = offering.courseTitle || offering.course_title || '';
+    const credits = Number(offering.credits || 0);
+
+    const key = `${batch}|${semester}|${courseCode}`;
 
     const [dbOffering] = await PlanOffering.findOrCreate({
       where: {
         cycle_id: cycleId,
-        batch: offering.batch,
-        semester: offering.semester,
-        course_code: offering.course_code,
+        batch,
+        semester,
+        course_code: courseCode,
       },
       defaults: {
         cycle_id: cycleId,
-        batch: offering.batch,
-        semester: offering.semester,
-        semester_unit: offering.semester_unit || null,
-        semester_no: offering.semester_no || null,
-        course_code: offering.course_code,
-        course_title: offering.course_title,
-        credits: offering.credits,
+        batch,
+        semester,
+        semester_unit: offering.semesterUnit || offering.semester_unit || null,
+        semester_no: offering.semesterNo !== undefined ? offering.semesterNo : (offering.semester_no !== undefined ? offering.semester_no : null),
+        course_code: courseCode,
+        course_title: courseTitle,
+        credits,
         area: offering.area || null,
         department: offering.department || null,
         school: offering.school || null,
-        department_id: offering.department_id || null,
-        school_id: offering.school_id || null,
-        major_attribute: offering.major_attribute || null,
-        minor_attribute: offering.minor_attribute || null,
-        demand_count: offering.demand_count || 0,
-        major_demand: offering.major_demand || 0,
-        secondary_major_demand: offering.secondary_major_demand || 0,
-        minor_demand: offering.minor_demand || 0,
-        capacity_resolved: offering.capacity_resolved || null,
+        department_id: offering.departmentId !== undefined ? offering.departmentId : (offering.department_id !== undefined ? offering.department_id : null),
+        school_id: offering.schoolId !== undefined ? offering.schoolId : (offering.school_id !== undefined ? offering.school_id : null),
+        major_attribute: offering.majorAttribute || offering.major_attribute || null,
+        minor_attribute: offering.minorAttribute || offering.minor_attribute || null,
+        demand_count: Number(offering.demandCount ?? offering.demand_count ?? 0),
+        major_demand: Number(offering.majorDemand ?? offering.major_demand ?? 0),
+        secondary_major_demand: Number(offering.secondaryMajorDemand ?? offering.secondary_major_demand ?? 0),
+        minor_demand: Number(offering.minorDemand ?? offering.minor_demand ?? 0),
+        capacity_resolved: offering.capacityResolved !== undefined ? offering.capacityResolved : (offering.capacity_resolved !== undefined ? offering.capacity_resolved : null),
         sessions: offering.sessions || null,
         source: offering.source || 'DEMAND',
         status: 'ACTIVE',
         flags: offering.flags || {},
-        split_plan: offering.split_plan || null,
-        annexure_id: offering.annexure_id || null,
+        split_plan: offering.splitPlan || offering.split_plan || null,
+        annexure_id: offering.annexureId !== undefined ? offering.annexureId : (offering.annexure_id !== undefined ? offering.annexure_id : null),
         revision: 0,
       },
       transaction,
@@ -178,11 +185,14 @@ async function upsertOfferings({ cycleId, offerings, transaction }) {
  * @param {object} params.transaction - Sequelize transaction
  * @returns {Promise<void>}
  */
-async function insertSections({ offeringIdMap, offerings, transaction }) {
+async function insertSections({ cycleId, offeringIdMap, offerings, transaction }) {
   const sectionRows = [];
 
   for (const offering of offerings) {
-    const key = `${offering.batch}|${offering.semester}|${offering.course_code}`;
+    const batch = offering.batch || '';
+    const semester = offering.semester || '';
+    const courseCode = offering.courseCode || offering.course_code || '';
+    const key = `${batch}|${semester}|${courseCode}`;
     const offeringId = offeringIdMap.get(key);
 
     if (!offeringId) {
@@ -192,20 +202,20 @@ async function insertSections({ offeringIdMap, offerings, transaction }) {
 
     for (const section of offering.sections || []) {
       sectionRows.push({
-        cycle_id: offering.cycle_id,
+        cycle_id: cycleId,
         offering_id: offeringId,
-        batch: offering.batch,
-        semester: offering.semester,
-        course_code: offering.course_code,
+        batch,
+        semester,
+        course_code: courseCode,
         seq: section.seq,
-        section_id: section.section_id || null,
-        section_letters: section.section_letters || null,
-        merged_letters: section.merged_letters || null,
-        is_merged: section.is_merged || false,
+        section_id: section.sectionId || section.section_id || null,
+        section_letters: section.sectionLetters || section.section_letters || null,
+        merged_letters: section.mergedLetters || section.merged_letters || null,
+        is_merged: Boolean(section.isMerged ?? section.is_merged ?? false),
         capacity: section.capacity || null,
         enrolled: section.enrolled || 0,
-        major_attribute: section.major_attribute || null,
-        minor_attribute: section.minor_attribute || null,
+        major_attribute: section.majorAttribute || section.major_attribute || null,
+        minor_attribute: section.minorAttribute || section.minor_attribute || null,
         remark: section.remark || null,
         source: section.source || 'ENGINE',
         locked: section.locked || false,

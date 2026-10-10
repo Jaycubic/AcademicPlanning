@@ -42,9 +42,8 @@ export const NAVIGATION_DATA = [
     name: 'Academic Planning',
     icon: AcademicCapIcon,
     children: [
-      { name: 'Planning Home', href: '/planning/home', icon: MapIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'], landingRoles: ['admin', 'Faculty', 'user', 'AdminLite'], activePrefixes: ['/planning/home'] },
+      { name: 'Planning Console', href: '/planning/console', icon: Cog8ToothIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'], landingRoles: ['admin', 'Faculty', 'user', 'AdminLite'], activePrefixes: ['/planning/console'] },
       { name: 'Course Allocation', href: '/annexureStudent', icon: CalendarIcon, roles: ['admin', 'Faculty'] },
-      { name: 'Planning Console', href: '/planning/console', icon: Cog8ToothIcon, roles: ['admin'], activePrefixes: ['/planning/console'] },
       { name: 'Planning Grid', href: '/planning/grid', icon: TableCellsIcon, roles: ['admin'], activePrefixes: ['/planning/grid'] },
       { name: 'Faculty Assignment', href: '/planning/workspace', icon: UserPlusIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'], activePrefixes: ['/planning/workspace'] },
       { name: 'Dean Review', href: '/planning/review', icon: ClipboardDocumentCheckIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'], activePrefixes: ['/planning/review'] },

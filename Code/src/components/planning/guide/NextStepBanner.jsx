@@ -29,8 +29,10 @@ export function NextStepBanner({ cycleId }) {
 
   const { data: readiness, isLoading } = useReadiness(cycleId);
 
-  // Hide on Planning Home, or if dismissed, or no cycle, or no next step
+  // Hide on Planning Console, or if dismissed, or no cycle, or no next step
   if (
+    location.pathname === '/planning/console' ||
+    location.pathname === '/planning/console/' ||
     location.pathname === '/planning/home' ||
     location.pathname === '/planning/home/' ||
     isDismissed ||
@@ -60,7 +62,7 @@ export function NextStepBanner({ cycleId }) {
     if (nextInfo.cta?.type === 'ROUTE' && nextInfo.cta.route) {
       navigate(nextInfo.cta.route);
     } else if (scope?.is_admin) {
-      navigate('/planning/home');
+      navigate('/planning/console');
     }
   };
 

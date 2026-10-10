@@ -30,7 +30,7 @@ export function AllocationHandoff({ variant = 'header' }) {
         colorScheme="blue"
         size="sm"
         rightIcon={<ArrowRightIcon className="h-4 w-4" />}
-        onClick={() => navigate('/planning/home')}
+        onClick={() => navigate('/planning/console')}
       >
         Continue to Academic Planning
       </Button>
@@ -64,7 +64,7 @@ export function AllocationHandoff({ variant = 'header' }) {
           colorScheme="blue"
           size="sm"
           leftIcon={<SparklesIcon className="h-4 w-4" />}
-          onClick={() => navigate('/planning/home?start=1')}
+          onClick={() => navigate('/planning/console?start=1')}
         >
           Start Academic Planning
         </Button>

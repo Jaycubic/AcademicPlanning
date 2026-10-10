@@ -42,7 +42,7 @@ export const HELP_SECTIONS = [
   {
     id: 'cycle',
     title: 'What is a planning cycle?',
-    routeMatch: ['/planning/home'],
+    routeMatch: ['/planning/console'],
     content: `
 ### What is a planning cycle?
 **A planning cycle is one complete academic-year plan.** Think of it as a folder for "AY 2027-28": it holds that year's settings (like class size), every course the university will run, the sections of each course, the faculty assigned, and the approvals from HODs and Deans.
@@ -59,7 +59,7 @@ export const HELP_SECTIONS = [
   {
     id: 'journey',
     title: 'The journey in 12 steps',
-    routeMatch: ['/planning/home'],
+    routeMatch: ['/planning/console'],
     content: `
 ### The 12-Step Planning Journey
 1. **Course Allocation (LEDGER):** Students are allocated to course codes according to criteria rules.
@@ -79,7 +79,7 @@ export const HELP_SECTIONS = [
   {
     id: 'roles',
     title: 'Who does what',
-    routeMatch: ['/planning/home'],
+    routeMatch: ['/planning/console'],
     content: `
 ### Roles & Responsibilities
 - **Administrator:** Creates cycles, configures policies, calculates demand, runs sectioning, and locks final plans.

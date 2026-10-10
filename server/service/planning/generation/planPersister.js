@@ -97,6 +97,12 @@ async function replaceGeneratedPlan({ cycleId, plan, context, transaction }) {
  * @returns {Promise<object>} Summary of persisted plan
  */
 async function insertGeneratedPlan({ cycleId, plan, context, transaction }) {
+  // Clean up any stale data from prior failed generation attempts.
+  // findOrCreate doesn't fail on existing rows, but bulkCreate will hit
+  // unique constraint violations if sections already exist.
+  await PlanSection.destroy({ where: { cycle_id: cycleId }, transaction });
+  await PlanOffering.destroy({ where: { cycle_id: cycleId }, transaction });
+
   const offeringIdMap = await upsertOfferings({ cycleId, offerings: plan.offerings, transaction });
   await insertSections({ cycleId, offeringIdMap, offerings: plan.offerings, transaction });
 

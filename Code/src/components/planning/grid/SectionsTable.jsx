@@ -331,10 +331,7 @@ export function SectionsTable({
               )}
               {allColumns.map((col, i) => {
                 const value = row[col.key]
-                const renderer = renderers[col.key]
-                const cellContent = renderer
-                  ? renderer({ row, column: col, value, disabled: isDisabled, disabledReason: disabledReason?.(row), patchRow, refetch, ctx })
-                  : defaultRender(row, col)
+                const RendererComponent = renderers[col.key]
 
                 return (
                   <td
@@ -363,7 +360,20 @@ export function SectionsTable({
                       // rowActions handled by parent
                     }}
                   >
-                    {cellContent}
+                    {RendererComponent ? (
+                      <RendererComponent
+                        row={row}
+                        column={col}
+                        value={value}
+                        disabled={isDisabled}
+                        disabledReason={disabledReason?.(row)}
+                        patchRow={patchRow}
+                        refetch={refetch}
+                        ctx={ctx}
+                      />
+                    ) : (
+                      defaultRender(row, col)
+                    )}
                   </td>
                 )
               })}

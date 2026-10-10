@@ -102,10 +102,11 @@ async function generatePlan({ cycleId, actor = {}, requestId = null, options = {
     // 9. Step: LOAD_INPUTS & BUILD_PLAN
     setGenerationProgress(context, 'LOAD_INPUTS', 'Loading curriculum rules and student demand');
     let plan;
+    let inputs;
     if (typeof services.buildPlan === 'function') {
       plan = await services.buildPlan(context, transaction);
     } else {
-      const inputs = await loadGenerationInputs({ cycleId: numericCycleId, transaction });
+      inputs = await loadGenerationInputs({ cycleId: numericCycleId, transaction });
       setGenerationProgress(context, 'BUILD_PLAN', 'Building plan intermediate representation');
       plan = await buildPlanIR({ inputs, context });
     }

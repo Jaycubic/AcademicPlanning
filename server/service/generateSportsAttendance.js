@@ -6,6 +6,9 @@ const SportsAttDeviceLog1Part1 = require('../models/SportsAttDeviceLog1Part1');
 const SportsStudentUniqueSchedule = require('../models/SportsStudentUniqueSchedule');
 const SportsAttendance = require('../models/SportsAttendance');
 const SportsAttendanceOverride = require('../models/SportsAttendanceOverride');
+const SportsGradeOverride = require('../models/SportsGradeOverride');
+const SportsMasterClassAttendanceBoost = require('../models/SportsMasterClassAttendanceBoost');
+const SportsMasterClassRegistration = require('../models/SportsMasterClassRegistration');
 const SportsCourseSetup = require('../models/SportsCourseSetup');
 const redisClient = require('../utils/redisClient');
 require('dotenv').config();
@@ -134,10 +137,55 @@ async function rebuildAttendanceForStudent(stuNum) {
     return acc;
   }, {});
 
+  // ── Fetch active attendance overrides to consider during percentage calculation and skips ──
+  const activeOverrides = await SportsAttendanceOverride.findAll({
+    where: { stu_num: stuNum, is_active: true },
+    attributes: ['sports_course', 'term', 'punchdate'],
+    raw: true,
+  });
+  const overrideKeys = new Set(
+    activeOverrides.map(o => `${o.sports_course}||${o.term}||${o.punchdate}`)
+  );
+
+  // ── Fetch active grade overrides for this student ─────────────────────────
+  const activeGradeOverrides = await SportsGradeOverride.findAll({
+    where: { stu_num: stuNum, is_active: true },
+    raw: true,
+  });
+  const gradeOverrideMap = activeGradeOverrides.reduce((acc, go) => {
+    acc[`${go.sports_course}||${go.term}`] = go.new_grade;
+    return acc;
+  }, {});
+
+  // ── Fetch MasterClass boosts for this student ─────────────────────────────
+  let mcBoosts = [];
+  try {
+    mcBoosts = await SportsMasterClassAttendanceBoost.findAll({
+      where: { stu_num: stuNum, attended: true },
+      include: [{
+        model: SportsMasterClassRegistration,
+        as: 'registration',
+        attributes: ['boosted_sport_course'],
+      }],
+      raw: false,
+    });
+  } catch (mcErr) {
+    logger.warn({ stuNum, err: mcErr.message }, 'Failed to fetch MasterClass boosts in attendance generator');
+  }
+
+  const mcBoostByCourse = {};
+  mcBoosts.forEach(b => {
+    const course = b.registration?.boosted_sport_course;
+    if (course) {
+      mcBoostByCourse[course] = (mcBoostByCourse[course] || 0) + parseFloat(b.boost_percentage || 10);
+    }
+  });
+
   // ── Build all attendance records in memory ────────────────────────────────
   // No DB writes yet — we collect everything first, then write atomically.
 
   const attendanceRecords = [];
+  const courseGrades = {}; // schedKey -> grade
 
   for (const reg of registrations) {
     const { sports_course, coach_name, term, student_name } = reg;
@@ -187,6 +235,10 @@ async function rebuildAttendanceForStudent(stuNum) {
       'Found valid past sessions for student'
     );
 
+    // First pass: compute course attendance percentage and grade
+    let presentSessions = 0;
+    const sessionDetails = [];
+
     for (const session of courseSessions) {
       const sessionDateISO = session.date; // YYYY-MM-DD from Sequelize DATEONLY
       const sessionDateDDMMYYYY = formatDateToDDMMYYYY(sessionDateISO);
@@ -205,32 +257,43 @@ async function rebuildAttendanceForStudent(stuNum) {
         }
       }
 
+      const isOverriddenPresent = overrideKeys.has(`${sports_course}||${term}||${sessionDateDDMMYYYY}`);
+      const isPresent = Boolean(selectedPunch || isOverriddenPresent);
+      if (isPresent) {
+        presentSessions++;
+      }
+
+      sessionDetails.push({
+        sessionDateISO,
+        sessionDateDDMMYYYY,
+        selectedPunch,
+      });
+    }
+
+    const totalSessions = courseSessions.length;
+    const basePct = totalSessions > 0 ? (presentSessions / totalSessions) * 100 : 100;
+    const mcBoost = mcBoostByCourse[sports_course] || 0;
+    const finalPct = Math.min(100, Math.round(basePct + mcBoost));
+    // Grading logic: 75% or above = "S", below 75% = "U"
+    const naturalGrade = finalPct >= 75 ? 'S' : 'U';
+    const finalCourseGrade = gradeOverrideMap[schedKey] || naturalGrade;
+    courseGrades[schedKey] = finalCourseGrade;
+
+    for (const detail of sessionDetails) {
       attendanceRecords.push({
         stu_num: stuNum,
         student_name: student_name,
         sports_course: sports_course,
         coach_name: coach_name,
         term: term,
-        punchdate: sessionDateDDMMYYYY,
-        punchtime: selectedPunch ? selectedPunch.punch_time : null,
-        weekday: getWeekday(sessionDateISO),
-        attendance: selectedPunch ? 'P' : 'A',
+        punchdate: detail.sessionDateDDMMYYYY,
+        punchtime: detail.selectedPunch ? detail.selectedPunch.punch_time : null,
+        weekday: getWeekday(detail.sessionDateISO),
+        attendance: detail.selectedPunch ? 'P' : 'A',
+        grade: finalCourseGrade,
       });
     }
   }
-
-  // ── Fetch active overrides to SKIP during destroy/create ─────────────────
-  // Overridden rows are invisible to the engine — they stay in the table
-  // untouched. When an override is reverted (is_active=false), the key drops
-  // from this set and the engine naturally reclaims that row on the next cycle.
-  const activeOverrides = await SportsAttendanceOverride.findAll({
-    where: { stu_num: stuNum, is_active: true },
-    attributes: ['sports_course', 'term', 'punchdate'],
-    raw: true,
-  });
-  const overrideKeys = new Set(
-    activeOverrides.map(o => `${o.sports_course}||${o.term}||${o.punchdate}`)
-  );
 
   // ── Atomic write: destroy old + bulkCreate new inside one transaction ───────
   // If bulkCreate fails for any reason, destroy is rolled back automatically.
@@ -269,6 +332,21 @@ async function rebuildAttendanceForStudent(stuNum) {
 
     if (recordsToCreate.length > 0) {
       await SportsAttendance.bulkCreate(recordsToCreate, { transaction: t });
+    }
+
+    // Also update grade on preserved override rows for this student
+    for (const reg of registrations) {
+      const schedKey = `${reg.sports_course}||${reg.term}`;
+      const courseGrade = courseGrades[schedKey];
+      if (courseGrade) {
+        await SportsAttendance.update(
+          { grade: courseGrade },
+          {
+            where: { stu_num: stuNum, sports_course: reg.sports_course, term: reg.term },
+            transaction: t,
+          }
+        );
+      }
     }
 
     await t.commit();

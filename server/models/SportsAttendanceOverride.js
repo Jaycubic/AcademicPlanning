@@ -58,6 +58,11 @@ const SportsAttendanceOverride = sequelize.define('sports_attendance_overrides',
     allowNull: false,
     comment: 'Hardcoded reason code: MEDICAL, FINGERPRINT, DEVICE_ERROR, LATE_ARRIVAL, OTHER',
   },
+  custom_reason: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+    comment: 'Manual user input explanation / remarks',
+  },
   overridden_by_user_id: {
     type: DataTypes.INTEGER,
     allowNull: false,

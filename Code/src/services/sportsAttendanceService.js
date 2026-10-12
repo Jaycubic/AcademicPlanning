@@ -120,12 +120,12 @@ class SportsAttendanceService {
     }
   }
 
-  async overrideAttendance({ stu_num, sports_course, term, punchdate, reason, action }) {
+  async overrideAttendance({ stu_num, sports_course, term, punchdate, reason, custom_reason, action }) {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
     try {
       const response = await axios.post(`${API_URL}/override`, {
-        stu_num, sports_course, term, punchdate, reason, action,
+        stu_num, sports_course, term, punchdate, reason, custom_reason, action,
       }, { headers, withCredentials: true });
       return response.data;
     } catch (error) {
@@ -139,6 +139,31 @@ class SportsAttendanceService {
     const params = { page, limit, ...filters };
     try {
       const response = await axios.get(`${API_URL}/override-logs`, { params, headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  async overrideGrade({ stu_num, sports_course, term, new_grade, reason, custom_reason, action }) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.post(`${API_URL}/grade-override`, {
+        stu_num, sports_course, term, new_grade, reason, custom_reason, action,
+      }, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  async getGradeOverrideLogs(page = 1, limit = 50, filters = {}) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    const params = { page, limit, ...filters };
+    try {
+      const response = await axios.get(`${API_URL}/grade-override-logs`, { params, headers, withCredentials: true });
       return response.data;
     } catch (error) {
       this.handleError(error);

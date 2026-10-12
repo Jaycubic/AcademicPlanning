@@ -104,11 +104,20 @@ const SkeletonMobileCard = () => (
     </VStack>
   </Card>
 );
-// Attendance Calendar Modal with Manual Override Support
+// Attendance Calendar Modal with Manual Override & Grade Override Support
 const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) => {
   const [overrideTarget, setOverrideTarget] = useState(null); // { sport, dateKey, dateData, action }
   const [overrideReason, setOverrideReason] = useState('');
+  const [overrideCustomReason, setOverrideCustomReason] = useState('');
   const [overrideLoading, setOverrideLoading] = useState(false);
+
+  // Grade Override State
+  const [gradeOverrideTarget, setGradeOverrideTarget] = useState(null); // sport group
+  const [gradeOverrideNewGrade, setGradeOverrideNewGrade] = useState('S');
+  const [gradeOverrideReason, setGradeOverrideReason] = useState('');
+  const [gradeOverrideCustomReason, setGradeOverrideCustomReason] = useState('');
+  const [gradeOverrideLoading, setGradeOverrideLoading] = useState(false);
+
   const toast = useToast();
   const currentUser = authService.getCurrentUser();
   const canEdit = currentUser && ALLOWED_OVERRIDE_ROLES.includes(currentUser.role);
@@ -144,12 +153,14 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) 
       // Override: Absent → Present
       setOverrideTarget({ sport, dateKey, dateData, action: 'override' });
       setOverrideReason('');
+      setOverrideCustomReason('');
     } else if (dateData.attendance === 'P' && dateData.is_override) {
       // Revert: Manual Present → Absent
       setOverrideTarget({ sport, dateKey, dateData, action: 'revert' });
       setOverrideReason('');
+      setOverrideCustomReason('');
     }
-    // Biometric P (no is_override) — do nothing
+    // Biometric P or MasterClass (MC) — do nothing
   };
 
   const handleOverrideConfirm = async () => {
@@ -171,6 +182,7 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) 
         term: termVal,
         punchdate: punchdate,
         reason: overrideTarget.action === 'override' ? overrideReason : 'REVERT',
+        custom_reason: overrideTarget.action === 'override' ? overrideCustomReason : undefined,
         action: overrideTarget.action,
       });
       toast({
@@ -191,16 +203,66 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) 
     }
   };
 
+  const handleGradeOverrideSubmit = async (action = 'override') => {
+    if (action === 'override' && !gradeOverrideReason) {
+      toast({ title: 'Please select an override reason', status: 'warning', duration: 2000 });
+      return;
+    }
+    setGradeOverrideLoading(true);
+    try {
+      const stuNum = (studentDetails?.stu_num || '').trim();
+      const sportsCourse = (gradeOverrideTarget?.sports_course || '').trim();
+      const termVal = gradeOverrideTarget?.term;
+
+      const result = await sportsAttendanceService.overrideGrade({
+        stu_num: stuNum,
+        sports_course: sportsCourse,
+        term: termVal,
+        new_grade: gradeOverrideNewGrade,
+        reason: action === 'override' ? gradeOverrideReason : 'REVERT',
+        custom_reason: gradeOverrideCustomReason,
+        action,
+      });
+
+      toast({
+        title: action === 'override' ? 'Grade overridden' : 'Grade override reverted',
+        description: action === 'override'
+          ? `Grade set to ${gradeOverrideNewGrade} for ${sportsCourse}`
+          : `Grade reverted to calculated percentage for ${sportsCourse}`,
+        status: 'success',
+        duration: 3000,
+      });
+      setGradeOverrideTarget(null);
+      if (onDataRefresh) onDataRefresh(result.data);
+    } catch (error) {
+      const msg = error.response?.data?.message || error.message;
+      toast({ title: 'Grade override failed', description: msg, status: 'error', duration: 4000 });
+    } finally {
+      setGradeOverrideLoading(false);
+    }
+  };
+
   const monthNames = [
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'
   ];
+
   const getBadgeStyle = (attendance, dateData) => {
     if (!attendance || attendance === 'NONE') return { bg: 'transparent', color: 'gray.800' };
+
+    // MasterClass Attendance / Boost — distinctive Dark Green (#145A32)
+    if (attendance === 'MC' || dateData?.is_masterclass) {
+      return {
+        bg: '#145A32',
+        color: 'white',
+        border: dateData?.is_override ? '2px dashed #2ECC71' : 'none',
+      };
+    }
+
     switch (attendance) {
       case 'P':
         if (dateData && dateData.is_override) {
-          // Manual Present — distinct style
+          // Manual Present — distinct dashed style
           return { bg: '#2ECC71', color: 'white', border: '2px dashed #1a9c56' };
         }
         return { bg: '#2ECC71', color: 'white' };
@@ -216,8 +278,10 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) 
         return { bg: 'transparent', color: 'gray.800' };
     }
   };
+
   const getDaysInMonth = (year, month) => new Date(year, month + 1, 0).getDate();
   const getFirstDayOfMonth = (year, month) => new Date(year, month, 1).getDay();
+
   const renderMonthCalendar = (sport, dates, year, month) => {
     const monthDates = Object.keys(dates).filter(dateStr => {
       const [d, m, y] = dateStr.split('-').map(Number);
@@ -236,9 +300,39 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) 
     const sportEditable = canEditSport(sport);
     return (
       <Box key={`${year}-${month}`} mb={4} border={`2px solid ${sport.color}`} borderRadius="md" p={2} bg="gray.50">
-        <Heading size="xs" mb={1} textAlign="center" color="gray.700">
-          {monthNames[month]} {year} - {sport.title}
-        </Heading>
+        <Flex justify="space-between" align="center" mb={2} px={1} flexWrap="wrap" gap={2}>
+          <Heading size="xs" color="gray.700">
+            {monthNames[month]} {year} - {sport.title}
+          </Heading>
+          <HStack spacing={2}>
+            {sport.grade && (
+              <Badge
+                colorScheme={sport.grade === 'S' ? 'green' : 'red'}
+                fontSize="xs"
+                px={2}
+                py={0.5}
+                borderRadius="md"
+              >
+                Grade: {sport.grade} {sport.is_grade_override ? '(Manual ✏️)' : ''}
+              </Badge>
+            )}
+            {sportEditable && (
+              <Button
+                size="xs"
+                variant="outline"
+                colorScheme="purple"
+                onClick={() => {
+                  setGradeOverrideTarget(sport);
+                  setGradeOverrideNewGrade(sport.grade === 'S' ? 'U' : 'S');
+                  setGradeOverrideReason(sport.grade_override_reason || '');
+                  setGradeOverrideCustomReason(sport.grade_custom_reason || '');
+                }}
+              >
+                ✏️ Grade Override
+              </Button>
+            )}
+          </HStack>
+        </Flex>
         <SimpleGrid columns={7} spacing={0.5} textAlign="center">
           {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
             <Text key={day} fontWeight="bold" color="gray.600" fontSize="xs">
@@ -256,7 +350,12 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) 
             if (dateData) {
               if (dateData.attendance === 'ENROLLED') badgeContent = 'ENR';
               if (dateData.attendance === 'DROPPED') badgeContent = 'DRO';
-              if (dateData.attendance === 'P' && dateData.is_override) badgeContent = <>{day}✏️</>;
+              if (dateData.attendance === 'MC' || dateData.is_masterclass) {
+                badgeContent = <>{day}⭐</>;
+                if (dateData.is_override) badgeContent = <>{day}⭐✏️</>;
+              } else if (dateData.attendance === 'P' && dateData.is_override) {
+                badgeContent = <>{day}✏️</>;
+              }
             }
 
             // Determine if this badge is clickable
@@ -265,6 +364,10 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) 
               (dateData.attendance === 'P' && dateData.is_override) // Can revert manual P
             );
 
+            const badgeWidth = dateData?.is_masterclass
+              ? (dateData?.is_override ? '38px' : '32px')
+              : (dateData?.is_override ? '30px' : '24px');
+
             const badge = (
               <Badge
                 variant="subtle"
@@ -272,7 +375,7 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) 
                 px={1}
                 borderRadius="md"
                 fontSize="xs"
-                w={dateData && dateData.is_override ? '30px' : '24px'}
+                w={badgeWidth}
                 textAlign="center"
                 cursor={isClickable ? 'pointer' : 'default'}
                 _hover={isClickable ? { opacity: 0.7, transform: 'scale(1.1)' } : {}}
@@ -289,9 +392,14 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) 
             }
 
             let tooltipText = `${dateStr}: ${dateData.weekday}`;
-            if (dateData.attendance === 'P') {
+            if (dateData.attendance === 'MC') {
+              tooltipText += `, MasterClass Attended (+${dateData.mc_boost_pct || 10}% Boost)`;
+              if (dateData.mc_event_name) tooltipText += `\nEvent: ${dateData.mc_event_name}`;
+              if (dateData.punchtime) tooltipText += `\nPunch: ${dateData.punchtime}`;
+            } else if (dateData.attendance === 'P') {
               if (dateData.is_override) {
                 tooltipText += `, Manual Present (${dateData.override_reason || 'N/A'})`;
+                if (dateData.custom_reason) tooltipText += ` - ${dateData.custom_reason}`;
                 tooltipText += `\nBy: ${dateData.override_by}`;
                 if (isClickable) tooltipText += '\nClick to revert to Absent';
               } else {
@@ -307,6 +415,11 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) 
             } else if (dateData.attendance === 'DROPPED') {
               tooltipText += `, Dropped`;
             }
+
+            if (dateData.is_masterclass && dateData.attendance !== 'MC') {
+              tooltipText += `\n⭐ MasterClass Boost (+${dateData.mc_boost_pct || 10}%): ${dateData.mc_event_name || 'Attended'}`;
+            }
+
             return (
               <Tooltip
                 key={idx}
@@ -328,6 +441,7 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) 
       </Box>
     );
   };
+
   const allMonths = {};
   studentDetails.calendar.forEach(sport => {
     Object.keys(sport.dates).forEach(dateStr => {
@@ -343,6 +457,8 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) 
     if (r.code === 'OTHER' && currentUser?.role !== 'admin') return false;
     return true;
   });
+
+  const displayGrade = studentDetails.summary?.grade || (studentDetails.summary?.percentage >= 75 ? 'S' : 'U');
 
   return (
     <>
@@ -361,6 +477,18 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) 
                   {studentDetails.summary.breakdown}
                 </Text>
               )}
+              <HStack spacing={3} justify="center" align="center" mt={2}>
+                <Badge
+                  fontSize="sm"
+                  px={3}
+                  py={1}
+                  borderRadius="md"
+                  colorScheme={displayGrade === 'S' ? 'green' : 'red'}
+                >
+                  Overall Grade: {displayGrade}
+                  {studentDetails.summary?.is_grade_override && ' (Manual ✏️)'}
+                </Badge>
+              </HStack>
             </Box>
             <HStack spacing={3} mb={4} justify="center" flexWrap="wrap">
               <Text fontSize="sm" fontWeight="bold">Legend:</Text>
@@ -370,12 +498,12 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) 
               <Badge bg="#D5D8DC" color="white" px={3} py={1}>Scheduled</Badge>
               <Badge bg="#319795" color="white" px={3} py={1}>Enrolled</Badge>
               <Badge bg="#DD6B20" color="white" px={3} py={1}>Dropped</Badge>
-              <Badge bg="#145A32" color="white" px={3} py={1}>MasterClass Boost (+10%)</Badge>
+              <Badge bg="#145A32" color="white" px={3} py={1}>MasterClass ⭐ (+10%)</Badge>
             </HStack>
             {canEdit && (
               <Box bg="blue.50" p={2} borderRadius="md" mb={4} textAlign="center">
                 <Text fontSize="xs" color="blue.700">
-                  💡 Click on gray (Absent) badges to mark Present, or click ✏️ badges to revert.
+                  💡 Click on gray (Absent) badges to mark Present, ✏️ badges to revert, or use ✏️ Grade Override for grades.
                 </Text>
               </Box>
             )}
@@ -402,7 +530,7 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) 
         </ModalContent>
       </Modal>
 
-      {/* Override Confirmation Modal */}
+      {/* Attendance Override Confirmation Modal */}
       <Modal isOpen={!!overrideTarget} onClose={() => setOverrideTarget(null)} size="md" isCentered>
         <ModalOverlay />
         <ModalContent>
@@ -422,19 +550,30 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) 
                 <strong>Sport:</strong> {overrideTarget?.sport?.title || overrideTarget?.sport?.sports_course}
               </Text>
               {overrideTarget?.action === 'override' && (
-                <Box>
-                  <Text fontSize="sm" fontWeight="bold" mb={1}>Reason *</Text>
-                  <Select
-                    placeholder="Select a reason"
-                    size="sm"
-                    value={overrideReason}
-                    onChange={(e) => setOverrideReason(e.target.value)}
-                  >
-                    {availableReasons.map(r => (
-                      <option key={r.code} value={r.code}>{r.label}</option>
-                    ))}
-                  </Select>
-                </Box>
+                <>
+                  <Box>
+                    <Text fontSize="sm" fontWeight="bold" mb={1}>Reason *</Text>
+                    <Select
+                      placeholder="Select a reason"
+                      size="sm"
+                      value={overrideReason}
+                      onChange={(e) => setOverrideReason(e.target.value)}
+                    >
+                      {availableReasons.map(r => (
+                        <option key={r.code} value={r.code}>{r.label}</option>
+                      ))}
+                    </Select>
+                  </Box>
+                  <Box>
+                    <Text fontSize="sm" fontWeight="bold" mb={1}>Remarks / Notes (Optional)</Text>
+                    <Input
+                      placeholder="Enter specific reason or remarks..."
+                      size="sm"
+                      value={overrideCustomReason}
+                      onChange={(e) => setOverrideCustomReason(e.target.value)}
+                    />
+                  </Box>
+                </>
               )}
               {overrideTarget?.action === 'revert' && (
                 <Box bg="orange.50" p={2} borderRadius="md">
@@ -454,6 +593,96 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) 
               size="sm"
             >
               {overrideTarget?.action === 'override' ? 'Confirm Override' : 'Confirm Revert'}
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      {/* Grade Override Modal */}
+      <Modal isOpen={!!gradeOverrideTarget} onClose={() => setGradeOverrideTarget(null)} size="md" isCentered>
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader fontSize="md">
+            ✏️ Grade Override - {gradeOverrideTarget?.title || gradeOverrideTarget?.sports_course}
+          </ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            <VStack spacing={3} align="stretch">
+              <Text fontSize="sm">
+                <strong>Student:</strong> {studentDetails?.student_name} ({studentDetails?.stu_num})
+              </Text>
+              <Text fontSize="sm">
+                <strong>Current Grade:</strong>{' '}
+                <Badge colorScheme={gradeOverrideTarget?.grade === 'S' ? 'green' : 'red'}>
+                  {gradeOverrideTarget?.grade || (studentDetails?.summary?.percentage >= 75 ? 'S' : 'U')}
+                  {gradeOverrideTarget?.is_grade_override ? ' (Manual ✏️)' : ' (Auto)'}
+                </Badge>
+              </Text>
+              <Box>
+                <Text fontSize="sm" fontWeight="bold" mb={1}>New Grade *</Text>
+                <Select
+                  size="sm"
+                  value={gradeOverrideNewGrade}
+                  onChange={(e) => setGradeOverrideNewGrade(e.target.value)}
+                >
+                  <option value="S">S (Satisfactory / 75%+)</option>
+                  <option value="U">U (Unsatisfactory / &lt;75%)</option>
+                </Select>
+              </Box>
+              <Box>
+                <Text fontSize="sm" fontWeight="bold" mb={1}>Reason *</Text>
+                <Select
+                  placeholder="Select a reason"
+                  size="sm"
+                  value={gradeOverrideReason}
+                  onChange={(e) => setGradeOverrideReason(e.target.value)}
+                >
+                  {availableReasons.map(r => (
+                    <option key={r.code} value={r.code}>{r.label}</option>
+                  ))}
+                </Select>
+              </Box>
+              <Box>
+                <Text fontSize="sm" fontWeight="bold" mb={1}>Remarks / Notes</Text>
+                <Input
+                  placeholder="Enter manual explanation or remarks..."
+                  size="sm"
+                  value={gradeOverrideCustomReason}
+                  onChange={(e) => setGradeOverrideCustomReason(e.target.value)}
+                />
+              </Box>
+              {gradeOverrideTarget?.is_grade_override && (
+                <Box bg="purple.50" p={2} borderRadius="md">
+                  <Text fontSize="xs" color="purple.700">
+                    This course has an active grade override. You can change it or revert to the auto calculated grade.
+                  </Text>
+                </Box>
+              )}
+            </VStack>
+          </ModalBody>
+          <ModalFooter>
+            {gradeOverrideTarget?.is_grade_override && (
+              <Button
+                colorScheme="orange"
+                variant="outline"
+                mr="auto"
+                size="sm"
+                onClick={() => handleGradeOverrideSubmit('revert')}
+                isLoading={gradeOverrideLoading}
+              >
+                Revert to Auto Grade
+              </Button>
+            )}
+            <Button variant="ghost" mr={3} onClick={() => setGradeOverrideTarget(null)} size="sm">
+              Cancel
+            </Button>
+            <Button
+              colorScheme="purple"
+              onClick={() => handleGradeOverrideSubmit('override')}
+              isLoading={gradeOverrideLoading}
+              size="sm"
+            >
+              Save Grade
             </Button>
           </ModalFooter>
         </ModalContent>
@@ -763,9 +992,22 @@ function SportsAttendanceDashboard() {
   const renderCourses = (student) => (
     <VStack align="start" spacing={1}>
       {student.course_summaries?.map((course, idx) => (
-        <Text key={idx} fontSize="xs" color="gray.600">
-          {course.sports_course} | {course.coach_name}
-        </Text>
+        <HStack key={idx} spacing={2} align="center">
+          <Text fontSize="xs" color="gray.600">
+            {course.sports_course} | {course.coach_name}
+          </Text>
+          {course.grade && (
+            <Badge
+              colorScheme={course.grade === 'S' ? 'green' : 'red'}
+              fontSize="2xs"
+              px={1.5}
+              py={0.2}
+              borderRadius="sm"
+            >
+              Grade {course.grade}
+            </Badge>
+          )}
+        </HStack>
       ))}
     </VStack>
   );
@@ -1006,7 +1248,14 @@ function SportsAttendanceDashboard() {
                       <Text fontSize="sm"><strong>Courses:</strong></Text>
                       <VStack align="start" pl={4}>
                         {record.course_summaries?.map((course, idx) => (
-                          <Text key={idx} fontSize="xs">{course.sports_course} | {course.coach_name}</Text>
+                          <HStack key={idx} spacing={2} align="center">
+                            <Text fontSize="xs">{course.sports_course} | {course.coach_name}</Text>
+                            {course.grade && (
+                              <Badge colorScheme={course.grade === 'S' ? 'green' : 'red'} fontSize="2xs" px={1.5} py={0.2} borderRadius="sm">
+                                Grade {course.grade}
+                              </Badge>
+                            )}
+                          </HStack>
                         ))}
                       </VStack>
                       <Text fontSize="sm"><strong>Terms:</strong></Text>

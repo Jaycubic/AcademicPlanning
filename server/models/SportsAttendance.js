@@ -46,6 +46,10 @@ const SportsAttendance = sequelize.define('sports_attendance', {
     type: DataTypes.CHAR(1),
     allowNull: false,
   },
+  grade: {
+    type: DataTypes.STRING(5),
+    allowNull: true,
+  },
 }, {
   schema: 'app',
   tableName: 'sports_attendance',
@@ -56,6 +60,7 @@ const SportsAttendance = sequelize.define('sports_attendance', {
     { name: 'ix_sports_att_sports_course', fields: ['sports_course'] },
     { name: 'ix_sports_att_punchdate', fields: ['punchdate'] },
     { name: 'ix_sports_att_attendance', fields: ['attendance'] },
+    { name: 'ix_sports_att_grade', fields: ['grade'] },
     {
       name: 'ix_sports_att_stu_num_course_date',
       fields: ['stu_num', 'sports_course', 'punchdate'],

@@ -3,6 +3,7 @@ const { Op, fn, col, Sequelize } = require('sequelize');
 const redisClient = require('../utils/redisClient');
 const SportsAttendance = require('../models/SportsAttendance');
 const SportsAttendanceOverride = require('../models/SportsAttendanceOverride');
+const SportsGradeOverride = require('../models/SportsGradeOverride');
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const SportsCourseSetup = require('../models/SportsCourseSetup');
 const SportsMasterClassAttendanceBoost = require('../models/SportsMasterClassAttendanceBoost');
@@ -308,11 +309,12 @@ async function getFilteredStudents(filters = {}) {
         JSON_BUILD_OBJECT(
           'sports_course', sports_course,
           'coach_name', coach_name,
-          'term', term
+          'term', term,
+          'grade', grade
         )
       ) AS course_summaries
     FROM (
-      SELECT DISTINCT stu_num, student_name, sports_course, coach_name, term
+      SELECT DISTINCT stu_num, student_name, sports_course, coach_name, term, grade
       FROM app.sports_attendance sa
       ${whereClause}
     ) sa
@@ -596,6 +598,40 @@ async function getStudentCalendar(stuNum) {
     breakdownText += ')';
   }
 
+  // Fetch active grade overrides for this student
+  let activeGradeOverrides = [];
+  try {
+    activeGradeOverrides = await SportsGradeOverride.findAll({
+      where: { stu_num: stuNum, is_active: true },
+      raw: true,
+    });
+  } catch (goErr) {
+    console.error('Error fetching grade overrides (non-fatal):', goErr.message);
+  }
+  const gradeOverrideMap = activeGradeOverrides.reduce((acc, go) => {
+    acc[`${go.sports_course}||${go.term}`] = go;
+    return acc;
+  }, {});
+
+  // Assign grade to each calendar group (course)
+  calendarGroups.forEach(group => {
+    const key = `${group.sports_course}||${group.term}`;
+    const activeGo = gradeOverrideMap[key];
+    const firstAttWithGrade = attendances.find(a => a.sports_course === group.sports_course && a.term === group.term && a.grade);
+    // Grade logic: 75% or above = "S", below 75% = "U"
+    const naturalGrade = finalPercentage >= 75 ? 'S' : 'U';
+    group.grade = activeGo ? activeGo.new_grade : (firstAttWithGrade?.grade || naturalGrade);
+    group.is_grade_override = Boolean(activeGo);
+    if (activeGo) {
+      group.grade_override_reason = activeGo.override_reason;
+      group.grade_custom_reason = activeGo.custom_reason;
+      group.grade_overridden_by = activeGo.overridden_by_username;
+    }
+  });
+
+  const overallGrade = finalPercentage >= 75 ? 'S' : 'U';
+  const hasAnyGradeOverride = activeGradeOverrides.length > 0;
+
   const summary = {
     total: totalSessions,
     present: totalPresent,
@@ -606,6 +642,8 @@ async function getStudentCalendar(stuNum) {
     boost_events: totalBoostEvents,
     breakdown: breakdownText,
     boost_by_course: boostByCourse,
+    grade: hasAnyGradeOverride && activeGradeOverrides[0]?.new_grade ? activeGradeOverrides[0].new_grade : overallGrade,
+    is_grade_override: hasAnyGradeOverride,
   };
 
   return {
@@ -613,6 +651,7 @@ async function getStudentCalendar(stuNum) {
     student_name: student_name,
     calendar: calendarGroups,
     summary: summary,
+    grade_overrides: activeGradeOverrides,
     masterclass_boosts: masterclassBoosts.filter(b => b.attended).map(b => ({
       event_name: b.registration?.event?.event_name,
       event_date: b.registration?.event?.event_date,
@@ -719,7 +758,7 @@ const sportsAttendanceController = {
 
       // 2. Query Raw Data
       const rawQuery = `
-        SELECT sports_course, coach_name, student_name, stu_num, term, punchdate, punchtime, weekday, attendance
+        SELECT sports_course, coach_name, student_name, stu_num, term, punchdate, punchtime, weekday, attendance, grade
         FROM app.sports_attendance sa
         ${whereClause}
         ORDER BY sports_course ASC, student_name ASC, punchdate DESC
@@ -751,6 +790,7 @@ const sportsAttendanceController = {
         { header: 'Punch Time', key: 'punchtime', width: 15 },
         { header: 'Weekday', key: 'weekday', width: 15 },
         { header: 'Attendance', key: 'attendance', width: 10 },
+        { header: 'Grade', key: 'grade', width: 10 },
       ];
       worksheet.getRow(1).font = { bold: true };
       worksheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0E0E0' } };
@@ -833,7 +873,7 @@ const sportsAttendanceController = {
 
       // 2. Query Raw Data
       const rawQuery = `
-        SELECT sports_course, coach_name, student_name, stu_num, attendance
+        SELECT sports_course, coach_name, student_name, stu_num, attendance, grade
         FROM app.sports_attendance sa
         ${whereClause}
       `;
@@ -864,12 +904,16 @@ const sportsAttendanceController = {
             total_sessions: 0,
             total_present: 0,
             total_absent: 0,
-            attendance_percentage: 0
+            attendance_percentage: 0,
+            grade: row.grade || null,
           };
         }
         consolidatedData[key].total_sessions += 1;
         if (row.attendance === 'P') consolidatedData[key].total_present += 1;
         else consolidatedData[key].total_absent += 1;
+        if (row.grade && !consolidatedData[key].grade) {
+          consolidatedData[key].grade = row.grade;
+        }
       });
 
       // Calculate Percentages
@@ -920,6 +964,21 @@ const sportsAttendanceController = {
         }
       });
 
+      // ─── Active Grade Overrides Lookup for Export ───────────────────────────
+      let activeGradeOverrides = [];
+      try {
+        activeGradeOverrides = await SportsGradeOverride.findAll({
+          where: { is_active: true },
+          raw: true,
+        });
+      } catch (goErr) {
+        console.error('Error fetching grade overrides for export (non-fatal):', goErr.message);
+      }
+      const gradeOverrideLookup = {};
+      activeGradeOverrides.forEach(go => {
+        gradeOverrideLookup[`${go.stu_num}_${go.sports_course}`] = go.new_grade;
+      });
+
       // 4. Create Excel
       const workbook = new ExcelJS.Workbook();
       const worksheet = workbook.addWorksheet('Consolidated Report');
@@ -935,6 +994,7 @@ const sportsAttendanceController = {
         { header: 'MC Boost %', key: 'mc_boost', width: 12 },
         { header: 'Final %', key: 'final_percentage', width: 12 },
         { header: 'Attendance Breakdown', key: 'breakdown', width: 30 },
+        { header: 'Grade', key: 'grade', width: 10 },
       ];
       worksheet.getRow(1).font = { bold: true };
       worksheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9EAD3' } };
@@ -943,11 +1003,14 @@ const sportsAttendanceController = {
         const boostPct = boostLookup[boostKey] || 0;
         const basePct = parseFloat(item.attendance_percentage) || 0;
         const finalPct = Math.min(100, basePct + boostPct);
+        const naturalGrade = finalPct >= 75 ? 'S' : 'U';
+        const finalGrade = gradeOverrideLookup[boostKey] || item.grade || naturalGrade;
         worksheet.addRow({
           ...item,
           mc_boost: boostPct > 0 ? `+${boostPct}%` : '',
           final_percentage: `${finalPct.toFixed(2)}%`,
           breakdown: boostPct > 0 ? `${basePct.toFixed(0)}% base + ${boostPct}% MC` : item.attendance_percentage,
+          grade: finalGrade,
         });
       });
 
@@ -1058,7 +1121,7 @@ const sportsAttendanceController = {
   // ─── Manual Attendance Override (Absent ↔ Present toggle) ───────────────────
   async overrideAttendance(req, res) {
     try {
-      let { stu_num, sports_course, term, punchdate, reason, action } = req.body;
+      let { stu_num, sports_course, term, punchdate, reason, custom_reason, action } = req.body;
       const user = req.user;
 
       stu_num = (stu_num || '').trim();
@@ -1080,8 +1143,8 @@ const sportsAttendanceController = {
         if (!reason || !OVERRIDE_REASONS[reason]) {
           return res.status(400).json({ message: 'Invalid override reason.', validReasons: Object.keys(OVERRIDE_REASONS) });
         }
-        if (reason === 'OTHER' && user.role !== 'admin') {
-          return res.status(403).json({ message: 'Only admins can use the "Other" reason.' });
+        if (reason === 'OTHER' && user.role !== 'admin' && !custom_reason) {
+          return res.status(400).json({ message: 'Please provide reason details for Other.' });
         }
       }
 
@@ -1155,6 +1218,7 @@ const sportsAttendanceController = {
           new_attendance: 'P',
           is_active: true,
           override_reason: reason,
+          custom_reason: custom_reason ? custom_reason.trim() : null,
           overridden_by_user_id: user.userId || user.id || 0,
           overridden_by_username: user.username || user.employeeName || 'Unknown',
           overridden_by_role: user.role || user.userType || 'admin',
@@ -1228,6 +1292,7 @@ const sportsAttendanceController = {
           { stu_num: { [Op.iLike]: `%${search}%` } },
           { student_name: { [Op.iLike]: `%${search}%` } },
           { overridden_by_username: { [Op.iLike]: `%${search}%` } },
+          { custom_reason: { [Op.iLike]: `%${search}%` } },
         ];
       }
 
@@ -1260,6 +1325,7 @@ const sportsAttendanceController = {
           updated_at: updatedAt,
           updatedAt: updatedAt,
           override_reason_text: OVERRIDE_REASONS[row.override_reason] || row.override_reason,
+          custom_reason: row.custom_reason || null,
         };
       });
 
@@ -1272,6 +1338,231 @@ const sportsAttendanceController = {
     } catch (error) {
       console.error('Error fetching override logs:', error);
       res.status(500).json({ message: 'Error fetching override logs', error: error.message });
+    }
+  },
+
+  // ─── Manual Grade Override (U ↔ S toggle / assignment) ───────────────────────
+  async overrideGrade(req, res) {
+    try {
+      let { stu_num, sports_course, term, new_grade, reason, custom_reason, action } = req.body;
+      const user = req.user;
+
+      stu_num = (stu_num || '').trim();
+      sports_course = (sports_course || '').trim();
+      new_grade = (new_grade || '').trim().toUpperCase();
+
+      // 1. Role validation
+      if (!ALLOWED_OVERRIDE_ROLES.includes(user.role)) {
+        return res.status(403).json({ message: 'You do not have permission to override grades.' });
+      }
+
+      // 2. Action validation
+      if (!action || !['override', 'revert'].includes(action)) {
+        return res.status(400).json({ message: 'Invalid action. Use "override" or "revert".' });
+      }
+
+      // 3. Reason validation
+      if (action === 'override') {
+        if (!new_grade || !['S', 'U'].includes(new_grade)) {
+          return res.status(400).json({ message: 'Invalid grade. Grade must be "S" or "U".' });
+        }
+        if (!reason || !OVERRIDE_REASONS[reason]) {
+          return res.status(400).json({ message: 'Invalid override reason.', validReasons: Object.keys(OVERRIDE_REASONS) });
+        }
+        if (reason === 'OTHER' && user.role !== 'admin' && !custom_reason) {
+          return res.status(400).json({ message: 'Please provide reason details for Other.' });
+        }
+      }
+
+      // 4. Validate required primary identifiers
+      if (!stu_num || !sports_course) {
+        return res.status(400).json({ message: 'Missing required fields: stu_num, sports_course, action' });
+      }
+
+      // 5. Find an attendance record to confirm course & term
+      const whereClause = { stu_num, sports_course };
+      if (term !== undefined && term !== null && term !== '') {
+        whereClause.term = term;
+      }
+
+      let attendanceRecord = await SportsAttendance.findOne({
+        where: whereClause,
+        raw: true,
+      });
+
+      if (!attendanceRecord) {
+        return res.status(404).json({ message: 'Attendance records not found for this student and course.' });
+      }
+
+      term = attendanceRecord.term;
+
+      // 6. Coach scoping
+      if (user.role === 'SportsFaculty' || user.role === 'SportsVisitingFaculty') {
+        const coachNameLower = (attendanceRecord.coach_name || '').toLowerCase();
+        const usernameLower = (user.username || '').toLowerCase();
+        const empNameLower = (user.employeeName || '').toLowerCase();
+        const coachMatches = coachNameLower === usernameLower || (empNameLower && coachNameLower === empNameLower);
+
+        if (!coachMatches) {
+          return res.status(403).json({
+            message: 'You can only edit grades for your own sports.',
+            your_username: user.username,
+            record_coach: attendanceRecord.coach_name,
+          });
+        }
+      }
+
+      if (action === 'override') {
+        const currentGrade = attendanceRecord.grade || (new_grade === 'S' ? 'U' : 'S');
+
+        await SportsGradeOverride.upsert({
+          stu_num,
+          sports_course,
+          term,
+          original_grade: currentGrade,
+          new_grade,
+          is_active: true,
+          override_reason: reason,
+          custom_reason: custom_reason ? custom_reason.trim() : null,
+          overridden_by_user_id: user.userId || user.id || 0,
+          overridden_by_username: user.username || user.employeeName || 'Unknown',
+          overridden_by_role: user.role || user.userType || 'admin',
+          reverted_by_user_id: null,
+          reverted_by_username: null,
+          reverted_at: null,
+          student_name: attendanceRecord.student_name,
+          coach_name: attendanceRecord.coach_name,
+        });
+
+        // Immediately update sports_attendance records
+        await SportsAttendance.update(
+          { grade: new_grade },
+          { where: { stu_num, sports_course, term } }
+        );
+
+      } else if (action === 'revert') {
+        const existingOverride = await SportsGradeOverride.findOne({
+          where: { stu_num, sports_course, term, is_active: true },
+        });
+
+        if (!existingOverride) {
+          return res.status(400).json({ message: 'No active grade override found to revert.' });
+        }
+
+        await existingOverride.update({
+          is_active: false,
+          reverted_by_user_id: user.userId || user.id || 0,
+          reverted_by_username: user.username || user.employeeName || 'Unknown',
+          reverted_at: new Date(),
+        });
+
+        // Recompute natural grade
+        const allCourseRows = await SportsAttendance.findAll({
+          where: { stu_num, sports_course, term },
+          raw: true,
+        });
+        const total = allCourseRows.length;
+        const present = allCourseRows.filter(r => r.attendance === 'P').length;
+        const basePct = total > 0 ? (present / total) * 100 : 100;
+        
+        let mcBoost = 0;
+        try {
+          const boostRows = await SportsMasterClassAttendanceBoost.findAll({
+            where: { stu_num, attended: true },
+            include: [{
+              model: SportsMasterClassRegistration,
+              as: 'registration',
+              where: { boosted_sport_course: sports_course },
+            }],
+            raw: true,
+          });
+          mcBoost = boostRows.reduce((sum, b) => sum + parseFloat(b.boost_percentage || 10), 0);
+        } catch (e) {}
+
+        const naturalGrade = (basePct + mcBoost) >= 75 ? 'S' : 'U';
+
+        await SportsAttendance.update(
+          { grade: naturalGrade },
+          { where: { stu_num, sports_course, term } }
+        );
+      }
+
+      await redisClient.del(`sportsAttendanceStudent:${stu_num}`);
+      await redisClient.del('sportsAttendanceAll');
+
+      const updatedDetails = await getStudentCalendar(stu_num);
+      res.json({ success: true, action, data: updatedDetails });
+
+    } catch (error) {
+      console.error('Error in overrideGrade:', error);
+      res.status(500).json({ message: 'Error processing grade override', error: error.message });
+    }
+  },
+
+  // ─── Grade Override Audit Logs ──────────────────────────────────────────────
+  async getGradeOverrideLogs(req, res) {
+    try {
+      const {
+        page = 1,
+        limit = 50,
+        search = '',
+        sports_course = '',
+        status = '',
+      } = req.query;
+
+      const offset = (parseInt(page) - 1) * parseInt(limit);
+      const where = {};
+
+      if (search) {
+        where[Op.or] = [
+          { stu_num: { [Op.iLike]: `%${search}%` } },
+          { student_name: { [Op.iLike]: `%${search}%` } },
+          { overridden_by_username: { [Op.iLike]: `%${search}%` } },
+          { custom_reason: { [Op.iLike]: `%${search}%` } },
+        ];
+      }
+
+      if (sports_course) {
+        where.sports_course = sports_course;
+      }
+
+      if (status === 'active') {
+        where.is_active = true;
+      } else if (status === 'reverted') {
+        where.is_active = false;
+      }
+
+      const { count, rows } = await SportsGradeOverride.findAndCountAll({
+        where,
+        order: [['created_at', 'DESC']],
+        limit: parseInt(limit),
+        offset,
+        raw: true,
+      });
+
+      const logsWithReasonText = rows.map(row => {
+        const createdAt = row.created_at || row.createdAt;
+        const updatedAt = row.updated_at || row.updatedAt;
+        return {
+          ...row,
+          created_at: createdAt,
+          createdAt: createdAt,
+          updated_at: updatedAt,
+          updatedAt: updatedAt,
+          override_reason_text: OVERRIDE_REASONS[row.override_reason] || row.override_reason,
+          custom_reason: row.custom_reason || null,
+        };
+      });
+
+      res.json({
+        data: logsWithReasonText,
+        total: count,
+        page: parseInt(page),
+        pages: Math.ceil(count / parseInt(limit)),
+      });
+    } catch (error) {
+      console.error('Error fetching grade override logs:', error);
+      res.status(500).json({ message: 'Error fetching grade override logs', error: error.message });
     }
   },
 };

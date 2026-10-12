@@ -5,6 +5,7 @@ const RoleSetting = require('./RoleSetting');
 const YjsDocument = require('./YjsDocument');
 const SportsAttendance = require('./SportsAttendance');
 const SportsAttendanceOverride = require('./SportsAttendanceOverride');
+const SportsGradeOverride = require('./SportsGradeOverride');
 const SportsMasterClassEvent = require('./SportsMasterClassEvent');
 const SportsMasterClassRegistration = require('./SportsMasterClassRegistration');
 const SportsMasterClassAttendanceBoost = require('./SportsMasterClassAttendanceBoost');
@@ -46,6 +47,7 @@ module.exports = {
   YjsDocument,
   SportsAttendance,
   SportsAttendanceOverride,
+  SportsGradeOverride,
   SportsMasterClassEvent,
   SportsMasterClassRegistration,
   SportsMasterClassAttendanceBoost,

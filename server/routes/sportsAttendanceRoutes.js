@@ -12,6 +12,8 @@ router.get('/rebuild-status', validateToken, sportsAttendanceController.getRebui
 router.get('/export-consolidated', validateToken, sportsAttendanceController.exportConsolidatedSportsAttendance);
 router.post('/override', validateToken, sportsAttendanceController.overrideAttendance);
 router.get('/override-logs', validateToken, sportsAttendanceController.getOverrideLogs);
+router.post('/grade-override', validateToken, sportsAttendanceController.overrideGrade);
+router.get('/grade-override-logs', validateToken, sportsAttendanceController.getGradeOverrideLogs);
 router.get('/student/:stu_num', validateToken, sportsAttendanceController.getStudentDetails);
 
 module.exports = router;

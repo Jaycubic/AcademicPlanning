@@ -21,6 +21,36 @@ async function findUserRowWithRefreshToken() {
   }
 }
 
+function cleanString(val) {
+  if (val === null || val === undefined) return null;
+  const s = String(val).trim();
+  return s || null;
+}
+
+function cleanNullableField(val) {
+  if (val === null || val === undefined) return null;
+  const s = String(val).trim();
+  if (!s || ['na', 'n/a', '#n/a', 'null', 'none', '-', 'tbd'].includes(s.toLowerCase())) {
+    return null;
+  }
+  return s;
+}
+
+function parseCgpa(val) {
+  if (val === null || val === undefined) return null;
+  const s = String(val).trim();
+  if (!s || ['na', 'n/a', '#n/a', 'null', 'none', '-', 'tbd'].includes(s.toLowerCase())) {
+    return null;
+  }
+  const num = parseFloat(s.replace(',', '.'));
+  return isNaN(num) ? null : Number(num.toFixed(2));
+}
+
+function isRowEmpty(row) {
+  if (!Array.isArray(row) || row.length === 0) return true;
+  return row.every(c => c === null || c === undefined || String(c).trim() === '');
+}
+
 async function importData() {
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
     return { success: false, message: "Missing GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET in env" };
@@ -64,59 +94,131 @@ async function importData() {
     return { success: false, message: "No data found in the sheet" };
   }
 
-  const headers = values[0];
-  const requiredColumns = new Set(['student_id', 'student_name', 'email', 'major', 'minor', 'degree', 'batch']);
-  const existingColumns = new Set(headers);
-  const missingColumns = [...requiredColumns].filter(c => !existingColumns.has(c));
+  const rawHeaders = values[0];
+  const headerIndexMap = new Map();
+  rawHeaders.forEach((h, i) => {
+    if (typeof h === 'string') {
+      headerIndexMap.set(h.trim().toLowerCase(), i);
+    }
+  });
+
+  const requiredColumns = ['student_id', 'student_name', 'email', 'major', 'minor', 'degree', 'batch'];
+  const missingColumns = requiredColumns.filter(c => !headerIndexMap.has(c));
   if (missingColumns.length > 0) {
-    return { success: false, message: `The following required columns are missing: ${missingColumns.join(', ')}. Please verify the sheet before proceeding with importing.` };
+    return {
+      success: false,
+      message: `The following required columns are missing: ${missingColumns.join(', ')}. Please verify the sheet before proceeding with importing.`,
+    };
   }
 
-  const dataRows = values.slice(1);
-  if (dataRows.length === 0) {
+  const rawDataRows = values.slice(1);
+  if (rawDataRows.length === 0) {
     return { success: false, message: "No records found in the sheet to import" };
   }
 
   const errors = [];
-  const requiredFields = new Set(['student_id', 'student_name', 'email', 'batch']);
-  dataRows.forEach((row, idx) => {
-    const rowDict = {};
-    headers.forEach((h, i) => rowDict[h] = row[i] || null);
-    requiredFields.forEach(f => {
-      if (!rowDict[f]) {
-        errors.push(`Row ${idx + 2}: Column "${f}" cannot be null. Please check your records before importing.`);
+  const recordsToInsert = [];
+  const seenStudentIds = new Map();
+
+  rawDataRows.forEach((row, idx) => {
+    const rowNum = idx + 2;
+    if (isRowEmpty(row)) {
+      return; // Skip completely empty row
+    }
+
+    const getVal = (col) => {
+      const colIdx = headerIndexMap.get(col);
+      return colIdx !== undefined ? row[colIdx] : undefined;
+    };
+
+    const student_id = cleanString(getVal('student_id'));
+    const student_name = cleanString(getVal('student_name'));
+    const email = cleanString(getVal('email'));
+    const batch = cleanString(getVal('batch'));
+
+    // Check required non-null fields
+    if (!student_id) errors.push(`Row ${rowNum}: Column "student_id" cannot be null or empty.`);
+    if (!student_name) errors.push(`Row ${rowNum}: Column "student_name" cannot be null or empty.`);
+    if (!email) errors.push(`Row ${rowNum}: Column "email" cannot be null or empty.`);
+    if (!batch) errors.push(`Row ${rowNum}: Column "batch" cannot be null or empty.`);
+
+    // Check duplicate student_id
+    if (student_id) {
+      if (seenStudentIds.has(student_id)) {
+        errors.push(`Row ${rowNum}: Duplicate student_id "${student_id}" (already defined at Row ${seenStudentIds.get(student_id)}). Student IDs must be unique.`);
+      } else {
+        seenStudentIds.set(student_id, rowNum);
       }
+    }
+
+    // Optional fields with cleaning
+    const major = cleanNullableField(getVal('major'));
+    const secondary_major = cleanNullableField(getVal('secondary_major'));
+    const minor = cleanNullableField(getVal('minor'));
+    const discipline = cleanNullableField(getVal('discipline'));
+    const discipline_description = cleanNullableField(getVal('discipline_description'));
+    const degree = cleanNullableField(getVal('degree'));
+    const cgpa = parseCgpa(getVal('cgpa'));
+
+    recordsToInsert.push({
+      student_id,
+      student_name,
+      email,
+      major,
+      secondary_major,
+      minor,
+      discipline,
+      discipline_description,
+      cgpa,
+      degree,
+      batch,
     });
   });
 
   if (errors.length > 0) {
-    return { success: false, message: errors.join('\n') };
+    const displayErrors = errors.slice(0, 25);
+    const suffix = errors.length > 25 ? `\n...and ${errors.length - 25} more errors.` : '';
+    return { success: false, message: displayErrors.join('\n') + suffix };
+  }
+
+  if (recordsToInsert.length === 0) {
+    return { success: false, message: "No valid records found in the sheet to import." };
   }
 
   try {
     await sequelize.transaction(async (t) => {
-      await sequelize.query("TRUNCATE TABLE app.studentsmajorminor RESTART IDENTITY", { transaction: t });
-      for (const row of dataRows) {
-        const rowDict = {};
-        headers.forEach((h, i) => rowDict[h] = row[i] || null);
-        await StudentsMajorMinor.create({
-          student_id: rowDict.student_id,
-          student_name: rowDict.student_name,
-          email: rowDict.email,
-          major: rowDict.major,
-          secondary_major: rowDict.secondary_major,
-          minor: rowDict.minor,
-          discipline: rowDict.discipline,
-          discipline_description: rowDict.discipline_description,
-          cgpa: rowDict.cgpa,
-          degree: rowDict.degree,
-          batch: rowDict.batch,
-        }, { transaction: t });
+      await sequelize.query("TRUNCATE TABLE app.studentsmajorminor RESTART IDENTITY CASCADE", { transaction: t });
+
+      const chunkSize = 500;
+      for (let i = 0; i < recordsToInsert.length; i += chunkSize) {
+        const chunk = recordsToInsert.slice(i, i + chunkSize);
+        await StudentsMajorMinor.bulkCreate(chunk, {
+          transaction: t,
+          validate: true,
+        });
       }
     });
-    return { success: true, message: `Successfully imported ${dataRows.length} records after truncating the table.` };
+
+    return {
+      success: true,
+      message: `Successfully imported ${recordsToInsert.length} records after truncating the table.`,
+    };
   } catch (e) {
-    return { success: false, message: `Failed to truncate or insert into DB: ${e.message}` };
+    console.error('[importController.importData] Insert failed:', e);
+    let errorDetail = e.message;
+    if (e.errors && Array.isArray(e.errors) && e.errors.length > 0) {
+      errorDetail = e.errors.map(err => {
+        const field = err.path ? `Field "${err.path}"` : 'Validation';
+        const val = err.value !== undefined ? ` (value: ${JSON.stringify(err.value)})` : '';
+        return `${field}: ${err.message}${val}`;
+      }).join('; ');
+    } else if (e.original && e.original.message) {
+      errorDetail = e.original.message;
+    }
+    return {
+      success: false,
+      message: `Failed to truncate or insert into DB: ${errorDetail}`,
+    };
   }
 }
 

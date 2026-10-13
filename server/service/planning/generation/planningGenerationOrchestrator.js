@@ -106,7 +106,7 @@ async function generatePlan({ cycleId, actor = {}, requestId = null, options = {
     if (typeof services.buildPlan === 'function') {
       plan = await services.buildPlan(context, transaction);
     } else {
-      inputs = await loadGenerationInputs({ cycleId: numericCycleId, transaction });
+      inputs = await loadGenerationInputs({ cycleId: numericCycleId, transaction, context });
       setGenerationProgress(context, 'BUILD_PLAN', 'Building plan intermediate representation');
       plan = await buildPlanIR({ inputs, context });
     }

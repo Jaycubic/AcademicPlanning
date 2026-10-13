@@ -27,11 +27,12 @@ function applySectioningResult(plan, result) {
     throw new Error('Invalid Rust result: offerings array required');
   }
 
-  // Check that all input offerings have output
-  const inputKeys = new Set(plan.offerings.map(o => o.key));
+  // Phase 1C / Defect D2: Compute checks only against offerings sent to the sectioner
+  const payloadOfferings = plan.offerings.filter(o => o.source === 'DEMAND' || o.sectionsFromDemand);
+  const payloadKeys = new Set(payloadOfferings.map(o => o.key));
   const outputKeys = new Set(result.offerings.map(o => o.key));
 
-  for (const key of inputKeys) {
+  for (const key of payloadKeys) {
     if (!outputKeys.has(key)) {
       throw new Error(`Missing output for input offering: ${key}`);
     }
@@ -39,14 +40,21 @@ function applySectioningResult(plan, result) {
 
   // Check for extra output offerings
   for (const key of outputKeys) {
-    if (!inputKeys.has(key)) {
+    if (!payloadKeys.has(key)) {
       throw new Error(`Extra output offering not in input: ${key}`);
     }
   }
 
+  const rustOutputMap = new Map(result.offerings.map(o => [o.key, o]));
+
   // Merge sections into Plan IR
   const updatedOfferings = plan.offerings.map(offering => {
-    const rustOutput = result.offerings.find(o => o.key === offering.key);
+    // Phase 1C: If COPY_FORWARD (or not in sectioning payload), preserve unchanged
+    if (offering.source === 'COPY_FORWARD' || !payloadKeys.has(offering.key)) {
+      return offering;
+    }
+
+    const rustOutput = rustOutputMap.get(offering.key);
     if (!rustOutput) {
       throw new Error(`No Rust output for offering: ${offering.key}`);
     }

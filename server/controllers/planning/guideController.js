@@ -2,8 +2,8 @@
 'use strict';
 
 const sequelize = require('../../config/connection');
-const { QueryTypes } = require('sequelize');
-const { PlanCycle, PlanSubmission } = require('../../models/planning');
+const { QueryTypes, Op } = require('sequelize');
+const { PlanCycle, PlanOffering, PlanSubmission } = require('../../models/planning');
 const Area = require('../../models/Area');
 const { DEFAULT_CONFIG, validateConfig } = require('../../service/planning/planningConfig');
 const { logAudit } = require('../../service/planning/auditLogger');
@@ -46,8 +46,27 @@ const guideController = {
       const academic_year = req.body.academic_year || suggested.academic_year;
       const annexure_academic_year =
         req.body.annexure_academic_year || suggested.annexure_academic_year || academic_year;
-      const prior_cycle_id =
+      let prior_cycle_id =
         req.body.prior_cycle_id !== undefined ? req.body.prior_cycle_id : suggested.prior_cycle_id;
+      if (!prior_cycle_id) {
+        const candidate = await PlanCycle.findOne({
+          include: [{
+            model: PlanOffering,
+            as: 'offerings',
+            where: { status: 'ACTIVE' },
+            attributes: [],
+            required: true,
+          }],
+          where: {
+            academic_year: { [Op.ne]: academic_year },
+          },
+          order: [['id', 'DESC']],
+          transaction: t,
+        });
+        if (candidate) {
+          prior_cycle_id = candidate.id;
+        }
+      }
       const default_capacity =
         req.body.default_capacity !== undefined ? req.body.default_capacity : (suggested.default_capacity || 40);
       const copy_forward = req.body.copy_forward || {

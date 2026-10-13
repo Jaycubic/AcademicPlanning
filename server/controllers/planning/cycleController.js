@@ -11,6 +11,7 @@ const {
 } = require('../../models/planning');
 const Department = require('../../models/Department');
 const Area = require('../../models/Area');
+const { Op } = require('sequelize');
 const { DEFAULT_CONFIG, validateConfig } = require('../../service/planning/planningConfig');
 const { logAudit } = require('../../service/planning/auditLogger');
 
@@ -122,11 +123,35 @@ const cycleController = {
         return res.status(400).json({ message: configErr.message, code: configErr.code || 'CONFIG_INVALID' });
       }
 
+      // Phase 1A: Auto-suggest prior_cycle_id if absent (latest cycle by AY / id with ACTIVE offerings)
+      let effectivePriorCycleId = prior_cycle_id || null;
+      let autoSuggestedPriorCycleId = null;
+      if (!effectivePriorCycleId) {
+        const candidate = await PlanCycle.findOne({
+          include: [{
+            model: PlanOffering,
+            as: 'offerings',
+            where: { status: 'ACTIVE' },
+            attributes: [],
+            required: true,
+          }],
+          where: {
+            academic_year: { [Op.ne]: academic_year },
+          },
+          order: [['id', 'DESC']],
+          transaction: t,
+        });
+        if (candidate) {
+          effectivePriorCycleId = candidate.id;
+          autoSuggestedPriorCycleId = candidate.id;
+        }
+      }
+
       const cycle = await PlanCycle.create(
         {
           academic_year,
           annexure_academic_year: annexure_academic_year || academic_year,
-          prior_cycle_id: prior_cycle_id || null,
+          prior_cycle_id: effectivePriorCycleId,
           default_capacity: default_capacity || 40,
           min_tail_ratio: min_tail_ratio || 0.75,
           sectioning_strategy: sectioning_strategy || 'FILL_THEN_REBALANCE',
@@ -176,7 +201,10 @@ const cycleController = {
         user: req.user,
       });
 
-      return res.status(201).json({ data: cycle });
+      return res.status(201).json({
+        data: cycle,
+        auto_suggested_prior_cycle_id: autoSuggestedPriorCycleId,
+      });
     } catch (err) {
       await t.rollback();
       console.error('[cycleController.createCycle]', err);

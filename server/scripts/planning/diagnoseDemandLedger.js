@@ -43,5 +43,13 @@ const { PlanCycle } = require('../../models/planning');
   console.log('\n7) Criteria (academic_year, enabled)');
   console.table(await q(`SELECT * FROM app.criteria ORDER BY academic_year`));
 
+  console.log('\n8) Foundation Core Planning (check if 2026-27 data exists)');
+  try {
+    console.table(await q(`SELECT academic_year, COUNT(*) n FROM app.foundation_core_planning GROUP BY 1 ORDER BY 1`));
+  } catch (err) {
+    console.log('app.foundation_core_planning query failed:', err.message);
+  }
+
   await sequelize.close();
-})().catch(e => { console.error(e); process.exit(1); });
+})().catch(e => { console.error(e); process.exit(1); });
+

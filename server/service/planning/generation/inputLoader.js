@@ -90,7 +90,7 @@ async function loadDemandInputs({ cycle, transaction } = {}) {
  * @param {import('sequelize').Transaction} [params.transaction]
  * @returns {Promise<{ priorCycle: object|null, priorOfferings: Array<object>, priorSections: Array<object> }>}
  */
-async function loadPriorCycleInputs({ cycle, transaction } = {}) {
+async function loadPriorCycleInputs({ cycle, transaction, context } = {}) {
   const priorCycleId = cycle?.prior_cycle_id;
   if (!priorCycleId) {
     return {
@@ -124,6 +124,20 @@ async function loadPriorCycleInputs({ cycle, transaction } = {}) {
       transaction,
     }),
   ]);
+
+  const offeringCount = priorOffers?.length || 0;
+  const sectionCount = priorSecs?.length || 0;
+  console.log(`[inputLoader] Prior cycle ${priorCycleId} loaded: ${offeringCount} offerings, ${sectionCount} sections.`);
+
+  if (priorCycle && offeringCount === 0) {
+    if (context && Array.isArray(context.warnings)) {
+      context.warnings.push({
+        code: 'PRIOR_CYCLE_EMPTY',
+        message: `Prior cycle ${priorCycleId} exists but returned 0 ACTIVE offerings.`,
+        details: { priorCycleId },
+      });
+    }
+  }
 
   return {
     priorCycle,
@@ -210,7 +224,7 @@ async function loadSectioningRules({ cycle, transaction } = {}) {
  * @param {import('sequelize').Transaction} [params.transaction]
  * @returns {Promise<object>}
  */
-async function loadGenerationInputs({ cycleId, transaction } = {}) {
+async function loadGenerationInputs({ cycleId, transaction, context } = {}) {
   const cycle = await PlanCycle.findByPk(cycleId, { transaction });
   if (!cycle) {
     throw new Error(`Cycle ${cycleId} not found`);
@@ -219,7 +233,7 @@ async function loadGenerationInputs({ cycleId, transaction } = {}) {
   const [annexureRows, demandRows, priorCycleData, rulesData] = await Promise.all([
     loadAnnexureInputs({ cycle, transaction }),
     loadDemandInputs({ cycle, transaction }),
-    loadPriorCycleInputs({ cycle, transaction }),
+    loadPriorCycleInputs({ cycle, transaction, context }),
     loadSectioningRules({ cycle, transaction }),
   ]);
 

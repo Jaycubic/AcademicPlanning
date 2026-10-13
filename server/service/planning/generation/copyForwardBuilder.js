@@ -6,6 +6,7 @@ const { normalizeSemester, parseCredits } = require('../normalizers');
 const { isDemandCohort } = require('./cohortStrategy');
 const { shouldCarryForwardRemark } = require('./generationRules');
 const { createOfferingIR, createSectionIR } = require('../contracts/planIR');
+const { createGenerationError } = require('./generationErrors');
 
 /**
  * Maps a prior batch identifier to the corresponding target batch identifier.
@@ -163,6 +164,16 @@ async function buildCopyForwardOfferings({ inputs = {}, context = {} } = {}) {
         details: { prior_cycle_id: cycle.prior_cycle_id || null },
       });
     }
+
+    const requirePriorCycle = config?.generation?.requirePriorCycle ?? config?.requirePriorCycle ?? context?.options?.requirePriorCycle;
+    if (requirePriorCycle !== false) {
+      throw createGenerationError(
+        'COPY_FORWARD_NO_SOURCE',
+        'No prior planning cycle available for copy-forward cohorts. Link a prior cycle or configure requirePriorCycle=false.',
+        { prior_cycle_id: cycle.prior_cycle_id || null }
+      );
+    }
+
     return [];
   }
 

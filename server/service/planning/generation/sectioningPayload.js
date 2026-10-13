@@ -2,6 +2,8 @@
 // Builds the Rust sectioning payload from a Plan IR.
 // The payload contains no DB IDs except the offering key for correlation.
 
+const { normalizeSemester } = require('../normalizers');
+
 /**
  * Builds the complete sectioning payload for the Rust stateless section engine.
  *
@@ -25,7 +27,8 @@ function buildSectioningPayload(plan, sectionCoding = [], sectionIdRules = []) {
     batch: offering.batch,
     semester: offering.semester,
     course_code: offering.courseCode,
-    demand_count: offering.demandCount || 0,
+    // Phase 3: use calibrated sectionDemand when available
+    demand_count: offering.sectionDemand ?? offering.demandCount || 0,
     capacity: offering.capacityResolved || offering.capacity || defaultCapacity,
     section_prefix: buildSectionPrefix(offering, sectionIdRules),
   }));
@@ -43,34 +46,148 @@ function buildSectioningPayload(plan, sectionCoding = [], sectionIdRules = []) {
 
 /**
  * Builds the section prefix for an offering based on section ID rules.
- * This is a simplified version that uses a default pattern when no rule matches.
+ * Uses PlanSectionIdRule rows (priority ordered) to match batch regex + unit regex.
+ *
+ * Result format: <program_prefix><unit_token><number>
+ * e.g. UGSEM7, UGTERM4, PGTERM3, PGPEIT2, MSCSEM3, PHDSEM5
  *
  * @param {object} offering - Offering IR
- * @param {Array} sectionIdRules - Section ID rules
+ * @param {Array} sectionIdRules - Section ID rules sorted by priority ASC
  * @returns {string} Section prefix
  */
 function buildSectionPrefix(offering, sectionIdRules = []) {
-  // Simple heuristic: use program prefix + unit token
-  // For UG batches: UG + SEM
-  // For PG batches: PG + TERM
-  
   const batch = offering.batch || '';
   const semester = offering.semester || '';
-  
-  if (batch.startsWith('UG')) {
-    if (semester.toLowerCase().includes('sem')) {
-      return 'UGSEM';
+  const semNorm = normalizeSemester(semester);
+  const semUnit = (semNorm.unit || '').toUpperCase();
+
+  // Try to match against configured rules (sorted by priority)
+  for (const rule of sectionIdRules) {
+    if (!rule.enabled) continue;
+
+    // Match batch regex
+    try {
+      const batchRe = new RegExp(rule.batch_regex || '');
+      if (!batchRe.test(batch)) continue;
+    } catch {
+      continue;
     }
-    return 'UGTERM';
-  } else if (batch.startsWith('PG') || batch.startsWith('PGB')) {
-    if (semester.toLowerCase().includes('sem')) {
-      return 'PGSEM';
+
+    // Match unit regex
+    if (rule.unit_regex) {
+      try {
+        const unitRe = new RegExp(rule.unit_regex, 'i');
+        if (!unitRe.test(semUnit) && !unitRe.test(semester)) continue;
+      } catch {
+        continue;
+      }
     }
-    return 'PGTERM';
+
+    // Matched! Build the prefix
+    const progPrefix = rule.program_prefix || 'UG';
+    const unitToken = rule.unit_token || 'SEM';
+
+    // Resolve semester number
+    let semNo;
+    if (rule.number_mode === 'FIXED' && rule.fixed_number != null) {
+      semNo = rule.fixed_number;
+    } else {
+      // FROM_SEMESTER: extract number from semester string
+      semNo = extractSemesterNumber(semester, semNorm);
+    }
+
+    return `${progPrefix}${unitToken}${semNo != null ? semNo : ''}`;
   }
-  
-  // Fallback: use first 6 chars of batch
-  return batch.substring(0, 6).toUpperCase();
+
+  // Fallback: use heuristic-based approach
+  return buildSectionPrefixFallback(batch, semester, semNorm, semUnit);
+}
+
+/**
+ * Extracts the semester number from the semester string.
+ * Examples:
+ *   "Sem 7/8" → 7 (first number in range)
+ *   "Sem-3/4" → 3
+ *   "Term 1/2" → 1
+ *   "Sem 5" → 5
+ *   "Term 3" → 3
+ *
+ * @param {string} semester
+ * @param {object} semNorm - Normalized semester
+ * @returns {number|null}
+ */
+function extractSemesterNumber(semester, semNorm) {
+  // If normalization found a range, use the first number
+  if (semNorm.range && semNorm.range.length > 0) {
+    return semNorm.range[0];
+  }
+
+  // If normalization found a single number
+  if (semNorm.no != null) {
+    return semNorm.no;
+  }
+
+  // Try regex extraction from raw semester
+  const numMatch = String(semester).match(/(\d+)/);
+  if (numMatch) {
+    return parseInt(numMatch[1], 10);
+  }
+
+  return null;
+}
+
+/**
+ * Fallback section prefix builder when no rule matches.
+ * Uses heuristic detection based on batch family.
+ *
+ * @param {string} batch
+ * @param {string} semester
+ * @param {object} semNorm
+ * @param {string} semUnit
+ * @returns {string}
+ */
+function buildSectionPrefixFallback(batch, semester, semNorm, semUnit) {
+  const semNo = extractSemesterNumber(semester, semNorm);
+  const numSuffix = semNo != null ? semNo : '';
+
+  // UGLE / BDES → UG
+  if (/^(UGLE|BDES)/i.test(batch)) {
+    if (semUnit === 'TERM' || /term/i.test(semester)) {
+      return `UGTERM${numSuffix}`;
+    }
+    return `UGSEM${numSuffix}`;
+  }
+
+  // PGB / PGC → PG
+  if (/^PG[BC]/i.test(batch)) {
+    if (semUnit === 'SEM' || /sem/i.test(semester)) {
+      return `PGSEM${numSuffix}`;
+    }
+    return `PGTERM${numSuffix}`;
+  }
+
+  // PGPEI → PGPEI + T
+  if (/^PGPEI/i.test(batch)) {
+    return `PGPEIT${numSuffix}`;
+  }
+
+  // MSC → MSC + SEM
+  if (/^MSC/i.test(batch)) {
+    return `MSCSEM${numSuffix}`;
+  }
+
+  // PHD → PHD + SEM
+  if (/^PHD/i.test(batch)) {
+    return `PHDSEM${numSuffix}`;
+  }
+
+  // IST / FSP / other
+  if (/^IST/i.test(batch)) {
+    return `ISTSEM${numSuffix}`;
+  }
+
+  // Unknown: use first 4 chars of batch
+  return `${batch.substring(0, 4).toUpperCase()}${numSuffix}`;
 }
 
 /**
@@ -126,5 +243,7 @@ function buildLetterSets(sectionCoding = []) {
 module.exports = {
   buildSectioningPayload,
   buildSectionPrefix,
+  buildSectionPrefixFallback,
+  extractSemesterNumber,
   buildLetterSets,
 };

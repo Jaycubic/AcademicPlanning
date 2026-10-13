@@ -64,6 +64,18 @@ async function loadDemandInputs({ cycle, transaction } = {}) {
             COUNT(DISTINCT s.student_id) FILTER (WHERE s.source_type='MAJOR')           AS major_demand,
             COUNT(DISTINCT s.student_id) FILTER (WHERE s.source_type='SECONDARY_MAJOR') AS secondary_major_demand,
             COUNT(DISTINCT s.student_id) FILTER (WHERE s.source_type='MINOR')           AS minor_demand,
+            COUNT(DISTINCT s.student_id) FILTER (
+              WHERE s.source_type='MINOR' AND NOT EXISTS (
+                SELECT 1 FROM app.annexurestudentcourses m
+                WHERE m.student_id=s.student_id
+                  AND m.academic_year=s.academic_year
+                  AND m.batch=s.batch
+                  AND m.semester=s.semester
+                  AND m.course_code=s.course_code
+                  AND m.source_type IN ('MAJOR','SECONDARY_MAJOR')
+              )
+            ) AS minor_only_demand,
+            mode() WITHIN GROUP (ORDER BY s.attribute)  AS attribute,
             mode() WITHIN GROUP (ORDER BY a.capacity) FILTER (WHERE a.capacity > 0)     AS annexure_capacity,
             mode() WITHIN GROUP (ORDER BY a.sessions)   AS sessions,
             mode() WITHIN GROUP (ORDER BY a.department) AS ann_department,

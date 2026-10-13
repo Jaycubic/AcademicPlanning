@@ -15,6 +15,7 @@ const {
   formatErrorEnvelope,
   PlanningGenerationError,
 } = require('../../service/planning/generation/generationErrors');
+const { runPreflight } = require('../../service/planning/preflightService');
 
 const generationController = {
   /**
@@ -44,7 +45,26 @@ const generationController = {
         return res.status(err.status).json(formatErrorEnvelope(err, requestId));
       }
 
-      // 2. Invoke orchestrator
+      // 2. Preflight validation check (Phase 2 / Defect D6)
+      const cycle = await PlanCycle.findByPk(cycleId);
+      if (!cycle) {
+        const err = createGenerationError('CYCLE_NOT_FOUND', `Cycle ${cycleId} not found.`);
+        return res.status(err.status).json(formatErrorEnvelope(err, requestId));
+      }
+
+      if (!normalized.options.force) {
+        const preflight = await runPreflight(cycle);
+        if (!preflight.ok) {
+          const err = createGenerationError(
+            'PREFLIGHT_BLOCKED',
+            `Preflight failed with ${preflight.blockers.length} blocker(s): ${preflight.blockers.map(b => b.message).join(' ')}. Pass force=true to proceed anyway.`,
+            { blockers: preflight.blockers, warnings: preflight.warnings }
+          );
+          return res.status(err.status).json(formatErrorEnvelope(err, requestId));
+        }
+      }
+
+      // 3. Invoke orchestrator
       const response = await generatePlan({
         cycleId,
         actor: req.user,

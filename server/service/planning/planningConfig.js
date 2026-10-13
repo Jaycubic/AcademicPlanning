@@ -16,6 +16,16 @@ const DEFAULT_CONFIG = {
   feedback_terms_default: 6,
   section_size_limits: { min: 10, max: 150 },
   default_headroom: 0,
+  generation: {
+    demandCalibration: {
+      minorK: 0.25,
+      uptake: {
+        Core: 0.9,
+        Elective: 0.5,
+        default: 0.7,
+      },
+    },
+  },
 };
 
 /**
@@ -135,6 +145,25 @@ function validateConfig(cfg) {
   if (cfg.default_headroom !== undefined) {
     if (typeof cfg.default_headroom !== 'number' || cfg.default_headroom < 0) {
       const err = new Error('default_headroom must be a non-negative number');
+      err.code = 'CONFIG_INVALID';
+      throw err;
+    }
+  }
+
+  if (cfg.generation?.demandCalibration !== undefined) {
+    const dc = cfg.generation.demandCalibration;
+    if (!dc || typeof dc !== 'object') {
+      const err = new Error('generation.demandCalibration must be an object');
+      err.code = 'CONFIG_INVALID';
+      throw err;
+    }
+    if (dc.minorK !== undefined && (typeof dc.minorK !== 'number' || dc.minorK < 0)) {
+      const err = new Error('generation.demandCalibration.minorK must be a non-negative number');
+      err.code = 'CONFIG_INVALID';
+      throw err;
+    }
+    if (dc.uptake !== undefined && (typeof dc.uptake !== 'object' || dc.uptake === null)) {
+      const err = new Error('generation.demandCalibration.uptake must be an object');
       err.code = 'CONFIG_INVALID';
       throw err;
     }

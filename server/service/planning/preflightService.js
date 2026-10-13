@@ -75,6 +75,26 @@ async function runPreflight(cycle) {
     });
   }
 
+  // 3b. Prior cycle check (Phase 2 / Defect D6)
+  if (cycle.prior_cycle_id) {
+    const [priorOfferingCount] = await sequelize.query(
+      `SELECT COUNT(*) AS total FROM app.plan_offering WHERE cycle_id = :priorId AND status = 'ACTIVE'`,
+      { replacements: { priorId: cycle.prior_cycle_id }, type: QueryTypes.SELECT }
+    );
+    const priorTotal = parseInt(priorOfferingCount?.total || '0', 10);
+    if (priorTotal === 0) {
+      blockers.push({
+        code: 'PRIOR_CYCLE_EMPTY',
+        message: `Prior cycle ${cycle.prior_cycle_id} exists but has 0 ACTIVE offerings.`,
+      });
+    }
+  } else if (cycle.config?.generation?.requirePriorCycle !== false && cycle.config?.requirePriorCycle !== false) {
+    blockers.push({
+      code: 'PRIOR_CYCLE_EMPTY',
+      message: 'No prior planning cycle configured for copy-forward cohorts. Link prior cycle or set requirePriorCycle=false.',
+    });
+  }
+
   // 4. Owner coverage check (Phase 13 §6)
   try {
     const { getDerivedOwnershipMap } = require('./ownership/ownershipQueries');
@@ -156,6 +176,10 @@ async function runPreflight(cycle) {
     });
 
     if (lStats.ledger_rows === 0) {
+      blockers.push({
+        code: 'DEMAND_BATCH_NO_LEDGER',
+        message: `Eligible demand batch "${batch}" has 0 rows in ledger for academic year "${ay}".`,
+      });
       warnings.push({
         code: 'BATCH_NO_LEDGER',
         message: `Eligible demand batch "${batch}" has 0 rows in ledger for academic year "${ay}".`,

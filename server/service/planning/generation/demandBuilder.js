@@ -6,6 +6,7 @@ const { isDemandCohort } = require('./cohortStrategy');
 const { resolveAttributes, resolveEffectiveCapacity } = require('./generationRules');
 const { resolveOfferingOwner } = require('./ownershipResolver');
 const { createOfferingIR } = require('../contracts/planIR');
+const { DEFAULT_CONFIG } = require('../planningConfig');
 
 /**
  * Aggregates student demand from raw ledger rows (if provided as unaggregated rows)
@@ -54,6 +55,8 @@ function aggregateDemand({ demandRows = [], config = {} } = {}) {
         majorDemand: parseInt(row.major_demand ?? row.majorDemand ?? 0, 10),
         secondaryMajorDemand: parseInt(row.secondary_major_demand ?? row.secondaryMajorDemand ?? 0, 10),
         minorDemand: parseInt(row.minor_demand ?? row.minorDemand ?? 0, 10),
+        minorOnlyDemand: parseInt(row.minor_only_demand ?? row.minorOnlyDemand ?? 0, 10),
+        attribute: row.attribute || null,
         annexureCapacity: row.annexure_capacity !== undefined ? row.annexure_capacity : row.capacity,
         sessions: row.sessions ? parseInt(row.sessions, 10) : 0,
         annexureId: row.annexure_id || row.id || null,
@@ -90,6 +93,8 @@ function aggregateDemand({ demandRows = [], config = {} } = {}) {
         majorStudentIds: new Set(),
         secMajorStudentIds: new Set(),
         minorStudentIds: new Set(),
+        minorOnlyStudentIds: new Set(),
+        attributes: [],
         annexureCapacity: r.capacity || null,
         sessions: r.sessions ? parseInt(r.sessions, 10) : 0,
         annexureId: r.annexure_id || r.id || null,
@@ -111,10 +116,15 @@ function aggregateDemand({ demandRows = [], config = {} } = {}) {
         g.secMajorStudentIds.add(studentId);
       } else if (src === 'MINOR') {
         g.minorStudentIds.add(studentId);
+        // minor-only = minor but NOT also major/secondary_major for this same course
+        if (!g.majorStudentIds.has(studentId) && !g.secMajorStudentIds.has(studentId)) {
+          g.minorOnlyStudentIds.add(studentId);
+        }
       }
     }
 
     if (r.attribute) {
+      g.attributes.push(r.attribute);
       g.attrPairs.push({ source_type: src, attribute: r.attribute });
     }
   }
@@ -134,6 +144,8 @@ function aggregateDemand({ demandRows = [], config = {} } = {}) {
       majorDemand: g.majorStudentIds.size,
       secondaryMajorDemand: g.secMajorStudentIds.size,
       minorDemand: g.minorStudentIds.size,
+      minorOnlyDemand: g.minorOnlyStudentIds.size,
+      attribute: modeOf(g.attributes),
       annexureCapacity: g.annexureCapacity,
       sessions: g.sessions,
       annexureId: g.annexureId,
@@ -143,6 +155,52 @@ function aggregateDemand({ demandRows = [], config = {} } = {}) {
       minorAttribute,
     };
   });
+}
+
+/**
+ * Returns the statistical mode (most common value) of an array.
+ * @param {Array<string>} arr
+ * @returns {string|null}
+ */
+function modeOf(arr) {
+  if (!Array.isArray(arr) || arr.length === 0) return null;
+  const counts = new Map();
+  for (const v of arr) {
+    if (v) counts.set(v, (counts.get(v) || 0) + 1);
+  }
+  let best = null, bestN = 0;
+  for (const [k, n] of counts) {
+    if (n > bestN) { best = k; bestN = n; }
+  }
+  return best;
+}
+
+/**
+ * Computes calibrated section demand using config calibration coefficients.
+ * sectionDemand = round((majorDemand + secMajorDemand + minorK * minorOnlyDemand) * uptake(attribute))
+ *
+ * @param {object} params
+ * @param {number} params.majorDemand
+ * @param {number} params.secondaryMajorDemand
+ * @param {number} params.minorOnlyDemand
+ * @param {string|null} params.attribute - e.g. 'Core', 'Elective'
+ * @param {object} [params.calibration] - { minorK, uptake: { Core, Elective, default } }
+ * @returns {number}
+ */
+function computeSectionDemand({ majorDemand = 0, secondaryMajorDemand = 0, minorOnlyDemand = 0, attribute = null, calibration = {} } = {}) {
+  const defaults = DEFAULT_CONFIG?.generation?.demandCalibration || { minorK: 0.25, uptake: { Core: 0.9, Elective: 0.5, default: 0.7 } };
+  const minorK = calibration.minorK ?? defaults.minorK;
+  const uptakeMap = calibration.uptake || defaults.uptake;
+
+  const rawDemand = majorDemand + secondaryMajorDemand + (minorK * minorOnlyDemand);
+
+  // Resolve uptake factor by attribute
+  const attrNorm = attribute ? String(attribute).trim() : null;
+  const uptakeFactor = (attrNorm && uptakeMap[attrNorm] !== undefined)
+    ? uptakeMap[attrNorm]
+    : (uptakeMap.default ?? 0.7);
+
+  return Math.max(1, Math.round(rawDemand * uptakeFactor));
 }
 
 /**
@@ -243,6 +301,21 @@ async function buildDemandOfferings({ inputs = {}, context = {} } = {}) {
   // 1. Aggregate demand
   const aggregated = aggregateDemand({ demandRows, config });
 
+  // Phase 2 / Defect D6: Check demand cohorts present in Annexure but absent from demand ledger
+  const ledgerBatches = new Set(aggregated.map(a => a.batch));
+  const annexureBatches = new Set((annexureRows || []).map(r => String(r.batch || '').trim()).filter(Boolean));
+  for (const b of annexureBatches) {
+    if (isDemandCohort({ batch: b, academicYear, config }) && !ledgerBatches.has(b)) {
+      if (context && Array.isArray(context.warnings)) {
+        context.warnings.push({
+          code: 'DEMAND_LEDGER_MISSING_FOR_BATCH',
+          message: `Demand cohort batch "${b}" is present in Annexure for ${academicYear} but absent from the student demand ledger.`,
+          details: { batch: b, academicYear },
+        });
+      }
+    }
+  }
+
   // 2. Build Annexure index
   const annexureIndex = buildAnnexureIndex(annexureRows);
 
@@ -283,7 +356,17 @@ async function buildDemandOfferings({ inputs = {}, context = {} } = {}) {
       lookups: inputs.lookups,
     });
 
-    // 6. Build Offering IR
+    // 6. Phase 3 calibration: compute effective sectionDemand
+    const calibration = config?.generation?.demandCalibration || config?.demandCalibration || {};
+    const sectionDemand = computeSectionDemand({
+      majorDemand: merged.majorDemand,
+      secondaryMajorDemand: merged.secondaryMajorDemand,
+      minorOnlyDemand: merged.minorOnlyDemand || 0,
+      attribute: merged.attribute || merged.majorAttribute,
+      calibration,
+    });
+
+    // 7. Build Offering IR
     const offeringIR = createOfferingIR({
       key: merged.key,
       batch: merged.batch,
@@ -301,6 +384,8 @@ async function buildDemandOfferings({ inputs = {}, context = {} } = {}) {
       majorAttribute: merged.majorAttribute,
       minorAttribute: merged.minorAttribute,
       demandCount: merged.demandCount,
+      sectionDemand,
+      demandBasis: 'LEDGER',
       majorDemand: merged.majorDemand,
       secondaryMajorDemand: merged.secondaryMajorDemand,
       minorDemand: merged.minorDemand,
@@ -319,6 +404,7 @@ async function buildDemandOfferings({ inputs = {}, context = {} } = {}) {
 
 module.exports = {
   aggregateDemand,
+  computeSectionDemand,
   buildAnnexureIndex,
   mergeAnnexureMetadata,
   deriveOfferingAttributes,

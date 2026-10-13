@@ -59,6 +59,8 @@ function createOfferingIR(data = {}) {
     majorAttribute: data.majorAttribute || data.major_attribute || null,
     minorAttribute: data.minorAttribute || data.minor_attribute || null,
     demandCount: Number(data.demandCount ?? data.demand_count ?? 0),
+    sectionDemand: data.sectionDemand !== undefined ? Number(data.sectionDemand) : (data.section_demand !== undefined ? Number(data.section_demand) : null),
+    demandBasis: data.demandBasis || data.demand_basis || null,
     majorDemand: Number(data.majorDemand ?? data.major_demand ?? 0),
     secondaryMajorDemand: Number(data.secondaryMajorDemand ?? data.secondary_major_demand ?? 0),
     minorDemand: Number(data.minorDemand ?? data.minor_demand ?? 0),

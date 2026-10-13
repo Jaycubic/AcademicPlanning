@@ -129,13 +129,16 @@ populateQueue.process('populate', async (job) => {
     }
 
     console.log(`Job ${job.id}: Starting bulk insert with UNION ALL query...`);
+    // D7 fix: Normalize area names on both sides — replace '&' with 'AND', collapse spaces, UPPER+TRIM
+    // This handles mismatches like 'BUSINESS ANALYTICS & AI' vs 'BUSINESS ANALYTICS AND AI'
+    const normalizeArea = (col) => `REGEXP_REPLACE(REPLACE(UPPER(TRIM(${col})), '&', 'AND'), '\\s+', ' ', 'g')`;
     await sequelize.query(`
       INSERT INTO app.annexurestudentcourses 
         (student_id, student_name, batch, academic_year, semester, course_code, course_title, credits, year, attribute, department, area, source_type, annexure_id)
       SELECT 
         s.student_id, s.student_name, s.batch, a.academic_year, a.semester, a.course_code, a.course_title, a.credits, a.year, a.attribute, a.department, a.area, 'MAJOR', a.id
       FROM app.studentsmajorminor s
-      JOIN app.annexure a ON TRIM(UPPER(a.area)) = TRIM(UPPER(s.major)) AND a.batch = s.batch
+      JOIN app.annexure a ON ${normalizeArea('a.area')} = ${normalizeArea('s.major')} AND a.batch = s.batch
       WHERE s.major IS NOT NULL AND TRIM(s.major) != ''${whereExt}
       
       UNION ALL
@@ -143,7 +146,7 @@ populateQueue.process('populate', async (job) => {
       SELECT 
         s.student_id, s.student_name, s.batch, a.academic_year, a.semester, a.course_code, a.course_title, a.credits, a.year, a.attribute, a.department, a.area, 'SECONDARY_MAJOR', a.id
       FROM app.studentsmajorminor s
-      JOIN app.annexure a ON TRIM(UPPER(a.area)) = TRIM(UPPER(s.secondary_major)) AND a.batch = s.batch
+      JOIN app.annexure a ON ${normalizeArea('a.area')} = ${normalizeArea('s.secondary_major')} AND a.batch = s.batch
       WHERE s.secondary_major IS NOT NULL AND TRIM(s.secondary_major) != ''${whereExt}
       
       UNION ALL
@@ -151,7 +154,7 @@ populateQueue.process('populate', async (job) => {
       SELECT 
         s.student_id, s.student_name, s.batch, a.academic_year, a.semester, a.course_code, a.course_title, a.credits, a.year, a.attribute, a.department, a.area, 'MINOR', a.id
       FROM app.studentsmajorminor s
-      JOIN app.annexure a ON TRIM(UPPER(a.area)) = TRIM(UPPER(s.minor)) AND a.batch = s.batch
+      JOIN app.annexure a ON ${normalizeArea('a.area')} = ${normalizeArea('s.minor')} AND a.batch = s.batch
       WHERE s.minor IS NOT NULL AND TRIM(s.minor) != ''${whereExt}
     `, { replacements, type: QueryTypes.INSERT });
     console.log(`Job ${job.id}: Bulk insert completed successfully.`);

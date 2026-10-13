@@ -3,6 +3,7 @@
 
 const { buildDemandOfferings } = require('./demandBuilder');
 const { buildCopyForwardOfferings } = require('./copyForwardBuilder');
+const { buildAnnexureFallbackDemand } = require('./annexureFallbackDemand');
 const { resolveOfferingOwner } = require('./ownershipResolver');
 const { normalizeOfferings } = require('./planNormalizer');
 const { validatePlanIR } = require('./planValidator');
@@ -55,6 +56,7 @@ function mergeOfferings(demandOfferings = [], copyOfferings = [], context = {}) 
   return merged;
 }
 
+
 /**
  * Builds the complete in-memory Plan Intermediate Representation (Plan IR) (§14).
  *
@@ -83,6 +85,17 @@ async function buildPlanIR({ inputs = {}, context = {} } = {}) {
 
   // 3. Merge offerings
   const combined = mergeOfferings(demandOfferings, copyOfferings, context);
+
+  // 3b. Phase 5: Annexure fallback for ledger-less demand cohorts (D4)
+  const existingKeys = new Set(combined.map(o => o.key));
+  const fallback = await buildAnnexureFallbackDemand({ inputs, context, existingKeys });
+  if (fallback.items.length > 0) {
+    combined.push(...fallback.items);
+    console.log(`[buildPlanIR] Added ${fallback.items.length} annexure proxy offerings for ledger-less batches.`);
+  }
+  if (fallback.warnings.length > 0 && context && Array.isArray(context.warnings)) {
+    context.warnings.push(...fallback.warnings);
+  }
 
   // 4. Ensure ownership is resolved on all offerings
   const ownersMap = new Map();

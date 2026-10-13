@@ -27,5 +27,21 @@ const { PlanCycle } = require('../../models/planning');
   console.table(await q(`SELECT o.source, COUNT(DISTINCT o.id) offerings, COUNT(s.id) sections
                          FROM app.plan_offering o LEFT JOIN app.plan_section s ON s.offering_id=o.id AND s.status='ACTIVE'
                          WHERE o.cycle_id=:id GROUP BY 1`, { id }));
+
+  console.log('\n4) Plan cycles (id, academic_year, prior_cycle_id, status, is_baseline)');
+  console.table(await q(`SELECT id, academic_year, prior_cycle_id, status, is_baseline FROM app.plan_cycle ORDER BY id`));
+
+  console.log('\n5) Offerings across cycles by source and status');
+  console.table(await q(`SELECT cycle_id, source, status, COUNT(*) n FROM app.plan_offering GROUP BY 1,2,3 ORDER BY 1,2,3`));
+
+  console.log('\n6) StudentsMajorMinor counts by batch (total vs with major)');
+  console.table(await q(`SELECT batch, COUNT(*) AS total_students,
+                                COUNT(*) FILTER (WHERE major IS NOT NULL AND TRIM(major) != '') AS with_major,
+                                COUNT(*) FILTER (WHERE major IS NULL OR TRIM(major) = '') AS without_major
+                         FROM app.studentsmajorminor GROUP BY 1 ORDER BY 1`));
+
+  console.log('\n7) Criteria (academic_year, enabled)');
+  console.table(await q(`SELECT * FROM app.criteria ORDER BY academic_year`));
+
   await sequelize.close();
-})().catch(e => { console.error(e); process.exit(1); });
+})().catch(e => { console.error(e); process.exit(1); });

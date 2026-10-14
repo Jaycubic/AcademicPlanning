@@ -17,11 +17,18 @@ const cacheAnnexureStudentCourses = cacheAnnexureStudentCoursesModule.cacheAnnex
 // grouped-by-student endpoint can never drift out of sync on filter logic.
 const { buildFilterWhereClause } = require('../utils/annexureStudentCoursesQueryBuilder');
 
-// Function to clear cache
+// Function to clear application cache keys (preserves Bull queue keys)
 async function clearCache() {
   try {
-    await redisClient.flushAll(); // Clear all keys, or be more specific if needed
-    console.log('Redis cache cleared.');
+    const filterableColumns = ['batch', 'academic_year', 'semester', 'course_code', 'year', 'attribute', 'department', 'area'];
+    const keysToDelete = [
+      'totalAnnexureStudentCoursesCount',
+      'academicYearCountsStudentCourses',
+      ...filterableColumns.map(col => `uniqueAnnexureStudentCourses:${col}`),
+    ];
+    // Use del with individual keys — safe even if some keys don't exist
+    await Promise.all(keysToDelete.map(k => redisClient.del(k)));
+    console.log('Application cache cleared (Bull queue keys preserved).');
   } catch (error) {
     console.error('Error clearing cache:', error);
   }

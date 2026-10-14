@@ -56,7 +56,6 @@ import {
   ChevronRightIcon,
   CalendarIcon,
   ArrowDownTrayIcon,
-  SparklesIcon,
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso } from 'react-virtuoso';
 import { sportsAttendanceService } from '../services/sportsAttendanceService';
@@ -1037,7 +1036,7 @@ function SportsAttendanceDashboard() {
       <Card variant="outline" bg={bgColor} overflow="hidden">
         <Box px={6} py={4}>
           {/* Header */}
-          <Flex justify="space-between" align="center" mb={4} flexWrap="wrap" gap={3}>
+          <Flex justify="space-between" align="center" mb={4}>
             <Box>
               {isLoading ? (
                 <>
@@ -1055,20 +1054,6 @@ function SportsAttendanceDashboard() {
                 </>
               )}
             </Box>
-            {['admin', 'SportsSuperAdmin'].includes(currentUser?.role) && (
-              <Button
-                leftIcon={<SparklesIcon className="h-5 w-5" />}
-                colorScheme="purple"
-                variant="solid"
-                onClick={() => navigate('/sports-special-exemptions')}
-                size="sm"
-                fontSize="xs"
-                fontWeight="bold"
-                boxShadow="md"
-              >
-                Special Exemptions (U Grade)
-              </Button>
-            )}
           </Flex>
           {/* Controls */}
           <Flex justify="space-between" align="center" mb={4}>

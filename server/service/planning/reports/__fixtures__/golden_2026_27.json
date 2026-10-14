@@ -1,0 +1,124 @@
+{
+  "academic_year": "AY 2026-27",
+  "section_rows": 1726,
+  "unique_offerings": 1165,
+  "unique_courses": 815,
+  "total_credits": 4430,
+  "school_summary": [
+    {
+      "school": "Faculty of Business",
+      "sections": 464,
+      "credits": 1154
+    },
+    {
+      "school": "Faculty of Communication",
+      "sections": 258,
+      "credits": 629
+    },
+    {
+      "school": "Faculty of Computing and Data Sciences",
+      "sections": 89,
+      "credits": 280
+    },
+    {
+      "school": "Faculty of Design, Art and Performance",
+      "sections": 176,
+      "credits": 468
+    },
+    {
+      "school": "Faculty of Liberal Education",
+      "sections": 739,
+      "credits": 1899
+    }
+  ],
+  "department_summary": [
+    {
+      "department": "Computing and Data Sciences",
+      "sections": 89,
+      "credits": 280
+    },
+    {
+      "department": "Design, Art & Performance",
+      "sections": 176,
+      "credits": 468
+    },
+    {
+      "department": "Economics",
+      "sections": 110,
+      "credits": 354
+    },
+    {
+      "department": "Entrepreneurship",
+      "sections": 95,
+      "credits": 221
+    },
+    {
+      "department": "Finance",
+      "sections": 97,
+      "credits": 251
+    },
+    {
+      "department": "Human Resource Management",
+      "sections": 53,
+      "credits": 132
+    },
+    {
+      "department": "Humanities & Languages",
+      "sections": 305,
+      "credits": 653
+    },
+    {
+      "department": "Marketing",
+      "sections": 88,
+      "credits": 231
+    },
+    {
+      "department": "Media & Journalism",
+      "sections": 258,
+      "credits": 629
+    },
+    {
+      "department": "Operations & Analytics",
+      "sections": 131,
+      "credits": 319
+    },
+    {
+      "department": "Physical & Natural Sciences",
+      "sections": 87,
+      "credits": 207
+    },
+    {
+      "department": "Psychological Sciences",
+      "sections": 137,
+      "credits": 403
+    },
+    {
+      "department": "Social Sciences",
+      "sections": 100,
+      "credits": 282
+    }
+  ],
+  "faculty_sufficiency": {
+    "required": 370,
+    "strength": null,
+    "sufficiency": null
+  },
+  "capacity_distribution": {
+    "20": 26,
+    "25": 122,
+    "30": 176,
+    "40": 1175,
+    "50": 88,
+    "60": 28,
+    "75": 45,
+    "150": 11,
+    "other": 55
+  },
+  "section_count_distribution": {
+    "1": 907,
+    "2": 153,
+    "3": 40,
+    "4": 37,
+    "5+": 28
+  }
+}

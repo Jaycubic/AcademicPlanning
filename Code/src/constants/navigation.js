@@ -125,8 +125,7 @@ export const NAVIGATION_DATA = [
     icon: TrophyIcon,
     children: [
       { name: 'Sports Attendance Records', href: '/sports-dashboard', icon: HomeIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSuperAdmin'] },
-      { name: 'Special Exemptions (U Grade)', href: '/sports-special-exemptions', icon: SparklesIcon, roles: ['admin', 'SportsSuperAdmin'] },
-      { name: 'Load Sports Attendance', href: '/load-sports-attendance', icon: CloudArrowDownIcon, roles: ['admin', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSuperAdmin'] },
+      { name: 'Special Exemptions', href: '/sports-special-exemptions', icon: SparklesIcon, roles: ['admin', 'SportsSuperAdmin'] },
       { name: 'Registered-Students Records', href: '/sports-registered', icon: TrophyIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSuperAdmin'] },
       { name: 'Sports Schedule Records', href: '/sports-schedule', icon: CalendarIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSuperAdmin'] },
       { name: 'Attendance Override Logs', href: '/sports-override-logs', icon: ClipboardDocumentListIcon, roles: ['admin', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSuperAdmin'] },
@@ -134,6 +133,7 @@ export const NAVIGATION_DATA = [
       { name: 'MasterClass Dashboard', href: '/sports-masterclass-dashboard', icon: HomeIcon, roles: ['admin', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSecretary', 'SportsSuperAdmin'] },
       { name: 'MasterClass QR Codes', href: '/sports-masterclass-qr', icon: ClipboardDocumentListIcon, roles: ['admin', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSecretary', 'SportsSuperAdmin'] },
       { name: 'MasterClass Registration Settings', href: '/sports-masterclass-settings', icon: ClipboardDocumentListIcon, roles: ['admin', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSecretary', 'SportsSuperAdmin'] },
+      { name: 'Load Sports Attendance', href: '/load-sports-attendance', icon: CloudArrowDownIcon, roles: ['admin'] },
     ],
   },
 

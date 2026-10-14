@@ -51,13 +51,11 @@ import {
   ChartBarIcon,
   ClockIcon,
 } from '@heroicons/react/24/outline';
-import { useNavigate } from 'react-router-dom';
 import { sportsAttendanceService } from '../services/sportsAttendanceService';
 import { authService } from '../services/authService';
 import { AttendanceCalendar } from './SportsAttendanceDashboard';
 
 export default function LoadSportsAttendanceDashboard() {
-  const navigate = useNavigate();
   const toast = useToast();
   const currentUser = authService.getCurrentUser();
 
@@ -268,50 +266,6 @@ export default function LoadSportsAttendanceDashboard() {
 
   return (
     <Box minH="100vh" p={{ base: 4, md: 6 }} bg={useColorModeValue('gray.50', 'gray.900')}>
-      {/* ─── Top Sub-Navigation Pills ─────────────────────────────────────────── */}
-      <Flex mb={5} gap={2} flexWrap="wrap" align="center">
-        <Button
-          size="sm"
-          variant="outline"
-          borderRadius="full"
-          colorScheme="blue"
-          onClick={() => navigate('/sports-dashboard')}
-          _hover={{ bg: 'blue.50' }}
-        >
-          Sports Attendance Records
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          borderRadius="full"
-          colorScheme="blue"
-          onClick={() => navigate('/sports-special-exemptions')}
-          _hover={{ bg: 'blue.50' }}
-        >
-          Special Exemptions (U Grade)
-        </Button>
-        <Button
-          size="sm"
-          borderRadius="full"
-          bg={primaryBlueGradient}
-          color="white"
-          boxShadow="0 2px 8px rgba(37, 99, 235, 0.3)"
-          _hover={{ transform: 'translateY(-1px)' }}
-          _active={{ transform: 'translateY(0)' }}
-        >
-          Load Sports Attendance
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          borderRadius="full"
-          colorScheme="gray"
-          onClick={() => navigate('/sports-override-logs')}
-        >
-          Attendance Override Logs
-        </Button>
-      </Flex>
-
       {/* ─── Header & Action Bar ─────────────────────────────────────────────── */}
       <Flex justify="space-between" align={{ base: 'flex-start', md: 'center' }} mb={5} direction={{ base: 'column', md: 'row' }} gap={4}>
         <Box>

@@ -1,6 +1,5 @@
 // src/pages/SportsSpecialExemptionDashboard.jsx
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   Box,
   Flex,
@@ -71,7 +70,6 @@ import { AttendanceCalendar } from './SportsAttendanceDashboard';
 const ALLOWED_EXEMPTION_ROLES = ['admin', 'SportsSuperAdmin'];
 
 export default function SportsSpecialExemptionDashboard() {
-  const navigate = useNavigate();
   const toast = useToast();
   const currentUser = authService.getCurrentUser();
   const isAuthorized = currentUser && ALLOWED_EXEMPTION_ROLES.includes(currentUser.role);
@@ -512,48 +510,6 @@ export default function SportsSpecialExemptionDashboard() {
 
   return (
     <Box minH="100vh" p={{ base: 4, md: 6 }} bg={useColorModeValue('gray.50', 'gray.900')}>
-      {/* ─── Top Sub-Navigation Pills ─────────────────────────────────────────── */}
-      <Flex mb={5} gap={2} flexWrap="wrap" align="center">
-        <Button
-          size="sm"
-          variant="outline"
-          borderRadius="full"
-          colorScheme="blue"
-          onClick={() => navigate('/sports-dashboard')}
-          _hover={{ bg: 'blue.50' }}
-        >
-          Sports Attendance Records
-        </Button>
-        <Button
-          size="sm"
-          borderRadius="full"
-          bg={primaryBlueGradient}
-          color="white"
-          boxShadow="0 2px 8px rgba(37, 99, 235, 0.3)"
-        >
-          Special Exemptions (U Grade)
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          borderRadius="full"
-          colorScheme="blue"
-          onClick={() => navigate('/load-sports-attendance')}
-          _hover={{ bg: 'blue.50' }}
-        >
-          Load Sports Attendance
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          borderRadius="full"
-          colorScheme="gray"
-          onClick={() => navigate('/sports-override-logs')}
-        >
-          Attendance Override Logs
-        </Button>
-      </Flex>
-
       {/* ─── Role Warning if not authorized ────────────────────────────────────────── */}
       {!isAuthorized && (
         <Alert status="warning" borderRadius="xl" mb={4}>

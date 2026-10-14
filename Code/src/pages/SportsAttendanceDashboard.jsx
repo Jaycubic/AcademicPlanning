@@ -1,6 +1,5 @@
 // src/pages/SportsAttendanceDashboard.jsx
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   Box,
   Table,
@@ -693,7 +692,6 @@ export const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefr
   );
 };
 function SportsAttendanceDashboard() {
-  const navigate = useNavigate();
   const currentUser = authService.getCurrentUser();
   const [data, setData] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
@@ -1033,48 +1031,6 @@ function SportsAttendanceDashboard() {
           100% { transform: translateX(150%); }
         }
       `}</style>
-
-      {/* ─── Top Sub-Navigation Pills ─────────────────────────────────────────── */}
-      <Flex mb={4} gap={2} flexWrap="wrap" align="center">
-        <Button
-          size="sm"
-          borderRadius="full"
-          bg="linear-gradient(135deg, #1E3C72 0%, #2563eb 100%, #2A5298 50%)"
-          color="white"
-          boxShadow="0 2px 8px rgba(37, 99, 235, 0.3)"
-        >
-          Sports Attendance Records
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          borderRadius="full"
-          colorScheme="blue"
-          onClick={() => navigate('/sports-special-exemptions')}
-          _hover={{ bg: 'blue.50' }}
-        >
-          Special Exemptions (U Grade)
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          borderRadius="full"
-          colorScheme="blue"
-          onClick={() => navigate('/load-sports-attendance')}
-          _hover={{ bg: 'blue.50' }}
-        >
-          Load Sports Attendance
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          borderRadius="full"
-          colorScheme="gray"
-          onClick={() => navigate('/sports-override-logs')}
-        >
-          Attendance Override Logs
-        </Button>
-      </Flex>
 
       <Card variant="outline" bg={bgColor} overflow="hidden">
         <Box px={6} py={4}>

@@ -849,7 +849,7 @@ const sportsMasterClassRegistrationController = {
         });
       }
 
-      // Upsert boost ledger record with attended: true
+      // Upsert boost ledger record with attended: true (matched_punch_time is null for manual overrides to fit VARCHAR(5))
       const [boost] = await SportsMasterClassAttendanceBoost.upsert({
         registration_id: reg.id,
         event_uid: reg.event_uid,
@@ -859,7 +859,7 @@ const sportsMasterClassRegistrationController = {
         term,
         event_date: eventDateDDMMYYYY,
         event_name: eventName,
-        matched_punch_time: 'MANUAL',
+        matched_punch_time: null,
         attended: true,
         boost_percentage: boostPct,
         computed_at: new Date(),
@@ -906,7 +906,10 @@ const sportsMasterClassRegistrationController = {
       }
 
       const reg = await SportsMasterClassRegistration.findByPk(id, {
-        include: [{ model: SportsMasterClassEvent, as: 'event' }],
+        include: [
+          { model: SportsMasterClassEvent, as: 'event' },
+          { model: SportsMasterClassAttendanceBoost, as: 'boost' },
+        ],
       });
 
       if (!reg) {
@@ -914,24 +917,38 @@ const sportsMasterClassRegistrationController = {
       }
 
       const override = await SportsMasterClassAttendanceOverride.findOne({
-        where: { registration_id: id, is_active: true },
+        where: { registration_id: id },
+        order: [['created_at', 'DESC']],
       });
 
-      if (!override) {
-        return res.status(404).json({ message: 'No active manual attendance override found for this registration' });
+      // Verify there is an active override or an attended boost to revert
+      if ((!override || !override.is_active) && (!reg.boost || !reg.boost.attended)) {
+        return res.status(400).json({ message: 'No active manual attendance boost found to revert for this registration' });
       }
 
-      await override.update({
-        is_active: false,
-        remarks: remarks ? `${override.remarks || ''} | Revert note: ${remarks.trim()}`.trim() : override.remarks,
-        reverted_by_user_id: user.id || 1,
-        reverted_by_username: username,
-        reverted_at: new Date(),
-        updated_at: new Date(),
-      });
+      if (override) {
+        await override.update({
+          is_active: false,
+          remarks: remarks ? `${override.remarks || ''} | Revert note: ${remarks.trim()}`.trim() : override.remarks,
+          reverted_by_user_id: user.id || 1,
+          reverted_by_username: username,
+          reverted_at: new Date(),
+          updated_at: new Date(),
+        });
+      }
 
       // Recompute natural boost from biometric punches
-      const boost = await computeBoostForRegistration(reg);
+      let boost;
+      try {
+        boost = await computeBoostForRegistration(reg);
+      } catch (boostErr) {
+        logger.warn({ regId: reg.id, err: boostErr.message }, 'computeBoostForRegistration failed on revert, updating boost directly');
+        await SportsMasterClassAttendanceBoost.update(
+          { attended: false, matched_punch_time: null, computed_at: new Date() },
+          { where: { registration_id: id } }
+        );
+        boost = await SportsMasterClassAttendanceBoost.findOne({ where: { registration_id: id } });
+      }
 
       const stuNum = (reg.stu_num || '').trim();
       // Immediately rebuild base sports attendance and grades for this student

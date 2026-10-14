@@ -104,7 +104,7 @@ function UserForm({ user, onSubmit, onCancel }) {
     if (!formData.roleId) newErrors.roleId = 'Please select a role';
 
     const selectedRoleName = roles.find(role => role.id === parseInt(formData.roleId, 10))?.name.toLowerCase();
-    if ((selectedRoleName === 'admin' || selectedRoleName === 'sportsvisitingfaculty' || selectedRoleName === 'sportsfaculty') && !user) {
+    if ((selectedRoleName === 'admin' || selectedRoleName === 'sportsvisitingfaculty' || selectedRoleName === 'sportsfaculty' || selectedRoleName === 'sportssuperadmin') && !user) {
       if (!formData.password || formData.password.length <= 6) {
         newErrors.password = 'Password must be longer than 6 characters';
       }
@@ -131,7 +131,7 @@ function UserForm({ user, onSubmit, onCancel }) {
           roleId: parseInt(formData.roleId, 10),
         };
         const selectedRoleName = roles.find(role => role.id === parseInt(formData.roleId, 10))?.name.toLowerCase();
-        if (selectedRoleName === 'admin' || selectedRoleName === 'sportsvisitingfaculty' || selectedRoleName === 'sportsfaculty') {
+        if (selectedRoleName === 'admin' || selectedRoleName === 'sportsvisitingfaculty' || selectedRoleName === 'sportsfaculty' || selectedRoleName === 'sportssuperadmin') {
           submitData.password = formData.password;
         }
         console.log('Submitting data:', submitData);
@@ -268,6 +268,7 @@ function UserForm({ user, onSubmit, onCancel }) {
         </FormControl>
         {(roles.find(role => role.id === parseInt(formData.roleId, 10))?.name.toLowerCase() === 'admin' ||
           roles.find(role => role.id === parseInt(formData.roleId, 10))?.name.toLowerCase() === 'sportsvisitingfaculty' ||
+          roles.find(role => role.id === parseInt(formData.roleId, 10))?.name.toLowerCase() === 'sportssuperadmin' ||
           roles.find(role => role.id === parseInt(formData.roleId, 10))?.name.toLowerCase() === 'sportsfaculty') && (
             <>
               <FormControl isInvalid={!!errors.password} isRequired={!user}>

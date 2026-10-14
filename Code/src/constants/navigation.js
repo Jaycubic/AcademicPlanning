@@ -29,10 +29,11 @@ import {
   DocumentChartBarIcon,
   CircleStackIcon,
   MapIcon,
+  SparklesIcon,
 } from '@heroicons/react/24/outline'
 
 export const NAVIGATION_DATA = [
-  { name: 'Dashboard', href: '/', icon: HomeIcon, roles: ['admin', 'Faculty', 'user', 'SportsFaculty', 'SportsVisitingFaculty', 'Visiting Faculty'] },
+  { name: 'Dashboard', href: '/', icon: HomeIcon, roles: ['admin', 'Faculty', 'user', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSuperAdmin', 'Visiting Faculty'] },
   { name: 'My Profile', href: '/my-profile', icon: UserCircleIcon, roles: ['Visiting Faculty'] },
   { name: 'My Payments', href: '/my-payments', icon: ClipboardDocumentCheckIcon, roles: ['Visiting Faculty'] },
 
@@ -122,14 +123,15 @@ export const NAVIGATION_DATA = [
     name: 'Sports Admin',
     icon: TrophyIcon,
     children: [
-      { name: 'Sports Attendance Records', href: '/sports-dashboard', icon: HomeIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite', 'SportsFaculty', 'SportsVisitingFaculty'] },
-      { name: 'Registered-Students Records', href: '/sports-registered', icon: TrophyIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite', 'SportsFaculty', 'SportsVisitingFaculty'] },
-      { name: 'Sports Schedule Records', href: '/sports-schedule', icon: CalendarIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite', 'SportsFaculty', 'SportsVisitingFaculty'] },
-      { name: 'Attendance Override Logs', href: '/sports-override-logs', icon: ClipboardDocumentListIcon, roles: ['admin', 'SportsFaculty', 'SportsVisitingFaculty'] },
-      { name: 'MasterClass Events', href: '/sports-masterclass-events', icon: TrophyIcon, roles: ['admin', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSecretary'] },
-      { name: 'MasterClass Dashboard', href: '/sports-masterclass-dashboard', icon: HomeIcon, roles: ['admin', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSecretary'] },
-      { name: 'MasterClass QR Codes', href: '/sports-masterclass-qr', icon: ClipboardDocumentListIcon, roles: ['admin', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSecretary'] },
-      { name: 'MasterClass Registration Settings', href: '/sports-masterclass-settings', icon: ClipboardDocumentListIcon, roles: ['admin', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSecretary'] },
+      { name: 'Sports Attendance Records', href: '/sports-dashboard', icon: HomeIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSuperAdmin'] },
+      { name: 'Special Exemptions (U Grade)', href: '/sports-special-exemptions', icon: SparklesIcon, roles: ['admin', 'SportsSuperAdmin'] },
+      { name: 'Registered-Students Records', href: '/sports-registered', icon: TrophyIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSuperAdmin'] },
+      { name: 'Sports Schedule Records', href: '/sports-schedule', icon: CalendarIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSuperAdmin'] },
+      { name: 'Attendance Override Logs', href: '/sports-override-logs', icon: ClipboardDocumentListIcon, roles: ['admin', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSuperAdmin'] },
+      { name: 'MasterClass Events', href: '/sports-masterclass-events', icon: TrophyIcon, roles: ['admin', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSecretary', 'SportsSuperAdmin'] },
+      { name: 'MasterClass Dashboard', href: '/sports-masterclass-dashboard', icon: HomeIcon, roles: ['admin', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSecretary', 'SportsSuperAdmin'] },
+      { name: 'MasterClass QR Codes', href: '/sports-masterclass-qr', icon: ClipboardDocumentListIcon, roles: ['admin', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSecretary', 'SportsSuperAdmin'] },
+      { name: 'MasterClass Registration Settings', href: '/sports-masterclass-settings', icon: ClipboardDocumentListIcon, roles: ['admin', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSecretary', 'SportsSuperAdmin'] },
     ],
   },
 
@@ -152,5 +154,5 @@ export const NAVIGATION_DATA = [
 ]
 
 export const SECONDARY_NAVIGATION = [
-  { name: 'Logout', href: '#', icon: ArrowLeftOnRectangleIcon, roles: ['admin', 'Student', 'user', 'SportsFaculty', 'Visiting Faculty', 'SportsVisitingFaculty', 'SportsSecretary'] },
+  { name: 'Logout', href: '#', icon: ArrowLeftOnRectangleIcon, roles: ['admin', 'Student', 'user', 'SportsFaculty', 'Visiting Faculty', 'SportsVisitingFaculty', 'SportsSecretary', 'SportsSuperAdmin'] },
 ]

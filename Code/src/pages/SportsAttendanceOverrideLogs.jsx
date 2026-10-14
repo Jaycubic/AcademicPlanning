@@ -67,7 +67,7 @@ const OVERRIDE_REASON_OPTIONS = [
   { code: 'OTHER', label: 'Other' },
 ];
 
-const ALLOWED_OVERRIDE_ROLES = ['admin', 'SportsFaculty', 'SportsVisitingFaculty'];
+const ALLOWED_OVERRIDE_ROLES = ['admin', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSuperAdmin'];
 
 // Shimmer Animation
 const Shimmer = () => (
@@ -115,6 +115,15 @@ function SportsAttendanceOverrideLogs() {
   const [gradeStatusFilter, setGradeStatusFilter] = useState('');
   const [revertingGradeId, setRevertingGradeId] = useState(null);
 
+  // ── Tab 3: Special Exemptions (Sports Director) State ──────────────────────
+  const [exemptionLogs, setExemptionLogs] = useState({ data: [], total: 0, page: 1, pages: 1 });
+  const [isExemptionLoading, setIsExemptionLoading] = useState(true);
+  const [exemptionCurrentPage, setExemptionCurrentPage] = useState(1);
+  const [exemptionSearchInput, setExemptionSearchInput] = useState('');
+  const [exemptionSearch, setExemptionSearch] = useState('');
+  const [exemptionStatusFilter, setExemptionStatusFilter] = useState('');
+  const [revertingExemptionId, setRevertingExemptionId] = useState(null);
+
   // New Grade Override Modal State
   const {
     isOpen: isGradeModalOpen,
@@ -157,6 +166,15 @@ function SportsAttendanceOverrideLogs() {
     }, 450);
     return () => clearTimeout(timer);
   }, [gradeSearchInput]);
+
+  // Debounced Search for Special Exemptions
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setExemptionSearch(exemptionSearchInput);
+      setExemptionCurrentPage(1);
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [exemptionSearchInput]);
 
   // Fetch Attendance Override Logs
   const fetchAttLogs = async () => {
@@ -212,6 +230,33 @@ function SportsAttendanceOverrideLogs() {
     }
   }, [gradeCurrentPage, gradeSearch, gradeStatusFilter, tabIndex]);
 
+  // Fetch Special Exemption Logs
+  const fetchExemptionLogs = async () => {
+    setIsExemptionLoading(true);
+    try {
+      const filters = {};
+      if (exemptionSearch) filters.search = exemptionSearch;
+      if (exemptionStatusFilter) filters.status = exemptionStatusFilter;
+      const result = await sportsAttendanceService.getSpecialExemptionLogs(exemptionCurrentPage, 50, filters);
+      setExemptionLogs(result || { data: [], total: 0, page: 1, pages: 1 });
+    } catch (error) {
+      toast({
+        title: 'Error loading special exemption logs',
+        description: error.message,
+        status: 'error',
+        duration: 3000,
+      });
+    } finally {
+      setIsExemptionLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (tabIndex === 2) {
+      fetchExemptionLogs();
+    }
+  }, [exemptionCurrentPage, exemptionSearch, exemptionStatusFilter, tabIndex]);
+
   const parseSportName = (courseStr) => {
     if (!courseStr) return '';
     const parts = courseStr.split('-');
@@ -263,6 +308,30 @@ function SportsAttendanceOverrideLogs() {
       });
     } finally {
       setRevertingGradeId(null);
+    }
+  };
+
+  // Revert Special Exemption directly from Log Table
+  const handleRevertExemption = async (log) => {
+    setRevertingExemptionId(log.id);
+    try {
+      await sportsAttendanceService.revertSpecialExemption({ id: log.id });
+      toast({
+        title: 'Special Exemption Reverted',
+        description: `Reverted special exemption for ${log.student_name} (${log.sports_course})`,
+        status: 'success',
+        duration: 3000,
+      });
+      fetchExemptionLogs();
+    } catch (err) {
+      toast({
+        title: 'Failed to revert special exemption',
+        description: err.response?.data?.message || err.message,
+        status: 'error',
+        duration: 4000,
+      });
+    } finally {
+      setRevertingExemptionId(null);
     }
   };
 
@@ -334,6 +403,7 @@ function SportsAttendanceOverrideLogs() {
             <TabList>
               <Tab fontWeight="bold">📋 Attendance Overrides</Tab>
               <Tab fontWeight="bold">🎓 Grade Overrides</Tab>
+              <Tab fontWeight="bold">⭐ Sports Director Special Exemptions</Tab>
             </TabList>
 
             <TabPanels>
@@ -746,6 +816,231 @@ function SportsAttendanceOverrideLogs() {
                                     variant="outline"
                                     onClick={() => handleRevertGrade(log)}
                                     isLoading={revertingGradeId === log.id}
+                                  >
+                                    ↩️ Revert
+                                  </Button>
+                                ) : (
+                                  <Text fontSize="xs" color="gray.400">—</Text>
+                                )}
+                              </Td>
+                            </Tr>
+                          );
+                        })
+                      )}
+                    </Tbody>
+                  </Table>
+                </Box>
+              </TabPanel>
+
+              {/* ────────────────── Tab 3: Special Exemptions (Sports Director) ────────────────── */}
+              <TabPanel px={0} pt={4}>
+                {/* Controls */}
+                <Flex justify="space-between" align="center" mb={4} flexWrap="wrap" gap={3}>
+                  <HStack spacing={2} flexWrap="wrap">
+                    <InputGroup maxW="320px">
+                      <InputLeftElement pointerEvents="none">
+                        <MagnifyingGlassIcon className="h-5 w-5 text-gray.400" />
+                      </InputLeftElement>
+                      <Input
+                        placeholder="Search student, course, comment, director..."
+                        value={exemptionSearchInput}
+                        onChange={(e) => setExemptionSearchInput(e.target.value)}
+                        size="sm"
+                        borderRadius="md"
+                      />
+                    </InputGroup>
+
+                    <Select
+                      maxW="160px"
+                      size="sm"
+                      borderRadius="md"
+                      value={exemptionStatusFilter}
+                      onChange={(e) => {
+                        setExemptionStatusFilter(e.target.value);
+                        setExemptionCurrentPage(1);
+                      }}
+                    >
+                      <option value="">All Statuses</option>
+                      <option value="active">Active ⭐</option>
+                      <option value="reverted">Reverted ↩️</option>
+                    </Select>
+
+                    {(exemptionSearchInput || exemptionStatusFilter) && (
+                      <Button
+                        variant="ghost"
+                        onClick={() => {
+                          setExemptionSearchInput('');
+                          setExemptionSearch('');
+                          setExemptionStatusFilter('');
+                          setExemptionCurrentPage(1);
+                        }}
+                        size="sm"
+                      >
+                        Clear
+                      </Button>
+                    )}
+                  </HStack>
+
+                  {isExemptionLoading ? (
+                    <Skeleton height="40px" width="200px" borderRadius="md" />
+                  ) : (
+                    <ButtonGroup isAttached>
+                      <IconButton
+                        icon={<ChevronLeftIcon className="h-5 w-5" />}
+                        onClick={() => setExemptionCurrentPage(prev => Math.max(1, prev - 1))}
+                        isDisabled={exemptionCurrentPage <= 1}
+                        aria-label="Previous Page"
+                      />
+                      <Button minWidth="100px">
+                        Page {exemptionCurrentPage} of {exemptionLogs.pages || 1}
+                      </Button>
+                      <IconButton
+                        icon={<ChevronRightIcon className="h-5 w-5" />}
+                        onClick={() => setExemptionCurrentPage(prev => Math.min(exemptionLogs.pages || 1, prev + 1))}
+                        isDisabled={exemptionCurrentPage >= (exemptionLogs.pages || 1)}
+                        aria-label="Next Page"
+                      />
+                    </ButtonGroup>
+                  )}
+                </Flex>
+
+                <Text color={textColor} fontSize="sm" mb={4}>
+                  {isExemptionLoading ? (
+                    <Skeleton height="20px" width="180px" />
+                  ) : (
+                    `Showing ${exemptionLogs.data?.length || 0} of ${exemptionLogs.total || 0} special exemption records`
+                  )}
+                </Text>
+
+                {/* Table */}
+                <Box overflowX="auto">
+                  <Table variant="simple" size="sm">
+                    <Thead>
+                      <Tr bg={gradientBg}>
+                        <Th color="white" borderRight="1px solid white">Student</Th>
+                        <Th color="white" borderRight="1px solid white">Sport Course</Th>
+                        <Th color="white" borderRight="1px solid white">Coach</Th>
+                        <Th color="white" borderRight="1px solid white">Term</Th>
+                        <Th color="white" borderRight="1px solid white">Added %</Th>
+                        <Th color="white" borderRight="1px solid white">Base %</Th>
+                        <Th color="white" borderRight="1px solid white">Final %</Th>
+                        <Th color="white" borderRight="1px solid white">Grade</Th>
+                        <Th color="white" borderRight="1px solid white">Status</Th>
+                        <Th color="white" borderRight="1px solid white">Sports Director Comment</Th>
+                        <Th color="white" borderRight="1px solid white">Granted By</Th>
+                        <Th color="white" borderRight="1px solid white">Granted At</Th>
+                        <Th color="white" borderRight="1px solid white">Reverted By</Th>
+                        <Th color="white" borderRight="1px solid white">Reverted At</Th>
+                        <Th color="white">Action</Th>
+                      </Tr>
+                    </Thead>
+                    <Tbody>
+                      {isExemptionLoading ? (
+                        [...Array(6)].map((_, i) => <SkeletonRow key={i} colCount={15} />)
+                      ) : !exemptionLogs.data || exemptionLogs.data.length === 0 ? (
+                        <Tr>
+                          <Td colSpan={15} textAlign="center" py={8} borderColor={borderColor}>
+                            No special exemption records found
+                          </Td>
+                        </Tr>
+                      ) : (
+                        exemptionLogs.data.map((log) => {
+                          const createdAtStr = log.created_at || log.createdAt;
+                          const revertedAtStr = log.reverted_at;
+                          return (
+                            <Tr key={log.id} _hover={{ bg: hoverBg }}>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                                <VStack align="start" spacing={0}>
+                                  <Text fontWeight="bold" fontSize="xs" color={textColor}>
+                                    {log.student_name}
+                                  </Text>
+                                  <Badge colorScheme="blue" variant="subtle" fontSize="2xs">
+                                    {log.stu_num}
+                                  </Badge>
+                                </VStack>
+                              </Td>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                                <Text fontSize="xs" fontWeight="medium" color={textColor} maxW="180px" isTruncated title={log.sports_course}>
+                                  {parseSportName(log.sports_course)}
+                                </Text>
+                              </Td>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                                <Text fontSize="xs" color={textColor}>
+                                  {log.coach_name || '—'}
+                                </Text>
+                              </Td>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor} textAlign="center">
+                                <Badge colorScheme="gray" fontSize="2xs">{log.term || 1}</Badge>
+                              </Td>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor} textAlign="center">
+                                <Badge colorScheme="purple" fontSize="xs" fontWeight="bold">
+                                  +{parseFloat(log.exemption_percentage || 0)}%
+                                </Badge>
+                              </Td>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor} textAlign="center">
+                                <Text fontSize="xs" color={textColor}>
+                                  {parseFloat(log.original_percentage || 0)}%
+                                </Text>
+                              </Td>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor} textAlign="center">
+                                <Text fontSize="xs" fontWeight="bold" color={parseFloat(log.final_percentage) >= 75 ? 'green.500' : 'red.500'}>
+                                  {parseFloat(log.final_percentage || 0)}%
+                                </Text>
+                              </Td>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor} textAlign="center">
+                                <Badge colorScheme={log.new_grade === 'S' ? 'green' : 'red'} px={2} py={0.5} borderRadius="md" fontSize="xs" fontWeight="bold">
+                                  {log.new_grade || 'S'}
+                                </Badge>
+                              </Td>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                                {log.is_active ? (
+                                  <Badge colorScheme="green" px={2} py={0.5} borderRadius="md" fontSize="2xs">
+                                    Active ⭐
+                                  </Badge>
+                                ) : (
+                                  <Badge colorScheme="orange" px={2} py={0.5} borderRadius="md" fontSize="2xs">
+                                    Reverted ↩️
+                                  </Badge>
+                                )}
+                              </Td>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor} maxW="220px">
+                                <Text fontSize="xs" color="gray.700" isTruncated title={log.comment || ''}>
+                                  {log.comment || '—'}
+                                </Text>
+                              </Td>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                                <VStack align="start" spacing={0}>
+                                  <Text fontSize="xs" fontWeight="bold" color={textColor}>
+                                    {log.exempted_by_username}
+                                  </Text>
+                                  <Text fontSize="2xs" color="gray.500">
+                                    {log.exempted_by_role}
+                                  </Text>
+                                </VStack>
+                              </Td>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                                <Text fontSize="xs" color={textColor}>
+                                  {formatDate(createdAtStr)}
+                                </Text>
+                              </Td>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                                <Text fontSize="xs" color={textColor}>
+                                  {log.reverted_by_username || '—'}
+                                </Text>
+                              </Td>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                                <Text fontSize="xs" color={textColor}>
+                                  {formatDate(revertedAtStr)}
+                                </Text>
+                              </Td>
+                              <Td borderColor={borderColor} textAlign="center">
+                                {log.is_active && canEdit ? (
+                                  <Button
+                                    size="xs"
+                                    colorScheme="orange"
+                                    variant="outline"
+                                    onClick={() => handleRevertExemption(log)}
+                                    isLoading={revertingExemptionId === log.id}
                                   >
                                     ↩️ Revert
                                   </Button>

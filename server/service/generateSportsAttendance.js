@@ -7,6 +7,7 @@ const SportsStudentUniqueSchedule = require('../models/SportsStudentUniqueSchedu
 const SportsAttendance = require('../models/SportsAttendance');
 const SportsAttendanceOverride = require('../models/SportsAttendanceOverride');
 const SportsGradeOverride = require('../models/SportsGradeOverride');
+const SportsSpecialExemption = require('../models/SportsSpecialExemption');
 const SportsMasterClassAttendanceBoost = require('../models/SportsMasterClassAttendanceBoost');
 const SportsMasterClassRegistration = require('../models/SportsMasterClassRegistration');
 const SportsCourseSetup = require('../models/SportsCourseSetup');
@@ -157,6 +158,21 @@ async function rebuildAttendanceForStudent(stuNum) {
     return acc;
   }, {});
 
+  // ── Fetch active special exemptions (Sports Director / SportsSuperAdmin) ──
+  let activeSpecialExemptions = [];
+  try {
+    activeSpecialExemptions = await SportsSpecialExemption.findAll({
+      where: { stu_num: stuNum, is_active: true },
+      raw: true,
+    });
+  } catch (exErr) {
+    logger.warn({ stuNum, err: exErr.message }, 'Failed to fetch special exemptions in attendance generator');
+  }
+  const specialExemptionMap = activeSpecialExemptions.reduce((acc, ex) => {
+    acc[`${ex.sports_course}||${ex.term}`] = ex;
+    return acc;
+  }, {});
+
   // ── Fetch MasterClass boosts for this student ─────────────────────────────
   let mcBoosts = [];
   try {
@@ -273,7 +289,9 @@ async function rebuildAttendanceForStudent(stuNum) {
     const totalSessions = courseSessions.length;
     const basePct = totalSessions > 0 ? (presentSessions / totalSessions) * 100 : 100;
     const mcBoost = mcBoostByCourse[sports_course] || 0;
-    const finalPct = Math.min(100, Math.round(basePct + mcBoost));
+    const specialEx = specialExemptionMap[schedKey];
+    const exemptionPct = specialEx ? parseFloat(specialEx.exemption_percentage || 0) : 0;
+    const finalPct = Math.min(100, Math.round(basePct + mcBoost + exemptionPct));
     // Grading logic: 75% or above = "S", below 75% = "U"
     const naturalGrade = finalPct >= 75 ? 'S' : 'U';
     const finalCourseGrade = gradeOverrideMap[schedKey] || naturalGrade;

@@ -1,5 +1,6 @@
 // src/pages/SportsAttendanceDashboard.jsx
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Box,
   Table,
@@ -55,6 +56,7 @@ import {
   ChevronRightIcon,
   CalendarIcon,
   ArrowDownTrayIcon,
+  SparklesIcon,
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso } from 'react-virtuoso';
 import { sportsAttendanceService } from '../services/sportsAttendanceService';
@@ -68,7 +70,7 @@ const OVERRIDE_REASONS = [
   { code: 'LATE_ARRIVAL', label: 'Student arrived late (after punch window)' },
   { code: 'OTHER', label: 'Other (admin only)' },
 ];
-const ALLOWED_OVERRIDE_ROLES = ['admin', 'SportsFaculty', 'SportsVisitingFaculty'];
+const ALLOWED_OVERRIDE_ROLES = ['admin', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSuperAdmin'];
 // Shimmer Animation
 const Shimmer = () => (
   <Box
@@ -105,7 +107,7 @@ const SkeletonMobileCard = () => (
   </Card>
 );
 // Attendance Calendar Modal with Manual Override & Grade Override Support
-const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) => {
+export const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) => {
   const [overrideTarget, setOverrideTarget] = useState(null); // { sport, dateKey, dateData, action }
   const [overrideReason, setOverrideReason] = useState('');
   const [overrideCustomReason, setOverrideCustomReason] = useState('');
@@ -472,8 +474,8 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) 
               <Heading size="md" color="blue.600">
                 Attendance Percentage - {studentDetails.summary.percentage}%
               </Heading>
-              {studentDetails.summary.boost_percentage > 0 && (
-                <Text fontSize="sm" color="gray.600" mt={1}>
+              {(studentDetails.summary.boost_percentage > 0 || studentDetails.summary.exemption_percentage > 0 || studentDetails.summary.breakdown) && (
+                <Text fontSize="sm" color="blue.700" fontWeight="medium" mt={1}>
                   {studentDetails.summary.breakdown}
                 </Text>
               )}
@@ -499,6 +501,7 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) 
               <Badge bg="#319795" color="white" px={3} py={1}>Enrolled</Badge>
               <Badge bg="#DD6B20" color="white" px={3} py={1}>Dropped</Badge>
               <Badge bg="#145A32" color="white" px={3} py={1}>MasterClass ⭐ (+10%)</Badge>
+              <Badge bg="purple.600" color="white" px={3} py={1}>Special Exemption 🌟</Badge>
             </HStack>
             {canEdit && (
               <Box bg="blue.50" p={2} borderRadius="md" mb={4} textAlign="center">
@@ -691,6 +694,8 @@ const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) 
   );
 };
 function SportsAttendanceDashboard() {
+  const navigate = useNavigate();
+  const currentUser = authService.getCurrentUser();
   const [data, setData] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
   const [globalFilters, setGlobalFilters] = useState({ search: '', coach_name: '' });
@@ -1032,7 +1037,7 @@ function SportsAttendanceDashboard() {
       <Card variant="outline" bg={bgColor} overflow="hidden">
         <Box px={6} py={4}>
           {/* Header */}
-          <Flex justify="space-between" align="center" mb={4}>
+          <Flex justify="space-between" align="center" mb={4} flexWrap="wrap" gap={3}>
             <Box>
               {isLoading ? (
                 <>
@@ -1050,6 +1055,20 @@ function SportsAttendanceDashboard() {
                 </>
               )}
             </Box>
+            {['admin', 'SportsSuperAdmin'].includes(currentUser?.role) && (
+              <Button
+                leftIcon={<SparklesIcon className="h-5 w-5" />}
+                colorScheme="purple"
+                variant="solid"
+                onClick={() => navigate('/sports-special-exemptions')}
+                size="sm"
+                fontSize="xs"
+                fontWeight="bold"
+                boxShadow="md"
+              >
+                Special Exemptions (U Grade)
+              </Button>
+            )}
           </Flex>
           {/* Controls */}
           <Flex justify="space-between" align="center" mb={4}>

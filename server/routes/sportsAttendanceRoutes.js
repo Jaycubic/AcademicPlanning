@@ -15,5 +15,9 @@ router.get('/override-logs', validateToken, sportsAttendanceController.getOverri
 router.post('/grade-override', validateToken, sportsAttendanceController.overrideGrade);
 router.get('/grade-override-logs', validateToken, sportsAttendanceController.getGradeOverrideLogs);
 router.get('/student/:stu_num', validateToken, sportsAttendanceController.getStudentDetails);
+router.get('/u-grade-students', validateToken, sportsAttendanceController.getUGradeStudents);
+router.post('/special-exemption', validateToken, sportsAttendanceController.applySpecialExemption);
+router.post('/special-exemption/revert', validateToken, sportsAttendanceController.revertSpecialExemption);
+router.get('/special-exemption-logs', validateToken, sportsAttendanceController.getSpecialExemptionLogs);
 
 module.exports = router;

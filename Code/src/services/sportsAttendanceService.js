@@ -170,6 +170,56 @@ class SportsAttendanceService {
     }
   }
 
+  async getUGradeStudents(page = 1, limit = 50, filters = {}) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    const params = { page, limit, ...filters };
+    try {
+      const response = await axios.get(`${API_URL}/u-grade-students`, { params, headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  async applySpecialExemption({ students, stu_num, sports_course, term, student_name, coach_name, exemption_percentage, comment }) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.post(`${API_URL}/special-exemption`, {
+        students, stu_num, sports_course, term, student_name, coach_name, exemption_percentage, comment,
+      }, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  async revertSpecialExemption({ id, stu_num, sports_course, term }) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.post(`${API_URL}/special-exemption/revert`, {
+        id, stu_num, sports_course, term,
+      }, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  async getSpecialExemptionLogs(page = 1, limit = 50, filters = {}) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    const params = { page, limit, ...filters };
+    try {
+      const response = await axios.get(`${API_URL}/special-exemption-logs`, { params, headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
   handleError(error) {
     const errorDetails = {
       message: error.message,

@@ -2,6 +2,7 @@
 const express = require('express');
 const router = express.Router();
 const sportsAttendanceController = require('../controllers/sportsAttendanceController');
+const loadSportsAttendanceController = require('../controllers/loadSportsAttendanceController');
 const { validateToken } = require('../middleware/auth');
 
 // Sports attendance management routes
@@ -19,5 +20,11 @@ router.get('/u-grade-students', validateToken, sportsAttendanceController.getUGr
 router.post('/special-exemption', validateToken, sportsAttendanceController.applySpecialExemption);
 router.post('/special-exemption/revert', validateToken, sportsAttendanceController.revertSpecialExemption);
 router.get('/special-exemption-logs', validateToken, sportsAttendanceController.getSpecialExemptionLogs);
+
+// Load Sports Attendance (Google Sheet offline/external courses)
+router.post('/load-attendance/sync', validateToken, loadSportsAttendanceController.syncFromSheet);
+router.get('/load-attendance', validateToken, loadSportsAttendanceController.getLoadedAttendance);
+router.get('/load-attendance/courses', validateToken, loadSportsAttendanceController.getUniqueCourses);
+router.delete('/load-attendance/:id', validateToken, loadSportsAttendanceController.deleteLoadedAttendance);
 
 module.exports = router;

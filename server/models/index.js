@@ -13,6 +13,7 @@ const SportsMasterClassAttendanceBoost = require('./SportsMasterClassAttendanceB
 const SportsMasterClassQrCode = require('./SportsMasterClassQrCode');
 const SportsMasterClassRegistrationSettings = require('./SportsMasterClassRegistrationSettings');
 const SportsMasterClassPaymentProcessing = require('./SportsMasterClassPaymentProcessing');
+const SportsLoadedAttendance = require('./SportsLoadedAttendance');
 
 // Define associations
 User.belongsTo(Role, {
@@ -50,6 +51,7 @@ module.exports = {
   SportsAttendanceOverride,
   SportsGradeOverride,
   SportsSpecialExemption,
+  SportsLoadedAttendance,
   SportsMasterClassEvent,
   SportsMasterClassRegistration,
   SportsMasterClassAttendanceBoost,

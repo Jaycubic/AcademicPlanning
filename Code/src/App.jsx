@@ -29,6 +29,7 @@ const SportsRegistredStudent = lazy(() => import('./pages/SportsRegisteredStuden
 const SportsDashboard = lazy(() => import('./pages/SportsAttendanceDashboard'))
 const SportsAttendanceOverrideLogs = lazy(() => import('./pages/SportsAttendanceOverrideLogs'))
 const SportsSpecialExemptionDashboard = lazy(() => import('./pages/SportsSpecialExemptionDashboard'))
+const LoadSportsAttendanceDashboard = lazy(() => import('./pages/LoadSportsAttendanceDashboard'))
 const FacultyActivation = lazy(() => import('./pages/FacultyActivation'))
 const DegreeProgressAudit = lazy(() => import('./pages/DegreeProgressAudit'))
 const AuditingConsole = lazy(() => import('./pages/AuditingConsole'))
@@ -108,6 +109,7 @@ function App() {
             <Route path="/sports-registered" element={<SportsRegistredStudent />} />
             <Route path="/sports-dashboard" element={<SportsDashboard />} />
             <Route path="/sports-special-exemptions" element={<SportsSpecialExemptionDashboard />} />
+            <Route path="/load-sports-attendance" element={<LoadSportsAttendanceDashboard />} />
             <Route path="/sports-override-logs" element={<SportsAttendanceOverrideLogs />} />
             <Route path="/sports-masterclass-events" element={<SportsMasterClassEventSetup />} />
             <Route path="/sports-masterclass-dashboard" element={<SportsMasterClassDashboard />} />

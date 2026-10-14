@@ -297,6 +297,8 @@ function Sidebar() {
       <Box
         as="button"
         w="full"
+        display="block"
+        textAlign="left"
         onClick={handleAction}
         position="relative"
         bgGradient={isActive ? activeItemBg : 'transparent'}
@@ -316,14 +318,27 @@ function Sidebar() {
           <Flex
             align="center"
             justify={isCollapsed ? 'center' : 'flex-start'}
+            w="full"
             px={isCollapsed ? 2 : 3}
             py={2}
             transition="all 0.18s ease-in-out"
             _hover={{ bgGradient: hoverBg, transform: isCollapsed ? 'none' : 'translateX(6px)' }}
             opacity={isSecondary ? 0.9 : 1}
           >
-            <Icon as={item.icon} boxSize={iconSize} color={isActive ? activeIconColor : iconColor} />
-            {!isCollapsed && <Text ml={3} fontSize={fontSize} fontWeight={isActive ? "bold" : "medium"} color={isActive ? activeTextColor : textColor} noOfLines={1}>{item.name}</Text>}
+            <Icon as={item.icon} boxSize={iconSize} flexShrink={0} color={isActive ? activeIconColor : iconColor} />
+            {!isCollapsed && (
+              <Text
+                ml={3}
+                fontSize={fontSize}
+                fontWeight={isActive ? "bold" : "medium"}
+                color={isActive ? activeTextColor : textColor}
+                noOfLines={1}
+                textAlign="left"
+                flex="1"
+              >
+                {item.name}
+              </Text>
+            )}
           </Flex>
         </Tooltip>
       </Box>

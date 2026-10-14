@@ -67,6 +67,15 @@ const OVERRIDE_REASON_OPTIONS = [
   { code: 'OTHER', label: 'Other' },
 ];
 
+const MC_REASON_LABELS = {
+  BIOMETRIC_DEVICE_ERROR: 'Biometric device error / offline',
+  FINGERPRINT_NOT_RECOGNIZED: 'Fingerprint did not work / not recognized',
+  TECHNICAL_NETWORK_ISSUE: 'Technical / Network sync issue at venue',
+  COACH_VERIFIED: 'Coach / Event coordinator verified on-site',
+  LATE_PUNCH_OUTSIDE_WINDOW: 'Attended event but punched outside time window',
+  OTHER: 'Other',
+};
+
 const ALLOWED_OVERRIDE_ROLES = ['admin', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSuperAdmin'];
 
 // Shimmer Animation
@@ -124,6 +133,15 @@ function SportsAttendanceOverrideLogs() {
   const [exemptionStatusFilter, setExemptionStatusFilter] = useState('');
   const [revertingExemptionId, setRevertingExemptionId] = useState(null);
 
+  // ── Tab 4: MasterClass Attendance Overrides State ───────────────────────────
+  const [mcLogs, setMcLogs] = useState({ data: [], total: 0, page: 1, pages: 1 });
+  const [isMcLoading, setIsMcLoading] = useState(true);
+  const [mcCurrentPage, setMcCurrentPage] = useState(1);
+  const [mcSearchInput, setMcSearchInput] = useState('');
+  const [mcSearch, setMcSearch] = useState('');
+  const [mcStatusFilter, setMcStatusFilter] = useState('');
+  const [revertingMcId, setRevertingMcId] = useState(null);
+
   // New Grade Override Modal State
   const {
     isOpen: isGradeModalOpen,
@@ -175,6 +193,15 @@ function SportsAttendanceOverrideLogs() {
     }, 450);
     return () => clearTimeout(timer);
   }, [exemptionSearchInput]);
+
+  // Debounced Search for MasterClass Overrides
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setMcSearch(mcSearchInput);
+      setMcCurrentPage(1);
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [mcSearchInput]);
 
   // Fetch Attendance Override Logs
   const fetchAttLogs = async () => {
@@ -257,6 +284,33 @@ function SportsAttendanceOverrideLogs() {
     }
   }, [exemptionCurrentPage, exemptionSearch, exemptionStatusFilter, tabIndex]);
 
+  // Fetch MasterClass Override Logs
+  const fetchMcLogs = async () => {
+    setIsMcLoading(true);
+    try {
+      const filters = {};
+      if (mcSearch) filters.search = mcSearch;
+      if (mcStatusFilter) filters.status = mcStatusFilter;
+      const result = await sportsAttendanceService.getMasterClassAttendanceOverrides(mcCurrentPage, 50, filters);
+      setMcLogs(result || { data: [], total: 0, page: 1, pages: 1 });
+    } catch (error) {
+      toast({
+        title: 'Error loading MasterClass attendance override logs',
+        description: error.message,
+        status: 'error',
+        duration: 3000,
+      });
+    } finally {
+      setIsMcLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (tabIndex === 3) {
+      fetchMcLogs();
+    }
+  }, [mcCurrentPage, mcSearch, mcStatusFilter, tabIndex]);
+
   const parseSportName = (courseStr) => {
     if (!courseStr) return '';
     const parts = courseStr.split('-');
@@ -335,6 +389,33 @@ function SportsAttendanceOverrideLogs() {
     }
   };
 
+  // Revert MasterClass Override directly from Log Table
+  const handleRevertMc = async (log) => {
+    if (!window.confirm(`Are you sure you want to revert manual MasterClass attendance boost (+10%) for ${log.student_name}?`)) {
+      return;
+    }
+    setRevertingMcId(log.id);
+    try {
+      await sportsAttendanceService.revertMasterClassManualAttendance(log.registration_id, 'Reverted from Override Audit Log');
+      toast({
+        title: 'MasterClass attendance override reverted',
+        description: `Reverted attendance boost for ${log.student_name}. Attendance and grades have been recomputed.`,
+        status: 'success',
+        duration: 3000,
+      });
+      fetchMcLogs();
+    } catch (error) {
+      toast({
+        title: 'Failed to revert MasterClass attendance override',
+        description: error.response?.data?.message || error.message,
+        status: 'error',
+        duration: 4000,
+      });
+    } finally {
+      setRevertingMcId(null);
+    }
+  };
+
   // Create Grade Override from Modal
   const handleCreateGradeOverride = async () => {
     if (!formStuNum || !formCourse) {
@@ -404,6 +485,7 @@ function SportsAttendanceOverrideLogs() {
               <Tab fontWeight="bold">📋 Attendance Overrides</Tab>
               <Tab fontWeight="bold">🎓 Grade Overrides</Tab>
               <Tab fontWeight="bold">⭐ Sports Director Special Exemptions</Tab>
+              <Tab fontWeight="bold">🎯 MasterClass Attendance Overrides</Tab>
             </TabList>
 
             <TabPanels>
@@ -1041,6 +1123,218 @@ function SportsAttendanceOverrideLogs() {
                                     variant="outline"
                                     onClick={() => handleRevertExemption(log)}
                                     isLoading={revertingExemptionId === log.id}
+                                  >
+                                    ↩️ Revert
+                                  </Button>
+                                ) : (
+                                  <Text fontSize="xs" color="gray.400">—</Text>
+                                )}
+                              </Td>
+                            </Tr>
+                          );
+                        })
+                      )}
+                    </Tbody>
+                  </Table>
+                </Box>
+              </TabPanel>
+
+              {/* ────────────────── Tab 4: MasterClass Attendance Overrides ────────────────── */}
+              <TabPanel px={0} pt={4}>
+                {/* Controls */}
+                <Flex justify="space-between" align="center" mb={4} flexWrap="wrap" gap={3}>
+                  <HStack spacing={2} flexWrap="wrap">
+                    <InputGroup maxW="320px">
+                      <InputLeftElement pointerEvents="none">
+                        <MagnifyingGlassIcon className="h-5 w-5 text-gray.400" />
+                      </InputLeftElement>
+                      <Input
+                        placeholder="Search student, event, course, remarks..."
+                        value={mcSearchInput}
+                        onChange={(e) => setMcSearchInput(e.target.value)}
+                        size="sm"
+                        borderRadius="md"
+                      />
+                    </InputGroup>
+
+                    <Select
+                      maxW="160px"
+                      size="sm"
+                      borderRadius="md"
+                      value={mcStatusFilter}
+                      onChange={(e) => {
+                        setMcStatusFilter(e.target.value);
+                        setMcCurrentPage(1);
+                      }}
+                    >
+                      <option value="">All Statuses</option>
+                      <option value="active">Active ⭐</option>
+                      <option value="reverted">Reverted ↩️</option>
+                    </Select>
+
+                    {(mcSearchInput || mcStatusFilter) && (
+                      <Button
+                        variant="ghost"
+                        onClick={() => {
+                          setMcSearchInput('');
+                          setMcSearch('');
+                          setMcStatusFilter('');
+                          setMcCurrentPage(1);
+                        }}
+                        size="sm"
+                      >
+                        Clear
+                      </Button>
+                    )}
+                  </HStack>
+
+                  {isMcLoading ? (
+                    <Skeleton height="40px" width="200px" borderRadius="md" />
+                  ) : (
+                    <ButtonGroup isAttached>
+                      <IconButton
+                        icon={<ChevronLeftIcon className="h-5 w-5" />}
+                        onClick={() => setMcCurrentPage(prev => Math.max(1, prev - 1))}
+                        isDisabled={mcCurrentPage <= 1}
+                        aria-label="Previous Page"
+                      />
+                      <Button minWidth="100px">
+                        Page {mcCurrentPage} of {mcLogs.pages || 1}
+                      </Button>
+                      <IconButton
+                        icon={<ChevronRightIcon className="h-5 w-5" />}
+                        onClick={() => setMcCurrentPage(prev => Math.min(mcLogs.pages || 1, prev + 1))}
+                        isDisabled={mcCurrentPage >= (mcLogs.pages || 1)}
+                        aria-label="Next Page"
+                      />
+                    </ButtonGroup>
+                  )}
+                </Flex>
+
+                <Text color={textColor} fontSize="sm" mb={4}>
+                  {isMcLoading ? (
+                    <Skeleton height="20px" width="180px" />
+                  ) : (
+                    `Showing ${mcLogs.data?.length || 0} of ${mcLogs.total || 0} MasterClass override records`
+                  )}
+                </Text>
+
+                {/* Table */}
+                <Box overflowX="auto">
+                  <Table variant="simple" size="sm">
+                    <Thead>
+                      <Tr bg={gradientBg}>
+                        <Th color="white" borderRight="1px solid white">Student</Th>
+                        <Th color="white" borderRight="1px solid white">Event</Th>
+                        <Th color="white" borderRight="1px solid white">Boosted Sport Course</Th>
+                        <Th color="white" borderRight="1px solid white">Term</Th>
+                        <Th color="white" borderRight="1px solid white">Boost %</Th>
+                        <Th color="white" borderRight="1px solid white">Status</Th>
+                        <Th color="white" borderRight="1px solid white">Reason</Th>
+                        <Th color="white" borderRight="1px solid white">Remarks</Th>
+                        <Th color="white" borderRight="1px solid white">Marked By</Th>
+                        <Th color="white" borderRight="1px solid white">Marked At</Th>
+                        <Th color="white" borderRight="1px solid white">Reverted By</Th>
+                        <Th color="white" borderRight="1px solid white">Reverted At</Th>
+                        <Th color="white">Action</Th>
+                      </Tr>
+                    </Thead>
+                    <Tbody>
+                      {isMcLoading ? (
+                        [...Array(6)].map((_, i) => <SkeletonRow key={i} colCount={13} />)
+                      ) : !mcLogs.data || mcLogs.data.length === 0 ? (
+                        <Tr>
+                          <Td colSpan={13} textAlign="center" py={8} borderColor={borderColor}>
+                            No MasterClass override records found
+                          </Td>
+                        </Tr>
+                      ) : (
+                        mcLogs.data.map((log) => {
+                          const createdAtStr = log.created_at || log.createdAt;
+                          const revertedAtStr = log.reverted_at;
+                          return (
+                            <Tr key={log.id} _hover={{ bg: hoverBg }}>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                                <VStack align="start" spacing={0}>
+                                  <Text fontWeight="semibold" fontSize="xs" color={titleColor}>
+                                    {log.student_name}
+                                  </Text>
+                                  <Text fontSize="2xs" color="gray.500" fontFamily="mono">
+                                    {log.stu_num}
+                                  </Text>
+                                </VStack>
+                              </Td>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                                <Text fontSize="xs" fontWeight="medium" color={titleColor}>
+                                  {log.event_name}
+                                </Text>
+                                <Text fontSize="2xs" color="gray.500">
+                                  {log.event_uid}
+                                </Text>
+                              </Td>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                                <Text fontSize="xs" color={textColor}>
+                                  {log.boosted_sport_course}
+                                </Text>
+                              </Td>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                                <Badge size="sm" variant="subtle" colorScheme="blue">
+                                  {log.term}
+                                </Badge>
+                              </Td>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                                <Badge colorScheme="purple" fontSize="xs">
+                                  +{parseFloat(log.boost_percentage || 10).toFixed(2)}%
+                                </Badge>
+                              </Td>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                                <Badge
+                                  colorScheme={log.is_active ? 'green' : 'gray'}
+                                  fontSize="2xs"
+                                  borderRadius="full"
+                                  px={2}
+                                >
+                                  {log.is_active ? 'Active ⭐' : 'Reverted ↩️'}
+                                </Badge>
+                              </Td>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                                <Text fontSize="xs" fontWeight="medium" color={titleColor}>
+                                  {MC_REASON_LABELS[log.override_reason] || log.override_reason}
+                                </Text>
+                              </Td>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor} maxW="200px">
+                                <Text fontSize="xs" color={textColor} noOfLines={2} title={log.remarks}>
+                                  {log.remarks || '—'}
+                                </Text>
+                              </Td>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                                <Text fontSize="xs" fontWeight="semibold" color={textColor}>
+                                  {log.overridden_by_username}
+                                </Text>
+                              </Td>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                                <Text fontSize="xs" color={textColor}>
+                                  {formatDate(createdAtStr)}
+                                </Text>
+                              </Td>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                                <Text fontSize="xs" fontWeight="semibold" color={textColor}>
+                                  {log.reverted_by_username || '—'}
+                                </Text>
+                              </Td>
+                              <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                                <Text fontSize="xs" color={textColor}>
+                                  {formatDate(revertedAtStr)}
+                                </Text>
+                              </Td>
+                              <Td borderColor={borderColor}>
+                                {canEdit && log.is_active ? (
+                                  <Button
+                                    size="xs"
+                                    colorScheme="orange"
+                                    variant="outline"
+                                    onClick={() => handleRevertMc(log)}
+                                    isLoading={revertingMcId === log.id}
                                   >
                                     ↩️ Revert
                                   </Button>

@@ -213,7 +213,7 @@ async function rebuildAttendanceForStudent(stuNum) {
 
   const mcBoostByCourse = {};
   mcBoosts.forEach(b => {
-    const course = b.registration?.boosted_sport_course;
+    const course = b.boosted_sport_course || b.registration?.boosted_sport_course;
     if (course) {
       mcBoostByCourse[course] = (mcBoostByCourse[course] || 0) + parseFloat(b.boost_percentage || 10);
     }

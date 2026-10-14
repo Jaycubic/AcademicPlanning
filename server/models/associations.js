@@ -95,3 +95,15 @@ SportsMasterClassPaymentProcessing.belongsTo(SportsMasterClassRegistration, {
   foreignKey: 'registration_id',
   as: 'registration',
 });
+
+// MasterClass Registration ↔ Attendance Override
+const SportsMasterClassAttendanceOverride = require('./SportsMasterClassAttendanceOverride');
+SportsMasterClassRegistration.hasOne(SportsMasterClassAttendanceOverride, {
+  foreignKey: 'registration_id',
+  as: 'manualOverride',
+  onDelete: 'CASCADE',
+});
+SportsMasterClassAttendanceOverride.belongsTo(SportsMasterClassRegistration, {
+  foreignKey: 'registration_id',
+  as: 'registration',
+});

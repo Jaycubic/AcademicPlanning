@@ -127,6 +127,37 @@ class SportsMasterClassService {
     return response.data;
   }
 
+  async markManualAttendance(registrationId, payload) {
+    const headers = await this._headers();
+    const response = await axios.post(
+      `${REGISTRATIONS_URL}/${registrationId}/manual-attendance`,
+      payload,
+      { headers, withCredentials: true }
+    );
+    return response.data;
+  }
+
+  async revertManualAttendance(registrationId, payload = {}) {
+    const headers = await this._headers();
+    const response = await axios.post(
+      `${REGISTRATIONS_URL}/${registrationId}/revert-manual-attendance`,
+      payload,
+      { headers, withCredentials: true }
+    );
+    return response.data;
+  }
+
+  async getMasterClassAttendanceOverrides(page = 1, limit = 50, filters = {}) {
+    const headers = await this._headers();
+    const params = { page, limit, ...filters };
+    const response = await axios.get(`${REGISTRATIONS_URL}/attendance-overrides`, {
+      params,
+      headers,
+      withCredentials: true,
+    });
+    return response.data;
+  }
+
   // ─── QR Codes ────────────────────────────────────────────────────────────────
 
   async getQrCodes() {

@@ -302,7 +302,7 @@ async function getFilteredStudents(filters = {}) {
   }
   const orderBy = `${orderByField} ${effectiveSortDir}`;
 
-  // Raw query for unique students with aggregates
+  // Raw query for unique students with aggregates per course
   const rawQuery = `
     SELECT 
       stu_num,
@@ -312,13 +312,32 @@ async function getFilteredStudents(filters = {}) {
           'sports_course', sports_course,
           'coach_name', coach_name,
           'term', term,
-          'grade', grade
+          'total_sessions', total_sessions,
+          'present_sessions', present_sessions,
+          'absent_sessions', absent_sessions,
+          'grade', COALESCE(
+            grade,
+            CASE 
+              WHEN total_sessions > 0 AND (present_sessions::float / total_sessions::float) >= 0.75 THEN 'S'
+              ELSE 'U'
+            END
+          )
         )
       ) AS course_summaries
     FROM (
-      SELECT DISTINCT stu_num, student_name, sports_course, coach_name, term, grade
+      SELECT 
+        stu_num, 
+        student_name, 
+        sports_course, 
+        coach_name, 
+        term, 
+        COUNT(*) as total_sessions,
+        COUNT(*) FILTER (WHERE attendance = 'P') as present_sessions,
+        COUNT(*) FILTER (WHERE attendance = 'A') as absent_sessions,
+        MAX(grade) as grade
       FROM app.sports_attendance sa
       ${whereClause}
+      GROUP BY stu_num, student_name, sports_course, coach_name, term
     ) sa
     GROUP BY stu_num, student_name
     ORDER BY ${orderBy}
@@ -335,6 +354,43 @@ async function getFilteredStudents(filters = {}) {
   `;
   const [{ total }] = await SportsAttendance.sequelize.query(countQuery, { type: Sequelize.QueryTypes.SELECT });
 
+  // Fetch active grade overrides, special exemptions, and boosts for this page's students
+  const pageStuNums = students.map(s => (s.stu_num || '').trim()).filter(Boolean);
+  let gradeOverrideMap = {};
+  let exemptionMap = {};
+  let boostMap = {};
+
+  if (pageStuNums.length > 0) {
+    try {
+      const activeGradeOverrides = await SportsGradeOverride.findAll({
+        where: { stu_num: { [Op.in]: pageStuNums }, is_active: true },
+        raw: true,
+      });
+      activeGradeOverrides.forEach(go => {
+        gradeOverrideMap[`${(go.stu_num || '').trim()}_${(go.sports_course || '').trim()}`] = go.new_grade;
+      });
+
+      const activeSpecialExemptions = await SportsSpecialExemption.findAll({
+        where: { stu_num: { [Op.in]: pageStuNums }, is_active: true },
+        raw: true,
+      });
+      activeSpecialExemptions.forEach(se => {
+        exemptionMap[`${(se.stu_num || '').trim()}_${(se.sports_course || '').trim()}`] = se;
+      });
+
+      const activeBoosts = await SportsMasterClassAttendanceBoost.findAll({
+        where: { stu_num: { [Op.in]: pageStuNums }, attended: true },
+        raw: true,
+      });
+      activeBoosts.forEach(b => {
+        const key = `${(b.stu_num || '').trim()}_${(b.boosted_sport_course || '').trim()}`;
+        boostMap[key] = (boostMap[key] || 0) + parseFloat(b.boost_percentage || 10);
+      });
+    } catch (enrichErr) {
+      console.warn('[GetFilteredStudents] Warning enriching grades:', enrichErr.message);
+    }
+  }
+
   return {
     data: students.map(s => {
       let parsedSummaries = [];
@@ -350,9 +406,37 @@ async function getFilteredStudents(filters = {}) {
           parsedSummaries = [];
         }
       }
+
+      const stuNumTrim = (s.stu_num || '').trim();
+      const enrichedSummaries = parsedSummaries.map(course => {
+        const courseTrim = (course.sports_course || '').trim();
+        const key = `${stuNumTrim}_${courseTrim}`;
+
+        const total = parseInt(course.total_sessions || 0, 10);
+        const present = parseInt(course.present_sessions || 0, 10);
+        const basePct = total > 0 ? (present / total) * 100 : 0;
+        const mcBoost = boostMap[key] || 0;
+        const specialEx = exemptionMap[key];
+        const exPct = specialEx ? parseFloat(specialEx.exemption_percentage || 0) : 0;
+        const finalPct = Math.min(100, Math.round(basePct + mcBoost + exPct));
+        const naturalGrade = finalPct >= 75 ? 'S' : 'U';
+
+        // Override > Special Exemption > Recorded Grade > Natural Grade
+        const effectiveGrade = gradeOverrideMap[key] 
+          || (specialEx ? specialEx.new_grade : null)
+          || course.grade 
+          || naturalGrade;
+
+        return {
+          ...course,
+          grade: effectiveGrade || 'U',
+          attendance_percentage: finalPct,
+        };
+      });
+
       return {
         ...s,
-        course_summaries: parsedSummaries,
+        course_summaries: enrichedSummaries,
       };
     }).filter(s => s.course_summaries && s.course_summaries.length > 0),
     total: parseInt(total || 0),

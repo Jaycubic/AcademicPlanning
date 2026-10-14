@@ -5,6 +5,7 @@ const sequelize = require('../config/connection');
 const SportsMasterClassEvent = require('../models/SportsMasterClassEvent');
 const SportsMasterClassRegistration = require('../models/SportsMasterClassRegistration');
 const SportsMasterClassAttendanceBoost = require('../models/SportsMasterClassAttendanceBoost');
+const SportsMasterClassAttendanceOverride = require('../models/SportsMasterClassAttendanceOverride');
 const SportsAttDeviceLog1Part1 = require('../models/SportsAttDeviceLog1Part1');
 const { waitForRebuildComplete } = require('./generateSportsAttendance');
 const redisClient = require('../utils/redisClient');
@@ -102,9 +103,24 @@ async function computeBoostForRegistration(registrationOrId) {
   });
 
   const matchedPunch = validPunches.length > 0 ? validPunches[0] : null;
-  const attended = Boolean(matchedPunch);
+  let attended = Boolean(matchedPunch);
   const matchedPunchTime = matchedPunch ? matchedPunch.punch_time : null;
   const boostPercentage = parseFloat(event.boost_percentage) || 10.00;
+
+  // Check if there is an active manual override for this registration
+  try {
+    const activeOverride = await SportsMasterClassAttendanceOverride.findOne({
+      where: {
+        registration_id: reg.id,
+        is_active: true,
+      },
+    });
+    if (activeOverride) {
+      attended = true;
+    }
+  } catch (overrideErr) {
+    logger.warn({ regId: reg.id, err: overrideErr.message }, 'Failed to check active manual override');
+  }
 
   const boostData = {
     registration_id: reg.id,

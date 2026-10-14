@@ -225,6 +225,36 @@ class SportsAttendanceService {
     }
   }
 
+  // ─── MasterClass Attendance Overrides ──────────────────────────────────────
+  async getMasterClassAttendanceOverrides(page = 1, limit = 50, filters = {}) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    const params = { page, limit, ...filters };
+    try {
+      const response = await axios.get('/api/sports-masterclass-registrations/attendance-overrides', {
+        params,
+        headers,
+        withCredentials: true,
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  async revertMasterClassManualAttendance(registrationId, remarks = '') {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.post(`/api/sports-masterclass-registrations/${registrationId}/revert-manual-attendance`, {
+        remarks,
+      }, { headers, withCredentials: true });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
   // ─── Load Sports Attendance (Google Sheet offline courses) ───────────────
   async syncLoadedAttendanceFromSheet() {
     const deviceId = await this.getDeviceId();

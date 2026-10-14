@@ -5,8 +5,22 @@ const SportsMasterClassEvent = require('../models/SportsMasterClassEvent');
 const SportsMasterClassAttendanceBoost = require('../models/SportsMasterClassAttendanceBoost');
 const SportsMasterClassQrCode = require('../models/SportsMasterClassQrCode');
 const SportsMasterClassPaymentProcessing = require('../models/SportsMasterClassPaymentProcessing');
+const SportsMasterClassAttendanceOverride = require('../models/SportsMasterClassAttendanceOverride');
 const { computeBoostForRegistration, generateMasterClassAttendanceBoost } = require('../service/generateMasterClassAttendanceBoost');
+const { rebuildAttendanceForStudent } = require('../service/generateSportsAttendance');
 const logger = require('../utils/logger');
+
+function formatDateToDDMMYYYY(dateStr) {
+  if (!dateStr) return null;
+  const parts = String(dateStr).split('-');
+  if (parts.length === 3) {
+    if (parts[0].length === 4) {
+      return `${parts[2]}-${parts[1]}-${parts[0]}`;
+    }
+    return dateStr;
+  }
+  return dateStr;
+}
 
 const sportsMasterClassRegistrationController = {
   /**
@@ -69,6 +83,22 @@ const sportsMasterClassRegistrationController = {
             model: SportsMasterClassAttendanceBoost,
             as: 'boost',
             attributes: ['id', 'matched_punch_time', 'attended', 'boost_percentage', 'computed_at'],
+          },
+          {
+            model: SportsMasterClassAttendanceOverride,
+            as: 'manualOverride',
+            attributes: [
+              'id',
+              'registration_id',
+              'is_active',
+              'override_reason',
+              'remarks',
+              'overridden_by_username',
+              'reverted_by_username',
+              'reverted_at',
+              'created_at',
+            ],
+            required: false,
           },
           {
             model: SportsMasterClassQrCode,
@@ -725,6 +755,260 @@ const sportsMasterClassRegistrationController = {
     } catch (error) {
       logger.error({ err: error.message }, 'Error in flagSafe');
       res.status(500).json({ message: 'Error flagging registration as safe', error: error.message });
+    }
+  },
+
+  /**
+   * Admin / SportsFaculty: Manually mark attendance boost (+10%) for a MasterClass event registration.
+   * Only allowed for registrations that are currently "NOT ATTENDED".
+   * POST /api/sports-masterclass-registrations/:id/manual-attendance
+   * Body: { override_reason, remarks }
+   */
+  async markManualAttendance(req, res) {
+    try {
+      const { id } = req.params;
+      const { override_reason, remarks } = req.body || {};
+      const user = req.user || {};
+      const username = user.username || user.employeeName || 'admin';
+      const role = user.role || 'admin';
+
+      const ALLOWED_ROLES = ['admin', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSuperAdmin'];
+      if (!ALLOWED_ROLES.includes(role)) {
+        return res.status(403).json({ message: 'You are not authorized to mark manual attendance' });
+      }
+
+      if (!override_reason) {
+        return res.status(400).json({ message: 'Override reason is required' });
+      }
+
+      const reg = await SportsMasterClassRegistration.findByPk(id, {
+        include: [
+          { model: SportsMasterClassEvent, as: 'event' },
+          { model: SportsMasterClassAttendanceBoost, as: 'boost' },
+          { model: SportsMasterClassAttendanceOverride, as: 'manualOverride' },
+        ],
+      });
+
+      if (!reg) {
+        return res.status(404).json({ message: 'Registration not found' });
+      }
+
+      // Check if student already attended naturally via biometric punch
+      if (reg.boost && reg.boost.attended && (!reg.manualOverride || !reg.manualOverride.is_active)) {
+        return res.status(400).json({
+          message: 'Student already has verified biometric attendance for this event. Manual override is only permitted for unattended records.',
+        });
+      }
+
+      const event = reg.event;
+      const boostPct = parseFloat(event?.boost_percentage) || 10.00;
+      const eventDateDDMMYYYY = formatDateToDDMMYYYY(event?.event_date) || '01-01-2026';
+      const eventName = event?.event_name || 'MasterClass Event';
+      const term = event?.term || 1;
+      const stuNum = (reg.stu_num || '').trim();
+
+      // Upsert override record
+      let override = await SportsMasterClassAttendanceOverride.findOne({
+        where: { registration_id: reg.id },
+      });
+
+      if (override) {
+        await override.update({
+          is_active: true,
+          override_reason,
+          remarks: remarks ? remarks.trim() : null,
+          boost_percentage: boostPct,
+          original_attended: false,
+          new_attended: true,
+          overridden_by_user_id: user.id || 1,
+          overridden_by_username: username,
+          overridden_by_role: role,
+          reverted_by_user_id: null,
+          reverted_by_username: null,
+          reverted_at: null,
+          updated_at: new Date(),
+        });
+      } else {
+        override = await SportsMasterClassAttendanceOverride.create({
+          registration_id: reg.id,
+          event_uid: reg.event_uid,
+          stu_num: stuNum,
+          student_name: reg.student_name,
+          event_name: eventName,
+          boosted_sport_course: reg.boosted_sport_course,
+          term,
+          boost_percentage: boostPct,
+          original_attended: false,
+          new_attended: true,
+          is_active: true,
+          override_reason,
+          remarks: remarks ? remarks.trim() : null,
+          overridden_by_user_id: user.id || 1,
+          overridden_by_username: username,
+          overridden_by_role: role,
+        });
+      }
+
+      // Upsert boost ledger record with attended: true
+      const [boost] = await SportsMasterClassAttendanceBoost.upsert({
+        registration_id: reg.id,
+        event_uid: reg.event_uid,
+        stu_num: stuNum,
+        student_name: reg.student_name,
+        boosted_sport_course: reg.boosted_sport_course,
+        term,
+        event_date: eventDateDDMMYYYY,
+        event_name: eventName,
+        matched_punch_time: 'MANUAL',
+        attended: true,
+        boost_percentage: boostPct,
+        computed_at: new Date(),
+      }, { returning: true });
+
+      // Immediately rebuild base sports attendance and grades for this student
+      try {
+        await rebuildAttendanceForStudent(stuNum);
+        logger.info({ stuNum, regId: reg.id }, 'Student attendance rebuilt immediately after MasterClass manual attendance mark');
+      } catch (rebErr) {
+        logger.error({ stuNum, err: rebErr.message }, 'Failed to rebuild attendance for student after manual attendance mark');
+      }
+
+      return res.json({
+        success: true,
+        message: `Attendance marked successfully for ${reg.student_name} with +${boostPct}% boost`,
+        data: {
+          override,
+          boost,
+        },
+      });
+    } catch (error) {
+      logger.error({ err: error.message }, 'Error in markManualAttendance');
+      return res.status(500).json({ message: 'Error marking manual attendance', error: error.message });
+    }
+  },
+
+  /**
+   * Admin / SportsFaculty: Revert manual attendance override back to NOT ATTENDED.
+   * POST /api/sports-masterclass-registrations/:id/revert-manual-attendance
+   * Body: { remarks }
+   */
+  async revertManualAttendance(req, res) {
+    try {
+      const { id } = req.params;
+      const { remarks } = req.body || {};
+      const user = req.user || {};
+      const username = user.username || user.employeeName || 'admin';
+      const role = user.role || 'admin';
+
+      const ALLOWED_ROLES = ['admin', 'SportsFaculty', 'SportsVisitingFaculty', 'SportsSuperAdmin'];
+      if (!ALLOWED_ROLES.includes(role)) {
+        return res.status(403).json({ message: 'You are not authorized to revert manual attendance' });
+      }
+
+      const reg = await SportsMasterClassRegistration.findByPk(id, {
+        include: [{ model: SportsMasterClassEvent, as: 'event' }],
+      });
+
+      if (!reg) {
+        return res.status(404).json({ message: 'Registration not found' });
+      }
+
+      const override = await SportsMasterClassAttendanceOverride.findOne({
+        where: { registration_id: id, is_active: true },
+      });
+
+      if (!override) {
+        return res.status(404).json({ message: 'No active manual attendance override found for this registration' });
+      }
+
+      await override.update({
+        is_active: false,
+        remarks: remarks ? `${override.remarks || ''} | Revert note: ${remarks.trim()}`.trim() : override.remarks,
+        reverted_by_user_id: user.id || 1,
+        reverted_by_username: username,
+        reverted_at: new Date(),
+        updated_at: new Date(),
+      });
+
+      // Recompute natural boost from biometric punches
+      const boost = await computeBoostForRegistration(reg);
+
+      const stuNum = (reg.stu_num || '').trim();
+      // Immediately rebuild base sports attendance and grades for this student
+      try {
+        await rebuildAttendanceForStudent(stuNum);
+        logger.info({ stuNum, regId: reg.id }, 'Student attendance rebuilt immediately after MasterClass manual attendance revert');
+      } catch (rebErr) {
+        logger.error({ stuNum, err: rebErr.message }, 'Failed to rebuild attendance for student after manual attendance revert');
+      }
+
+      return res.json({
+        success: true,
+        message: `Manual attendance override reverted for ${reg.student_name}`,
+        data: {
+          override,
+          boost,
+        },
+      });
+    } catch (error) {
+      logger.error({ err: error.message }, 'Error in revertManualAttendance');
+      return res.status(500).json({ message: 'Error reverting manual attendance', error: error.message });
+    }
+  },
+
+  /**
+   * Audit log endpoint: get paginated list of MasterClass attendance overrides.
+   * GET /api/sports-masterclass-registrations/attendance-overrides
+   */
+  async getMasterClassAttendanceOverrides(req, res) {
+    try {
+      const {
+        page = 1,
+        limit = 50,
+        search = '',
+        status = '',
+      } = req.query;
+
+      const offset = (parseInt(page, 10) - 1) * parseInt(limit, 10);
+      const where = {};
+
+      if (status === 'active') {
+        where.is_active = true;
+      } else if (status === 'reverted') {
+        where.is_active = false;
+      }
+
+      if (search && search.trim()) {
+        const query = `%${search.trim()}%`;
+        where[Op.or] = [
+          { stu_num: { [Op.iLike]: query } },
+          { student_name: { [Op.iLike]: query } },
+          { event_name: { [Op.iLike]: query } },
+          { event_uid: { [Op.iLike]: query } },
+          { boosted_sport_course: { [Op.iLike]: query } },
+          { override_reason: { [Op.iLike]: query } },
+          { remarks: { [Op.iLike]: query } },
+          { overridden_by_username: { [Op.iLike]: query } },
+          { reverted_by_username: { [Op.iLike]: query } },
+        ];
+      }
+
+      const { count, rows } = await SportsMasterClassAttendanceOverride.findAndCountAll({
+        where,
+        order: [['created_at', 'DESC']],
+        limit: parseInt(limit, 10),
+        offset,
+      });
+
+      return res.json({
+        data: rows,
+        total: count,
+        page: parseInt(page, 10),
+        pages: Math.ceil(count / parseInt(limit, 10)) || 1,
+      });
+    } catch (error) {
+      logger.error({ err: error.message }, 'Error in getMasterClassAttendanceOverrides');
+      return res.status(500).json({ message: 'Error fetching MasterClass attendance overrides', error: error.message });
     }
   },
 };

@@ -8,13 +8,23 @@ import {
   Heading, Select, SimpleGrid, Stat, StatLabel, StatNumber,
   StatHelpText, IconButton, Tooltip, Divider, Modal, ModalOverlay, ModalContent,
   ModalHeader, ModalFooter, ModalBody, ModalCloseButton, Image, Link,
+  Textarea, FormControl, FormLabel,
 } from '@chakra-ui/react';
 import {
   MagnifyingGlassIcon, ArrowPathIcon, ChevronLeftIcon, ChevronRightIcon,
   ArrowTopRightOnSquareIcon, CloudArrowUpIcon, ClockIcon, EyeIcon,
-  PaperClipIcon, CheckCircleIcon,
+  PaperClipIcon, CheckCircleIcon, PencilSquareIcon,
 } from '@heroicons/react/24/outline';
 import { sportsMasterClassService } from '../services/sportsMasterClassService';
+
+const MASTERCLASS_OVERRIDE_REASONS = [
+  { code: 'BIOMETRIC_DEVICE_ERROR', label: 'Biometric device error / offline' },
+  { code: 'FINGERPRINT_NOT_RECOGNIZED', label: 'Fingerprint did not work / not recognized' },
+  { code: 'TECHNICAL_NETWORK_ISSUE', label: 'Technical / Network sync issue at venue' },
+  { code: 'COACH_VERIFIED', label: 'Coach / Event coordinator verified on-site' },
+  { code: 'LATE_PUNCH_OUTSIDE_WINDOW', label: 'Attended event but punched outside time window' },
+  { code: 'OTHER', label: 'Other (specify in remarks)' },
+];
 
 const MASTERCLASS_TERMS = [
   { label: 'Term-1', value: 1 },
@@ -54,6 +64,19 @@ export default function SportsMasterClassDashboard() {
   const [replacePending, setReplacePending] = useState(null); // { file, name }
   const [isReplaceConfirmOpen, setIsReplaceConfirmOpen] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+
+  // Manual Attendance Register Modal
+  const [manualModalReg, setManualModalReg] = useState(null);
+  const [isManualModalOpen, setIsManualModalOpen] = useState(false);
+  const [manualReason, setManualReason] = useState('BIOMETRIC_DEVICE_ERROR');
+  const [manualRemarks, setManualRemarks] = useState('');
+  const [submittingManual, setSubmittingManual] = useState(false);
+
+  // Revert Manual Attendance Modal
+  const [revertModalReg, setRevertModalReg] = useState(null);
+  const [isRevertModalOpen, setIsRevertModalOpen] = useState(false);
+  const [revertRemarks, setRevertRemarks] = useState('');
+  const [submittingRevert, setSubmittingRevert] = useState(false);
 
   const toast = useToast();
   const cardBg = useColorModeValue('white', 'gray.800');
@@ -223,6 +246,88 @@ export default function SportsMasterClassDashboard() {
       setIsUploading(false);
       setReplacePending(null);
       setIsReplaceConfirmOpen(false);
+    }
+  };
+
+  const handleOpenManualAttendance = (reg) => {
+    setManualModalReg(reg);
+    setManualReason('BIOMETRIC_DEVICE_ERROR');
+    setManualRemarks('');
+    setIsManualModalOpen(true);
+  };
+
+  const handleCloseManualAttendance = () => {
+    setManualModalReg(null);
+    setIsManualModalOpen(false);
+  };
+
+  const handleSubmitManualAttendance = async () => {
+    if (!manualModalReg) return;
+    setSubmittingManual(true);
+    try {
+      await sportsMasterClassService.markManualAttendance(manualModalReg.id, {
+        override_reason: manualReason,
+        remarks: manualRemarks,
+      });
+      toast({
+        title: 'Attendance marked (+10% Boost applied)',
+        description: `Successfully marked attendance for ${manualModalReg.student_name}. Attendance and grades have been rebuilt.`,
+        status: 'success',
+        duration: 4000,
+        isClosable: true,
+      });
+      handleCloseManualAttendance();
+      fetchRegistrations();
+      fetchSummary();
+    } catch (error) {
+      toast({
+        title: 'Failed to mark attendance',
+        description: error.response?.data?.message || error.message,
+        status: 'error',
+        duration: 4000,
+      });
+    } finally {
+      setSubmittingManual(false);
+    }
+  };
+
+  const handleOpenRevert = (reg) => {
+    setRevertModalReg(reg);
+    setRevertRemarks('');
+    setIsRevertModalOpen(true);
+  };
+
+  const handleCloseRevert = () => {
+    setRevertModalReg(null);
+    setIsRevertModalOpen(false);
+  };
+
+  const handleSubmitRevert = async () => {
+    if (!revertModalReg) return;
+    setSubmittingRevert(true);
+    try {
+      await sportsMasterClassService.revertManualAttendance(revertModalReg.id, {
+        remarks: revertRemarks,
+      });
+      toast({
+        title: 'Manual attendance reverted',
+        description: `Reverted manual attendance for ${revertModalReg.student_name}. Base attendance and grades have been recomputed.`,
+        status: 'success',
+        duration: 4000,
+        isClosable: true,
+      });
+      handleCloseRevert();
+      fetchRegistrations();
+      fetchSummary();
+    } catch (error) {
+      toast({
+        title: 'Failed to revert manual attendance',
+        description: error.response?.data?.message || error.message,
+        status: 'error',
+        duration: 4000,
+      });
+    } finally {
+      setSubmittingRevert(false);
     }
   };
 
@@ -432,13 +537,26 @@ export default function SportsMasterClassDashboard() {
                       </HStack>
                     </Td>
                     <Td>
-                      {reg.boost ? (
-                        <Badge colorScheme={reg.boost.attended ? 'green' : 'gray'} fontSize="xs">
-                          {reg.boost.attended ? `✓ +${reg.boost.boost_percentage}%` : 'Not attended'}
-                        </Badge>
-                      ) : (
-                        <Badge colorScheme="yellow" fontSize="xs">Pending</Badge>
-                      )}
+                      {(() => {
+                        const isManualActive = reg.manualOverride && reg.manualOverride.is_active;
+                        if (isManualActive) {
+                          return (
+                            <Tooltip label={`Manually marked by ${reg.manualOverride.overridden_by_username || 'Admin'} (${reg.manualOverride.override_reason})`} fontSize="xs">
+                              <Badge colorScheme="purple" fontSize="xs" px={2} py={0.5} borderRadius="md">
+                                ✓ +{reg.manualOverride.boost_percentage || 10}% (Manual ✏️)
+                              </Badge>
+                            </Tooltip>
+                          );
+                        }
+                        if (reg.boost) {
+                          return (
+                            <Badge colorScheme={reg.boost.attended ? 'green' : 'gray'} fontSize="xs">
+                              {reg.boost.attended ? `✓ +${reg.boost.boost_percentage}%` : 'Not attended'}
+                            </Badge>
+                          );
+                        }
+                        return <Badge colorScheme="yellow" fontSize="xs">Pending</Badge>;
+                      })()}
                     </Td>
                     <Td fontSize="xs" color="gray.500">{formatDateTime(reg.submitted_at)}</Td>
                     <Td>
@@ -453,6 +571,45 @@ export default function SportsMasterClassDashboard() {
                             onClick={() => handleOpenProcessing(reg)}
                           />
                         </Tooltip>
+
+                        {/* Manual Attendance Override: ONLY for NOT ATTENDED or Active Manual Override */}
+                        {(() => {
+                          const isManualActive = reg.manualOverride && reg.manualOverride.is_active;
+                          const isAttended = reg.boost?.attended;
+
+                          if (isManualActive) {
+                            return (
+                              <Tooltip label="Revert Manual Attendance Boost" fontSize="xs">
+                                <Button
+                                  size="xs"
+                                  variant="outline"
+                                  colorScheme="orange"
+                                  onClick={() => handleOpenRevert(reg)}
+                                >
+                                  ↩️ Revert
+                                </Button>
+                              </Tooltip>
+                            );
+                          }
+
+                          if (!isAttended) {
+                            return (
+                              <Tooltip label="Mark Event Attendance (+10% Boost)" fontSize="xs">
+                                <Button
+                                  size="xs"
+                                  variant="outline"
+                                  colorScheme="blue"
+                                  onClick={() => handleOpenManualAttendance(reg)}
+                                >
+                                  ✏️ Mark Attended
+                                </Button>
+                              </Tooltip>
+                            );
+                          }
+
+                          return null;
+                        })()}
+
                         {(() => {
                           const pp = reg.paymentProcessing;
                           const needsReview = pp && (
@@ -770,6 +927,132 @@ export default function SportsMasterClassDashboard() {
                 Confirm Replace
               </Button>
               <Button size="sm" variant="ghost" onClick={() => { setIsReplaceConfirmOpen(false); setReplacePending(null); }}>
+                Cancel
+              </Button>
+            </HStack>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      {/* Manual Attendance Register Modal */}
+      <Modal isOpen={isManualModalOpen} onClose={handleCloseManualAttendance} isCentered size="md">
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader pb={2}>
+            <Text fontSize="lg" fontWeight="bold">Mark MasterClass Attendance</Text>
+            <Text fontSize="xs" color="gray.500" fontWeight="normal">
+              Event-based manual override: grants +10% boost for students with biometric attendance failure
+            </Text>
+          </ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            {manualModalReg && (
+              <VStack spacing={4} align="stretch">
+                <Box p={3} bg={useColorModeValue('gray.50', 'gray.700')} borderRadius="md">
+                  <SimpleGrid columns={2} spacing={2} fontSize="xs">
+                    <Box>
+                      <Text color="gray.500">Student</Text>
+                      <Text fontWeight="bold">{manualModalReg.student_name}</Text>
+                      <Text fontFamily="mono" color="gray.500">{manualModalReg.stu_num}</Text>
+                    </Box>
+                    <Box>
+                      <Text color="gray.500">Event</Text>
+                      <Text fontWeight="semibold">{manualModalReg.event?.event_name || manualModalReg.event_uid}</Text>
+                      <Text color="purple.600" fontWeight="bold">+10.00% Attendance Boost</Text>
+                    </Box>
+                    <Box colSpan={2} mt={1}>
+                      <Text color="gray.500">Boosted Sport Course</Text>
+                      <Text fontWeight="medium" fontSize="xs">{manualModalReg.boosted_sport_course}</Text>
+                    </Box>
+                  </SimpleGrid>
+                </Box>
+
+                <FormControl isRequired>
+                  <FormLabel fontSize="xs" fontWeight="bold">Fixed Reason</FormLabel>
+                  <Select
+                    size="sm"
+                    value={manualReason}
+                    onChange={(e) => setManualReason(e.target.value)}
+                    borderRadius="md"
+                  >
+                    {MASTERCLASS_OVERRIDE_REASONS.map((r) => (
+                      <option key={r.code} value={r.code}>{r.label}</option>
+                    ))}
+                  </Select>
+                </FormControl>
+
+                <FormControl>
+                  <FormLabel fontSize="xs" fontWeight="bold">Remarks / Coordinator Note</FormLabel>
+                  <Textarea
+                    size="sm"
+                    rows={3}
+                    placeholder="Provide details (e.g. Device timed out during evening session, confirmed by Coach)"
+                    value={manualRemarks}
+                    onChange={(e) => setManualRemarks(e.target.value)}
+                    borderRadius="md"
+                  />
+                </FormControl>
+              </VStack>
+            )}
+          </ModalBody>
+          <ModalFooter>
+            <HStack spacing={3}>
+              <Button
+                size="sm"
+                colorScheme="blue"
+                onClick={handleSubmitManualAttendance}
+                isLoading={submittingManual}
+                loadingText="Applying…"
+              >
+                Confirm & Mark Attended (+10%)
+              </Button>
+              <Button size="sm" variant="ghost" onClick={handleCloseManualAttendance}>
+                Cancel
+              </Button>
+            </HStack>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      {/* Revert Manual Attendance Confirmation Modal */}
+      <Modal isOpen={isRevertModalOpen} onClose={handleCloseRevert} isCentered size="sm">
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader pb={2}>
+            <Text fontSize="md" fontWeight="bold">Revert Manual Attendance</Text>
+          </ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            <Text fontSize="sm">
+              Are you sure you want to revert the manual attendance boost for{' '}
+              <Text as="span" fontWeight="bold">{revertModalReg?.student_name}</Text>?
+            </Text>
+            <Text fontSize="xs" color="gray.500" mt={2}>
+              This will remove the +10% boost and restore their status to "Not attended" unless a valid biometric punch exists.
+            </Text>
+            <FormControl mt={3}>
+              <FormLabel fontSize="xs" fontWeight="bold">Revert Note (Optional)</FormLabel>
+              <Input
+                size="sm"
+                placeholder="Reason for reverting override"
+                value={revertRemarks}
+                onChange={(e) => setRevertRemarks(e.target.value)}
+                borderRadius="md"
+              />
+            </FormControl>
+          </ModalBody>
+          <ModalFooter>
+            <HStack spacing={3}>
+              <Button
+                size="sm"
+                colorScheme="orange"
+                onClick={handleSubmitRevert}
+                isLoading={submittingRevert}
+                loadingText="Reverting…"
+              >
+                Confirm Revert
+              </Button>
+              <Button size="sm" variant="ghost" onClick={handleCloseRevert}>
                 Cancel
               </Button>
             </HStack>

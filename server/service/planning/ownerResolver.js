@@ -1,6 +1,8 @@
 // server/service/planning/ownerResolver.js
 'use strict';
 
+const { resolveAnnexureOrg } = require('./ownership/entityResolver');
+
 /**
  * Resolves course owner (area, department, school, FK IDs) using the Phase 13 prioritized fallback chain:
  * 1. Manual override (plan_course_owner with source='MANUAL'; source='XLSX' is ignored)
@@ -124,16 +126,23 @@ function resolveOwner({
     };
   }
 
-  // Fallback: legacy annexureHint if derivedMap was not provided
-  if (!derivedMap && annexureHint && (annexureHint.department || annexureHint.area)) {
+  // Fallback: annexureHint if derivedMap was not provided or course was not in derivedMap
+  if ((!derivedMap || !derivedMap.has(code) || derivedMap.get(code)?.unresolved) && annexureHint && (annexureHint.department || annexureHint.area)) {
     const deptStr = (annexureHint.department || '').trim();
     const areaStr = (annexureHint.area || '').trim();
 
-    let deptId = null;
-    let schoolId = null;
-    let schoolDesc = null;
+    const resolved = resolveAnnexureOrg({
+      departmentText: deptStr,
+      areaText: areaStr,
+      lookups,
+    });
 
-    if (deptStr && lookups.deptByName) {
+    let deptId = resolved.department_id;
+    let schoolId = resolved.school_id;
+    let schoolDesc = resolved.school;
+
+    // Direct lookup fallback if resolveAnnexureOrg didn't find dept
+    if (!deptId && deptStr && lookups.deptByName) {
       const d = lookups.deptByName.get(deptStr.toLowerCase());
       if (d) {
         deptId = d.id;
@@ -146,12 +155,12 @@ function resolveOwner({
     }
 
     return {
-      area: areaStr || null,
-      department: deptStr || null,
+      area: resolved.area || areaStr || null,
+      department: resolved.department || deptStr || null,
       school: schoolDesc || null,
       department_id: deptId,
       school_id: schoolId,
-      area_id: null,
+      area_id: resolved.area_id || null,
       source: 'ANNEXURE',
       method: 'ANNEXURE_UNIQUE',
       confidence: 'HIGH',

@@ -314,4 +314,121 @@ test('ownerDeriver test suite', async (t) => {
     assert.equal(r.department_id, 10); // Remains CSE from Annexure
     assert.equal(r.method, 'ANNEXURE_UNIQUE');
   });
+
+  await t.test('11. Annexure department specifies School name and resolves School + Department', () => {
+    const mastersWithSchool = {
+      ...baseMasters,
+      schools: [
+        ...baseMasters.schools,
+        { id: 3, description: 'School of Computer and Data Sciences' },
+      ],
+      departments: [
+        ...baseMasters.departments,
+        { id: 50, description: 'Data Science', school_id: 3 },
+      ],
+    };
+
+    const annexure = [
+      {
+        course_code: 'CDS101',
+        department: 'Computer and Data Sciences', // Matches School
+        area: 'Data Science',
+        academic_year: '2027-28',
+        rows: 5,
+      },
+    ];
+
+    const result = deriveAll(annexure, mastersWithSchool, { prefer_ay: '2027-28' });
+    const r = result.get('CDS101');
+
+    assert.ok(r);
+    assert.equal(r.unresolved, false);
+    assert.equal(r.school_id, 3);
+    assert.equal(r.department_id, 50);
+  });
+
+  await t.test('12. Computing and Data Sciences resolves to School of Computer and Data Sciences', () => {
+    const mastersWithSchool = {
+      ...baseMasters,
+      schools: [
+        ...baseMasters.schools,
+        { id: 3, description: 'School of Computer and Data Sciences' },
+      ],
+      departments: [
+        ...baseMasters.departments,
+        { id: 50, description: 'Computer Science', school_id: 3 },
+      ],
+    };
+
+    const annexure = [
+      {
+        course_code: 'CDS102',
+        department: 'Computing and Data Sciences', // Synonym for Computer and Data Sciences
+        area: 'Computer Science',
+        academic_year: '2027-28',
+        rows: 5,
+      },
+    ];
+
+    const result = deriveAll(annexure, mastersWithSchool, { prefer_ay: '2027-28' });
+    const r = result.get('CDS102');
+
+    assert.ok(r);
+    assert.equal(r.unresolved, false);
+    assert.equal(r.school_id, 3);
+    assert.equal(r.department_id, 50);
+  });
+
+  await t.test('13. Swapped department and area columns in Annexure resolve correctly', () => {
+    const annexure = [
+      {
+        course_code: 'SWAP101',
+        department: 'Artificial Intelligence', // Area text in department column
+        area: 'Department of Computer Science & Engineering', // Dept text in area column
+        academic_year: '2027-28',
+        rows: 5,
+      },
+    ];
+
+    const result = deriveAll(annexure, baseMasters, { prefer_ay: '2027-28' });
+    const r = result.get('SWAP101');
+
+    assert.ok(r);
+    assert.equal(r.unresolved, false);
+    assert.equal(r.department_id, 10);
+    assert.equal(r.school_id, 1);
+  });
+
+  await t.test('14. Faculty bridge resolves department when area has null department_id', () => {
+    const mastersWithFaculty = {
+      schools: baseMasters.schools,
+      departments: baseMasters.departments,
+      areas: [
+        { id: 999, name: 'Robotics', department_id: null }, // Orphan area
+      ],
+      faculty: [
+        { id: 1, area_id: 999, department_id: 10, school_id: 1 },
+        { id: 2, area_id: 999, department_id: 10, school_id: 1 },
+      ],
+      aliases: [],
+    };
+
+    const annexure = [
+      {
+        course_code: 'ROB101',
+        department: 'Unknown Department',
+        area: 'Robotics',
+        academic_year: '2027-28',
+        rows: 5,
+      },
+    ];
+
+    const result = deriveAll(annexure, mastersWithFaculty, { prefer_ay: '2027-28' });
+    const r = result.get('ROB101');
+
+    assert.ok(r);
+    assert.equal(r.unresolved, false);
+    assert.equal(r.department_id, 10);
+    assert.equal(r.school_id, 1);
+  });
 });

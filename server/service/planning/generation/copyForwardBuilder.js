@@ -165,8 +165,8 @@ async function buildCopyForwardOfferings({ inputs = {}, context = {} } = {}) {
       });
     }
 
-    const requirePriorCycle = config?.generation?.requirePriorCycle ?? config?.requirePriorCycle ?? context?.options?.requirePriorCycle;
-    if (requirePriorCycle !== false) {
+    const requirePriorCycle = Boolean(config?.generation?.requirePriorCycle ?? config?.requirePriorCycle ?? context?.options?.requirePriorCycle);
+    if (requirePriorCycle) {
       throw createGenerationError(
         'COPY_FORWARD_NO_SOURCE',
         'No prior planning cycle available for copy-forward cohorts. Link a prior cycle or configure requirePriorCycle=false.',

@@ -15,7 +15,9 @@ const SectionCoding = require('../../../models/SectionCoding');
 const Department = require('../../../models/Department');
 const School = require('../../../models/School');
 const Area = require('../../../models/Area');
+const Faculty = require('../../../models/Faculty');
 const { getDerivedOwnershipMap } = require('../ownership/ownershipQueries');
+const { buildEnhancedLookups } = require('../ownership/entityResolver');
 
 /**
  * Loads curriculum Annexure rows for the cycle's target academic year.
@@ -178,6 +180,7 @@ async function loadSectioningRules({ cycle, transaction } = {}) {
     departments,
     schools,
     areas,
+    faculty,
     derivedMap,
   ] = await Promise.all([
     cycleId
@@ -189,26 +192,21 @@ async function loadSectioningRules({ cycle, transaction } = {}) {
     Department.findAll({ raw: true, transaction }),
     School.findAll({ raw: true, transaction }),
     Area.findAll({ raw: true, transaction }),
+    Faculty.findAll({
+      attributes: ['id', 'school_id', 'department_id', 'area_id'],
+      raw: true,
+      transaction,
+    }).catch(() => []),
     ay ? getDerivedOwnershipMap(ay) : new Map(),
   ]);
 
-  // Index lookups
-  const deptByName = new Map();
-  for (const d of departments) {
-    if (d.description) deptByName.set(d.description.trim().toLowerCase(), d);
-  }
-
-  const schoolById = new Map();
-  const schoolByName = new Map();
-  for (const s of schools) {
-    schoolById.set(s.id, s);
-    if (s.description) schoolByName.set(s.description.trim().toLowerCase(), s);
-  }
-
-  const areaByName = new Map();
-  for (const a of areas) {
-    if (a.name) areaByName.set(a.name.trim().toLowerCase(), a);
-  }
+  // Build comprehensive entity lookups
+  const enhancedLookups = buildEnhancedLookups({
+    departments: departments || [],
+    schools: schools || [],
+    areas: areas || [],
+    faculty: faculty || [],
+  });
 
   return {
     coursePolicies: coursePolicies || [],
@@ -216,13 +214,7 @@ async function loadSectioningRules({ cycle, transaction } = {}) {
     sectionCoding: sectionCoding || [],
     courseOwners: courseOwners || [],
     lookups: {
-      departments,
-      schools,
-      areas,
-      deptByName,
-      schoolById,
-      schoolByName,
-      areaByName,
+      ...enhancedLookups,
       derivedMap: derivedMap || new Map(),
     },
   };

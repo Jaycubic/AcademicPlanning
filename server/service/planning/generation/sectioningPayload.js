@@ -28,7 +28,7 @@ function buildSectioningPayload(plan, sectionCoding = [], sectionIdRules = []) {
     semester: offering.semester,
     course_code: offering.courseCode,
     // Phase 3: use calibrated sectionDemand when available
-    demand_count: offering.sectionDemand ?? offering.demandCount || 0,
+    demand_count: offering.sectionDemand ?? offering.demandCount ?? 0,
     capacity: offering.capacityResolved || offering.capacity || defaultCapacity,
     section_prefix: buildSectionPrefix(offering, sectionIdRules),
   }));

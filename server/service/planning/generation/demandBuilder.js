@@ -354,6 +354,7 @@ async function buildDemandOfferings({ inputs = {}, context = {} } = {}) {
       annexure: merged.annexureRow || { department: merged.department, area: merged.area },
       manualOwner: ownersMap.get(merged.courseCode),
       lookups: inputs.lookups,
+      courseCode: merged.courseCode,
     });
 
     // 6. Phase 3 calibration: compute effective sectionDemand

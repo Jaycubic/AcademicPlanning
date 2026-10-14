@@ -79,3 +79,57 @@ test('ownershipResolver: priority 4 - Unresolved fallback when no sources provid
   assert.equal(owner.source, 'UNRESOLVED');
   assert.equal(owner.unresolved, true);
 });
+
+test('ownershipResolver: resolves when Annexure department matches School (Computer and Data Sciences)', () => {
+  const { buildEnhancedLookups } = require('../../ownership/entityResolver');
+  const lookups = buildEnhancedLookups({
+    schools: [
+      { id: 1, description: 'School of Computer and Data Sciences', code: 'SCDS' },
+    ],
+    departments: [
+      { id: 10, description: 'Data Science', school_id: 1 },
+    ],
+    areas: [
+      { id: 100, name: 'Machine Learning', department_id: 10 },
+    ],
+  });
+
+  const annexure = {
+    department: 'Computer and Data Sciences', // School name in department field
+    area: 'Data Science',
+  };
+
+  const owner = resolveOfferingOwner({ annexure, lookups });
+  assert.equal(owner.unresolved, false);
+  assert.equal(owner.schoolId, 1);
+  assert.equal(owner.departmentId, 10);
+  assert.equal(owner.source, 'ANNEXURE');
+});
+
+test('ownershipResolver: resolves via Faculty bridge when area has null department_id', () => {
+  const { buildEnhancedLookups } = require('../../ownership/entityResolver');
+  const lookups = buildEnhancedLookups({
+    schools: [
+      { id: 1, description: 'School of Engineering' },
+    ],
+    departments: [
+      { id: 20, description: 'Computer Science and Engineering', school_id: 1 },
+    ],
+    areas: [
+      { id: 200, name: 'Robotics and Automation', department_id: null }, // Null department_id in area master
+    ],
+    faculty: [
+      { id: 5, area_id: 200, department_id: 20, school_id: 1 },
+    ],
+  });
+
+  const annexure = {
+    department: 'Engineering',
+    area: 'Robotics and Automation',
+  };
+
+  const owner = resolveOfferingOwner({ annexure, lookups });
+  assert.equal(owner.unresolved, false);
+  assert.equal(owner.departmentId, 20);
+  assert.equal(owner.schoolId, 1);
+});

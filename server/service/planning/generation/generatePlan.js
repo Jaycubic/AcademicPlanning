@@ -113,6 +113,7 @@ async function buildPlanIR({ inputs = {}, context = {} } = {}) {
         manualOwner: ownersMap.get(off.courseCode),
         priorOwner: off,
         lookups: inputs.lookups,
+        courseCode: off.courseCode,
       });
 
       return {

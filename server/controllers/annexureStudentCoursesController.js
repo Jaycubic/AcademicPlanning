@@ -200,12 +200,12 @@ populateQueue.on('failed', (job, err) => {
 });
 
 populateQueue.on('error', (err) => {
-  // Safely ignore the "Missing key for job" error as it's a non-critical cleanup issue after successful completion
+  // Silently ignore the "Missing key for job" error — harmless Bull race condition
+  // where removeOnComplete cleans up the job key before the event fires
   if (err.message && err.message.includes('Missing key for job')) {
-    console.warn('Ignored non-critical Bull cleanup error (job key missing after completion):', err.message);
-  } else {
-    console.error('Queue error:', err);
+    return; // no-op: non-critical cleanup artifact
   }
+  console.error('Queue error:', err);
 });
 
 const annexureStudentCoursesController = {

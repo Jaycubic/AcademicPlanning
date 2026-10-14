@@ -18,7 +18,7 @@ async function loadMasters(transaction = null) {
   );
 
   const schools = await sequelize.query(
-    `SELECT id, description FROM app.school ORDER BY id ASC`,
+    `SELECT id, code, description FROM app.school ORDER BY id ASC`,
     { type: QueryTypes.SELECT, transaction }
   );
 
@@ -26,6 +26,16 @@ async function loadMasters(transaction = null) {
     `SELECT id, name, department_id FROM app.area ORDER BY id ASC`,
     { type: QueryTypes.SELECT, transaction }
   );
+
+  let faculty = [];
+  try {
+    faculty = await sequelize.query(
+      `SELECT id, school_id, department_id, area_id FROM app.faculty ORDER BY id ASC`,
+      { type: QueryTypes.SELECT, transaction }
+    );
+  } catch (err) {
+    faculty = [];
+  }
 
   let aliases = [];
   try {
@@ -54,6 +64,7 @@ async function loadMasters(transaction = null) {
     departments,
     schools,
     areas,
+    faculty,
     aliases,
     overrides,
   };

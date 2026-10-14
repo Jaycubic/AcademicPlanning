@@ -2,6 +2,7 @@
 'use strict';
 
 const { normName } = require('./nameNorm');
+const { buildEnhancedLookups, resolveAnnexureOrg } = require('./entityResolver');
 
 /**
  * Extract alphabetical prefix from course code (e.g. "CSE101" -> "CSE").
@@ -46,46 +47,15 @@ function compareAcademicYears(a, b) {
  * @returns {Object}
  */
 function buildMasterLookups(masters = {}) {
-  const deptById = new Map();
-  const deptByName = new Map();
-  const schoolById = new Map();
-  const areaById = new Map();
-  const areaByName = new Map();
-  const deptAliases = new Map();
-  const areaAliases = new Map();
+  const enhanced = buildEnhancedLookups({
+    departments: masters.departments || [],
+    schools: masters.schools || [],
+    areas: masters.areas || [],
+    faculty: masters.faculty || [],
+    aliases: masters.aliases || [],
+  });
+
   const overridesMap = new Map();
-
-  for (const d of (masters.departments || [])) {
-    deptById.set(d.id, d);
-    const n = normName(d.description || d.name);
-    if (n && !deptByName.has(n)) {
-      deptByName.set(n, d);
-    }
-  }
-
-  for (const s of (masters.schools || [])) {
-    schoolById.set(s.id, s);
-  }
-
-  for (const a of (masters.areas || [])) {
-    areaById.set(a.id, a);
-    const n = normName(a.name || a.description);
-    if (n && !areaByName.has(n)) {
-      areaByName.set(n, a);
-    }
-  }
-
-  for (const al of (masters.aliases || [])) {
-    const kind = String(al.kind || '').toUpperCase();
-    const aliasNorm = al.alias_norm ? normName(al.alias_norm) : normName(al.raw_example);
-    if (!aliasNorm) continue;
-    if (kind === 'DEPARTMENT') {
-      deptAliases.set(aliasNorm, al.target_id);
-    } else if (kind === 'AREA') {
-      areaAliases.set(aliasNorm, al.target_id);
-    }
-  }
-
   if (masters.overrides) {
     if (masters.overrides instanceof Map) {
       for (const [code, ov] of masters.overrides.entries()) {
@@ -101,13 +71,7 @@ function buildMasterLookups(masters = {}) {
   }
 
   return {
-    deptById,
-    deptByName,
-    schoolById,
-    areaById,
-    areaByName,
-    deptAliases,
-    areaAliases,
+    ...enhanced,
     overridesMap,
   };
 }
@@ -118,94 +82,31 @@ function buildMasterLookups(masters = {}) {
  * Rules:
  *   1. department_id = alias/direct match on department text;
  *      ELSE the department_id of the matched area (areaByName);
+ *      ELSE school match with department resolution;
  *      ELSE null.
  *   2. school_id = department.school_id; school = school description.
  *   3. area_id = alias/direct match on area text (nullable; area text kept even if unmatched).
  *   4. Candidate is valid iff department_id and school_id are both set.
  */
 function resolveCandidate(cand, lookups) {
-  const {
-    deptById,
-    deptByName,
-    schoolById,
-    areaById,
-    areaByName,
-    deptAliases,
-    areaAliases,
-  } = lookups;
+  const resolved = resolveAnnexureOrg({
+    departmentText: cand.department_text,
+    areaText: cand.area_text,
+    lookups,
+  });
 
-  const normDept = normName(cand.department_text);
-  const normAr = normName(cand.area_text);
-
-  let department = null;
-  let department_id = null;
-
-  // 1. Alias check on department
-  if (normDept && deptAliases.has(normDept)) {
-    const targetId = deptAliases.get(normDept);
-    if (deptById.has(targetId)) {
-      department = deptById.get(targetId);
-      department_id = department.id;
-    }
-  }
-
-  // 2. Direct name match on department
-  if (!department && normDept && deptByName.has(normDept)) {
-    department = deptByName.get(normDept);
-    department_id = department.id;
-  }
-
-  // 3. Fallback: derive department from matched area
-  let areaRecord = null;
-  let area_id = null;
-
-  if (normAr && areaAliases.has(normAr)) {
-    const targetAreaId = areaAliases.get(normAr);
-    if (areaById.has(targetAreaId)) {
-      areaRecord = areaById.get(targetAreaId);
-      area_id = areaRecord.id;
-    }
-  }
-
-  if (!areaRecord && normAr && areaByName.has(normAr)) {
-    areaRecord = areaByName.get(normAr);
-    area_id = areaRecord.id;
-  }
-
-  if (!department && areaRecord && areaRecord.department_id) {
-    if (deptById.has(areaRecord.department_id)) {
-      department = deptById.get(areaRecord.department_id);
-      department_id = department.id;
-    }
-  }
-
-  let school_id = null;
-  let school = null;
-  if (department && department.school_id != null) {
-    school_id = department.school_id;
-    const sRecord = schoolById.get(school_id);
-    school = sRecord ? (sRecord.description || sRecord.name) : null;
-  }
-
-  const valid = (department_id != null && school_id != null);
-  let invalid_reason = null;
-  if (!valid) {
-    if (department_id != null && school_id == null) {
-      invalid_reason = 'DEPARTMENT_HAS_NO_SCHOOL';
-    } else {
-      invalid_reason = 'UNKNOWN_DEPARTMENT_TEXT';
-    }
-  }
+  const valid = Boolean(resolved.valid);
+  let invalid_reason = resolved.reason;
 
   return {
-    department_id,
-    department: department ? (department.description || department.name) : null,
+    department_id: resolved.department_id,
+    department: resolved.department,
     department_text: cand.department_text,
-    area_id,
-    area: areaRecord ? (areaRecord.name || areaRecord.description) : cand.area_text,
+    area_id: resolved.area_id,
+    area: resolved.area || cand.area_text,
     area_text: cand.area_text,
-    school_id,
-    school,
+    school_id: resolved.school_id,
+    school: resolved.school,
     rows: cand.rows,
     batches: Array.from(cand.batches).sort(),
     valid,

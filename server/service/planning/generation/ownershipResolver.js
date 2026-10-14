@@ -2,6 +2,7 @@
 'use strict';
 
 const { resolveOwner } = require('../ownerResolver');
+const { resolveAnnexureOrg } = require('../ownership/entityResolver');
 
 /**
  * Builds a standardized ownership snapshot from resolved owner fields.
@@ -41,7 +42,7 @@ function buildOwnerSnapshot(owner = {}) {
 /**
  * Resolves offering owner following the prioritized fallback chain (§9):
  * 1. MANUAL course owner override (plan_course_owner with source='MANUAL'; source='XLSX' ignored)
- * 2. Annexure department/school/area
+ * 2. Annexure department/school/area (with derivedMap and canonical entity resolution)
  * 3. Prior plan owner snapshot
  * 4. Unresolved fallback
  *
@@ -50,9 +51,12 @@ function buildOwnerSnapshot(owner = {}) {
  * @param {object} [params.manualOwner] - Explicit manual PlanCourseOwner record
  * @param {object} [params.priorOwner] - Prior cycle offering owner
  * @param {object} [params.lookups] - Preloaded dictionaries { deptByName, schoolById, schoolByName, areaByName }
+ * @param {string} [params.courseCode] - Course code for derivedMap lookup
  * @returns {object} Owner snapshot
  */
-function resolveOfferingOwner({ annexure, manualOwner, priorOwner, lookups = {} } = {}) {
+function resolveOfferingOwner({ annexure, manualOwner, priorOwner, lookups = {}, courseCode = null } = {}) {
+  const codeKey = courseCode ? String(courseCode).trim().toUpperCase() : null;
+
   // 1. MANUAL override (source !== 'XLSX')
   if (manualOwner && String(manualOwner.source || '').toUpperCase() !== 'XLSX') {
     let deptId = manualOwner.department_id || null;
@@ -84,8 +88,26 @@ function resolveOfferingOwner({ annexure, manualOwner, priorOwner, lookups = {} 
     });
   }
 
-  // 2. Annexure
-  if (annexure && (annexure.department || annexure.ann_department)) {
+  // 2. DerivedMap lookup if courseCode was passed and derivedMap is available
+  if (codeKey && lookups.derivedMap && lookups.derivedMap.has(codeKey)) {
+    const der = lookups.derivedMap.get(codeKey);
+    if (!der.unresolved && der.department_id) {
+      return buildOwnerSnapshot({
+        area: der.area,
+        department: der.department,
+        school: der.school,
+        department_id: der.department_id,
+        school_id: der.school_id,
+        area_id: der.area_id,
+        source: der.method || 'ANNEXURE',
+        method: der.method || 'ANNEXURE_UNIQUE',
+        unresolved: false,
+      });
+    }
+  }
+
+  // 3. Annexure entity resolution
+  if (annexure && (annexure.department || annexure.ann_department || annexure.area || annexure.ann_area)) {
     const deptName = String(annexure.department || annexure.ann_department || '').trim();
     const areaName = String(annexure.area || annexure.ann_area || '').trim();
     let deptId = annexure.department_id || null;
@@ -93,25 +115,8 @@ function resolveOfferingOwner({ annexure, manualOwner, priorOwner, lookups = {} 
     let schoolName = annexure.school || null;
     let areaId = annexure.area_id || null;
 
-    if (!deptId && deptName && lookups.deptByName) {
-      const d = lookups.deptByName.get(deptName.toLowerCase());
-      if (d) {
-        deptId = d.id;
-        if (!schoolId && d.school_id) schoolId = d.school_id;
-      }
-    }
-
-    if (!schoolName && schoolId && lookups.schoolById) {
-      const s = lookups.schoolById.get(schoolId);
-      if (s) schoolName = s.description;
-    }
-
-    if (!areaId && areaName && lookups.areaByName) {
-      const a = lookups.areaByName.get(areaName.toLowerCase());
-      if (a) areaId = a.id;
-    }
-
-    if (deptId) {
+    // If IDs are already provided on annexure record, use them directly
+    if (deptId && schoolId) {
       return buildOwnerSnapshot({
         area: areaName || null,
         department: deptName || null,
@@ -119,6 +124,42 @@ function resolveOfferingOwner({ annexure, manualOwner, priorOwner, lookups = {} 
         department_id: deptId,
         school_id: schoolId,
         area_id: areaId,
+        source: 'ANNEXURE',
+        method: 'ANNEXURE',
+        unresolved: false,
+      });
+    }
+
+    // Resolve via entityResolver (handles School match, Canonical norm, Area fallback, Faculty bridge)
+    const resolved = resolveAnnexureOrg({
+      departmentText: deptName,
+      areaText: areaName,
+      lookups,
+    });
+
+    if (resolved.valid) {
+      return buildOwnerSnapshot({
+        area: resolved.area || areaName || null,
+        department: resolved.department || deptName || null,
+        school: resolved.school || schoolName || null,
+        department_id: resolved.department_id,
+        school_id: resolved.school_id,
+        area_id: resolved.area_id || areaId || null,
+        source: 'ANNEXURE',
+        method: 'ANNEXURE',
+        unresolved: false,
+      });
+    }
+
+    // Fallback if partially resolved (has deptId)
+    if (resolved.department_id) {
+      return buildOwnerSnapshot({
+        area: resolved.area || areaName || null,
+        department: resolved.department || deptName || null,
+        school: resolved.school || schoolName || null,
+        department_id: resolved.department_id,
+        school_id: resolved.school_id || null,
+        area_id: resolved.area_id || areaId || null,
         source: 'ANNEXURE',
         method: 'ANNEXURE',
         unresolved: false,

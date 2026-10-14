@@ -90,3 +90,34 @@ test('ownerResolver: priority 4 - UNRESOLVED when no sources match', () => {
   assert.equal(res.unresolved, true);
   assert.equal(res.department_id, null);
 });
+
+test('ownerResolver: priority 3 - Annexure hint resolves when department is School (Computer and Data Sciences)', () => {
+  const { buildEnhancedLookups } = require('../ownership/entityResolver');
+  const enhancedLookups = buildEnhancedLookups({
+    schools: [
+      { id: 200, description: 'School of Computer and Data Sciences', code: 'SCDS' },
+    ],
+    departments: [
+      { id: 20, description: 'Data Science', school_id: 200 },
+    ],
+    areas: [
+      { id: 60, name: 'Data Analytics', department_id: 20 },
+    ],
+  });
+
+  const res = resolveOwner({
+    courseCode: 'DS101',
+    ownersMap: new Map(),
+    priorOfferingsMap: new Map(),
+    annexureHint: {
+      department: 'Computer and Data Sciences', // School name in department hint
+      area: 'Data Science',
+    },
+    lookups: enhancedLookups,
+  });
+
+  assert.equal(res.source, 'ANNEXURE');
+  assert.equal(res.school_id, 200);
+  assert.equal(res.department_id, 20);
+  assert.equal(res.unresolved, false);
+});

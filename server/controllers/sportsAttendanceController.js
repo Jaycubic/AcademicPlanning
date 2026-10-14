@@ -1628,41 +1628,50 @@ const sportsAttendanceController = {
     }
   },
 
-  // ─── Special Exemptions: U-Grade Students Listing ───────────────────────────
+  // ─── Get Students with 'U' Grade from Consolidated Attendance ───────────────
   async getUGradeStudents(req, res) {
     try {
-      const {
+      let {
         page = 1,
-        limit = 50,
+        limit = 25,
         search = '',
         sports_course = '',
         coach_name = '',
-        term = '',
-        exemption_status = 'all', // 'all', 'pending', 'exempted'
+        exemption_status = 'all', // 'all', 'exempted'
       } = req.query;
 
-      const offset = (parseInt(page) - 1) * parseInt(limit);
+      const pageNum = Math.max(1, parseInt(page) || 1);
+      const limitNum = Math.max(1, parseInt(limit) || 25);
+      const offset = (pageNum - 1) * limitNum;
 
-      // 1. Fetch active special exemptions
-      const activeExemptions = await SportsSpecialExemption.findAll({
-        where: { is_active: true },
-        raw: true,
-      });
+      // 1. Fetch active special exemptions (Sports Director / SportsSuperAdmin)
+      let activeExemptions = [];
+      try {
+        activeExemptions = await SportsSpecialExemption.findAll({
+          where: { is_active: true },
+          raw: true,
+        });
+      } catch (exErr) {
+        console.error('Error fetching special exemptions:', exErr.message);
+      }
       const exemptionMap = {};
       activeExemptions.forEach(ex => {
-        exemptionMap[`${ex.stu_num}_${ex.sports_course}_${ex.term}`] = ex;
+        exemptionMap[`${ex.stu_num}_${ex.sports_course}`] = ex;
+        if (ex.term) {
+          exemptionMap[`${ex.stu_num}_${ex.sports_course}_${ex.term}`] = ex;
+        }
       });
 
       // 2. Fetch MasterClass boosts
       let mcBoostRows = [];
+      let registrationRows = [];
       try {
         mcBoostRows = await SportsMasterClassAttendanceBoost.findAll({
           where: { attended: true },
-          include: [{
-            model: SportsMasterClassRegistration,
-            as: 'registration',
-            attributes: ['boosted_sport_course'],
-          }],
+          raw: true,
+        });
+        registrationRows = await SportsMasterClassRegistration.findAll({
+          attributes: ['id', 'boosted_sport_course'],
           raw: true,
         });
       } catch (e) {
@@ -1670,9 +1679,9 @@ const sportsAttendanceController = {
       }
       const mcBoostMap = {};
       mcBoostRows.forEach(b => {
-        const course = b['registration.boosted_sport_course'];
-        if (course) {
-          const key = `${b.stu_num}_${course}`;
+        const reg = registrationRows.find(r => r.id === b.registration_id);
+        if (reg && reg.boosted_sport_course) {
+          const key = `${b.stu_num}_${reg.boosted_sport_course}`;
           mcBoostMap[key] = (mcBoostMap[key] || 0) + parseFloat(b.boost_percentage || 10);
         }
       });
@@ -1689,71 +1698,91 @@ const sportsAttendanceController = {
       }
       const gradeOverrideMap = {};
       gradeOverrides.forEach(go => {
-        gradeOverrideMap[`${go.stu_num}_${go.sports_course}_${go.term}`] = go.new_grade;
+        gradeOverrideMap[`${go.stu_num}_${go.sports_course}`] = go.new_grade;
+        if (go.term) {
+          gradeOverrideMap[`${go.stu_num}_${go.sports_course}_${go.term}`] = go.new_grade;
+        }
       });
 
-      // 4. Query aggregated attendance records grouped by (stu_num, sports_course, coach_name, term)
-      let whereConditions = [];
-      if (search) {
-        whereConditions.push(`(sa.stu_num ILIKE '%${search}%' OR sa.student_name ILIKE '%${search}%' OR sa.sports_course ILIKE '%${search}%' OR sa.coach_name ILIKE '%${search}%')`);
-      }
-      if (sports_course) {
-        whereConditions.push(`sa.sports_course = '${sports_course}'`);
-      }
-      if (coach_name) {
-        whereConditions.push(`sa.coach_name = '${coach_name}'`);
-      }
-      if (term) {
-        whereConditions.push(`sa.term = ${term}`);
-      }
-
-      const whereStr = whereConditions.length > 0 ? `WHERE ${whereConditions.join(' AND ')}` : '';
-
-      const sql = `
-        SELECT 
-          sa.stu_num,
-          sa.student_name,
-          sa.sports_course,
-          sa.coach_name,
-          sa.term,
-          COUNT(CASE WHEN sa.attendance IN ('P', 'A') THEN 1 END) AS total_sessions,
-          COUNT(CASE WHEN sa.attendance = 'P' THEN 1 END) AS present_sessions,
-          COUNT(CASE WHEN sa.attendance = 'A' THEN 1 END) AS absent_sessions,
-          MAX(sa.grade) AS recorded_grade
+      // 4. Query raw attendance rows from app.sports_attendance
+      const rawQuery = `
+        SELECT sports_course, coach_name, student_name, stu_num, attendance, grade, term
         FROM app.sports_attendance sa
-        ${whereStr}
-        GROUP BY sa.stu_num, sa.student_name, sa.sports_course, sa.coach_name, sa.term
-        ORDER BY sa.student_name ASC, sa.sports_course ASC
       `;
+      const allRows = await SportsAttendance.sequelize.query(rawQuery, { type: Sequelize.QueryTypes.SELECT });
 
-      const allRows = await SportsAttendance.sequelize.query(sql, { type: Sequelize.QueryTypes.SELECT });
+      // 5. Exclude dropped students
+      let droppedSet = new Set();
+      try {
+        const droppedRecords = await SportsRegisteredStudents.findAll({
+          where: {
+            add_drop_date: { [Op.like]: '%DROPPED%' }
+          },
+          attributes: ['stu_num', 'sports_course'],
+          raw: true,
+        });
+        droppedSet = new Set(droppedRecords.map(r => `${r.stu_num}_${r.sports_course}`));
+      } catch (dropErr) {
+        console.error('Error querying dropped records:', dropErr.message);
+      }
 
-      // 5. Enrich rows
-      let enriched = allRows.map(row => {
-        const total = parseInt(row.total_sessions || 0);
-        const present = parseInt(row.present_sessions || 0);
-        const absent = parseInt(row.absent_sessions || 0);
-        const basePct = total > 0 ? Math.round((present / total) * 100) : 100;
-        
-        const mcKey = `${row.stu_num}_${row.sports_course}`;
-        const mcBoost = mcBoostMap[mcKey] || 0;
+      const activeRows = allRows.filter(row => !droppedSet.has(`${row.stu_num}_${row.sports_course}`));
 
-        const exKey = `${row.stu_num}_${row.sports_course}_${row.term}`;
-        const specialEx = exemptionMap[exKey] || null;
+      // 6. Aggregate into Consolidated Map by (stu_num, sports_course)
+      const consolidatedMap = {};
+      activeRows.forEach(row => {
+        const key = `${row.stu_num}_${row.sports_course}`;
+        if (!consolidatedMap[key]) {
+          consolidatedMap[key] = {
+            stu_num: row.stu_num,
+            student_name: row.student_name,
+            sports_course: row.sports_course,
+            coach_name: row.coach_name || 'N/A',
+            term: row.term || null,
+            total_sessions: 0,
+            present_sessions: 0,
+            absent_sessions: 0,
+            recorded_grade: row.grade || null,
+          };
+        }
+        consolidatedMap[key].total_sessions += 1;
+        if (row.attendance === 'P') {
+          consolidatedMap[key].present_sessions += 1;
+        } else {
+          consolidatedMap[key].absent_sessions += 1;
+        }
+        if (row.grade && !consolidatedMap[key].recorded_grade) {
+          consolidatedMap[key].recorded_grade = row.grade;
+        }
+      });
+
+      // 7. Calculate consolidated percentage and identify U-grade / exempted students
+      let enriched = Object.values(consolidatedMap).map(item => {
+        const total = item.total_sessions;
+        const present = item.present_sessions;
+        const absent = item.absent_sessions;
+        const basePct = total > 0 ? Math.round((present / total) * 100) : 0;
+
+        const boostKey = `${item.stu_num}_${item.sports_course}`;
+        const mcBoost = mcBoostMap[boostKey] || 0;
+
+        const specialEx = exemptionMap[boostKey] || (item.term ? exemptionMap[`${boostKey}_${item.term}`] : null);
         const exPct = specialEx ? parseFloat(specialEx.exemption_percentage || 0) : 0;
 
         const naturalBasePct = Math.min(100, Math.round(basePct + mcBoost));
         const finalPct = Math.min(100, Math.round(naturalBasePct + exPct));
         const naturalGrade = finalPct >= 75 ? 'S' : 'U';
-        const gradeOverride = gradeOverrideMap[exKey];
-        const finalGrade = gradeOverride || (specialEx ? specialEx.new_grade : naturalGrade);
+        const gradeOverride = gradeOverrideMap[boostKey] || (item.term ? gradeOverrideMap[`${boostKey}_${item.term}`] : null);
+        const finalGrade = gradeOverride || (specialEx ? specialEx.new_grade : (item.recorded_grade || naturalGrade));
+
+        const isNaturallyU = naturalBasePct < 75 || item.recorded_grade === 'U';
 
         return {
-          stu_num: row.stu_num,
-          student_name: row.student_name,
-          sports_course: row.sports_course,
-          coach_name: row.coach_name,
-          term: row.term,
+          stu_num: item.stu_num,
+          student_name: item.student_name,
+          sports_course: item.sports_course,
+          coach_name: item.coach_name,
+          term: item.term,
           total_sessions: total,
           present_sessions: present,
           absent_sessions: absent,
@@ -1765,42 +1794,66 @@ const sportsAttendanceController = {
           natural_grade: naturalGrade,
           special_exemption: specialEx,
           has_exemption: Boolean(specialEx),
-          is_u_grade: finalGrade === 'U' || (!specialEx && naturalBasePct < 75),
+          is_u_grade: isNaturallyU,
         };
       });
 
-      // 6. Filter by U-grade / Exemption criteria:
-      // Focus on students who naturally have U grade (< 75%) OR who have had an exemption applied
-      enriched = enriched.filter(item => {
-        const isOriginalU = (item.base_percentage + item.mc_boost_percentage) < 75 || item.grade === 'U';
-        if (!isOriginalU && !item.has_exemption) return false;
+      // 8. Filter down strictly to U-grade students and students who have had exemptions granted
+      const allUGradeStudents = enriched.filter(item => item.is_u_grade || item.has_exemption);
 
-        if (exemption_status === 'pending') {
-          return !item.has_exemption && item.grade === 'U';
-        }
-        if (exemption_status === 'exempted') {
-          return item.has_exemption;
-        }
-        return true;
+      // Compute top-level stats
+      const totalUGradeCount = allUGradeStudents.length;
+      const exemptionsAppliedCount = allUGradeStudents.filter(e => e.has_exemption).length;
+
+      // 9. Apply search, course, coach, and status filters
+      let filtered = allUGradeStudents;
+
+      if (exemption_status === 'exempted') {
+        filtered = filtered.filter(item => item.has_exemption);
+      }
+
+      if (sports_course) {
+        filtered = filtered.filter(item => item.sports_course === sports_course);
+      }
+
+      if (coach_name) {
+        filtered = filtered.filter(item => item.coach_name === coach_name);
+      }
+
+      if (search && search.trim()) {
+        const s = search.trim().toLowerCase();
+        filtered = filtered.filter(item =>
+          (item.stu_num && item.stu_num.toLowerCase().includes(s)) ||
+          (item.student_name && item.student_name.toLowerCase().includes(s)) ||
+          (item.sports_course && item.sports_course.toLowerCase().includes(s)) ||
+          (item.coach_name && item.coach_name.toLowerCase().includes(s))
+        );
+      }
+
+      // Sort alphabetically by student name, then sports course
+      filtered.sort((a, b) => {
+        const nameA = (a.student_name || '').toLowerCase();
+        const nameB = (b.student_name || '').toLowerCase();
+        if (nameA !== nameB) return nameA.localeCompare(nameB);
+        return (a.sports_course || '').localeCompare(b.sports_course || '');
       });
 
-      const total = enriched.length;
-      const paginated = enriched.slice(offset, offset + parseInt(limit));
+      const total = filtered.length;
+      const paginated = filtered.slice(offset, offset + limitNum);
 
       res.json({
         data: paginated,
         total,
-        page: parseInt(page),
-        pages: Math.ceil(total / parseInt(limit)),
+        page: pageNum,
+        pages: Math.ceil(total / limitNum) || 1,
         stats: {
-          total_u_grade: enriched.length,
-          exemptions_applied: enriched.filter(e => e.has_exemption).length,
-          pending_u_grade: enriched.filter(e => !e.has_exemption && e.grade === 'U').length,
+          total_u_grade: totalUGradeCount,
+          exemptions_applied: exemptionsAppliedCount,
         }
       });
     } catch (error) {
-      console.error('Error fetching U-grade students:', error);
-      res.status(500).json({ message: 'Error fetching U-grade students', error: error.message });
+      console.error('Error fetching consolidated U-grade students:', error);
+      res.status(500).json({ message: 'Error fetching consolidated U-grade students', error: error.message });
     }
   },
 

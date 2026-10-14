@@ -170,10 +170,15 @@ class SportsAttendanceService {
     }
   }
 
-  async getUGradeStudents(page = 1, limit = 50, filters = {}) {
+  async getUGradeStudents(pageOrParams = 1, limit = 50, filters = {}) {
+    let params = {};
+    if (typeof pageOrParams === 'object' && pageOrParams !== null) {
+      params = { page: 1, limit: 50, ...pageOrParams };
+    } else {
+      params = { page: pageOrParams, limit, ...filters };
+    }
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
-    const params = { page, limit, ...filters };
     try {
       const response = await axios.get(`${API_URL}/u-grade-students`, { params, headers, withCredentials: true });
       return response.data;

@@ -1,6 +1,5 @@
 // src/pages/SportsSpecialExemptionDashboard.jsx
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   Box,
   Flex,
@@ -23,7 +22,6 @@ import {
   Td,
   Badge,
   Checkbox,
-  Spinner,
   Skeleton,
   HStack,
   VStack,
@@ -45,7 +43,6 @@ import {
   AlertIcon,
   Tag,
   TagLabel,
-  Divider,
   ButtonGroup,
   Avatar,
   NumberInput,
@@ -62,12 +59,8 @@ import {
   CalendarIcon,
   SparklesIcon,
   CheckCircleIcon,
-  ArrowPathIcon,
   ExclamationTriangleIcon,
-  ClockIcon,
-  DocumentTextIcon,
   ArrowUturnLeftIcon,
-  ArrowDownTrayIcon,
   AcademicCapIcon,
   UserIcon,
 } from '@heroicons/react/24/outline';
@@ -89,42 +82,40 @@ const SUGGESTED_COMMENTS = [
 ];
 
 export default function SportsSpecialExemptionDashboard() {
-  const navigate = useNavigate();
   const toast = useToast();
   const currentUser = authService.getCurrentUser();
   const isAuthorized = currentUser && ALLOWED_EXEMPTION_ROLES.includes(currentUser.role);
 
-  // Theme colors
+  // Theme colors - matching the Flame sidebar dark blue theme
   const cardBg = useColorModeValue('white', 'gray.800');
   const borderColor = useColorModeValue('gray.200', 'gray.700');
-  const hoverRowBg = useColorModeValue('purple.50', 'gray.700');
+  const hoverRowBg = useColorModeValue('blue.50', 'gray.700');
   const tableHeaderBg = useColorModeValue('gray.50', 'gray.900');
   const textMuted = useColorModeValue('gray.600', 'gray.400');
-  const gradientHeader = 'linear-gradient(135deg, #1e1b4b 0%, #312e81 45%, #4338ca 100%)';
+  const primaryBlueGradient = 'linear-gradient(135deg, #1E3C72 0%, #2563eb 100%, #2A5298 50%)';
 
   // Data State
   const [students, setStudents] = useState([]);
-  const [stats, setStats] = useState({ total_u_grade: 0, exemptions_applied: 0, pending_u_grade: 0 });
+  const [stats, setStats] = useState({ total_u_grade: 0, exemptions_applied: 0 });
   const [isLoading, setIsLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalRecords, setTotalRecords] = useState(0);
   const [limit, setLimit] = useState(25);
 
-  // Filters
+  // Filters (Term filter removed as requested)
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [termFilter, setTermFilter] = useState('');
   const [sportFilter, setSportFilter] = useState('');
   const [coachFilter, setCoachFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all'); // 'all', 'pending', 'exempted'
+  const [statusFilter, setStatusFilter] = useState('all'); // 'all', 'exempted'
 
   // Dynamic filter options
   const [availableSports, setAvailableSports] = useState([]);
   const [availableCoaches, setAvailableCoaches] = useState([]);
 
   // Multi-Selection State
-  const [selectedKeys, setSelectedKeys] = useState(new Set()); // key: `${stu_num}_${sports_course}_${term}`
+  const [selectedKeys, setSelectedKeys] = useState(new Set()); // key: `${stu_num}_${sports_course}`
 
   // Exemption Modal State
   const {
@@ -132,7 +123,7 @@ export default function SportsSpecialExemptionDashboard() {
     onOpen: openExemptionModal,
     onClose: closeExemptionModal,
   } = useDisclosure();
-  const [targetStudents, setTargetStudents] = useState([]); // array of students for exemption
+  const [targetStudents, setTargetStudents] = useState([]);
   const [exemptionPercentage, setExemptionPercentage] = useState(30);
   const [directorComment, setDirectorComment] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -155,9 +146,6 @@ export default function SportsSpecialExemptionDashboard() {
   } = useDisclosure();
   const [calendarStudent, setCalendarStudent] = useState(null);
   const [calendarLoading, setCalendarLoading] = useState(false);
-
-  // Export state
-  const [isExporting, setIsExporting] = useState(false);
 
   // Debounce search
   useEffect(() => {
@@ -185,7 +173,7 @@ export default function SportsSpecialExemptionDashboard() {
     fetchFilterOptions();
   }, []);
 
-  // Fetch U-Grade Students
+  // Fetch Consolidated U-Grade Students
   const fetchStudents = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -193,7 +181,6 @@ export default function SportsSpecialExemptionDashboard() {
         page: currentPage,
         limit,
         search: debouncedSearch,
-        term: termFilter || undefined,
         sports_course: sportFilter || undefined,
         coach_name: coachFilter || undefined,
         exemption_status: statusFilter,
@@ -220,14 +207,14 @@ export default function SportsSpecialExemptionDashboard() {
     } finally {
       setIsLoading(false);
     }
-  }, [currentPage, limit, debouncedSearch, termFilter, sportFilter, coachFilter, statusFilter, toast]);
+  }, [currentPage, limit, debouncedSearch, sportFilter, coachFilter, statusFilter, toast]);
 
   useEffect(() => {
     fetchStudents();
   }, [fetchStudents]);
 
-  // Generate unique item key
-  const getItemKey = (item) => `${item.stu_num}_${item.sports_course}_${item.term}`;
+  // Unique item key based on consolidated course & student
+  const getItemKey = (item) => `${item.stu_num}_${item.sports_course}`;
 
   // Multi-Selection Handlers
   const handleSelectAll = (e) => {
@@ -265,8 +252,8 @@ export default function SportsSpecialExemptionDashboard() {
   // Open Single Exemption Modal
   const handleOpenSingleExemption = (student) => {
     setTargetStudents([student]);
-    // Pre-fill exemption to reach 75% if possible, or 30% default
-    const needed = Math.max(5, 75 - (student.base_percentage + (student.mc_boost_percentage || 0)));
+    const naturalTotal = student.base_percentage + (student.mc_boost_percentage || 0);
+    const needed = Math.max(5, 75 - naturalTotal);
     const currentEx = student.special_exemption?.exemption_percentage;
     setExemptionPercentage(currentEx ? parseFloat(currentEx) : needed);
     setDirectorComment(student.special_exemption?.comment || '');
@@ -311,7 +298,7 @@ export default function SportsSpecialExemptionDashboard() {
         students: targetStudents.map(s => ({
           stu_num: s.stu_num,
           sports_course: s.sports_course,
-          term: s.term,
+          term: s.term || 1,
           student_name: s.student_name,
           coach_name: s.coach_name,
         })),
@@ -361,7 +348,7 @@ export default function SportsSpecialExemptionDashboard() {
       const res = await sportsAttendanceService.revertSpecialExemption({
         stu_num: revertTarget.stu_num,
         sports_course: revertTarget.sports_course,
-        term: revertTarget.term,
+        term: revertTarget.term || 1,
         reason: revertReason.trim() || 'Reverted by Sports Director',
       });
 
@@ -410,34 +397,6 @@ export default function SportsSpecialExemptionDashboard() {
     }
   };
 
-  // Export Consolidated Data
-  const handleExportData = async () => {
-    setIsExporting(true);
-    try {
-      await sportsAttendanceService.exportData({
-        term: termFilter || undefined,
-        sports_course: sportFilter || undefined,
-        coach_name: coachFilter || undefined,
-      });
-      toast({
-        title: 'Export Started',
-        description: 'Excel download with Sports Director Percentage & Comment columns is generating.',
-        status: 'success',
-        duration: 3000,
-      });
-    } catch (err) {
-      console.error('Export error:', err);
-      toast({
-        title: 'Export Failed',
-        description: err.message,
-        status: 'error',
-        duration: 4000,
-      });
-    } finally {
-      setIsExporting(false);
-    }
-  };
-
   // Live calculation preview in modal
   const modalPreview = useMemo(() => {
     if (targetStudents.length === 0) return null;
@@ -478,139 +437,9 @@ export default function SportsSpecialExemptionDashboard() {
 
   return (
     <Box minH="100vh" p={{ base: 4, md: 6 }} bg={useColorModeValue('gray.50', 'gray.900')}>
-      {/* ─── Hero Header ────────────────────────────────────────────────────────── */}
-      <Box
-        borderRadius="2xl"
-        p={{ base: 6, md: 8 }}
-        mb={6}
-        color="white"
-        background={gradientHeader}
-        boxShadow="0 10px 25px -5px rgba(30, 27, 75, 0.4), 0 8px 10px -6px rgba(30, 27, 75, 0.3)"
-        position="relative"
-        overflow="hidden"
-      >
-        {/* Subtle decorative glow circles */}
-        <Box
-          position="absolute"
-          top="-40px"
-          right="-40px"
-          w="220px"
-          h="220px"
-          borderRadius="full"
-          bg="purple.500"
-          opacity="0.2"
-          filter="blur(50px)"
-          pointerEvents="none"
-        />
-        <Box
-          position="absolute"
-          bottom="-60px"
-          left="20%"
-          w="260px"
-          h="260px"
-          borderRadius="full"
-          bg="blue.400"
-          opacity="0.15"
-          filter="blur(60px)"
-          pointerEvents="none"
-        />
-
-        <Flex
-          direction={{ base: 'column', md: 'row' }}
-          justify="space-between"
-          align={{ base: 'start', md: 'center' }}
-          gap={4}
-          position="relative"
-          zIndex={1}
-        >
-          <VStack align="start" spacing={2} maxW="720px">
-            <HStack spacing={2} flexWrap="wrap">
-              <Badge
-                colorScheme="yellow"
-                variant="solid"
-                px={3}
-                py={1}
-                borderRadius="full"
-                fontSize="xs"
-                textTransform="uppercase"
-                letterSpacing="wider"
-                fontWeight="bold"
-              >
-                ⭐ Sports Director Exclusive
-              </Badge>
-              <Badge
-                bg="whiteAlpha.300"
-                color="white"
-                px={3}
-                py={1}
-                borderRadius="full"
-                fontSize="xs"
-              >
-                Special Attendance Exemptions
-              </Badge>
-              <Badge
-                colorScheme="red"
-                variant="subtle"
-                px={2.5}
-                py={1}
-                borderRadius="full"
-                fontSize="xs"
-              >
-                U-Grade Focus (&lt;75%)
-              </Badge>
-            </HStack>
-
-            <Heading size={{ base: 'lg', md: 'xl' }} fontWeight="extrabold" letterSpacing="tight">
-              Special Attendance Exemption Dashboard
-            </Heading>
-
-            <Text fontSize={{ base: 'sm', md: 'md' }} color="purple.100" lineHeight="tall">
-              Directly review at-risk students with &ldquo;U&rdquo; grades (&lt;75% attendance). Sports Director can grant
-              arbitrary exemption percentages individually or in batch with open justifications. Attendance recalculates in real-time,
-              promoting eligible students to &ldquo;S&rdquo; grade.
-            </Text>
-          </VStack>
-
-          <HStack spacing={3} flexWrap="wrap">
-            <Button
-              leftIcon={<DocumentTextIcon className="w-5 h-5" />}
-              size="sm"
-              variant="outline"
-              color="white"
-              borderColor="whiteAlpha.400"
-              _hover={{ bg: 'whiteAlpha.200', borderColor: 'white' }}
-              onClick={() => navigate('/sports-attendance-override-logs')}
-            >
-              Exemption Logs
-            </Button>
-            <Button
-              leftIcon={<ArrowDownTrayIcon className="w-5 h-5" />}
-              size="sm"
-              colorScheme="yellow"
-              isLoading={isExporting}
-              loadingText="Exporting"
-              onClick={handleExportData}
-            >
-              Export with Director Columns
-            </Button>
-            <IconButton
-              icon={<ArrowPathIcon className="w-5 h-5" />}
-              size="sm"
-              variant="outline"
-              color="white"
-              borderColor="whiteAlpha.400"
-              _hover={{ bg: 'whiteAlpha.200' }}
-              aria-label="Refresh data"
-              isLoading={isLoading}
-              onClick={fetchStudents}
-            />
-          </HStack>
-        </Flex>
-      </Box>
-
       {/* ─── Role Warning if not authorized ────────────────────────────────────────── */}
       {!isAuthorized && (
-        <Alert status="warning" borderRadius="xl" mb={6}>
+        <Alert status="warning" borderRadius="xl" mb={4}>
           <AlertIcon />
           <Box>
             <Text fontWeight="bold">Read-Only Mode</Text>
@@ -622,20 +451,28 @@ export default function SportsSpecialExemptionDashboard() {
         </Alert>
       )}
 
-      {/* ─── Metric / Summary Cards ────────────────────────────────────────────── */}
-      <SimpleGrid columns={{ base: 1, sm: 2, lg: 4 }} spacing={4} mb={6}>
-        <Card bg={cardBg} borderRadius="xl" borderWidth="1px" borderColor={borderColor} shadow="sm">
+      {/* ─── Metric / Summary Cards (Only 2 cards as requested) ────────────────── */}
+      <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={4} mb={5}>
+        <Card
+          bg={cardBg}
+          borderRadius="xl"
+          borderWidth="1px"
+          borderColor={borderColor}
+          shadow="sm"
+          _hover={{ borderColor: 'blue.300', transform: 'translateY(-1px)' }}
+          transition="all 0.2s ease"
+        >
           <CardBody p={5}>
             <Flex justify="space-between" align="center">
               <Box>
                 <Text fontSize="xs" fontWeight="bold" textTransform="uppercase" color={textMuted}>
-                  Students with &ldquo;U&rdquo; Grade
+                  Students with &ldquo;U&rdquo; Grade (&lt;75%)
                 </Text>
                 <Heading size="lg" color="red.500" mt={1}>
                   {stats.total_u_grade}
                 </Heading>
                 <Text fontSize="xs" color={textMuted} mt={1}>
-                  Total below 75% attendance threshold
+                  Total students with &lt;75% attendance / U grade
                 </Text>
               </Box>
               <Box p={3} borderRadius="xl" bg="red.50" color="red.600">
@@ -645,66 +482,30 @@ export default function SportsSpecialExemptionDashboard() {
           </CardBody>
         </Card>
 
-        <Card bg={cardBg} borderRadius="xl" borderWidth="1px" borderColor={borderColor} shadow="sm">
+        <Card
+          bg={cardBg}
+          borderRadius="xl"
+          borderWidth="1px"
+          borderColor={borderColor}
+          shadow="sm"
+          _hover={{ borderColor: 'blue.300', transform: 'translateY(-1px)' }}
+          transition="all 0.2s ease"
+        >
           <CardBody p={5}>
             <Flex justify="space-between" align="center">
               <Box>
                 <Text fontSize="xs" fontWeight="bold" textTransform="uppercase" color={textMuted}>
                   Exemptions Granted
                 </Text>
-                <Heading size="lg" color="purple.600" mt={1}>
+                <Heading size="lg" color="blue.600" mt={1}>
                   {stats.exemptions_applied}
                 </Heading>
-                <Text fontSize="xs" color="purple.600" fontWeight="medium" mt={1}>
+                <Text fontSize="xs" color="blue.600" fontWeight="medium" mt={1}>
                   ⭐ Promoted by Sports Director
                 </Text>
               </Box>
-              <Box p={3} borderRadius="xl" bg="purple.50" color="purple.600">
+              <Box p={3} borderRadius="xl" bg="blue.50" color="blue.600">
                 <SparklesIcon style={{ width: '28px', height: '28px' }} />
-              </Box>
-            </Flex>
-          </CardBody>
-        </Card>
-
-        <Card bg={cardBg} borderRadius="xl" borderWidth="1px" borderColor={borderColor} shadow="sm">
-          <CardBody p={5}>
-            <Flex justify="space-between" align="center">
-              <Box>
-                <Text fontSize="xs" fontWeight="bold" textTransform="uppercase" color={textMuted}>
-                  Pending Director Action
-                </Text>
-                <Heading size="lg" color="orange.500" mt={1}>
-                  {stats.pending_u_grade}
-                </Heading>
-                <Text fontSize="xs" color="orange.600" fontWeight="medium" mt={1}>
-                  Awaiting review or justification
-                </Text>
-              </Box>
-              <Box p={3} borderRadius="xl" bg="orange.50" color="orange.600">
-                <ClockIcon style={{ width: '28px', height: '28px' }} />
-              </Box>
-            </Flex>
-          </CardBody>
-        </Card>
-
-        <Card bg={cardBg} borderRadius="xl" borderWidth="1px" borderColor={borderColor} shadow="sm">
-          <CardBody p={5}>
-            <Flex justify="space-between" align="center">
-              <Box>
-                <Text fontSize="xs" fontWeight="bold" textTransform="uppercase" color={textMuted}>
-                  Director Action Rate
-                </Text>
-                <Heading size="lg" color="teal.600" mt={1}>
-                  {stats.total_u_grade > 0
-                    ? `${Math.round((stats.exemptions_applied / stats.total_u_grade) * 100)}%`
-                    : '100%'}
-                </Heading>
-                <Text fontSize="xs" color={textMuted} mt={1}>
-                  {stats.exemptions_applied} of {stats.total_u_grade} addressed
-                </Text>
-              </Box>
-              <Box p={3} borderRadius="xl" bg="teal.50" color="teal.600">
-                <CheckCircleIcon style={{ width: '28px', height: '28px' }} />
               </Box>
             </Flex>
           </CardBody>
@@ -712,20 +513,21 @@ export default function SportsSpecialExemptionDashboard() {
       </SimpleGrid>
 
       {/* ─── Filter & Search Bar ──────────────────────────────────────────────── */}
-      <Card bg={cardBg} borderRadius="xl" borderWidth="1px" borderColor={borderColor} shadow="sm" mb={6}>
+      <Card bg={cardBg} borderRadius="xl" borderWidth="1px" borderColor={borderColor} shadow="sm" mb={5}>
         <CardBody p={4}>
           <Flex direction={{ base: 'column', md: 'row' }} gap={3} align={{ base: 'stretch', md: 'center' }}>
             {/* Search Input */}
-            <InputGroup maxW={{ base: '100%', md: '320px' }}>
+            <InputGroup maxW={{ base: '100%', md: '340px' }}>
               <InputLeftElement pointerEvents="none">
                 <MagnifyingGlassIcon style={{ width: '18px', height: '18px', color: '#9CA3AF' }} />
               </InputLeftElement>
               <Input
-                placeholder="Search student or ID..."
+                placeholder="Search student name, ID, or course..."
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 borderRadius="lg"
                 fontSize="sm"
+                focusBorderColor="blue.500"
               />
               {searchInput && (
                 <InputRightElement>
@@ -740,12 +542,12 @@ export default function SportsSpecialExemptionDashboard() {
               )}
             </InputGroup>
 
-            {/* Status Tabs / Segmented Filter */}
+            {/* Status Tabs: All U-Grade vs Exempted (Pending Review removed as requested) */}
             <HStack spacing={1} bg={useColorModeValue('gray.100', 'gray.700')} p={1} borderRadius="lg">
               <Button
                 size="sm"
                 variant={statusFilter === 'all' ? 'solid' : 'ghost'}
-                colorScheme={statusFilter === 'all' ? 'purple' : 'gray'}
+                colorScheme={statusFilter === 'all' ? 'blue' : 'gray'}
                 borderRadius="md"
                 fontSize="xs"
                 onClick={() => { setStatusFilter('all'); setCurrentPage(1); }}
@@ -754,18 +556,8 @@ export default function SportsSpecialExemptionDashboard() {
               </Button>
               <Button
                 size="sm"
-                variant={statusFilter === 'pending' ? 'solid' : 'ghost'}
-                colorScheme={statusFilter === 'pending' ? 'red' : 'gray'}
-                borderRadius="md"
-                fontSize="xs"
-                onClick={() => { setStatusFilter('pending'); setCurrentPage(1); }}
-              >
-                Pending Review ({stats.pending_u_grade})
-              </Button>
-              <Button
-                size="sm"
                 variant={statusFilter === 'exempted' ? 'solid' : 'ghost'}
-                colorScheme={statusFilter === 'exempted' ? 'green' : 'gray'}
+                colorScheme={statusFilter === 'exempted' ? 'blue' : 'gray'}
                 borderRadius="md"
                 fontSize="xs"
                 onClick={() => { setStatusFilter('exempted'); setCurrentPage(1); }}
@@ -779,9 +571,10 @@ export default function SportsSpecialExemptionDashboard() {
               placeholder="All Sports Courses"
               value={sportFilter}
               onChange={(e) => { setSportFilter(e.target.value); setCurrentPage(1); }}
-              maxW={{ base: '100%', md: '200px' }}
+              maxW={{ base: '100%', md: '220px' }}
               borderRadius="lg"
               fontSize="sm"
+              focusBorderColor="blue.500"
             >
               {availableSports.map(s => (
                 <option key={s} value={s}>{s}</option>
@@ -793,31 +586,17 @@ export default function SportsSpecialExemptionDashboard() {
               placeholder="All Coaches"
               value={coachFilter}
               onChange={(e) => { setCoachFilter(e.target.value); setCurrentPage(1); }}
-              maxW={{ base: '100%', md: '180px' }}
+              maxW={{ base: '100%', md: '200px' }}
               borderRadius="lg"
               fontSize="sm"
+              focusBorderColor="blue.500"
             >
               {availableCoaches.map(c => (
                 <option key={c} value={c}>{c}</option>
               ))}
             </Select>
 
-            {/* Term Filter */}
-            <Select
-              placeholder="All Terms"
-              value={termFilter}
-              onChange={(e) => { setTermFilter(e.target.value); setCurrentPage(1); }}
-              maxW={{ base: '100%', md: '140px' }}
-              borderRadius="lg"
-              fontSize="sm"
-            >
-              <option value="1">Term 1</option>
-              <option value="2">Term 2</option>
-              <option value="3">Term 3</option>
-              <option value="4">Term 4</option>
-            </Select>
-
-            {(debouncedSearch || sportFilter || coachFilter || termFilter || statusFilter !== 'all') && (
+            {(debouncedSearch || sportFilter || coachFilter || statusFilter !== 'all') && (
               <Button
                 size="sm"
                 variant="ghost"
@@ -827,7 +606,6 @@ export default function SportsSpecialExemptionDashboard() {
                   setDebouncedSearch('');
                   setSportFilter('');
                   setCoachFilter('');
-                  setTermFilter('');
                   setStatusFilter('all');
                   setCurrentPage(1);
                 }}
@@ -839,17 +617,17 @@ export default function SportsSpecialExemptionDashboard() {
         </CardBody>
       </Card>
 
-      {/* ─── Batch Actions Floating Toolbar ────────────────────────────────────── */}
+      {/* ─── Batch Actions Toolbar (Matching Sidebar Dark Blue) ────────────────── */}
       {selectedKeys.size > 0 && (
         <Card
-          bg="purple.900"
+          background={primaryBlueGradient}
           color="white"
           borderRadius="xl"
           p={3}
           mb={4}
-          boxShadow="xl"
+          boxShadow="lg"
           borderWidth="1px"
-          borderColor="purple.700"
+          borderColor="blue.700"
         >
           <Flex justify="space-between" align="center" flexWrap="wrap" gap={3}>
             <HStack spacing={3}>
@@ -857,7 +635,7 @@ export default function SportsSpecialExemptionDashboard() {
                 {selectedKeys.size} Selected
               </Badge>
               <Text fontSize="sm" fontWeight="medium">
-                Students ready for batch Sports Director Special Exemption
+                Students selected for batch Sports Director Special Exemption
               </Text>
             </HStack>
 
@@ -865,7 +643,7 @@ export default function SportsSpecialExemptionDashboard() {
               <Button
                 size="sm"
                 variant="ghost"
-                color="whiteAlpha.800"
+                color="whiteAlpha.900"
                 _hover={{ bg: 'whiteAlpha.200' }}
                 onClick={() => setSelectedKeys(new Set())}
               >
@@ -897,7 +675,7 @@ export default function SportsSpecialExemptionDashboard() {
                     isChecked={isAllSelected}
                     isIndeterminate={selectedKeys.size > 0 && !isAllSelected}
                     onChange={handleSelectAll}
-                    colorScheme="purple"
+                    colorScheme="blue"
                   />
                 </Th>
                 <Th>Student</Th>
@@ -924,7 +702,7 @@ export default function SportsSpecialExemptionDashboard() {
                 <Tr>
                   <Td colSpan={10} textAlign="center" py={12}>
                     <VStack spacing={3}>
-                      <Box p={3} borderRadius="full" bg="gray.100" color="gray.500">
+                      <Box p={3} borderRadius="full" bg="blue.50" color="blue.500">
                         <AcademicCapIcon style={{ width: '36px', height: '36px' }} />
                       </Box>
                       <Text fontWeight="bold" fontSize="md">
@@ -955,7 +733,7 @@ export default function SportsSpecialExemptionDashboard() {
                         <Checkbox
                           isChecked={isSelected}
                           onChange={() => handleToggleSelect(student)}
-                          colorScheme="purple"
+                          colorScheme="blue"
                         />
                       </Td>
 
@@ -972,16 +750,9 @@ export default function SportsSpecialExemptionDashboard() {
                             <Text fontWeight="bold" fontSize="sm" color={useColorModeValue('gray.800', 'white')}>
                               {student.student_name}
                             </Text>
-                            <HStack spacing={1}>
-                              <Badge variant="outline" fontSize="xs" colorScheme="gray">
-                                {student.stu_num}
-                              </Badge>
-                              {student.term && (
-                                <Badge colorScheme="purple" fontSize="2xs">
-                                  T{student.term}
-                                </Badge>
-                              )}
-                            </HStack>
+                            <Badge variant="outline" fontSize="xs" colorScheme="gray">
+                              {student.stu_num}
+                            </Badge>
                           </Box>
                         </HStack>
                       </Td>
@@ -1044,7 +815,7 @@ export default function SportsSpecialExemptionDashboard() {
                             placement="top"
                           >
                             <Badge
-                              colorScheme="purple"
+                              colorScheme="blue"
                               variant="solid"
                               px={2.5}
                               py={1}
@@ -1073,7 +844,7 @@ export default function SportsSpecialExemptionDashboard() {
                               {student.final_percentage}%
                             </Text>
                             {hasEx && (
-                              <Text fontSize="2xs" color="purple.600" fontWeight="bold">
+                              <Text fontSize="2xs" color="blue.600" fontWeight="bold">
                                 ({student.base_percentage + (student.mc_boost_percentage || 0)}% + {student.exemption_percentage}%)
                               </Text>
                             )}
@@ -1127,7 +898,7 @@ export default function SportsSpecialExemptionDashboard() {
                             >
                               <Button
                                 size="xs"
-                                colorScheme="purple"
+                                colorScheme="blue"
                                 variant={hasEx ? 'outline' : 'solid'}
                                 leftIcon={<SparklesIcon style={{ width: '13px', height: '13px' }} />}
                                 onClick={() => handleOpenSingleExemption(student)}
@@ -1203,6 +974,7 @@ export default function SportsSpecialExemptionDashboard() {
               isDisabled={currentPage <= 1}
               onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
               variant="outline"
+              colorScheme="blue"
             >
               Previous
             </Button>
@@ -1215,6 +987,7 @@ export default function SportsSpecialExemptionDashboard() {
               isDisabled={currentPage >= totalPages}
               onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
               variant="outline"
+              colorScheme="blue"
             >
               Next
             </Button>
@@ -1226,8 +999,8 @@ export default function SportsSpecialExemptionDashboard() {
       <Modal isOpen={isExemptionOpen} onClose={closeExemptionModal} size="xl" isCentered>
         <ModalOverlay backdropFilter="blur(4px)" />
         <ModalContent borderRadius="2xl" overflow="hidden">
-          {/* Modal Gradient Header */}
-          <Box bg={gradientHeader} color="white" px={6} py={5}>
+          {/* Modal Header with Sidebar Dark Blue Gradient */}
+          <Box background={primaryBlueGradient} color="white" px={6} py={5}>
             <Flex justify="space-between" align="center">
               <HStack spacing={2}>
                 <Box p={2} borderRadius="lg" bg="whiteAlpha.200">
@@ -1235,7 +1008,7 @@ export default function SportsSpecialExemptionDashboard() {
                 </Box>
                 <Box>
                   <Heading size="md">Sports Director Special Exemption</Heading>
-                  <Text fontSize="xs" color="purple.200">
+                  <Text fontSize="xs" color="blue.100">
                     {targetStudents.length === 1
                       ? `Applying exemption for ${targetStudents[0].student_name} (${targetStudents[0].stu_num})`
                       : `Batch exemption for ${targetStudents.length} selected students`}
@@ -1248,21 +1021,21 @@ export default function SportsSpecialExemptionDashboard() {
 
           <ModalBody p={6}>
             <VStack spacing={5} align="stretch">
-              {/* Target Students Summary */}
+              {/* Target Students Summary (Batch Mode) */}
               {targetStudents.length > 1 && (
                 <Box
                   p={3}
-                  bg="purple.50"
+                  bg="blue.50"
                   borderRadius="xl"
                   borderWidth="1px"
-                  borderColor="purple.200"
+                  borderColor="blue.200"
                 >
-                  <Text fontSize="xs" fontWeight="bold" color="purple.800" mb={1}>
+                  <Text fontSize="xs" fontWeight="bold" color="blue.800" mb={1}>
                     Selected Students ({targetStudents.length}):
                   </Text>
                   <Flex wrap="wrap" gap={1.5} maxH="80px" overflowY="auto">
                     {targetStudents.map(s => (
-                      <Tag key={s.stu_num} size="sm" colorScheme="purple" borderRadius="full">
+                      <Tag key={s.stu_num} size="sm" colorScheme="blue" borderRadius="full">
                         <TagLabel>{s.student_name} ({s.stu_num})</TagLabel>
                       </Tag>
                     ))}
@@ -1272,7 +1045,12 @@ export default function SportsSpecialExemptionDashboard() {
 
               {/* Real-time Calculation Preview Card */}
               {modalPreview && (
-                <Card bg={modalPreview.isSingle ? (modalPreview.projectedGrade === 'S' ? 'green.50' : 'orange.50') : 'purple.50'} borderRadius="xl" borderWidth="1px" borderColor={modalPreview.isSingle ? (modalPreview.projectedGrade === 'S' ? 'green.300' : 'orange.300') : 'purple.300'}>
+                <Card
+                  bg={modalPreview.isSingle ? (modalPreview.projectedGrade === 'S' ? 'green.50' : 'orange.50') : 'blue.50'}
+                  borderRadius="xl"
+                  borderWidth="1px"
+                  borderColor={modalPreview.isSingle ? (modalPreview.projectedGrade === 'S' ? 'green.300' : 'orange.300') : 'blue.300'}
+                >
                   <CardBody p={4}>
                     {modalPreview.isSingle ? (
                       <VStack spacing={2} align="stretch">
@@ -1299,10 +1077,10 @@ export default function SportsSpecialExemptionDashboard() {
                               {modalPreview.naturalTotal}%
                             </Text>
                           </Box>
-                          <Text fontSize="xl" fontWeight="bold" color="purple.500">+</Text>
+                          <Text fontSize="xl" fontWeight="bold" color="blue.500">+</Text>
                           <Box textAlign="center">
-                            <Text fontSize="xs" color="purple.600" fontWeight="bold">Exemption</Text>
-                            <Text fontSize="lg" fontWeight="bold" color="purple.600">
+                            <Text fontSize="xs" color="blue.600" fontWeight="bold">Exemption</Text>
+                            <Text fontSize="lg" fontWeight="bold" color="blue.600">
                               +{parseFloat(exemptionPercentage) || 0}%
                             </Text>
                           </Box>
@@ -1328,10 +1106,10 @@ export default function SportsSpecialExemptionDashboard() {
                     ) : (
                       <HStack justify="space-between" align="center">
                         <Box>
-                          <Text fontSize="xs" fontWeight="bold" color="purple.800">
+                          <Text fontSize="xs" fontWeight="bold" color="blue.800">
                             Batch Rule Flow Projection
                           </Text>
-                          <Text fontSize="sm" color="purple.900" mt={0.5}>
+                          <Text fontSize="sm" color="blue.900" mt={0.5}>
                             Adding <b>+{modalPreview.addedPct}%</b> will promote <b>{modalPreview.willPassCount}</b> of <b>{modalPreview.totalSelected}</b> students to Grade &ldquo;S&rdquo;.
                           </Text>
                         </Box>
@@ -1350,7 +1128,7 @@ export default function SportsSpecialExemptionDashboard() {
                   <Text fontSize="sm" fontWeight="bold">
                     Special Exemption Percentage (+%) *
                   </Text>
-                  <Text fontSize="xs" color="purple.600" fontWeight="medium">
+                  <Text fontSize="xs" color="blue.600" fontWeight="medium">
                     Added directly to final attendance
                   </Text>
                 </Flex>
@@ -1361,7 +1139,7 @@ export default function SportsSpecialExemptionDashboard() {
                     <Button
                       key={val}
                       flex="1"
-                      colorScheme={parseFloat(exemptionPercentage) === val ? 'purple' : 'gray'}
+                      colorScheme={parseFloat(exemptionPercentage) === val ? 'blue' : 'gray'}
                       variant={parseFloat(exemptionPercentage) === val ? 'solid' : 'outline'}
                       onClick={() => setExemptionPercentage(val)}
                     >
@@ -1377,6 +1155,7 @@ export default function SportsSpecialExemptionDashboard() {
                   min={1}
                   max={100}
                   step={1}
+                  focusBorderColor="blue.500"
                 >
                   <NumberInputField borderRadius="lg" placeholder="Enter custom percentage (e.g. 30)" />
                   <NumberInputStepper>
@@ -1408,6 +1187,7 @@ export default function SportsSpecialExemptionDashboard() {
                   rows={3}
                   fontSize="sm"
                   mb={2}
+                  focusBorderColor="blue.500"
                 />
 
                 {/* Quick Suggestion Chips */}
@@ -1424,7 +1204,7 @@ export default function SportsSpecialExemptionDashboard() {
                         colorScheme="gray"
                         borderRadius="md"
                         cursor="pointer"
-                        _hover={{ bg: 'purple.100', color: 'purple.800' }}
+                        _hover={{ bg: 'blue.100', color: 'blue.800' }}
                         onClick={() => setDirectorComment(chip)}
                       >
                         <TagLabel fontSize="2xs">{chip}</TagLabel>
@@ -1441,7 +1221,7 @@ export default function SportsSpecialExemptionDashboard() {
               Cancel
             </Button>
             <Button
-              colorScheme="purple"
+              colorScheme="blue"
               leftIcon={<SparklesIcon style={{ width: '18px', height: '18px' }} />}
               isLoading={isSubmitting}
               loadingText="Applying Exemption..."
@@ -1487,6 +1267,7 @@ export default function SportsSpecialExemptionDashboard() {
                     onChange={(e) => setRevertReason(e.target.value)}
                     size="sm"
                     borderRadius="md"
+                    focusBorderColor="blue.500"
                   />
                 </Box>
               </VStack>

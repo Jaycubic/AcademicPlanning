@@ -130,7 +130,6 @@ const cycleController = {
         const candidate = await PlanCycle.findOne({
           include: [{
             model: PlanOffering,
-            as: 'offerings',
             where: { status: 'ACTIVE' },
             attributes: [],
             required: true,

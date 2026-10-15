@@ -1,0 +1,723 @@
+// server/service/planning/review/courseReviewService.js
+'use strict';
+
+const { Op, QueryTypes } = require('sequelize');
+const { assertEditable } = require('../workflow/stageGuard');
+const { bumpVersion } = require('../workflow/stageService');
+const { logAudit, logChangeSet } = require('../auditLogger');
+const { registerStageExport, addTableSheet } = require('../workflow/exportKit');
+
+function getUserId(user) {
+  if (!user) return null;
+  return user.userId ? parseInt(user.userId, 10) : (user.id ? parseInt(user.id, 10) : null);
+}
+
+/**
+ * Returns course review rows with headcount, decisions, and projections.
+ *
+ * Joins v_plan_course_headcount with plan_course_decision and plan_capacity_review.
+ * Also left-joins prior cycle headcount from plan_offering.demand_count.
+ *
+ * @param {number} cycleId
+ * @param {object} query - filters: batch, department, area, attribute, decision, search, groupByCourse
+ * @returns {Promise<{data: array[], total: number, page: number, pages: number}>}
+ */
+async function getCourses(cycleId, query = {}) {
+  const {
+    PlanCycle,
+    PlanCourseDecision,
+    PlanCapacityReview,
+    PlanOffering,
+  } = require('../../models/planning');
+  const sequelize = PlanCourseDecision.sequelize;
+
+  const cycle = await PlanCycle.findByPk(cycleId);
+  if (!cycle) {
+    const error = new Error(`Cycle ${cycleId} not found`);
+    error.status = 404;
+    throw error;
+  }
+
+  const {
+    batch,
+    department,
+    area,
+    attribute,
+    decision,
+    search,
+    groupByCourse = 'false',
+    page = 1,
+    limit = 100,
+  } = query;
+
+  const offset = (parseInt(page, 10) - 1) * parseInt(limit, 10);
+  const shouldGroupByCourse = groupByCourse === 'true';
+
+  // Build WHERE clauses
+  const whereClauses = [];
+  const replacements = { cycleId };
+
+  if (batch) {
+    whereClauses.push('v.batch = :batch');
+    replacements.batch = batch;
+  }
+  if (department) {
+    whereClauses.push('v.department = :department');
+    replacements.department = department;
+  }
+  if (area) {
+    whereClauses.push('v.area = :area');
+    replacements.area = area;
+  }
+  if (attribute) {
+    whereClauses.push('v.attribute = :attribute');
+    replacements.attribute = attribute;
+  }
+  if (decision) {
+    whereClauses.push('COALESCE(dcd.decision, \'ACTIVE\') = :decision');
+    replacements.decision = decision;
+  }
+  if (search) {
+    whereClauses.push('(v.course_code ILIKE :search OR v.course_title ILIKE :search)');
+    replacements.search = `%${search}%`;
+  }
+
+  const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
+
+  // Prior cycle headcount subquery
+  const priorCycleId = cycle.prior_cycle_id;
+  const priorJoin = priorCycleId
+    ? `LEFT JOIN app.plan_offering po
+       ON po.cycle_id = ${priorCycleId}
+       AND po.course_code = v.course_code
+       AND (po.batch_shifted = v.batch OR po.batch = v.batch)`
+    : '';
+
+  // Group by vs detail query
+  let selectFields, groupByFields;
+
+  if (shouldGroupByCourse) {
+    // Group by course_code (roll up batches)
+    selectFields = `
+      v.course_code,
+      MAX(v.course_title) AS course_title,
+      MAX(v.credits) AS credits,
+      MAX(v.attribute) AS attribute,
+      MAX(v.department) AS department,
+      MAX(v.area) AS area,
+      MAX(v.alloc_class) AS alloc_class,
+      SUM(v.headcount) AS headcount,
+      SUM(v.allocated) AS allocated,
+      SUM(v.eligible) AS eligible,
+      SUM(v.selected) AS selected,
+      SUM(v.forced) AS forced,
+      SUM(v.conflicts) AS conflicts,
+      MAX(po.demand_count) AS prior_headcount,
+      SUM(v.headcount) - MAX(po.demand_count) AS delta,
+      COUNT(DISTINCT v.batch) AS batch_count,
+      ARRAY_AGG(DISTINCT v.batch) AS batches,
+      MAX(COALESCE(dcd.decision, 'ACTIVE')) AS decision,
+      MAX(dcd.reason_code) AS reason_code,
+      MAX(dcd.reason) AS reason
+    `;
+    groupByFields = 'GROUP BY v.course_code';
+  } else {
+    // Detail rows (batch + semester)
+    selectFields = `
+      v.batch,
+      v.semester_norm,
+      v.course_code,
+      v.course_title,
+      v.credits,
+      v.attribute,
+      v.department,
+      v.area,
+      v.alloc_class,
+      v.headcount,
+      v.allocated,
+      v.eligible,
+      v.selected,
+      v.forced,
+      v.conflicts,
+      po.demand_count AS prior_headcount,
+      v.headcount - COALESCE(po.demand_count, 0) AS delta,
+      COALESCE(dcd.decision, 'ACTIVE') AS decision,
+      dcd.reason_code,
+      dcd.reason,
+      pcr.projected_headcount,
+      pcr.projection_source,
+      CASE
+        WHEN v.headcount = 0 AND pcr.projected_headcount IS NOT NULL THEN pcr.projected_headcount
+        ELSE v.headcount
+      END AS effective_headcount
+    `;
+    groupByFields = '';
+  }
+
+  const sql = `
+    SELECT ${selectFields}
+    FROM app.v_plan_course_headcount v
+    LEFT JOIN app.plan_course_decision dcd
+      ON dcd.cycle_id = v.cycle_id
+      AND dcd.batch = v.batch
+      AND dcd.semester_norm = v.semester_norm
+      AND dcd.course_code = v.course_code
+    LEFT JOIN app.plan_capacity_review pcr
+      ON pcr.cycle_id = v.cycle_id
+      AND pcr.batch = v.batch
+      AND pcr.semester_norm = v.semester_norm
+      AND pcr.course_code = v.course_code
+    ${priorJoin}
+    ${whereSql}
+    ${groupByFields}
+    ORDER BY
+      ${shouldGroupByCourse ? 'v.course_code' : 'v.batch, v.semester_norm, v.course_code'}
+    LIMIT :limit OFFSET :offset
+  `;
+
+  replacements.limit = parseInt(limit, 10);
+  replacements.offset = offset;
+
+  const rows = await sequelize.query(sql, {
+    type: QueryTypes.SELECT,
+    replacements,
+  });
+
+  // Count query
+  const countSql = `
+    SELECT COUNT(*) AS total
+    FROM app.v_plan_course_headcount v
+    LEFT JOIN app.plan_course_decision dcd
+      ON dcd.cycle_id = v.cycle_id
+      AND dcd.batch = v.batch
+      AND dcd.semester_norm = v.semester_norm
+      AND dcd.course_code = v.course_code
+    ${priorJoin}
+    ${whereSql}
+    ${groupByFields}
+  `;
+
+  const countResult = await sequelize.query(countSql, {
+    type: QueryTypes.SELECT,
+    replacements: { ...replacements, limit: null, offset: null },
+  });
+
+  const total = parseInt(countResult[0]?.total || 0, 10);
+  const pages = Math.ceil(total / parseInt(limit, 10));
+
+  return {
+    data: rows,
+    total,
+    page: parseInt(page, 10),
+    pages,
+  };
+}
+
+/**
+ * Returns summary statistics for the stats cards.
+ *
+ * @param {number} cycleId
+ * @param {object} query - same filters as getCourses
+ * @returns {Promise<object>}
+ */
+async function getSummary(cycleId, query = {}) {
+  const { PlanCycle, PlanCourseDecision } = require('../../models/planning');
+  const sequelize = PlanCourseDecision.sequelize;
+
+  const cycle = await PlanCycle.findByPk(cycleId);
+  if (!cycle) {
+    const error = new Error(`Cycle ${cycleId} not found`);
+    error.status = 404;
+    throw error;
+  }
+
+  const {
+    batch,
+    department,
+    area,
+    attribute,
+    search,
+  } = query;
+
+  const whereClauses = ['v.cycle_id = :cycleId'];
+  const replacements = { cycleId };
+
+  if (batch) {
+    whereClauses.push('v.batch = :batch');
+    replacements.batch = batch;
+  }
+  if (department) {
+    whereClauses.push('v.department = :department');
+    replacements.department = department;
+  }
+  if (area) {
+    whereClauses.push('v.area = :area');
+    replacements.area = area;
+  }
+  if (attribute) {
+    whereClauses.push('v.attribute = :attribute');
+    replacements.attribute = attribute;
+  }
+  if (search) {
+    whereClauses.push('(v.course_code ILIKE :search OR v.course_title ILIKE :search)');
+    replacements.search = `%${search}%`;
+  }
+
+  const whereSql = whereClauses.join(' AND ');
+
+  const sql = `
+    WITH decisions AS (
+      SELECT
+        v.batch,
+        v.semester_norm,
+        v.course_code,
+        v.alloc_class,
+        v.headcount,
+        COALESCE(dcd.decision, 'ACTIVE') AS decision
+      FROM app.v_plan_course_headcount v
+      LEFT JOIN app.plan_course_decision dcd
+        ON dcd.cycle_id = v.cycle_id
+        AND dcd.batch = v.batch
+        AND dcd.semester_norm = v.semester_norm
+        AND dcd.course_code = v.course_code
+      WHERE ${whereSql}
+    )
+    SELECT
+      COUNT(DISTINCT batch || '-' || semester_norm || '-' || course_code) AS total_courses,
+      COUNT(DISTINCT CASE WHEN decision = 'ACTIVE' THEN batch || '-' || semester_norm || '-' || course_code END) AS active_courses,
+      COUNT(DISTINCT CASE WHEN decision = 'DROPPED' THEN batch || '-' || semester_norm || '-' || course_code END) AS dropped_courses,
+      COUNT(DISTINCT CASE WHEN decision = 'FROZEN' THEN batch || '-' || semester_norm || '-' || course_code END) AS frozen_courses,
+      COUNT(DISTINCT CASE WHEN alloc_class = 'CORE' AND decision = 'ACTIVE' THEN batch || '-' || semester_norm || '-' || course_code END) AS core_rows,
+      COUNT(DISTINCT CASE WHEN alloc_class = 'ELECTIVE' AND decision = 'ACTIVE' THEN batch || '-' || semester_norm || '-' || course_code END) AS elective_tags,
+      SUM(headcount) FILTER (WHERE decision = 'ACTIVE') AS total_students,
+      COUNT(DISTINCT CASE WHEN headcount >= 80 AND decision = 'ACTIVE' THEN batch || '-' || semester_norm || '-' || course_code END) AS courses_over_80,
+      COUNT(DISTINCT CASE WHEN headcount > 0 AND headcount < 10 AND decision = 'ACTIVE' THEN batch || '-' || semester_norm || '-' || course_code END) AS courses_under_10
+    FROM decisions
+  `;
+
+  const result = await sequelize.query(sql, {
+    type: QueryTypes.SELECT,
+    replacements,
+  });
+
+  return result[0] || {};
+}
+
+/**
+ * Upserts course decisions (ACTIVE, DROPPED, FROZEN).
+ *
+ * Rejects Core rows with 409 CORE_LOCKED (R1).
+ * Bumps COURSE_REVIEW data_version and logs audit.
+ *
+ * @param {number} cycleId
+ * @param {object} body - { rows: [{batch,semester_norm,course_code}], decision, reason_code, reason }
+ * @param {object} user
+ * @returns {Promise<{updated: number}>}
+ */
+async function setDecisions(cycleId, body, user = null) {
+  await assertEditable(cycleId, 'COURSE_REVIEW');
+
+  const { PlanCycle, PlanCourseDecision, PlanAllocation } = require('../../models/planning');
+  const sequelize = PlanCourseDecision.sequelize;
+
+  const cycle = await PlanCycle.findByPk(cycleId);
+  if (!cycle) {
+    const error = new Error(`Cycle ${cycleId} not found`);
+    error.status = 404;
+    throw error;
+  }
+
+  const { rows = [], decision, reason_code, reason } = body;
+
+  if (!decision || !['ACTIVE', 'DROPPED', 'FROZEN'].includes(decision)) {
+    const error = new Error('Invalid decision. Must be ACTIVE, DROPPED, or FROZEN');
+    error.status = 400;
+    throw error;
+  }
+
+  if (!Array.isArray(rows) || rows.length === 0) {
+    const error = new Error('rows array is required');
+    error.status = 400;
+    throw error;
+  }
+
+  // R1: Check for Core rows - reject if trying to drop/freeze
+  if (decision !== 'ACTIVE') {
+    const coreChecks = await PlanAllocation.findAll({
+      where: {
+        cycle_id: cycleId,
+        alloc_class: 'CORE',
+        [Op.or]: rows.map(r => ({
+          batch: r.batch,
+          semester_norm: r.semester_norm,
+          course_code: r.course_code,
+        })),
+      },
+      attributes: ['batch', 'semester_norm', 'course_code'],
+      raw: true,
+    });
+
+    if (coreChecks.length > 0) {
+      const error = new Error('Core courses cannot be dropped or frozen (R1). Use the Cross-Listing stage to edit rules instead.');
+      error.status = 409;
+      error.code = 'CORE_LOCKED';
+      error.details = coreChecks;
+      throw error;
+    }
+  }
+
+  // Upsert decisions
+  let updatedCount = 0;
+  const userId = getUserId(user);
+
+  for (const row of rows) {
+    const { batch, semester_norm, course_code } = row;
+
+    if (!batch || !semester_norm || !course_code) {
+      continue;
+    }
+
+    const [decisionRow] = await PlanCourseDecision.findOrCreate({
+      where: {
+        cycle_id: cycleId,
+        batch,
+        semester_norm,
+        course_code,
+      },
+      defaults: {
+        decision,
+        reason_code,
+        reason,
+        decided_by: userId,
+        decided_at: new Date(),
+      },
+    });
+
+    if (decisionRow.decision !== decision) {
+      await decisionRow.update({
+        decision,
+        reason_code,
+        reason,
+        decided_by: userId,
+        decided_at: new Date(),
+      });
+    }
+
+    updatedCount++;
+  }
+
+  // Bump version and audit
+  await bumpVersion(cycleId, 'COURSE_REVIEW');
+
+  await logChangeSet({
+    cycleId,
+    changeSetId: `review-decisions-${Date.now()}`,
+    actor: user,
+    operationType: 'SET_COURSE_DECISION',
+    reason: reason || `Bulk set ${decision}`,
+    affectedCount: updatedCount,
+    metadata: { decision, reason_code },
+  });
+
+  return { updated: updatedCount };
+}
+
+/**
+ * Sets projected headcount for courses with no allocation rows.
+ *
+ * @param {number} cycleId
+ * @param {object} body - { rows: [{batch,semester_norm,course_code,projected_headcount}] }
+ * @param {object} user
+ * @returns {Promise<{updated: number}>}
+ */
+async function setProjections(cycleId, body, user = null) {
+  await assertEditable(cycleId, 'COURSE_REVIEW');
+
+  const { PlanCycle, PlanCapacityReview } = require('../../models/planning');
+
+  const cycle = await PlanCycle.findByPk(cycleId);
+  if (!cycle) {
+    const error = new Error(`Cycle ${cycleId} not found`);
+    error.status = 404;
+    throw error;
+  }
+
+  const { rows = [] } = body;
+
+  if (!Array.isArray(rows) || rows.length === 0) {
+    const error = new Error('rows array is required');
+    error.status = 400;
+    throw error;
+  }
+
+  let updatedCount = 0;
+  const userId = getUserId(user);
+
+  for (const row of rows) {
+    const { batch, semester_norm, course_code, projected_headcount } = row;
+
+    if (!batch || !semester_norm || !course_code) {
+      continue;
+    }
+
+    const [reviewRow] = await PlanCapacityReview.findOrCreate({
+      where: {
+        cycle_id: cycleId,
+        batch,
+        semester_norm,
+        course_code,
+      },
+      defaults: {
+        projected_headcount,
+        projection_source: 'MANUAL',
+        reconciled: false,
+        updated_at: new Date(),
+      },
+    });
+
+    await reviewRow.update({
+      projected_headcount,
+      projection_source: 'MANUAL',
+      updated_at: new Date(),
+    });
+
+    updatedCount++;
+  }
+
+  await bumpVersion(cycleId, 'COURSE_REVIEW');
+
+  await logChangeSet({
+    cycleId,
+    changeSetId: `review-projections-${Date.now()}`,
+    actor: user,
+    operationType: 'SET_PROJECTION',
+    reason: 'Manual projection entry',
+    affectedCount: updatedCount,
+  });
+
+  return { updated: updatedCount };
+}
+
+/**
+ * Prefills projected headcount from prior cycle (plan_offering.demand_count).
+ *
+ * @param {number} cycleId
+ * @param {object} user
+ * @returns {Promise<{prefilled: number}>}
+ */
+async function prefillProjections(cycleId, user = null) {
+  await assertEditable(cycleId, 'COURSE_REVIEW');
+
+  const { PlanCycle, PlanCapacityReview, PlanOffering } = require('../../models/planning');
+  const sequelize = PlanCapacityReview.sequelize;
+
+  const cycle = await PlanCycle.findByPk(cycleId);
+  if (!cycle) {
+    const error = new Error(`Cycle ${cycleId} not found`);
+    error.status = 404;
+    throw error;
+  }
+
+  if (!cycle.prior_cycle_id) {
+    const error = new Error('No prior cycle configured for prefill');
+    error.status = 400;
+    throw error;
+  }
+
+  // Find courses with no allocation rows (headcount = 0) but exist in prior cycle
+  const sql = `
+    INSERT INTO app.plan_capacity_review
+      (cycle_id, batch, semester_norm, course_code, projected_headcount, projection_source, reconciled, updated_at)
+    SELECT
+      v.cycle_id,
+      v.batch,
+      v.semester_norm,
+      v.course_code,
+      po.demand_count AS projected_headcount,
+      'PRIOR_CYCLE' AS projection_source,
+      false AS reconciled,
+      now() AS updated_at
+    FROM app.v_plan_course_headcount v
+    INNER JOIN app.plan_offering po
+      ON po.cycle_id = :priorCycleId
+      AND po.course_code = v.course_code
+      AND (po.batch_shifted = v.batch OR po.batch = v.batch)
+    WHERE v.cycle_id = :cycleId
+      AND v.headcount = 0
+    ON CONFLICT (cycle_id, batch, semester_norm, course_code)
+    DO UPDATE SET
+      projected_headcount = EXCLUDED.projected_headcount,
+      projection_source = EXCLUDED.projection_source,
+      updated_at = now()
+    RETURNING *
+  `;
+
+  const result = await sequelize.query(sql, {
+    type: QueryTypes.INSERT,
+    replacements: { cycleId, priorCycleId: cycle.prior_cycle_id },
+  });
+
+  const prefilled = Array.isArray(result) ? result.length : (result?.rowCount || 0);
+
+  await bumpVersion(cycleId, 'COURSE_REVIEW');
+
+  await logChangeSet({
+    cycleId,
+    changeSetId: `review-prefill-${Date.now()}`,
+    actor: user,
+    operationType: 'PREFILL_PROJECTIONS',
+    reason: 'Prefilled from prior cycle',
+    affectedCount: prefilled,
+  });
+
+  return { prefilled };
+}
+
+// ── Export Handlers ────────────────────────────────────────────────────────
+
+async function exportCourseSummary(cycleId, query, wb) {
+  const result = await getCourses(cycleId, { ...query, limit: 10000, groupByCourse: 'true' });
+
+  addTableSheet(wb, 'Course Summary', [
+    { header: 'Course Code', key: 'course_code', width: 15 },
+    { header: 'Title', key: 'course_title', width: 35 },
+    { header: 'Credits', key: 'credits', width: 10 },
+    { header: 'Attribute', key: 'attribute', width: 15 },
+    { header: 'Department', key: 'department', width: 20 },
+    { header: 'Area', key: 'area', width: 20 },
+    { header: 'Headcount', key: 'headcount', width: 12 },
+    { header: 'Prior Headcount', key: 'prior_headcount', width: 15 },
+    { header: 'Delta', key: 'delta', width: 10 },
+    { header: 'Allocated', key: 'allocated', width: 12 },
+    { header: 'Eligible', key: 'eligible', width: 12 },
+    { header: 'Selected', key: 'selected', width: 12 },
+    { header: 'Forced', key: 'forced', width: 12 },
+    { header: 'Conflicts', key: 'conflicts', width: 12 },
+    { header: 'Decision', key: 'decision', width: 12 },
+    { header: 'Reason Code', key: 'reason_code', width: 15 },
+    { header: 'Reason', key: 'reason', width: 30 },
+  ], result.data);
+}
+
+async function exportByBatch(cycleId, query, wb) {
+  const result = await getCourses(cycleId, { ...query, limit: 10000, groupByCourse: 'false' });
+
+  addTableSheet(wb, 'By Batch', [
+    { header: 'Batch', key: 'batch', width: 12 },
+    { header: 'Semester', key: 'semester_norm', width: 12 },
+    { header: 'Course Code', key: 'course_code', width: 15 },
+    { header: 'Title', key: 'course_title', width: 35 },
+    { header: 'Credits', key: 'credits', width: 10 },
+    { header: 'Attribute', key: 'attribute', width: 15 },
+    { header: 'Department', key: 'department', width: 20 },
+    { header: 'Area', key: 'area', width: 20 },
+    { header: 'Headcount', key: 'headcount', width: 12 },
+    { header: 'Prior Headcount', key: 'prior_headcount', width: 15 },
+    { header: 'Delta', key: 'delta', width: 10 },
+    { header: 'Decision', key: 'decision', width: 12 },
+    { header: 'Reason Code', key: 'reason_code', width: 15 },
+    { header: 'Reason', key: 'reason', width: 30 },
+  ], result.data);
+}
+
+async function exportByDepartment(cycleId, query, wb) {
+  const result = await getCourses(cycleId, { ...query, limit: 10000, groupByCourse: 'true' });
+
+  addTableSheet(wb, 'By Department', [
+    { header: 'Department', key: 'department', width: 25 },
+    { header: 'Course Code', key: 'course_code', width: 15 },
+    { header: 'Title', key: 'course_title', width: 35 },
+    { header: 'Headcount', key: 'headcount', width: 12 },
+    { header: 'Prior Headcount', key: 'prior_headcount', width: 15 },
+    { header: 'Delta', key: 'delta', width: 10 },
+    { header: 'Decision', key: 'decision', width: 12 },
+  ], result.data);
+}
+
+async function exportDroppedFrozen(cycleId, query, wb) {
+  const result = await getCourses(cycleId, { ...query, limit: 10000, decision: 'DROPPED', groupByCourse: 'false' });
+
+  addTableSheet(wb, 'Dropped & Frozen', [
+    { header: 'Batch', key: 'batch', width: 12 },
+    { header: 'Semester', key: 'semester_norm', width: 12 },
+    { header: 'Course Code', key: 'course_code', width: 15 },
+    { header: 'Title', key: 'course_title', width: 35 },
+    { header: 'Headcount', key: 'headcount', width: 12 },
+    { header: 'Decision', key: 'decision', width: 12 },
+    { header: 'Reason Code', key: 'reason_code', width: 15 },
+    { header: 'Reason', key: 'reason', width: 30 },
+  ], result.data);
+}
+
+async function exportBatchTotals(cycleId, query, wb) {
+  const { PlanCycle } = require('../../models/planning');
+  const sequelize = PlanCycle.sequelize;
+
+  const cycle = await PlanCycle.findByPk(cycleId);
+  if (!cycle) {
+    const error = new Error(`Cycle ${cycleId} not found`);
+    error.status = 404;
+    throw error;
+  }
+
+  const sql = `
+    WITH decisions AS (
+      SELECT
+        v.batch,
+        v.alloc_class,
+        v.headcount,
+        COALESCE(dcd.decision, 'ACTIVE') AS decision
+      FROM app.v_plan_course_headcount v
+      LEFT JOIN app.plan_course_decision dcd
+        ON dcd.cycle_id = v.cycle_id
+        AND dcd.batch = v.batch
+        AND dcd.semester_norm = v.semester_norm
+        AND dcd.course_code = v.course_code
+      WHERE v.cycle_id = :cycleId
+    )
+    SELECT
+      batch,
+      COUNT(DISTINCT CASE WHEN decision = 'ACTIVE' THEN 1 END) AS courses,
+      COUNT(DISTINCT CASE WHEN alloc_class = 'CORE' AND decision = 'ACTIVE' THEN 1 END) AS core_rows,
+      COUNT(DISTINCT CASE WHEN alloc_class = 'ELECTIVE' AND decision = 'ACTIVE' THEN 1 END) AS elective_tags,
+      SUM(headcount) FILTER (WHERE decision = 'ACTIVE') AS students
+    FROM decisions
+    GROUP BY batch
+    ORDER BY batch
+  `;
+
+  const result = await sequelize.query(sql, {
+    type: QueryTypes.SELECT,
+    replacements: { cycleId },
+  });
+
+  addTableSheet(wb, 'Batch Totals', [
+    { header: 'Batch', key: 'batch', width: 12 },
+    { header: 'Courses', key: 'courses', width: 12 },
+    { header: 'Core Rows', key: 'core_rows', width: 12 },
+    { header: 'Elective Tags', key: 'elective_tags', width: 15 },
+    { header: 'Students', key: 'students', width: 12 },
+  ], result);
+}
+
+// Register export handlers
+registerStageExport('COURSE_REVIEW', async (cycle, query, wb, stage) => {
+  await exportCourseSummary(cycle.id, query, wb);
+  await exportByBatch(cycle.id, query, wb);
+  await exportByDepartment(cycle.id, query, wb);
+  await exportDroppedFrozen(cycle.id, query, wb);
+  await exportBatchTotals(cycle.id, query, wb);
+});
+
+module.exports = {
+  getCourses,
+  getSummary,
+  setDecisions,
+  setProjections,
+  prefillProjections,
+  exportCourseSummary,
+  exportByBatch,
+  exportByDepartment,
+  exportDroppedFrozen,
+  exportBatchTotals,
+};

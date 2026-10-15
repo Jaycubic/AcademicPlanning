@@ -1,0 +1,899 @@
+// server/service/planning/electives/electiveService.js
+'use strict';
+
+const { Op, QueryTypes } = require('sequelize');
+const { assertEditable } = require('../workflow/stageGuard');
+const { bumpVersion } = require('../workflow/stageService');
+const { logAudit, logChangeSet } = require('../auditLogger');
+const { registerStageExport, addTableSheet } = require('../workflow/exportKit');
+const { appliesToStudent } = require('../crosslist/conflictIndex');
+
+function getUserId(user) {
+  if (!user) return null;
+  return user.userId ? parseInt(user.userId, 10) : (user.id ? parseInt(user.id, 10) : null);
+}
+
+/**
+ * Returns elective courses with eligibility, selections, forced counts, and decisions.
+ *
+ * @param {number} cycleId
+ * @param {object} query - filters: batch, department, area, decision, search, minEnrolment
+ * @returns {Promise<{data: array[], total: number, page: number, pages: number}>}
+ */
+async function getCourses(cycleId, query = {}) {
+  const { PlanCycle, PlanCourseDecision, PlanAllocation } = require('../../models/planning');
+  const sequelize = PlanCourseDecision.sequelize;
+
+  const cycle = await PlanCycle.findByPk(cycleId);
+  if (!cycle) {
+    const error = new Error(`Cycle ${cycleId} not found`);
+    error.status = 404;
+    throw error;
+  }
+
+  const {
+    batch,
+    department,
+    area,
+    decision,
+    search,
+    minEnrolment,
+    page = 1,
+    limit = 100,
+  } = query;
+
+  const offset = (parseInt(page, 10) - 1) * parseInt(limit, 10);
+
+  // Get min enrolment from config or default to 10
+  const minEnrol = minEnrolment !== undefined ? parseInt(minEnrolment, 10) : (cycle.config?.electives?.minEnrolment || 10);
+
+  // Build WHERE clauses
+  const whereClauses = ['v.alloc_class = \'ELECTIVE\''];
+  const replacements = { cycleId, minEnrol };
+
+  if (batch) {
+    whereClauses.push('v.batch = :batch');
+    replacements.batch = batch;
+  }
+  if (department) {
+    whereClauses.push('v.department = :department');
+    replacements.department = department;
+  }
+  if (area) {
+    whereClauses.push('v.area = :area');
+    replacements.area = area;
+  }
+  if (decision) {
+    whereClauses.push('COALESCE(dcd.decision, \'ACTIVE\') = :decision');
+    replacements.decision = decision;
+  }
+  if (search) {
+    whereClauses.push('(v.course_code ILIKE :search OR v.course_title ILIKE :search)');
+    replacements.search = `%${search}%`;
+  }
+
+  const whereSql = whereClauses.join(' AND ');
+
+  const sql = `
+    SELECT
+      v.batch,
+      v.semester_norm,
+      v.course_code,
+      v.course_title,
+      v.credits,
+      v.attribute,
+      v.department,
+      v.area,
+      v.headcount,
+      v.eligible,
+      v.selected,
+      v.forced,
+      v.conflicts,
+      COALESCE(dcd.decision, 'ACTIVE') AS decision,
+      dcd.reason_code,
+      dcd.reason,
+      CASE WHEN v.headcount < :minEnrol THEN true ELSE false END AS low_enrolment
+    FROM app.v_plan_course_headcount v
+    LEFT JOIN app.plan_course_decision dcd
+      ON dcd.cycle_id = v.cycle_id
+      AND dcd.batch = v.batch
+      AND dcd.semester_norm = v.semester_norm
+      AND dcd.course_code = v.course_code
+    WHERE ${whereSql}
+    ORDER BY v.batch, v.semester_norm, v.course_code
+    LIMIT :limit OFFSET :offset
+  `;
+
+  replacements.limit = parseInt(limit, 10);
+  replacements.offset = offset;
+
+  const rows = await sequelize.query(sql, {
+    type: QueryTypes.SELECT,
+    replacements,
+  });
+
+  // Count query
+  const countSql = `
+    SELECT COUNT(*) AS total
+    FROM app.v_plan_course_headcount v
+    LEFT JOIN app.plan_course_decision dcd
+      ON dcd.cycle_id = v.cycle_id
+      AND dcd.batch = v.batch
+      AND dcd.semester_norm = v.semester_norm
+      AND dcd.course_code = v.course_code
+    WHERE ${whereSql}
+  `;
+
+  const countResult = await sequelize.query(countSql, {
+    type: QueryTypes.SELECT,
+    replacements: { ...replacements, limit: null, offset: null },
+  });
+
+  const total = parseInt(countResult[0]?.total || 0, 10);
+  const pages = Math.ceil(total / parseInt(limit, 10));
+
+  return {
+    data: rows,
+    total,
+    page: parseInt(page, 10),
+    pages,
+  };
+}
+
+/**
+ * Returns a student's elective tags, selections, conflicts, and allocated core credits.
+ *
+ * @param {number} cycleId
+ * @param {string} studentId
+ * @returns {Promise<object>}
+ */
+async function getStudentElectives(cycleId, studentId) {
+  const { PlanCycle, PlanAllocation, PlanCourseDecision } = require('../../models/planning');
+  const sequelize = PlanAllocation.sequelize;
+
+  const cycle = await PlanCycle.findByPk(cycleId);
+  if (!cycle) {
+    const error = new Error(`Cycle ${cycleId} not found`);
+    error.status = 404;
+    throw error;
+  }
+
+  // Get student's elective allocations
+  const electivesSql = `
+    SELECT
+      a.batch,
+      a.semester_norm,
+      a.course_code,
+      a.course_title,
+      a.credits,
+      a.attribute,
+      a.status,
+      a.status_reason,
+      a.conflict_with,
+      a.conflict_ack,
+      a.locked,
+      COALESCE(dcd.decision, 'ACTIVE') AS decision
+    FROM app.plan_allocation a
+    LEFT JOIN app.plan_course_decision dcd
+      ON dcd.cycle_id = a.cycle_id
+      AND dcd.batch = a.batch
+      AND dcd.semester_norm = a.semester_norm
+      AND dcd.course_code = a.course_code
+    WHERE a.cycle_id = :cycleId
+      AND a.student_id = :studentId
+      AND a.alloc_class = 'ELECTIVE'
+    ORDER BY a.semester_norm, a.course_code
+  `;
+
+  const electives = await sequelize.query(electivesSql, {
+    type: QueryTypes.SELECT,
+    replacements: { cycleId, studentId },
+  });
+
+  // Get allocated core credits
+  const coreCreditsSql = `
+    SELECT
+      semester_norm,
+      SUM(CAST(credits AS NUMERIC)) FILTER (WHERE status IN ('ALLOCATED', 'SELECTED', 'FORCED')) AS total_credits
+    FROM app.plan_allocation
+    WHERE cycle_id = :cycleId
+      AND student_id = :studentId
+      AND alloc_class = 'CORE'
+      AND status IN ('ALLOCATED', 'SELECTED', 'FORCED')
+    GROUP BY semester_norm
+  `;
+
+  const coreCredits = await sequelize.query(coreCreditsSql, {
+    type: QueryTypes.SELECT,
+    replacements: { cycleId, studentId },
+  });
+
+  // Get total credits (core + electives)
+  const totalCreditsSql = `
+    SELECT
+      semester_norm,
+      SUM(CAST(credits AS NUMERIC)) FILTER (WHERE status IN ('ALLOCATED', 'SELECTED', 'FORCED')) AS total_credits
+    FROM app.plan_allocation
+    WHERE cycle_id = :cycleId
+      AND student_id = :studentId
+      AND status IN ('ALLOCATED', 'SELECTED', 'FORCED')
+    GROUP BY semester_norm
+  `;
+
+  const totalCredits = await sequelize.query(totalCreditsSql, {
+    type: QueryTypes.SELECT,
+    replacements: { cycleId, studentId },
+  });
+
+  return {
+    electives,
+    coreCredits,
+    totalCredits,
+  };
+}
+
+/**
+ * Force allocates an elective to students.
+ *
+ * Upgrades ELIGIBLE → FORCED (or inserts ELIGIBLE row first if needed).
+ * Runs conflict check (R4) - conflicting students are skipped.
+ *
+ * @param {number} cycleId
+ * @param {object} body - { scope: { students: [ids] } | { batch, major?, minor?, course_code }, course_code, reason, override }
+ * @param {object} user
+ * @returns {Promise<{forced: number, skipped: array[]}>}
+ */
+async function forceAllocate(cycleId, body, user = null) {
+  await assertEditable(cycleId, 'ELECTIVES');
+
+  const { PlanCycle, PlanAllocation, PlanCourseDecision, StudentsMajorMinor, Annexure } = require('../../models/planning');
+  const sequelize = PlanAllocation.sequelize;
+
+  const cycle = await PlanCycle.findByPk(cycleId);
+  if (!cycle) {
+    const error = new Error(`Cycle ${cycleId} not found`);
+    error.status = 404;
+    throw error;
+  }
+
+  const { scope, course_code, reason, override = false } = body;
+
+  if (!scope || !course_code) {
+    const error = new Error('scope and course_code are required');
+    error.status = 400;
+    throw error;
+  }
+
+  const userId = getUserId(user);
+  let targetStudents = [];
+
+  // Resolve target students from scope
+  if (scope.students && Array.isArray(scope.students)) {
+    // Direct student IDs
+    targetStudents = scope.students.map(id => ({ student_id: id }));
+  } else if (scope.batch) {
+    // Batch-based scope with optional major/minor filter
+    const students = await StudentsMajorMinor.findAll({
+      where: { batch: scope.batch },
+      raw: true,
+    });
+
+    targetStudents = students.filter(stu => {
+      if (scope.major && stu.major !== scope.major) return false;
+      if (scope.minor && stu.minor !== scope.minor) return false;
+      return true;
+    });
+  } else {
+    const error = new Error('Invalid scope: must provide students array or batch');
+    error.status = 400;
+    throw error;
+  }
+
+  if (targetStudents.length === 0) {
+    return { forced: 0, skipped: [] };
+  }
+
+  // Load negative cross-listing rules for conflict checking
+  const { PlanCrossListingRule } = require('../../models/planning');
+  const rules = await PlanCrossListingRule.findAll({
+    where: {
+      cycle_id: cycleId,
+      status: 'ACTIVE',
+      [Op.or]: [
+        { course_code },
+        { conflict_codes: { [Op.contains]: [course_code] } },
+      ],
+    },
+    raw: true,
+  });
+
+  const skipped = [];
+  let forcedCount = 0;
+
+  for (const student of targetStudents) {
+    const studentId = student.student_id;
+
+    // Check for conflicts (R4)
+    const conflictingRules = rules.filter(rule => {
+      const mainCode = rule.course_code.toUpperCase();
+      const conflicts = rule.conflict_codes || [];
+      const targetCode = course_code.toUpperCase();
+
+      // Rule applies if student matches scope
+      const studentData = targetStudents.find(s => s.student_id === studentId);
+      if (!studentData) return false;
+
+      const applies = appliesToStudent(
+        { batch: rule.batch, major: rule.major, minor: rule.minor, status: 'ACTIVE' },
+        studentData
+      );
+
+      if (!applies) return false;
+
+      // Check if course is in conflict set
+      return conflicts.includes(targetCode) || mainCode === targetCode;
+    });
+
+    if (conflictingRules.length > 0 && !override) {
+      skipped.push({
+        student_id: studentId,
+        conflict_with: conflictingRules.map(r => r.course_code),
+      });
+      continue;
+    }
+
+    // Check if student already has an ELIGIBLE row for this course
+    const existing = await PlanAllocation.findOne({
+      where: {
+        cycle_id: cycleId,
+        student_id: studentId,
+        course_code: course_code.toUpperCase(),
+        alloc_class: 'ELECTIVE',
+      },
+    });
+
+    if (existing) {
+      // Upgrade to FORCED
+      if (existing.status !== 'FORCED') {
+        await existing.update({
+          status: 'FORCED',
+          status_reason: reason || 'Force allocated by admin',
+          locked: true,
+          decided_by: userId,
+          decided_at: new Date(),
+        });
+        forcedCount++;
+      }
+    } else {
+      // Try to find Annexure row to create allocation
+      const annexure = await Annexure.findOne({
+        where: {
+          academic_year: cycle.annexure_academic_year || cycle.academic_year,
+          batch: scope.batch || student.batch,
+          course_code: course_code.toUpperCase(),
+        },
+        raw: true,
+      });
+
+      if (annexure) {
+        await PlanAllocation.create({
+          cycle_id: cycleId,
+          student_id: studentId,
+          student_name: student.student_name,
+          batch: annexure.batch,
+          academic_year: annexure.academic_year,
+          semester: annexure.semester,
+          semester_norm: annexure.semester_norm || annexure.semester,
+          course_code: annexure.course_code,
+          course_title: annexure.course_title,
+          credits: annexure.credits,
+          annexure_id: annexure.id,
+          attribute: annexure.attribute,
+          category: annexure.category,
+          area: annexure.area,
+          department: annexure.department,
+          alloc_class: 'ELECTIVE',
+          source_type: 'BATCH_WIDE',
+          status: 'FORCED',
+          status_reason: reason || 'Force allocated by admin',
+          locked: true,
+          decided_by: userId,
+          decided_at: new Date(),
+        });
+        forcedCount++;
+      }
+    }
+  }
+
+  await bumpVersion(cycleId, 'ELECTIVES');
+
+  await logChangeSet({
+    cycleId,
+    changeSetId: `electives-force-${Date.now()}`,
+    actor: user,
+    operationType: 'FORCE_ELECTIVE',
+    reason: reason || 'Force allocate elective',
+    affectedCount: forcedCount,
+    metadata: { course_code, override, skipped_count: skipped.length },
+  });
+
+  return { forced: forcedCount, skipped };
+}
+
+/**
+ * Releases a forced elective back to ELIGIBLE.
+ *
+ * @param {number} cycleId
+ * @param {object} body - { student_id, course_code }
+ * @param {object} user
+ * @returns {Promise<{released: number}>}
+ */
+async function unforce(cycleId, body, user = null) {
+  await assertEditable(cycleId, 'ELECTIVES');
+
+  const { PlanAllocation } = require('../../models/planning');
+
+  const { student_id, course_code } = body;
+
+  if (!student_id || !course_code) {
+    const error = new Error('student_id and course_code are required');
+    error.status = 400;
+    throw error;
+  }
+
+  const updated = await PlanAllocation.update(
+    {
+      status: 'ELIGIBLE',
+      status_reason: 'Released from forced',
+      locked: false,
+      decided_by: getUserId(user),
+      decided_at: new Date(),
+    },
+    {
+      where: {
+        cycle_id: cycleId,
+        student_id,
+        course_code: course_code.toUpperCase(),
+        alloc_class: 'ELECTIVE',
+        status: 'FORCED',
+      },
+    }
+  );
+
+  await bumpVersion(cycleId, 'ELECTIVES');
+
+  return { released: updated[0] };
+}
+
+/**
+ * Releases SELECTED/FORCED back to ELIGIBLE (e.g., after a drop).
+ *
+ * @param {number} cycleId
+ * @param {object} body - { student_id, course_code }
+ * @param {object} user
+ * @returns {Promise<{released: number}>}
+ */
+async function release(cycleId, body, user = null) {
+  await assertEditable(cycleId, 'ELECTIVES');
+
+  const { PlanAllocation } = require('../../models/planning');
+
+  const { student_id, course_code } = body;
+
+  if (!student_id || !course_code) {
+    const error = new Error('student_id and course_code are required');
+    error.status = 400;
+    throw error;
+  }
+
+  const updated = await PlanAllocation.update(
+    {
+      status: 'ELIGIBLE',
+      status_reason: 'Released after drop',
+      locked: false,
+      decided_by: getUserId(user),
+      decided_at: new Date(),
+    },
+    {
+      where: {
+        cycle_id: cycleId,
+        student_id,
+        course_code: course_code.toUpperCase(),
+        alloc_class: 'ELECTIVE',
+        status: { [Op.in]: ['SELECTED', 'FORCED'] },
+      },
+    }
+  );
+
+  await bumpVersion(cycleId, 'ELECTIVES');
+
+  return { released: updated[0] };
+}
+
+/**
+ * Returns students with credit shortfall below configured minimum.
+ *
+ * @param {number} cycleId
+ * @param {object} query - filters: batch, program
+ * @returns {Promise<array>}
+ */
+async function getCreditShortfall(cycleId, query = {}) {
+  const { PlanCycle, PlanAllocation, StudentsMajorMinor } = require('../../models/planning');
+  const sequelize = PlanAllocation.sequelize;
+
+  const cycle = await PlanCycle.findByPk(cycleId);
+  if (!cycle) {
+    const error = new Error(`Cycle ${cycleId} not found`);
+    error.status = 404;
+    throw error;
+  }
+
+  const minTermCredits = cycle.config?.allocation?.minTermCredits;
+  if (!minTermCredits || Object.keys(minTermCredits).length === 0) {
+    return []; // Not configured
+  }
+
+  const { batch, program } = query;
+
+  const whereClauses = ['a.cycle_id = :cycleId'];
+  const replacements = { cycleId };
+
+  if (batch) {
+    whereClauses.push('a.batch = :batch');
+    replacements.batch = batch;
+  }
+
+  const whereSql = whereClauses.join(' AND ');
+
+  const sql = `
+    WITH student_credits AS (
+      SELECT
+        a.student_id,
+        a.student_name,
+        a.batch,
+        a.semester_norm,
+        SUM(CAST(a.credits AS NUMERIC)) FILTER (WHERE a.status IN ('ALLOCATED', 'SELECTED', 'FORCED')) AS total_credits
+      FROM app.plan_allocation a
+      WHERE ${whereSql}
+      GROUP BY a.student_id, a.student_name, a.batch, a.semester_norm
+    )
+    SELECT
+      sc.student_id,
+      sc.student_name,
+      sc.batch,
+      sc.semester_norm,
+      sc.total_credits,
+      pm.major AS program,
+      s.major_config->>'minTermCredits' AS configured_min
+    FROM student_credits sc
+    LEFT JOIN app.studentsmajorminor pm ON pm.student_id = sc.student_id
+    LEFT JOIN app.plan_cycle s ON s.id = :cycleId
+    WHERE sc.total_credits < (s.config->'allocation'->'minTermCredits'->>pm.major)::NUMERIC
+    ORDER BY sc.batch, sc.student_id
+  `;
+
+  const shortfall = await sequelize.query(sql, {
+    type: QueryTypes.SELECT,
+    replacements,
+  });
+
+  return shortfall;
+}
+
+/**
+ * Returns students holding SELECTED/FORCED in a DROPPED/FROZEN elective.
+ *
+ * @param {number} cycleId
+ * @returns {Promise<array>}
+ */
+async function getNeedsReselect(cycleId) {
+  const { PlanCycle, PlanAllocation, PlanCourseDecision } = require('../../models/planning');
+  const sequelize = PlanAllocation.sequelize;
+
+  const cycle = await PlanCycle.findByPk(cycleId);
+  if (!cycle) {
+    const error = new Error(`Cycle ${cycleId} not found`);
+    error.status = 404;
+    throw error;
+  }
+
+  const sql = `
+    SELECT
+      a.student_id,
+      a.student_name,
+      a.batch,
+      a.course_code,
+      a.course_title,
+      a.status,
+      dcd.decision AS course_decision,
+      dcd.reason
+    FROM app.plan_allocation a
+    INNER JOIN app.plan_course_decision dcd
+      ON dcd.cycle_id = a.cycle_id
+      AND dcd.batch = a.batch
+      AND dcd.semester_norm = a.semester_norm
+      AND dcd.course_code = a.course_code
+    WHERE a.cycle_id = :cycleId
+      AND a.alloc_class = 'ELECTIVE'
+      AND a.status IN ('SELECTED', 'FORCED')
+      AND dcd.decision IN ('DROPPED', 'FROZEN')
+    ORDER BY a.batch, a.student_id, a.course_code
+  `;
+
+  const result = await sequelize.query(sql, {
+    type: QueryTypes.SELECT,
+    replacements: { cycleId },
+  });
+
+  return result;
+}
+
+/**
+ * Bulk drops low-enrolment electives from the suggested list.
+ *
+ * @param {number} cycleId
+ * @param {object} body - { rows: [{batch,semester_norm,course_code}], reason_code, reason }
+ * @param {object} user
+ * @returns {Promise<{dropped: number}>}
+ */
+async function dropLowEnrolment(cycleId, body, user = null) {
+  await assertEditable(cycleId, 'ELECTIVES');
+
+  const { PlanCourseDecision } = require('../../models/planning');
+
+  const { rows = [], reason_code, reason } = body;
+
+  if (!Array.isArray(rows) || rows.length === 0) {
+    const error = new Error('rows array is required');
+    error.status = 400;
+    throw error;
+  }
+
+  let droppedCount = 0;
+  const userId = getUserId(user);
+
+  for (const row of rows) {
+    const { batch, semester_norm, course_code } = row;
+
+    if (!batch || !semester_norm || !course_code) {
+      continue;
+    }
+
+    const [decisionRow] = await PlanCourseDecision.findOrCreate({
+      where: {
+        cycle_id: cycleId,
+        batch,
+        semester_norm,
+        course_code,
+      },
+      defaults: {
+        decision: 'DROPPED',
+        reason_code,
+        reason,
+        decided_by: userId,
+        decided_at: new Date(),
+      },
+    });
+
+    if (decisionRow.decision !== 'DROPPED') {
+      await decisionRow.update({
+        decision: 'DROPPED',
+        reason_code,
+        reason,
+        decided_by: userId,
+        decided_at: new Date(),
+      });
+    }
+
+    droppedCount++;
+  }
+
+  await bumpVersion(cycleId, 'ELECTIVES');
+
+  await logChangeSet({
+    cycleId,
+    changeSetId: `electives-low-enrolment-drop-${Date.now()}`,
+    actor: user,
+    operationType: 'DROP_LOW_ENROLMENT',
+    reason: reason || 'Low enrolment drop',
+    affectedCount: droppedCount,
+    metadata: { reason_code },
+  });
+
+  return { dropped: droppedCount };
+}
+
+// ── Export Handlers ────────────────────────────────────────────────────────
+
+async function exportElectiveCourses(cycleId, query, wb) {
+  const result = await getCourses(cycleId, { ...query, limit: 10000 });
+
+  addTableSheet(wb, 'Elective Courses', [
+    { header: 'Batch', key: 'batch', width: 12 },
+    { header: 'Semester', key: 'semester_norm', width: 12 },
+    { header: 'Course Code', key: 'course_code', width: 15 },
+    { header: 'Title', key: 'course_title', width: 35 },
+    { header: 'Credits', key: 'credits', width: 10 },
+    { header: 'Attribute', key: 'attribute', width: 15 },
+    { header: 'Headcount', key: 'headcount', width: 12 },
+    { header: 'Eligible', key: 'eligible', width: 12 },
+    { header: 'Selected', key: 'selected', width: 12 },
+    { header: 'Forced', key: 'forced', width: 12 },
+    { header: 'Conflicts', key: 'conflicts', width: 12 },
+    { header: 'Decision', key: 'decision', width: 12 },
+    { header: 'Low Enrolment', key: 'low_enrolment', width: 15 },
+  ], result.data);
+}
+
+async function exportSelections(cycleId, query, wb) {
+  const { PlanAllocation } = require('../../models/planning');
+  const sequelize = PlanAllocation.sequelize;
+
+  const sql = `
+    SELECT
+      a.student_id,
+      a.student_name,
+      a.batch,
+      a.course_code,
+      a.course_title,
+      a.credits,
+      a.status,
+      a.status_reason
+    FROM app.plan_allocation a
+    WHERE a.cycle_id = :cycleId
+      AND a.alloc_class = 'ELECTIVE'
+      AND a.status IN ('SELECTED', 'FORCED')
+    ORDER BY a.batch, a.student_id, a.course_code
+  `;
+
+  const result = await sequelize.query(sql, {
+    type: QueryTypes.SELECT,
+    replacements: { cycleId },
+  });
+
+  addTableSheet(wb, 'Selections', [
+    { header: 'Student ID', key: 'student_id', width: 15 },
+    { header: 'Student Name', key: 'student_name', width: 25 },
+    { header: 'Batch', key: 'batch', width: 12 },
+    { header: 'Course Code', key: 'course_code', width: 15 },
+    { header: 'Title', key: 'course_title', width: 35 },
+    { header: 'Credits', key: 'credits', width: 10 },
+    { header: 'Status', key: 'status', width: 12 },
+    { header: 'Reason', key: 'status_reason', width: 30 },
+  ], result);
+}
+
+async function exportForced(cycleId, query, wb) {
+  const { PlanAllocation } = require('../../models/planning');
+  const sequelize = PlanAllocation.sequelize;
+
+  const sql = `
+    SELECT
+      a.student_id,
+      a.student_name,
+      a.batch,
+      a.course_code,
+      a.course_title,
+      a.credits,
+      a.status_reason,
+      a.decided_by,
+      a.decided_at
+    FROM app.plan_allocation a
+    WHERE a.cycle_id = :cycleId
+      AND a.alloc_class = 'ELECTIVE'
+      AND a.status = 'FORCED'
+    ORDER BY a.batch, a.student_id, a.course_code
+  `;
+
+  const result = await sequelize.query(sql, {
+    type: QueryTypes.SELECT,
+    replacements: { cycleId },
+  });
+
+  addTableSheet(wb, 'Forced Allocations', [
+    { header: 'Student ID', key: 'student_id', width: 15 },
+    { header: 'Student Name', key: 'student_name', width: 25 },
+    { header: 'Batch', key: 'batch', width: 12 },
+    { header: 'Course Code', key: 'course_code', width: 15 },
+    { header: 'Title', key: 'course_title', width: 35 },
+    { header: 'Credits', key: 'credits', width: 10 },
+    { header: 'Reason', key: 'status_reason', width: 30 },
+    { header: 'Decided By', key: 'decided_by', width: 12 },
+    { header: 'Decided At', key: 'decided_at', width: 20 },
+  ], result);
+}
+
+async function exportNeedsReselect(cycleId, query, wb) {
+  const result = await getNeedsReselect(cycleId);
+
+  addTableSheet(wb, 'Needs Re-selection', [
+    { header: 'Student ID', key: 'student_id', width: 15 },
+    { header: 'Student Name', key: 'student_name', width: 25 },
+    { header: 'Batch', key: 'batch', width: 12 },
+    { header: 'Course Code', key: 'course_code', width: 15 },
+    { header: 'Title', key: 'course_title', width: 35 },
+    { header: 'Status', key: 'status', width: 12 },
+    { header: 'Course Decision', key: 'course_decision', width: 15 },
+    { header: 'Reason', key: 'reason', width: 30 },
+  ], result);
+}
+
+async function exportCreditShortfall(cycleId, query, wb) {
+  const result = await getCreditShortfall(cycleId, query);
+
+  addTableSheet(wb, 'Credit Shortfall', [
+    { header: 'Student ID', key: 'student_id', width: 15 },
+    { header: 'Student Name', key: 'student_name', width: 25 },
+    { header: 'Batch', key: 'batch', width: 12 },
+    { header: 'Semester', key: 'semester_norm', width: 12 },
+    { header: 'Total Credits', key: 'total_credits', width: 15 },
+    { header: 'Program', key: 'program', width: 20 },
+    { header: 'Configured Min', key: 'configured_min', width: 15 },
+  ], result);
+}
+
+async function exportStudentElectiveMatrix(cycleId, query, wb) {
+  const { PlanAllocation } = require('../../models/planning');
+  const sequelize = PlanAllocation.sequelize;
+
+  const sql = `
+    SELECT
+      a.student_id,
+      a.student_name,
+      a.batch,
+      a.course_code,
+      a.course_title,
+      a.credits,
+      a.status,
+      a.conflict_with,
+      a.conflict_ack
+    FROM app.plan_allocation a
+    WHERE a.cycle_id = :cycleId
+      AND a.alloc_class = 'ELECTIVE'
+    ORDER BY a.batch, a.student_id, a.course_code
+  `;
+
+  const result = await sequelize.query(sql, {
+    type: QueryTypes.SELECT,
+    replacements: { cycleId },
+  });
+
+  addTableSheet(wb, 'Student x Elective Matrix', [
+    { header: 'Student ID', key: 'student_id', width: 15 },
+    { header: 'Student Name', key: 'student_name', width: 25 },
+    { header: 'Batch', key: 'batch', width: 12 },
+    { header: 'Course Code', key: 'course_code', width: 15 },
+    { header: 'Title', key: 'course_title', width: 35 },
+    { header: 'Credits', key: 'credits', width: 10 },
+    { header: 'Status', key: 'status', width: 12 },
+    { header: 'Conflict With', key: 'conflict_with', width: 30 },
+    { header: 'Conflict Ack', key: 'conflict_ack', width: 12 },
+  ], result);
+}
+
+// Register export handlers
+registerStageExport('ELECTIVES', async (cycle, query, wb, stage) => {
+  await exportElectiveCourses(cycle.id, query, wb);
+  await exportSelections(cycle.id, query, wb);
+  await exportForced(cycle.id, query, wb);
+  await exportNeedsReselect(cycle.id, query, wb);
+  await exportCreditShortfall(cycle.id, query, wb);
+  await exportStudentElectiveMatrix(cycle.id, query, wb);
+});
+
+module.exports = {
+  getCourses,
+  getStudentElectives,
+  forceAllocate,
+  unforce,
+  release,
+  getCreditShortfall,
+  getNeedsReselect,
+  dropLowEnrolment,
+  exportElectiveCourses,
+  exportSelections,
+  exportForced,
+  exportNeedsReselect,
+  exportCreditShortfall,
+  exportStudentElectiveMatrix,
+};

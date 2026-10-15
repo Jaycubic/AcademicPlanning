@@ -31,6 +31,7 @@ export function ReasonDialog({
   confirmColorScheme = 'blue',
   isLoading = false,
   minChars = 3,
+  children,
 }) {
   const [reason, setReason] = useState('');
 
@@ -62,6 +63,7 @@ export function ReasonDialog({
                 {description}
               </Text>
             )}
+            {children}
             <FormControl isRequired>
               <FormLabel fontSize="sm" fontWeight="600" color="gray.700">
                 Reason / Justification
@@ -72,7 +74,7 @@ export function ReasonDialog({
                 placeholder={placeholder}
                 rows={4}
                 borderRadius="md"
-                autoFocus
+                autoFocus={!children}
               />
               <Text fontSize="xs" color="gray.400" mt={1}>
                 Audit-logged. Minimum {minChars} characters required.

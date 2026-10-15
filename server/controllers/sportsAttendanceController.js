@@ -6,6 +6,7 @@ const SportsAttendanceOverride = require('../models/SportsAttendanceOverride');
 const SportsGradeOverride = require('../models/SportsGradeOverride');
 const SportsSpecialExemption = require('../models/SportsSpecialExemption');
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
+const SportsLoadedAttendance = require('../models/SportsLoadedAttendance');
 const SportsCourseSetup = require('../models/SportsCourseSetup');
 const SportsMasterClassAttendanceBoost = require('../models/SportsMasterClassAttendanceBoost');
 const SportsMasterClassEvent = require('../models/SportsMasterClassEvent');
@@ -884,7 +885,7 @@ const sportsAttendanceController = {
       `;
       const rows = await SportsAttendance.sequelize.query(rawQuery, { type: Sequelize.QueryTypes.SELECT });
 
-      // Filter out dropped students
+      // Filter out dropped students — but protect loaded (external/offline) attendance
       const droppedRecords = await SportsRegisteredStudents.findAll({
         where: {
           add_drop_date: { [Op.like]: '%DROPPED%' }
@@ -894,7 +895,28 @@ const sportsAttendanceController = {
       });
       const droppedSet = new Set(droppedRecords.map(r => `${r.stu_num}_${r.sports_course}`));
 
-      const filteredRows = rows.filter(row => !droppedSet.has(`${row.stu_num}_${row.sports_course}`));
+      // Build a set of student+course pairs that have active loaded attendance.
+      // These must NEVER be filtered out by the drop filter — loaded attendance
+      // represents external/offline courses that should always appear in exports.
+      let loadedActiveSet = new Set();
+      try {
+        const loadedRecords = await SportsLoadedAttendance.findAll({
+          where: { is_active: true },
+          attributes: ['stu_num', 'sports_course'],
+          raw: true,
+        });
+        loadedActiveSet = new Set(loadedRecords.map(r => `${(r.stu_num || '').trim()}_${(r.sports_course || '').trim()}`));
+      } catch (loadedErr) {
+        console.warn('[ExportRaw] Warning fetching loaded attendance for drop-filter protection:', loadedErr.message);
+      }
+
+      const filteredRows = rows.filter(row => {
+        const key = `${row.stu_num}_${row.sports_course}`;
+        const keyTrimmed = `${(row.stu_num || '').trim()}_${(row.sports_course || '').trim()}`;
+        // Keep the row if it has active loaded attendance OR is not in the dropped set
+        if (loadedActiveSet.has(keyTrimmed)) return true;
+        return !droppedSet.has(key);
+      });
 
       // 3. Create Excel (Raw Only)
       const workbook = new ExcelJS.Workbook();
@@ -998,7 +1020,7 @@ const sportsAttendanceController = {
       `;
       const rows = await SportsAttendance.sequelize.query(rawQuery, { type: Sequelize.QueryTypes.SELECT });
 
-      // Filter out dropped students
+      // Filter out dropped students — but protect loaded (external/offline) attendance
       const droppedRecords = await SportsRegisteredStudents.findAll({
         where: {
           add_drop_date: { [Op.like]: '%DROPPED%' }
@@ -1008,7 +1030,25 @@ const sportsAttendanceController = {
       });
       const droppedSet = new Set(droppedRecords.map(r => `${r.stu_num}_${r.sports_course}`));
 
-      const filteredRows = rows.filter(row => !droppedSet.has(`${row.stu_num}_${row.sports_course}`));
+      // Protect loaded (external/offline) attendance from the drop filter
+      let loadedActiveSetConsol = new Set();
+      try {
+        const loadedRecords = await SportsLoadedAttendance.findAll({
+          where: { is_active: true },
+          attributes: ['stu_num', 'sports_course'],
+          raw: true,
+        });
+        loadedActiveSetConsol = new Set(loadedRecords.map(r => `${(r.stu_num || '').trim()}_${(r.sports_course || '').trim()}`));
+      } catch (loadedErr) {
+        console.warn('[ExportConsolidated] Warning fetching loaded attendance for drop-filter protection:', loadedErr.message);
+      }
+
+      const filteredRows = rows.filter(row => {
+        const key = `${row.stu_num}_${row.sports_course}`;
+        const keyTrimmed = `${(row.stu_num || '').trim()}_${(row.sports_course || '').trim()}`;
+        if (loadedActiveSetConsol.has(keyTrimmed)) return true;
+        return !droppedSet.has(key);
+      });
 
       // 3. Aggregate Data
       const consolidatedData = {};
@@ -1042,6 +1082,52 @@ const sportsAttendanceController = {
           ? ((item.total_present / item.total_sessions) * 100).toFixed(2) + '%'
           : '0%';
       });
+
+      // ─── Safety Net: Merge Loaded Attendance that may be missing ────────────
+      // If loaded attendance records were NOT written to sports_attendance (e.g.
+      // rebuild hasn't run, or failed for edge-case courses with no schedule),
+      // inject them directly from sports_loaded_attendance so they always appear.
+      try {
+        const allLoadedRecords = await SportsLoadedAttendance.findAll({
+          where: { is_active: true },
+          raw: true,
+        });
+
+        for (const loaded of allLoadedRecords) {
+          const stuNum = (loaded.stu_num || '').trim();
+          const course = (loaded.sports_course || '').trim();
+          const key = `${stuNum}_${course}`;
+
+          // Skip if already present in consolidated data from sports_attendance
+          // Check both raw and trimmed keys to handle CHAR padding
+          const existingRawKey = Object.keys(consolidatedData).find(k => {
+            const [kStu, ...kCourse] = k.split('_');
+            return (kStu || '').trim() === stuNum && (kCourse.join('_') || '').trim() === course;
+          });
+
+          if (existingRawKey || consolidatedData[key]) continue;
+
+          // Not found — inject from loaded attendance directly
+          const attended = parseInt(loaded.attended_count, 10) || 0;
+          const absent = parseInt(loaded.absent_count, 10) || 0;
+          const total = attended + absent;
+          const pct = total > 0 ? ((attended / total) * 100).toFixed(2) + '%' : (parseFloat(loaded.attendance_percentage || 0).toFixed(2) + '%');
+
+          consolidatedData[key] = {
+            sports_course: course,
+            coach_name: loaded.coach_name || 'External Coach',
+            student_name: loaded.student_name || stuNum,
+            stu_num: stuNum,
+            total_sessions: total,
+            total_present: attended,
+            total_absent: absent,
+            attendance_percentage: pct,
+            grade: loaded.calculated_grade || (parseFloat(pct) >= 75 ? 'S' : 'U'),
+          };
+        }
+      } catch (loadedMergeErr) {
+        console.warn('[ExportConsolidated] Warning merging loaded attendance safety net:', loadedMergeErr.message);
+      }
 
       // ─── MasterClass Boost Data for Export ───────────────────────────────────
       // Fetch all boost records to merge into consolidated data
@@ -1796,7 +1882,7 @@ const sportsAttendanceController = {
       `;
       const allRows = await SportsAttendance.sequelize.query(rawQuery, { type: Sequelize.QueryTypes.SELECT });
 
-      // 5. Exclude dropped students
+      // 5. Exclude dropped students — but protect loaded (external/offline) attendance
       let droppedSet = new Set();
       try {
         const droppedRecords = await SportsRegisteredStudents.findAll({
@@ -1811,7 +1897,25 @@ const sportsAttendanceController = {
         console.error('Error querying dropped records:', dropErr.message);
       }
 
-      const activeRows = allRows.filter(row => !droppedSet.has(`${row.stu_num}_${row.sports_course}`));
+      // Protect loaded (external/offline) attendance from the drop filter
+      let loadedActiveSetUGrade = new Set();
+      try {
+        const loadedRecords = await SportsLoadedAttendance.findAll({
+          where: { is_active: true },
+          attributes: ['stu_num', 'sports_course'],
+          raw: true,
+        });
+        loadedActiveSetUGrade = new Set(loadedRecords.map(r => `${(r.stu_num || '').trim()}_${(r.sports_course || '').trim()}`));
+      } catch (loadedErr) {
+        console.warn('[UGradeStudents] Warning fetching loaded attendance for drop-filter protection:', loadedErr.message);
+      }
+
+      const activeRows = allRows.filter(row => {
+        const key = `${row.stu_num}_${row.sports_course}`;
+        const keyTrimmed = `${(row.stu_num || '').trim()}_${(row.sports_course || '').trim()}`;
+        if (loadedActiveSetUGrade.has(keyTrimmed)) return true;
+        return !droppedSet.has(key);
+      });
 
       // 6. Aggregate into Consolidated Map by (stu_num, sports_course)
       const consolidatedMap = {};

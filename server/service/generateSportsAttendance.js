@@ -226,94 +226,143 @@ async function rebuildAttendanceForStudent(stuNum) {
   const courseGrades = {}; // schedKey -> grade
   const processedCourseKeys = new Set();
 
-  for (const reg of registrations) {
-    const { sports_course, coach_name, term, student_name } = reg;
+  // ─────────────────────────────────────────────────────────────────────────
+  // PHASE 1: Process LOADED attendance FIRST (external/offline courses).
+  //          These always take priority since they represent manually-verified
+  //          attendance from Google Sheet and must NEVER be lost during rebuild.
+  // ─────────────────────────────────────────────────────────────────────────
+  for (const loadedRecord of loadedAttendances) {
+    const sports_course = (loadedRecord.sports_course || '').trim();
+    const term = loadedRecord.term || 1;
     const schedKey = `${sports_course}||${term}`;
+
+    // Mark as processed so the registration loop doesn't overwrite with biometric data
     processedCourseKeys.add(schedKey);
     processedCourseKeys.add(sports_course);
 
-    const loadedRecord = loadedMap[schedKey] || loadedMap[sports_course];
+    // Try to find matching registration for metadata (coach name, student name)
+    const matchingReg = registrations.find(r =>
+      (r.sports_course || '').trim() === sports_course && String(r.term) === String(term)
+    ) || registrations.find(r =>
+      (r.sports_course || '').trim() === sports_course
+    );
 
-    if (loadedRecord) {
-      // ─────────────────────────────────────────────────────────────────────────
-      // BACKGROUND INTELLIGENCE: Date Prediction for Offline/Loaded Attendance
-      // For courses conducted outside university without biometric logs.
-      // ─────────────────────────────────────────────────────────────────────────
-      const P = parseInt(loadedRecord.attended_count, 10) || 0;
-      const A = parseInt(loadedRecord.absent_count, 10) || 0;
-      const totalSessions = P + A;
+    const student_name = matchingReg?.student_name || loadedRecord.student_name || stuNum;
+    const coach_name = matchingReg?.coach_name || loadedRecord.coach_name || 'External Coach';
 
-      // Retrieve course schedule sessions
-      let courseSessions = (sessionsMap[schedKey] || sessionsMap[sports_course] || []).slice();
-      const seenDates = new Set();
-      courseSessions = courseSessions.filter(s => {
-        if (seenDates.has(s.date)) return false;
-        seenDates.add(s.date);
-        return true;
-      });
+    const P = parseInt(loadedRecord.attended_count, 10) || 0;
+    const A = parseInt(loadedRecord.absent_count, 10) || 0;
+    const totalSessions = P + A;
 
-      // Target session slots: fill exactly P presents and A absents
-      const targetCount = totalSessions > 0 ? totalSessions : courseSessions.length;
-      const predictedSessions = [];
-
-      for (let i = 0; i < targetCount; i++) {
-        let sessionDateISO = null;
-        let sessionStartTime = '07:00:00';
-        let sessionDay = null;
-
-        if (i < courseSessions.length) {
-          sessionDateISO = courseSessions[i].date;
-          sessionStartTime = courseSessions[i].start_time || '07:00:00';
-          sessionDay = courseSessions[i].day || getWeekday(sessionDateISO);
-        } else {
-          // If schedule had fewer sessions than total, predict sequential weekly dates
-          const baseDateStr = courseSessions.length > 0 
-            ? courseSessions[courseSessions.length - 1].date 
-            : '2024-08-05';
-          const baseDate = new Date(baseDateStr);
-          const offsetDays = (i - courseSessions.length + 1) * 7;
-          const predDate = new Date(baseDate.getTime() + offsetDays * 24 * 60 * 60 * 1000);
-          sessionDateISO = predDate.toISOString().split('T')[0];
-          sessionDay = getWeekday(sessionDateISO);
-        }
-
-        const isPresent = i < P;
-        predictedSessions.push({
-          dateISO: sessionDateISO,
-          dateDDMMYYYY: formatDateToDDMMYYYY(sessionDateISO),
-          punchtime: isPresent ? (sessionStartTime.substring(0, 5)) : null,
-          weekday: sessionDay,
-          attendance: isPresent ? 'P' : 'A',
-        });
-      }
-
-      // Compute grade for loaded course
-      const basePct = totalSessions > 0 ? (P / totalSessions) * 100 : parseFloat(loadedRecord.attendance_percentage || 0);
-      const mcBoost = mcBoostByCourse[sports_course] || 0;
-      const specialEx = specialExemptionMap[schedKey] || specialExemptionMap[sports_course];
-      const exemptionPct = specialEx ? parseFloat(specialEx.exemption_percentage || 0) : 0;
-      const finalPct = Math.min(100, Math.round(basePct + mcBoost + exemptionPct));
-      const naturalGrade = finalPct >= 75 ? 'S' : 'U';
-      const finalCourseGrade = gradeOverrideMap[schedKey] || naturalGrade;
-      courseGrades[schedKey] = finalCourseGrade;
-
-      for (const slot of predictedSessions) {
-        attendanceRecords.push({
-          stu_num: stuNum,
-          student_name: student_name,
-          sports_course: sports_course,
-          coach_name: coach_name,
-          term: term,
-          punchdate: slot.dateDDMMYYYY,
-          punchtime: slot.punchtime,
-          weekday: slot.weekday,
-          attendance: slot.attendance,
-          grade: finalCourseGrade,
-        });
-      }
-
-      continue; // Handled via background intelligence!
+    if (totalSessions === 0) {
+      logger.info({ stuNum, sports_course }, 'Loaded attendance has 0 sessions. Skipping prediction.');
+      continue;
     }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // BACKGROUND INTELLIGENCE: Date Prediction for Offline/Loaded Attendance
+    // For courses conducted outside university without biometric logs.
+    // Generates calendar-friendly dates so loaded attendance blends seamlessly
+    // with regular timetable-based courses in exports and UI.
+    // ─────────────────────────────────────────────────────────────────────────
+
+    // Retrieve available course schedule sessions (may be empty for external courses)
+    let courseSessions = (sessionsMap[schedKey] || sessionsMap[sports_course] || []).slice();
+    const seenDates = new Set();
+    courseSessions = courseSessions.filter(s => {
+      if (seenDates.has(s.date)) return false;
+      seenDates.add(s.date);
+      return true;
+    });
+
+    const targetCount = totalSessions;
+    const predictedSessions = [];
+
+    // Calculate a sensible academic-year base date for prediction fallback.
+    // Use current academic year start (August 1) instead of hardcoded 2024.
+    const now = new Date();
+    const academicYear = now.getMonth() >= 7 ? now.getFullYear() : now.getFullYear() - 1;
+    const fallbackBaseDate = `${academicYear}-08-01`;
+
+    for (let i = 0; i < targetCount; i++) {
+      let sessionDateISO = null;
+      let sessionStartTime = '07:00:00';
+      let sessionDay = null;
+
+      if (i < courseSessions.length) {
+        // Use real course setup dates when available
+        sessionDateISO = courseSessions[i].date;
+        sessionStartTime = courseSessions[i].start_time || '07:00:00';
+        sessionDay = courseSessions[i].day || getWeekday(sessionDateISO);
+      } else {
+        // Predict sequential weekly dates from the last real session or academic year start
+        const baseDateStr = courseSessions.length > 0
+          ? courseSessions[courseSessions.length - 1].date
+          : fallbackBaseDate;
+        const baseDate = new Date(baseDateStr);
+        const offsetDays = (i - courseSessions.length + 1) * 7;
+        const predDate = new Date(baseDate.getTime() + offsetDays * 24 * 60 * 60 * 1000);
+        // Cap predicted dates to today (never predict future sessions)
+        if (predDate > now) break;
+        sessionDateISO = predDate.toISOString().split('T')[0];
+        sessionDay = getWeekday(sessionDateISO);
+      }
+
+      const isPresent = i < P;
+      predictedSessions.push({
+        dateISO: sessionDateISO,
+        dateDDMMYYYY: formatDateToDDMMYYYY(sessionDateISO),
+        punchtime: isPresent ? (sessionStartTime.substring(0, 5)) : null,
+        weekday: sessionDay,
+        attendance: isPresent ? 'P' : 'A',
+      });
+    }
+
+    // Compute grade for loaded course
+    const basePct = totalSessions > 0 ? (P / totalSessions) * 100 : parseFloat(loadedRecord.attendance_percentage || 0);
+    const mcBoost = mcBoostByCourse[sports_course] || 0;
+    const specialEx = specialExemptionMap[schedKey] || specialExemptionMap[sports_course];
+    const exemptionPct = specialEx ? parseFloat(specialEx.exemption_percentage || 0) : 0;
+    const finalPct = Math.min(100, Math.round(basePct + mcBoost + exemptionPct));
+    const naturalGrade = finalPct >= 75 ? 'S' : 'U';
+    const finalCourseGrade = gradeOverrideMap[schedKey] || naturalGrade;
+    courseGrades[schedKey] = finalCourseGrade;
+
+    for (const slot of predictedSessions) {
+      attendanceRecords.push({
+        stu_num: stuNum,
+        student_name: student_name,
+        sports_course: sports_course,
+        coach_name: coach_name,
+        term: term,
+        punchdate: slot.dateDDMMYYYY,
+        punchtime: slot.punchtime,
+        weekday: slot.weekday,
+        attendance: slot.attendance,
+        grade: finalCourseGrade,
+      });
+    }
+
+    logger.info(
+      { stuNum, sports_course, predictedCount: predictedSessions.length, P, A },
+      'Generated loaded attendance with predicted dates'
+    );
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // PHASE 2: Process REGISTRATIONS (biometric-tracked courses).
+  //          Skip any course already handled by loaded attendance above.
+  // ─────────────────────────────────────────────────────────────────────────
+  for (const reg of registrations) {
+    const { sports_course, coach_name, term, student_name } = reg;
+    const schedKey = `${sports_course}||${term}`;
+
+    // If this course was already handled by loaded attendance, skip biometric processing
+    if (processedCourseKeys.has(schedKey) || processedCourseKeys.has((sports_course || '').trim())) {
+      continue;
+    }
+    processedCourseKeys.add(schedKey);
+    processedCourseKeys.add(sports_course);
 
     const uniqueSched = schedMap[schedKey];
     if (!uniqueSched) {
@@ -416,87 +465,6 @@ async function rebuildAttendanceForStudent(stuNum) {
         punchtime: detail.selectedPunch ? detail.selectedPunch.punch_time : null,
         weekday: getWeekday(detail.sessionDateISO),
         attendance: detail.selectedPunch ? 'P' : 'A',
-        grade: finalCourseGrade,
-      });
-    }
-  }
-
-  // Also process any loaded attendance that wasn't covered in registrations
-  for (const loadedRecord of loadedAttendances) {
-    const sports_course = loadedRecord.sports_course;
-    const term = loadedRecord.term || 1;
-    const schedKey = `${sports_course}||${term}`;
-    if (processedCourseKeys.has(schedKey) || processedCourseKeys.has(sports_course)) {
-      continue;
-    }
-
-    const student_name = loadedRecord.student_name || stuNum;
-    const coach_name = loadedRecord.coach_name || 'Coach';
-    const P = parseInt(loadedRecord.attended_count, 10) || 0;
-    const A = parseInt(loadedRecord.absent_count, 10) || 0;
-    const totalSessions = P + A;
-
-    let courseSessions = (sessionsMap[schedKey] || sessionsMap[sports_course] || []).slice();
-    const seenDates = new Set();
-    courseSessions = courseSessions.filter(s => {
-      if (seenDates.has(s.date)) return false;
-      seenDates.add(s.date);
-      return true;
-    });
-
-    const targetCount = totalSessions > 0 ? totalSessions : courseSessions.length;
-    const predictedSessions = [];
-
-    for (let i = 0; i < targetCount; i++) {
-      let sessionDateISO = null;
-      let sessionStartTime = '07:00:00';
-      let sessionDay = null;
-
-      if (i < courseSessions.length) {
-        sessionDateISO = courseSessions[i].date;
-        sessionStartTime = courseSessions[i].start_time || '07:00:00';
-        sessionDay = courseSessions[i].day || getWeekday(sessionDateISO);
-      } else {
-        const baseDateStr = courseSessions.length > 0 
-          ? courseSessions[courseSessions.length - 1].date 
-          : '2024-08-05';
-        const baseDate = new Date(baseDateStr);
-        const offsetDays = (i - courseSessions.length + 1) * 7;
-        const predDate = new Date(baseDate.getTime() + offsetDays * 24 * 60 * 60 * 1000);
-        sessionDateISO = predDate.toISOString().split('T')[0];
-        sessionDay = getWeekday(sessionDateISO);
-      }
-
-      const isPresent = i < P;
-      predictedSessions.push({
-        dateISO: sessionDateISO,
-        dateDDMMYYYY: formatDateToDDMMYYYY(sessionDateISO),
-        punchtime: isPresent ? (sessionStartTime.substring(0, 5)) : null,
-        weekday: sessionDay,
-        attendance: isPresent ? 'P' : 'A',
-      });
-    }
-
-    const basePct = totalSessions > 0 ? (P / totalSessions) * 100 : parseFloat(loadedRecord.attendance_percentage || 0);
-    const mcBoost = mcBoostByCourse[sports_course] || 0;
-    const specialEx = specialExemptionMap[schedKey] || specialExemptionMap[sports_course];
-    const exemptionPct = specialEx ? parseFloat(specialEx.exemption_percentage || 0) : 0;
-    const finalPct = Math.min(100, Math.round(basePct + mcBoost + exemptionPct));
-    const naturalGrade = finalPct >= 75 ? 'S' : 'U';
-    const finalCourseGrade = gradeOverrideMap[schedKey] || naturalGrade;
-    courseGrades[schedKey] = finalCourseGrade;
-
-    for (const slot of predictedSessions) {
-      attendanceRecords.push({
-        stu_num: stuNum,
-        student_name: student_name,
-        sports_course: sports_course,
-        coach_name: coach_name,
-        term: term,
-        punchdate: slot.dateDDMMYYYY,
-        punchtime: slot.punchtime,
-        weekday: slot.weekday,
-        attendance: slot.attendance,
         grade: finalCourseGrade,
       });
     }

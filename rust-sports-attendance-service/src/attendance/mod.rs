@@ -106,12 +106,6 @@ pub struct MasterClassBoostRow {
     pub boost_percentage: BigDecimal,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct CourseTermPair {
-    pub sports_course: String,
-    pub term_str: String,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AttendanceRecord {
     pub stu_num: String,

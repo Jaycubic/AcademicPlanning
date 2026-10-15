@@ -1285,8 +1285,8 @@ const sportsAttendanceController = {
         });
       });
 
-      // ─── MasterClassPaymentReconciliation worksheet ───────────────────────────
-      const reconSheet = workbook.addWorksheet('MasterClassPaymentReconciliation');
+      // ─── MC Payment Reconciliation worksheet ──────────────────────────────
+      const reconSheet = workbook.addWorksheet('MC Payment Reconciliation');
       reconSheet.columns = [
         { header: 'Account Holder Name', key: 'account_name', width: 25 },
         { header: 'UPI VPA', key: 'upi_vpa', width: 25 },

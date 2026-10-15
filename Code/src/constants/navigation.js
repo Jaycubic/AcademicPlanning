@@ -44,6 +44,7 @@ export const NAVIGATION_DATA = [
     name: 'Academic Planning',
     icon: AcademicCapIcon,
     children: [
+      { name: 'Planning Workflow (v2)', href: '/planning/workflow', icon: Cog8ToothIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'], activePrefixes: ['/planning/workflow'] },
       { name: 'Planning Console', href: '/planning/console', icon: Cog8ToothIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'], landingRoles: ['admin', 'Faculty', 'user', 'AdminLite'], activePrefixes: ['/planning/console'] },
       { name: 'Course Allocation', href: '/annexureStudent', icon: CalendarIcon, roles: ['admin', 'Faculty'] },
       { name: 'Planning Grid', href: '/planning/grid', icon: TableCellsIcon, roles: ['admin'], activePrefixes: ['/planning/grid'] },

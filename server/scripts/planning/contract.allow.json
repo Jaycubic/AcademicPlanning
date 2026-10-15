@@ -1,1 +1,4 @@
-[]
+[
+  { "call": "POST /api/planning/cycles/:p/demand/run" },
+  { "call": "POST /api/planning/cycles/:p/copy-forward/run" }
+]

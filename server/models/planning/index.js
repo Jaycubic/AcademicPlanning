@@ -14,6 +14,16 @@ const PlanAuditLog = require('./PlanAuditLog');
 const PlanFeedbackIndex = require('./PlanFeedbackIndex');
 const PlanMasterAlias = require('./PlanMasterAlias');
 
+// Workflow v2 models
+const PlanStageState = require('./PlanStageState');
+const PlanCrossListingRule = require('./PlanCrossListingRule');
+const PlanAllocationRun = require('./PlanAllocationRun');
+const PlanAllocation = require('./PlanAllocation');
+const PlanCourseDecision = require('./PlanCourseDecision');
+const PlanCapacityReview = require('./PlanCapacityReview');
+const PlanElectiveImport = require('./PlanElectiveImport');
+const PlanElectiveSelection = require('./PlanElectiveSelection');
+
 // Existing models for relations
 const Faculty = require('../Faculty');
 const Department = require('../Department');
@@ -58,6 +68,37 @@ PlanCourseOwner.belongsTo(Area, { foreignKey: 'area_id', as: 'areaRecord' });
 PlanOffering.belongsTo(Department, { foreignKey: 'department_id', as: 'departmentRecord' });
 PlanOffering.belongsTo(School, { foreignKey: 'school_id', as: 'schoolRecord' });
 
+// Workflow v2 Associations
+PlanCycle.hasMany(PlanStageState, { foreignKey: 'cycle_id', onDelete: 'CASCADE' });
+PlanStageState.belongsTo(PlanCycle, { foreignKey: 'cycle_id' });
+
+PlanCycle.hasMany(PlanCrossListingRule, { foreignKey: 'cycle_id', onDelete: 'CASCADE' });
+PlanCrossListingRule.belongsTo(PlanCycle, { foreignKey: 'cycle_id' });
+
+PlanCycle.hasMany(PlanAllocationRun, { foreignKey: 'cycle_id', onDelete: 'CASCADE' });
+PlanAllocationRun.belongsTo(PlanCycle, { foreignKey: 'cycle_id' });
+
+PlanCycle.hasMany(PlanAllocation, { foreignKey: 'cycle_id', onDelete: 'CASCADE' });
+PlanAllocation.belongsTo(PlanCycle, { foreignKey: 'cycle_id' });
+
+PlanAllocationRun.hasMany(PlanAllocation, { foreignKey: 'run_id', onDelete: 'SET NULL' });
+PlanAllocation.belongsTo(PlanAllocationRun, { foreignKey: 'run_id' });
+
+PlanCycle.hasMany(PlanCourseDecision, { foreignKey: 'cycle_id', onDelete: 'CASCADE' });
+PlanCourseDecision.belongsTo(PlanCycle, { foreignKey: 'cycle_id' });
+
+PlanCycle.hasMany(PlanCapacityReview, { foreignKey: 'cycle_id', onDelete: 'CASCADE' });
+PlanCapacityReview.belongsTo(PlanCycle, { foreignKey: 'cycle_id' });
+
+PlanCycle.hasMany(PlanElectiveImport, { foreignKey: 'cycle_id', onDelete: 'CASCADE' });
+PlanElectiveImport.belongsTo(PlanCycle, { foreignKey: 'cycle_id' });
+
+PlanElectiveImport.hasMany(PlanElectiveSelection, { foreignKey: 'import_id', onDelete: 'CASCADE' });
+PlanElectiveSelection.belongsTo(PlanElectiveImport, { foreignKey: 'import_id' });
+
+PlanCycle.hasMany(PlanElectiveSelection, { foreignKey: 'cycle_id', onDelete: 'CASCADE' });
+PlanElectiveSelection.belongsTo(PlanCycle, { foreignKey: 'cycle_id' });
+
 // Faculty <-> Department
 if (!Faculty.associations?.department && !Faculty.associations?.Department) {
   Faculty.belongsTo(Department, { foreignKey: 'department_id' });
@@ -77,4 +118,12 @@ module.exports = {
   PlanAuditLog,
   PlanFeedbackIndex,
   PlanMasterAlias,
+  PlanStageState,
+  PlanCrossListingRule,
+  PlanAllocationRun,
+  PlanAllocation,
+  PlanCourseDecision,
+  PlanCapacityReview,
+  PlanElectiveImport,
+  PlanElectiveSelection,
 };

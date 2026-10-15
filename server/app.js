@@ -267,6 +267,8 @@ app.use('/api/planning', require('./routes/planningCycleRoutes'));
 app.use('/api/planning', require('./routes/planningPipelineRoutes'));
 app.use('/api/planning', require('./routes/planningGridRoutes'));
 app.use('/api/planning', require('./routes/planningWorkflowRoutes'));
+app.use('/api/planning', require('./routes/planningStageRoutes'));
+app.use('/api/planning', require('./routes/planningSetupRoutes'));
 app.use('/api/planning', require('./routes/planningFacultyRoutes'));
 app.use('/api/planning', require('./routes/planningReportRoutes'));
 app.use('/api/planning', require('./routes/planningOwnershipRoutes'));

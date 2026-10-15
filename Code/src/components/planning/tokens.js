@@ -29,6 +29,14 @@ export const SUBMISSION_STATUS = {
   SUBMITTED: { label: 'Submitted', colorScheme: 'blue' },
   RETURNED:  { label: 'Returned',  colorScheme: 'red' },
   APPROVED:  { label: 'Approved',  colorScheme: 'green' },
+// ---------------------------------------------------------------------------
+// Stage status token table
+// ---------------------------------------------------------------------------
+export const STAGE_STATUS = {
+  NOT_STARTED: { label: 'Not Started', colorScheme: 'gray' },
+  IN_PROGRESS: { label: 'In Progress', colorScheme: 'blue' },
+  COMPLETED:   { label: 'Completed',   colorScheme: 'green' },
+  REOPENED:    { label: 'Reopened',    colorScheme: 'purple' },
 };
 
 // ---------------------------------------------------------------------------

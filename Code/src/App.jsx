@@ -60,6 +60,7 @@ const SportsMasterClassQrManager = lazy(() => import('./pages/SportsMasterClassQ
 const SportsMasterClassRegistrationSettings = lazy(() => import('./pages/SportsMasterClassRegistrationSettings'))
 
 // ===== PLANNING ENGINE =====
+const PlanningWorkflow = lazy(() => import('./pages/planning/PlanningWorkflow'))
 const PlanningConsole = lazy(() => import('./pages/planning/PlanningConsole'))
 const PlanningGrid = lazy(() => import('./pages/planning/PlanningGrid'))
 const FacultyAssignment = lazy(() => import('./pages/planning/FacultyAssignment'))
@@ -137,9 +138,10 @@ function App() {
             <Route path="/visiting-faculty-payment" element={<VisitingFacultyPayment />} />
             <Route path="/my-payments" element={<FacultyPaymentView />} />
             <Route path="/photo-id-dashboard" element={<PhotoIdDashboard />} />
-            {/* ===== PLANNING ENGINE (Planning Console is single canonical entry) ===== */}
-            <Route path="/planning"           element={<Navigate to="/planning/console" replace />} />
-            <Route path="/planning/home"      element={<Navigate to="/planning/console" replace />} />
+            {/* ===== PLANNING ENGINE ===== */}
+            <Route path="/planning"           element={<Navigate to="/planning/workflow" replace />} />
+            <Route path="/planning/home"      element={<Navigate to="/planning/workflow" replace />} />
+            <Route path="/planning/workflow"  element={<PlanningWorkflow />} />
             <Route path="/planning/console"   element={<PlanningConsole />} />
             <Route path="/planning/grid"      element={<PlanningGrid />} />
             <Route path="/planning/workspace" element={<FacultyAssignment />} />

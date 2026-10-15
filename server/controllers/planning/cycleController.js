@@ -97,6 +97,7 @@ const cycleController = {
         sectioning_strategy,
         workload_credits_per_faculty,
         config: customConfig,
+        workflow_version,
       } = req.body;
 
       if (!academic_year) {
@@ -146,10 +147,13 @@ const cycleController = {
         }
       }
 
+      const effectiveWorkflowVersion = workflow_version !== undefined ? parseInt(workflow_version, 10) : 2;
+
       const cycle = await PlanCycle.create(
         {
           academic_year,
           annexure_academic_year: annexure_academic_year || academic_year,
+          workflow_version: effectiveWorkflowVersion,
           prior_cycle_id: effectivePriorCycleId,
           default_capacity: default_capacity || 40,
           min_tail_ratio: min_tail_ratio || 0.75,
@@ -161,6 +165,20 @@ const cycleController = {
         },
         { transaction: t }
       );
+
+      // Workflow v2: Auto-create initial plan_stage_state rows
+      if (effectiveWorkflowVersion === 2) {
+        const { STAGE_KEYS } = require('../../service/planning/workflow/stageDefinitions');
+        const { PlanStageState } = require('../../models/planning');
+        const stageRows = STAGE_KEYS.map(stage_key => ({
+          cycle_id: cycle.id,
+          stage_key,
+          status: 'NOT_STARTED',
+          data_version: 0,
+          upstream_versions: {},
+        }));
+        await PlanStageState.bulkCreate(stageRows, { transaction: t, ignoreDuplicates: true });
+      }
 
       // Auto-create plan_submission rows for every department with >= 1 area
       const departmentsWithAreas = await Area.findAll({

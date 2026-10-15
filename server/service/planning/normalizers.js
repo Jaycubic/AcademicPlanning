@@ -203,6 +203,26 @@ function toTitleDept(raw) {
   return String(raw).trim();
 }
 
+/**
+ * Normalizes an academic area name (e.g. major, minor, annexure area):
+ * - uppercase
+ * - replaces '&' with ' AND '
+ * - collapses consecutive whitespace
+ * - trims
+ * @param {string|null|undefined} raw
+ * @returns {string}
+ */
+function normalizeAreaName(raw) {
+  if (raw === null || raw === undefined) {
+    return '';
+  }
+  let s = String(raw).toUpperCase().trim();
+  if (!s) return '';
+  s = s.replace(/&/g, ' AND ');
+  s = s.replace(/\s+/g, ' ').trim();
+  return s;
+}
+
 module.exports = {
   normalizeSemester,
   normalizeAttribute,
@@ -211,4 +231,5 @@ module.exports = {
   parseCapacity,
   parseCredits,
   toTitleDept,
+  normalizeAreaName,
 };

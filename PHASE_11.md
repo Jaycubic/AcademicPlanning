@@ -1,0 +1,14 @@
+> **Before you start:** read `00_README_START_HERE.md` (rules R1–R6, assumptions A1–A5, architecture). SQL for this project is in `../WORKFLOW_MIGRATIONS.sql`.
+> [← PHASE_10.md](PHASE_10.md) · [PHASE_12.md →](PHASE_12.md)
+
+# Phase 11 — CAPACITY stage (reconcile every course, then freeze demand)
+**Goal:** the capacity management step ("240 students for CSIT201 → what do we do?") before sectioning.
+**Backend (create)** `service/planning/capacity/capacityService.js`, controller, routes `/cycles/:id/capacity/*`:
+- `GET /capacity/courses` — ACTIVE courses (not dropped/frozen) with `effective_headcount`, current policy capacity (`plan_course_policy`, falling back to cycle `default_capacity`), `expected_sections` and `section_sizes` computed by the **same sizing rule as the Rust engine** — call `rustPlanningProxy` preview if it exposes one, otherwise port `plan_sizes` (FillThenRebalance, `min_tail_ratio`) to `service/planning/capacity/sizingPreview.js` **with unit tests that mirror `rust-planning-service/tests/`**; `reconciled`, `reconciled_headcount`, `drifted` (= current headcount ≠ `reconciled_headcount`), note.
+- `PUT /capacity/courses` — bulk set capacity (writes `plan_course_policy` via existing `policyController`/model logic, scope batch+course) and note; `POST /capacity/reconcile` and `/unreconcile` store the headcount seen; any allocation/decision change afterwards makes the row `drifted`.
+- `GET /capacity/summary` — cards data.
+- `POST /capacity/freeze-demand` (admin, requires every ACTIVE course reconciled **or** an explicit `allowUnreconciled` with reason): materialises demand for hand-off by writing `plan_offering` rows with `source='DEMAND'`, `demand_count/major_demand/secondary_major_demand/minor_demand` from the view (or `projected_headcount`), `capacity_resolved` from policy; copy ownership with `ownerResolver`. Idempotent: replaces only offerings with `source='DEMAND'` that have no faculty assigned (`plan_section_faculty`); refuses (`409 SECTIONS_HAVE_FACULTY`) otherwise.
+- Export: *Capacity plan* (course, batch, headcount, capacity, sections, sizes, reconciled, note), *Drift list*, *Over-capacity (headcount > N × capacity)*.
+**Frontend** `stages/CapacityStage.jsx`: table with inline capacity editor, live "expected sections" column, reconcile checkbox/bulk, drift badge, filters (department, batch, unreconciled only, over-capacity). `CapacityStatsRow.jsx`: Courses reconciled x/y · Expected sections · Courses needing >3 sections · Drifted · Total headcount. Complete stage = **Freeze demand** (confirm dialog).
+**Tests:** sizing parity vectors vs Rust, drift detection, freeze idempotence, faculty-assigned refusal.
+**Done when:** changing a capacity updates expected sections immediately; after freeze, the cycle's `plan_offering` demand equals the Capacity export totals.

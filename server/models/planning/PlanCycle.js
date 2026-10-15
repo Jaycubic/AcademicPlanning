@@ -20,6 +20,11 @@ const PlanCycle = sequelize.define('plan_cycle', {
     type: DataTypes.TEXT,
     allowNull: false,
   },
+  workflow_version: {
+    type: DataTypes.SMALLINT,
+    allowNull: false,
+    defaultValue: 1,
+  },
   status: {
     type: DataTypes.TEXT,
     allowNull: false,

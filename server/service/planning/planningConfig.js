@@ -26,6 +26,17 @@ const DEFAULT_CONFIG = {
       },
     },
   },
+  allocation: {
+    batches: [],
+    academicYear: null,
+    attributeRules: {
+      mandatory: ['Core', 'Capstone', 'Foundation Core'],
+      elective: ['Elective', 'Liberal Education', 'Value Added Courses', 'Experiential Learning'],
+    },
+    batchWideCategories: ['Foundation Core', 'Liberal Education', 'Value Added Courses', 'Experiential Learning'],
+    excludeCompleted: true,
+    minTermCredits: { UG: null, PG: null },
+  },
 };
 
 /**
@@ -164,6 +175,47 @@ function validateConfig(cfg) {
     }
     if (dc.uptake !== undefined && (typeof dc.uptake !== 'object' || dc.uptake === null)) {
       const err = new Error('generation.demandCalibration.uptake must be an object');
+      err.code = 'CONFIG_INVALID';
+      throw err;
+    }
+  }
+
+  if (cfg.allocation !== undefined) {
+    if (!cfg.allocation || typeof cfg.allocation !== 'object') {
+      const err = new Error('allocation must be an object');
+      err.code = 'CONFIG_INVALID';
+      throw err;
+    }
+    const { batches, attributeRules, excludeCompleted, minTermCredits } = cfg.allocation;
+    if (batches !== undefined && !Array.isArray(batches)) {
+      const err = new Error('allocation.batches must be an array');
+      err.code = 'CONFIG_INVALID';
+      throw err;
+    }
+    if (attributeRules !== undefined) {
+      if (!attributeRules || typeof attributeRules !== 'object') {
+        const err = new Error('allocation.attributeRules must be an object');
+        err.code = 'CONFIG_INVALID';
+        throw err;
+      }
+      if (attributeRules.mandatory !== undefined && !Array.isArray(attributeRules.mandatory)) {
+        const err = new Error('allocation.attributeRules.mandatory must be an array');
+        err.code = 'CONFIG_INVALID';
+        throw err;
+      }
+      if (attributeRules.elective !== undefined && !Array.isArray(attributeRules.elective)) {
+        const err = new Error('allocation.attributeRules.elective must be an array');
+        err.code = 'CONFIG_INVALID';
+        throw err;
+      }
+    }
+    if (excludeCompleted !== undefined && typeof excludeCompleted !== 'boolean') {
+      const err = new Error('allocation.excludeCompleted must be a boolean');
+      err.code = 'CONFIG_INVALID';
+      throw err;
+    }
+    if (minTermCredits !== undefined && (typeof minTermCredits !== 'object' || minTermCredits === null)) {
+      const err = new Error('allocation.minTermCredits must be an object');
       err.code = 'CONFIG_INVALID';
       throw err;
     }

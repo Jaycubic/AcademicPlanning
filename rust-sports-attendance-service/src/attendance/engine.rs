@@ -1,8 +1,11 @@
 // rust-sports-attendance-service/src/attendance/engine.rs
-use chrono::{Datelike, NaiveDate};
+use bigdecimal::BigDecimal;
+use chrono::{Datelike, NaiveDate, Timelike};
 use std::collections::{HashMap, HashSet};
 
-use super::{AttendanceRecord, PunchRow, ScheduleRow, SessionRow, StudentDataBundle};
+use super::{
+    AttendanceRecord, PunchRow, ScheduleRow, SessionRow, SpecialExemptionRow, StudentDataBundle,
+};
 
 /// Converts "HH:MM" formatted time string into minutes since midnight.
 pub fn time_to_minutes(time_str: Option<&str>) -> Option<u32> {
@@ -72,12 +75,20 @@ pub fn parse_add_drop_date(add_drop_str: &str) -> (Option<NaiveDate>, Option<Nai
     }
 }
 
-/// Computes attendance records for a single student bundle in memory.
-/// Returns (records_to_create, skipped_overrides_count).
+/// Computes attendance records and final course grades for a single student bundle in memory.
+/// Aware of:
+///   1. Loaded attendance (offline/external courses with background intelligence date prediction)
+///   2. Biometric registration attendance with add/drop boundaries
+///   3. Manual attendance overrides (treated as Present and preserved in DB)
+///   4. MasterClass attendance boosts (+10% or configured percentage added to attendance)
+///   5. Special exemptions (Sports Director / SuperAdmin percentage added to attendance)
+///   6. Grade overrides (overrides natural S/U grade)
+///
+/// Returns (records_to_create, course_grades_map, skipped_overrides_count).
 pub fn compute_student_attendance(
     bundle: StudentDataBundle,
     current_date: NaiveDate,
-) -> (Vec<AttendanceRecord>, usize) {
+) -> (Vec<AttendanceRecord>, HashMap<(String, String), String>, usize) {
     let stu_num = &bundle.stu_num;
 
     // ── Index punches by raw date string for fast O(1) lookup ─────────────────
@@ -102,11 +113,14 @@ pub fn compute_student_attendance(
         }
     }
 
-    // ── Index course sessions by (sports_course, term) ────────────────────────
+    // ── Index course sessions by (sports_course, term) and sports_course ──────
     let mut sessions_map: HashMap<(String, String), Vec<&SessionRow>> = HashMap::new();
+    let mut sessions_by_course: HashMap<String, Vec<&SessionRow>> = HashMap::new();
     for session in &bundle.course_sessions {
-        sessions_map
-            .entry((session.sports_course.clone(), session.term.to_string()))
+        let key = (session.sports_course.clone(), session.term.to_string());
+        sessions_map.entry(key).or_default().push(session);
+        sessions_by_course
+            .entry(session.sports_course.clone())
             .or_default()
             .push(session);
     }
@@ -117,26 +131,206 @@ pub fn compute_student_attendance(
         override_keys.insert((o.sports_course.clone(), o.term.to_string(), o.punchdate.clone()));
     }
 
-    let mut attendance_records = Vec::new();
+    // ── Index active grade overrides (sports_course, term) ────────────────────
+    let mut grade_override_map: HashMap<(String, String), String> = HashMap::new();
+    for go in &bundle.grade_overrides {
+        grade_override_map.insert((go.sports_course.clone(), go.term.to_string()), go.new_grade.clone());
+    }
 
-    // ── Iterate registrations ─────────────────────────────────────────────────
+    // ── Index active special exemptions ───────────────────────────────────────
+    let mut special_exemption_map: HashMap<(String, String), &SpecialExemptionRow> = HashMap::new();
+    let mut special_exemption_by_course: HashMap<String, &SpecialExemptionRow> = HashMap::new();
+    for se in &bundle.special_exemptions {
+        special_exemption_map.insert((se.sports_course.clone(), se.term.to_string()), se);
+        special_exemption_by_course.insert(se.sports_course.clone(), se);
+    }
+
+    // ── Aggregate MasterClass boosts by course ─────────────────────────────────
+    let mut mc_boost_by_course: HashMap<String, f64> = HashMap::new();
+    for b in &bundle.masterclass_boosts {
+        let pct = b.boost_percentage.to_string().parse::<f64>().unwrap_or(10.0);
+        *mc_boost_by_course.entry(b.boosted_sport_course.clone()).or_insert(0.0) += pct;
+    }
+
+    let mut attendance_records = Vec::new();
+    let mut course_grades: HashMap<(String, String), String> = HashMap::new();
+    let mut processed_course_keys: HashSet<(String, String)> = HashSet::new();
+    let mut processed_courses_only: HashSet<String> = HashSet::new();
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // PHASE 1: Process LOADED attendance FIRST (external/offline courses).
+    //          These always take priority and represent manually-verified
+    //          attendance from Google Sheet.
+    // ─────────────────────────────────────────────────────────────────────────
+    for loaded in &bundle.loaded_attendances {
+        let sports_course = loaded.sports_course.trim().to_string();
+        let term = loaded.term.clone().unwrap_or_else(|| BigDecimal::from(1));
+        let sched_key = (sports_course.clone(), term.to_string());
+
+        // Mark as processed so registration loop won't double-process
+        processed_course_keys.insert(sched_key.clone());
+        processed_courses_only.insert(sports_course.clone());
+
+        // Find matching registration for metadata (coach_name, student_name)
+        let matching_reg = bundle
+            .registrations
+            .iter()
+            .find(|r| r.sports_course.trim() == sports_course && r.term == term)
+            .or_else(|| bundle.registrations.iter().find(|r| r.sports_course.trim() == sports_course));
+
+        let student_name = matching_reg
+            .map(|r| r.student_name.clone())
+            .or_else(|| loaded.student_name.clone())
+            .unwrap_or_else(|| stu_num.clone());
+
+        let coach_name = matching_reg
+            .map(|r| r.coach_name.clone())
+            .or_else(|| loaded.coach_name.clone())
+            .unwrap_or_else(|| "External Coach".to_string());
+
+        let p_count = loaded.attended_count.max(0) as usize;
+        let a_count = loaded.absent_count.max(0) as usize;
+        let total_sessions = p_count + a_count;
+
+        if total_sessions == 0 {
+            tracing::info!(stu_num, %sports_course, "Loaded attendance has 0 sessions. Skipping prediction.");
+            continue;
+        }
+
+        // BACKGROUND INTELLIGENCE: Date Prediction for Offline/Loaded Attendance
+        let available_sessions = sessions_map
+            .get(&sched_key)
+            .or_else(|| sessions_by_course.get(&sports_course));
+
+        let mut seen_dates = HashSet::new();
+        let mut course_sessions: Vec<&SessionRow> = Vec::new();
+        if let Some(list) = available_sessions {
+            for s in list {
+                if seen_dates.insert(s.date) {
+                    course_sessions.push(s);
+                }
+            }
+        }
+
+        // Academic year start (August 1) fallback base date
+        let acad_year = if current_date.month() >= 8 {
+            current_date.year()
+        } else {
+            current_date.year() - 1
+        };
+        let fallback_base_date = NaiveDate::from_ymd_opt(acad_year, 8, 1).unwrap_or(current_date);
+
+        let mut predicted_sessions = Vec::new();
+        for i in 0..total_sessions {
+            let (session_date, session_start_time, session_day) = if i < course_sessions.len() {
+                let s = course_sessions[i];
+                let time_str = format!("{:02}:{:02}", s.start_time.hour(), s.start_time.minute());
+                (s.date, time_str, s.day.clone())
+            } else {
+                let base_date = if !course_sessions.is_empty() {
+                    course_sessions.last().unwrap().date
+                } else {
+                    fallback_base_date
+                };
+                let offset_days = ((i - course_sessions.len() + 1) * 7) as i64;
+                let pred_date = base_date + chrono::Duration::days(offset_days);
+                // Cap predicted dates to today (never predict future sessions)
+                if pred_date > current_date {
+                    break;
+                }
+                (pred_date, "07:00".to_string(), get_weekday_name(pred_date))
+            };
+
+            let is_present = i < p_count;
+            predicted_sessions.push((
+                session_date,
+                if is_present { Some(session_start_time) } else { None },
+                session_day,
+                if is_present { "P".to_string() } else { "A".to_string() },
+            ));
+        }
+
+        // Compute grade for loaded course
+        let base_pct: f64 = if total_sessions > 0 {
+            (p_count as f64 / total_sessions as f64) * 100.0
+        } else {
+            loaded
+                .attendance_percentage
+                .as_ref()
+                .map(|p| p.to_string().parse::<f64>().unwrap_or(0.0))
+                .unwrap_or(0.0)
+        };
+
+        let mc_boost = mc_boost_by_course.get(&sports_course).copied().unwrap_or(0.0);
+        let special_ex = special_exemption_map
+            .get(&sched_key)
+            .or_else(|| special_exemption_by_course.get(&sports_course));
+        let exemption_pct = special_ex
+            .map(|e| e.exemption_percentage.to_string().parse::<f64>().unwrap_or(0.0))
+            .unwrap_or(0.0);
+
+        let final_pct = 100.0_f64.min((base_pct + mc_boost + exemption_pct).round());
+        let natural_grade = if final_pct >= 75.0 { "S" } else { "U" };
+        let final_course_grade = grade_override_map
+            .get(&sched_key)
+            .cloned()
+            .unwrap_or_else(|| natural_grade.to_string());
+
+        course_grades.insert(sched_key.clone(), final_course_grade.clone());
+
+        for (s_date, s_punchtime, s_weekday, s_att) in predicted_sessions {
+            attendance_records.push(AttendanceRecord {
+                stu_num: stu_num.clone(),
+                student_name: student_name.clone(),
+                sports_course: sports_course.clone(),
+                coach_name: coach_name.clone(),
+                term: term.clone(),
+                punchdate: format_date_ddmmyyyy(s_date),
+                punchtime: s_punchtime,
+                weekday: s_weekday,
+                attendance: s_att,
+                grade: Some(final_course_grade.clone()),
+            });
+        }
+
+        tracing::info!(
+            stu_num,
+            %sports_course,
+            p_count,
+            a_count,
+            grade = %final_course_grade,
+            "Generated loaded attendance with predicted dates"
+        );
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // PHASE 2: Process REGISTRATIONS (biometric-tracked courses).
+    //          Skip any course already handled by loaded attendance above.
+    // ─────────────────────────────────────────────────────────────────────────
     for reg in &bundle.registrations {
-        let sched_key = (reg.sports_course.clone(), reg.term.to_string());
+        let sports_course = reg.sports_course.trim().to_string();
+        let sched_key = (sports_course.clone(), reg.term.to_string());
+
+        if processed_course_keys.contains(&sched_key) || processed_courses_only.contains(&sports_course) {
+            continue;
+        }
+        processed_course_keys.insert(sched_key.clone());
+        processed_courses_only.insert(sports_course.clone());
 
         let unique_sched = match sched_map.get(&sched_key) {
             Some(s) => s,
             None => {
                 tracing::info!(
                     stu_num,
-                    sports_course = %reg.sports_course,
+                    %sports_course,
                     "No unique schedule found for student. Skipping registration."
                 );
                 continue;
             }
         };
-        let _ = unique_sched; // Confirms valid enrollment schedule
+        let _ = unique_sched;
 
-        // Parse date windows
+        // Parse date windows from add_drop_date
         let (strict_start, strict_end) = parse_add_drop_date(
             reg.add_drop_date.as_deref().unwrap_or(""),
         );
@@ -176,19 +370,14 @@ pub fn compute_student_attendance(
             })
             .collect();
 
-        tracing::debug!(
-            stu_num,
-            sports_course = %reg.sports_course,
-            session_count = valid_sessions.len(),
-            "Evaluated valid past sessions for registration"
-        );
+        // Pass 1: Count present sessions (taking manual overrides into account for percentage calculation)
+        let mut present_sessions = 0;
+        let mut session_details = Vec::new();
 
-        // Build attendance record for each session
-        for session in valid_sessions {
+        for session in &valid_sessions {
             let session_date_iso = session.date.format("%Y-%m-%d").to_string();
             let session_date_ddmmyyyy = format_date_ddmmyyyy(session.date);
 
-            // Check punches matching both DD-MM-YYYY and YYYY-MM-DD formats
             let mut date_punches: Vec<&PunchRow> = Vec::new();
             if let Some(list) = punches_by_date.get(&session_date_ddmmyyyy) {
                 date_punches.extend(list);
@@ -197,7 +386,6 @@ pub fn compute_student_attendance(
                 date_punches.extend(list);
             }
 
-            // Select earliest punch of the day
             let mut selected_punch: Option<&PunchRow> = None;
             let mut min_time: u32 = u32::MAX;
 
@@ -210,6 +398,50 @@ pub fn compute_student_attendance(
                 }
             }
 
+            let override_key = (reg.sports_course.clone(), reg.term.to_string(), session_date_ddmmyyyy.clone());
+            let is_overridden_present = override_keys.contains(&override_key);
+            let is_present = selected_punch.is_some() || is_overridden_present;
+
+            if is_present {
+                present_sessions += 1;
+            }
+
+            session_details.push((
+                session.date,
+                session_date_ddmmyyyy,
+                selected_punch,
+            ));
+        }
+
+        let total_sessions = valid_sessions.len();
+        let base_pct: f64 = if total_sessions > 0 {
+            (present_sessions as f64 / total_sessions as f64) * 100.0
+        } else {
+            100.0
+        };
+
+        // MasterClass boost (+10%)
+        let mc_boost = mc_boost_by_course.get(&reg.sports_course).copied().unwrap_or(0.0);
+
+        // Special exemption percentage
+        let special_ex = special_exemption_map.get(&sched_key);
+        let exemption_pct = special_ex
+            .map(|e| e.exemption_percentage.to_string().parse::<f64>().unwrap_or(0.0))
+            .unwrap_or(0.0);
+
+        let final_pct = 100.0_f64.min((base_pct + mc_boost + exemption_pct).round());
+        let natural_grade = if final_pct >= 75.0 { "S" } else { "U" };
+
+        // Active grade override takes highest precedence
+        let final_course_grade = grade_override_map
+            .get(&sched_key)
+            .cloned()
+            .unwrap_or_else(|| natural_grade.to_string());
+
+        course_grades.insert(sched_key.clone(), final_course_grade.clone());
+
+        // Pass 2: Build attendance records with assigned grade
+        for (session_date, session_date_ddmmyyyy, selected_punch) in session_details {
             let has_punch = selected_punch.is_some();
             let punch_time = selected_punch.and_then(|p| p.punch_time.clone());
 
@@ -221,13 +453,14 @@ pub fn compute_student_attendance(
                 term: reg.term.clone(),
                 punchdate: session_date_ddmmyyyy,
                 punchtime: punch_time,
-                weekday: get_weekday_name(session.date),
+                weekday: get_weekday_name(session_date),
                 attendance: if has_punch { "P".into() } else { "A".into() },
+                grade: Some(final_course_grade.clone()),
             });
         }
     }
 
-    // ── Filter out records matching active overrides (preserved in DB) ────────
+    // ── Filter out records matching active manual overrides (preserved in DB) ─
     let total_before = attendance_records.len();
     let records_to_create: Vec<AttendanceRecord> = attendance_records
         .into_iter()
@@ -239,7 +472,7 @@ pub fn compute_student_attendance(
 
     let skipped_count = total_before - records_to_create.len();
 
-    (records_to_create, skipped_count)
+    (records_to_create, course_grades, skipped_count)
 }
 
 #[cfg(test)]
@@ -327,14 +560,107 @@ mod tests {
                 term: term.clone(),
             }],
             active_overrides: vec![],
+            loaded_attendances: vec![],
+            grade_overrides: vec![],
+            special_exemptions: vec![],
+            masterclass_boosts: vec![],
         };
 
-        let (records, skipped) = compute_student_attendance(bundle, current_date);
+        let (records, course_grades, skipped) = compute_student_attendance(bundle, current_date);
         assert_eq!(skipped, 0);
         assert_eq!(records.len(), 1);
         assert_eq!(records[0].attendance, "P");
         assert_eq!(records[0].punchdate, "28-09-2026");
         assert_eq!(records[0].punchtime, Some("06:45".into()));
         assert_eq!(records[0].weekday, "Monday");
+        assert_eq!(records[0].grade, Some("S".into()));
+        assert_eq!(course_grades.get(&("CRICKET-A-2026-CRICKET".into(), "1".into())), Some(&"S".to_string()));
+    }
+
+    #[test]
+    fn test_compute_student_attendance_loaded_courses_and_date_prediction() {
+        let current_date = NaiveDate::from_ymd_opt(2026, 10, 15).unwrap();
+        let term = BigDecimal::from_str("1").unwrap();
+
+        let bundle = StudentDataBundle {
+            stu_num: "STU_EXT".into(),
+            registrations: vec![],
+            punches: vec![],
+            unique_schedules: vec![],
+            course_sessions: vec![],
+            active_overrides: vec![],
+            loaded_attendances: vec![super::super::LoadedAttendanceRow {
+                id: 10,
+                stu_num: "STU_EXT".into(),
+                student_name: Some("External Student".into()),
+                sports_course: "HORSERIDING-A-2026-HORSERIDING".into(),
+                term: Some(term.clone()),
+                coach_name: Some("Coach Mark".into()),
+                attended_count: 8,
+                absent_count: 2,
+                total_sessions: 10,
+                attendance_percentage: Some(BigDecimal::from_str("80.00").unwrap()),
+                calculated_grade: Some("S".into()),
+            }],
+            grade_overrides: vec![],
+            special_exemptions: vec![],
+            masterclass_boosts: vec![],
+        };
+
+        let (records, course_grades, skipped) = compute_student_attendance(bundle, current_date);
+        assert_eq!(skipped, 0);
+        // 8 present, 2 absent
+        assert_eq!(records.len(), 10);
+        let present_count = records.iter().filter(|r| r.attendance == "P").count();
+        let absent_count = records.iter().filter(|r| r.attendance == "A").count();
+        assert_eq!(present_count, 8);
+        assert_eq!(absent_count, 2);
+        assert_eq!(records[0].grade, Some("S".into()));
+        assert_eq!(course_grades.get(&("HORSERIDING-A-2026-HORSERIDING".into(), "1".into())), Some(&"S".to_string()));
+    }
+
+    #[test]
+    fn test_compute_student_attendance_masterclass_boost_and_grade_override() {
+        let current_date = NaiveDate::from_ymd_opt(2026, 10, 15).unwrap();
+        let term = BigDecimal::from_str("1").unwrap();
+
+        // 7 attended out of 10 = 70% (natural grade 'U')
+        // With MasterClass boost of 10% -> 80% (becomes 'S')
+        let bundle = StudentDataBundle {
+            stu_num: "STU_MC".into(),
+            registrations: vec![],
+            punches: vec![],
+            unique_schedules: vec![],
+            course_sessions: vec![],
+            active_overrides: vec![],
+            loaded_attendances: vec![super::super::LoadedAttendanceRow {
+                id: 11,
+                stu_num: "STU_MC".into(),
+                student_name: Some("MC Student".into()),
+                sports_course: "FOOTBALL-A-2026-FOOTBALL".into(),
+                term: Some(term.clone()),
+                coach_name: Some("Coach Dave".into()),
+                attended_count: 7,
+                absent_count: 3,
+                total_sessions: 10,
+                attendance_percentage: Some(BigDecimal::from_str("70.00").unwrap()),
+                calculated_grade: Some("U".into()),
+            }],
+            grade_overrides: vec![],
+            special_exemptions: vec![],
+            masterclass_boosts: vec![super::super::MasterClassBoostRow {
+                stu_num: "STU_MC".into(),
+                boosted_sport_course: "FOOTBALL-A-2026-FOOTBALL".into(),
+                term: Some(term.clone()),
+                boost_percentage: BigDecimal::from_str("10.00").unwrap(),
+            }],
+        };
+
+        let (records, course_grades, _) = compute_student_attendance(bundle, current_date);
+        assert_eq!(records.len(), 10);
+        // Boost of +10% raised 70% to 80% -> Grade "S"
+        assert_eq!(records[0].grade, Some("S".into()));
+        assert_eq!(course_grades.get(&("FOOTBALL-A-2026-FOOTBALL".into(), "1".into())), Some(&"S".to_string()));
     }
 }
+

@@ -62,6 +62,50 @@ pub struct OverrideRow {
     pub punchdate: String,
 }
 
+/// Represents a loaded (external/offline) attendance record from Google Sheet.
+/// These courses are conducted outside the university without biometric logs,
+/// so the engine must predict dates using background intelligence.
+#[derive(Debug, Clone, sqlx::FromRow, Serialize, Deserialize)]
+pub struct LoadedAttendanceRow {
+    pub id: i32,
+    pub stu_num: String,
+    pub student_name: Option<String>,
+    pub sports_course: String,
+    pub term: Option<BigDecimal>,
+    pub coach_name: Option<String>,
+    pub attended_count: i32,
+    pub absent_count: i32,
+    pub total_sessions: i32,
+    pub attendance_percentage: Option<BigDecimal>,
+    pub calculated_grade: Option<String>,
+}
+
+/// Represents an active grade override for a student in a course/term.
+#[derive(Debug, Clone, sqlx::FromRow, Serialize, Deserialize)]
+pub struct GradeOverrideRow {
+    pub sports_course: String,
+    pub term: BigDecimal,
+    pub new_grade: String,
+}
+
+/// Represents an active special exemption granted by Sports Director / SuperAdmin.
+#[derive(Debug, Clone, sqlx::FromRow, Serialize, Deserialize)]
+pub struct SpecialExemptionRow {
+    pub sports_course: String,
+    pub term: BigDecimal,
+    pub exemption_percentage: BigDecimal,
+    pub new_grade: Option<String>,
+}
+
+/// Represents a MasterClass attendance boost (+10% or configured percentage).
+#[derive(Debug, Clone, sqlx::FromRow, Serialize, Deserialize)]
+pub struct MasterClassBoostRow {
+    pub stu_num: String,
+    pub boosted_sport_course: String,
+    pub term: Option<BigDecimal>,
+    pub boost_percentage: BigDecimal,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CourseTermPair {
     pub sports_course: String,
@@ -79,6 +123,7 @@ pub struct AttendanceRecord {
     pub punchtime: Option<String>,
     pub weekday: String,
     pub attendance: String,
+    pub grade: Option<String>,
 }
 
 #[derive(Debug)]
@@ -89,4 +134,14 @@ pub struct StudentDataBundle {
     pub unique_schedules: Vec<ScheduleRow>,
     pub course_sessions: Vec<SessionRow>,
     pub active_overrides: Vec<OverrideRow>,
+    /// Loaded (external/offline) attendance — courses without biometric tracking
+    pub loaded_attendances: Vec<LoadedAttendanceRow>,
+    /// Active grade overrides (takes precedence over calculated grade)
+    pub grade_overrides: Vec<GradeOverrideRow>,
+    /// Active special exemptions (Sports Director percentage boost)
+    pub special_exemptions: Vec<SpecialExemptionRow>,
+    /// Verified / manually marked MasterClass attendance boosts
+    pub masterclass_boosts: Vec<MasterClassBoostRow>,
 }
+
+

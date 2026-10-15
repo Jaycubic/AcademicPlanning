@@ -71,7 +71,14 @@ function getWeekday(dateStr) {
  *     `bulkCreate` per student, dramatically reducing DB round trips.
  */
 async function rebuildAttendanceForStudent(stuNum) {
-  logger.info({ stuNum }, 'Rebuilding attendance for student');
+  // If Rust is configured as the active driver, delegate rebuild to the Rust microservice
+  if (process.env.DISABLE_NODE_SPORTS_ATTENDANCE_CRON === 'true') {
+    logger.info({ stuNum }, '[SportsAttendance] Driver is RUST (DISABLE_NODE_SPORTS_ATTENDANCE_CRON=true) — delegating rebuild to Rust microservice');
+    const rustSportsAttendanceProxy = require('./rustSportsAttendanceProxy');
+    return await rustSportsAttendanceProxy.triggerRebuild(stuNum);
+  }
+
+  logger.info({ stuNum }, 'Rebuilding attendance for student (Node attendance builder)');
 
   // ── Fetch all data for this student up front (outside the transaction) ──────
   // These are reads — no need to hold a write transaction open during them.
@@ -540,6 +547,12 @@ async function rebuildAttendanceForStudent(stuNum) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function generateSportsAttendance() {
+  // Guard: if Rust is the active driver, do not run Node attendance generation
+  if (process.env.DISABLE_NODE_SPORTS_ATTENDANCE_CRON === 'true') {
+    logger.info('[SportsAttendance] Node attendance generation is dormant (DISABLE_NODE_SPORTS_ATTENDANCE_CRON=true). Handled by Rust microservice.');
+    return;
+  }
+
   // ── Concurrency guard ────────────────────────────────────────────────────
   // If the previous run is still in progress, skip this tick entirely.
   // This prevents overlapping runs from racing on destroy + create for the
@@ -650,11 +663,11 @@ async function generateSportsAttendance() {
 
 async function startCronJob() {
   if (process.env.DISABLE_NODE_SPORTS_ATTENDANCE_CRON === 'true') {
-    logger.info('Node sports attendance generation cron is disabled (handled by Rust sports attendance microservice).');
+    logger.info('[SportsAttendance] Driver is RUST microservice (DISABLE_NODE_SPORTS_ATTENDANCE_CRON=true). Node sports attendance cron is dormant.');
     return;
   }
 
-  logger.info('Cron job started: Generating sports attendance every 2 minutes.');
+  logger.info('[SportsAttendance] Driver is NODE attendance builder (DISABLE_NODE_SPORTS_ATTENDANCE_CRON=false). Starting cron every 2 minutes.');
 
   const lastSyncKey = 'lastSyncSportsAttendance';
   const lastSync = await redisClient.get(lastSyncKey);

@@ -8,9 +8,12 @@ use super::{
 };
 
 /// Orchestrates the full attendance rebuild for a single student:
-///   1. Loads registrations, punches, unique schedules, course sessions, overrides (concurrent I/O)
-///   2. Computes attendance records and filters active overrides (in-memory)
-///   3. Atomically destroys old non-overridden rows and bulk inserts new ones (one transaction)
+///   1. Loads registrations, loaded attendance, punches, schedules, sessions, overrides,
+///      grade overrides, special exemptions, masterclass boosts (concurrent I/O)
+///   2. Computes attendance records, predicts dates for loaded courses, applies boosts/exemptions,
+///      computes/overrides grades, and filters active manual overrides (in-memory)
+///   3. Atomically destroys old non-overridden rows, bulk inserts new ones with grades,
+///      and updates grades on preserved manual overrides (one transaction)
 pub async fn rebuild_attendance_for_student(
     pool: &PgPool,
     stu_num: &str,
@@ -22,7 +25,7 @@ pub async fn rebuild_attendance_for_student(
     let bundle = match load_student_data(pool, stu_num, today).await? {
         Some(b) => b,
         None => {
-            // Student has no active sports registrations
+            // Student has no active sports registrations or loaded attendance
             return Ok(0);
         }
     };
@@ -30,13 +33,15 @@ pub async fn rebuild_attendance_for_student(
     let has_active_overrides = !bundle.active_overrides.is_empty();
 
     // ── 2. In-memory attendance calculation ───────────────────────────────────
-    let (records_to_create, skipped_overrides) = compute_student_attendance(bundle, today);
+    let (records_to_create, course_grades, skipped_overrides) =
+        compute_student_attendance(bundle, today);
 
     tracing::debug!(
         stu_num,
         to_create = records_to_create.len(),
+        course_grades_count = course_grades.len(),
         skipped_overrides,
-        "Computed attendance records"
+        "Computed attendance records and course grades"
     );
 
     // ── 3. Transactional atomic write ─────────────────────────────────────────
@@ -45,6 +50,7 @@ pub async fn rebuild_attendance_for_student(
         stu_num,
         &records_to_create,
         has_active_overrides,
+        &course_grades,
     )
     .await?;
 

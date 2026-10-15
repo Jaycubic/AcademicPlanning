@@ -1,22 +1,25 @@
 // rust-sports-attendance-service/src/attendance/reader.rs
+use bigdecimal::BigDecimal;
 use chrono::NaiveDate;
 use sqlx::PgPool;
 use std::collections::HashSet;
 
 use super::{
-    CourseTermPair, OverrideRow, PunchRow, RegistrationRow, ScheduleRow, SessionRow,
-    StudentDataBundle,
+    CourseTermPair, GradeOverrideRow, LoadedAttendanceRow, MasterClassBoostRow, OverrideRow,
+    PunchRow, RegistrationRow, ScheduleRow, SessionRow, SpecialExemptionRow, StudentDataBundle,
 };
 
 /// Loads all necessary data for rebuilding a single student's attendance.
+/// Handles registrations, loaded offline attendance, manual overrides, grade overrides,
+/// special exemptions, and masterclass boosts.
 /// Queries are executed concurrently with bounded internal I/O parallelism.
 pub async fn load_student_data(
     pool: &PgPool,
     stu_num: &str,
     today: NaiveDate,
 ) -> anyhow::Result<Option<StudentDataBundle>> {
-    // ── 1. Fetch registrations for this student ───────────────────────────────
-    let registrations = sqlx::query_as::<_, RegistrationRow>(
+    // ── 1. Fetch registrations and loaded attendances concurrently ────────────
+    let registrations_fut = sqlx::query_as::<_, RegistrationRow>(
         r#"
         SELECT id, sports_course, stu_num, student_name, coach_name, term, add_drop_date
         FROM app.sports_registered_students
@@ -24,27 +27,41 @@ pub async fn load_student_data(
         "#
     )
     .bind(stu_num)
-    .fetch_all(pool)
-    .await?;
+    .fetch_all(pool);
 
-    if registrations.is_empty() {
-        tracing::info!(stu_num, "No registrations found for student. Skipping.");
+    let loaded_fut = sqlx::query_as::<_, LoadedAttendanceRow>(
+        r#"
+        SELECT id, stu_num, student_name, sports_course, term, coach_name,
+               attended_count, absent_count, total_sessions, attendance_percentage, calculated_grade
+        FROM app.sports_loaded_attendance
+        WHERE stu_num = $1 AND is_active = true
+        "#
+    )
+    .bind(stu_num)
+    .fetch_all(pool);
+
+    let (registrations, loaded_attendances) = tokio::try_join!(registrations_fut, loaded_fut)?;
+
+    if registrations.is_empty() && loaded_attendances.is_empty() {
+        tracing::info!(stu_num, "No registrations or loaded attendance found for student. Skipping.");
         return Ok(None);
     }
 
-    // Collect unique (sports_course, term) pairs
-    let mut pair_set = HashSet::new();
+    // Collect unique sports_course list across registrations and loaded attendance
+    let mut course_set = HashSet::new();
     let mut courses = Vec::new();
-    let mut terms = Vec::new();
 
     for reg in &registrations {
-        let pair = CourseTermPair {
-            sports_course: reg.sports_course.clone(),
-            term_str: reg.term.to_string(),
-        };
-        if pair_set.insert(pair) {
-            courses.push(reg.sports_course.clone());
-            terms.push(reg.term.clone());
+        let c = reg.sports_course.trim().to_string();
+        if course_set.insert(c.clone()) {
+            courses.push(c);
+        }
+    }
+
+    for loaded in &loaded_attendances {
+        let c = loaded.sports_course.trim().to_string();
+        if course_set.insert(c.clone()) {
+            courses.push(c);
         }
     }
 
@@ -72,20 +89,17 @@ pub async fn load_student_data(
     .bind(stu_num)
     .fetch_all(pool);
 
-    // C. Past course sessions (never future sessions)
+    // C. Past course sessions for all enrolled/loaded courses (never future sessions)
     let sessions_fut = sqlx::query_as::<_, SessionRow>(
         r#"
         SELECT id, sports_course, day, date, time_slot, start_time, end_time, term
         FROM app.sports_course_setup
-        WHERE (sports_course, term) IN (
-            SELECT UNNEST($1::text[]), UNNEST($2::numeric[])
-        )
-        AND date <= $3
+        WHERE sports_course = ANY($1)
+          AND date <= $2
         ORDER BY date ASC
         "#
     )
     .bind(&courses)
-    .bind(&terms)
     .bind(today)
     .fetch_all(pool);
 
@@ -100,17 +114,69 @@ pub async fn load_student_data(
     .bind(stu_num)
     .fetch_all(pool);
 
-    let (punches, unique_schedules, course_sessions, active_overrides) =
-        tokio::try_join!(punches_fut, schedules_fut, sessions_fut, overrides_fut)?;
+    // E. Active grade overrides
+    let grade_overrides_fut = sqlx::query_as::<_, GradeOverrideRow>(
+        r#"
+        SELECT sports_course, term, new_grade
+        FROM app.sports_grade_overrides
+        WHERE stu_num = $1 AND is_active = true
+        "#
+    )
+    .bind(stu_num)
+    .fetch_all(pool);
+
+    // F. Active special exemptions
+    let special_exemptions_fut = sqlx::query_as::<_, SpecialExemptionRow>(
+        r#"
+        SELECT sports_course, term, exemption_percentage, new_grade
+        FROM app.sports_special_exemptions
+        WHERE stu_num = $1 AND is_active = true
+        "#
+    )
+    .bind(stu_num)
+    .fetch_all(pool);
+
+    // G. Attended MasterClass attendance boosts
+    let mc_boosts_fut = sqlx::query_as::<_, MasterClassBoostRow>(
+        r#"
+        SELECT stu_num, boosted_sport_course, term, boost_percentage
+        FROM app.sports_masterclass_attendance_boost
+        WHERE stu_num = $1 AND attended = true
+        "#
+    )
+    .bind(stu_num)
+    .fetch_all(pool);
+
+    let (
+        punches,
+        unique_schedules,
+        course_sessions,
+        active_overrides,
+        grade_overrides,
+        special_exemptions,
+        masterclass_boosts,
+    ) = tokio::try_join!(
+        punches_fut,
+        schedules_fut,
+        sessions_fut,
+        overrides_fut,
+        grade_overrides_fut,
+        special_exemptions_fut,
+        mc_boosts_fut,
+    )?;
 
     tracing::debug!(
         stu_num,
         reg_count = registrations.len(),
+        loaded_count = loaded_attendances.len(),
         punch_count = punches.len(),
         sched_count = unique_schedules.len(),
         session_count = course_sessions.len(),
         override_count = active_overrides.len(),
-        "Loaded student data bundle"
+        grade_override_count = grade_overrides.len(),
+        special_exemption_count = special_exemptions.len(),
+        mc_boost_count = masterclass_boosts.len(),
+        "Loaded complete student data bundle"
     );
 
     Ok(Some(StudentDataBundle {
@@ -120,5 +186,9 @@ pub async fn load_student_data(
         unique_schedules,
         course_sessions,
         active_overrides,
+        loaded_attendances,
+        grade_overrides,
+        special_exemptions,
+        masterclass_boosts,
     }))
 }

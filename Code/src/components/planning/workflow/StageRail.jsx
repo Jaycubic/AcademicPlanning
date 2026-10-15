@@ -14,7 +14,7 @@ import {
   ExclamationTriangleIcon,
   CheckCircleIcon,
 } from '@heroicons/react/24/outline';
-import { StatusChip } from '../StatusChip';
+import { StatusChip } from '../StatusChip.jsx';
 
 /**
  * Vertical Stepper rail for the 9 workflow stages.

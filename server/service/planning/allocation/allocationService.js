@@ -67,6 +67,8 @@ async function runAllocation(cycleId, user = null, opts = {}) {
     const error = new Error('No batches configured for allocation in Setup stage');
     error.status = 400;
     throw error;
+  }
+
   // Phase 12B Concurrency: check for existing QUEUED or RUNNING run
   const activeRun = await PlanAllocationRun.findOne({
     where: {

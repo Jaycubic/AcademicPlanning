@@ -6,6 +6,7 @@ const { Op, QueryTypes } = require('sequelize');
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const SportsCourseSetup = require('../models/SportsCourseSetup');
 const SportsAddDropStaging = require('../models/SportsAddDropStaging');
+const { parseSportsTerm } = require('../utils/sportsTerm');
 
 async function findUserRowWithRefreshToken() {
   const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
@@ -83,10 +84,11 @@ async function importSportsRegisteredStudentsData() {
   }
 
   let upsertDataList = [];
+  const invalidTermRows = [];
   try {
     dataRows.forEach((row, idx) => {
       // Skip completely empty rows
-      if (!row || row.length === 0 || !row.some(cell => cell && typeof cell === 'string' && cell.trim())) return;
+      if (!row || row.length === 0 || !row.some(cell => cell !== undefined && cell !== null && String(cell).trim())) return;
 
       const rowDict = {};
       Object.keys(columnMapping).forEach(key => {
@@ -107,11 +109,16 @@ async function importSportsRegisteredStudentsData() {
       // However if it's empty in sheet, what do we do? Model says allowNull: false for everything but add_drop_date.
       // We'll set defaults or validation will fail.
 
+      const term = parseSportsTerm(rowDict.term);
+      if (term === null) {
+        invalidTermRows.push(idx + 2);
+        return;
+      }
       const rowData = {
         sports_course: rowDict.sports_course,
         stu_num: rowDict.stu_num,
         student_name: rowDict.student_name,
-        term: rowDict.term || 0, // Default to 0 if missing to avoid NOT NULL violation, though unlikely if sheet is good
+        term,
         coach_name: rowDict.coach_name,
         add_drop_date: rowDict.add_drop_date || null, // Allow null
       };
@@ -119,6 +126,9 @@ async function importSportsRegisteredStudentsData() {
       upsertDataList.push(rowData);
     });
 
+    if (invalidTermRows.length > 0) {
+      return { success: false, message: `Term is required and must be a positive number. Invalid row(s): ${invalidTermRows.slice(0, 10).join(', ')}.` };
+    }
     console.log(`[ImportSportsReg] Prepared ${upsertDataList.length} rows for insert.`);
 
     // Use Transaction
@@ -223,10 +233,11 @@ async function importSportsCourseSetupData() {
   }
 
   let upsertDataList = [];
+  const invalidTermRows = [];
   try {
     dataRows.forEach((row, idx) => {
       // Skip completely empty rows
-      if (!row || row.length === 0 || !row.some(cell => cell && typeof cell === 'string' && cell.trim())) return;
+      if (!row || row.length === 0 || !row.some(cell => cell !== undefined && cell !== null && String(cell).trim())) return;
 
       const rowDict = {};
       Object.keys(columnMapping).forEach(key => {
@@ -265,6 +276,11 @@ async function importSportsCourseSetupData() {
         return d;
       };
 
+      const term = parseSportsTerm(rowDict.term);
+      if (term === null) {
+        invalidTermRows.push(idx + 2);
+        return;
+      }
       const rowData = {
         sports_course: rowDict.sports_course,
         day: rowDict.day,
@@ -272,12 +288,15 @@ async function importSportsCourseSetupData() {
         time_slot: rowDict.time_slot,
         start_time: rowDict.start_time,
         end_time: rowDict.end_time,
-        term: rowDict.term || 0,
+        term,
       };
 
       upsertDataList.push(rowData);
     });
 
+    if (invalidTermRows.length > 0) {
+      return { success: false, message: `Term is required and must be a positive number. Invalid schedule row(s): ${invalidTermRows.slice(0, 10).join(', ')}.` };
+    }
     console.log(`[ImportSportsSchedule] Prepared ${upsertDataList.length} rows for insert.`);
 
     // Use Transaction
@@ -366,6 +385,7 @@ async function importAddDropData() {
     enrollment_status: "Enrollment Status",
     last_modified_date: "Last Modified Date",
     sports_course: "Sport Course",
+    term: "Term",
   };
 
   const missingColumns = Object.values(columnMapping).filter(c => headerMap[c] === undefined);
@@ -379,10 +399,11 @@ async function importAddDropData() {
   }
 
   let upsertDataList = [];
+  const invalidTermRows = [];
   try {
     dataRows.forEach((row, idx) => {
       // Skip completely empty rows
-      if (!row || row.length === 0 || !row.some(cell => cell && typeof cell === 'string' && cell.trim())) return;
+      if (!row || row.length === 0 || !row.some(cell => cell !== undefined && cell !== null && String(cell).trim())) return;
 
       const rowDict = {};
       Object.keys(columnMapping).forEach(key => {
@@ -395,16 +416,25 @@ async function importAddDropData() {
         rowDict[key] = val.toString().trim();
       });
 
+      const term = parseSportsTerm(rowDict.term);
+      if (term === null) {
+        invalidTermRows.push(idx + 2);
+        return;
+      }
       const rowData = {
         stu_num: rowDict.stu_num,
         enrollment_status: rowDict.enrollment_status,
         last_modified_date: rowDict.last_modified_date,
         sports_course: rowDict.sports_course,
+        term,
       };
 
       upsertDataList.push(rowData);
     });
 
+    if (invalidTermRows.length > 0) {
+      return { success: false, message: `Term is required and must be a positive number. Invalid Add/Drop row(s): ${invalidTermRows.slice(0, 10).join(', ')}.` };
+    }
     console.log(`[ImportAddDrop] Prepared ${upsertDataList.length} rows for insert into Staging.`);
 
     // Use Transaction to populate Staging
@@ -487,9 +517,9 @@ async function processAddDropLogic() {
   };
 
   // Helper to fetch coach name
-  const getCoachForCourse = async (courseName) => {
+  const getCoachForCourse = async (courseName, term) => {
     const mapping = await SportsRegisteredStudents.findOne({
-      where: { sports_course: courseName },
+      where: { sports_course: courseName, term },
       attributes: ['coach_name'],
       raw: true,
     });
@@ -546,14 +576,19 @@ async function processAddDropLogic() {
       // "If find Sport course that matches with current sport that a student is in, and then check it's enrollment status if is 'Withdrawn'"
       for (const withdrawn of withdrawnRecords) {
         const courseToDrop = withdrawn.sports_course;
+        const term = Number(withdrawn.term);
         // Does student have this active in DB?
         // Note: activeRecord comes from currentActiveRecords which was fetched before this loop.
-        const activeRecord = currentActiveRecords.find(r => r.sports_course === courseToDrop);
+        const activeRecord = currentActiveRecords.find(r =>
+          r.sports_course === courseToDrop && Number(r.term) === term
+        );
 
         if (activeRecord) {
           // FOUND MATCH: Student is active in DB, but Withdrawn in Sheet.
           // Check if they are also "Enrolled" back into the SAME course in the staging (net zero)?
-          const reEnrolledSameCourse = enrolledRecords.find(r => r.sports_course === courseToDrop);
+            const reEnrolledSameCourse = enrolledRecords.find(r =>
+            r.sports_course === courseToDrop && Number(r.term) === term
+          );
           if (reEnrolledSameCourse) {
             console.log(`[ProcessAddDrop] Student ${stu_num} withdrawn and re-enrolled in same course ${courseToDrop}. Skipping drop.`);
             continue;
@@ -582,7 +617,7 @@ async function processAddDropLogic() {
               await recordToUpdate.save();
               console.log(`[ProcessAddDrop] Successfully updated record ID ${activeRecord.id} with split ${dropString}`);
               droppedCount++;
-              droppedCoursesThisRun.add(courseToDrop);
+              droppedCoursesThisRun.add(`${courseToDrop}||${term}`);
             } else {
               console.error(`[ProcessAddDrop] Record ID ${activeRecord.id} not found when trying to update DROP.`);
               errors.push(`Record ID ${activeRecord.id} for student ${stu_num} not found.`);
@@ -600,6 +635,7 @@ async function processAddDropLogic() {
       // "If 'Enrollment Status' is 'Enrolled' ... check corresponding 'Sport Course'"
       for (const enrolled of enrolledRecords) {
         const courseToAdd = enrolled.sports_course;
+        const term = Number(enrolled.term);
 
         // Check if student is ALREADY active in this course in DB (and not dropping it effectively)
         // We re-check currentActiveRecords, but note that if we JUST dropped them above, they are still in 'currentActiveRecords' array in memory.
@@ -608,7 +644,9 @@ async function processAddDropLogic() {
         // If we dropped Course A, and they are adding Course A (re-enroll), we handled that in "reEnrolledSameCourse" check above (we skipped drop).
         // So here, if they are active in Course A, we skip add.
 
-        const alreadyActive = currentActiveRecords.find(r => r.sports_course === courseToAdd);
+        const alreadyActive = currentActiveRecords.find(r =>
+          r.sports_course === courseToAdd && Number(r.term) === term
+        );
         if (alreadyActive) {
           // "LEAVE it AS it is"
           continue;
@@ -620,8 +658,9 @@ async function processAddDropLogic() {
 
         // Find any active record that is NOT the course we are adding, and NOT in the 'droppedCoursesThisRun' set.
         const otherActiveRecords = currentActiveRecords.filter(r =>
+          Number(r.term) === term &&
           r.sports_course !== courseToAdd &&
-          !droppedCoursesThisRun.has(r.sports_course)
+          !droppedCoursesThisRun.has(`${r.sports_course}||${term}`)
         );
 
         if (otherActiveRecords.length > 0) {
@@ -648,7 +687,7 @@ async function processAddDropLogic() {
                 await recordToUpdate.save();
                 console.log(`[ProcessAddDrop] Implicitly dropped ${oldRecord.sports_course} (ID: ${oldRecord.id})`);
                 droppedCount++;
-                droppedCoursesThisRun.add(oldRecord.sports_course);
+                droppedCoursesThisRun.add(`${oldRecord.sports_course}||${term}`);
               }
             } catch (impErr) {
               console.error(`[ProcessAddDrop] Error implicit dropping ${oldRecord.sports_course}: ${impErr.message}`);
@@ -670,7 +709,7 @@ async function processAddDropLogic() {
 
         // IMPLICIT Drop handled above (if Withdrawn was missing).
 
-        const coachName = await getCoachForCourse(courseToAdd);
+        const coachName = await getCoachForCourse(courseToAdd, term);
         const addDateStr = enrolled.last_modified_date;
         const fmtDate = formatToDDMMYYYY(addDateStr);
         if (!fmtDate) {
@@ -678,18 +717,6 @@ async function processAddDropLogic() {
           continue;
         }
         const addString = `${fmtDate} - ENROLLED`;
-
-        // We need term. Assuming term comes from User Input or Default?
-        // Staging doesn't have Term explicitly populated in my code above? 
-        // Wait, I mapped: sports_course, stu_num, student_name, term, coach_name in importSportsRegisteredStudentsData.
-        // But for Add/Drop import `importAddDropData`, I mapped `stu_num, enrollment_status, last_modified_date, sports_course`.
-        // I MISSING `student_name` and `term` in `importAddDropData` -> Staging Table has them?
-        // Staging SQL: stu_num, enrollment_status, last_modified_date, sports_course. 
-        // I did NOT put student_name/term in Staging SQL.
-        // User's Prompt: "The column names that it will found in the google shet are>> Student Number, Enrollment Status, Last Modified Date, Sport Course"
-        // So I don't have Name or Term in the sheet.
-        // How to get Name? Fetch from StudentMaster or existing SportsRegisteredStudents record?
-        // How to get Term? Maybe assume current term (3)? Or fetch from existing active?
 
         // Fetch Student Name from existing DB records (e.g., any previous sports record).
         // Prefer active (non-DROPPED) records and exclude any already-corrupted 'Unknown Student' names.
@@ -725,17 +752,6 @@ async function processAddDropLogic() {
           console.error(`[ProcessAddDrop] ${err}`);
           errors.push(err);
           continue;
-        }
-
-        // Term: Default to 3 as per context (Term 3), or take from request?
-        // Controller doesn't pass term to this function. Maybe we default to 3?
-        // Or find latet term from existing records?
-        let term = 3;
-        const termSource = activeStudent || await SportsRegisteredStudents.findOne({
-          where: { stu_num, student_name: { [Op.ne]: 'Unknown Student' } },
-        });
-        if (termSource) {
-          term = termSource.term;
         }
 
         // Guard against unique constraint (stu_num, sports_course, term):
@@ -835,10 +851,11 @@ async function importRescheduledSportsData() {
   }
 
   let upsertDataList = [];
+  const invalidTermRows = [];
   try {
     dataRows.forEach((row, idx) => {
       // Skip completely empty rows
-      if (!row || row.length === 0 || !row.some(cell => cell && typeof cell === 'string' && cell.trim())) return;
+      if (!row || row.length === 0 || !row.some(cell => cell !== undefined && cell !== null && String(cell).trim())) return;
 
       const rowDict = {};
       Object.keys(columnMapping).forEach(key => {
@@ -865,6 +882,11 @@ async function importRescheduledSportsData() {
         return d;
       };
 
+      const term = parseSportsTerm(rowDict.term);
+      if (term === null) {
+        invalidTermRows.push(idx + 2);
+        return;
+      }
       const rowData = {
         sports_course: rowDict.sports_course,
         day: rowDict.day,
@@ -872,7 +894,7 @@ async function importRescheduledSportsData() {
         time_slot: rowDict.time_slot,
         start_time: rowDict.start_time,
         end_time: rowDict.end_time,
-        term: rowDict.term || 0,
+        term,
       };
 
       if (rowData.sports_course && rowData.date) {
@@ -880,6 +902,9 @@ async function importRescheduledSportsData() {
       }
     });
 
+    if (invalidTermRows.length > 0) {
+      return { success: false, message: `Term is required and must be a positive number. Invalid rescheduled row(s): ${invalidTermRows.slice(0, 10).join(', ')}.` };
+    }
     console.log(`[ImportRescheduledSportsData] Prepared ${upsertDataList.length} rows for upsert.`);
 
     const transactionResult = await sequelize.transaction(async (t) => {

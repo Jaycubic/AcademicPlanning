@@ -4,6 +4,12 @@ const SportsStudentUniqueSchedule = require('../models/SportsStudentUniqueSchedu
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 require('dotenv').config();
 
+const termKey = value => {
+  if (value === null || value === undefined || value === '') return '';
+  const numericTerm = Number(value);
+  return Number.isFinite(numericTerm) ? String(numericTerm) : String(value).trim();
+};
+
 async function processSchedules() {
   try {
     console.log('Processing sports student unique schedules...');
@@ -19,9 +25,9 @@ async function processSchedules() {
     // Fetch all registrations once for optimization
     const allRegistrations = await SportsRegisteredStudents.findAll({ raw: true });
 
-    // Group registrations by stu_num
+    // Group registrations by student and term so a student's other terms remain visible.
     const regGroups = allRegistrations.reduce((acc, r) => {
-      const key = r.stu_num.trim();
+      const key = `${r.stu_num.trim()}||${termKey(r.term)}`;
       if (!acc[key]) {
         acc[key] = [];
       }
@@ -29,9 +35,9 @@ async function processSchedules() {
       return acc;
     }, {});
 
-    // Group unique schedules by stu_num
+    // Group unique schedules by student and term; course choice is term-specific.
     const groups = allUniqueSchedules.reduce((acc, rec) => {
-      const key = rec.stu_num.trim();
+      const key = `${rec.stu_num.trim()}||${termKey(rec.term)}`;
       if (!acc[key]) {
         acc[key] = [];
       }
@@ -41,14 +47,15 @@ async function processSchedules() {
 
     const processed = [];
 
-    for (const [stuNum, records] of Object.entries(groups)) {
+    for (const [studentTermKey, records] of Object.entries(groups)) {
+      const [stuNum] = studentTermKey.split('||');
       if (records.length === 1) {
         processed.push(records[0]);
         continue;
       }
 
-      // Multiple records: Get registrations for this stu_num
-      const registrations = regGroups[stuNum] || [];
+      // Multiple records: choose the matching enrolled course for this term.
+      const registrations = regGroups[studentTermKey] || [];
 
       // Filter enrolled (ends with ' - ENROLLED')
       const enrolledRegs = registrations.filter(r => 
@@ -93,8 +100,10 @@ async function processSchedules() {
       }
     }
 
-    // Sort by stu_num
-    processed.sort((a, b) => a.stu_num.localeCompare(b.stu_num));
+    // Sort by student, then term.
+    processed.sort((a, b) =>
+      a.stu_num.localeCompare(b.stu_num) || Number(a.term || 0) - Number(b.term || 0)
+    );
 
     console.log('Processed data:', { count: processed.length });
     return processed;

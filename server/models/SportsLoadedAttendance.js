@@ -31,7 +31,6 @@ const SportsLoadedAttendance = sequelize.define('sports_loaded_attendance', {
   term: {
     type: DataTypes.DECIMAL,
     allowNull: false,
-    defaultValue: 1,
   },
   coach_name: {
     type: DataTypes.STRING(60),

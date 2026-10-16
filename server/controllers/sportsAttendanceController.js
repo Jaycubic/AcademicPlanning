@@ -112,7 +112,9 @@ function groupForCalendar(attendances, registrations, schedules = []) {
 
   // 2. Add Scheduled Sessions from SportsCourseSetup
   groups.forEach(group => {
-    const courseSchedules = schedules.filter(s => s.sports_course === group.sports_course);
+    const courseSchedules = schedules.filter(s =>
+      s.sports_course === group.sports_course && Number(s.term) === Number(group.term)
+    );
     courseSchedules.forEach(sched => {
       const schedDate = new Date(sched.date);
       const dateKey = sched.date.split('-').reverse().join('-'); // Convert YYYY-MM-DD to DD-MM-YYYY
@@ -140,7 +142,9 @@ function groupForCalendar(attendances, registrations, schedules = []) {
   // 3. Distribute Attendances to Groups (Strictly within windows)
   attendances.forEach(att => {
     const attDate = parseDate(att.punchdate);
-    const candidates = groups.filter(g => g.sports_course === att.sports_course);
+    const candidates = groups.filter(g =>
+      g.sports_course === att.sports_course && Number(g.term) === Number(att.term)
+    );
 
     for (const group of candidates) {
       let valid = true;
@@ -316,13 +320,10 @@ async function getFilteredStudents(filters = {}) {
           'total_sessions', total_sessions,
           'present_sessions', present_sessions,
           'absent_sessions', absent_sessions,
-          'grade', COALESCE(
-            grade,
-            CASE 
-              WHEN total_sessions > 0 AND (present_sessions::float / total_sessions::float) >= 0.75 THEN 'S'
-              ELSE 'U'
-            END
-          )
+          'grade', CASE
+            WHEN total_sessions > 0 AND (present_sessions::float / total_sessions::float) >= 0.75 THEN 'S'
+            ELSE 'U'
+          END
         )
       ) AS course_summaries
     FROM (
@@ -334,8 +335,7 @@ async function getFilteredStudents(filters = {}) {
         term, 
         COUNT(*) as total_sessions,
         COUNT(*) FILTER (WHERE attendance = 'P') as present_sessions,
-        COUNT(*) FILTER (WHERE attendance = 'A') as absent_sessions,
-        MAX(grade) as grade
+        COUNT(*) FILTER (WHERE attendance = 'A') as absent_sessions
       FROM app.sports_attendance sa
       ${whereClause}
       GROUP BY stu_num, student_name, sports_course, coach_name, term
@@ -368,7 +368,7 @@ async function getFilteredStudents(filters = {}) {
         raw: true,
       });
       activeGradeOverrides.forEach(go => {
-        gradeOverrideMap[`${(go.stu_num || '').trim()}_${(go.sports_course || '').trim()}`] = go.new_grade;
+        gradeOverrideMap[`${(go.stu_num || '').trim()}_${(go.sports_course || '').trim()}_${go.term}`] = go.new_grade;
       });
 
       const activeSpecialExemptions = await SportsSpecialExemption.findAll({
@@ -376,7 +376,7 @@ async function getFilteredStudents(filters = {}) {
         raw: true,
       });
       activeSpecialExemptions.forEach(se => {
-        exemptionMap[`${(se.stu_num || '').trim()}_${(se.sports_course || '').trim()}`] = se;
+        exemptionMap[`${(se.stu_num || '').trim()}_${(se.sports_course || '').trim()}_${se.term}`] = se;
       });
 
       const activeBoosts = await SportsMasterClassAttendanceBoost.findAll({
@@ -384,7 +384,7 @@ async function getFilteredStudents(filters = {}) {
         raw: true,
       });
       activeBoosts.forEach(b => {
-        const key = `${(b.stu_num || '').trim()}_${(b.boosted_sport_course || '').trim()}`;
+        const key = `${(b.stu_num || '').trim()}_${(b.boosted_sport_course || '').trim()}_${b.term}`;
         boostMap[key] = (boostMap[key] || 0) + parseFloat(b.boost_percentage || 10);
       });
     } catch (enrichErr) {
@@ -411,7 +411,7 @@ async function getFilteredStudents(filters = {}) {
       const stuNumTrim = (s.stu_num || '').trim();
       const enrichedSummaries = parsedSummaries.map(course => {
         const courseTrim = (course.sports_course || '').trim();
-        const key = `${stuNumTrim}_${courseTrim}`;
+        const key = `${stuNumTrim}_${courseTrim}_${course.term}`;
 
         const total = parseInt(course.total_sessions || 0, 10);
         const present = parseInt(course.present_sessions || 0, 10);
@@ -422,10 +422,9 @@ async function getFilteredStudents(filters = {}) {
         const finalPct = Math.min(100, Math.round(basePct + mcBoost + exPct));
         const naturalGrade = finalPct >= 75 ? 'S' : 'U';
 
-        // Override > Special Exemption > Recorded Grade > Natural Grade
+        // Derive from all course-term sessions, then apply active grade adjustments.
         const effectiveGrade = gradeOverrideMap[key] 
           || (specialEx ? specialEx.new_grade : null)
-          || course.grade 
           || naturalGrade;
 
         return {
@@ -568,7 +567,8 @@ async function getStudentCalendar(stuNum) {
       const dateData = group.dates[dateKey];
       // Check each possible term for this student+course+date
       for (const [key, override] of overrideMap) {
-        if (key === `${group.sports_course}||${override.term}||${dateKey}`) {
+        if (Number(override.term) === Number(group.term) &&
+            key === `${group.sports_course}||${override.term}||${dateKey}`) {
           dateData.is_override = true;
           dateData.override_by = override.overridden_by_username;
           dateData.override_at = override.created_at;
@@ -613,7 +613,9 @@ async function getStudentCalendar(stuNum) {
     const boostedCourse = boost.registration.boosted_sport_course;
 
     // Find the calendar group matching the boosted course
-    const targetGroup = calendarGroups.find(g => g.sports_course === boostedCourse);
+    const targetGroup = calendarGroups.find(g =>
+      g.sports_course === boostedCourse && Number(g.term) === Number(boost.term)
+    );
     if (targetGroup) {
       // Only inject if no existing attendance entry or override it with MC badge
       if (!targetGroup.dates[dateKey] || targetGroup.dates[dateKey].attendance === 'F') {
@@ -640,10 +642,10 @@ async function getStudentCalendar(stuNum) {
   const boostByCourse = {};
   masterclassBoosts.forEach(boost => {
     if (!boost.attended || !boost.registration) return;
-    const course = boost.registration.boosted_sport_course;
-    if (!boostByCourse[course]) boostByCourse[course] = { total_boost: 0, event_count: 0 };
-    boostByCourse[course].total_boost += parseFloat(boost.boost_percentage || 10);
-    boostByCourse[course].event_count += 1;
+    const courseTermKey = `${boost.registration.boosted_sport_course}||${boost.term}`;
+    if (!boostByCourse[courseTermKey]) boostByCourse[courseTermKey] = { total_boost: 0, event_count: 0 };
+    boostByCourse[courseTermKey].total_boost += parseFloat(boost.boost_percentage || 10);
+    boostByCourse[courseTermKey].event_count += 1;
   });
 
   // Calculate summary from the processed calendar groups (Single Source of Truth)
@@ -724,9 +726,17 @@ async function getStudentCalendar(stuNum) {
     const key = `${group.sports_course}||${group.term}`;
     const activeGo = gradeOverrideMap[key];
     const activeEx = specialExemptionMap[key];
-    const firstAttWithGrade = attendances.find(a => a.sports_course === group.sports_course && a.term === group.term && a.grade);
+    const groupAttendances = attendances.filter(a =>
+      a.sports_course === group.sports_course && Number(a.term) === Number(group.term)
+    );
+    const groupTotal = groupAttendances.filter(a => a.attendance === 'P' || a.attendance === 'A').length;
+    const groupPresent = groupAttendances.filter(a => a.attendance === 'P').length;
+    const groupBasePercentage = groupTotal > 0 ? (groupPresent / groupTotal) * 100 : 100;
+    const groupBoost = boostByCourse[key]?.total_boost || 0;
     const exPct = activeEx ? parseFloat(activeEx.exemption_percentage || 0) : 0;
+    const groupFinalPercentage = Math.min(100, Math.round(groupBasePercentage + groupBoost + exPct));
     group.exemption_percentage = exPct;
+    group.attendance_percentage = groupFinalPercentage;
     group.special_exemption = activeEx || null;
     if (activeEx) {
       group.is_special_exemption = true;
@@ -734,9 +744,8 @@ async function getStudentCalendar(stuNum) {
       group.special_exemption_comment = activeEx.comment;
       group.special_exemption_by = activeEx.exempted_by_username;
     }
-    // Grade logic: 75% or above = "S", below 75% = "U"
-    const naturalGrade = finalPercentage >= 75 ? 'S' : 'U';
-    group.grade = activeGo ? activeGo.new_grade : (activeEx ? activeEx.new_grade : (firstAttWithGrade?.grade || naturalGrade));
+    const naturalGrade = groupFinalPercentage >= 75 ? 'S' : 'U';
+    group.grade = activeGo ? activeGo.new_grade : (activeEx ? activeEx.new_grade : naturalGrade);
     group.is_grade_override = Boolean(activeGo);
     if (activeGo) {
       group.grade_override_reason = activeGo.override_reason;
@@ -746,7 +755,6 @@ async function getStudentCalendar(stuNum) {
   });
 
   const overallGrade = finalPercentage >= 75 ? 'S' : 'U';
-  const hasAnyGradeOverride = activeGradeOverrides.length > 0;
   const hasAnySpecialExemption = activeSpecialExemptions.length > 0;
 
   const summary = {
@@ -761,8 +769,8 @@ async function getStudentCalendar(stuNum) {
     is_special_exemption: hasAnySpecialExemption,
     breakdown: breakdownText,
     boost_by_course: boostByCourse,
-    grade: hasAnyGradeOverride && activeGradeOverrides[0]?.new_grade ? activeGradeOverrides[0].new_grade : (hasAnySpecialExemption && activeSpecialExemptions[0]?.new_grade ? activeSpecialExemptions[0].new_grade : overallGrade),
-    is_grade_override: hasAnyGradeOverride,
+    grade: overallGrade,
+    is_grade_override: false,
   };
 
   return {
@@ -890,29 +898,31 @@ const sportsAttendanceController = {
         where: {
           add_drop_date: { [Op.like]: '%DROPPED%' }
         },
-        attributes: ['stu_num', 'sports_course'],
+        attributes: ['stu_num', 'sports_course', 'term'],
         raw: true
       });
-      const droppedSet = new Set(droppedRecords.map(r => `${r.stu_num}_${r.sports_course}`));
+      const droppedSet = new Set(droppedRecords.map(r => `${r.stu_num}_${r.sports_course}_${r.term}`));
 
-      // Build a set of student+course pairs that have active loaded attendance.
+      // Build a set of student+course+term records with active loaded attendance.
       // These must NEVER be filtered out by the drop filter — loaded attendance
       // represents external/offline courses that should always appear in exports.
       let loadedActiveSet = new Set();
       try {
         const loadedRecords = await SportsLoadedAttendance.findAll({
           where: { is_active: true },
-          attributes: ['stu_num', 'sports_course'],
+          attributes: ['stu_num', 'sports_course', 'term'],
           raw: true,
         });
-        loadedActiveSet = new Set(loadedRecords.map(r => `${(r.stu_num || '').trim()}_${(r.sports_course || '').trim()}`));
+        loadedActiveSet = new Set(loadedRecords.map(r =>
+          `${(r.stu_num || '').trim()}_${(r.sports_course || '').trim()}_${r.term}`
+        ));
       } catch (loadedErr) {
         console.warn('[ExportRaw] Warning fetching loaded attendance for drop-filter protection:', loadedErr.message);
       }
 
       const filteredRows = rows.filter(row => {
-        const key = `${row.stu_num}_${row.sports_course}`;
-        const keyTrimmed = `${(row.stu_num || '').trim()}_${(row.sports_course || '').trim()}`;
+        const key = `${row.stu_num}_${row.sports_course}_${row.term}`;
+        const keyTrimmed = `${(row.stu_num || '').trim()}_${(row.sports_course || '').trim()}_${row.term}`;
         // Keep the row if it has active loaded attendance OR is not in the dropped set
         if (loadedActiveSet.has(keyTrimmed)) return true;
         return !droppedSet.has(key);
@@ -1014,7 +1024,7 @@ const sportsAttendanceController = {
 
       // 2. Query Raw Data
       const rawQuery = `
-        SELECT sports_course, coach_name, student_name, stu_num, attendance, grade
+        SELECT sports_course, coach_name, student_name, stu_num, term, attendance, grade
         FROM app.sports_attendance sa
         ${whereClause}
       `;
@@ -1025,27 +1035,29 @@ const sportsAttendanceController = {
         where: {
           add_drop_date: { [Op.like]: '%DROPPED%' }
         },
-        attributes: ['stu_num', 'sports_course'],
+        attributes: ['stu_num', 'sports_course', 'term'],
         raw: true
       });
-      const droppedSet = new Set(droppedRecords.map(r => `${r.stu_num}_${r.sports_course}`));
+      const droppedSet = new Set(droppedRecords.map(r => `${r.stu_num}_${r.sports_course}_${r.term}`));
 
       // Protect loaded (external/offline) attendance from the drop filter
       let loadedActiveSetConsol = new Set();
       try {
         const loadedRecords = await SportsLoadedAttendance.findAll({
           where: { is_active: true },
-          attributes: ['stu_num', 'sports_course'],
+          attributes: ['stu_num', 'sports_course', 'term'],
           raw: true,
         });
-        loadedActiveSetConsol = new Set(loadedRecords.map(r => `${(r.stu_num || '').trim()}_${(r.sports_course || '').trim()}`));
+        loadedActiveSetConsol = new Set(loadedRecords.map(r =>
+          `${(r.stu_num || '').trim()}_${(r.sports_course || '').trim()}_${r.term}`
+        ));
       } catch (loadedErr) {
         console.warn('[ExportConsolidated] Warning fetching loaded attendance for drop-filter protection:', loadedErr.message);
       }
 
       const filteredRows = rows.filter(row => {
-        const key = `${row.stu_num}_${row.sports_course}`;
-        const keyTrimmed = `${(row.stu_num || '').trim()}_${(row.sports_course || '').trim()}`;
+        const key = `${row.stu_num}_${row.sports_course}_${row.term}`;
+        const keyTrimmed = `${(row.stu_num || '').trim()}_${(row.sports_course || '').trim()}_${row.term}`;
         if (loadedActiveSetConsol.has(keyTrimmed)) return true;
         return !droppedSet.has(key);
       });
@@ -1053,13 +1065,14 @@ const sportsAttendanceController = {
       // 3. Aggregate Data
       const consolidatedData = {};
       filteredRows.forEach(row => {
-        const key = `${row.stu_num}_${row.sports_course}`;
+        const key = `${row.stu_num}_${row.sports_course}_${row.term}`;
         if (!consolidatedData[key]) {
           consolidatedData[key] = {
             sports_course: row.sports_course,
             coach_name: row.coach_name,
             student_name: row.student_name,
             stu_num: row.stu_num,
+            term: row.term,
             total_sessions: 0,
             total_present: 0,
             total_absent: 0,
@@ -1096,16 +1109,17 @@ const sportsAttendanceController = {
         for (const loaded of allLoadedRecords) {
           const stuNum = (loaded.stu_num || '').trim();
           const course = (loaded.sports_course || '').trim();
-          const key = `${stuNum}_${course}`;
+          const key = `${stuNum}_${course}_${loaded.term}`;
 
           // Skip if already present in consolidated data from sports_attendance
           // Check both raw and trimmed keys to handle CHAR padding
-          const existingRawKey = Object.keys(consolidatedData).find(k => {
-            const [kStu, ...kCourse] = k.split('_');
-            return (kStu || '').trim() === stuNum && (kCourse.join('_') || '').trim() === course;
-          });
+          const existing = Object.values(consolidatedData).some(item =>
+            (item.stu_num || '').trim() === stuNum &&
+            (item.sports_course || '').trim() === course &&
+            Number(item.term) === Number(loaded.term)
+          );
 
-          if (existingRawKey || consolidatedData[key]) continue;
+          if (existing || consolidatedData[key]) continue;
 
           // Not found — inject from loaded attendance directly
           const attended = parseInt(loaded.attended_count, 10) || 0;
@@ -1118,6 +1132,7 @@ const sportsAttendanceController = {
             coach_name: loaded.coach_name || 'External Coach',
             student_name: loaded.student_name || stuNum,
             stu_num: stuNum,
+            term: loaded.term,
             total_sessions: total,
             total_present: attended,
             total_absent: absent,
@@ -1157,13 +1172,13 @@ const sportsAttendanceController = {
         console.error('Error fetching MC boost data for export (non-fatal):', boostErr.message);
       }
 
-      // Build boost lookup: { `${stu_num}_${boosted_sport_course}` => total_boost_pct }
+      // Build boost lookup by student, course, and term.
       const boostLookup = {};
       boostRows.forEach(b => {
         // Find matching registration to get boosted_sport_course
         const reg = registrationRows.find(r => r.id === b.registration_id);
         if (reg) {
-          const key = `${b.stu_num}_${reg.boosted_sport_course}`;
+          const key = `${b.stu_num}_${reg.boosted_sport_course}_${b.term}`;
           if (!boostLookup[key]) boostLookup[key] = 0;
           boostLookup[key] += parseFloat(b.boost_percentage || 10);
         }
@@ -1181,7 +1196,7 @@ const sportsAttendanceController = {
       }
       const gradeOverrideLookup = {};
       activeGradeOverrides.forEach(go => {
-        gradeOverrideLookup[`${go.stu_num}_${go.sports_course}`] = go.new_grade;
+        gradeOverrideLookup[`${go.stu_num}_${go.sports_course}_${go.term}`] = go.new_grade;
       });
 
       // ─── Active Special Exemptions Lookup for Export (Sports Director) ──────
@@ -1196,7 +1211,7 @@ const sportsAttendanceController = {
       }
       const specialExemptionLookup = {};
       activeSpecialExemptions.forEach(ex => {
-        specialExemptionLookup[`${ex.stu_num}_${ex.sports_course}`] = ex;
+        specialExemptionLookup[`${ex.stu_num}_${ex.sports_course}_${ex.term}`] = ex;
       });
 
       // 4. Create Excel
@@ -1207,6 +1222,7 @@ const sportsAttendanceController = {
         { header: 'Coach Name', key: 'coach_name', width: 25 },
         { header: 'Student Name', key: 'student_name', width: 30 },
         { header: 'Student Number', key: 'stu_num', width: 15 },
+        { header: 'Term', key: 'term', width: 15 },
         { header: 'Total Sessions', key: 'total_sessions', width: 15 },
         { header: 'Total Present', key: 'total_present', width: 15 },
         { header: 'Total Absent', key: 'total_absent', width: 15 },
@@ -1221,7 +1237,7 @@ const sportsAttendanceController = {
       worksheet.getRow(1).font = { bold: true };
       worksheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9EAD3' } };
       Object.values(consolidatedData).forEach(item => {
-        const boostKey = `${item.stu_num}_${item.sports_course}`;
+        const boostKey = `${item.stu_num}_${item.sports_course}_${item.term}`;
         const boostPct = boostLookup[boostKey] || 0;
         const specialEx = specialExemptionLookup[boostKey];
         const exPct = specialEx ? parseFloat(specialEx.exemption_percentage || 0) : 0;

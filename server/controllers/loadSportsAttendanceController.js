@@ -8,6 +8,7 @@ const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const SportsCourseSetup = require('../models/SportsCourseSetup');
 const { rebuildAttendanceForStudent } = require('../service/generateSportsAttendance');
 const logger = require('../utils/logger');
+const { parseSportsTerm } = require('../utils/sportsTerm');
 
 // Find Google OAuth refresh token from database for Sandeep Yadav
 async function findUserRowWithRefreshToken() {
@@ -30,25 +31,6 @@ async function findUserRowWithRefreshToken() {
 function normalizeHeader(header) {
   if (!header) return '';
   return header.toString().trim().toLowerCase().replace(/[^a-z0-9]/g, '');
-}
-
-// Parse attendance percentage from various formats (e.g. "80%", "85.5", 0.85)
-function parsePercentage(val, attended, total) {
-  if (val !== undefined && val !== null && val !== '') {
-    const str = val.toString().trim().replace('%', '');
-    const num = parseFloat(str);
-    if (!isNaN(num)) {
-      // If entered as decimal e.g. 0.85, multiply by 100
-      if (num > 0 && num <= 1 && total > 1) {
-        return Math.min(100, Math.max(0, parseFloat((num * 100).toFixed(2))));
-      }
-      return Math.min(100, Math.max(0, parseFloat(num.toFixed(2))));
-    }
-  }
-  if (total > 0) {
-    return Math.min(100, Math.max(0, parseFloat(((attended / total) * 100).toFixed(2))));
-  }
-  return 0.0;
 }
 
 const loadSportsAttendanceController = {
@@ -137,14 +119,15 @@ const loadSportsAttendanceController = {
       const stuNumCol = findHeaderCol('Student Number', 'Student No', 'stu_num', 'student id');
       const attendedCol = findHeaderCol('Attended Count', 'Attended', 'attended_count', 'present count', 'present');
       const absentCol = findHeaderCol('Absent Count', 'Absent', 'absent_count');
-      const attendanceCol = findHeaderCol('Attendance', 'Attendance %', 'attendance percentage', 'percentage');
       const sportsCourseCol = findHeaderCol('Sport Course', 'Sports Course', 'sports_course', 'course');
+      const termCol = findHeaderCol('Term', 'term');
 
       const missing = [];
       if (stuNumCol === undefined) missing.push('Student Number');
       if (attendedCol === undefined) missing.push('Attended Count');
       if (absentCol === undefined) missing.push('Absent Count');
       if (sportsCourseCol === undefined) missing.push('Sport Course');
+      if (termCol === undefined) missing.push('Term');
 
       if (missing.length > 0) {
         return res.status(400).json({
@@ -161,16 +144,24 @@ const loadSportsAttendanceController = {
         });
       }
 
+      const invalidTermRows = rows.reduce((invalid, row, index) => {
+        if (!row || row.length === 0 || !row.some(c => c && c.toString().trim())) return invalid;
+        if (parseSportsTerm(row[termCol]) === null) invalid.push(index + 2);
+        return invalid;
+      }, []);
+      if (invalidTermRows.length > 0) {
+        return res.status(400).json({
+          success: false,
+          message: `Term is required and must be a positive number. Invalid row(s): ${invalidTermRows.slice(0, 10).join(', ')}.`,
+        });
+      }
+
       // Pre-fetch all registered students to associate metadata (name, coach, term)
       const allRegs = await SportsRegisteredStudents.findAll({ raw: true });
       const regMap = {};
-      const regByStuNum = {};
       allRegs.forEach(r => {
-        const key = `${(r.stu_num || '').trim()}||${(r.sports_course || '').trim()}`;
+        const key = `${(r.stu_num || '').trim()}||${(r.sports_course || '').trim()}||${parseSportsTerm(r.term)}`;
         regMap[key] = r;
-        if (!regByStuNum[r.stu_num?.trim()]) {
-          regByStuNum[r.stu_num?.trim()] = r;
-        }
       });
 
       let insertedCount = 0;
@@ -198,16 +189,17 @@ const loadSportsAttendanceController = {
         const attended = parseInt(row[attendedCol], 10) || 0;
         const absent = parseInt(row[absentCol], 10) || 0;
         const total = attended + absent;
-        const rawAttVal = attendanceCol !== undefined ? row[attendanceCol] : null;
-        const attendancePct = parsePercentage(rawAttVal, attended, total);
+        const attendancePct = total > 0
+          ? Math.min(100, Math.max(0, parseFloat(((attended / total) * 100).toFixed(2))))
+          : 0;
         const calculatedGrade = attendancePct >= 75 ? 'S' : 'U';
 
         // Lookup metadata from registered students
-        const regKey = `${rawStuNum}||${rawCourse}`;
-        const matchingReg = regMap[regKey] || regByStuNum[rawStuNum];
+        const term = parseSportsTerm(row[termCol]);
+        const regKey = `${rawStuNum}||${rawCourse}||${term}`;
+        const matchingReg = regMap[regKey];
         const studentName = matchingReg?.student_name || rawStuNum;
         const coachName = matchingReg?.coach_name || 'External Coach';
-        const term = matchingReg?.term || 1;
 
         const recordData = {
           stu_num: rawStuNum,
@@ -312,7 +304,14 @@ const loadSportsAttendanceController = {
       }
 
       if (grade) {
-        whereClause.calculated_grade = grade;
+        whereClause[Op.and] = sequelize.where(
+          sequelize.literal(`CASE
+            WHEN attended_count + absent_count > 0
+              AND attended_count::numeric / (attended_count + absent_count) >= 0.75 THEN 'S'
+            ELSE 'U'
+          END`),
+          grade
+        );
       }
 
       const { count, rows } = await SportsLoadedAttendance.findAndCountAll({
@@ -325,13 +324,17 @@ const loadSportsAttendanceController = {
       // Compute KPI summaries across all active loaded records
       const allActive = await SportsLoadedAttendance.findAll({
         where: { is_active: true },
-        attributes: ['stu_num', 'sports_course', 'attendance_percentage', 'synced_at'],
+        attributes: ['stu_num', 'sports_course', 'attended_count', 'absent_count', 'synced_at'],
         raw: true,
       });
 
       const uniqueStudents = new Set(allActive.map(r => r.stu_num)).size;
       const uniqueCourses = new Set(allActive.map(r => r.sports_course)).size;
-      const totalPct = allActive.reduce((sum, r) => sum + parseFloat(r.attendance_percentage || 0), 0);
+      const totalPct = allActive.reduce((sum, r) => {
+        const attended = Number(r.attended_count) || 0;
+        const total = attended + (Number(r.absent_count) || 0);
+        return sum + (total > 0 ? (attended / total) * 100 : 0);
+      }, 0);
       const avgPct = allActive.length > 0 ? (totalPct / allActive.length).toFixed(1) : 0;
       const latestSync = allActive.length > 0
         ? allActive.reduce((latest, r) => (new Date(r.synced_at) > new Date(latest) ? r.synced_at : latest), allActive[0].synced_at)
@@ -339,7 +342,17 @@ const loadSportsAttendanceController = {
 
       return res.json({
         success: true,
-        data: rows,
+        data: rows.map(row => {
+          const data = row.toJSON();
+          const attended = Number(data.attended_count) || 0;
+          const total = attended + (Number(data.absent_count) || 0);
+          const attendancePercentage = total > 0 ? Number(((attended / total) * 100).toFixed(2)) : 0;
+          return {
+            ...data,
+            attendance_percentage: attendancePercentage,
+            calculated_grade: attendancePercentage >= 75 ? 'S' : 'U',
+          };
+        }),
         pagination: {
           page,
           limit,

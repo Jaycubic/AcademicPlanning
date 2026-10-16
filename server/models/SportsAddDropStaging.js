@@ -25,6 +25,10 @@ const SportsAddDropStaging = sequelize.define('sports_add_drop_staging', {
     type: DataTypes.STRING(120),
     allowNull: true,
   },
+  term: {
+    type: DataTypes.DECIMAL,
+    allowNull: true,
+  },
 }, {
   schema: 'app',
   tableName: 'sports_add_drop_staging',

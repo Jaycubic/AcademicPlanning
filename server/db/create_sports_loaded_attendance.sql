@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS app.sports_loaded_attendance (
     stu_num CHAR(10) NOT NULL,
     student_name VARCHAR(80),
     sports_course VARCHAR(120) NOT NULL,
-    term NUMERIC DEFAULT 1,
+    term NUMERIC NOT NULL,
     coach_name VARCHAR(60),
     attended_count INTEGER NOT NULL DEFAULT 0,
     absent_count INTEGER NOT NULL DEFAULT 0,

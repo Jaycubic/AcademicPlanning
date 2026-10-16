@@ -129,16 +129,10 @@ async function rebuildAttendanceForStudent(stuNum) {
   }, {});
 
   // Map of loaded attendances for quick lookup
-  const loadedMap = loadedAttendances.reduce((acc, item) => {
-    acc[item.sports_course] = item;
-    acc[`${item.sports_course}||${item.term}`] = item;
-    return acc;
-  }, {});
-
   // Combine course/term pairs from both registrations and loaded attendances
   const allCoursePairs = [
     ...registrations.map(r => ({ sports_course: r.sports_course, term: r.term })),
-    ...loadedAttendances.map(l => ({ sports_course: l.sports_course, term: l.term || 1 })),
+    ...loadedAttendances.map(l => ({ sports_course: l.sports_course, term: l.term })),
   ];
   const uniqueCoursePairs = Array.from(new Set(allCoursePairs.map(cp => `${cp.sports_course}||${cp.term}`)))
     .map(key => {
@@ -222,7 +216,8 @@ async function rebuildAttendanceForStudent(stuNum) {
   mcBoosts.forEach(b => {
     const course = b.boosted_sport_course || b.registration?.boosted_sport_course;
     if (course) {
-      mcBoostByCourse[course] = (mcBoostByCourse[course] || 0) + parseFloat(b.boost_percentage || 10);
+      const key = `${course}||${b.term}`;
+      mcBoostByCourse[key] = (mcBoostByCourse[key] || 0) + parseFloat(b.boost_percentage || 10);
     }
   });
 
@@ -240,18 +235,18 @@ async function rebuildAttendanceForStudent(stuNum) {
   // ─────────────────────────────────────────────────────────────────────────
   for (const loadedRecord of loadedAttendances) {
     const sports_course = (loadedRecord.sports_course || '').trim();
-    const term = loadedRecord.term || 1;
+    const term = loadedRecord.term;
+    if (!Number.isFinite(Number(term)) || Number(term) <= 0) {
+      throw new Error(`Loaded attendance for ${stuNum} / ${sports_course} has an invalid term.`);
+    }
     const schedKey = `${sports_course}||${term}`;
 
     // Mark as processed so the registration loop doesn't overwrite with biometric data
     processedCourseKeys.add(schedKey);
-    processedCourseKeys.add(sports_course);
 
     // Try to find matching registration for metadata (coach name, student name)
     const matchingReg = registrations.find(r =>
-      (r.sports_course || '').trim() === sports_course && String(r.term) === String(term)
-    ) || registrations.find(r =>
-      (r.sports_course || '').trim() === sports_course
+      (r.sports_course || '').trim() === sports_course && Number(r.term) === Number(term)
     );
 
     const student_name = matchingReg?.student_name || loadedRecord.student_name || stuNum;
@@ -327,7 +322,7 @@ async function rebuildAttendanceForStudent(stuNum) {
 
     // Compute grade for loaded course
     const basePct = totalSessions > 0 ? (P / totalSessions) * 100 : parseFloat(loadedRecord.attendance_percentage || 0);
-    const mcBoost = mcBoostByCourse[sports_course] || 0;
+    const mcBoost = mcBoostByCourse[schedKey] || 0;
     const specialEx = specialExemptionMap[schedKey] || specialExemptionMap[sports_course];
     const exemptionPct = specialEx ? parseFloat(specialEx.exemption_percentage || 0) : 0;
     const finalPct = Math.min(100, Math.round(basePct + mcBoost + exemptionPct));
@@ -365,11 +360,10 @@ async function rebuildAttendanceForStudent(stuNum) {
     const schedKey = `${sports_course}||${term}`;
 
     // If this course was already handled by loaded attendance, skip biometric processing
-    if (processedCourseKeys.has(schedKey) || processedCourseKeys.has((sports_course || '').trim())) {
+    if (processedCourseKeys.has(schedKey)) {
       continue;
     }
     processedCourseKeys.add(schedKey);
-    processedCourseKeys.add(sports_course);
 
     const uniqueSched = schedMap[schedKey];
     if (!uniqueSched) {
@@ -452,7 +446,7 @@ async function rebuildAttendanceForStudent(stuNum) {
 
     const totalSessions = courseSessions.length;
     const basePct = totalSessions > 0 ? (presentSessions / totalSessions) * 100 : 100;
-    const mcBoost = mcBoostByCourse[sports_course] || 0;
+    const mcBoost = mcBoostByCourse[schedKey] || 0;
     const specialEx = specialExemptionMap[schedKey];
     const exemptionPct = specialEx ? parseFloat(specialEx.exemption_percentage || 0) : 0;
     const finalPct = Math.min(100, Math.round(basePct + mcBoost + exemptionPct));

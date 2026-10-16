@@ -5,6 +5,7 @@ const sequelize = require('../config/connection');
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const { cacheSportsRegisteredStudents } = require('../service/cacheSportsRegisteredStudents'); // Import to trigger refresh on writes
 const { importSportsRegisteredStudentsData, importSportsCourseSetupData, importAddDropData, importRescheduledSportsData } = require('./importSportsRegisteredStudentsController');
+const { parseSportsTerm } = require('../utils/sportsTerm');
 require('dotenv').config();
 
 const sportsRegisteredStudentsController = {
@@ -138,7 +139,8 @@ const sportsRegisteredStudentsController = {
   async createAddDropRecord(req, res) {
     try {
       const { stu_num, student_name, term, sports_course, old_sports_course, add_drop_date } = req.body;
-      if (!stu_num || !student_name || !term || !sports_course || !add_drop_date) {
+      const parsedTerm = parseSportsTerm(term);
+      if (!stu_num || !student_name || parsedTerm === null || !sports_course || !add_drop_date) {
         return res.status(400).json({ message: 'Missing required fields for add/drop' });
       }
       if (old_sports_course === sports_course) {
@@ -175,7 +177,7 @@ const sportsRegisteredStudentsController = {
           where: {
             stu_num,
             sports_course: old_sports_course,
-            term,
+            term: parsedTerm,
             [Op.or]: [
               { add_drop_date: { [Op.is]: null } },        // was never filled
               { add_drop_date: '' },                       // empty string case
@@ -198,7 +200,7 @@ const sportsRegisteredStudentsController = {
       // re-activate that existing row instead of crashing with a duplicate-key error.
       const enrolledValue = `${formattedDate} - ENROLLED`;
       const [newRecord, created] = await SportsRegisteredStudents.findOrCreate({
-        where: { stu_num, sports_course, term },
+        where: { stu_num, sports_course, term: parsedTerm },
         defaults: {
           student_name,
           coach_name: finalCoachName,
@@ -227,7 +229,8 @@ const sportsRegisteredStudentsController = {
   async createSportsRegisteredStudent(req, res) {
     try {
       const { sports_course, stu_num, student_name, coach_name, term, add_drop_date } = req.body;
-      if (!sports_course || !stu_num || !student_name || !coach_name || !term) {
+      const parsedTerm = parseSportsTerm(term);
+      if (!sports_course || !stu_num || !student_name || !coach_name || parsedTerm === null) {
         return res.status(400).json({ message: 'Missing required fields' });
       }
 
@@ -236,7 +239,7 @@ const sportsRegisteredStudentsController = {
         stu_num,
         student_name,
         coach_name,
-        term,
+        term: parsedTerm,
         add_drop_date, // Optional for regular create
       });
 
@@ -279,7 +282,13 @@ const sportsRegisteredStudentsController = {
       if (stu_num !== undefined) updateData.stu_num = stu_num;
       if (student_name !== undefined) updateData.student_name = student_name;
       if (coach_name !== undefined) updateData.coach_name = coach_name;
-      if (term !== undefined) updateData.term = term;
+      if (term !== undefined) {
+        const parsedTerm = parseSportsTerm(term);
+        if (parsedTerm === null) {
+          return res.status(400).json({ message: 'Term is required and must be a positive number' });
+        }
+        updateData.term = parsedTerm;
+      }
       if (add_drop_date !== undefined) updateData.add_drop_date = add_drop_date; // Optional
 
       await record.update(updateData);

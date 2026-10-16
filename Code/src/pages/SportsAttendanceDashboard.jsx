@@ -991,6 +991,29 @@ function SportsAttendanceDashboard() {
       <Text fontSize="xs" color="gray.500">{student.stu_num}</Text>
     </VStack>
   );
+  const computeOverallGrade = (student) => {
+    const courses = student.course_summaries || [];
+    if (courses.length === 0) return { grade: 'U', percentage: 0 };
+    let totalSessions = 0;
+    let totalPresent = 0;
+    let totalBoost = 0;
+    let totalExemption = 0;
+    let hasGradeOverride = false;
+    let overrideGrade = null;
+    courses.forEach(course => {
+      const total = parseInt(course.total_sessions || 0, 10);
+      const present = parseInt(course.present_sessions || 0, 10);
+      totalSessions += total;
+      totalPresent += present;
+    });
+    const basePct = totalSessions > 0 ? (totalPresent / totalSessions) * 100 : 0;
+    const finalPct = Math.min(100, Math.round(basePct + totalBoost + totalExemption));
+    // If any course has a grade override, the overall should reflect the most significant one
+    // However, the calendar view uses summary.grade which may be overridden
+    // For consistency, compute natural grade from overall percentage
+    const naturalGrade = finalPct >= 75 ? 'S' : 'U';
+    return { grade: naturalGrade, percentage: finalPct };
+  };
   const renderCourses = (student) => (
     <VStack align="start" spacing={1}>
       {student.course_summaries?.map((course, idx) => (
@@ -998,21 +1021,27 @@ function SportsAttendanceDashboard() {
           <Text fontSize="xs" color="gray.600">
             {course.sports_course} | {course.coach_name}
           </Text>
-          {course.grade && (
-            <Badge
-              colorScheme={course.grade === 'S' ? 'green' : 'red'}
-              fontSize="2xs"
-              px={1.5}
-              py={0.2}
-              borderRadius="sm"
-            >
-              Grade {course.grade}
-            </Badge>
-          )}
         </HStack>
       ))}
     </VStack>
   );
+  const renderOverallGrade = (student) => {
+    const { grade, percentage } = computeOverallGrade(student);
+    return (
+      <VStack align="center" spacing={1}>
+        <Badge
+          colorScheme={grade === 'S' ? 'green' : 'red'}
+          fontSize="xs"
+          px={2}
+          py={0.5}
+          borderRadius="md"
+        >
+          {grade}
+        </Badge>
+        <Text fontSize="2xs" color="gray.500">{percentage}%</Text>
+      </VStack>
+    );
+  };
   const renderTerms = (student) => {
     const uniqueTerms = [...new Set(student.course_summaries?.map(c => c.term) || [])];
     return (
@@ -1156,7 +1185,7 @@ function SportsAttendanceDashboard() {
                 <Table>
                   <Thead>
                     <Tr bg={gradientBg}>
-                      {[...Array(4)].map((_, i) => (
+                      {[...Array(5)].map((_, i) => (
                         <Th key={i} color="white">
                           <Skeleton height="20px" width="80%" />
                         </Th>
@@ -1180,7 +1209,7 @@ function SportsAttendanceDashboard() {
                     TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
                     EmptyPlaceholder: () => (
                       <Tr>
-                        <Td colSpan={4} textAlign="center" py={8} borderColor={borderColor}>
+                        <Td colSpan={5} textAlign="center" py={8} borderColor={borderColor}>
                           No records found
                         </Td>
                       </Tr>
@@ -1204,6 +1233,11 @@ function SportsAttendanceDashboard() {
                           <Text color="white">Term</Text>
                         </Flex>
                       </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text color="white">Overall Grade</Text>
+                        </Flex>
+                      </Th>
                       <Th color="white" borderBottom="1px solid white">Actions</Th>
                     </Tr>
                   )}
@@ -1217,6 +1251,9 @@ function SportsAttendanceDashboard() {
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                         {renderTerms(record)}
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        {renderOverallGrade(record)}
                       </Td>
                       <Td borderColor={borderColor}>
                         <HStack spacing={2}>
@@ -1253,14 +1290,13 @@ function SportsAttendanceDashboard() {
                         {record.course_summaries?.map((course, idx) => (
                           <HStack key={idx} spacing={2} align="center">
                             <Text fontSize="xs">{course.sports_course} | {course.coach_name}</Text>
-                            {course.grade && (
-                              <Badge colorScheme={course.grade === 'S' ? 'green' : 'red'} fontSize="2xs" px={1.5} py={0.2} borderRadius="sm">
-                                Grade {course.grade}
-                              </Badge>
-                            )}
                           </HStack>
                         ))}
                       </VStack>
+                      <HStack spacing={2} align="center">
+                        <Text fontSize="sm"><strong>Overall Grade:</strong></Text>
+                        {renderOverallGrade(record)}
+                      </HStack>
                       <Text fontSize="sm"><strong>Terms:</strong></Text>
                       <VStack align="start" pl={4}>
                         {renderTerms(record)}

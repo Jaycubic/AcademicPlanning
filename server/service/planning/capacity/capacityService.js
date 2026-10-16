@@ -8,7 +8,7 @@ const { logAudit, logChangeSet } = require('../auditLogger');
 const { computeSectionPlan } = require('../rustPlanningProxy');
 const { calculateSectionSizes } = require('./sizingPreview');
 const { registerStageExport, addTableSheet } = require('../workflow/exportKit');
-const { resolveOwner } = require('../ownership/ownerResolver');
+const { resolveOwner } = require('../ownerResolver');
 
 function getUserId(user) {
   if (!user) return null;

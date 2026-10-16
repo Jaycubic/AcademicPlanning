@@ -1,5 +1,5 @@
 // src/pages/SportsAttendanceDashboard.jsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Box,
   Table,
@@ -105,7 +105,9 @@ const SkeletonMobileCard = () => (
   </Card>
 );
 // Attendance Calendar Modal with Manual Override & Grade Override Support
-export const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefresh }) => {
+export const AttendanceCalendar = ({ studentDetails, initialTerm = '', isOpen, onClose, onDataRefresh }) => {
+  const [selectedTerm, setSelectedTerm] = useState('');
+  const [selectedSport, setSelectedSport] = useState('');
   const [overrideTarget, setOverrideTarget] = useState(null); // { sport, dateKey, dateData, action }
   const [overrideReason, setOverrideReason] = useState('');
   const [overrideCustomReason, setOverrideCustomReason] = useState('');
@@ -121,6 +123,11 @@ export const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefr
   const toast = useToast();
   const currentUser = authService.getCurrentUser();
   const canEdit = currentUser && ALLOWED_OVERRIDE_ROLES.includes(currentUser.role);
+
+  useEffect(() => {
+    setSelectedTerm(initialTerm ? String(Number(initialTerm)) : '');
+    setSelectedSport('');
+  }, [studentDetails?.stu_num, initialTerm]);
 
   if (!studentDetails || !studentDetails.calendar || studentDetails.calendar.length === 0) {
     return (
@@ -442,8 +449,14 @@ export const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefr
     );
   };
 
+  const availableTerms = [...new Set(studentDetails.calendar.map(sport => String(Number(sport.term))))]
+    .sort((a, b) => Number(a) - Number(b));
+  const selectedCalendar = studentDetails.calendar.filter(sport =>
+    (!selectedTerm || Number(sport.term) === Number(selectedTerm)) &&
+    (!selectedSport || `${sport.sports_course}||${sport.term}` === selectedSport)
+  );
   const allMonths = {};
-  studentDetails.calendar.forEach(sport => {
+  selectedCalendar.forEach(sport => {
     Object.keys(sport.dates).forEach(dateStr => {
       const [d, m, y] = dateStr.split('-').map(Number);
       const monthKey = `${y}-${m}`;
@@ -458,25 +471,55 @@ export const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefr
     return true;
   });
 
-  const displayGrade = studentDetails.summary?.grade || (studentDetails.summary?.percentage >= 75 ? 'S' : 'U');
+  const selectedSummarySport = selectedSport
+    ? selectedCalendar.find(sport => `${sport.sports_course}||${sport.term}` === selectedSport)
+    : null;
+  const summaryTotals = selectedCalendar.reduce((totals, sport) => ({
+    sessions: totals.sessions + Number(sport.total_sessions || 0),
+    present: totals.present + Number(sport.present_sessions || 0),
+    boost: totals.boost + Number(sport.boost_percentage || 0),
+    exemption: totals.exemption + Number(sport.exemption_percentage || 0),
+  }), { sessions: 0, present: 0, boost: 0, exemption: 0 });
+  const summaryBasePercentage = summaryTotals.sessions > 0
+    ? (summaryTotals.present / summaryTotals.sessions) * 100
+    : 0;
+  const summaryPercentage = selectedSummarySport
+    ? Number(selectedSummarySport.attendance_percentage || 0)
+    : Math.min(100, Math.round(summaryBasePercentage + summaryTotals.boost + summaryTotals.exemption));
+  const displayGrade = selectedSummarySport?.grade
+    || (summaryPercentage >= 75 ? 'S' : 'U');
+  const displaySummaryLabel = selectedSummarySport
+    ? `${selectedSummarySport.title} · Term ${selectedSummarySport.term}`
+    : selectedTerm
+      ? `All sports · Term ${selectedTerm}`
+      : 'All terms · All sports';
+  const displaySummaryBreakdown = selectedSummarySport
+    ? `${summaryPercentage}% (${Math.round(
+      Number(selectedSummarySport.total_sessions) > 0
+        ? Number(selectedSummarySport.present_sessions) / Number(selectedSummarySport.total_sessions) * 100
+        : 0
+    )}% attendance${Number(selectedSummarySport.boost_percentage || 0) > 0
+      ? ` + ${selectedSummarySport.boost_percentage}% MasterClass`
+      : ''}${Number(selectedSummarySport.exemption_percentage || 0) > 0
+      ? ` + ${selectedSummarySport.exemption_percentage}% exemption`
+      : ''})`
+    : `${summaryPercentage}% across ${selectedCalendar.length} course/term combination(s)`;
 
   return (
     <>
-      <Modal isOpen={isOpen} onClose={onClose} size="2xl">
+      <Modal isOpen={isOpen} onClose={onClose} size="6xl" scrollBehavior="inside">
         <ModalOverlay />
-        <ModalContent>
+        <ModalContent maxW="1200px" w="calc(100vw - 32px)">
           <ModalHeader>{studentDetails.student_name} - Attendance Calendar</ModalHeader>
           <ModalCloseButton />
-          <ModalBody p={6} overflowY="auto" maxH="70vh">
+          <ModalBody p={6} overflowY="auto" maxH="calc(90vh - 140px)">
             <Box textAlign="center" mb={4}>
               <Heading size="md" color="blue.600">
-                Attendance Percentage - {studentDetails.summary.percentage}%
+                Attendance Percentage - {summaryPercentage}%
               </Heading>
-              {(studentDetails.summary.boost_percentage > 0 || studentDetails.summary.exemption_percentage > 0 || studentDetails.summary.breakdown) && (
-                <Text fontSize="sm" color="blue.700" fontWeight="medium" mt={1}>
-                  {studentDetails.summary.breakdown}
-                </Text>
-              )}
+              <Text fontSize="sm" color="blue.700" fontWeight="medium" mt={1}>
+                {displaySummaryLabel} · {displaySummaryBreakdown}
+              </Text>
               <HStack spacing={3} justify="center" align="center" mt={2}>
                 <Badge
                   fontSize="sm"
@@ -485,11 +528,49 @@ export const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefr
                   borderRadius="md"
                   colorScheme={displayGrade === 'S' ? 'green' : 'red'}
                 >
-                  Overall Grade: {displayGrade}
-                  {studentDetails.summary?.is_grade_override && ' (Manual ✏️)'}
+                  {selectedSummarySport ? 'Course Grade' : 'Overall Grade'}: {displayGrade}
+                  {selectedSummarySport?.is_grade_override && ' (Manual ✏️)'}
                 </Badge>
               </HStack>
             </Box>
+            <SimpleGrid columns={{ base: 1, md: 2 }} spacing={3} mb={4}>
+              <Box>
+                <Text fontSize="sm" fontWeight="semibold" mb={1}>Term</Text>
+                <Select
+                  size="sm"
+                  value={selectedTerm}
+                  onChange={event => {
+                    setSelectedTerm(event.target.value);
+                    setSelectedSport('');
+                  }}
+                  aria-label="Filter calendar by term"
+                >
+                  <option value="">All terms</option>
+                  {availableTerms.map(term => <option key={term} value={term}>Term {term}</option>)}
+                </Select>
+              </Box>
+              <Box>
+                <Text fontSize="sm" fontWeight="semibold" mb={1}>Sport / Course</Text>
+                <Select
+                  size="sm"
+                  value={selectedSport}
+                  onChange={event => setSelectedSport(event.target.value)}
+                  aria-label="Filter calendar by sport and term"
+                >
+                  <option value="">All sports</option>
+                  {studentDetails.calendar
+                    .filter(sport => !selectedTerm || Number(sport.term) === Number(selectedTerm))
+                    .map(sport => (
+                      <option
+                        key={`${sport.sports_course}||${sport.term}`}
+                        value={`${sport.sports_course}||${sport.term}`}
+                      >
+                        {sport.title} · Term {sport.term}
+                      </option>
+                    ))}
+                </Select>
+              </Box>
+            </SimpleGrid>
             <HStack spacing={3} mb={4} justify="center" flexWrap="wrap">
               <Text fontSize="sm" fontWeight="bold">Legend:</Text>
               <Badge bg="#2ECC71" color="white" px={3} py={1}>Present (Biometric)</Badge>
@@ -508,22 +589,25 @@ export const AttendanceCalendar = ({ studentDetails, isOpen, onClose, onDataRefr
                 </Text>
               </Box>
             )}
-            <VStack spacing={6} align="stretch" mt={4}>
+            <SimpleGrid columns={{ base: 1, xl: 2 }} spacing={4} alignItems="start" mt={4}>
               {uniqueMonths.map(({ year, month }) => (
                 <Box key={`${year}-${month}`} p={2} border="1px solid" borderColor="gray.100" borderRadius="md" bg="white">
                   <Heading size="sm" mb={3} textAlign="center" color="blue.700" bg="blue.50" py={1} borderRadius="md">
                     {monthNames[month]} {year}
                   </Heading>
-                  <VStack spacing={4} align="stretch">
-                    {studentDetails.calendar.map((sport, index) => (
+                  <SimpleGrid columns={{ base: 1, lg: 2 }} spacing={3} alignItems="start">
+                    {selectedCalendar.filter(sport => Object.keys(sport.dates).some(dateStr => {
+                      const [, monthNumber, yearNumber] = dateStr.split('-').map(Number);
+                      return monthNumber - 1 === month && yearNumber === year;
+                    })).map((sport, index) => (
                       <Box key={sport.id || index}>
                         {renderMonthCalendar(sport, sport.dates, year, month)}
                       </Box>
                     ))}
-                  </VStack>
+                  </SimpleGrid>
                 </Box>
               ))}
-            </VStack>
+            </SimpleGrid>
           </ModalBody>
           <ModalFooter>
             <Button variant="ghost" onClick={onClose}>Close</Button>
@@ -695,15 +779,18 @@ function SportsAttendanceDashboard() {
   const currentUser = authService.getCurrentUser();
   const [data, setData] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
-  const [globalFilters, setGlobalFilters] = useState({ search: '', coach_name: '' });
+  const [isFetching, setIsFetching] = useState(false);
+  const [globalFilters, setGlobalFilters] = useState({ search: '', terms: '', coach_name: '' });
   const [columnFilters, setColumnFilters] = useState({ sports_courses: [] });
   const [coachOptions, setCoachOptions] = useState([]);
+  const [termOptions, setTermOptions] = useState([]);
   const [sortField, setSortField] = useState('');
   const [sortDir, setSortDir] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [loadingFilters, setLoadingFilters] = useState({});
   const [searchInput, setSearchInput] = useState('');
   const [selectedStudent, setSelectedStudent] = useState(null);
+  const requestId = useRef(0);
   const { isOpen: calendarOpen, onOpen: openCalendar, onClose: closeCalendar } = useDisclosure();
   const toast = useToast();
   const displayMode = useBreakpointValue({ base: 'mobile', md: 'desktop' });
@@ -714,32 +801,40 @@ function SportsAttendanceDashboard() {
   const titleColor = useColorModeValue('gray.700', 'white');
   const hoverBg = useColorModeValue('gray.50', 'gray.700');
   const filterableColumns = ['sports_courses'];
-  const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
+  const hasFilters = Boolean(globalFilters.terms) || Object.values(columnFilters).some(arr => arr.length > 0);
+  const incompleteStudentId = /^\d+$/.test(searchInput.trim()) && searchInput.trim().length < 6;
   useEffect(() => {
+    const trimmedSearch = searchInput.trim();
+    if (/^\d+$/.test(trimmedSearch) && trimmedSearch.length < 6) return undefined;
     const timer = setTimeout(() => {
-      setGlobalFilters(prev => ({ ...prev, search: searchInput }));
-    }, 500);
+      setGlobalFilters(prev => ({ ...prev, search: trimmedSearch }));
+    }, 700);
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  // Fetch Coach Options on Mount
+  // Fetch global filter options on mount
   useEffect(() => {
-    const fetchCoaches = async () => {
+    const fetchFilterOptions = async () => {
       try {
-        const coaches = await sportsAttendanceService.getUnique('coach_name');
+        const [coaches, terms] = await Promise.all([
+          sportsAttendanceService.getUnique('coach_name'),
+          sportsAttendanceService.getUnique('term'),
+        ]);
         setCoachOptions(coaches);
+        setTermOptions(terms);
       } catch (error) {
-        console.error('Error fetching coaches:', error);
+        console.error('Error fetching sports attendance filter options:', error);
       }
     };
-    fetchCoaches();
+    fetchFilterOptions();
   }, []);
   useEffect(() => {
     setCurrentPage(1);
   }, [globalFilters, columnFilters, sortField, sortDir]);
   useEffect(() => {
+    const currentRequestId = ++requestId.current;
     const fetchData = async () => {
-      setIsLoading(true);
+      setIsFetching(true);
       try {
         const filters = { ...globalFilters };
         for (const col in columnFilters) {
@@ -748,21 +843,29 @@ function SportsAttendanceDashboard() {
           }
         }
         const fetchedData = await sportsAttendanceService.getAll(currentPage, 50, filters, sortField, sortDir);
-        setData(fetchedData);
+        if (currentRequestId === requestId.current) setData(fetchedData);
       } catch (error) {
-        toast({
-          title: 'Error loading data',
-          description: error.message,
-          status: 'error',
-          duration: 3000,
-        });
+        if (currentRequestId === requestId.current) {
+          toast({
+            title: 'Error loading data',
+            description: error.message,
+            status: 'error',
+            duration: 3000,
+          });
+        }
       } finally {
-        setIsLoading(false);
-        setLoadingFilters({});
+        if (currentRequestId === requestId.current) {
+          setIsLoading(false);
+          setIsFetching(false);
+          setLoadingFilters({});
+        }
       }
     };
 
     fetchData();
+    return () => {
+      requestId.current += 1;
+    };
   }, [currentPage, globalFilters, columnFilters, sortField, sortDir, toast]);
 
   const handleExport = async () => {
@@ -998,19 +1101,16 @@ function SportsAttendanceDashboard() {
     let totalPresent = 0;
     let totalBoost = 0;
     let totalExemption = 0;
-    let hasGradeOverride = false;
-    let overrideGrade = null;
     courses.forEach(course => {
       const total = parseInt(course.total_sessions || 0, 10);
       const present = parseInt(course.present_sessions || 0, 10);
       totalSessions += total;
       totalPresent += present;
+      totalBoost += Number(course.boost_percentage || 0);
+      totalExemption += Number(course.exemption_percentage || 0);
     });
     const basePct = totalSessions > 0 ? (totalPresent / totalSessions) * 100 : 0;
     const finalPct = Math.min(100, Math.round(basePct + totalBoost + totalExemption));
-    // If any course has a grade override, the overall should reflect the most significant one
-    // However, the calendar view uses summary.grade which may be overridden
-    // For consistency, compute natural grade from overall percentage
     const naturalGrade = finalPct >= 75 ? 'S' : 'U';
     return { grade: naturalGrade, percentage: finalPct };
   };
@@ -1094,17 +1194,28 @@ function SportsAttendanceDashboard() {
                   <Skeleton height="40px" flex="1" />
                 ) : (
                   <Input
-                    placeholder="Search by student ID or name..."
+                    placeholder="Search by student ID (6+ digits) or name..."
                     value={searchInput}
                     onChange={e => setSearchInput(e.target.value)}
                   />
                 )}
-                {(!isLoading && searchInput !== globalFilters.search) && <InputRightElement><Spinner size="sm" /></InputRightElement>}
+                {(!isLoading && (isFetching || (!incompleteStudentId && searchInput.trim() !== globalFilters.search))) && <InputRightElement><Spinner size="sm" /></InputRightElement>}
               </InputGroup>
 
               {/* Advanced Filters */}
               {!isLoading && (
                 <>
+                  <Select
+                    placeholder="All terms"
+                    maxW="150px"
+                    value={globalFilters.terms}
+                    onChange={e => setGlobalFilters(prev => ({ ...prev, terms: e.target.value }))}
+                    aria-label="Filter attendance by term"
+                  >
+                    {termOptions.map(term => (
+                      <option key={term} value={term}>Term {term}</option>
+                    ))}
+                  </Select>
                   <Select
                     placeholder="All Coaches"
                     maxW="200px"
@@ -1123,7 +1234,10 @@ function SportsAttendanceDashboard() {
                   leftIcon={<XMarkIcon className="h-4 w-4" />}
                   variant="ghost"
                   colorScheme="red"
-                  onClick={() => setColumnFilters({ sports_courses: [] })}
+                  onClick={() => {
+                    setColumnFilters({ sports_courses: [] });
+                    setGlobalFilters(prev => ({ ...prev, terms: '' }));
+                  }}
                   size="sm"
                 >
                   Clear
@@ -1324,6 +1438,7 @@ function SportsAttendanceDashboard() {
       {/* Attendance Calendar Modal */}
       <AttendanceCalendar
         studentDetails={selectedStudent}
+        initialTerm={globalFilters.terms}
         isOpen={calendarOpen}
         onClose={() => { closeCalendar(); setSelectedStudent(null); }}
         onDataRefresh={(updatedData) => setSelectedStudent(updatedData)}

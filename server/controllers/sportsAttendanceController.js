@@ -298,6 +298,9 @@ async function getFilteredStudents(filters = {}) {
   if (conditions.length > 0) {
     whereClause = `WHERE ${conditions.join(' AND ')}`;
   }
+  const loadedAttendanceConditions = conditions.length > 0
+    ? `AND ${conditions.join(' AND ')}`
+    : '';
 
   const effectiveSortField = sortField || 'stu_num';
   const effectiveSortDir = sortDir || 'ASC';
@@ -307,8 +310,49 @@ async function getFilteredStudents(filters = {}) {
   }
   const orderBy = `${orderByField} ${effectiveSortDir}`;
 
-  // Raw query for unique students with aggregates per course
+  // Combine generated attendance with loaded-only course/term totals so both
+  // dashboard summaries and the student calendar use the same source data.
+  const courseTotalsCte = `
+    WITH course_totals AS (
+      SELECT
+        stu_num,
+        student_name,
+        sports_course,
+        MAX(coach_name) AS coach_name,
+        term,
+        COUNT(*) FILTER (WHERE attendance IN ('P', 'A')) AS total_sessions,
+        COUNT(*) FILTER (WHERE attendance = 'P') AS present_sessions,
+        COUNT(*) FILTER (WHERE attendance = 'A') AS absent_sessions
+      FROM app.sports_attendance sa
+      ${whereClause}
+      GROUP BY stu_num, student_name, sports_course, term
+
+      UNION ALL
+
+      SELECT
+        sa.stu_num,
+        sa.student_name,
+        sa.sports_course,
+        sa.coach_name,
+        sa.term,
+        COALESCE(NULLIF(sa.total_sessions, 0), sa.attended_count + sa.absent_count) AS total_sessions,
+        sa.attended_count AS present_sessions,
+        sa.absent_count AS absent_sessions
+      FROM app.sports_loaded_attendance sa
+      WHERE sa.is_active = TRUE
+        ${loadedAttendanceConditions}
+        AND NOT EXISTS (
+          SELECT 1
+          FROM app.sports_attendance existing
+          WHERE existing.stu_num = sa.stu_num
+            AND existing.sports_course = sa.sports_course
+            AND existing.term = sa.term
+        )
+    )
+  `;
+
   const rawQuery = `
+    ${courseTotalsCte}
     SELECT 
       stu_num,
       student_name,
@@ -320,26 +364,15 @@ async function getFilteredStudents(filters = {}) {
           'total_sessions', total_sessions,
           'present_sessions', present_sessions,
           'absent_sessions', absent_sessions,
+          'boost_percentage', 0,
+          'exemption_percentage', 0,
           'grade', CASE
             WHEN total_sessions > 0 AND (present_sessions::float / total_sessions::float) >= 0.75 THEN 'S'
             ELSE 'U'
           END
         )
       ) AS course_summaries
-    FROM (
-      SELECT 
-        stu_num, 
-        student_name, 
-        sports_course, 
-        coach_name, 
-        term, 
-        COUNT(*) as total_sessions,
-        COUNT(*) FILTER (WHERE attendance = 'P') as present_sessions,
-        COUNT(*) FILTER (WHERE attendance = 'A') as absent_sessions
-      FROM app.sports_attendance sa
-      ${whereClause}
-      GROUP BY stu_num, student_name, sports_course, coach_name, term
-    ) sa
+    FROM course_totals
     GROUP BY stu_num, student_name
     ORDER BY ${orderBy}
     LIMIT ${limit} OFFSET ${offset}
@@ -349,9 +382,9 @@ async function getFilteredStudents(filters = {}) {
 
   // Count total
   const countQuery = `
+    ${courseTotalsCte}
     SELECT COUNT(DISTINCT stu_num) as total
-    FROM app.sports_attendance sa
-    ${whereClause}
+    FROM course_totals
   `;
   const [{ total }] = await SportsAttendance.sequelize.query(countQuery, { type: Sequelize.QueryTypes.SELECT });
 
@@ -431,6 +464,9 @@ async function getFilteredStudents(filters = {}) {
           ...course,
           grade: effectiveGrade || 'U',
           attendance_percentage: finalPct,
+          boost_percentage: mcBoost,
+          exemption_percentage: exPct,
+          is_grade_override: Boolean(gradeOverrideMap[key]),
         };
       });
 
@@ -514,6 +550,17 @@ async function getUniqueValues(column, filters = {}) {
 
   const unique = values.map(v => v[actualColumn]).filter(val => val !== '');
 
+  if (actualColumn === 'term') {
+    const loadedTerms = await SportsLoadedAttendance.findAll({
+      attributes: [[fn('DISTINCT', col('term')), 'term']],
+      where: { is_active: true },
+      order: [['term', 'ASC']],
+      raw: true,
+    });
+    return [...new Set([...unique, ...loadedTerms.map(row => row.term).filter(Boolean)])]
+      .sort((a, b) => Number(a) - Number(b));
+  }
+
   return unique;
 }
 
@@ -529,6 +576,47 @@ async function getStudentCalendar(stuNum) {
     raw: true,
   });
 
+  const loadedAttendance = await SportsLoadedAttendance.findAll({
+    where: { stu_num: stuNum, is_active: true },
+    raw: true,
+  });
+
+  loadedAttendance.forEach(loaded => {
+    const hasRegistration = registrations.some(reg =>
+      reg.sports_course === loaded.sports_course &&
+      Number(reg.term) === Number(loaded.term)
+    );
+    if (!hasRegistration) {
+      registrations.push({
+        id: `loaded-${loaded.id}`,
+        stu_num: loaded.stu_num,
+        student_name: loaded.student_name,
+        sports_course: loaded.sports_course,
+        coach_name: loaded.coach_name,
+        term: loaded.term,
+        add_drop_date: null,
+      });
+    }
+  });
+
+  attendances.forEach(attendance => {
+    const hasRegistration = registrations.some(reg =>
+      reg.sports_course === attendance.sports_course &&
+      Number(reg.term) === Number(attendance.term)
+    );
+    if (!hasRegistration) {
+      registrations.push({
+        id: `attendance-${attendance.sports_course}-${attendance.term}`,
+        stu_num: attendance.stu_num,
+        student_name: attendance.student_name,
+        sports_course: attendance.sports_course,
+        coach_name: attendance.coach_name,
+        term: attendance.term,
+        add_drop_date: null,
+      });
+    }
+  });
+
   if (attendances.length === 0 && registrations.length === 0) {
     return { calendar: [], summary: {} };
   }
@@ -540,7 +628,10 @@ async function getStudentCalendar(stuNum) {
   const courseStrings = Array.from(uniqueCourses);
 
   // Fetch student name from either registration or attendance
-  const student_name = registrations.length > 0 ? registrations[0].student_name : (attendances.length > 0 ? attendances[0].student_name : 'Unknown');
+  const student_name = registrations.find(reg => reg.student_name)?.student_name
+    || attendances[0]?.student_name
+    || loadedAttendance[0]?.student_name
+    || 'Unknown';
 
   // Fetch all schedules for these sports
   const schedules = await SportsCourseSetup.findAll({
@@ -648,33 +739,31 @@ async function getStudentCalendar(stuNum) {
     boostByCourse[courseTermKey].event_count += 1;
   });
 
-  // Calculate summary from the processed calendar groups (Single Source of Truth)
-  const currentDateStr = getCurrentISTDate();
-  const currentDate = new Date(currentDateStr);
+  // Derive summary counts from course/term attendance totals, matching the
+  // dashboard and including loaded attendance when generated rows are absent.
   let totalPresent = 0;
   let totalSessions = 0;
 
   calendarGroups.forEach(group => {
-    Object.values(group.dates).forEach(dateData => {
-      // Filter out status events, future dates, and MC-only entries from base count
-      if (dateData.attendance === 'ENROLLED' || dateData.attendance === 'DROPPED') return;
-      if (dateData.attendance === 'MC') return; // MC is a boost, not a base session
-
-      const [d, m, y] = dateData.date.split('-').map(Number);
-      const dateObj = new Date(y, m - 1, d);
-
-      if (dateObj <= currentDate) {
-        totalSessions++;
-        if (dateData.attendance === 'P') {
-          totalPresent++;
-        }
-      }
-    });
+    const groupAttendances = attendances.filter(a =>
+      a.sports_course === group.sports_course && Number(a.term) === Number(group.term) &&
+      (a.attendance === 'P' || a.attendance === 'A')
+    );
+    const loaded = loadedAttendance.find(row =>
+      row.sports_course === group.sports_course && Number(row.term) === Number(group.term)
+    );
+    group.total_sessions = groupAttendances.length ||
+      (loaded ? Number(loaded.total_sessions || (Number(loaded.attended_count) + Number(loaded.absent_count))) : 0);
+    group.present_sessions = groupAttendances.length
+      ? groupAttendances.filter(a => a.attendance === 'P').length
+      : (loaded ? Number(loaded.attended_count || 0) : 0);
+    group.absent_sessions = Math.max(0, group.total_sessions - group.present_sessions);
+    totalSessions += group.total_sessions;
+    totalPresent += group.present_sessions;
   });
 
-  const basePercentage = totalSessions > 0 ? Math.round((totalPresent / totalSessions) * 100) : 100;
+  const basePercentage = totalSessions > 0 ? (totalPresent / totalSessions) * 100 : 0;
 
-  // Compute total boost across all courses for this student
   const totalBoostPct = Object.values(boostByCourse).reduce((sum, b) => sum + b.total_boost, 0);
   const totalBoostEvents = Object.values(boostByCourse).reduce((sum, b) => sum + b.event_count, 0);
 
@@ -709,10 +798,10 @@ async function getStudentCalendar(stuNum) {
   }, {});
 
   const totalExemptionPct = Object.values(specialExemptionMap).reduce((sum, ex) => sum + parseFloat(ex.exemption_percentage || 0), 0);
-  const finalPercentage = Math.min(100, basePercentage + totalBoostPct + totalExemptionPct);
+  const finalPercentage = Math.min(100, Math.round(basePercentage + totalBoostPct + totalExemptionPct));
+  const roundedBasePercentage = Math.round(basePercentage);
 
-  // Build breakdown string: "100% (70% attendance + 30% Sports Director Exemption)"
-  let breakdownParts = [`${basePercentage}% attendance`];
+  let breakdownParts = [`${roundedBasePercentage}% attendance`];
   if (totalBoostPct > 0) {
     breakdownParts.push(`${totalBoostPct}% MasterClass`);
   }
@@ -726,15 +815,13 @@ async function getStudentCalendar(stuNum) {
     const key = `${group.sports_course}||${group.term}`;
     const activeGo = gradeOverrideMap[key];
     const activeEx = specialExemptionMap[key];
-    const groupAttendances = attendances.filter(a =>
-      a.sports_course === group.sports_course && Number(a.term) === Number(group.term)
-    );
-    const groupTotal = groupAttendances.filter(a => a.attendance === 'P' || a.attendance === 'A').length;
-    const groupPresent = groupAttendances.filter(a => a.attendance === 'P').length;
-    const groupBasePercentage = groupTotal > 0 ? (groupPresent / groupTotal) * 100 : 100;
+    const groupTotal = group.total_sessions;
+    const groupPresent = group.present_sessions;
+    const groupBasePercentage = groupTotal > 0 ? (groupPresent / groupTotal) * 100 : 0;
     const groupBoost = boostByCourse[key]?.total_boost || 0;
     const exPct = activeEx ? parseFloat(activeEx.exemption_percentage || 0) : 0;
     const groupFinalPercentage = Math.min(100, Math.round(groupBasePercentage + groupBoost + exPct));
+    group.boost_percentage = groupBoost;
     group.exemption_percentage = exPct;
     group.attendance_percentage = groupFinalPercentage;
     group.special_exemption = activeEx || null;

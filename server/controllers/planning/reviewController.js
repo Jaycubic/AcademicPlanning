@@ -9,12 +9,15 @@ const reviewController = {
    */
   async getCourses(req, res) {
     try {
+      const permissionGate = require('../../service/planning/permissionGate');
+      permissionGate.assert(req, { action: 'COURSE_REVIEW_READ' });
+
       const cycleId = parseInt(req.params.id, 10);
-      const result = await courseReviewService.getCourses(cycleId, req.query);
+      const result = await courseReviewService.getCourses(cycleId, req.query, req.planningScope);
       return res.json({ data: result });
     } catch (err) {
       console.error('[reviewController.getCourses]', err);
-      const status = err.status || 500;
+      const status = err.status || err.http || 500;
       return res.status(status).json({ message: err.message, code: err.code });
     }
   },

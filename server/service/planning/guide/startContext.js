@@ -30,24 +30,44 @@ async function getStartContext({ user, scope = {} } = {}) {
     is_baseline: Boolean(c.is_baseline),
   }));
 
-  // 2. Fetch ledger stats grouped by academic_year
+  // 2. Fetch ledger stats grouped by academic_year (supports legacy annexurestudentcourses and v2 plan_allocation)
   let ledgerYearStats = [];
   try {
     ledgerYearStats = await sequelize.query(
       `SELECT 
          academic_year,
-         COUNT(*) AS rows,
-         COUNT(DISTINCT student_id) AS students,
-         COUNT(*) FILTER (WHERE source_type IS NOT NULL) AS with_source_type,
-         COUNT(*) FILTER (WHERE source_type IS NULL) AS null_source_type
-       FROM app.annexurestudentcourses
-       WHERE academic_year IS NOT NULL AND TRIM(academic_year) != ''
+         SUM(rows)::bigint AS rows,
+         MAX(students)::bigint AS students,
+         SUM(with_source_type)::bigint AS with_source_type,
+         SUM(null_source_type)::bigint AS null_source_type
+       FROM (
+         SELECT 
+           academic_year,
+           COUNT(*) AS rows,
+           COUNT(DISTINCT student_id) AS students,
+           COUNT(*) FILTER (WHERE source_type IS NOT NULL) AS with_source_type,
+           COUNT(*) FILTER (WHERE source_type IS NULL) AS null_source_type
+         FROM app.annexurestudentcourses
+         WHERE academic_year IS NOT NULL AND TRIM(academic_year) != ''
+         GROUP BY academic_year
+         UNION ALL
+         SELECT 
+           c.academic_year,
+           COUNT(*) AS rows,
+           COUNT(DISTINCT a.student_id) AS students,
+           COUNT(*) FILTER (WHERE a.source_type IS NOT NULL) AS with_source_type,
+           COUNT(*) FILTER (WHERE a.source_type IS NULL) AS null_source_type
+         FROM app.plan_allocation a
+         JOIN app.plan_cycle c ON c.id = a.cycle_id
+         WHERE c.academic_year IS NOT NULL AND TRIM(c.academic_year) != ''
+         GROUP BY c.academic_year
+       ) combined
        GROUP BY academic_year
        ORDER BY academic_year DESC`,
       { type: QueryTypes.SELECT }
     );
   } catch (err) {
-    console.error('[startContext] Failed to query annexurestudentcourses:', err.message);
+    console.error('[startContext] Failed to query ledger stats:', err.message);
   }
 
   // 3. Batches per academic year (admin only)
@@ -55,11 +75,17 @@ async function getStartContext({ user, scope = {} } = {}) {
   if (isAdmin && ledgerYearStats.length > 0) {
     try {
       const batchRows = await sequelize.query(
-        `SELECT 
-           academic_year,
-           ARRAY_AGG(DISTINCT batch ORDER BY batch) AS batches
-         FROM app.annexurestudentcourses
-         WHERE academic_year IS NOT NULL AND batch IS NOT NULL
+        `SELECT academic_year, ARRAY_AGG(DISTINCT batch ORDER BY batch) AS batches
+         FROM (
+           SELECT academic_year, batch
+           FROM app.annexurestudentcourses
+           WHERE academic_year IS NOT NULL AND batch IS NOT NULL
+           UNION
+           SELECT c.academic_year, a.batch
+           FROM app.plan_allocation a
+           JOIN app.plan_cycle c ON c.id = a.cycle_id
+           WHERE c.academic_year IS NOT NULL AND a.batch IS NOT NULL
+         ) b
          GROUP BY academic_year`,
         { type: QueryTypes.SELECT }
       );

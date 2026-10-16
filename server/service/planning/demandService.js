@@ -1,6 +1,14 @@
 // server/service/planning/demandService.js
 'use strict';
 
+/**
+ * @deprecated [Phase 12C / Removal Ticket: AP-WORKFLOW-V2-CLEANUP]
+ * Legacy demand aggregation service (reading app.annexurestudentcourses).
+ * In workflow v2, demand is derived from app.plan_allocation + course review/decisions
+ * and frozen into app.plan_offering via capacityService.freezeDemand.
+ * Retained for backward-compatibility with v1 cycles.
+ */
+
 const { QueryTypes, Op } = require('sequelize');
 const sequelize = require('../../config/connection');
 const {
@@ -115,30 +123,71 @@ async function runDemand(cycleId, { user, onProgress } = {}) {
   if (onProgress) onProgress(25);
 
   // 4. Aggregate demand query
-  const rawDemandRows = await sequelize.query(
-    `SELECT s.batch, s.semester, s.course_code,
-            MAX(s.course_title) AS course_title,
-            MAX(s.credits)      AS credits_text,
-            COUNT(DISTINCT s.student_id)                                           AS demand,
-            COUNT(DISTINCT s.student_id) FILTER (WHERE s.source_type='MAJOR')           AS major_demand,
-            COUNT(DISTINCT s.student_id) FILTER (WHERE s.source_type='SECONDARY_MAJOR') AS secondary_major_demand,
-            COUNT(DISTINCT s.student_id) FILTER (WHERE s.source_type='MINOR')           AS minor_demand,
-            mode() WITHIN GROUP (ORDER BY a.capacity) FILTER (WHERE a.capacity > 0)     AS annexure_capacity,
-            COUNT(DISTINCT a.capacity) FILTER (WHERE a.capacity > 0)                    AS capacity_variants,
-            mode() WITHIN GROUP (ORDER BY a.sessions)   AS sessions,
-            mode() WITHIN GROUP (ORDER BY a.department) AS ann_department,
-            mode() WITHIN GROUP (ORDER BY a.area)       AS ann_area,
-            json_agg(DISTINCT jsonb_build_object('t', s.source_type, 'a', s.attribute)) AS attr_pairs,
-            MIN(a.id) AS annexure_id
-     FROM app.annexurestudentcourses s
-     LEFT JOIN app.annexure a ON a.id = s.annexure_id
-     WHERE s.academic_year = :ay AND s.batch IN (:batches)
-     GROUP BY s.batch, s.semester, s.course_code`,
-    {
-      replacements: { ay, batches: eligibleBatches },
-      type: QueryTypes.SELECT,
-    }
-  );
+  const rawDemandRows = cycle.workflow_version === 2
+    ? await sequelize.query(
+        `SELECT
+           COALESCE(v.batch, pcr.batch) AS batch,
+           COALESCE(v.semester_norm, pcr.semester_norm) AS semester,
+           COALESCE(v.course_code, pcr.course_code) AS course_code,
+           MAX(v.course_title) AS course_title,
+           MAX(v.credits)      AS credits_text,
+           COALESCE(NULLIF(SUM(v.headcount), 0), MAX(pcr.projected_headcount), 0) AS demand,
+           COALESCE(SUM(v.major_demand), 0)           AS major_demand,
+           COALESCE(SUM(v.secondary_major_demand), 0) AS secondary_major_demand,
+           COALESCE(SUM(v.minor_demand), 0)           AS minor_demand,
+           NULL::integer       AS annexure_capacity,
+           1                   AS capacity_variants,
+           NULL::text          AS sessions,
+           MAX(v.department)   AS ann_department,
+           MAX(v.area)         AS ann_area,
+           NULL::json          AS attr_pairs,
+           NULL::integer       AS annexure_id
+         FROM app.v_plan_course_headcount v
+         FULL OUTER JOIN app.plan_capacity_review pcr
+           ON pcr.cycle_id = v.cycle_id
+           AND pcr.batch = v.batch
+           AND pcr.semester_norm = v.semester_norm
+           AND pcr.course_code = v.course_code
+         LEFT JOIN app.plan_course_decision dcd
+           ON dcd.cycle_id = COALESCE(v.cycle_id, pcr.cycle_id)
+           AND dcd.batch = COALESCE(v.batch, pcr.batch)
+           AND dcd.semester_norm = COALESCE(v.semester_norm, pcr.semester_norm)
+           AND dcd.course_code = COALESCE(v.course_code, pcr.course_code)
+         WHERE COALESCE(v.cycle_id, pcr.cycle_id) = :cycleId
+           AND COALESCE(dcd.decision, 'ACTIVE') NOT IN ('DROPPED', 'FROZEN')
+           AND COALESCE(v.batch, pcr.batch) IN (:batches)
+         GROUP BY COALESCE(v.batch, pcr.batch),
+                  COALESCE(v.semester_norm, pcr.semester_norm),
+                  COALESCE(v.course_code, pcr.course_code)`,
+        {
+          replacements: { cycleId: cycle.id, batches: eligibleBatches },
+          type: QueryTypes.SELECT,
+        }
+      )
+    : await sequelize.query(
+        `SELECT s.batch, s.semester, s.course_code,
+                MAX(s.course_title) AS course_title,
+                MAX(s.credits)      AS credits_text,
+                COUNT(DISTINCT s.student_id)                                           AS demand,
+                COUNT(DISTINCT s.student_id) FILTER (WHERE s.source_type='MAJOR')           AS major_demand,
+                COUNT(DISTINCT s.student_id) FILTER (WHERE s.source_type='SECONDARY_MAJOR') AS secondary_major_demand,
+                COUNT(DISTINCT s.student_id) FILTER (WHERE s.source_type='MINOR')           AS minor_demand,
+                mode() WITHIN GROUP (ORDER BY a.capacity) FILTER (WHERE a.capacity > 0)     AS annexure_capacity,
+                COUNT(DISTINCT a.capacity) FILTER (WHERE a.capacity > 0)                    AS capacity_variants,
+                mode() WITHIN GROUP (ORDER BY a.sessions)   AS sessions,
+                mode() WITHIN GROUP (ORDER BY a.department) AS ann_department,
+                mode() WITHIN GROUP (ORDER BY a.area)       AS ann_area,
+                json_agg(DISTINCT jsonb_build_object('t', s.source_type, 'a', s.attribute)) AS attr_pairs,
+                MIN(a.id) AS annexure_id
+         FROM app.annexurestudentcourses s
+         LEFT JOIN app.annexure a ON a.id = s.annexure_id
+         WHERE s.academic_year = :ay AND s.batch IN (:batches)
+         GROUP BY s.batch, s.semester, s.course_code`,
+        {
+          replacements: { ay, batches: eligibleBatches },
+          type: QueryTypes.SELECT,
+        }
+      );
 
   if (onProgress) onProgress(45);
 

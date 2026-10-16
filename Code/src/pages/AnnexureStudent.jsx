@@ -1,4 +1,11 @@
 // src/components/AnnexureStudent.jsx
+/**
+ * @deprecated [Phase 12C / Removal Ticket: AP-WORKFLOW-V2-CLEANUP]
+ * Populate modal and legacy annexure student courses viewer.
+ * In workflow v2, student course allocations are generated per-cycle in Stage 3 (Core Allocation & Electives)
+ * into app.plan_allocation. The global populate path truncates app.annexurestudentcourses and is kept
+ * only for backward compatibility with v1 cycles.
+ */
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import io from 'socket.io-client';
 import {

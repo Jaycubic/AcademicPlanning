@@ -79,6 +79,30 @@ async function assertEditable(cycleId, stageKey) {
   return { cycle, stage };
 }
 
+/**
+ * Asserts that the CAPACITY stage is COMPLETED before downstream edits (sectioning, faculty, final)
+ * can mutate plan offerings, sections, or assignments.
+ *
+ * @param {number|string} cycleId
+ */
+async function assertCapacityCompleted(cycleId) {
+  const { PlanCycle, PlanStageState } = require('../../models/planning');
+  const cycle = await PlanCycle.findByPk(cycleId);
+  if (!cycle || cycle.workflow_version === 1) return;
+
+  const capacityStage = await PlanStageState.findOne({
+    where: { cycle_id: cycleId, stage_key: 'CAPACITY' },
+  });
+
+  if (!capacityStage || capacityStage.status !== 'COMPLETED') {
+    const error = new Error('Capacity planning stage must be COMPLETED before downstream modifications are allowed');
+    error.status = 409;
+    error.code = 'STAGE_BLOCKED';
+    throw error;
+  }
+}
+
 module.exports = {
   assertEditable,
+  assertCapacityCompleted,
 };

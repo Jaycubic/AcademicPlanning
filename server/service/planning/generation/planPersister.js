@@ -48,19 +48,38 @@ async function replaceGeneratedPlan({ cycleId, plan, context, transaction }) {
     status: cycle.status,
   };
 
+  const isV2 = cycle.workflow_version === 2;
+
   // Delete old generated sections and offerings
-  await PlanSection.destroy({
-    where: { cycle_id: cycleId },
-    transaction,
-  });
+  if (isV2) {
+    await sequelize.query(
+      `DELETE FROM app.plan_section_faculty WHERE section_pk IN (
+         SELECT ps.id FROM app.plan_section ps
+         JOIN app.plan_offering po ON po.id = ps.offering_id
+         WHERE po.cycle_id = :cycleId AND po.source = 'DEMAND'
+       )`,
+      { replacements: { cycleId }, transaction }
+    );
+    await sequelize.query(
+      `DELETE FROM app.plan_section WHERE cycle_id = :cycleId AND offering_id IN (
+         SELECT id FROM app.plan_offering WHERE cycle_id = :cycleId AND source = 'DEMAND'
+       )`,
+      { replacements: { cycleId }, transaction }
+    );
+  } else {
+    await PlanSection.destroy({
+      where: { cycle_id: cycleId },
+      transaction,
+    });
 
-  await PlanOffering.destroy({
-    where: { cycle_id: cycleId },
-    transaction,
-  });
+    await PlanOffering.destroy({
+      where: { cycle_id: cycleId },
+      transaction,
+    });
 
-  // Clear any faculty assignments for this cycle
-  await clearGeneratedFaculty({ cycleId, transaction });
+    // Clear any faculty assignments for this cycle
+    await clearGeneratedFaculty({ cycleId, transaction });
+  }
 
   // Insert new plan
   const result = await insertGeneratedPlan({ cycleId, plan, context, transaction });
@@ -98,17 +117,36 @@ async function replaceGeneratedPlan({ cycleId, plan, context, transaction }) {
  * @returns {Promise<object>} Summary of persisted plan
  */
 async function insertGeneratedPlan({ cycleId, plan, context, transaction }) {
-  // Clean up any existing data for this cycle before generating fresh sections.
-  // We delete faculty assignments first to maintain foreign key integrity, then sections, then offerings.
-  await sequelize.query(
-    `DELETE FROM app.plan_section_faculty WHERE section_pk IN (SELECT id FROM app.plan_section WHERE cycle_id = :cycleId)`,
-    { replacements: { cycleId }, transaction }
-  );
-  await PlanSection.destroy({ where: { cycle_id: cycleId }, transaction });
-  await PlanOffering.destroy({ where: { cycle_id: cycleId }, transaction });
+  const isV2 = context?.cycle?.workflow_version === 2;
+
+  if (isV2) {
+    // In v2, only clear DEMAND sections; offerings and copy-forward sections are preserved
+    await sequelize.query(
+      `DELETE FROM app.plan_section_faculty WHERE section_pk IN (
+         SELECT ps.id FROM app.plan_section ps
+         JOIN app.plan_offering po ON po.id = ps.offering_id
+         WHERE po.cycle_id = :cycleId AND po.source = 'DEMAND'
+       )`,
+      { replacements: { cycleId }, transaction }
+    );
+    await sequelize.query(
+      `DELETE FROM app.plan_section WHERE cycle_id = :cycleId AND offering_id IN (
+         SELECT id FROM app.plan_offering WHERE cycle_id = :cycleId AND source = 'DEMAND'
+       )`,
+      { replacements: { cycleId }, transaction }
+    );
+  } else {
+    // Clean up any existing data for this cycle before generating fresh sections.
+    await sequelize.query(
+      `DELETE FROM app.plan_section_faculty WHERE section_pk IN (SELECT id FROM app.plan_section WHERE cycle_id = :cycleId)`,
+      { replacements: { cycleId }, transaction }
+    );
+    await PlanSection.destroy({ where: { cycle_id: cycleId }, transaction });
+    await PlanOffering.destroy({ where: { cycle_id: cycleId }, transaction });
+  }
 
   const offeringIdMap = await upsertOfferings({ cycleId, offerings: plan.offerings, transaction });
-  await insertSections({ cycleId, offeringIdMap, offerings: plan.offerings, transaction });
+  await insertSections({ cycleId, offeringIdMap, offerings: plan.offerings, isV2, transaction });
 
   const summary = {
     offerings: plan.offerings.length,
@@ -195,10 +233,14 @@ async function upsertOfferings({ cycleId, offerings, transaction }) {
  * @param {object} params.transaction - Sequelize transaction
  * @returns {Promise<void>}
  */
-async function insertSections({ cycleId, offeringIdMap, offerings, transaction }) {
+async function insertSections({ cycleId, offeringIdMap, offerings, isV2 = false, transaction }) {
   const sectionRows = [];
 
   for (const offering of offerings) {
+    if (isV2 && offering.source === 'COPY_FORWARD') {
+      continue;
+    }
+
     const batch = offering.batch || '';
     const semester = offering.semester || '';
     const courseCode = offering.courseCode || offering.course_code || '';

@@ -78,6 +78,19 @@ function assert(req, { action, cycle, departmentId, submission } = {}) {
       return;
     }
 
+    case 'COURSE_REVIEW_READ': {
+      if (isAdmin) return;
+
+      if (!isPlanner) {
+        throw createGateError('Access denied. Planning privileges required.', 403, 'FORBIDDEN');
+      }
+
+      if (targetDeptId !== null && !isDeanForDept && !isHodForDept) {
+        throw createGateError(`Access denied for department ${targetDeptId}.`, 403, 'FORBIDDEN');
+      }
+      return;
+    }
+
     case 'FEEDBACK_READ': {
       if (!isPlanner) {
         throw createGateError('Access denied. Faculty feedback is restricted to academic planners.', 403, 'FORBIDDEN');

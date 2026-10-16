@@ -48,7 +48,7 @@ test('inputLoader: loadDemandInputs aggregates by student_id and academic_year',
   };
 
   try {
-    const cycle = { academic_year: 'AY 2027-28' };
+    const cycle = { academic_year: 'AY 2027-28', workflow_version: 1 };
     const fakeTx = { id: 'tx-2' };
     const res = await loadDemandInputs({ cycle, transaction: fakeTx });
 
@@ -56,6 +56,34 @@ test('inputLoader: loadDemandInputs aggregates by student_id and academic_year',
     assert.ok(capturedSql.includes('app.annexurestudentcourses'));
     assert.ok(capturedSql.includes('COUNT(DISTINCT s.student_id)'));
     assert.equal(capturedOptions.replacements.ay, 'AY 2027-28');
+    assert.equal(capturedOptions.transaction, fakeTx);
+  } finally {
+    sequelize.query = origQuery;
+  }
+});
+
+test('inputLoader: loadDemandInputs reads from v_plan_course_headcount when workflow_version is 2', async () => {
+  const origQuery = sequelize.query;
+  let capturedSql = '';
+  let capturedOptions = null;
+
+  sequelize.query = async (sql, options) => {
+    capturedSql = sql;
+    capturedOptions = options;
+    return [{ batch: 'UGLE2026', semester: 'Sem-3', course_code: 'CS101', demand: 45 }];
+  };
+
+  try {
+    const cycle = { id: 42, academic_year: 'AY 2027-28', workflow_version: 2 };
+    const fakeTx = { id: 'tx-v2' };
+    const res = await loadDemandInputs({ cycle, transaction: fakeTx });
+
+    assert.equal(res.length, 1);
+    assert.ok(capturedSql.includes('app.v_plan_course_headcount'));
+    assert.ok(capturedSql.includes('app.plan_capacity_review'));
+    assert.ok(capturedSql.includes('app.plan_course_decision'));
+    assert.ok(capturedSql.includes("NOT IN ('DROPPED', 'FROZEN')"));
+    assert.equal(capturedOptions.replacements.cycleId, 42);
     assert.equal(capturedOptions.transaction, fakeTx);
   } finally {
     sequelize.query = origQuery;

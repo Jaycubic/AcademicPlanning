@@ -1,6 +1,14 @@
 // server/service/planning/copyForwardService.js
 'use strict';
 
+/**
+ * @deprecated [Phase 12C / Removal Ticket: AP-WORKFLOW-V2-CLEANUP]
+ * Legacy copy-forward mutation service.
+ * In the deterministic pipeline (and workflow v2), copy-forward is executed purely in-memory
+ * via server/service/planning/generation/copyForwardBuilder.js during plan generation.
+ * Retained for backward-compatibility.
+ */
+
 const { QueryTypes } = require('sequelize');
 const sequelize = require('../../config/connection');
 const {

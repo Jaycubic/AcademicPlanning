@@ -143,9 +143,11 @@ async function ensureStagesInitialized(cycleId, tx = null) {
 
 /**
  * Fetches all stages for a cycle, enriched with definition metadata, is_blocked, and is_stale.
+ * Phase 12A: Includes derived completions for SECTIONING, FACULTY, and FINAL.
  */
 async function getStages(cycleId) {
-  const { PlanCycle } = require('../../models/planning');
+  const { PlanCycle, PlanOffering, PlanSubmission } = require('../../models/planning');
+  const sequelize = PlanCycle.sequelize;
   const cycle = await PlanCycle.findByPk(cycleId);
   if (!cycle) {
     const error = new Error(`Cycle ${cycleId} not found`);
@@ -155,48 +157,184 @@ async function getStages(cycleId) {
   }
 
   const stageRows = await ensureStagesInitialized(cycleId);
-  return enrichStages(stageRows);
+
+  // Derived completions:
+  // 1. SECTIONING: completed when all active offerings have active sections
+  let isSectioningComplete = false;
+  try {
+    const [secCheck] = await sequelize.query(
+      `SELECT 
+         COUNT(*) FILTER (WHERE po.status = 'ACTIVE') AS total_active,
+         COUNT(*) FILTER (
+           WHERE po.status = 'ACTIVE' AND NOT EXISTS (
+             SELECT 1 FROM app.plan_section ps WHERE ps.offering_id = po.id AND ps.status = 'ACTIVE'
+           )
+         ) AS missing_sections
+       FROM app.plan_offering po
+       WHERE po.cycle_id = :cycleId`,
+      { replacements: { cycleId }, type: sequelize.QueryTypes.SELECT }
+    );
+    const totalActive = parseInt(secCheck?.total_active || '0', 10);
+    const missingSections = parseInt(secCheck?.missing_sections || '0', 10);
+    isSectioningComplete = totalActive > 0 && missingSections === 0;
+  } catch (_) {}
+
+  // 2. FACULTY: completed when all department plan_submission rows are APPROVED
+  let isFacultyComplete = false;
+  try {
+    const submissions = await PlanSubmission.findAll({
+      where: { cycle_id: cycleId },
+      attributes: ['id', 'status'],
+      raw: true,
+    });
+    isFacultyComplete = submissions.length > 0 && submissions.every(s => s.status === 'APPROVED');
+  } catch (_) {}
+
+  // 3. FINAL: completed when cycle is locked or is_baseline
+  const isFinalComplete = cycle.status === 'LOCKED' || Boolean(cycle.is_baseline);
+
+  const modifiedRows = stageRows.map(row => {
+    const raw = typeof row.toJSON === 'function' ? row.toJSON() : { ...row };
+    if (raw.stage_key === 'SECTIONING' && isSectioningComplete && raw.status === 'NOT_STARTED') {
+      raw.status = 'COMPLETED';
+    } else if (raw.stage_key === 'FACULTY' && isFacultyComplete && raw.status === 'NOT_STARTED') {
+      raw.status = 'COMPLETED';
+    } else if (raw.stage_key === 'FINAL' && isFinalComplete) {
+      raw.status = 'COMPLETED';
+    }
+    return raw;
+  });
+
+  return enrichStages(modifiedRows);
 }
 
 /**
  * Starts a stage (transitions NOT_STARTED -> IN_PROGRESS).
+ * Concurrency: executes in a transaction with SELECT ... FOR UPDATE.
  */
 async function startStage(cycleId, stageKey, user) {
   const { PlanCycle, PlanStageState } = require('../../models/planning');
+  const sequelize = PlanCycle.sequelize;
 
-  const cycle = await PlanCycle.findByPk(cycleId);
-  if (!cycle) {
-    const error = new Error(`Cycle ${cycleId} not found`);
-    error.status = 404;
-    error.code = 'NOT_FOUND';
-    throw error;
+  const t = await sequelize.transaction();
+  try {
+    const cycle = await PlanCycle.findByPk(cycleId, { transaction: t });
+    if (!cycle) {
+      const error = new Error(`Cycle ${cycleId} not found`);
+      error.status = 404;
+      error.code = 'NOT_FOUND';
+      throw error;
+    }
+
+    if (cycle.status === 'LOCKED' || cycle.is_baseline) {
+      const error = new Error('Cycle is locked or baseline — modifications not permitted');
+      error.status = 409;
+      error.code = 'CYCLE_LOCKED';
+      throw error;
+    }
+
+    await ensureStagesInitialized(cycleId, t);
+    const allStages = await PlanStageState.findAll({
+      where: { cycle_id: cycleId },
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+
+    const check = canCompleteStage(stageKey, allStages);
+    if (!check.allowed && (STAGE_UPSTREAM_MAP[stageKey] || []).length > 0) {
+      const error = new Error(check.reason);
+      error.status = 409;
+      error.code = 'STAGE_BLOCKED';
+      throw error;
+    }
+
+    const stage = allStages.find(s => s.stage_key === stageKey);
+    const before = stage ? stage.toJSON() : null;
+
+    if (stage && stage.status === 'NOT_STARTED') {
+      stage.status = 'IN_PROGRESS';
+      stage.started_at = new Date();
+      stage.started_by = user?.userId ? parseInt(user.userId, 10) : (user?.id || null);
+      stage.updated_at = new Date();
+      await stage.save({ transaction: t });
+
+      await logAudit({
+        cycleId,
+        entity: 'STAGE',
+        entityId: stage.id,
+        action: 'TRANSITION',
+        before,
+        after: stage.toJSON(),
+        user,
+      });
+    }
+
+    await t.commit();
+    return await getStages(cycleId);
+  } catch (err) {
+    await t.rollback();
+    throw err;
   }
+}
 
-  if (cycle.status === 'LOCKED' || cycle.is_baseline) {
-    const error = new Error('Cycle is locked or baseline — modifications not permitted');
-    error.status = 409;
-    error.code = 'CYCLE_LOCKED';
-    throw error;
-  }
+/**
+ * Completes a stage (transitions to COMPLETED, snapshotting upstream versions).
+ * Concurrency: executes in a transaction with SELECT ... FOR UPDATE.
+ */
+async function completeStage(cycleId, stageKey, user, { note = '' } = {}) {
+  const { PlanCycle, PlanStageState } = require('../../models/planning');
+  const sequelize = PlanCycle.sequelize;
 
-  const allStages = await ensureStagesInitialized(cycleId);
-  const check = canCompleteStage(stageKey, allStages);
-  if (!check.allowed && (STAGE_UPSTREAM_MAP[stageKey] || []).length > 0) {
-    const error = new Error(check.reason);
-    error.status = 409;
-    error.code = 'STAGE_BLOCKED';
-    throw error;
-  }
+  const t = await sequelize.transaction();
+  try {
+    const cycle = await PlanCycle.findByPk(cycleId, { transaction: t });
+    if (!cycle) {
+      const error = new Error(`Cycle ${cycleId} not found`);
+      error.status = 404;
+      error.code = 'NOT_FOUND';
+      throw error;
+    }
 
-  const stage = allStages.find(s => s.stage_key === stageKey);
-  const before = stage ? stage.toJSON() : null;
+    if (cycle.status === 'LOCKED' || cycle.is_baseline) {
+      const error = new Error('Cycle is locked or baseline — modifications not permitted');
+      error.status = 409;
+      error.code = 'CYCLE_LOCKED';
+      throw error;
+    }
 
-  if (stage && stage.status === 'NOT_STARTED') {
-    stage.status = 'IN_PROGRESS';
-    stage.started_at = new Date();
-    stage.started_by = user?.userId ? parseInt(user.userId, 10) : (user?.id || null);
+    await ensureStagesInitialized(cycleId, t);
+    const allStages = await PlanStageState.findAll({
+      where: { cycle_id: cycleId },
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+
+    const check = canCompleteStage(stageKey, allStages);
+    if (!check.allowed) {
+      const error = new Error(check.reason);
+      error.status = 409;
+      error.code = 'STAGE_BLOCKED';
+      throw error;
+    }
+
+    // Snapshot current versions of all upstream dependencies
+    const upstreams = STAGE_UPSTREAM_MAP[stageKey] || [];
+    const upstreamVersions = {};
+    for (const upKey of upstreams) {
+      const upStage = allStages.find(s => s.stage_key === upKey);
+      upstreamVersions[upKey] = upStage ? upStage.data_version : 0;
+    }
+
+    const stage = allStages.find(s => s.stage_key === stageKey);
+    const before = stage ? stage.toJSON() : null;
+
+    stage.status = 'COMPLETED';
+    stage.upstream_versions = upstreamVersions;
+    stage.completed_at = new Date();
+    stage.completed_by = user?.userId ? parseInt(user.userId, 10) : (user?.id || null);
+    if (note) stage.note = note.trim();
     stage.updated_at = new Date();
-    await stage.save();
+    await stage.save({ transaction: t });
 
     await logAudit({
       cycleId,
@@ -207,75 +345,18 @@ async function startStage(cycleId, stageKey, user) {
       after: stage.toJSON(),
       user,
     });
+
+    await t.commit();
+    return await getStages(cycleId);
+  } catch (err) {
+    await t.rollback();
+    throw err;
   }
-
-  return await getStages(cycleId);
-}
-
-/**
- * Completes a stage (transitions to COMPLETED, snapshotting upstream versions).
- */
-async function completeStage(cycleId, stageKey, user, { note = '' } = {}) {
-  const { PlanCycle, PlanStageState } = require('../../models/planning');
-
-  const cycle = await PlanCycle.findByPk(cycleId);
-  if (!cycle) {
-    const error = new Error(`Cycle ${cycleId} not found`);
-    error.status = 404;
-    error.code = 'NOT_FOUND';
-    throw error;
-  }
-
-  if (cycle.status === 'LOCKED' || cycle.is_baseline) {
-    const error = new Error('Cycle is locked or baseline — modifications not permitted');
-    error.status = 409;
-    error.code = 'CYCLE_LOCKED';
-    throw error;
-  }
-
-  const allStages = await ensureStagesInitialized(cycleId);
-  const check = canCompleteStage(stageKey, allStages);
-  if (!check.allowed) {
-    const error = new Error(check.reason);
-    error.status = 409;
-    error.code = 'STAGE_BLOCKED';
-    throw error;
-  }
-
-  // Snapshot current versions of all upstream dependencies
-  const upstreams = STAGE_UPSTREAM_MAP[stageKey] || [];
-  const upstreamVersions = {};
-  for (const upKey of upstreams) {
-    const upStage = allStages.find(s => s.stage_key === upKey);
-    upstreamVersions[upKey] = upStage ? upStage.data_version : 0;
-  }
-
-  const stage = allStages.find(s => s.stage_key === stageKey);
-  const before = stage ? stage.toJSON() : null;
-
-  stage.status = 'COMPLETED';
-  stage.upstream_versions = upstreamVersions;
-  stage.completed_at = new Date();
-  stage.completed_by = user?.userId ? parseInt(user.userId, 10) : (user?.id || null);
-  if (note) stage.note = note.trim();
-  stage.updated_at = new Date();
-  await stage.save();
-
-  await logAudit({
-    cycleId,
-    entity: 'STAGE',
-    entityId: stage.id,
-    action: 'TRANSITION',
-    before,
-    after: stage.toJSON(),
-    user,
-  });
-
-  return await getStages(cycleId);
 }
 
 /**
  * Reopens a stage (transitions to REOPENED, bumping data_version, audit logged).
+ * Concurrency: executes in a transaction with SELECT ... FOR UPDATE.
  */
 async function reopenStage(cycleId, stageKey, user, { reason } = {}) {
   if (!reason || !String(reason).trim()) {
@@ -286,52 +367,66 @@ async function reopenStage(cycleId, stageKey, user, { reason } = {}) {
   }
 
   const { PlanCycle, PlanStageState } = require('../../models/planning');
+  const sequelize = PlanCycle.sequelize;
 
-  const cycle = await PlanCycle.findByPk(cycleId);
-  if (!cycle) {
-    const error = new Error(`Cycle ${cycleId} not found`);
-    error.status = 404;
-    error.code = 'NOT_FOUND';
-    throw error;
+  const t = await sequelize.transaction();
+  try {
+    const cycle = await PlanCycle.findByPk(cycleId, { transaction: t });
+    if (!cycle) {
+      const error = new Error(`Cycle ${cycleId} not found`);
+      error.status = 404;
+      error.code = 'NOT_FOUND';
+      throw error;
+    }
+
+    if (cycle.status === 'LOCKED' || cycle.is_baseline) {
+      const error = new Error('Cycle is locked or baseline — modifications not permitted');
+      error.status = 409;
+      error.code = 'CYCLE_LOCKED';
+      throw error;
+    }
+
+    await ensureStagesInitialized(cycleId, t);
+    const allStages = await PlanStageState.findAll({
+      where: { cycle_id: cycleId },
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+
+    const stage = allStages.find(s => s.stage_key === stageKey);
+    if (!stage) {
+      const error = new Error(`Stage ${stageKey} not found for cycle ${cycleId}`);
+      error.status = 404;
+      error.code = 'NOT_FOUND';
+      throw error;
+    }
+
+    const before = stage.toJSON();
+
+    stage.status = 'REOPENED';
+    stage.reopened_at = new Date();
+    stage.reopened_by = user?.userId ? parseInt(user.userId, 10) : (user?.id || null);
+    stage.note = String(reason).trim();
+    stage.data_version = (stage.data_version || 0) + 1; // Bump version so downstream stages become stale
+    stage.updated_at = new Date();
+    await stage.save({ transaction: t });
+
+    await logAudit({
+      cycleId,
+      entity: 'STAGE',
+      entityId: stage.id,
+      action: 'REOPEN',
+      before,
+      after: stage.toJSON(),
+      user,
+    });
+
+    await t.commit();
+    return await getStages(cycleId);
+  } catch (err) {
+    await t.rollback();
+    throw err;
   }
-
-  if (cycle.status === 'LOCKED' || cycle.is_baseline) {
-    const error = new Error('Cycle is locked or baseline — modifications not permitted');
-    error.status = 409;
-    error.code = 'CYCLE_LOCKED';
-    throw error;
-  }
-
-  const allStages = await ensureStagesInitialized(cycleId);
-  const stage = allStages.find(s => s.stage_key === stageKey);
-  if (!stage) {
-    const error = new Error(`Stage ${stageKey} not found for cycle ${cycleId}`);
-    error.status = 404;
-    error.code = 'NOT_FOUND';
-    throw error;
-  }
-
-  const before = stage.toJSON();
-
-  stage.status = 'REOPENED';
-  stage.reopened_at = new Date();
-  stage.reopened_by = user?.userId ? parseInt(user.userId, 10) : (user?.id || null);
-  stage.note = String(reason).trim();
-  stage.data_version = (stage.data_version || 0) + 1; // Bump version so downstream stages become stale
-  stage.updated_at = new Date();
-  await stage.save();
-
-  await logAudit({
-    cycleId,
-    entity: 'STAGE',
-    entityId: stage.id,
-    action: 'REOPEN',
-    before,
-    after: stage.toJSON(),
-    user,
-  });
-
-  return await getStages(cycleId);
 }
 
 /**
@@ -339,19 +434,29 @@ async function reopenStage(cycleId, stageKey, user, { reason } = {}) {
  */
 async function bumpVersion(cycleId, stageKey, tx = null) {
   const { PlanStageState } = require('../../models/planning');
-  const stage = await PlanStageState.findOne({
-    where: { cycle_id: cycleId, stage_key: stageKey },
-    transaction: tx,
-  });
+  const ownTx = !tx;
+  const transaction = tx || await PlanStageState.sequelize.transaction();
+  try {
+    const stage = await PlanStageState.findOne({
+      where: { cycle_id: cycleId, stage_key: stageKey },
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
 
-  if (stage) {
-    stage.data_version = (stage.data_version || 0) + 1;
-    stage.updated_at = new Date();
-    await stage.save({ transaction: tx });
-    return stage.data_version;
+    if (stage) {
+      stage.data_version = (stage.data_version || 0) + 1;
+      stage.updated_at = new Date();
+      await stage.save({ transaction });
+      if (ownTx) await transaction.commit();
+      return stage.data_version;
+    }
+
+    if (ownTx) await transaction.commit();
+    return 0;
+  } catch (err) {
+    if (ownTx) await transaction.rollback();
+    throw err;
   }
-
-  return 0;
 }
 
 module.exports = {

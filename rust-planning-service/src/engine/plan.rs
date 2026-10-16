@@ -159,11 +159,17 @@ fn compute_sections(
         })?;
 
     // Build sections
-    let mut sections = Vec::with_capacity(sizes.len());
+    let total_sections = sizes.len();
+    let mut sections = Vec::with_capacity(total_sections);
     for (idx, &size) in sizes.iter().enumerate() {
         let seq = (idx + 1) as i32;
-        let letter = letter_at(idx, &normalized_letters);
-        let section_id = build_section_id(&offering.section_prefix, &letter);
+        let (letter, section_id) = if total_sections > 1 {
+            let l = letter_at(idx, &normalized_letters);
+            let sid = build_section_id(&offering.section_prefix, &l);
+            (l, sid)
+        } else {
+            (String::new(), offering.section_prefix.clone())
+        };
 
         // Validate section ID
         if !validate_section_id(&section_id) {

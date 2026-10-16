@@ -56,7 +56,52 @@ async function loadAnnexureInputs({ cycle, transaction } = {}) {
  */
 async function loadDemandInputs({ cycle, transaction } = {}) {
   const ay = cycle?.annexure_academic_year || cycle?.academic_year;
-  if (!ay) return [];
+  if (!ay && !cycle?.id) return [];
+
+  // Phase 12A: Workflow v2 switches from annexurestudentcourses to v_plan_course_headcount + review/decisions
+  if (cycle?.workflow_version === 2) {
+    return sequelize.query(
+      `SELECT
+         COALESCE(v.batch, pcr.batch) AS batch,
+         COALESCE(v.semester_norm, pcr.semester_norm) AS semester,
+         COALESCE(v.course_code, pcr.course_code) AS course_code,
+         MAX(v.course_title) AS course_title,
+         MAX(v.credits)      AS credits_text,
+         COALESCE(NULLIF(SUM(v.headcount), 0), MAX(pcr.projected_headcount), 0) AS demand,
+         COALESCE(SUM(v.major_demand), 0)           AS major_demand,
+         COALESCE(SUM(v.secondary_major_demand), 0) AS secondary_major_demand,
+         COALESCE(SUM(v.minor_demand), 0)           AS minor_demand,
+         COALESCE(SUM(v.minor_demand), 0)           AS minor_only_demand,
+         MAX(v.attribute)    AS attribute,
+         NULL::integer       AS annexure_capacity,
+         NULL::text          AS sessions,
+         MAX(v.department)   AS ann_department,
+         MAX(v.area)         AS ann_area,
+         NULL::json          AS attr_pairs,
+         NULL::integer       AS annexure_id
+       FROM app.v_plan_course_headcount v
+       FULL OUTER JOIN app.plan_capacity_review pcr
+         ON pcr.cycle_id = v.cycle_id
+         AND pcr.batch = v.batch
+         AND pcr.semester_norm = v.semester_norm
+         AND pcr.course_code = v.course_code
+       LEFT JOIN app.plan_course_decision dcd
+         ON dcd.cycle_id = COALESCE(v.cycle_id, pcr.cycle_id)
+         AND dcd.batch = COALESCE(v.batch, pcr.batch)
+         AND dcd.semester_norm = COALESCE(v.semester_norm, pcr.semester_norm)
+         AND dcd.course_code = COALESCE(v.course_code, pcr.course_code)
+       WHERE COALESCE(v.cycle_id, pcr.cycle_id) = :cycleId
+         AND COALESCE(dcd.decision, 'ACTIVE') NOT IN ('DROPPED', 'FROZEN')
+       GROUP BY COALESCE(v.batch, pcr.batch),
+                COALESCE(v.semester_norm, pcr.semester_norm),
+                COALESCE(v.course_code, pcr.course_code)`,
+      {
+        replacements: { cycleId: cycle.id },
+        type: QueryTypes.SELECT,
+        transaction,
+      }
+    );
+  }
 
   return sequelize.query(
     `SELECT s.batch, s.semester, s.course_code,

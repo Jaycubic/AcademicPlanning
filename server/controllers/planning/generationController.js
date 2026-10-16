@@ -120,16 +120,25 @@ const generationController = {
       // Check ledger course allocation data
       const targetAy = cycle.annexure_academic_year || cycle.academic_year;
       try {
-        const [ledgerCheck] = await sequelize.query(
-          `SELECT COUNT(*) AS total FROM app.annexurestudentcourses WHERE academic_year = :ay`,
-          {
-            replacements: { ay: targetAy },
-            type: QueryTypes.SELECT,
-          }
-        );
+        const [ledgerCheck] = cycle.workflow_version === 2
+          ? await sequelize.query(
+              `SELECT COUNT(*) AS total FROM app.plan_allocation WHERE cycle_id = :cycleId`,
+              { replacements: { cycleId: cycle.id }, type: QueryTypes.SELECT }
+            )
+          : await sequelize.query(
+              `SELECT COUNT(*) AS total FROM app.annexurestudentcourses WHERE academic_year = :ay`,
+              {
+                replacements: { ay: targetAy },
+                type: QueryTypes.SELECT,
+              }
+            );
         const totalRows = parseInt(ledgerCheck?.total || '0', 10);
         if (totalRows === 0) {
-          reasons.push(`No course allocation data found for "${targetAy}". Run Course Allocation first.`);
+          reasons.push(
+            cycle.workflow_version === 2
+              ? `No student allocation rows found in plan_allocation for cycle ${cycle.id}. Run Allocation stage first.`
+              : `No course allocation data found for "${targetAy}". Run Course Allocation first.`
+          );
         }
       } catch (dbErr) {
         warnings.push(`Could not verify course allocation ledger count: ${dbErr.message}`);

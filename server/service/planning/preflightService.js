@@ -19,16 +19,28 @@ async function runPreflight(cycle) {
   const blockers = [];
   const warnings = [];
 
+  const isV2 = cycle.workflow_version === 2;
+
   // 1. Ledger counts & source_type check
-  const [ledgerStats] = await sequelize.query(
-    `SELECT 
-       COUNT(*) AS total_rows,
-       COUNT(*) FILTER (WHERE source_type IS NOT NULL) AS with_source_type,
-       COUNT(*) FILTER (WHERE source_type IS NULL) AS null_source_type
-     FROM app.annexurestudentcourses
-     WHERE academic_year = :ay`,
-    { replacements: { ay }, type: QueryTypes.SELECT }
-  );
+  const [ledgerStats] = isV2
+    ? await sequelize.query(
+        `SELECT 
+           COUNT(*) AS total_rows,
+           COUNT(*) FILTER (WHERE source_type IS NOT NULL) AS with_source_type,
+           COUNT(*) FILTER (WHERE source_type IS NULL) AS null_source_type
+         FROM app.plan_allocation
+         WHERE cycle_id = :cycleId`,
+        { replacements: { cycleId: cycle.id }, type: QueryTypes.SELECT }
+      )
+    : await sequelize.query(
+        `SELECT 
+           COUNT(*) AS total_rows,
+           COUNT(*) FILTER (WHERE source_type IS NOT NULL) AS with_source_type,
+           COUNT(*) FILTER (WHERE source_type IS NULL) AS null_source_type
+         FROM app.annexurestudentcourses
+         WHERE academic_year = :ay`,
+        { replacements: { ay }, type: QueryTypes.SELECT }
+      );
 
   const totalLedgerRows = parseInt(ledgerStats?.total_rows || '0', 10);
   const nullSourceTypeCount = parseInt(ledgerStats?.null_source_type || '0', 10);
@@ -36,12 +48,16 @@ async function runPreflight(cycle) {
   if (totalLedgerRows === 0) {
     blockers.push({
       code: 'LEDGER_EMPTY',
-      message: `Enable "${ay}" in Criteria and run Populate (annexureStudentCourses) first.`,
+      message: isV2
+        ? `No student allocation rows found in app.plan_allocation for cycle ${cycle.id}. Run Allocation stage first.`
+        : `Enable "${ay}" in Criteria and run Populate (annexureStudentCourses) first.`,
     });
   } else if (nullSourceTypeCount > 0) {
     blockers.push({
       code: 'LEDGER_NO_SOURCE_TYPE',
-      message: `Ledger contains ${nullSourceTypeCount} rows with NULL source_type for academic year "${ay}". Re-run populate (Phase 1 Task 7 columns).`,
+      message: isV2
+        ? `Plan allocation contains ${nullSourceTypeCount} rows with NULL source_type for cycle ${cycle.id}.`
+        : `Ledger contains ${nullSourceTypeCount} rows with NULL source_type for academic year "${ay}". Re-run populate (Phase 1 Task 7 columns).`,
     });
   }
 
@@ -49,17 +65,20 @@ async function runPreflight(cycle) {
     ? Math.round((parseInt(ledgerStats?.with_source_type || '0', 10) / totalLedgerRows) * 100)
     : 0;
 
-  // 2. Criteria check
-  const criteriaRows = await sequelize.query(
-    `SELECT enabled FROM app.criteria WHERE academic_year = :ay`,
-    { replacements: { ay }, type: QueryTypes.SELECT }
-  );
-  const criteriaEnabled = criteriaRows.length > 0 && Boolean(criteriaRows[0].enabled);
-  if (!criteriaEnabled) {
-    warnings.push({
-      code: 'CRITERIA_DISABLED',
-      message: `Criteria entry for academic year "${ay}" is not enabled or missing. (Ledger rows exist anyway).`,
-    });
+  // 2. Criteria check (only applies to v1 legacy workflow)
+  let criteriaEnabled = true;
+  if (!isV2) {
+    const criteriaRows = await sequelize.query(
+      `SELECT enabled FROM app.criteria WHERE academic_year = :ay`,
+      { replacements: { ay }, type: QueryTypes.SELECT }
+    );
+    criteriaEnabled = criteriaRows.length > 0 && Boolean(criteriaRows[0].enabled);
+    if (!criteriaEnabled) {
+      warnings.push({
+        code: 'CRITERIA_DISABLED',
+        message: `Criteria entry for academic year "${ay}" is not enabled or missing. (Ledger rows exist anyway).`,
+      });
+    }
   }
 
   // 3. Annexure rules check
@@ -134,16 +153,27 @@ async function runPreflight(cycle) {
     { type: QueryTypes.SELECT }
   );
 
-  const ledgerPerBatch = await sequelize.query(
-    `SELECT 
-       batch,
-       COUNT(DISTINCT student_id) AS ledger_students,
-       COUNT(*) AS ledger_rows
-     FROM app.annexurestudentcourses
-     WHERE academic_year = :ay
-     GROUP BY batch`,
-    { replacements: { ay }, type: QueryTypes.SELECT }
-  );
+  const ledgerPerBatch = isV2
+    ? await sequelize.query(
+        `SELECT 
+           batch,
+           COUNT(DISTINCT student_id) AS ledger_students,
+           COUNT(*) AS ledger_rows
+         FROM app.plan_allocation
+         WHERE cycle_id = :cycleId
+         GROUP BY batch`,
+        { replacements: { cycleId: cycle.id }, type: QueryTypes.SELECT }
+      )
+    : await sequelize.query(
+        `SELECT 
+           batch,
+           COUNT(DISTINCT student_id) AS ledger_students,
+           COUNT(*) AS ledger_rows
+         FROM app.annexurestudentcourses
+         WHERE academic_year = :ay
+         GROUP BY batch`,
+        { replacements: { ay }, type: QueryTypes.SELECT }
+      );
 
   const ledgerBatchMap = new Map();
   for (const lb of ledgerPerBatch) {
@@ -177,12 +207,16 @@ async function runPreflight(cycle) {
 
     if (lStats.ledger_rows === 0) {
       blockers.push({
-        code: 'DEMAND_BATCH_NO_LEDGER',
-        message: `Eligible demand batch "${batch}" has 0 rows in ledger for academic year "${ay}".`,
+        code: isV2 ? 'DEMAND_BATCH_NO_ROWS' : 'DEMAND_BATCH_NO_LEDGER',
+        message: isV2
+          ? `Eligible demand batch "${batch}" has 0 allocation rows in plan_allocation for cycle ${cycle.id}. Run Allocation stage.`
+          : `Eligible demand batch "${batch}" has 0 rows in ledger for academic year "${ay}".`,
       });
       warnings.push({
         code: 'BATCH_NO_LEDGER',
-        message: `Eligible demand batch "${batch}" has 0 rows in ledger for academic year "${ay}".`,
+        message: isV2
+          ? `Eligible demand batch "${batch}" has 0 allocation rows in plan_allocation for cycle ${cycle.id}.`
+          : `Eligible demand batch "${batch}" has 0 rows in ledger for academic year "${ay}".`,
       });
     }
 

@@ -216,7 +216,12 @@ populateQueue.on('error', (err) => {
 });
 
 const annexureStudentCoursesController = {
-  // Trigger population job (user clicks button -> this endpoint)
+  /**
+   * @deprecated [Phase 12C / Removal Ticket: AP-WORKFLOW-V2-CLEANUP]
+   * Legacy TRUNCATE + populate path for app.annexurestudentcourses.
+   * In workflow v2, student course allocations are generated per-cycle into app.plan_allocation.
+   * Kept for backward compatibility with v1 cycles and legacy reports.
+   */
   async populate(req, res) {
     try {
       // Refill criteria table before population

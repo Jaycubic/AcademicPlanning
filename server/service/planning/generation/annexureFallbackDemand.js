@@ -2,6 +2,14 @@
 'use strict';
 
 /**
+ * @deprecated [Phase 12C / Removal Ticket: AP-WORKFLOW-V2-CLEANUP]
+ * Annexure fallback proxy demand generator.
+ * In workflow v2, demand is strictly populated per-cycle into app.plan_allocation during Core Allocation
+ * and projected in Course Review / Capacity Planning stages. Annexure proxy fallback is not needed in v2.
+ * Retained for backward-compatibility with v1 cycles.
+ */
+
+/**
  * Phase 5 — Annexure Fallback Demand (Defect D4)
  *
  * Generates proxy demand for batches that are present in the target AY Annexure

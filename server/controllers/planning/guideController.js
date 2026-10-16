@@ -83,17 +83,20 @@ const guideController = {
         });
       }
 
-      // Check if annexure ledger rows exist for this year
-      const [ledgerCount] = await sequelize.query(
-        `SELECT COUNT(*) AS total FROM app.annexurestudentcourses WHERE academic_year = :ay`,
-        { replacements: { ay: annexure_academic_year }, type: QueryTypes.SELECT, transaction: t }
-      );
-      if (parseInt(ledgerCount?.total || '0', 10) === 0) {
-        await t.rollback();
-        return res.status(400).json({
-          message: `No course allocation data found for "${annexure_academic_year}". Run Course Allocation first.`,
-          code: 'NO_LEDGER',
-        });
+      // Check if annexure ledger rows exist for this year (only required for legacy v1 cycles)
+      const effectiveWorkflowVersion = req.body.workflow_version !== undefined ? parseInt(req.body.workflow_version, 10) : 2;
+      if (effectiveWorkflowVersion === 1) {
+        const [ledgerCount] = await sequelize.query(
+          `SELECT COUNT(*) AS total FROM app.annexurestudentcourses WHERE academic_year = :ay`,
+          { replacements: { ay: annexure_academic_year }, type: QueryTypes.SELECT, transaction: t }
+        );
+        if (parseInt(ledgerCount?.total || '0', 10) === 0) {
+          await t.rollback();
+          return res.status(400).json({
+            message: `No course allocation data found for "${annexure_academic_year}". Run Course Allocation first.`,
+            code: 'NO_LEDGER',
+          });
+        }
       }
 
       // Check duplicate
@@ -133,6 +136,7 @@ const guideController = {
         {
           academic_year,
           annexure_academic_year,
+          workflow_version: effectiveWorkflowVersion,
           prior_cycle_id: prior_cycle_id || null,
           default_capacity,
           min_tail_ratio: 0.75,

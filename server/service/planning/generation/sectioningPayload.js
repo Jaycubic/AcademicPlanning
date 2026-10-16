@@ -20,13 +20,13 @@ function buildSectioningPayload(plan, sectionCoding = [], sectionIdRules = []) {
   const letterSets = buildLetterSets(sectionCoding);
   const defaultCapacity = plan.cycle?.defaultCapacity || 40;
   const demandOfferings = (plan.offerings || []).filter(
-    o => o.source === 'DEMAND' || o.sectionsFromDemand
+    o => (o.source === 'DEMAND' || o.sectionsFromDemand) && o.source !== 'COPY_FORWARD'
   );
   const offerings = demandOfferings.map(offering => ({
     key: offering.key,
     batch: offering.batch,
     semester: offering.semester,
-    course_code: offering.courseCode,
+    course_code: offering.courseCode || offering.course_code,
     // Phase 3: use calibrated sectionDemand when available
     demand_count: offering.sectionDemand ?? offering.demandCount ?? 0,
     capacity: offering.capacityResolved || offering.capacity || defaultCapacity,

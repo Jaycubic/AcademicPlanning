@@ -105,6 +105,67 @@ async function generatePlan({ cycleId, actor = {}, requestId = null, options = {
     let inputs;
     if (typeof services.buildPlan === 'function') {
       plan = await services.buildPlan(context, transaction);
+    } else if (cycle.workflow_version === 2) {
+      // Phase 12A: v2 cycles skip demand rebuild because Phase 11 Capacity freezeDemand already created PlanOffering rows
+      const { PlanOffering, PlanSection } = require('../../../models/planning');
+      const { loadSectioningRules } = require('./inputLoader');
+
+      const dbOfferings = await PlanOffering.findAll({
+        where: { cycle_id: numericCycleId, status: 'ACTIVE' },
+        include: [{ model: PlanSection, as: 'sections', where: { status: 'ACTIVE' }, required: false }],
+        transaction,
+      });
+
+      if (dbOfferings.length === 0) {
+        throw createGenerationError(
+          'PLANNING_DEMAND_NOT_FROZEN',
+          `No active offerings found for cycle ${numericCycleId}. Complete the Capacity stage and freeze demand before sectioning.`
+        );
+      }
+
+      const rulesData = await loadSectioningRules({ cycle, transaction });
+      inputs = {
+        cycle,
+        sectionCoding: rulesData.sectionCoding || [],
+        sectionIdRules: rulesData.sectionIdRules || [],
+      };
+
+      plan = {
+        cycle: {
+          id: cycle.id,
+          academicYear: cycle.academic_year,
+          defaultCapacity: cycle.default_capacity || 40,
+          minTailRatio: cycle.min_tail_ratio || 0.75,
+          sectioningStrategy: cycle.sectioning_strategy || 'FILL_THEN_REBALANCE',
+        },
+        offerings: dbOfferings.map(o => ({
+          id: o.id,
+          key: o.key,
+          batch: o.batch,
+          semester: o.semester,
+          courseCode: o.course_code,
+          courseTitle: o.course_title,
+          credits: o.credits,
+          attribute: o.attribute,
+          departmentId: o.department_id,
+          schoolId: o.school_id,
+          areaId: o.area_id,
+          source: o.source,
+          demandCount: o.demand_count || 0,
+          sectionDemand: o.demand_count || 0,
+          capacityResolved: o.capacity_resolved || cycle.default_capacity || 40,
+          capacity: o.capacity_resolved || cycle.default_capacity || 40,
+          sectionsFromDemand: o.sections_from_demand,
+          sections: (o.sections || []).map(s => ({
+            seq: s.seq,
+            sectionId: s.section_id,
+            sectionLetters: s.section_letters,
+            capacity: s.capacity,
+            enrolled: s.enrolled || 0,
+            faculty: [],
+          })),
+        })),
+      };
     } else {
       inputs = await loadGenerationInputs({ cycleId: numericCycleId, transaction, context });
       setGenerationProgress(context, 'BUILD_PLAN', 'Building plan intermediate representation');

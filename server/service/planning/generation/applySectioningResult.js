@@ -28,7 +28,9 @@ function applySectioningResult(plan, result) {
   }
 
   // Phase 1C / Defect D2: Compute checks only against offerings sent to the sectioner
-  const payloadOfferings = plan.offerings.filter(o => o.source === 'DEMAND' || o.sectionsFromDemand);
+  const payloadOfferings = plan.offerings.filter(
+    o => (o.source === 'DEMAND' || o.sectionsFromDemand) && o.source !== 'COPY_FORWARD'
+  );
   const payloadKeys = new Set(payloadOfferings.map(o => o.key));
   const outputKeys = new Set(result.offerings.map(o => o.key));
 

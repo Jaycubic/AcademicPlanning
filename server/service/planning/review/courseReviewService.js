@@ -22,7 +22,7 @@ function getUserId(user) {
  * @param {object} query - filters: batch, department, area, attribute, decision, search, groupByCourse
  * @returns {Promise<{data: array[], total: number, page: number, pages: number}>}
  */
-async function getCourses(cycleId, query = {}) {
+async function getCourses(cycleId, query = {}, scope = null) {
   const {
     PlanCycle,
     PlanCourseDecision,
@@ -80,6 +80,15 @@ async function getCourses(cycleId, query = {}) {
   if (search) {
     whereClauses.push('(v.course_code ILIKE :search OR v.course_title ILIKE :search)');
     replacements.search = `%${search}%`;
+  }
+
+  // Phase 12B: Scope reads to dean/HOD assigned departments
+  if (scope && !scope.is_admin) {
+    const allowedDeptNames = (scope.departments || []).map(d => d.description || d.name).filter(Boolean);
+    if (allowedDeptNames.length > 0) {
+      whereClauses.push('v.department IN (:allowedDeptNames)');
+      replacements.allowedDeptNames = allowedDeptNames;
+    }
   }
 
   const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';

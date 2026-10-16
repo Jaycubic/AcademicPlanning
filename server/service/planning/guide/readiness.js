@@ -36,15 +36,26 @@ async function getReadiness(cycleId, { user, scope = {} } = {}) {
     submissionRows,
     departmentRows,
   ] = await Promise.all([
-    // 1. Ledger stats
-    sequelize.query(
-      `SELECT 
-         COUNT(*) AS total_rows,
-         COUNT(*) FILTER (WHERE source_type IS NOT NULL) AS with_source_type,
-         COUNT(*) FILTER (WHERE source_type IS NULL) AS null_source_type
-       FROM app.annexurestudentcourses
-       WHERE academic_year = :ay`,
-      { replacements: { ay }, type: QueryTypes.SELECT }
+    // 1. Ledger stats (supports v2 plan_allocation and v1 annexurestudentcourses)
+    (cycle.workflow_version === 2
+      ? sequelize.query(
+          `SELECT 
+             COUNT(*) AS total_rows,
+             COUNT(*) FILTER (WHERE source_type IS NOT NULL) AS with_source_type,
+             COUNT(*) FILTER (WHERE source_type IS NULL) AS null_source_type
+           FROM app.plan_allocation
+           WHERE cycle_id = :cycleId`,
+          { replacements: { cycleId }, type: QueryTypes.SELECT }
+        )
+      : sequelize.query(
+          `SELECT 
+             COUNT(*) AS total_rows,
+             COUNT(*) FILTER (WHERE source_type IS NOT NULL) AS with_source_type,
+             COUNT(*) FILTER (WHERE source_type IS NULL) AS null_source_type
+           FROM app.annexurestudentcourses
+           WHERE academic_year = :ay`,
+          { replacements: { ay }, type: QueryTypes.SELECT }
+        )
     ).catch(() => [{ total_rows: 0, with_source_type: 0, null_source_type: 0 }]),
 
     // 2. Offering & Section stats

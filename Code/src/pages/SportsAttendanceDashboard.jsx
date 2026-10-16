@@ -590,23 +590,26 @@ export const AttendanceCalendar = ({ studentDetails, initialTerm = '', isOpen, o
               </Box>
             )}
             <SimpleGrid columns={{ base: 1, xl: 2 }} spacing={4} alignItems="start" mt={4}>
-              {uniqueMonths.map(({ year, month }) => (
-                <Box key={`${year}-${month}`} p={2} border="1px solid" borderColor="gray.100" borderRadius="md" bg="white">
-                  <Heading size="sm" mb={3} textAlign="center" color="blue.700" bg="blue.50" py={1} borderRadius="md">
-                    {monthNames[month]} {year}
-                  </Heading>
-                  <SimpleGrid columns={{ base: 1, lg: 2 }} spacing={3} alignItems="start">
-                    {selectedCalendar.filter(sport => Object.keys(sport.dates).some(dateStr => {
+              {uniqueMonths.map(({ year, month }) => {
+                const monthSports = selectedCalendar.filter(sport => Object.keys(sport.dates).some(dateStr => {
                       const [, monthNumber, yearNumber] = dateStr.split('-').map(Number);
                       return monthNumber - 1 === month && yearNumber === year;
-                    })).map((sport, index) => (
+                    }));
+                return (
+                  <Box key={`${year}-${month}`} p={2} border="1px solid" borderColor="gray.100" borderRadius="md" bg="white">
+                    <Heading size="sm" mb={3} textAlign="center" color="blue.700" bg="blue.50" py={1} borderRadius="md">
+                      {monthNames[month]} {year}
+                    </Heading>
+                    <SimpleGrid columns={monthSports.length > 1 ? { base: 1, lg: 2 } : 1} spacing={3} alignItems="start">
+                      {monthSports.map((sport, index) => (
                       <Box key={sport.id || index}>
                         {renderMonthCalendar(sport, sport.dates, year, month)}
                       </Box>
                     ))}
-                  </SimpleGrid>
-                </Box>
-              ))}
+                    </SimpleGrid>
+                  </Box>
+                );
+              })}
             </SimpleGrid>
           </ModalBody>
           <ModalFooter>

@@ -79,6 +79,12 @@ export default function PlanningWorkflow() {
     return cycles.find(c => c.id === selectedCycleId) || cycles[0];
   }, [selectedCycleId, cycles]);
 
+  useEffect(() => {
+    if (currentCycle && currentCycle.workflow_version !== 2) {
+      navigate(`/planning/console?cycle=${encodeURIComponent(currentCycle.id)}`, { replace: true });
+    }
+  }, [currentCycle, navigate]);
+
   // 2. Load stages for the selected cycle
   const {
     data: stagesData,

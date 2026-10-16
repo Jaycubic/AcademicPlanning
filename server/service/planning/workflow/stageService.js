@@ -160,35 +160,29 @@ async function getStages(cycleId) {
 
   // Derived completions:
   // 1. SECTIONING: completed when all active offerings have active sections
-  let isSectioningComplete = false;
-  try {
-    const [secCheck] = await sequelize.query(
-      `SELECT 
-         COUNT(*) FILTER (WHERE po.status = 'ACTIVE') AS total_active,
-         COUNT(*) FILTER (
-           WHERE po.status = 'ACTIVE' AND NOT EXISTS (
-             SELECT 1 FROM app.plan_section ps WHERE ps.offering_id = po.id AND ps.status = 'ACTIVE'
-           )
-         ) AS missing_sections
-       FROM app.plan_offering po
-       WHERE po.cycle_id = :cycleId`,
-      { replacements: { cycleId }, type: sequelize.QueryTypes.SELECT }
-    );
-    const totalActive = parseInt(secCheck?.total_active || '0', 10);
-    const missingSections = parseInt(secCheck?.missing_sections || '0', 10);
-    isSectioningComplete = totalActive > 0 && missingSections === 0;
-  } catch (_) {}
+  const [secCheck] = await sequelize.query(
+    `SELECT
+       COUNT(*) FILTER (WHERE po.status = 'ACTIVE') AS total_active,
+       COUNT(*) FILTER (
+         WHERE po.status = 'ACTIVE' AND NOT EXISTS (
+           SELECT 1 FROM app.plan_section ps WHERE ps.offering_id = po.id AND ps.status = 'ACTIVE'
+         )
+       ) AS missing_sections
+     FROM app.plan_offering po
+     WHERE po.cycle_id = :cycleId`,
+    { replacements: { cycleId }, type: sequelize.QueryTypes.SELECT }
+  );
+  const totalActive = parseInt(secCheck?.total_active || '0', 10);
+  const missingSections = parseInt(secCheck?.missing_sections || '0', 10);
+  const isSectioningComplete = totalActive > 0 && missingSections === 0;
 
   // 2. FACULTY: completed when all department plan_submission rows are APPROVED
-  let isFacultyComplete = false;
-  try {
-    const submissions = await PlanSubmission.findAll({
-      where: { cycle_id: cycleId },
-      attributes: ['id', 'status'],
-      raw: true,
-    });
-    isFacultyComplete = submissions.length > 0 && submissions.every(s => s.status === 'APPROVED');
-  } catch (_) {}
+  const submissions = await PlanSubmission.findAll({
+    where: { cycle_id: cycleId },
+    attributes: ['id', 'status'],
+    raw: true,
+  });
+  const isFacultyComplete = submissions.length > 0 && submissions.every(s => s.status === 'APPROVED');
 
   // 3. FINAL: completed when cycle is locked or is_baseline
   const isFinalComplete = cycle.status === 'LOCKED' || Boolean(cycle.is_baseline);

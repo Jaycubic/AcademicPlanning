@@ -13,6 +13,7 @@ const { logAudit } = require('../../service/planning/auditLogger');
 const rustPlanningProxy = require('../../service/planning/rustPlanningProxy');
 const { addPlanningJob } = require('../../queues/planningQueue');
 const { isActiveToken } = require('../../service/planning/activeFlag');
+const { assertCapacityCompleted } = require('../../service/planning/workflow/stageGuard');
 
 const workflowController = {
   /**
@@ -307,6 +308,7 @@ const workflowController = {
         await transaction.rollback();
         return res.status(404).json({ code: 'NOT_FOUND', message: `Cycle ${cycleId} not found` });
       }
+      await assertCapacityCompleted(cycle.id, { transaction });
 
       const submission = await PlanSubmission.findOne({
         where: {
@@ -451,6 +453,7 @@ const workflowController = {
         await transaction.rollback();
         return res.status(404).json({ code: 'NOT_FOUND', message: `Cycle ${cycleId} not found` });
       }
+      await assertCapacityCompleted(cycle.id, { transaction });
 
       const submission = await PlanSubmission.findOne({
         where: {
@@ -546,6 +549,7 @@ const workflowController = {
         await transaction.rollback();
         return res.status(404).json({ code: 'NOT_FOUND', message: `Cycle ${cycleId} not found` });
       }
+      await assertCapacityCompleted(cycle.id, { transaction });
 
       const submission = await PlanSubmission.findOne({
         where: {
@@ -672,6 +676,13 @@ const workflowController = {
         return res.status(400).json({ code: 'VALIDATION', message: 'department_id is required.' });
       }
 
+      const cycle = await PlanCycle.findByPk(cycleId, { transaction });
+      if (!cycle) {
+        await transaction.rollback();
+        return res.status(404).json({ code: 'NOT_FOUND', message: `Cycle ${cycleId} not found` });
+      }
+      await assertCapacityCompleted(cycle.id, { transaction });
+
       const submission = await PlanSubmission.findOne({
         where: {
           cycle_id: cycleId,
@@ -707,6 +718,9 @@ const workflowController = {
     } catch (err) {
       await transaction.rollback();
       console.error('[workflowController.reopen]', err);
+      if (err.http) {
+        return res.status(err.http).json({ code: err.code, message: err.message });
+      }
       return res.status(500).json({ code: 'SERVER_ERROR', message: 'Failed to reopen submission', details: err.message });
     }
   },

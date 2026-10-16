@@ -45,6 +45,12 @@ async function runDemand(cycleId, { user, onProgress } = {}) {
     err.http = 404;
     throw err;
   }
+  if (cycle.workflow_version === 2) {
+    const err = new Error('Workflow v2 demand is frozen in the Capacity stage; legacy demand rebuild is disabled.');
+    err.code = 'V2_DEMAND_FROZEN';
+    err.http = 409;
+    throw err;
+  }
 
   // 1. Guard cycle state
   const allowedStates = ['DRAFT', 'DEMAND_READY', 'SECTIONED'];

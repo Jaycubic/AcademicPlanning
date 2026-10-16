@@ -5,6 +5,7 @@ const sequelize = require('../../config/connection');
 const { PlanOffering, PlanSection, PlanSectionFaculty, PlanCycle, PlanSubmission } = require('../../models/planning');
 const Faculty = require('../../models/Faculty');
 const permissionGate = require('./permissionGate');
+const { assertCapacityCompleted } = require('./workflow/stageGuard');
 const { normalizeName } = require('./normalizers');
 const { isActiveToken } = require('./activeFlag');
 const { buildFacultyIndex } = require('./facultyLinker');
@@ -318,6 +319,7 @@ async function assignSectionFaculty({ sectionPk, body, req }) {
 
     const offering = await PlanOffering.findByPk(section.offering_id, { transaction });
     const cycle = await PlanCycle.findByPk(section.cycle_id, { transaction });
+    await assertCapacityCompleted(cycle.id, { transaction });
 
     let submission = null;
     if (offering.department_id) {
@@ -551,6 +553,13 @@ async function bulkAssign({ sectionPks, primary, secondary, remark, mode = 'FILL
   let cycle = null;
   if (sections.length > 0) {
     cycle = await PlanCycle.findByPk(sections[0].cycle_id);
+    if (sections.some(section => section.cycle_id !== cycle.id)) {
+      const err = new Error('Bulk faculty assignment cannot span multiple planning cycles.');
+      err.http = 400;
+      err.code = 'CROSS_CYCLE_BULK_ASSIGNMENT';
+      throw err;
+    }
+    await assertCapacityCompleted(cycle.id);
   }
 
   const touchedFacultyIds = new Set();

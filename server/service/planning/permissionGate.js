@@ -36,7 +36,7 @@ function assert(req, { action, cycle, departmentId, submission } = {}) {
 
   // Baseline cycle check: baseline cycles are strictly read-only
   if (cycle?.is_baseline) {
-    if (action !== 'GRID_READ' && action !== 'REPORT_READ') {
+    if (!['GRID_READ', 'REPORT_READ', 'WORKFLOW_READ', 'COURSE_REVIEW_READ'].includes(action)) {
       throw createGateError('Baseline cycles are read-only.', 409, 'CYCLE_LOCKED');
     }
   }
@@ -87,6 +87,13 @@ function assert(req, { action, cycle, departmentId, submission } = {}) {
 
       if (targetDeptId !== null && !isDeanForDept && !isHodForDept) {
         throw createGateError(`Access denied for department ${targetDeptId}.`, 403, 'FORBIDDEN');
+      }
+      return;
+    }
+
+    case 'WORKFLOW_READ': {
+      if (!isPlanner) {
+        throw createGateError('Access denied. Planning privileges required.', 403, 'FORBIDDEN');
       }
       return;
     }

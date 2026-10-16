@@ -51,7 +51,6 @@ const generationController = {
         const err = createGenerationError('CYCLE_NOT_FOUND', `Cycle ${cycleId} not found.`);
         return res.status(err.status).json(formatErrorEnvelope(err, requestId));
       }
-
       if (!normalized.options.force) {
         const preflight = await runPreflight(cycle);
         if (!preflight.ok) {

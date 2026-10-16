@@ -20,6 +20,7 @@ const guideController = {
       const data = await getStartContext({
         user: req.user,
         scope: req.planningScope || {},
+        workflowVersion: parseInt(req.query.workflow_version, 10) || undefined,
       });
       return res.json({ data });
     } catch (err) {
@@ -39,8 +40,22 @@ const guideController = {
   async startCycle(req, res) {
     const t = await sequelize.transaction();
     try {
+      const effectiveWorkflowVersion = req.body.workflow_version !== undefined
+        ? Number(req.body.workflow_version)
+        : 2;
+      if (![1, 2].includes(effectiveWorkflowVersion)) {
+        await t.rollback();
+        return res.status(400).json({
+          message: 'workflow_version must be 1 or 2.',
+          code: 'VALIDATION_ERROR',
+        });
+      }
       // 1. Fetch suggestions to use as defaults
-      const startCtx = await getStartContext({ user: req.user, scope: req.planningScope || {} });
+      const startCtx = await getStartContext({
+        user: req.user,
+        scope: req.planningScope || {},
+        workflowVersion: effectiveWorkflowVersion,
+      });
       const suggested = startCtx.suggested || {};
 
       const academic_year = req.body.academic_year || suggested.academic_year;
@@ -84,7 +99,6 @@ const guideController = {
       }
 
       // Check if annexure ledger rows exist for this year (only required for legacy v1 cycles)
-      const effectiveWorkflowVersion = req.body.workflow_version !== undefined ? parseInt(req.body.workflow_version, 10) : 2;
       if (effectiveWorkflowVersion === 1) {
         const [ledgerCount] = await sequelize.query(
           `SELECT COUNT(*) AS total FROM app.annexurestudentcourses WHERE academic_year = :ay`,

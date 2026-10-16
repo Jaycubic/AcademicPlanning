@@ -6,7 +6,7 @@ const { bumpVersion } = require('./stageService');
 const { logAudit } = require('../auditLogger');
 const { validateConfig, DEFAULT_CONFIG } = require('../planningConfig');
 const { normalizeAreaName } = require('../normalizers');
-const { registerStageExport, addInfoSheet, addTableSheet } = require('./exportKit');
+const { registerStageExport, addTableSheet } = require('./exportKit');
 
 /**
  * Pure function: calculates scope batches and categorizes them.
@@ -406,18 +406,8 @@ async function saveSetup(cycleId, setupPayload, user) {
 // ---------------------------------------------------------------------------
 // Register Stage Export for SETUP
 // ---------------------------------------------------------------------------
-registerStageExport('SETUP', async (cycle, query, wb) => {
+registerStageExport('SETUP', async (cycle, _query, wb) => {
   const setupData = await getSetup(cycle.id);
-
-  addInfoSheet(wb, {
-    cycle,
-    stage: 'SETUP',
-    filters: {
-      academic_year: setupData.academic_year,
-      batches: (setupData.scope?.selected_batches || []).join(', '),
-    },
-    generatedBy: query?.user?.email || query?.user?.username || 'admin',
-  });
 
   // Sheet 1: Scope
   const scopeRows = (setupData.scope?.in_scope || []).map(b => ({

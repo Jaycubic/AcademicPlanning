@@ -575,6 +575,9 @@ const facultyController = {
       return res.json({ data: result });
     } catch (err) {
       console.error('[facultyController.bulkAssign]', err);
+      if (err.http) {
+        return res.status(err.http).json({ code: err.code, message: err.message });
+      }
       return res.status(500).json({ code: 'SERVER_ERROR', message: 'Bulk assignment failed', details: err.message });
     }
   },

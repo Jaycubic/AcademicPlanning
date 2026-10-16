@@ -63,6 +63,12 @@ const pipelineController = {
       if (!cycle) {
         return res.status(404).json({ message: 'Cycle not found', code: 'CYCLE_NOT_FOUND' });
       }
+      if (cycle.workflow_version === 2) {
+        return res.status(409).json({
+          message: 'Workflow v2 demand is frozen in the Capacity stage. Use sectioning generation after freezing demand.',
+          code: 'V2_DEMAND_FROZEN',
+        });
+      }
 
       const allowed = ['DRAFT', 'DEMAND_READY', 'SECTIONED'];
       if (!allowed.includes(cycle.status)) {

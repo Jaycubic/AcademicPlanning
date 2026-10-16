@@ -4,6 +4,7 @@
 const sequelize = require('../../config/connection');
 const { PlanOffering, PlanSection, PlanCycle } = require('../../models/planning');
 const permissionGate = require('../../service/planning/permissionGate');
+const { assertCapacityCompleted } = require('../../service/planning/workflow/stageGuard');
 const { normalizeAttribute } = require('../../service/planning/normalizers');
 const { logAudit } = require('../../service/planning/auditLogger');
 const {
@@ -66,6 +67,7 @@ const sectionController = {
       });
 
       const cycle = await PlanCycle.findByPk(section.cycle_id, { transaction });
+      await assertCapacityCompleted(cycle.id, { transaction });
       permissionGate.assert(req, {
         action: 'STRUCT_EDIT',
         cycle,
@@ -255,6 +257,7 @@ const sectionController = {
       }
 
       const cycle = await PlanCycle.findByPk(section.cycle_id, { transaction });
+      await assertCapacityCompleted(cycle.id, { transaction });
       permissionGate.assert(req, { action: 'STRUCT_EDIT', cycle });
 
       const result = await cancelSection({
@@ -309,6 +312,7 @@ const sectionController = {
       }
 
       const cycle = await PlanCycle.findByPk(firstSec.cycle_id, { transaction });
+      await assertCapacityCompleted(cycle.id, { transaction });
       permissionGate.assert(req, { action: 'STRUCT_EDIT', cycle });
 
       const keptSection = await mergeSections({
@@ -365,6 +369,7 @@ const sectionController = {
       }
 
       const cycle = await PlanCycle.findByPk(section.cycle_id, { transaction });
+      await assertCapacityCompleted(cycle.id, { transaction });
       permissionGate.assert(req, { action: 'STRUCT_EDIT', cycle });
 
       const unmerged = await unmergeSection({
@@ -436,6 +441,7 @@ const sectionController = {
         }
 
         const cycle = await PlanCycle.findByPk(section.cycle_id, { transaction });
+        await assertCapacityCompleted(cycle.id, { transaction });
         try {
           permissionGate.assert(req, { action: 'STRUCT_EDIT', cycle });
         } catch (gateErr) {

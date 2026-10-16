@@ -754,7 +754,7 @@ registerStageExport('CAPACITY', async (cycle, query, wb, stage) => {
     replacements: { cycleId, defaultCapacity },
   });
 
-  const sheet = addTableSheet(wb, 'Capacity Plan', [
+  addTableSheet(wb, 'Capacity Plan', [
     { header: 'Batch', key: 'batch', width: 12 },
     { header: 'Semester', key: 'semester_norm', width: 12 },
     { header: 'Course Code', key: 'course_code', width: 15 },
@@ -766,10 +766,7 @@ registerStageExport('CAPACITY', async (cycle, query, wb, stage) => {
     { header: 'Reconciled Headcount', key: 'reconciled_headcount', width: 18 },
     { header: 'Drifted', key: 'drifted', width: 8 },
     { header: 'Note', key: 'note', width: 40 },
-  ]);
-
-  rows.forEach(row => {
-    sheet.addRow({
+  ], rows.map(row => ({
       batch: row.batch,
       semester_norm: row.semester_norm,
       course_code: row.course_code,
@@ -781,38 +778,33 @@ registerStageExport('CAPACITY', async (cycle, query, wb, stage) => {
       reconciled_headcount: row.reconciled_headcount,
       drifted: row.drifted ? 'Yes' : 'No',
       note: row.note || '',
-    });
-  });
+  })));
 
   // Drift list export
   const drifted = rows.filter(r => r.drifted);
   if (drifted.length > 0) {
-    const driftSheet = addTableSheet(wb, 'Drift List', [
+    addTableSheet(wb, 'Drift List', [
       { header: 'Batch', key: 'batch', width: 12 },
       { header: 'Semester', key: 'semester_norm', width: 12 },
       { header: 'Course Code', key: 'course_code', width: 15 },
       { header: 'Current Headcount', key: 'headcount', width: 15 },
       { header: 'Reconciled Headcount', key: 'reconciled_headcount', width: 18 },
       { header: 'Delta', key: 'delta', width: 10 },
-    ]);
-
-    drifted.forEach(row => {
-      driftSheet.addRow({
+    ], drifted.map(row => ({
         batch: row.batch,
         semester_norm: row.semester_norm,
         course_code: row.course_code,
         headcount: row.headcount,
         reconciled_headcount: row.reconciled_headcount,
         delta: row.headcount - row.reconciled_headcount,
-      });
-    });
+    })));
   }
 
   // Over-capacity export
   const multiplier = query.multiplier || 1;
   const overCapacity = rows.filter(r => r.headcount > r.capacity * multiplier);
   if (overCapacity.length > 0) {
-    const overSheet = addTableSheet(wb, 'Over Capacity', [
+    addTableSheet(wb, 'Over Capacity', [
       { header: 'Batch', key: 'batch', width: 12 },
       { header: 'Semester', key: 'semester_norm', width: 12 },
       { header: 'Course Code', key: 'course_code', width: 15 },
@@ -820,10 +812,7 @@ registerStageExport('CAPACITY', async (cycle, query, wb, stage) => {
       { header: 'Capacity', key: 'capacity', width: 10 },
       { header: 'Capacity × N', key: 'capacity_n', width: 15 },
       { header: 'Over By', key: 'over_by', width: 10 },
-    ]);
-
-    overCapacity.forEach(row => {
-      overSheet.addRow({
+    ], overCapacity.map(row => ({
         batch: row.batch,
         semester_norm: row.semester_norm,
         course_code: row.course_code,
@@ -831,8 +820,7 @@ registerStageExport('CAPACITY', async (cycle, query, wb, stage) => {
         capacity: row.capacity,
         capacity_n: row.capacity * multiplier,
         over_by: row.headcount - row.capacity * multiplier,
-      });
-    });
+    })));
   }
 
   return { name: 'Capacity Stage Export' };

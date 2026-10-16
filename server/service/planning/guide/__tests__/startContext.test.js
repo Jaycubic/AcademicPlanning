@@ -103,4 +103,32 @@ describe('startContext', () => {
 
     expect(res.blockers.some((b) => b.code === 'LEDGER_NO_SOURCE_TYPE')).toBe(true);
   });
+
+  test('v2 context reads only cycle-scoped allocations', async () => {
+    PlanCycle.findAll.mockResolvedValue([
+      { id: 2, academic_year: 'AY 2027-28', annexure_academic_year: '2027-28', workflow_version: 2, status: 'DRAFT', is_baseline: false },
+    ]);
+    sequelize.query.mockImplementation((sql) => {
+      if (sql.includes('plan_allocation')) {
+        return Promise.resolve([
+          { academic_year: 'AY 2027-28', rows: '10', students: '8', with_source_type: '10', null_source_type: '0' },
+        ]);
+      }
+      return Promise.resolve([]);
+    });
+
+    const res = await getStartContext({
+      user: { role: 'admin' },
+      scope: { is_admin: true },
+      workflowVersion: 2,
+    });
+
+    const ledgerQueries = sequelize.query.mock.calls
+      .map(([sql]) => sql)
+      .filter((sql) => !sql.includes('criteria'));
+    expect(ledgerQueries).toHaveLength(2);
+    expect(ledgerQueries.every((sql) => sql.includes('plan_allocation'))).toBe(true);
+    expect(ledgerQueries.some((sql) => sql.includes('annexurestudentcourses'))).toBe(false);
+    expect(res.ledger_years[0].academic_year).toBe('AY 2027-28');
+  });
 });

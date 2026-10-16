@@ -85,18 +85,21 @@ async function assertEditable(cycleId, stageKey) {
  *
  * @param {number|string} cycleId
  */
-async function assertCapacityCompleted(cycleId) {
+async function assertCapacityCompleted(cycleId, { transaction } = {}) {
   const { PlanCycle, PlanStageState } = require('../../models/planning');
-  const cycle = await PlanCycle.findByPk(cycleId);
+  const cycle = await PlanCycle.findByPk(cycleId, { transaction });
   if (!cycle || cycle.workflow_version === 1) return;
 
   const capacityStage = await PlanStageState.findOne({
     where: { cycle_id: cycleId, stage_key: 'CAPACITY' },
+    transaction,
+    ...(transaction ? { lock: transaction.LOCK.UPDATE } : {}),
   });
 
   if (!capacityStage || capacityStage.status !== 'COMPLETED') {
     const error = new Error('Capacity planning stage must be COMPLETED before downstream modifications are allowed');
     error.status = 409;
+    error.http = 409;
     error.code = 'STAGE_BLOCKED';
     throw error;
   }

@@ -13,7 +13,7 @@ const { PlanCycle } = require('../../../models/planning');
  * @param {object} options.scope
  * @returns {Promise<object>} start context data
  */
-async function getStartContext({ user, scope = {} } = {}) {
+async function getStartContext({ user, scope = {}, workflowVersion } = {}) {
   const isAdmin = Boolean(scope.is_admin || user?.role === 'admin');
 
   // 1. Fetch all cycles
@@ -33,8 +33,20 @@ async function getStartContext({ user, scope = {} } = {}) {
   // 2. Fetch ledger stats grouped by academic_year (supports legacy annexurestudentcourses and v2 plan_allocation)
   let ledgerYearStats = [];
   try {
-    ledgerYearStats = await sequelize.query(
-      `SELECT 
+    const ledgerStatsSql = workflowVersion === 2
+      ? `SELECT
+           c.academic_year,
+           COUNT(*) AS rows,
+           COUNT(DISTINCT a.student_id) AS students,
+           COUNT(*) FILTER (WHERE a.source_type IS NOT NULL) AS with_source_type,
+           COUNT(*) FILTER (WHERE a.source_type IS NULL) AS null_source_type
+         FROM app.plan_allocation a
+         JOIN app.plan_cycle c ON c.id = a.cycle_id
+         WHERE c.academic_year IS NOT NULL AND TRIM(c.academic_year) != ''
+           AND c.workflow_version = 2
+         GROUP BY c.academic_year
+         ORDER BY c.academic_year DESC`
+      : `SELECT
          academic_year,
          SUM(rows)::bigint AS rows,
          MAX(students)::bigint AS students,
@@ -63,9 +75,8 @@ async function getStartContext({ user, scope = {} } = {}) {
          GROUP BY c.academic_year
        ) combined
        GROUP BY academic_year
-       ORDER BY academic_year DESC`,
-      { type: QueryTypes.SELECT }
-    );
+       ORDER BY academic_year DESC`;
+    ledgerYearStats = await sequelize.query(ledgerStatsSql, { type: QueryTypes.SELECT });
   } catch (err) {
     console.error('[startContext] Failed to query ledger stats:', err.message);
   }
@@ -74,9 +85,15 @@ async function getStartContext({ user, scope = {} } = {}) {
   const batchMap = new Map();
   if (isAdmin && ledgerYearStats.length > 0) {
     try {
-      const batchRows = await sequelize.query(
-        `SELECT academic_year, ARRAY_AGG(DISTINCT batch ORDER BY batch) AS batches
-         FROM (
+      const batchSql = workflowVersion === 2
+        ? `SELECT c.academic_year, ARRAY_AGG(DISTINCT a.batch ORDER BY a.batch) AS batches
+           FROM app.plan_allocation a
+           JOIN app.plan_cycle c ON c.id = a.cycle_id
+           WHERE c.academic_year IS NOT NULL AND a.batch IS NOT NULL
+             AND c.workflow_version = 2
+           GROUP BY c.academic_year`
+        : `SELECT academic_year, ARRAY_AGG(DISTINCT batch ORDER BY batch) AS batches
+           FROM (
            SELECT academic_year, batch
            FROM app.annexurestudentcourses
            WHERE academic_year IS NOT NULL AND batch IS NOT NULL
@@ -86,9 +103,8 @@ async function getStartContext({ user, scope = {} } = {}) {
            JOIN app.plan_cycle c ON c.id = a.cycle_id
            WHERE c.academic_year IS NOT NULL AND a.batch IS NOT NULL
          ) b
-         GROUP BY academic_year`,
-        { type: QueryTypes.SELECT }
-      );
+         GROUP BY academic_year`;
+      const batchRows = await sequelize.query(batchSql, { type: QueryTypes.SELECT });
       for (const row of batchRows) {
         batchMap.set(String(row.academic_year).trim(), row.batches || []);
       }

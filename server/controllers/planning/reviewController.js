@@ -27,8 +27,10 @@ const reviewController = {
    */
   async getSummary(req, res) {
     try {
+      const permissionGate = require('../../service/planning/permissionGate');
+      permissionGate.assert(req, { action: 'COURSE_REVIEW_READ' });
       const cycleId = parseInt(req.params.id, 10);
-      const result = await courseReviewService.getSummary(cycleId, req.query);
+      const result = await courseReviewService.getSummary(cycleId, req.query, req.planningScope);
       return res.json({ data: result });
     } catch (err) {
       console.error('[reviewController.getSummary]', err);

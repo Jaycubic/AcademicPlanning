@@ -54,7 +54,7 @@ async function getCourses(cycleId, query = {}, scope = null) {
   const shouldGroupByCourse = groupByCourse === 'true';
 
   // Build WHERE clauses
-  const whereClauses = [];
+  const whereClauses = ['v.cycle_id = :cycleId'];
   const replacements = { cycleId };
 
   if (batch) {
@@ -88,6 +88,8 @@ async function getCourses(cycleId, query = {}, scope = null) {
     if (allowedDeptNames.length > 0) {
       whereClauses.push('v.department IN (:allowedDeptNames)');
       replacements.allowedDeptNames = allowedDeptNames;
+    } else {
+      whereClauses.push('FALSE');
     }
   }
 
@@ -229,7 +231,7 @@ async function getCourses(cycleId, query = {}, scope = null) {
  * @param {object} query - same filters as getCourses
  * @returns {Promise<object>}
  */
-async function getSummary(cycleId, query = {}) {
+async function getSummary(cycleId, query = {}, scope = null) {
   const { PlanCycle, PlanCourseDecision } = require('../../models/planning');
   const sequelize = PlanCourseDecision.sequelize;
 
@@ -270,6 +272,15 @@ async function getSummary(cycleId, query = {}) {
   if (search) {
     whereClauses.push('(v.course_code ILIKE :search OR v.course_title ILIKE :search)');
     replacements.search = `%${search}%`;
+  }
+  if (scope && !scope.is_admin) {
+    const allowedDeptNames = (scope.departments || []).map(d => d.description || d.name).filter(Boolean);
+    if (allowedDeptNames.length > 0) {
+      whereClauses.push('v.department IN (:allowedDeptNames)');
+      replacements.allowedDeptNames = allowedDeptNames;
+    } else {
+      whereClauses.push('FALSE');
+    }
   }
 
   const whereSql = whereClauses.join(' AND ');
@@ -585,7 +596,11 @@ async function prefillProjections(cycleId, user = null) {
 // ── Export Handlers ────────────────────────────────────────────────────────
 
 async function exportCourseSummary(cycleId, query, wb) {
-  const result = await getCourses(cycleId, { ...query, limit: 10000, groupByCourse: 'true' });
+  const result = await getCourses(
+    cycleId,
+    { ...query, limit: 10000, groupByCourse: 'true' },
+    query._planningScope
+  );
 
   addTableSheet(wb, 'Course Summary', [
     { header: 'Course Code', key: 'course_code', width: 15 },
@@ -609,7 +624,11 @@ async function exportCourseSummary(cycleId, query, wb) {
 }
 
 async function exportByBatch(cycleId, query, wb) {
-  const result = await getCourses(cycleId, { ...query, limit: 10000, groupByCourse: 'false' });
+  const result = await getCourses(
+    cycleId,
+    { ...query, limit: 10000, groupByCourse: 'false' },
+    query._planningScope
+  );
 
   addTableSheet(wb, 'By Batch', [
     { header: 'Batch', key: 'batch', width: 12 },
@@ -630,7 +649,11 @@ async function exportByBatch(cycleId, query, wb) {
 }
 
 async function exportByDepartment(cycleId, query, wb) {
-  const result = await getCourses(cycleId, { ...query, limit: 10000, groupByCourse: 'true' });
+  const result = await getCourses(
+    cycleId,
+    { ...query, limit: 10000, groupByCourse: 'true' },
+    query._planningScope
+  );
 
   addTableSheet(wb, 'By Department', [
     { header: 'Department', key: 'department', width: 25 },
@@ -644,7 +667,11 @@ async function exportByDepartment(cycleId, query, wb) {
 }
 
 async function exportDroppedFrozen(cycleId, query, wb) {
-  const result = await getCourses(cycleId, { ...query, limit: 10000, decision: 'DROPPED', groupByCourse: 'false' });
+  const result = await getCourses(
+    cycleId,
+    { ...query, limit: 10000, decision: 'DROPPED', groupByCourse: 'false' },
+    query._planningScope
+  );
 
   addTableSheet(wb, 'Dropped & Frozen', [
     { header: 'Batch', key: 'batch', width: 12 },
@@ -669,6 +696,20 @@ async function exportBatchTotals(cycleId, query, wb) {
     throw error;
   }
 
+  const replacements = { cycleId };
+  let scopeFilter = '';
+  if (query._planningScope && !query._planningScope.is_admin) {
+    const allowedDeptNames = (query._planningScope.departments || [])
+      .map(department => department.description || department.name)
+      .filter(Boolean);
+    if (allowedDeptNames.length > 0) {
+      scopeFilter = ' AND v.department IN (:allowedDeptNames)';
+      replacements.allowedDeptNames = allowedDeptNames;
+    } else {
+      scopeFilter = ' AND FALSE';
+    }
+  }
+
   const sql = `
     WITH decisions AS (
       SELECT
@@ -682,7 +723,7 @@ async function exportBatchTotals(cycleId, query, wb) {
         AND dcd.batch = v.batch
         AND dcd.semester_norm = v.semester_norm
         AND dcd.course_code = v.course_code
-      WHERE v.cycle_id = :cycleId
+      WHERE v.cycle_id = :cycleId${scopeFilter}
     )
     SELECT
       batch,
@@ -697,7 +738,7 @@ async function exportBatchTotals(cycleId, query, wb) {
 
   const result = await sequelize.query(sql, {
     type: QueryTypes.SELECT,
-    replacements: { cycleId },
+    replacements,
   });
 
   addTableSheet(wb, 'Batch Totals', [

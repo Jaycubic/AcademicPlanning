@@ -632,7 +632,7 @@ registerStageExport('ELECTIVE_IMPORT', async (cycle, query, wb, stage) => {
     raw: true,
   });
 
-  const sheet = addTableSheet(wb, 'Import Staged Rows', [
+  addTableSheet(wb, 'Import Staged Rows', [
     { header: 'Student ID', key: 'student_id', width: 15 },
     { header: 'Batch', key: 'batch', width: 10 },
     { header: 'Course Code', key: 'course_code', width: 15 },
@@ -643,10 +643,7 @@ registerStageExport('ELECTIVE_IMPORT', async (cycle, query, wb, stage) => {
     { header: 'Row Status', key: 'row_status', width: 15 },
     { header: 'Message', key: 'message', width: 40 },
     { header: 'Applied', key: 'applied', width: 10 },
-  ]);
-
-  rows.forEach(row => {
-    sheet.addRow({
+  ], rows.map(row => ({
       student_id: row.student_id,
       batch: row.batch,
       course_code: row.course_code,
@@ -657,8 +654,7 @@ registerStageExport('ELECTIVE_IMPORT', async (cycle, query, wb, stage) => {
       row_status: row.row_status,
       message: row.message || '',
       applied: row.applied ? 'Yes' : 'No',
-    });
-  });
+  })));
 
   return { name: `Elective Import ${importId} - Staged Rows` };
 });

@@ -2,7 +2,7 @@
 
 ## 1. Overview & Architecture
 
-Workflow V2 is a deterministic, stage-gated academic planning engine designed to run end-to-end without mutating or reading global database state (`app.annexurestudentcourses`).
+Workflow V2 is a deterministic, stage-gated academic planning engine. V2 demand and selection processing is cycle-scoped in `app.plan_allocation`; it does not read or mutate the legacy `app.annexurestudentcourses` ledger. Setup and readiness may still read the Annexure and master-rule tables.
 
 All student demand, elective selections, and course allocations are scoped per cycle inside `app.plan_allocation`. Stages operate with optimistic concurrency control, upstream version tracking, and audit logging with unique `change_set_id`s.
 
@@ -21,6 +21,7 @@ All student demand, elective selections, and course allocations are scoped per c
 ## 2. Stage-by-Stage Administrator Walkthrough
 
 ### Stage 1: Setup & Scope (`SETUP`)
+> Screenshot placeholder: SETUP scope, allocation rules, and readiness checks.
 - **Purpose:** Configure academic year cohorts, target batches, attribute requirements, and verify readiness.
 - **Actions:**
   1. Define target academic year (e.g. `AY 2027-28`).
@@ -32,6 +33,7 @@ All student demand, elective selections, and course allocations are scoped per c
 ---
 
 ### Stage 2: Negative Cross-Listing (`CROSSLIST`)
+> Screenshot placeholder: cycle-scoped cross-list rules and master diff.
 - **Purpose:** Define and enforce mutually exclusive course pairs across tracks, departments, and curricula.
 - **Actions:**
   1. Review negative cross-listing rule catalog.
@@ -42,6 +44,7 @@ All student demand, elective selections, and course allocations are scoped per c
 ---
 
 ### Stage 3: Core Allocation & Elective Tagging (`ALLOCATION`)
+> Screenshot placeholder: allocation grid, conflict marker, and latest run summary.
 - **Purpose:** Execute deterministic set-based student allocations for mandatory Core courses and tag students with eligible Electives.
 - **Actions:**
   1. Launch `ALLOCATION_RUN`.
@@ -53,6 +56,7 @@ All student demand, elective selections, and course allocations are scoped per c
 ---
 
 ### Stage 4: Course Review (`COURSE_REVIEW`)
+> Screenshot placeholder: course review filters, prior-year delta, and decision controls.
 - **Purpose:** Departmental and Dean-level review of course offerings, headcounts, drop/freeze decisions, and enrollment projections.
 - **Actions:**
   1. Department heads and Deans review cohort headcount derived from `app.v_plan_course_headcount`.
@@ -63,6 +67,7 @@ All student demand, elective selections, and course allocations are scoped per c
 ---
 
 ### Stage 5: Electives Selection (`ELECTIVES`)
+> Screenshot placeholder: elective selections, import status, and force allocation.
 - **Purpose:** Process student elective choices, resolve waitlists, balance class sizes, and enforce forced seat assignments.
 - **Actions:**
   1. Review student elective selections against policy caps.
@@ -73,6 +78,7 @@ All student demand, elective selections, and course allocations are scoped per c
 ---
 
 ### Stage 6: Capacity Planning (`CAPACITY`)
+> Screenshot placeholder: expected section sizing, reconciliation, and Freeze Demand confirmation.
 - **Purpose:** Reconcile class sizes, set section policy caps, resolve course ownership, and freeze demand for sectioning.
 - **Actions:**
   1. Verify course capacity policies (`default_capacity = 40`, `min_tail_ratio = 0.75`).
@@ -83,6 +89,7 @@ All student demand, elective selections, and course allocations are scoped per c
 ---
 
 ### Stage 7: Section Calculation & Planning Grid (`SECTIONING`)
+> Screenshot placeholder: generated sections and preserved copy-forward sections.
 - **Purpose:** Calculate section counts and balanced capacities via the stateless Rust sectioning microservice, format section IDs, and allow manual grid adjustments.
 - **Actions:**
   1. Run stateless sectioning generation (`POST /api/planning/cycles/:id/generate`).
@@ -94,6 +101,7 @@ All student demand, elective selections, and course allocations are scoped per c
 ---
 
 ### Stage 8: Faculty Assignment (`FACULTY`)
+> Screenshot placeholder: faculty assignments and department approval statuses.
 - **Purpose:** Assign faculty members to individual sections and balance departmental teaching workloads.
 - **Actions:**
   1. Assign instructors to sections via `/planning/workspace`.
@@ -104,6 +112,7 @@ All student demand, elective selections, and course allocations are scoped per c
 ---
 
 ### Stage 9: Final Review & Baseline Lock (`FINAL`)
+> Screenshot placeholder: final plan workbook and cycle lock confirmation.
 - **Purpose:** Complete cycle validation, lock the cycle into baseline, and generate executive reports.
 - **Actions:**
   1. Validate all offerings have active sections, faculty assignments, and approved submissions.
@@ -135,6 +144,25 @@ Stages are strictly tracked with integer `data_version` and snapshot map `upstre
 To confirm query performance across millions of student rows and ledger records, run `EXPLAIN ANALYZE` on these critical paths. If slow sequential scans are observed, execute the recommended indexes:
 
 ```sql
+-- Run with an existing V2 cycle ID and inspect actual rows, buffers, and elapsed time.
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT batch, semester_norm, course_code, COUNT(DISTINCT student_id)
+FROM app.plan_allocation
+WHERE cycle_id = 42 -- replace with the V2 cycle ID
+  AND status IN ('ALLOCATED', 'SELECTED', 'FORCED')
+GROUP BY batch, semester_norm, course_code;
+
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT v.batch, v.semester_norm, v.course_code, v.headcount, d.decision, c.reconciled
+FROM app.v_plan_course_headcount v
+LEFT JOIN app.plan_course_decision d
+  ON d.cycle_id = v.cycle_id AND d.batch = v.batch
+ AND d.semester_norm = v.semester_norm AND d.course_code = v.course_code
+LEFT JOIN app.plan_capacity_review c
+  ON c.cycle_id = v.cycle_id AND c.batch = v.batch
+ AND c.semester_norm = v.semester_norm AND c.course_code = v.course_code
+WHERE v.cycle_id = 42; -- replace with the V2 cycle ID
+
 -- 1. Accelerate headcount view and student allocation queries
 CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_plan_alloc_cycle_batch_course
   ON app.plan_allocation(cycle_id, batch, course_code)
@@ -164,7 +192,7 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_plan_audit_cycle_changeset
    - Verify Node.js backend routes and React frontend components build with 0 errors.
    - Confirm legacy cycle (Cycle 6 / v1) functions identically without touching `app.annexurestudentcourses`.
 2. **Execute Workflow V2 Migrations:**
-   - Apply SQL migrations `001_workflow_stages.sql` through `007_audit_log.sql` in `server/db/migrations/workflow_v2/`.
+   - Apply `001_stage_state.sql` through `007_backfill.sql` in `server/db/migrations/workflow_v2/` in numeric order.
 3. **Initialize New Cycle:**
    - Create a new cycle for `AY 2027-28` with `workflow_version = 2`.
    - Prior cycle auto-suggestion links the appropriate prior cycle ID.

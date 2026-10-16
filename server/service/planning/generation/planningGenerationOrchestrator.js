@@ -20,6 +20,7 @@ const { applySectioningResult } = require('./applySectioningResult');
 const { computeSectionPlanStateless } = require('../rustPlanningProxy');
 const { persistPlanIR, markCycleGenerated } = require('./planPersister');
 const { assertCanGenerate, assertCanRegenerate } = require('./regenerationGuard');
+const { assertCapacityCompleted } = require('../workflow/stageGuard');
 const { buildGenerationSummary, buildSourceSummary } = require('./summaryBuilder');
 
 /**
@@ -84,6 +85,7 @@ async function generatePlan({ cycleId, actor = {}, requestId = null, options = {
   try {
     // 6. Acquire PostgreSQL transaction-scoped advisory lock (§9)
     await acquireGenerationLock(transaction, numericCycleId);
+    await assertCapacityCompleted(numericCycleId, { transaction });
 
     // 7. Create generation context
     const context = createGenerationContext({

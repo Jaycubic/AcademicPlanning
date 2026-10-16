@@ -61,6 +61,7 @@ const SportsMasterClassRegistrationSettings = lazy(() => import('./pages/SportsM
 
 // ===== PLANNING ENGINE =====
 const PlanningWorkflow = lazy(() => import('./pages/planning/PlanningWorkflow'))
+const PlanningEntryRedirect = lazy(() => import('./pages/planning/PlanningEntryRedirect'))
 const PlanningConsole = lazy(() => import('./pages/planning/PlanningConsole'))
 const PlanningGrid = lazy(() => import('./pages/planning/PlanningGrid'))
 const FacultyAssignment = lazy(() => import('./pages/planning/FacultyAssignment'))
@@ -139,8 +140,8 @@ function App() {
             <Route path="/my-payments" element={<FacultyPaymentView />} />
             <Route path="/photo-id-dashboard" element={<PhotoIdDashboard />} />
             {/* ===== PLANNING ENGINE ===== */}
-            <Route path="/planning"           element={<Navigate to="/planning/workflow" replace />} />
-            <Route path="/planning/home"      element={<Navigate to="/planning/workflow" replace />} />
+            <Route path="/planning"           element={<PlanningEntryRedirect />} />
+            <Route path="/planning/home"      element={<PlanningEntryRedirect />} />
             <Route path="/planning/workflow"  element={<PlanningWorkflow />} />
             <Route path="/planning/console"   element={<PlanningConsole />} />
             <Route path="/planning/grid"      element={<PlanningGrid />} />

@@ -189,7 +189,7 @@ export function AllocationStudentDetailModal({
             Close
           </Button>
         </ModalFooter>
-      </DrawerContent>
+      </ModalContent>
     </Modal>
   );
 }

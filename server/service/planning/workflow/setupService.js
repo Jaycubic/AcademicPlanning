@@ -270,7 +270,7 @@ async function getSetup(cycleId) {
       { type: QueryTypes.SELECT }
     ),
     sequelize.query(
-      `SELECT student_id, name, batch 
+      `SELECT student_id, student_name AS name, batch
        FROM app.studentsmajorminor
        WHERE major IS NULL OR TRIM(major) = '' OR TRIM(major) IN ('N/A', '#N/A', 'null')
        ORDER BY batch, student_id

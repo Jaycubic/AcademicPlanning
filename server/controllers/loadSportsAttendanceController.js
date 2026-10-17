@@ -9,6 +9,8 @@ const SportsCourseSetup = require('../models/SportsCourseSetup');
 const { rebuildAttendanceForStudent } = require('../service/generateSportsAttendance');
 const logger = require('../utils/logger');
 const { parseSportsTerm } = require('../utils/sportsTerm');
+const { getDisqualifiedStudentKeysFromTracking } = require('../service/sportsStudentEligibilityLookup');
+const { studentNumberKey } = require('../utils/sportsStudentEligibility');
 
 // Find Google OAuth refresh token from database for Sandeep Yadav
 async function findUserRowWithRefreshToken() {
@@ -156,6 +158,12 @@ const loadSportsAttendanceController = {
         });
       }
 
+      const studentNumbers = rows
+        .filter(row => row && row.length > 0 && row.some(cell => cell && cell.toString().trim()))
+        .map(row => row[stuNumCol] ? row[stuNumCol].toString().trim() : '')
+        .filter(Boolean);
+      const disqualifiedKeys = await getDisqualifiedStudentKeysFromTracking(studentNumbers);
+
       // Pre-fetch all registered students to associate metadata (name, coach, term)
       const allRegs = await SportsRegisteredStudents.findAll({ raw: true });
       const regMap = {};
@@ -182,6 +190,10 @@ const loadSportsAttendanceController = {
         const rawCourse = row[sportsCourseCol] ? row[sportsCourseCol].toString().trim() : '';
 
         if (!rawStuNum || !rawCourse) {
+          skippedCount++;
+          continue;
+        }
+        if (disqualifiedKeys.has(studentNumberKey(rawStuNum))) {
           skippedCount++;
           continue;
         }
@@ -256,7 +268,7 @@ const loadSportsAttendanceController = {
 
       return res.json({
         success: true,
-        message: `Synced ${insertedCount + updatedCount} record(s) from Google Sheet (${insertedCount} new, ${updatedCount} updated). Attendance pipelines rebuilt successfully.`,
+        message: `Synced ${insertedCount + updatedCount} eligible record(s) from Google Sheet (${insertedCount} new, ${updatedCount} updated); skipped ${skippedCount} row(s), including ineligible students. Attendance pipelines rebuilt successfully.`,
         stats: {
           inserted: insertedCount,
           updated: updatedCount,

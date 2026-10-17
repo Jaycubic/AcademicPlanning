@@ -46,6 +46,16 @@ describe('navUtils', () => {
     expect(findActiveGroup(navData, '/dashboard')).toBeUndefined();
   });
 
+  it('findActiveGroup: supports direct single-item nav entries', () => {
+    const navData = [
+      { name: 'Academic Planning', href: '/planning', activePrefixes: ['/planning'] },
+      { name: 'Annexure', href: '/annexure' },
+    ];
+
+    expect(findActiveGroup(navData, '/planning/2026/sectioning')?.name).toBe('Academic Planning');
+    expect(findActiveGroup(navData, '/annexure')).toBeUndefined();
+  });
+
   it('pickLandingHref: returns role landing child or falls back', () => {
     const group = {
       children: [

@@ -6,7 +6,14 @@ const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const { cacheSportsRegisteredStudents } = require('../service/cacheSportsRegisteredStudents'); // Import to trigger refresh on writes
 const { importSportsRegisteredStudentsData, importSportsCourseSetupData, importAddDropData, importRescheduledSportsData } = require('./importSportsRegisteredStudentsController');
 const { parseSportsTerm } = require('../utils/sportsTerm');
+const { getDisqualifiedStudentKeysFromTracking } = require('../service/sportsStudentEligibilityLookup');
+const { studentNumberKey } = require('../utils/sportsStudentEligibility');
 require('dotenv').config();
+
+async function isIneligibleStudent(studentNumber) {
+  const disqualifiedKeys = await getDisqualifiedStudentKeysFromTracking([studentNumber]);
+  return disqualifiedKeys.has(studentNumberKey(studentNumber));
+}
 
 const sportsRegisteredStudentsController = {
   async getAllSportsRegisteredStudents(req, res) {
@@ -146,6 +153,9 @@ const sportsRegisteredStudentsController = {
       if (old_sports_course === sports_course) {
         return res.status(400).json({ message: 'New sports course must be different from old' });
       }
+      if (await isIneligibleStudent(stu_num)) {
+        return res.status(400).json({ message: 'Student is missing from Student Tracking or has an excluded status.' });
+      }
 
       // Format date to dd-mm-yyyy
       const dateObj = new Date(add_drop_date + 'T00:00:00');
@@ -233,6 +243,9 @@ const sportsRegisteredStudentsController = {
       if (!sports_course || !stu_num || !student_name || !coach_name || parsedTerm === null) {
         return res.status(400).json({ message: 'Missing required fields' });
       }
+      if (await isIneligibleStudent(stu_num)) {
+        return res.status(400).json({ message: 'Student is missing from Student Tracking or has an excluded status.' });
+      }
 
       const newRecord = await SportsRegisteredStudents.create({
         sports_course,
@@ -275,6 +288,10 @@ const sportsRegisteredStudentsController = {
       const record = await SportsRegisteredStudents.findByPk(id);
       if (!record) {
         return res.status(404).json({ message: 'Record not found' });
+      }
+      const nextStudentNumber = stu_num === undefined ? record.stu_num : stu_num;
+      if (await isIneligibleStudent(nextStudentNumber)) {
+        return res.status(400).json({ message: 'Student is missing from Student Tracking or has an excluded status.' });
       }
 
       const updateData = {};

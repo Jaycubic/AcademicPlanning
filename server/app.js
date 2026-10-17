@@ -30,6 +30,10 @@ const startcacheMidTermFacultyFeedback = require('./service/cacheMidTermSemFacul
 const startmigrateSportsStudentUniqueScheduleCron = require('./service/migrateSportsStudentUniqueSchedule.js');
 const startSportsRegisteredStudentsCron = require('./service/cacheSportsRegisteredStudents.js');
 const { startCronJob: startGenerateSportsAttendanceCron } = require('./service/generateSportsAttendance.js');
+const {
+  auditSportsStudentTracking,
+  scheduleSportsStudentTrackingAudit,
+} = require('./service/sportsStudentTrackingAudit.js');
 const { startMasterClassBoostCronJob } = require('./service/generateMasterClassAttendanceBoost.js');
 const startCacheSportsAttendanceCron = require('./service/cacheSportsAttendance.js');
 const startCacheCronDegreeProgressAudit = require('./service/cacheDegreeProgressAudit.js');
@@ -358,6 +362,7 @@ let _server; // will hold our running server
 // Function to start server
 const startServer = async () => {
   await sequelize.sync();
+  await auditSportsStudentTracking();
   const PORT = process.env.PORT || 5050;
   _server = server.listen(PORT, '0.0.0.0', () => {
     startCronJob();
@@ -369,6 +374,7 @@ const startServer = async () => {
     startcacheMidTermFacultyFeedback();
     startmigrateSportsStudentUniqueScheduleCron();
     startSportsRegisteredStudentsCron();
+    scheduleSportsStudentTrackingAudit(cron);
     startGenerateSportsAttendanceCron();
     startMasterClassBoostCronJob();
     startCacheSportsAttendanceCron();

@@ -12,8 +12,13 @@ export const isChildActive = (child, pathname) => {
 /**
  * Finds the navigation group containing a child active for the pathname.
  */
-export const findActiveGroup = (navData, pathname) =>
-  navData.find(item => item.type === 'group' && item.children.some(c => isChildActive(c, pathname)));
+export const findActiveGroup = (navData, pathname) => {
+  const group = navData.find(item => item.type === 'group' && item.children.some(c => isChildActive(c, pathname)));
+  if (group) return group;
+
+  const directMatch = navData.find(item => !item.type || item.type !== 'group' ? isChildActive(item, pathname) : false);
+  return directMatch ? { type: 'group', name: directMatch.name, children: [directMatch] } : undefined;
+};
 
 /**
  * Picks the landing href for a group based on the user's role.

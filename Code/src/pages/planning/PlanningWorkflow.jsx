@@ -1,6 +1,7 @@
 // Code/src/pages/planning/PlanningWorkflow.jsx
 import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, useParams } from 'react-router-dom';
+import { getStageKeyFromSlug, getStageSlug } from '../../components/planning/workflow/stageRoutes';
 import {
   Box,
   Flex,
@@ -45,8 +46,9 @@ const STAGE_COMPONENTS = {
 };
 
 export default function PlanningWorkflow() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { cycleId: routeCycleId, stage: routeStage } = useParams();
   const toast = useToast();
 
   const reopenDisclosure = useDisclosure();
@@ -67,7 +69,7 @@ export default function PlanningWorkflow() {
   }, [rawCycles]);
 
   // Selected Cycle ID
-  const cycleIdParam = searchParams.get('cycle');
+  const cycleIdParam = routeCycleId ?? searchParams.get('cycle');
   const selectedCycleId = useMemo(() => {
     if (cycleIdParam) return Number(cycleIdParam);
     if (cycles.length > 0) return cycles[0].id;
@@ -78,12 +80,6 @@ export default function PlanningWorkflow() {
     if (!selectedCycleId || !cycles.length) return null;
     return cycles.find(c => c.id === selectedCycleId) || cycles[0];
   }, [selectedCycleId, cycles]);
-
-  useEffect(() => {
-    if (currentCycle && currentCycle.workflow_version !== 2) {
-      navigate(`/planning/console?cycle=${encodeURIComponent(currentCycle.id)}`, { replace: true });
-    }
-  }, [currentCycle, navigate]);
 
   // 2. Load stages for the selected cycle
   const {
@@ -102,7 +98,7 @@ export default function PlanningWorkflow() {
   }, [stagesData]);
 
   // Active Stage Key
-  const stageKeyParam = searchParams.get('stage');
+  const stageKeyParam = routeStage ? getStageKeyFromSlug(routeStage) : searchParams.get('stage');
   const activeStageKey = useMemo(() => {
     if (stageKeyParam) return stageKeyParam.toUpperCase();
     if (stages.length > 0) {
@@ -122,17 +118,14 @@ export default function PlanningWorkflow() {
 
   // Handlers for switching cycle / stage
   const handleSelectCycle = (cycleId) => {
-    setSearchParams(prev => {
-      prev.set('cycle', String(cycleId));
-      return prev;
-    });
+    if (!cycleId) return;
+    const nextStage = getStageSlug(activeStageKey);
+    navigate(`/planning/${encodeURIComponent(cycleId)}/${nextStage}`);
   };
 
   const handleSelectStage = (stageKey) => {
-    setSearchParams(prev => {
-      prev.set('stage', stageKey);
-      return prev;
-    });
+    if (!selectedCycleId) return;
+    navigate(`/planning/${encodeURIComponent(selectedCycleId)}/${getStageSlug(stageKey)}`);
   };
 
   // Stage Action Handlers

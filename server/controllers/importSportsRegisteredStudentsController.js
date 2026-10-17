@@ -7,6 +7,8 @@ const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const SportsCourseSetup = require('../models/SportsCourseSetup');
 const SportsAddDropStaging = require('../models/SportsAddDropStaging');
 const { parseSportsTerm } = require('../utils/sportsTerm');
+const { getDisqualifiedStudentKeysFromTracking } = require('../service/sportsStudentEligibilityLookup');
+const { studentNumberKey } = require('../utils/sportsStudentEligibility');
 
 async function findUserRowWithRefreshToken() {
   const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
@@ -129,7 +131,16 @@ async function importSportsRegisteredStudentsData() {
     if (invalidTermRows.length > 0) {
       return { success: false, message: `Term is required and must be a positive number. Invalid row(s): ${invalidTermRows.slice(0, 10).join(', ')}.` };
     }
-    console.log(`[ImportSportsReg] Prepared ${upsertDataList.length} rows for insert.`);
+    const disqualifiedKeys = await getDisqualifiedStudentKeysFromTracking(
+      upsertDataList.map(row => row.stu_num)
+    );
+    const excludedCount = upsertDataList.filter(row =>
+      disqualifiedKeys.has(studentNumberKey(row.stu_num))
+    ).length;
+    upsertDataList = upsertDataList.filter(row =>
+      !disqualifiedKeys.has(studentNumberKey(row.stu_num))
+    );
+    console.log(`[ImportSportsReg] Prepared ${upsertDataList.length} eligible rows; excluded ${excludedCount} ineligible rows.`);
 
     // Use Transaction
     const transactionResult = await sequelize.transaction(async (t) => {
@@ -160,7 +171,10 @@ async function importSportsRegisteredStudentsData() {
       if (errorCount > 0) {
         return { success: false, message: `Partial import: ${successCount}/${total} imported. Errors: ${errors.slice(0, 3).join('; ')}` };
       }
-      return { success: true, message: `Successfully imported ${successCount} records.` };
+      return {
+        success: true,
+        message: `Successfully imported ${successCount} records; excluded ${excludedCount} ineligible student record(s).`,
+      };
     });
 
     return transactionResult;
@@ -435,7 +449,16 @@ async function importAddDropData() {
     if (invalidTermRows.length > 0) {
       return { success: false, message: `Term is required and must be a positive number. Invalid Add/Drop row(s): ${invalidTermRows.slice(0, 10).join(', ')}.` };
     }
-    console.log(`[ImportAddDrop] Prepared ${upsertDataList.length} rows for insert into Staging.`);
+    const disqualifiedKeys = await getDisqualifiedStudentKeysFromTracking(
+      upsertDataList.map(row => row.stu_num)
+    );
+    const excludedCount = upsertDataList.filter(row =>
+      disqualifiedKeys.has(studentNumberKey(row.stu_num))
+    ).length;
+    upsertDataList = upsertDataList.filter(row =>
+      !disqualifiedKeys.has(studentNumberKey(row.stu_num))
+    );
+    console.log(`[ImportAddDrop] Prepared ${upsertDataList.length} eligible rows; excluded ${excludedCount} ineligible rows.`);
 
     // Use Transaction to populate Staging
     await sequelize.transaction(async (t) => {
@@ -451,6 +474,9 @@ async function importAddDropData() {
     // Trigger logic processing (Asynchronous or Synchronous? User said "system will just import... and then script will automatically Build")
     // We will run it and return the result of the processing.
     const processResult = await processAddDropLogic();
+    if (processResult.success) {
+      processResult.message += ` Excluded ${excludedCount} ineligible student record(s) from staging.`;
+    }
     return processResult;
 
   } catch (e) {

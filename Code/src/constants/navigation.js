@@ -38,21 +38,7 @@ export const NAVIGATION_DATA = [
   { name: 'My Profile', href: '/my-profile', icon: UserCircleIcon, roles: ['Visiting Faculty'] },
   { name: 'My Payments', href: '/my-payments', icon: ClipboardDocumentCheckIcon, roles: ['Visiting Faculty'] },
 
-  // Group: Academic Planning
-  {
-    type: 'group',
-    name: 'Academic Planning',
-    icon: AcademicCapIcon,
-    children: [
-      { name: 'Planning Workflow (v2)', href: '/planning/workflow', icon: Cog8ToothIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'], activePrefixes: ['/planning/workflow'] },
-      { name: 'Planning Console', href: '/planning/console', icon: Cog8ToothIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'], landingRoles: ['admin', 'Faculty', 'user', 'AdminLite'], activePrefixes: ['/planning/console'] },
-      { name: 'Course Allocation', href: '/annexureStudent', icon: CalendarIcon, roles: ['admin', 'Faculty'] },
-      { name: 'Planning Grid', href: '/planning/grid', icon: TableCellsIcon, roles: ['admin'], activePrefixes: ['/planning/grid'] },
-      { name: 'Faculty Assignment', href: '/planning/workspace', icon: UserPlusIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'], activePrefixes: ['/planning/workspace'] },
-      { name: 'Dean Review', href: '/planning/review', icon: ClipboardDocumentCheckIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'], activePrefixes: ['/planning/review'] },
-      { name: 'Reports & Export', href: '/planning/reports', icon: DocumentChartBarIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'], activePrefixes: ['/planning/reports'] },
-    ],
-  },
+  { name: 'Academic Planning', href: '/planning', icon: AcademicCapIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'], activePrefixes: ['/planning'] },
 
   // Group: Academic Audit
   {

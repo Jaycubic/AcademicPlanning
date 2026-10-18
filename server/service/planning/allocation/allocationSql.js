@@ -48,14 +48,14 @@ function buildAllocationInsertSql(params) {
 
   const allocClassSql = `
     CASE
-      WHEN UPPER(TRIM(COALESCE(a.attribute, ''))) = ANY(:mandatoryAttributes) THEN 'CORE'
+      WHEN UPPER(TRIM(COALESCE(a.attribute, ''))) IN (:mandatoryAttributes) THEN 'CORE'
       ELSE 'ELECTIVE'
     END
   `;
 
   const statusSql = `
     CASE
-      WHEN UPPER(TRIM(COALESCE(a.attribute, ''))) = ANY(:mandatoryAttributes) THEN 'ALLOCATED'
+      WHEN UPPER(TRIM(COALESCE(a.attribute, ''))) IN (:mandatoryAttributes) THEN 'ALLOCATED'
       ELSE 'ELIGIBLE'
     END
   `;
@@ -143,7 +143,7 @@ function buildAllocationInsertSql(params) {
       WHERE s.major IS NOT NULL
         AND TRIM(s.major) != ''
         AND a.academic_year = :academicYear
-        AND a.batch = ANY(:batches)
+        AND a.batch IN (:batches)
         AND UPPER(TRIM(COALESCE(a.category, ''))) = 'MAJOR'
 
       UNION ALL
@@ -175,7 +175,7 @@ function buildAllocationInsertSql(params) {
       WHERE s.secondary_major IS NOT NULL
         AND TRIM(s.secondary_major) != ''
         AND a.academic_year = :academicYear
-        AND a.batch = ANY(:batches)
+        AND a.batch IN (:batches)
         AND UPPER(TRIM(COALESCE(a.category, ''))) = 'MAJOR'
 
       UNION ALL
@@ -207,7 +207,7 @@ function buildAllocationInsertSql(params) {
       WHERE s.minor IS NOT NULL
         AND TRIM(s.minor) != ''
         AND a.academic_year = :academicYear
-        AND a.batch = ANY(:batches)
+        AND a.batch IN (:batches)
         AND UPPER(TRIM(COALESCE(a.category, ''))) = 'MINOR'
 
       UNION ALL
@@ -236,7 +236,7 @@ function buildAllocationInsertSql(params) {
       JOIN app.annexure a
         ON UPPER(TRIM(a.batch)) = UPPER(TRIM(s.batch))
       WHERE a.academic_year = :academicYear
-        AND a.batch = ANY(:batches)
+        AND a.batch IN (:batches)
         AND (
           a.category IS NULL
           OR UPPER(TRIM(a.category)) NOT IN ('MAJOR', 'MINOR')

@@ -18,6 +18,9 @@ describe('Allocation SQL', () => {
     assert.match(sql, /audit\.major/);
     assert.match(sql, /audit\.minor/);
     assert.match(sql, /source_priority ASC/);
+    assert.match(sql, /a\.batch IN \(:batches\)/);
+    assert.match(sql, /UPPER\(TRIM\(COALESCE\(a\.attribute, ''\)\)\) IN \(:mandatoryAttributes\)/);
+    assert.doesNotMatch(sql, /ANY\(:/);
     assert.match(sql, /'COMPLETED', 'ENROLLED'/);
     assert.doesNotMatch(sql, /:excludeCompleted/);
     assert.deepEqual(replacements, {

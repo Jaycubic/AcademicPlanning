@@ -317,7 +317,7 @@ async function getSetup(cycleId) {
 
   const selectedStudentBatches = scope.selected_batches;
   const selectedBatchPredicate = selectedStudentBatches.length > 0
-    ? 'AND batch = ANY(:selectedBatches)'
+    ? 'AND batch IN (:selectedBatches)'
     : 'AND false';
   const [declaredMajorsMinorsRows, undeclaredStudentRows, undeclaredStudentCountRows] = await Promise.all([
     sequelize.query(

@@ -304,7 +304,7 @@ async function forceAllocate(cycleId, body, user = null) {
       `${STUDENT_PROFILE_CTE}
        SELECT student_id, batch, major, secondary_major AS "secondaryMajor", minor
        FROM student_profiles
-       WHERE student_id = ANY(:studentIds)`,
+       WHERE student_id IN (:studentIds)`,
       { replacements: { studentIds }, type: QueryTypes.SELECT }
     ),
     PlanAllocation.findAll({
@@ -321,11 +321,11 @@ async function forceAllocate(cycleId, body, user = null) {
        FROM (
          SELECT student_id, course_code, enrollment_status
          FROM app.degreeprogressaudit
-         WHERE student_id = ANY(:studentIds)
+         WHERE student_id IN (:studentIds)
          UNION ALL
          SELECT student_id, course_code, enrollment_status
          FROM app.pg_degree_progress_audit
-         WHERE student_id = ANY(:studentIds)
+         WHERE student_id IN (:studentIds)
        ) audit
        WHERE course_code IS NOT NULL
          AND UPPER(TRIM(COALESCE(enrollment_status, ''))) IN ('COMPLETED', 'ENROLLED')`,

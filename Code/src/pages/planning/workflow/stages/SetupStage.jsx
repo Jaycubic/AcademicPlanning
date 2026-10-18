@@ -1,11 +1,13 @@
 // Code/src/pages/planning/workflow/stages/SetupStage.jsx
-import React, { useState, useEffect } from 'react';
+import { useCallback, useState, useEffect } from 'react';
+import PropTypes from 'prop-types';
 import {
   Box,
   Heading,
   Text,
   VStack,
   HStack,
+  Stack,
   SimpleGrid,
   Checkbox,
   Button,
@@ -14,7 +16,6 @@ import {
   AlertIcon,
   AlertTitle,
   AlertDescription,
-  Divider,
   Switch,
   FormControl,
   FormLabel,
@@ -24,16 +25,29 @@ import {
   useToast,
   Tag,
   TagLabel,
-  TagCloseButton,
   Icon,
-  Tooltip,
+  Tabs,
+  TabList,
+  TabPanels,
+  Tab,
+  TabPanel,
+  Input,
+  InputGroup,
+  InputLeftElement,
+  Accordion,
+  AccordionItem,
+  AccordionButton,
+  AccordionPanel,
+  AccordionIcon,
 } from '@chakra-ui/react';
 import {
   ExclamationCircleIcon,
   ExclamationTriangleIcon,
   InformationCircleIcon,
   CheckCircleIcon,
-  ArrowPathIcon,
+  MagnifyingGlassIcon,
+  ArrowLeftIcon,
+  ArrowRightIcon,
 } from '@heroicons/react/24/outline';
 import { setupService } from '../../../../services/planning/setupService';
 
@@ -43,7 +57,7 @@ const SEVERITY_BADGES = {
   INFO:    { colorScheme: 'blue', icon: InformationCircleIcon, label: 'INFO' },
 };
 
-export default function SetupStage({ cycle, stage, onDataMutated }) {
+export default function SetupStage({ cycle, onDataMutated }) {
   const toast = useToast();
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -54,10 +68,11 @@ export default function SetupStage({ cycle, stage, onDataMutated }) {
   const [mandatoryAttributes, setMandatoryAttributes] = useState([]);
   const [electiveAttributes, setElectiveAttributes] = useState([]);
   const [excludeCompleted, setExcludeCompleted] = useState(true);
+  const [batchSearch, setBatchSearch] = useState('');
 
   const cycleId = cycle?.id || cycle?.cycle_id;
 
-  const loadSetup = async () => {
+  const loadSetup = useCallback(async () => {
     if (!cycleId) return;
     setIsLoading(true);
     try {
@@ -80,11 +95,11 @@ export default function SetupStage({ cycle, stage, onDataMutated }) {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [cycleId, toast]);
 
   useEffect(() => {
     loadSetup();
-  }, [cycleId]);
+  }, [loadSetup]);
 
   const handleToggleBatch = (batch) => {
     setSelectedBatches(prev =>
@@ -162,6 +177,15 @@ export default function SetupStage({ cycle, stage, onDataMutated }) {
     );
   }
 
+  SetupStage.propTypes = {
+    cycle: PropTypes.shape({
+      id: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+      cycle_id: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+      academic_year: PropTypes.string,
+    }).isRequired,
+    onDataMutated: PropTypes.func,
+  };
+
   const scope = setupData?.scope || {};
   const inScopeBatches = scope.in_scope || [];
   const missingAnnexure = scope.missing_annexure || [];
@@ -174,16 +198,24 @@ export default function SetupStage({ cycle, stage, onDataMutated }) {
   const totalStudentsSelected = inScopeBatches
     .filter(b => selectedBatches.includes(b.batch))
     .reduce((acc, b) => acc + (b.total_students || 0), 0);
+  const filteredBatches = inScopeBatches.filter(b =>
+    b.batch.toLowerCase().includes(batchSearch.trim().toLowerCase())
+  );
+  const discrepancyCount = missingAnnexure.length + missingStudents.length;
 
   return (
-    <VStack align="stretch" spacing={6}>
+    <VStack align="stretch" spacing={4}>
       {/* 1. Summary Line (Phase 3 spec: No stat-card wall; one summary line) */}
       <Box
-        p={4}
-        bg="gray.50"
+        position="sticky"
+        top={0}
+        zIndex={2}
+        p={3}
+        bg="white"
         borderRadius="12px"
         border="1px solid"
         borderColor="gray.200"
+        boxShadow="sm"
       >
         <HStack justify="space-between" wrap="wrap" spacing={4}>
           <HStack spacing={3}>
@@ -191,12 +223,13 @@ export default function SetupStage({ cycle, stage, onDataMutated }) {
               Academic Year: <Badge colorScheme="purple">{setupData?.academic_year || cycle?.academic_year}</Badge>
             </Text>
             <Text fontSize="sm" color="gray.600">
-              Selected: <strong>{selectedBatches.length}</strong> of {inScopeBatches.length} cohorts
-              ({totalStudentsSelected.toLocaleString()} students)
+              {selectedBatches.length} of {inScopeBatches.length} eligible cohorts
+              <Text as="span" color="gray.400"> · </Text>
+              {totalStudentsSelected.toLocaleString()} students
             </Text>
           </HStack>
 
-          <HStack spacing={2}>
+          <HStack spacing={2} wrap="wrap">
             {blockerCount > 0 ? (
               <Badge colorScheme="red" px={2} py={0.5} borderRadius="full">
                 {blockerCount} Blocker{blockerCount > 1 ? 's' : ''}
@@ -216,284 +249,326 @@ export default function SetupStage({ cycle, stage, onDataMutated }) {
                 Prior: {setupData.prior_cycle.name}
               </Badge>
             )}
-          </HStack>
-        </HStack>
-      </Box>
-
-      {/* 2. Planning Scope (Cohort Selection) */}
-      <Box
-        p={5}
-        bg="white"
-        borderRadius="14px"
-        border="1px solid"
-        borderColor="gray.200"
-      >
-        <HStack justify="space-between" mb={3}>
-          <Box>
-            <Heading size="xs" textTransform="uppercase" letterSpacing="wider" color="gray.700">
-              Cohort / Batch Scope
-            </Heading>
-            <Text fontSize="xs" color="gray.500">
-              Select which student batches are included in this planning cycle.
-            </Text>
-          </Box>
-          <HStack spacing={2}>
-            <Button size="xs" variant="outline" onClick={handleSelectAllBatches}>
-              Select All
-            </Button>
-            <Button size="xs" variant="ghost" onClick={handleDeselectAllBatches}>
-              Clear
-            </Button>
-          </HStack>
-        </HStack>
-
-        <SimpleGrid columns={{ base: 1, sm: 2, md: 3, lg: 4 }} spacing={3} mt={3}>
-          {inScopeBatches.map(b => {
-            const isChecked = selectedBatches.includes(b.batch);
-            return (
-              <Box
-                key={b.batch}
-                p={3}
-                borderRadius="10px"
-                border="1px solid"
-                borderColor={isChecked ? 'blue.300' : 'gray.200'}
-                bg={isChecked ? 'blue.50' : 'white'}
-                transition="all 0.15s"
-                cursor="pointer"
-                onClick={() => handleToggleBatch(b.batch)}
-              >
-                <HStack justify="space-between" align="center">
-                  <Checkbox
-                    isChecked={isChecked}
-                    onChange={() => handleToggleBatch(b.batch)}
-                    colorScheme="blue"
-                    onClick={e => e.stopPropagation()}
-                  >
-                    <Text fontSize="sm" fontWeight="600" color="gray.800">
-                      {b.batch}
-                    </Text>
-                  </Checkbox>
-                  <Badge colorScheme="gray" fontSize="xs">
-                    {b.total_students} sts
-                  </Badge>
-                </HStack>
-                <HStack spacing={1} mt={1} pl={6} fontSize="11px" color="gray.500">
-                  <Text>{b.with_major} with major</Text>
-                  {b.without_major > 0 && (
-                    <Text color="orange.600">({b.without_major} undeclared)</Text>
-                  )}
-                </HStack>
-              </Box>
-            );
-          })}
-        </SimpleGrid>
-
-        {/* Scope Anomalies (if batches missing Annexure or students) */}
-        {(missingAnnexure.length > 0 || missingStudents.length > 0) && (
-          <Box mt={4} p={3} bg="amber.50" borderRadius="8px" border="1px dashed" borderColor="amber.300">
-            <Text fontSize="xs" fontWeight="700" color="amber.900" mb={1}>
-              Scope Discrepancies (Not Silently Dropped):
-            </Text>
-            {missingAnnexure.map(m => (
-              <Text key={m.batch} fontSize="xs" color="amber.800">
-                • <strong>{m.batch}</strong>: Has {m.total_students} students in StudentsMajorMinor, but NO courses in Annexure.
-              </Text>
-            ))}
-            {missingStudents.map(m => (
-              <Text key={m.batch} fontSize="xs" color="amber.800">
-                • <strong>{m.batch}</strong>: Has course offerings in Annexure, but 0 enrolled students.
-              </Text>
-            ))}
-          </Box>
-        )}
-      </Box>
-
-      {/* 3. Course Attribute Rules Configuration */}
-      <Box
-        p={5}
-        bg="white"
-        borderRadius="14px"
-        border="1px solid"
-        borderColor="gray.200"
-      >
-        <Heading size="xs" textTransform="uppercase" letterSpacing="wider" color="gray.700" mb={1}>
-          Course Attribute Rules
-        </Heading>
-        <Text fontSize="xs" color="gray.500" mb={4}>
-          Classify course attributes into Mandatory (auto-allocated to all qualifying students) vs Elective (allocated via preference imports). Click an attribute tag to move it between categories.
-        </Text>
-
-        <SimpleGrid columns={{ base: 1, md: 2 }} spacing={6}>
-          {/* Mandatory Attributes */}
-          <Box p={4} borderRadius="10px" bg="blue.50" border="1px solid" borderColor="blue.200">
-            <HStack justify="space-between" mb={3}>
-              <Text fontSize="sm" fontWeight="700" color="blue.900">
-                Mandatory Allocation Attributes
-              </Text>
-              <Badge colorScheme="blue">{mandatoryAttributes.length}</Badge>
-            </HStack>
-            <HStack wrap="wrap" spacing={2}>
-              {mandatoryAttributes.map(attr => (
-                <Tooltip key={attr} label="Click to move to Elective" placement="top">
-                  <Tag
-                    size="md"
-                    colorScheme="blue"
-                    borderRadius="full"
-                    cursor="pointer"
-                    _hover={{ opacity: 0.8 }}
-                    onClick={() => moveToElective(attr)}
-                  >
-                    <TagLabel>{attr}</TagLabel>
-                    <TagCloseButton onClick={(e) => { e.stopPropagation(); moveToElective(attr); }} />
-                  </Tag>
-                </Tooltip>
-              ))}
-            </HStack>
-          </Box>
-
-          {/* Elective Attributes */}
-          <Box p={4} borderRadius="10px" bg="purple.50" border="1px solid" borderColor="purple.200">
-            <HStack justify="space-between" mb={3}>
-              <Text fontSize="sm" fontWeight="700" color="purple.900">
-                Elective / Preference Attributes
-              </Text>
-              <Badge colorScheme="purple">{electiveAttributes.length}</Badge>
-            </HStack>
-            <HStack wrap="wrap" spacing={2}>
-              {electiveAttributes.map(attr => (
-                <Tooltip key={attr} label="Click to move to Mandatory" placement="top">
-                  <Tag
-                    size="md"
-                    colorScheme="purple"
-                    borderRadius="full"
-                    cursor="pointer"
-                    _hover={{ opacity: 0.8 }}
-                    onClick={() => moveToMandatory(attr)}
-                  >
-                    <TagLabel>{attr}</TagLabel>
-                    <TagCloseButton onClick={(e) => { e.stopPropagation(); moveToMandatory(attr); }} />
-                  </Tag>
-                </Tooltip>
-              ))}
-            </HStack>
-          </Box>
-        </SimpleGrid>
-
-        <HStack spacing={6} mt={5} pt={4} borderTop="1px solid" borderColor="gray.100">
-          <FormControl display="flex" alignItems="center">
-            <Switch
-              id="exclude-completed"
-              isChecked={excludeCompleted}
-              onChange={e => setExcludeCompleted(e.target.checked)}
+            <Button
+              size="sm"
               colorScheme="blue"
-              mr={3}
-            />
-            <Box>
-              <FormLabel htmlFor="exclude-completed" mb="0" fontSize="sm" fontWeight="600">
-                Exclude Completed Courses
-              </FormLabel>
-              <FormHelperText fontSize="xs">
-                Students will not be re-allocated courses they have already passed in prior terms.
-              </FormHelperText>
-            </Box>
-          </FormControl>
+              onClick={handleSave}
+              isLoading={isSaving}
+              loadingText="Saving..."
+            >
+              Save setup
+            </Button>
+          </HStack>
         </HStack>
       </Box>
 
-      {/* 4. Data Readiness Checks */}
-      <Box
-        p={5}
-        bg="white"
-        borderRadius="14px"
-        border="1px solid"
-        borderColor="gray.200"
-      >
-        <Heading size="xs" textTransform="uppercase" letterSpacing="wider" color="gray.700" mb={1}>
-          Data Readiness Findings
-        </Heading>
-        <Text fontSize="xs" color="gray.500" mb={4}>
-          System checks verifying whether Annexure and student records can support allocation.
-        </Text>
+      <Tabs colorScheme="blue" variant="enclosed">
+        <TabList overflowX="auto" whiteSpace="nowrap">
+          <Tab>
+            Cohort scope <Badge ml={2} colorScheme="blue">{selectedBatches.length}/{inScopeBatches.length}</Badge>
+          </Tab>
+          <Tab>
+            Course rules <Badge ml={2} colorScheme="gray">{mandatoryAttributes.length + electiveAttributes.length}</Badge>
+          </Tab>
+          <Tab>
+            Data readiness
+            {blockerCount > 0 && <Badge ml={2} colorScheme="red">{blockerCount}</Badge>}
+            {warningCount > 0 && <Badge ml={1} colorScheme="orange">{warningCount}</Badge>}
+          </Tab>
+        </TabList>
 
-        <VStack align="stretch" spacing={3}>
-          {readiness.map(finding => {
-            const badgeMeta = SEVERITY_BADGES[finding.severity] || SEVERITY_BADGES.INFO;
-            return (
-              <Box
-                key={finding.code}
-                p={4}
-                borderRadius="10px"
-                border="1px solid"
-                borderColor={
-                  finding.severity === 'BLOCKER'
-                    ? 'red.200'
-                    : finding.severity === 'WARNING'
-                    ? 'orange.200'
-                    : 'blue.200'
-                }
-                bg={
-                  finding.severity === 'BLOCKER'
-                    ? 'red.50'
-                    : finding.severity === 'WARNING'
-                    ? 'orange.50'
-                    : 'blue.50'
-                }
-              >
-                <HStack justify="space-between" align="flex-start" mb={1}>
-                  <HStack spacing={2}>
-                    <Icon
-                      as={badgeMeta.icon}
-                      boxSize={5}
-                      color={
-                        finding.severity === 'BLOCKER'
-                          ? 'red.600'
-                          : finding.severity === 'WARNING'
-                          ? 'orange.600'
-                          : 'blue.600'
-                      }
-                    />
-                    <Text fontSize="sm" fontWeight="700" color="gray.800">
-                      {finding.title}
-                    </Text>
-                  </HStack>
-                  <Badge colorScheme={badgeMeta.colorScheme}>{badgeMeta.label}</Badge>
+        <TabPanels>
+          <TabPanel px={0}>
+            <Box p={5} bg="white" borderRadius="0 0 14px 14px" border="1px solid" borderTop="0" borderColor="gray.200">
+              <HStack justify="space-between" align="flex-start" mb={4} wrap="wrap">
+                <Box>
+                  <Heading size="sm" color="gray.800">Choose cohorts for this planning cycle</Heading>
+                  <Text fontSize="sm" color="gray.500" mt={1}>
+                    Only cohorts with both Annexure courses and student records can be included.
+                  </Text>
+                </Box>
+                <HStack spacing={2}>
+                  <Button size="sm" variant="outline" onClick={handleSelectAllBatches} isDisabled={!inScopeBatches.length}>
+                    Select all eligible
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={handleDeselectAllBatches} isDisabled={!selectedBatches.length}>
+                    Clear selection
+                  </Button>
                 </HStack>
-                <Text fontSize="xs" color="gray.700" pl={7} mb={2}>
-                  {finding.message}
-                </Text>
+              </HStack>
 
-                {finding.sample && finding.sample.length > 0 && (
-                  <Box pl={7} mt={1}>
-                    <Text fontSize="11px" fontWeight="600" color="gray.500">
-                      Sample ({finding.sample.length}):
-                    </Text>
-                    <HStack wrap="wrap" spacing={1} mt={1}>
-                      {finding.sample.map((item, idx) => (
-                        <Badge key={idx} variant="outline" fontSize="10px" colorScheme="gray">
-                          {item}
-                        </Badge>
-                      ))}
-                    </HStack>
+              {inScopeBatches.length > 0 ? (
+                <>
+                  <InputGroup size="sm" mb={3} maxW="sm">
+                    <InputLeftElement pointerEvents="none">
+                      <Icon as={MagnifyingGlassIcon} color="gray.400" />
+                    </InputLeftElement>
+                    <Input
+                      aria-label="Search eligible cohorts"
+                      placeholder="Find a cohort"
+                      value={batchSearch}
+                      onChange={e => setBatchSearch(e.target.value)}
+                    />
+                  </InputGroup>
+                  <Box maxH="420px" overflowY="auto" pr={2}>
+                    {filteredBatches.length ? (
+                      <SimpleGrid columns={{ base: 1, sm: 2, md: 3 }} spacing={2}>
+                        {filteredBatches.map(b => {
+                          const isChecked = selectedBatches.includes(b.batch);
+                          return (
+                            <Box
+                              key={b.batch}
+                              p={3}
+                              borderRadius="10px"
+                              border="1px solid"
+                              borderColor={isChecked ? 'blue.300' : 'gray.200'}
+                              bg={isChecked ? 'blue.50' : 'white'}
+                              cursor="pointer"
+                              _hover={{ borderColor: 'blue.300', bg: 'blue.50' }}
+                              onClick={() => handleToggleBatch(b.batch)}
+                            >
+                              <HStack justify="space-between">
+                                <Checkbox
+                                  isChecked={isChecked}
+                                  onChange={() => handleToggleBatch(b.batch)}
+                                  colorScheme="blue"
+                                  onClick={e => e.stopPropagation()}
+                                >
+                                  <Text fontSize="sm" fontWeight="600" color="gray.800">{b.batch}</Text>
+                                </Checkbox>
+                                <Badge colorScheme="gray">{b.total_students.toLocaleString()} students</Badge>
+                              </HStack>
+                              <Text mt={1} pl={6} fontSize="xs" color="gray.500">
+                                {b.with_major.toLocaleString()} declared majors
+                                {b.without_major > 0 ? ` · ${b.without_major.toLocaleString()} undeclared` : ''}
+                              </Text>
+                            </Box>
+                          );
+                        })}
+                      </SimpleGrid>
+                    ) : (
+                      <Text py={6} textAlign="center" color="gray.500" fontSize="sm">
+                        No eligible cohorts match “{batchSearch}”.
+                      </Text>
+                    )}
                   </Box>
-                )}
-              </Box>
-            );
-          })}
-        </VStack>
-      </Box>
+                </>
+              ) : (
+                <Alert status="warning" borderRadius="md">
+                  <AlertIcon />
+                  <Box>
+                    <AlertTitle>No eligible cohorts found</AlertTitle>
+                    <AlertDescription fontSize="sm">
+                      There are no cohorts with both student records and Annexure courses for this academic year.
+                      Select-all is unavailable until the source data is corrected.
+                    </AlertDescription>
+                  </Box>
+                </Alert>
+              )}
 
-      {/* Save Action Bar */}
-      <HStack justify="flex-end" pt={2}>
-        <Button
-          colorScheme="blue"
-          onClick={handleSave}
-          isLoading={isSaving}
-          loadingText="Saving Setup..."
-          px={6}
-        >
-          Save Setup Configuration
-        </Button>
-      </HStack>
+              {discrepancyCount > 0 && (
+                <Accordion allowToggle mt={4}>
+                  <AccordionItem border="1px solid" borderColor="orange.200" borderRadius="md">
+                    <AccordionButton px={3} py={2}>
+                      <HStack flex="1" textAlign="left">
+                        <Text fontSize="sm" fontWeight="semibold" color="orange.800">Cohorts excluded from selection</Text>
+                        <Badge colorScheme="orange">{discrepancyCount}</Badge>
+                      </HStack>
+                      <AccordionIcon />
+                    </AccordionButton>
+                    <AccordionPanel pt={2}>
+                      <Text fontSize="xs" color="gray.600" mb={3}>
+                        These records are shown for investigation but are not selectable until both sources are available.
+                      </Text>
+                      <Box maxH="260px" overflowY="auto">
+                        <Stack spacing={2}>
+                          {missingAnnexure.map(m => (
+                            <HStack key={`annexure-${m.batch}`} justify="space-between" align="flex-start" fontSize="sm">
+                              <Text fontWeight="semibold">{m.batch}</Text>
+                              <Text color="orange.700" textAlign="right">
+                                {m.total_students.toLocaleString()} students · no Annexure courses
+                              </Text>
+                            </HStack>
+                          ))}
+                          {missingStudents.map(m => (
+                            <HStack key={`students-${m.batch}`} justify="space-between" align="flex-start" fontSize="sm">
+                              <Text fontWeight="semibold">{m.batch}</Text>
+                              <Text color="orange.700" textAlign="right">Annexure courses · no student records</Text>
+                            </HStack>
+                          ))}
+                        </Stack>
+                      </Box>
+                    </AccordionPanel>
+                  </AccordionItem>
+                </Accordion>
+              )}
+            </Box>
+          </TabPanel>
+
+          <TabPanel px={0}>
+            <Box p={5} bg="white" borderRadius="0 0 14px 14px" border="1px solid" borderTop="0" borderColor="gray.200">
+              <Heading size="sm" color="gray.800">How course attributes are classified</Heading>
+              <Text fontSize="sm" color="gray.600" mt={1} mb={4}>
+                These lists classify Annexure attribute labels as CORE or ELECTIVE for allocation.
+                They do not select cohorts or courses. CORE matches take precedence; labels that match neither list default to ELECTIVE.
+              </Text>
+
+              <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
+                <Box p={4} borderRadius="10px" bg="blue.50" border="1px solid" borderColor="blue.200">
+                  <HStack justify="space-between" mb={2}>
+                    <Box>
+                      <Text fontSize="sm" fontWeight="700" color="blue.900">Classified as CORE</Text>
+                      <Text fontSize="xs" color="blue.800">Courses matching any label in this list</Text>
+                    </Box>
+                    <Badge colorScheme="blue">{mandatoryAttributes.length}</Badge>
+                  </HStack>
+                  <VStack align="stretch" spacing={1}>
+                    {mandatoryAttributes.map(attr => (
+                      <HStack key={attr} justify="space-between" p={2} bg="white" borderRadius="md">
+                        <Tag size="sm" colorScheme="blue"><TagLabel>{attr}</TagLabel></Tag>
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          rightIcon={<Icon as={ArrowRightIcon} />}
+                          aria-label={`Move ${attr} to elective`}
+                          onClick={() => moveToElective(attr)}
+                        >
+                          Move to elective
+                        </Button>
+                      </HStack>
+                    ))}
+                    {!mandatoryAttributes.length && <Text fontSize="sm" color="gray.500">No CORE labels configured.</Text>}
+                  </VStack>
+                </Box>
+
+                <Box p={4} borderRadius="10px" bg="purple.50" border="1px solid" borderColor="purple.200">
+                  <HStack justify="space-between" mb={2}>
+                    <Box>
+                      <Text fontSize="sm" fontWeight="700" color="purple.900">Classified as ELECTIVE</Text>
+                      <Text fontSize="xs" color="purple.800">Courses matching any label in this list</Text>
+                    </Box>
+                    <Badge colorScheme="purple">{electiveAttributes.length}</Badge>
+                  </HStack>
+                  <VStack align="stretch" spacing={1}>
+                    {electiveAttributes.map(attr => (
+                      <HStack key={attr} justify="space-between" p={2} bg="white" borderRadius="md">
+                        <Tag size="sm" colorScheme="purple"><TagLabel>{attr}</TagLabel></Tag>
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          leftIcon={<Icon as={ArrowLeftIcon} />}
+                          aria-label={`Move ${attr} to core`}
+                          onClick={() => moveToMandatory(attr)}
+                        >
+                          Move to CORE
+                        </Button>
+                      </HStack>
+                    ))}
+                    {!electiveAttributes.length && <Text fontSize="sm" color="gray.500">No ELECTIVE labels configured.</Text>}
+                  </VStack>
+                </Box>
+              </SimpleGrid>
+
+              <FormControl display="flex" alignItems="center" mt={5} pt={4} borderTop="1px solid" borderColor="gray.100">
+                <Switch
+                  id="exclude-completed"
+                  isChecked={excludeCompleted}
+                  onChange={e => setExcludeCompleted(e.target.checked)}
+                  colorScheme="blue"
+                  mr={3}
+                />
+                <Box>
+                  <FormLabel htmlFor="exclude-completed" mb="0" fontSize="sm" fontWeight="600">
+                    Exclude completed courses
+                  </FormLabel>
+                  <FormHelperText fontSize="xs">
+                    Do not allocate a course to a student if records show they already completed it.
+                  </FormHelperText>
+                </Box>
+              </FormControl>
+            </Box>
+          </TabPanel>
+
+          <TabPanel px={0}>
+            <Box p={5} bg="white" borderRadius="0 0 14px 14px" border="1px solid" borderTop="0" borderColor="gray.200">
+              <HStack justify="space-between" align="flex-start" mb={4} wrap="wrap">
+                <Box>
+                  <Heading size="sm" color="gray.800">Data readiness findings</Heading>
+                  <Text fontSize="sm" color="gray.500" mt={1}>
+                    Checks on Annexure offerings and student records for this planning cycle.
+                  </Text>
+                </Box>
+                <HStack spacing={2}>
+                  <Badge colorScheme="red">{blockerCount} blockers</Badge>
+                  <Badge colorScheme="orange">{warningCount} warnings</Badge>
+                  <Badge colorScheme="blue">{readiness.filter(r => r.severity === 'INFO').length} info</Badge>
+                </HStack>
+              </HStack>
+
+              {readiness.length ? (
+                <SimpleGrid columns={{ base: 1, xl: 2 }} spacing={3}>
+                  {readiness.map(finding => {
+                    const badgeMeta = SEVERITY_BADGES[finding.severity] || SEVERITY_BADGES.INFO;
+                    const color = finding.severity === 'BLOCKER'
+                      ? { border: 'red.200', bg: 'red.50', icon: 'red.600' }
+                      : finding.severity === 'WARNING'
+                        ? { border: 'orange.200', bg: 'orange.50', icon: 'orange.600' }
+                        : { border: 'blue.200', bg: 'blue.50', icon: 'blue.600' };
+                    return (
+                      <Box
+                        key={finding.code}
+                        p={4}
+                        borderRadius="10px"
+                        border="1px solid"
+                        borderColor={color.border}
+                        bg={color.bg}
+                      >
+                        <HStack justify="space-between" align="flex-start" mb={2}>
+                          <HStack spacing={2}>
+                            <Icon as={badgeMeta.icon} boxSize={5} color={color.icon} />
+                            <Text fontSize="sm" fontWeight="700" color="gray.800">{finding.title}</Text>
+                          </HStack>
+                          <Badge colorScheme={badgeMeta.colorScheme}>{badgeMeta.label}</Badge>
+                        </HStack>
+                        <Text fontSize="sm" color="gray.700">{finding.message}</Text>
+                        {finding.sample?.length > 0 && (
+                          <Accordion allowToggle mt={3}>
+                            <AccordionItem border="0">
+                              <AccordionButton px={0} py={1}>
+                                <Text flex="1" textAlign="left" fontSize="xs" fontWeight="semibold">
+                                  View examples ({finding.sample.length})
+                                </Text>
+                                <AccordionIcon />
+                              </AccordionButton>
+                              <AccordionPanel px={0} pb={0}>
+                                <HStack wrap="wrap" spacing={1}>
+                                  {finding.sample.map((item, idx) => (
+                                    <Badge key={`${finding.code}-${idx}`} variant="outline" fontSize="10px" colorScheme="gray">
+                                      {item}
+                                    </Badge>
+                                  ))}
+                                </HStack>
+                              </AccordionPanel>
+                            </AccordionItem>
+                          </Accordion>
+                        )}
+                      </Box>
+                    );
+                  })}
+                </SimpleGrid>
+              ) : (
+                <Alert status="success" borderRadius="md">
+                  <Icon as={CheckCircleIcon} mr={3} />
+                  <Box>
+                    <AlertTitle>No readiness findings</AlertTitle>
+                    <AlertDescription fontSize="sm">No data issues were reported for this cycle.</AlertDescription>
+                  </Box>
+                </Alert>
+              )}
+            </Box>
+          </TabPanel>
+        </TabPanels>
+      </Tabs>
     </VStack>
   );
 }

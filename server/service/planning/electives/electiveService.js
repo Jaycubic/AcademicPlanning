@@ -21,7 +21,7 @@ function getUserId(user) {
  * @returns {Promise<{data: array[], total: number, page: number, pages: number}>}
  */
 async function getCourses(cycleId, query = {}) {
-  const { PlanCycle, PlanCourseDecision, PlanAllocation } = require('../../models/planning');
+  const { PlanCycle, PlanCourseDecision, PlanAllocation } = require('../../../models/planning');
   const sequelize = PlanCourseDecision.sequelize;
 
   const cycle = await PlanCycle.findByPk(cycleId);
@@ -148,7 +148,7 @@ async function getCourses(cycleId, query = {}) {
  * @returns {Promise<object>}
  */
 async function getStudentElectives(cycleId, studentId) {
-  const { PlanCycle, PlanAllocation, PlanCourseDecision } = require('../../models/planning');
+  const { PlanCycle, PlanAllocation, PlanCourseDecision } = require('../../../models/planning');
   const sequelize = PlanAllocation.sequelize;
 
   const cycle = await PlanCycle.findByPk(cycleId);
@@ -246,7 +246,7 @@ async function getStudentElectives(cycleId, studentId) {
 async function forceAllocate(cycleId, body, user = null) {
   await assertEditable(cycleId, 'ELECTIVES');
 
-  const { PlanCycle, PlanAllocation, PlanCourseDecision, StudentsMajorMinor, Annexure } = require('../../models/planning');
+  const { PlanCycle, PlanAllocation, PlanCourseDecision, StudentsMajorMinor, Annexure } = require('../../../models/planning');
   const sequelize = PlanAllocation.sequelize;
 
   const cycle = await PlanCycle.findByPk(cycleId);
@@ -294,7 +294,7 @@ async function forceAllocate(cycleId, body, user = null) {
   }
 
   // Load negative cross-listing rules for conflict checking
-  const { PlanCrossListingRule } = require('../../models/planning');
+  const { PlanCrossListingRule } = require('../../../models/planning');
   const rules = await PlanCrossListingRule.findAll({
     where: {
       cycle_id: cycleId,
@@ -431,7 +431,7 @@ async function forceAllocate(cycleId, body, user = null) {
 async function unforce(cycleId, body, user = null) {
   await assertEditable(cycleId, 'ELECTIVES');
 
-  const { PlanAllocation } = require('../../models/planning');
+  const { PlanAllocation } = require('../../../models/planning');
 
   const { student_id, course_code } = body;
 
@@ -476,7 +476,7 @@ async function unforce(cycleId, body, user = null) {
 async function release(cycleId, body, user = null) {
   await assertEditable(cycleId, 'ELECTIVES');
 
-  const { PlanAllocation } = require('../../models/planning');
+  const { PlanAllocation } = require('../../../models/planning');
 
   const { student_id, course_code } = body;
 
@@ -518,7 +518,7 @@ async function release(cycleId, body, user = null) {
  * @returns {Promise<array>}
  */
 async function getCreditShortfall(cycleId, query = {}) {
-  const { PlanCycle, PlanAllocation, StudentsMajorMinor } = require('../../models/planning');
+  const { PlanCycle, PlanAllocation, StudentsMajorMinor } = require('../../../models/planning');
   const sequelize = PlanAllocation.sequelize;
 
   const cycle = await PlanCycle.findByPk(cycleId);
@@ -587,7 +587,7 @@ async function getCreditShortfall(cycleId, query = {}) {
  * @returns {Promise<array>}
  */
 async function getNeedsReselect(cycleId) {
-  const { PlanCycle, PlanAllocation, PlanCourseDecision } = require('../../models/planning');
+  const { PlanCycle, PlanAllocation, PlanCourseDecision } = require('../../../models/planning');
   const sequelize = PlanAllocation.sequelize;
 
   const cycle = await PlanCycle.findByPk(cycleId);
@@ -639,7 +639,7 @@ async function getNeedsReselect(cycleId) {
 async function dropLowEnrolment(cycleId, body, user = null) {
   await assertEditable(cycleId, 'ELECTIVES');
 
-  const { PlanCourseDecision } = require('../../models/planning');
+  const { PlanCourseDecision } = require('../../../models/planning');
 
   const { rows = [], reason_code, reason } = body;
 
@@ -726,7 +726,7 @@ async function exportElectiveCourses(cycleId, query, wb) {
 }
 
 async function exportSelections(cycleId, query, wb) {
-  const { PlanAllocation } = require('../../models/planning');
+  const { PlanAllocation } = require('../../../models/planning');
   const sequelize = PlanAllocation.sequelize;
 
   const sql = `
@@ -764,7 +764,7 @@ async function exportSelections(cycleId, query, wb) {
 }
 
 async function exportForced(cycleId, query, wb) {
-  const { PlanAllocation } = require('../../models/planning');
+  const { PlanAllocation } = require('../../../models/planning');
   const sequelize = PlanAllocation.sequelize;
 
   const sql = `
@@ -833,7 +833,7 @@ async function exportCreditShortfall(cycleId, query, wb) {
 }
 
 async function exportStudentElectiveMatrix(cycleId, query, wb) {
-  const { PlanAllocation } = require('../../models/planning');
+  const { PlanAllocation } = require('../../../models/planning');
   const sequelize = PlanAllocation.sequelize;
 
   const sql = `

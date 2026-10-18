@@ -34,9 +34,9 @@ async function runAllocation(cycleId, user = null, opts = {}) {
     PlanStageState,
     PlanAllocation,
     PlanAllocationRun,
-  } = require('../../models/planning');
-  const StudentsMajorMinor = require('../../models/StudentsMajorMinor');
-  const Annexure = require('../../models/Annexure');
+  } = require('../../../models/planning');
+  const StudentsMajorMinor = require('../../../models/StudentsMajorMinor');
+  const Annexure = require('../../../models/Annexure');
   const sequelize = PlanAllocation.sequelize;
 
   const cycle = await PlanCycle.findByPk(cycleId);
@@ -283,7 +283,7 @@ async function runAllocation(cycleId, user = null, opts = {}) {
  * Lists allocation runs for a cycle.
  */
 async function getRuns(cycleId) {
-  const { PlanAllocationRun } = require('../../models/planning');
+  const { PlanAllocationRun } = require('../../../models/planning');
   return await PlanAllocationRun.findAll({
     where: { cycle_id: cycleId },
     order: [['created_at', 'DESC']],
@@ -294,7 +294,7 @@ async function getRuns(cycleId) {
  * Gets a single allocation run.
  */
 async function getRun(cycleId, runId) {
-  const { PlanAllocationRun } = require('../../models/planning');
+  const { PlanAllocationRun } = require('../../../models/planning');
   const run = await PlanAllocationRun.findOne({
     where: { id: runId, cycle_id: cycleId },
   });
@@ -310,7 +310,7 @@ async function getRun(cycleId, runId) {
  * Returns paginated allocation rows using query builder.
  */
 async function getRows(cycleId, query = {}) {
-  const { PlanAllocation } = require('../../models/planning');
+  const { PlanAllocation } = require('../../../models/planning');
   const { buildAllocationWhereClause } = require('./allocationQueryBuilder');
 
   const { whereSql, replacements } = buildAllocationWhereClause(cycleId, query);
@@ -353,7 +353,7 @@ async function getRows(cycleId, query = {}) {
  * Returns allocations for a specific student grouped into Core, Elective, and Conflicts.
  */
 async function getStudentAllocations(cycleId, studentId) {
-  const { PlanAllocation } = require('../../models/planning');
+  const { PlanAllocation } = require('../../../models/planning');
 
   const rows = await PlanAllocation.findAll({
     where: { cycle_id: cycleId, student_id: String(studentId) },
@@ -392,7 +392,7 @@ async function getStudentAllocations(cycleId, studentId) {
  * Returns all unacknowledged conflicts in the cycle.
  */
 async function getConflicts(cycleId, query = {}) {
-  const { PlanAllocation } = require('../../models/planning');
+  const { PlanAllocation } = require('../../../models/planning');
 
   const rows = await PlanAllocation.findAll({
     where: {
@@ -420,7 +420,7 @@ async function getConflicts(cycleId, query = {}) {
 async function acknowledgeConflict(cycleId, allocationId, user) {
   await assertEditable(cycleId, 'ALLOCATION');
 
-  const { PlanAllocation } = require('../../models/planning');
+  const { PlanAllocation } = require('../../../models/planning');
 
   const row = await PlanAllocation.findOne({
     where: { id: allocationId, cycle_id: cycleId },
@@ -455,8 +455,8 @@ async function acknowledgeConflict(cycleId, allocationId, user) {
 
 // ── Register Allocation Export ──────────────────────────────────────────────
 registerStageExport('ALLOCATION', async (cycle, query, wb) => {
-  const { PlanAllocation } = require('../../models/planning');
-  const StudentsMajorMinor = require('../../models/StudentsMajorMinor');
+  const { PlanAllocation } = require('../../../models/planning');
+  const StudentsMajorMinor = require('../../../models/StudentsMajorMinor');
 
   // Sheet 1: Allocated Core
   const coreRows = await PlanAllocation.findAll({

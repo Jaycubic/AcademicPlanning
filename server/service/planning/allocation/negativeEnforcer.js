@@ -157,9 +157,9 @@ function resolveStudentConflicts(student, allocationRows = [], historyCourseCode
 async function enforceNegativeCrossListing(params) {
   const { cycleId, excludeCompleted = true, onProgress } = params;
 
-  const { PlanCrossListingRule, PlanAllocation } = require('../../models/planning');
-  const StudentsMajorMinor = require('../../models/StudentsMajorMinor');
-  const DegreeProgressAudit = require('../../models/DegreeProgressAudit');
+  const { PlanCrossListingRule, PlanAllocation } = require('../../../models/planning');
+  const StudentsMajorMinor = require('../../../models/StudentsMajorMinor');
+  const DegreeProgressAudit = require('../../../models/DegreeProgressAudit');
   const sequelize = PlanAllocation.sequelize;
 
   // 1. Load active cycle rules

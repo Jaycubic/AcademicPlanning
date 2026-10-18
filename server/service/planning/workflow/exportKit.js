@@ -233,7 +233,7 @@ async function buildStageExportWorkbook(stageKey, cycle, query = {}, user = {}, 
 
   const wb = newWorkbook({ creator: user?.username || 'Academic Planning' }, { stream });
 
-  const { PlanStageState } = require('../../models/planning');
+  const { PlanStageState } = require('../../../models/planning');
   const stage = await PlanStageState.findOne({
     where: { cycle_id: cycle.id, stage_key: stageKey },
   });

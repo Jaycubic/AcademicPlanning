@@ -23,7 +23,7 @@ function getUserId(user) {
  * @returns {Promise<{data: array[], total: number}>}
  */
 async function getCourses(cycleId, query = {}) {
-  const { PlanCycle, PlanCoursePolicy, PlanCapacityReview, PlanCourseDecision } = require('../../models/planning');
+  const { PlanCycle, PlanCoursePolicy, PlanCapacityReview, PlanCourseDecision } = require('../../../models/planning');
   const sequelize = PlanCycle.sequelize;
 
   const cycle = await PlanCycle.findByPk(cycleId);
@@ -181,7 +181,7 @@ async function getCourses(cycleId, query = {}) {
 async function setCapacity(cycleId, body, user = null) {
   await assertEditable(cycleId, 'CAPACITY');
 
-  const { PlanCoursePolicy } = require('../../models/planning');
+  const { PlanCoursePolicy } = require('../../../models/planning');
   const sequelize = PlanCoursePolicy.sequelize;
 
   const { policies = [] } = body;
@@ -257,7 +257,7 @@ async function setCapacity(cycleId, body, user = null) {
 async function reconcile(cycleId, body, user = null) {
   await assertEditable(cycleId, 'CAPACITY');
 
-  const { PlanCapacityReview } = require('../../models/planning');
+  const { PlanCapacityReview } = require('../../../models/planning');
   const sequelize = PlanCapacityReview.sequelize;
 
   const { batch, semester_norm, course_code, note } = body;
@@ -360,7 +360,7 @@ async function bulkReconcile(cycleId, body, user = null) {
 async function unreconcile(cycleId, body, user = null) {
   await assertEditable(cycleId, 'CAPACITY');
 
-  const { PlanCapacityReview } = require('../../models/planning');
+  const { PlanCapacityReview } = require('../../../models/planning');
 
   const { batch, semester_norm, course_code } = body;
 
@@ -399,10 +399,10 @@ async function unreconcile(cycleId, body, user = null) {
  * @returns {Promise<object>}
  */
 async function getSummary(cycleId) {
-  const { PlanCapacityReview, PlanCoursePolicy } = require('../../models/planning');
+  const { PlanCapacityReview, PlanCoursePolicy } = require('../../../models/planning');
   const sequelize = PlanCapacityReview.sequelize;
 
-  const cycle = await require('../../models/planning').PlanCycle.findByPk(cycleId);
+  const cycle = await require('../../../models/planning').PlanCycle.findByPk(cycleId);
   const defaultCapacity = cycle?.default_capacity || 40;
 
   const sql = `
@@ -496,7 +496,7 @@ async function getSummary(cycleId) {
 async function freezeDemand(cycleId, body, user = null) {
   await assertEditable(cycleId, 'CAPACITY');
 
-  const { PlanCycle, PlanOffering, PlanSectionFaculty, PlanCourseOwner } = require('../../models/planning');
+  const { PlanCycle, PlanOffering, PlanSectionFaculty, PlanCourseOwner } = require('../../../models/planning');
   const sequelize = PlanOffering.sequelize;
 
   const { allowUnreconciled = false, reason } = body;
@@ -710,7 +710,7 @@ module.exports = {
 
 // Register exports
 registerStageExport('CAPACITY', async (cycle, query, wb, stage) => {
-  const { PlanCoursePolicy, PlanCapacityReview } = require('../../models/planning');
+  const { PlanCoursePolicy, PlanCapacityReview } = require('../../../models/planning');
   const sequelize = PlanCapacityReview.sequelize;
 
   const cycleId = cycle.id;

@@ -26,7 +26,7 @@ function getUserId(user) {
 async function stageImport(cycleId, rows, source, user = null) {
   await assertEditable(cycleId, 'ELECTIVES');
 
-  const { PlanCycle, PlanElectiveImport, PlanElectiveSelection } = require('../../models/planning');
+  const { PlanCycle, PlanElectiveImport, PlanElectiveSelection } = require('../../../models/planning');
   const sequelize = PlanElectiveImport.sequelize;
 
   const cycle = await PlanCycle.findByPk(cycleId);
@@ -86,7 +86,7 @@ async function stageImport(cycleId, rows, source, user = null) {
  * @returns {Promise<{validated: number, summary: object}>}
  */
 async function validateImport(importId) {
-  const { PlanElectiveImport, PlanElectiveSelection, PlanAllocation, PlanCourseDecision, StudentsMajorMinor, PlanCrossListingRule } = require('../../models/planning');
+  const { PlanElectiveImport, PlanElectiveSelection, PlanAllocation, PlanCourseDecision, StudentsMajorMinor, PlanCrossListingRule } = require('../../../models/planning');
   const sequelize = PlanElectiveSelection.sequelize;
 
   const importRecord = await PlanElectiveImport.findByPk(importId);
@@ -97,7 +97,7 @@ async function validateImport(importId) {
   }
 
   const cycleId = importRecord.cycle_id;
-  const cycle = await require('../../models/planning').PlanCycle.findByPk(cycleId);
+  const cycle = await require('../../../models/planning').PlanCycle.findByPk(cycleId);
   const annexureAY = cycle?.annexure_academic_year || cycle?.academic_year;
 
   // Load all selections for this import
@@ -356,7 +356,7 @@ function validateRow(
  * @returns {Promise<object>}
  */
 async function previewImport(importId) {
-  const { PlanElectiveImport, PlanElectiveSelection } = require('../../models/planning');
+  const { PlanElectiveImport, PlanElectiveSelection } = require('../../../models/planning');
   const sequelize = PlanElectiveSelection.sequelize;
 
   const importRecord = await PlanElectiveImport.findByPk(importId);
@@ -409,7 +409,7 @@ async function previewImport(importId) {
 async function commitImport(importId, user = null, options = {}) {
   await assertEditable(cycleId, 'ELECTIVES');
 
-  const { PlanElectiveImport, PlanElectiveSelection, PlanAllocation } = require('../../models/planning');
+  const { PlanElectiveImport, PlanElectiveSelection, PlanAllocation } = require('../../../models/planning');
   const sequelize = PlanElectiveImport.sequelize;
 
   const importRecord = await PlanElectiveImport.findByPk(importId);
@@ -543,7 +543,7 @@ async function commitImport(importId, user = null, options = {}) {
  * @returns {Promise<{discarded: boolean}>}
  */
 async function discardImport(importId) {
-  const { PlanElectiveImport, PlanElectiveSelection } = require('../../models/planning');
+  const { PlanElectiveImport, PlanElectiveSelection } = require('../../../models/planning');
 
   const importRecord = await PlanElectiveImport.findByPk(importId);
   if (!importRecord) {
@@ -576,7 +576,7 @@ async function discardImport(importId) {
  * @returns {Promise<object>}
  */
 async function getImport(importId, status = null) {
-  const { PlanElectiveImport, PlanElectiveSelection } = require('../../models/planning');
+  const { PlanElectiveImport, PlanElectiveSelection } = require('../../../models/planning');
 
   const importRecord = await PlanElectiveImport.findByPk(importId);
   if (!importRecord) {
@@ -612,7 +612,7 @@ module.exports = {
 
 // Register export for staged import rows
 registerStageExport('ELECTIVE_IMPORT', async (cycle, query, wb, stage) => {
-  const { PlanElectiveImport, PlanElectiveSelection } = require('../../models/planning');
+  const { PlanElectiveImport, PlanElectiveSelection } = require('../../../models/planning');
   const sequelize = PlanElectiveSelection.sequelize;
 
   const importId = query.importId;

@@ -113,7 +113,7 @@ function canCompleteStage(stageKey, stageRows, upstreamMap = STAGE_UPSTREAM_MAP)
  * Ensures all 9 stages exist for a given cycle.
  */
 async function ensureStagesInitialized(cycleId, tx = null) {
-  const { PlanStageState } = require('../../models/planning');
+  const { PlanStageState } = require('../../../models/planning');
 
   const existing = await PlanStageState.findAll({
     where: { cycle_id: cycleId },
@@ -146,7 +146,7 @@ async function ensureStagesInitialized(cycleId, tx = null) {
  * Phase 12A: Includes derived completions for SECTIONING, FACULTY, and FINAL.
  */
 async function getStages(cycleId) {
-  const { PlanCycle, PlanOffering, PlanSubmission } = require('../../models/planning');
+  const { PlanCycle, PlanOffering, PlanSubmission } = require('../../../models/planning');
   const sequelize = PlanCycle.sequelize;
   const cycle = await PlanCycle.findByPk(cycleId);
   if (!cycle) {
@@ -207,7 +207,7 @@ async function getStages(cycleId) {
  * Concurrency: executes in a transaction with SELECT ... FOR UPDATE.
  */
 async function startStage(cycleId, stageKey, user) {
-  const { PlanCycle, PlanStageState } = require('../../models/planning');
+  const { PlanCycle, PlanStageState } = require('../../../models/planning');
   const sequelize = PlanCycle.sequelize;
 
   const t = await sequelize.transaction();
@@ -276,7 +276,7 @@ async function startStage(cycleId, stageKey, user) {
  * Concurrency: executes in a transaction with SELECT ... FOR UPDATE.
  */
 async function completeStage(cycleId, stageKey, user, { note = '' } = {}) {
-  const { PlanCycle, PlanStageState } = require('../../models/planning');
+  const { PlanCycle, PlanStageState } = require('../../../models/planning');
   const sequelize = PlanCycle.sequelize;
 
   const t = await sequelize.transaction();
@@ -360,7 +360,7 @@ async function reopenStage(cycleId, stageKey, user, { reason } = {}) {
     throw error;
   }
 
-  const { PlanCycle, PlanStageState } = require('../../models/planning');
+  const { PlanCycle, PlanStageState } = require('../../../models/planning');
   const sequelize = PlanCycle.sequelize;
 
   const t = await sequelize.transaction();
@@ -427,7 +427,7 @@ async function reopenStage(cycleId, stageKey, user, { reason } = {}) {
  * Bumps data_version on a stage when data owned by this stage is mutated.
  */
 async function bumpVersion(cycleId, stageKey, tx = null) {
-  const { PlanStageState } = require('../../models/planning');
+  const { PlanStageState } = require('../../../models/planning');
   const ownTx = !tx;
   const transaction = tx || await PlanStageState.sequelize.transaction();
   try {

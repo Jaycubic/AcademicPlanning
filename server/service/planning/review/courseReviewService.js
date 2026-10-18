@@ -28,7 +28,7 @@ async function getCourses(cycleId, query = {}, scope = null) {
     PlanCourseDecision,
     PlanCapacityReview,
     PlanOffering,
-  } = require('../../models/planning');
+  } = require('../../../models/planning');
   const sequelize = PlanCourseDecision.sequelize;
 
   const cycle = await PlanCycle.findByPk(cycleId);
@@ -232,7 +232,7 @@ async function getCourses(cycleId, query = {}, scope = null) {
  * @returns {Promise<object>}
  */
 async function getSummary(cycleId, query = {}, scope = null) {
-  const { PlanCycle, PlanCourseDecision } = require('../../models/planning');
+  const { PlanCycle, PlanCourseDecision } = require('../../../models/planning');
   const sequelize = PlanCourseDecision.sequelize;
 
   const cycle = await PlanCycle.findByPk(cycleId);
@@ -337,7 +337,7 @@ async function getSummary(cycleId, query = {}, scope = null) {
 async function setDecisions(cycleId, body, user = null) {
   await assertEditable(cycleId, 'COURSE_REVIEW');
 
-  const { PlanCycle, PlanCourseDecision, PlanAllocation } = require('../../models/planning');
+  const { PlanCycle, PlanCourseDecision, PlanAllocation } = require('../../../models/planning');
   const sequelize = PlanCourseDecision.sequelize;
 
   const cycle = await PlanCycle.findByPk(cycleId);
@@ -453,7 +453,7 @@ async function setDecisions(cycleId, body, user = null) {
 async function setProjections(cycleId, body, user = null) {
   await assertEditable(cycleId, 'COURSE_REVIEW');
 
-  const { PlanCycle, PlanCapacityReview } = require('../../models/planning');
+  const { PlanCycle, PlanCapacityReview } = require('../../../models/planning');
 
   const cycle = await PlanCycle.findByPk(cycleId);
   if (!cycle) {
@@ -528,7 +528,7 @@ async function setProjections(cycleId, body, user = null) {
 async function prefillProjections(cycleId, user = null) {
   await assertEditable(cycleId, 'COURSE_REVIEW');
 
-  const { PlanCycle, PlanCapacityReview, PlanOffering } = require('../../models/planning');
+  const { PlanCycle, PlanCapacityReview, PlanOffering } = require('../../../models/planning');
   const sequelize = PlanCapacityReview.sequelize;
 
   const cycle = await PlanCycle.findByPk(cycleId);
@@ -686,7 +686,7 @@ async function exportDroppedFrozen(cycleId, query, wb) {
 }
 
 async function exportBatchTotals(cycleId, query, wb) {
-  const { PlanCycle } = require('../../models/planning');
+  const { PlanCycle } = require('../../../models/planning');
   const sequelize = PlanCycle.sequelize;
 
   const cycle = await PlanCycle.findByPk(cycleId);

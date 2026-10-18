@@ -17,7 +17,7 @@ const { STAGE_UPSTREAM_MAP } = require('./stageDefinitions');
  * @returns {Promise<{ cycle: object, stage: object }>}
  */
 async function assertEditable(cycleId, stageKey) {
-  const { PlanCycle, PlanStageState } = require('../../models/planning');
+  const { PlanCycle, PlanStageState } = require('../../../models/planning');
   const cycle = await PlanCycle.findByPk(cycleId);
   if (!cycle) {
     const error = new Error(`Cycle ${cycleId} not found`);
@@ -86,7 +86,7 @@ async function assertEditable(cycleId, stageKey) {
  * @param {number|string} cycleId
  */
 async function assertCapacityCompleted(cycleId, { transaction } = {}) {
-  const { PlanCycle, PlanStageState } = require('../../models/planning');
+  const { PlanCycle, PlanStageState } = require('../../../models/planning');
   const cycle = await PlanCycle.findByPk(cycleId, { transaction });
   if (!cycle || cycle.workflow_version === 1) return;
 

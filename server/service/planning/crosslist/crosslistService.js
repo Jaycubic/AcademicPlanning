@@ -21,7 +21,7 @@ function getUserId(user) {
  * Returns scope batches configured for this cycle.
  */
 async function getScopeBatches(cycleId) {
-  const { PlanCycle } = require('../../models/planning');
+  const { PlanCycle } = require('../../../models/planning');
   const cycle = await PlanCycle.findByPk(cycleId);
   if (!cycle) return [];
 
@@ -31,7 +31,7 @@ async function getScopeBatches(cycleId) {
   }
 
   // Fallback: distinct batches from Annexure for this cycle's annexure academic year
-  const Annexure = require('../../models/Annexure');
+  const Annexure = require('../../../models/Annexure');
   const rows = await Annexure.findAll({
     attributes: [[Annexure.sequelize.fn('DISTINCT', Annexure.sequelize.col('batch')), 'batch']],
     where: {
@@ -54,8 +54,8 @@ async function getScopeBatches(cycleId) {
 async function snapshotFromMaster(cycleId, scopeBatches = null, user = null) {
   await assertEditable(cycleId, 'CROSSLIST');
 
-  const NegativePrerequisite = require('../../models/NegativePrerequisite');
-  const { PlanCrossListingRule } = require('../../models/planning');
+  const NegativePrerequisite = require('../../../models/NegativePrerequisite');
+  const { PlanCrossListingRule } = require('../../../models/planning');
 
   const batches = (Array.isArray(scopeBatches) && scopeBatches.length > 0)
     ? scopeBatches
@@ -158,7 +158,7 @@ async function snapshotFromMaster(cycleId, scopeBatches = null, user = null) {
  * Lists rules with filtering, search, pagination, and summary statistics.
  */
 async function listRules(cycleId, query = {}) {
-  const { PlanCrossListingRule } = require('../../models/planning');
+  const { PlanCrossListingRule } = require('../../../models/planning');
 
   const where = { cycle_id: cycleId };
   const search = String(query.search || '').trim();
@@ -271,7 +271,7 @@ async function listRules(cycleId, query = {}) {
 async function createRule(cycleId, ruleDraft, user) {
   await assertEditable(cycleId, 'CROSSLIST');
 
-  const { PlanCrossListingRule } = require('../../models/planning');
+  const { PlanCrossListingRule } = require('../../../models/planning');
 
   const batch = String(ruleDraft.batch || '').trim();
   const mainCode = normalizeCourseCode(ruleDraft.course_code);
@@ -346,7 +346,7 @@ async function createRule(cycleId, ruleDraft, user) {
 async function updateRule(cycleId, ruleId, updates, user) {
   await assertEditable(cycleId, 'CROSSLIST');
 
-  const { PlanCrossListingRule } = require('../../models/planning');
+  const { PlanCrossListingRule } = require('../../../models/planning');
 
   const rule = await PlanCrossListingRule.findOne({
     where: { id: ruleId, cycle_id: cycleId },
@@ -434,7 +434,7 @@ async function bulkSetStatus(cycleId, ruleIds, status, user) {
     return { count: 0 };
   }
 
-  const { PlanCrossListingRule } = require('../../models/planning');
+  const { PlanCrossListingRule } = require('../../../models/planning');
 
   const [updatedCount] = await PlanCrossListingRule.update(
     {
@@ -467,9 +467,9 @@ async function bulkSetStatus(cycleId, ruleIds, status, user) {
  * Live preview of how many students would be affected by a rule.
  */
 async function impactPreview(cycleId, ruleDraft) {
-  const StudentsMajorMinor = require('../../models/StudentsMajorMinor');
-  const AnnexureStudentCourses = require('../../models/AnnexureStudentCourses');
-  const { PlanAllocation } = require('../../models/planning');
+  const StudentsMajorMinor = require('../../../models/StudentsMajorMinor');
+  const AnnexureStudentCourses = require('../../../models/AnnexureStudentCourses');
+  const { PlanAllocation } = require('../../../models/planning');
 
   const batch = String(ruleDraft.batch || '').trim();
   const mainCode = normalizeCourseCode(ruleDraft.course_code);
@@ -561,13 +561,13 @@ async function impactPreview(cycleId, ruleDraft) {
  * the shared master table. DOES NOT auto-apply! Returns { added, changed, removedInMaster }.
  */
 async function pullFreshMaster(cycleId, { refreshMaster = true } = {}) {
-  const NegativePrerequisite = require('../../models/NegativePrerequisite');
-  const { PlanCrossListingRule } = require('../../models/planning');
+  const NegativePrerequisite = require('../../../models/NegativePrerequisite');
+  const { PlanCrossListingRule } = require('../../../models/planning');
 
   let importResult = { success: true, message: 'Compared with the current master records; no sheet import was run.' };
   let sheetRules = null;
   if (refreshMaster) {
-    const { importNegativeCourseData } = require('../../controllers/importNegativeCourseController');
+    const { importNegativeCourseData } = require('../../../controllers/importNegativeCourseController');
     const sheetResult = await importNegativeCourseData({ persist: false });
     if (!sheetResult?.success) {
       const error = new Error(sheetResult?.message || 'The master cross-listing sheet could not be imported.');
@@ -682,7 +682,7 @@ async function pullFreshMaster(cycleId, { refreshMaster = true } = {}) {
 
 // ── Register Stage Export ────────────────────────────────────────────────────
 registerStageExport('CROSSLIST', async (cycle, query, wb) => {
-  const { PlanCrossListingRule } = require('../../models/planning');
+  const { PlanCrossListingRule } = require('../../../models/planning');
 
   // Sheet 1: Active rules
   const activeRules = await PlanCrossListingRule.findAll({

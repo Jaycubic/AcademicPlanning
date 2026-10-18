@@ -557,29 +557,42 @@ async function impactPreview(cycleId, ruleDraft) {
 }
 
 /**
- * Pulls fresh data from Google Sheet into master (app.negative_prerequisites),
- * then re-diffs master vs the cycle's snapshot.
- * DOES NOT auto-apply! Returns { added, changed, removedInMaster }.
+ * Compares fresh Google Sheet data with the cycle's snapshot without changing
+ * the shared master table. DOES NOT auto-apply! Returns { added, changed, removedInMaster }.
  */
-async function pullFreshMaster(cycleId) {
-  const { importNegativeCourseData } = require('../../controllers/importNegativeCourseController');
+async function pullFreshMaster(cycleId, { refreshMaster = true } = {}) {
   const NegativePrerequisite = require('../../models/NegativePrerequisite');
   const { PlanCrossListingRule } = require('../../models/planning');
 
-  // 1. Pull from sheet into master
-  let importResult = { success: true, message: 'Skipped external sheet import or executed' };
-  try {
-    importResult = await importNegativeCourseData();
-  } catch (err) {
-    console.warn('[pullFreshMaster] Warning: importNegativeCourseData failed or unavailable:', err.message);
+  let importResult = { success: true, message: 'Compared with the current master records; no sheet import was run.' };
+  let sheetRules = null;
+  if (refreshMaster) {
+    const { importNegativeCourseData } = require('../../controllers/importNegativeCourseController');
+    const sheetResult = await importNegativeCourseData({ persist: false });
+    if (!sheetResult?.success) {
+      const error = new Error(sheetResult?.message || 'The master cross-listing sheet could not be imported.');
+      error.status = 502;
+      error.code = 'MASTER_IMPORT_FAILED';
+      throw error;
+    }
+    if (!Array.isArray(sheetResult.records)) {
+      const error = new Error('The Google Sheet import returned no records.');
+      error.status = 502;
+      error.code = 'MASTER_IMPORT_INVALID_RESULT';
+      throw error;
+    }
+    sheetRules = sheetResult.records;
+    importResult = { success: true, message: sheetResult.message };
   }
 
-  // 2. Fetch master rules for batches in scope
+  // 2. Fetch shared master rules or filter the sheet rows to this cycle's scope
   const batches = await getScopeBatches(cycleId);
-  const masterRules = await NegativePrerequisite.findAll({
-    where: { batch: { [Op.in]: batches } },
-    raw: true,
-  });
+  const masterRules = sheetRules
+    ? sheetRules.filter(rule => batches.includes(rule.batch))
+    : await NegativePrerequisite.findAll({
+      where: { batch: { [Op.in]: batches } },
+      raw: true,
+    });
 
   // 3. Fetch cycle snapshot
   const snapshotRules = await PlanCrossListingRule.findAll({
@@ -733,13 +746,7 @@ registerStageExport('CROSSLIST', async (cycle, query, wb) => {
   ], inactiveRows);
 
   // Sheet 3: Changes vs master
-  let diff = { added: [], changed: [], removedInMaster: [] };
-  try {
-    const res = await pullFreshMaster(cycle.id);
-    diff = res.diff;
-  } catch (err) {
-    // Graceful fallback if master table not loaded
-  }
+  const { diff } = await pullFreshMaster(cycle.id, { refreshMaster: false });
 
   const diffRows = [
     ...diff.added.map(a => ({

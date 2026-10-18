@@ -32,6 +32,7 @@ import {
   ChevronRightIcon,
   ExclamationTriangleIcon,
   InformationCircleIcon,
+  CheckCircleIcon,
 } from '@heroicons/react/24/outline';
 
 import { allocationService } from '../../../../services/planning/allocationService';
@@ -227,6 +228,30 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
     window.open(url, '_blank');
   };
 
+  const handleCompleteStage = async () => {
+    try {
+      await workflowStageService.complete(cycleId, 'ALLOCATION', {
+        note: 'Allocation run reviewed and completed',
+      });
+      await onDataMutated?.();
+      toast({
+        title: 'Allocation stage completed',
+        description: 'Course review is now available.',
+        status: 'success',
+        duration: 4000,
+      });
+    } catch (e) {
+      toast({
+        title: 'Unable to complete allocation',
+        description: e.response?.data?.message || e.message,
+        status: 'error',
+        duration: 5000,
+      });
+    }
+  };
+
+  const hasSuccessfulRun = lastRun?.status === 'SUCCEEDED';
+
   // ── Grid Columns ────────────────────────────────────────────────────────
   const columns = [
     { key: 'student', label: 'Student', width: 200, sticky: true },
@@ -350,6 +375,16 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
             >
               Export
             </Button>
+            {hasSuccessfulRun && !['COMPLETED'].includes(stage?.status) && (
+              <Button
+                size="sm"
+                colorScheme="green"
+                leftIcon={<CheckCircleIcon className="h-4 w-4" />}
+                onClick={handleCompleteStage}
+              >
+                Complete Allocation
+              </Button>
+            )}
             <Tooltip
               label={
                 isBlocked

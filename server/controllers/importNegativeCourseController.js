@@ -21,7 +21,7 @@ async function findUserRowWithRefreshToken() {
     }
 }
 
-async function importNegativeCourseData() {
+async function importNegativeCourseData({ persist = true } = {}) {
     if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
         return { success: false, message: "Missing GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET in env" };
     }
@@ -88,6 +88,18 @@ async function importNegativeCourseData() {
         });
         upsertDataList.push(rowDict);
     });
+
+    if (upsertDataList.length === 0) {
+        return { success: false, message: "No valid records found in the sheet to import" };
+    }
+
+    if (!persist) {
+        return {
+            success: true,
+            message: `Successfully fetched ${upsertDataList.length} records from the sheet.`,
+            records: upsertDataList,
+        };
+    }
 
     try {
         const transactionResult = await sequelize.transaction(async (t) => {

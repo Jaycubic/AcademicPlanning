@@ -189,9 +189,9 @@ async function getStages(cycleId) {
 
   const modifiedRows = stageRows.map(row => {
     const raw = typeof row.toJSON === 'function' ? row.toJSON() : { ...row };
-    if (raw.stage_key === 'SECTIONING' && isSectioningComplete && raw.status === 'NOT_STARTED') {
+    if (raw.stage_key === 'SECTIONING' && isSectioningComplete && raw.status !== 'COMPLETED') {
       raw.status = 'COMPLETED';
-    } else if (raw.stage_key === 'FACULTY' && isFacultyComplete && raw.status === 'NOT_STARTED') {
+    } else if (raw.stage_key === 'FACULTY' && isFacultyComplete && raw.status !== 'COMPLETED') {
       raw.status = 'COMPLETED';
     } else if (raw.stage_key === 'FINAL' && isFinalComplete) {
       raw.status = 'COMPLETED';
@@ -234,7 +234,7 @@ async function startStage(cycleId, stageKey, user) {
       lock: t.LOCK.UPDATE,
     });
 
-    const check = canCompleteStage(stageKey, allStages);
+    const check = canCompleteStage(stageKey, await getStages(cycleId));
     if (!check.allowed && (STAGE_UPSTREAM_MAP[stageKey] || []).length > 0) {
       const error = new Error(check.reason);
       error.status = 409;
@@ -303,7 +303,7 @@ async function completeStage(cycleId, stageKey, user, { note = '' } = {}) {
       lock: t.LOCK.UPDATE,
     });
 
-    const check = canCompleteStage(stageKey, allStages);
+    const check = canCompleteStage(stageKey, await getStages(cycleId));
     if (!check.allowed) {
       const error = new Error(check.reason);
       error.status = 409;

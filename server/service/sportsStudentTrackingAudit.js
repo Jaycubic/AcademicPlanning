@@ -37,8 +37,8 @@ async function clearSportsStudentCaches() {
   ];
 
   for (const pattern of ['sportsStudentUnique:page:*', 'sportsRegisteredStudents:page:*']) {
-    for await (const key of redisClient.scanIterator({ MATCH: pattern, COUNT: 100 })) {
-      cacheKeys.push(key);
+    for await (const keys of redisClient.scanIterator({ MATCH: pattern, COUNT: 100 })) {
+      cacheKeys.push(...keys);
     }
   }
 

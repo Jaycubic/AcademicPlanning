@@ -1,5 +1,4 @@
 // Code/src/components/planning/workflow/StageHeader.jsx
-import React from 'react';
 import {
   Box,
   Flex,
@@ -27,6 +26,7 @@ export function StageHeader({
   onStart,
   onCompleteClick,
   onReopenClick,
+  canComplete = true,
   isLoading = false,
 }) {
   if (!stage) return null;
@@ -67,8 +67,14 @@ export function StageHeader({
           </Text>
         </Box>
 
-        {/* Actions bar */}
+        {/* Export stays immediately before the stage's primary action. */}
         <HStack spacing={3} wrap="wrap">
+          <ExportMenu
+            cycleId={cycle?.id || cycle?.cycle_id}
+            stageKey={stage.stage_key}
+            stageLabel={stage.label}
+          />
+
           {/* Start stage */}
           {isNotStarted && (
             <Button
@@ -91,7 +97,7 @@ export function StageHeader({
               leftIcon={<Icon as={CheckIcon} />}
               onClick={onCompleteClick}
               isLoading={isLoading}
-              isDisabled={isBlocked}
+              isDisabled={isBlocked || !canComplete}
             >
               Complete Stage
             </Button>
@@ -110,13 +116,6 @@ export function StageHeader({
               Reopen Stage
             </Button>
           )}
-
-          {/* Stage Export */}
-          <ExportMenu
-            cycleId={cycle?.id || cycle?.cycle_id}
-            stageKey={stage.stage_key}
-            stageLabel={stage.label}
-          />
         </HStack>
       </Flex>
     </Box>

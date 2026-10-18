@@ -1,7 +1,7 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import PlanningGroupScreen from '../PlanningGroupScreen';
 
 vi.mock('../../../../hooks/planning/usePlanningQuery', () => ({
@@ -13,7 +13,12 @@ vi.mock('../../../../hooks/planning/useSelectedCycle', () => ({
 }));
 
 vi.mock('../../../../services/planning/workflowStageService', () => ({
-  workflowStageService: { list: vi.fn() },
+  workflowStageService: {
+    list: vi.fn(),
+    start: vi.fn().mockResolvedValue({}),
+    complete: vi.fn().mockResolvedValue({}),
+    reopen: vi.fn().mockResolvedValue({}),
+  },
 }));
 
 vi.mock('../../../../services/planning/cycleService', () => ({
@@ -73,7 +78,11 @@ vi.mock('../CycleBar', () => ({
 }));
 
 vi.mock('../NewCycleDialog', () => ({
-  NewCycleDialog: () => null,
+  NewCycleDialog: ({ isOpen, onCreate }) => (
+    isOpen
+      ? <button onClick={() => onCreate({ academic_year: 'AY 2027-28', workflow_version: 2 })}>Confirm test cycle</button>
+      : null
+  ),
 }));
 
 vi.mock('../StageHeader', () => ({
@@ -85,7 +94,7 @@ vi.mock('../StageGateBanner', () => ({
 }));
 
 vi.mock('../StageEmpty', () => ({
-  StageEmpty: () => <div>StageEmpty</div>,
+  StageEmpty: ({ title, action }) => <div>{title}{action}</div>,
 }));
 
 vi.mock('../StageError', () => ({
@@ -98,6 +107,7 @@ vi.mock('../StageSkeleton', () => ({
 
 import { usePlanningQuery } from '../../../../hooks/planning/usePlanningQuery';
 import { useSelectedCycle } from '../../../../hooks/planning/useSelectedCycle';
+import { cycleService } from '../../../../services/planning/cycleService';
 
 describe('PlanningGroupScreen', () => {
   beforeEach(() => {
@@ -164,5 +174,80 @@ describe('PlanningGroupScreen', () => {
     );
 
     expect(screen.getByText('BuildStageMock')).toBeInTheDocument();
+  });
+
+  it('offers cycle creation when no planning cycles exist', () => {
+    useSelectedCycle.mockReturnValue({
+      cycle: null,
+      cycles: [],
+      isLoading: false,
+      error: null,
+      setCycleId: vi.fn(),
+      refetch: vi.fn(),
+    });
+    usePlanningQuery.mockReturnValue({
+      data: null,
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/planning/prepare']}>
+        <Routes>
+          <Route path="/planning/prepare" element={<PlanningGroupScreen group="prepare" />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('No active planning cycle yet')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create planning cycle' })).toBeInTheDocument();
+  });
+
+  it('refreshes cycles and selects the newly created cycle', async () => {
+    const setCycleId = vi.fn();
+    const refetchCycles = vi.fn().mockResolvedValue([]);
+    useSelectedCycle.mockReturnValue({
+      cycle: null,
+      cycles: [],
+      isLoading: false,
+      error: null,
+      setCycleId,
+      refetch: refetchCycles,
+    });
+    usePlanningQuery.mockReturnValue({
+      data: null,
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    cycleService.create.mockResolvedValue({ data: { id: 45 } });
+
+    function CurrentLocation() {
+      const location = useLocation();
+      return <div data-testid="location">{`${location.pathname}${location.search}`}</div>;
+    }
+
+    render(
+      <MemoryRouter initialEntries={['/planning/prepare']}>
+        <CurrentLocation />
+        <Routes>
+          <Route path="/planning/prepare" element={<PlanningGroupScreen group="prepare" />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create planning cycle' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm test cycle' }));
+
+    await waitFor(() => {
+      expect(cycleService.create).toHaveBeenCalledWith({
+        academic_year: 'AY 2027-28',
+        workflow_version: 2,
+      });
+      expect(refetchCycles).toHaveBeenCalled();
+      expect(setCycleId).toHaveBeenCalledWith(45);
+      expect(screen.getByTestId('location')).toHaveTextContent('/planning/prepare?cycle=45');
+    });
   });
 });

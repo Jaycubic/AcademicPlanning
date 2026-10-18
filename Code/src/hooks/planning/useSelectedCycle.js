@@ -35,11 +35,12 @@ export function useSelectedCycle() {
       if (saved) return saved;
     }
 
-    const latestCycle = [...cycles]
-      .sort((a, b) => Number(b.id ?? 0) - Number(a.id ?? 0))
-      .find(Boolean);
+    const orderedCycles = [...cycles].sort((a, b) => Number(b.id ?? 0) - Number(a.id ?? 0));
+    const latestCycle = orderedCycles.find((item) => Number(item.workflow_version) === 2)
+      ?? orderedCycles[0]
+      ?? null;
 
-    return latestCycle ?? null;
+    return latestCycle;
   }, [cycles, routeCycleId]);
 
   useEffect(() => {

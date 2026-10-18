@@ -1,5 +1,5 @@
-import { Alert, AlertIcon, Box, Button, Flex, Heading, HStack, Stack, Text, VStack } from '@chakra-ui/react';
-import { useMemo, useState } from 'react';
+import { Alert, AlertIcon, Box, Button, Flex, Heading, Stack, Text, VStack, useToast } from '@chakra-ui/react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { workflowStageService } from '../../../services/planning/workflowStageService';
 import { cycleService } from '../../../services/planning/cycleService';
@@ -26,21 +26,37 @@ import { StageEmpty } from './StageEmpty';
 import { StageError } from './StageError';
 import { StageSkeleton } from './StageSkeleton';
 
+const ALL_STAGE_KEYS = Object.values(GROUPS).flatMap((config) => config.stages);
+
 export default function PlanningGroupScreen({ group = 'prepare' }) {
   const { group: routeGroup, stage: routeStage } = useParams();
   const navigate = useNavigate();
+  const toast = useToast();
   const [searchParams] = useSearchParams();
   const [isNewCycleOpen, setIsNewCycleOpen] = useState(false);
+  const [isStageActionLoading, setIsStageActionLoading] = useState(false);
+  const autoStartedStageRef = useRef(null);
   const selectedGroup = routeGroup ?? group;
   const groupConfig = GROUPS[selectedGroup] ?? GROUPS.prepare;
 
-  const { cycle, cycles, isLoading: isCycleLoading, error: cycleError, setCycleId } = useSelectedCycle();
+  const {
+    cycle,
+    cycles,
+    isLoading: isCycleLoading,
+    error: cycleError,
+    setCycleId,
+    refetch: refetchCycles,
+  } = useSelectedCycle();
   const cycleId = cycle?.id ?? Number(searchParams.get('cycle') ?? '0');
 
-  const { data: stageData, isLoading: isStageLoading, error: stageError, refetch } = usePlanningQuery(
+  const { data: stageData, isLoading: isStageLoading, error: stageError, refetch: refetchStages } = usePlanningQuery(
     ['planning-workflow-stages', cycleId],
     () => workflowStageService.list(cycleId),
     { enabled: !!cycleId }
+  );
+  const refetchPlanningData = useCallback(
+    () => Promise.all([refetchCycles(), refetchStages()]),
+    [refetchCycles, refetchStages]
   );
 
   const stages = useMemo(() => {
@@ -82,71 +98,158 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
       status: 'NOT_STARTED',
     };
 
-  const currentIndex = orderedStageKeys.indexOf(activeStageKey);
-  const prevStageKey = currentIndex > 0 ? orderedStageKeys[currentIndex - 1] : null;
-  const nextStageKey = currentIndex >= 0 && currentIndex < orderedStageKeys.length - 1 ? orderedStageKeys[currentIndex + 1] : null;
+  const currentIndex = ALL_STAGE_KEYS.indexOf(activeStageKey);
+  const prevStageKey = currentIndex > 0 ? ALL_STAGE_KEYS[currentIndex - 1] : null;
+  const nextStageKey = currentIndex >= 0 && currentIndex < ALL_STAGE_KEYS.length - 1 ? ALL_STAGE_KEYS[currentIndex + 1] : null;
+
+  const groupForStage = (stageKey) => Object.entries(GROUPS)
+    .find(([, config]) => config.stages.includes(stageKey))?.[0] ?? selectedGroup;
 
   const goToStage = (nextStage) => {
     const nextSlug = KEY_TO_SLUG[nextStage] ?? nextStage.toLowerCase();
     const params = new URLSearchParams(searchParams.toString());
     params.delete('stage');
     if (cycleId) params.set('cycle', String(cycleId));
-    navigate(`/planning/${selectedGroup}/${nextSlug}?${params.toString()}`, { replace: false });
+    navigate(`/planning/${groupForStage(nextStage)}/${nextSlug}?${params.toString()}`, { replace: false });
   };
 
   const handleCreateCycle = async (payload) => {
+    const response = await cycleService.create(payload);
+    const createdCycle = response?.data ?? response?.cycle ?? response;
+    const createdId = createdCycle?.id;
+    if (!createdId) {
+      throw new Error('The server created no cycle record. Refresh the cycle list and try again.');
+    }
+
+    await refetchCycles();
+    setCycleId(createdId);
+    setIsNewCycleOpen(false);
+    navigate(`/planning/prepare?cycle=${createdId}`, { replace: true });
+  };
+
+  const handleStageAction = async (action) => {
+    setIsStageActionLoading(true);
     try {
-      const response = await cycleService.create(payload);
-      const createdId = response?.data?.id ?? response?.id ?? response?.data?.cycle?.id;
-      if (createdId) {
-        setCycleId(createdId);
-        setIsNewCycleOpen(false);
-        navigate(`/planning/${selectedGroup}?cycle=${createdId}`, { replace: true });
+      if (action === 'start') {
+        await workflowStageService.start(cycleId, activeStageKey);
+      } else if (action === 'complete') {
+        await workflowStageService.complete(cycleId, activeStageKey);
+      } else {
+        const reason = window.prompt('Why are you reopening this planning stage?');
+        if (!reason?.trim()) return;
+        await workflowStageService.reopen(cycleId, activeStageKey, { reason: reason.trim() });
       }
+      await refetchStages();
     } catch (error) {
-      console.error('Unable to create cycle', error);
+      toast({
+        title: `Unable to ${action} stage`,
+        description: error.message || 'The planning stage could not be updated.',
+        status: 'error',
+        duration: 5000,
+        isClosable: true,
+      });
+    } finally {
+      setIsStageActionLoading(false);
     }
   };
 
+  useEffect(() => {
+    const canAutoStart = cycleId
+      && !isCycleLoading
+      && !isStageLoading
+      && !stageError
+      && stages.length > 0
+      && activeStage.status === 'NOT_STARTED'
+      && !activeStage.is_blocked;
+    const stageRef = `${cycleId}:${activeStageKey}`;
+    if (!canAutoStart || autoStartedStageRef.current === stageRef) return;
+
+    autoStartedStageRef.current = stageRef;
+    workflowStageService.start(cycleId, activeStageKey)
+      .then(refetchStages)
+      .catch((error) => {
+        toast({
+          title: 'Unable to start planning stage',
+          description: error.message || 'The stage could not be opened.',
+          status: 'error',
+          duration: 5000,
+          isClosable: true,
+        });
+      });
+  }, [
+    activeStage.is_blocked,
+    activeStage.status,
+    activeStageKey,
+    cycleId,
+    isCycleLoading,
+    isStageLoading,
+    refetchStages,
+    stageError,
+    stages.length,
+    toast,
+  ]);
+
   if (isCycleLoading) return <StageSkeleton />;
-  if (cycleError) return <StageError title="Cycle data is unavailable" description={cycleError.message ?? 'Unable to load the active planning cycle.'} onRetry={refetch} />;
+  if (cycleError) return <StageError title="Cycle data is unavailable" description={cycleError.message ?? 'Unable to load the active planning cycle.'} onRetry={refetchCycles} />;
   if (!cycles.length) {
     return (
-      <StageEmpty
-        title="No active planning cycle yet"
-        description="Create the first planning cycle to start the academic planning workflow."
-      />
+      <>
+        <StageEmpty
+          title="No active planning cycle yet"
+          description="Create the first planning cycle to start the academic planning workflow."
+          action={
+            <Button mt={4} colorScheme="blue" onClick={() => setIsNewCycleOpen(true)}>
+              Create planning cycle
+            </Button>
+          }
+        />
+        <NewCycleDialog
+          isOpen={isNewCycleOpen}
+          onClose={() => setIsNewCycleOpen(false)}
+          onCreate={handleCreateCycle}
+          cycles={cycles}
+        />
+      </>
     );
   }
   if (!cycle) {
-    return <StageError title="No cycle selected" description="Select a cycle to continue with planning." onRetry={refetch} />;
+    return <StageError title="No cycle selected" description="Select a cycle to continue with planning." onRetry={refetchCycles} />;
   }
   if (isStageLoading) return <StageSkeleton />;
   if (stageError) {
-    return <StageError title="Stage data failed to load" description={stageError.message ?? 'Unable to load the stages for this planning cycle.'} onRetry={refetch} />;
+    return <StageError title="Stage data failed to load" description={stageError.message ?? 'Unable to load the stages for this planning cycle.'} onRetry={refetchStages} />;
+  }
+  if (stages.length === 0) {
+    return (
+      <StageError
+        title="This cycle has no stage records"
+        description="Ask an administrator to run the planning-stage backfill before continuing."
+        onRetry={refetchStages}
+      />
+    );
   }
 
   const status = deriveStatus(activeStage);
 
   const renderStageBody = () => {
     if (selectedGroup === 'prepare' && activeStageKey === 'SETUP') {
-      return <SetupStage cycle={cycle} stage={activeStage} onDataMutated={refetch} />;
+      return <SetupStage cycle={cycle} stage={activeStage} onDataMutated={refetchPlanningData} />;
     }
 
     if (selectedGroup === 'prepare' && activeStageKey === 'CROSSLIST') {
-      return <CrossListStage cycle={cycle} stage={activeStage} onDataMutated={refetch} />;
+      return <CrossListStage cycle={cycle} stage={activeStage} onDataMutated={refetchPlanningData} />;
     }
 
     if (selectedGroup === 'allocate' && activeStageKey === 'ALLOCATION') {
-      return <AllocationStage cycle={cycle} stage={activeStage} onDataMutated={refetch} />;
+      return <AllocationStage cycle={cycle} stage={activeStage} onDataMutated={refetchPlanningData} />;
     }
 
     if (selectedGroup === 'allocate' && activeStageKey === 'COURSE_REVIEW') {
-      return <CourseReviewStage cycle={cycle} stage={activeStage} onDataMutated={refetch} />;
+      return <CourseReviewStage cycle={cycle} stage={activeStage} onDataMutated={refetchPlanningData} />;
     }
 
     if (selectedGroup === 'allocate' && activeStageKey === 'ELECTIVES') {
-      return <ElectivesStage cycle={cycle} stage={activeStage} onDataMutated={refetch} />;
+      return <ElectivesStage cycle={cycle} stage={activeStage} onDataMutated={refetchPlanningData} />;
     }
 
     if (selectedGroup === 'allocate' && activeStageKey === 'CAPACITY') {
@@ -155,22 +258,28 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
           cycleId={cycle?.id}
           stage={activeStage}
           canComplete={Boolean(nextStageKey)}
-          onComplete={() => nextStageKey && goToStage(nextStageKey)}
-          onDataMutated={refetch}
+          onComplete={async () => {
+            await workflowStageService.complete(cycleId, 'CAPACITY', {
+              note: 'Demand frozen for sectioning',
+            });
+            await refetchStages();
+            if (nextStageKey) goToStage(nextStageKey);
+          }}
+          onDataMutated={refetchPlanningData}
         />
       );
     }
 
     if (selectedGroup === 'build' && activeStageKey === 'SECTIONING') {
-      return <SectioningStage cycle={cycle} stage={activeStage} onDataMutated={refetch} />;
+      return <SectioningStage cycle={cycle} stage={activeStage} onDataMutated={refetchPlanningData} />;
     }
 
     if (selectedGroup === 'build' && activeStageKey === 'FACULTY') {
-      return <FacultyStage cycle={cycle} stage={activeStage} onDataMutated={refetch} />;
+      return <FacultyStage cycle={cycle} stage={activeStage} onDataMutated={refetchPlanningData} />;
     }
 
     if (selectedGroup === 'build' && activeStageKey === 'FINAL') {
-      return <FinalStage cycle={cycle} stage={activeStage} onDataMutated={refetch} />;
+      return <FinalStage cycle={cycle} stage={activeStage} onDataMutated={refetchPlanningData} />;
     }
 
     return (
@@ -213,14 +322,9 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
         <Box>
           <Heading as="h1" size="lg">{groupConfig.label}</Heading>
           <Text fontSize="sm" color="gray.600">
-            Cycle {cycle.code ?? cycle.name ?? cycle.id}
+            Cycle {cycle.academic_year ?? cycle.code ?? cycle.name ?? cycle.id}
           </Text>
         </Box>
-        <HStack>
-          <Button variant="outline" onClick={() => setCycleId(cycle.id)}>
-            Active cycle: {cycle.code ?? cycle.name ?? cycle.id}
-          </Button>
-        </HStack>
       </Flex>
 
       <CycleBar
@@ -243,9 +347,11 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
         <StageHeader
           stage={activeStage}
           cycle={cycle}
-          onStart={() => goToStage(activeStageKey)}
-          onCompleteClick={() => nextStageKey && goToStage(nextStageKey)}
-          onReopenClick={() => goToStage(activeStageKey)}
+          onStart={() => handleStageAction('start')}
+          onCompleteClick={() => handleStageAction('complete')}
+          onReopenClick={() => handleStageAction('reopen')}
+          isLoading={isStageActionLoading}
+          canComplete={!['ALLOCATION', 'CROSSLIST', 'CAPACITY', 'SECTIONING', 'FACULTY', 'FINAL'].includes(activeStageKey)}
         />
 
         <VStack align="stretch" spacing={4} mt={4}>
@@ -255,7 +361,16 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
 
         <StageFooter
           currentStageName={STAGE_COPY[activeStageKey]?.title ?? activeStage?.label ?? activeStageKey}
-          canNext={Boolean(nextStageKey)}
+          previousLabel={prevStageKey
+            ? `Back: ${STAGE_COPY[prevStageKey]?.title ?? prevStageKey}`
+            : 'Previous'}
+          nextLabel={nextStageKey
+            ? (groupForStage(nextStageKey) !== selectedGroup
+              ? `Continue to ${GROUPS[groupForStage(nextStageKey)].label} →`
+              : `Next: ${STAGE_COPY[nextStageKey]?.title ?? nextStageKey} →`)
+            : 'Next'}
+          canPrevious={Boolean(prevStageKey)}
+          canNext={Boolean(nextStageKey) && activeStage.status === 'COMPLETED' && !activeStage.is_stale}
           onPrevious={() => prevStageKey && goToStage(prevStageKey)}
           onNext={() => nextStageKey && goToStage(nextStageKey)}
         />
@@ -265,6 +380,7 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
         isOpen={isNewCycleOpen}
         onClose={() => setIsNewCycleOpen(false)}
         onCreate={handleCreateCycle}
+        cycles={cycles}
       />
     </Box>
   );

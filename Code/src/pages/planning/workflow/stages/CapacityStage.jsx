@@ -188,7 +188,7 @@ export function CapacityStage({ cycleId, stage, canComplete, onComplete, onDataM
         duration: 5000,
       });
       onFreezeConfirmClose();
-      onComplete?.();
+      await onComplete?.();
       onDataMutated?.();
     } catch (e) {
       toast({

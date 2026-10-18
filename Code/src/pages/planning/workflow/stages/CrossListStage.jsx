@@ -1,5 +1,5 @@
 // Code/src/pages/planning/workflow/stages/CrossListStage.jsx
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Box,
   Flex,
@@ -54,6 +54,7 @@ export default function CrossListStage({ cycle, stage, onDataMutated }) {
 
   // Stage completion state
   const [isCompleting, setIsCompleting] = useState(false);
+  const snapshotAttemptedForCycle = useRef(new Set());
 
   const fetchRules = useCallback(async () => {
     if (!cycleId) return;
@@ -65,8 +66,14 @@ export default function CrossListStage({ cycle, stage, onDataMutated }) {
       setRules(items);
       setStats(data.stats || {});
 
-      // If stage is NOT_STARTED and table is completely empty, auto-snapshot
-      if (items.length === 0 && stage?.status === 'NOT_STARTED') {
+      // Snapshot only after the stage is open; the server correctly rejects edits before then.
+      if (
+        items.length === 0
+        && ['IN_PROGRESS', 'REOPENED'].includes(stage?.status)
+        && Object.values(filters).every(value => !value)
+        && !snapshotAttemptedForCycle.current.has(cycleId)
+      ) {
+        snapshotAttemptedForCycle.current.add(cycleId);
         try {
           await crossListService.takeSnapshot(cycleId, scopeBatches);
           const recheck = await crossListService.getRules(cycleId, filters);
@@ -74,7 +81,14 @@ export default function CrossListStage({ cycle, stage, onDataMutated }) {
           setStats(recheck.data?.stats || {});
           onDataMutated?.();
         } catch (snapErr) {
-          console.warn('[CrossListStage] Auto-snapshot skipped:', snapErr.message);
+          snapshotAttemptedForCycle.current.delete(cycleId);
+          toast({
+            title: 'Unable to load existing cross-listing rules',
+            description: snapErr.message || 'The database rules could not be copied into this planning cycle.',
+            status: 'error',
+            duration: 5000,
+            isClosable: true,
+          });
         }
       }
     } catch (e) {
@@ -87,7 +101,7 @@ export default function CrossListStage({ cycle, stage, onDataMutated }) {
     } finally {
       setIsLoading(false);
     }
-  }, [cycleId, JSON.stringify(filters), stage?.status, scopeBatches]);
+  }, [cycleId, filters, onDataMutated, scopeBatches, stage?.status, toast]);
 
   useEffect(() => {
     fetchRules();

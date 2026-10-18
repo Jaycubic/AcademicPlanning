@@ -17,7 +17,13 @@ import {
   useToast,
   Divider,
 } from '@chakra-ui/react';
-import { ExternalLink, Play, RefreshCw, Grid, Layout } from 'lucide-react';
+import {
+  ArrowTopRightOnSquareIcon,
+  ArrowPathIcon,
+  PlayIcon,
+  TableCellsIcon,
+  RectangleGroupIcon,
+} from '@heroicons/react/24/outline';
 import axios from 'axios';
 
 export default function SectioningStage({ cycle, stage, onDataMutated }) {
@@ -98,7 +104,7 @@ export default function SectioningStage({ cycle, stage, onDataMutated }) {
           <HStack spacing={3}>
             <Button
               size="sm"
-              leftIcon={<RefreshCw size={14} />}
+              leftIcon={<ArrowPathIcon className="h-4 w-4" />}
               onClick={fetchStats}
               isLoading={loading}
               variant="outline"
@@ -108,7 +114,7 @@ export default function SectioningStage({ cycle, stage, onDataMutated }) {
             <Button
               size="sm"
               colorScheme="purple"
-              leftIcon={<Play size={14} />}
+              leftIcon={<PlayIcon className="h-4 w-4" />}
               onClick={handleGenerateSections}
               isLoading={generating}
               loadingText="Computing Sections..."
@@ -157,7 +163,7 @@ export default function SectioningStage({ cycle, stage, onDataMutated }) {
                 <HStack justify="space-between">
                   <VStack align="start" spacing={1}>
                     <HStack>
-                      <Grid size={18} className="text-blue-500" />
+                      <TableCellsIcon className="h-4 w-4 text-blue-500" />
                       <Text fontWeight="semibold" fontSize="sm">Planning Grid</Text>
                     </HStack>
                     <Text fontSize="xs" color="gray.500">
@@ -171,7 +177,7 @@ export default function SectioningStage({ cycle, stage, onDataMutated }) {
                     size="sm"
                     colorScheme="blue"
                     variant="ghost"
-                    rightIcon={<ExternalLink size={14} />}
+                    rightIcon={<ArrowTopRightOnSquareIcon className="h-4 w-4" />}
                   >
                     Open Grid
                   </Button>
@@ -184,7 +190,7 @@ export default function SectioningStage({ cycle, stage, onDataMutated }) {
                 <HStack justify="space-between">
                   <VStack align="start" spacing={1}>
                     <HStack>
-                      <Layout size={18} className="text-purple-500" />
+                      <RectangleGroupIcon className="h-4 w-4 text-purple-500" />
                       <Text fontWeight="semibold" fontSize="sm">Planning Workspace</Text>
                     </HStack>
                     <Text fontSize="xs" color="gray.500">
@@ -198,7 +204,7 @@ export default function SectioningStage({ cycle, stage, onDataMutated }) {
                     size="sm"
                     colorScheme="purple"
                     variant="ghost"
-                    rightIcon={<ExternalLink size={14} />}
+                    rightIcon={<ArrowTopRightOnSquareIcon className="h-4 w-4" />}
                   >
                     Open Workspace
                   </Button>

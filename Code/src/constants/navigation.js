@@ -38,7 +38,16 @@ export const NAVIGATION_DATA = [
   { name: 'My Profile', href: '/my-profile', icon: UserCircleIcon, roles: ['Visiting Faculty'] },
   { name: 'My Payments', href: '/my-payments', icon: ClipboardDocumentCheckIcon, roles: ['Visiting Faculty'] },
 
-  { name: 'Academic Planning', href: '/planning', icon: AcademicCapIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'], activePrefixes: ['/planning'] },
+  {
+    type: 'group',
+    name: 'Academic Planning',
+    icon: AcademicCapIcon,
+    children: [
+      { name: 'Prepare', href: '/planning/prepare', icon: ClipboardDocumentCheckIcon, roles: ['admin'], activePrefixes: ['/planning/prepare'], landingRoles: ['admin'] },
+      { name: 'Allocate', href: '/planning/allocate', icon: UsersIcon, roles: ['admin'], activePrefixes: ['/planning/allocate'] },
+      { name: 'Build', href: '/planning/build', icon: TableCellsIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'], activePrefixes: ['/planning/build'], landingRoles: ['Faculty', 'user', 'AdminLite'] },
+    ],
+  },
 
   // Group: Academic Audit
   {

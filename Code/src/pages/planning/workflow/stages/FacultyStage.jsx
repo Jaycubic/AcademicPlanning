@@ -16,7 +16,12 @@ import {
   Badge,
   Divider,
 } from '@chakra-ui/react';
-import { ExternalLink, RefreshCw, Users, FileCheck } from 'lucide-react';
+import {
+  ArrowTopRightOnSquareIcon,
+  ArrowPathIcon,
+  UsersIcon,
+  ClipboardDocumentCheckIcon,
+} from '@heroicons/react/24/outline';
 import axios from 'axios';
 
 export default function FacultyStage({ cycle, stage, onDataMutated }) {
@@ -66,7 +71,7 @@ export default function FacultyStage({ cycle, stage, onDataMutated }) {
           </Box>
           <Button
             size="sm"
-            leftIcon={<RefreshCw size={14} />}
+            leftIcon={<ArrowPathIcon className="h-4 w-4" />}
             onClick={fetchStats}
             isLoading={loading}
             variant="outline"
@@ -114,7 +119,7 @@ export default function FacultyStage({ cycle, stage, onDataMutated }) {
                 <HStack justify="space-between">
                   <VStack align="start" spacing={1}>
                     <HStack>
-                      <Users size={18} className="text-blue-500" />
+                      <UsersIcon className="h-4 w-4 text-blue-500" />
                       <Text fontWeight="semibold" fontSize="sm">Faculty Assignment Workspace</Text>
                     </HStack>
                     <Text fontSize="xs" color="gray.500">
@@ -128,7 +133,7 @@ export default function FacultyStage({ cycle, stage, onDataMutated }) {
                     size="sm"
                     colorScheme="blue"
                     variant="ghost"
-                    rightIcon={<ExternalLink size={14} />}
+                    rightIcon={<ArrowTopRightOnSquareIcon className="h-4 w-4" />}
                   >
                     Open Workspace
                   </Button>
@@ -141,7 +146,7 @@ export default function FacultyStage({ cycle, stage, onDataMutated }) {
                 <HStack justify="space-between">
                   <VStack align="start" spacing={1}>
                     <HStack>
-                      <FileCheck size={18} className="text-green-500" />
+                      <ClipboardDocumentCheckIcon className="h-4 w-4 text-green-500" />
                       <Text fontWeight="semibold" fontSize="sm">Review & Approvals</Text>
                     </HStack>
                     <Text fontSize="xs" color="gray.500">
@@ -155,7 +160,7 @@ export default function FacultyStage({ cycle, stage, onDataMutated }) {
                     size="sm"
                     colorScheme="green"
                     variant="ghost"
-                    rightIcon={<ExternalLink size={14} />}
+                    rightIcon={<ArrowTopRightOnSquareIcon className="h-4 w-4" />}
                   >
                     Open Review
                   </Button>

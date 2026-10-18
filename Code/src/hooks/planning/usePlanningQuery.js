@@ -3,17 +3,21 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 
 /**
  * Generic data-fetching hook for planning service calls.
- * @param {string|string[]} key - Cache/dependency key
- * @param {(signal: AbortSignal) => Promise<{data, meta}>} fn - Fetcher function
- * @param {Array} deps - Additional dependencies that trigger refetch
- * @returns {{ data, meta, error, isLoading, refetch }}
+ * Supports both the legacy array-form deps and an object-form options object.
+ *
+ * usePlanningQuery(key, fn, [dep1, dep2])
+ * usePlanningQuery(key, fn, { deps: [dep1, dep2], enabled: false })
  */
-export function usePlanningQuery(key, fn, deps = []) {
+export function usePlanningQuery(key, fn, optionsOrDeps = []) {
+  const options = Array.isArray(optionsOrDeps) ? { deps: optionsOrDeps } : (optionsOrDeps ?? {});
+  const deps = options.deps ?? [];
+  const enabled = options.enabled !== false;
+
   const [state, setState] = useState({
     data: null,
     meta: null,
     error: null,
-    isLoading: true,
+    isLoading: enabled,
   });
 
   const mountedRef = useRef(true);
@@ -21,12 +25,15 @@ export function usePlanningQuery(key, fn, deps = []) {
   const fnRef = useRef(fn);
   fnRef.current = fn;
 
-  // Serialize key and deps to prevent object/array identity re-creation loops
   const serializedKey = typeof key === 'object' ? JSON.stringify(key) : String(key);
   const serializedDeps = JSON.stringify(deps);
 
   const fetch = useCallback(async () => {
-    // Abort previous request
+    if (!enabled) {
+      setState({ data: null, meta: null, error: null, isLoading: false });
+      return;
+    }
+
     if (abortRef.current) {
       abortRef.current.abort();
     }
@@ -47,21 +54,29 @@ export function usePlanningQuery(key, fn, deps = []) {
       });
     } catch (err) {
       if (!mountedRef.current || controller.signal.aborted) return;
-      // Don't treat AbortError as an error
       if (err?.name === 'AbortError' || err?.name === 'CanceledError') return;
       setState((prev) => ({ ...prev, error: err, isLoading: false }));
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serializedKey, serializedDeps]);
+  }, [enabled, serializedKey, serializedDeps]);
 
   useEffect(() => {
     mountedRef.current = true;
+    if (!enabled) {
+      setState({ data: null, meta: null, error: null, isLoading: false });
+      return () => {
+        mountedRef.current = false;
+        if (abortRef.current) abortRef.current.abort();
+      };
+    }
+
     fetch();
+
     return () => {
       mountedRef.current = false;
       if (abortRef.current) abortRef.current.abort();
     };
-  }, [fetch]);
+  }, [fetch, enabled]);
 
   return { ...state, refetch: fetch };
 }

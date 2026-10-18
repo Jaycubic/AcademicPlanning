@@ -1,1 +1,1 @@
-export { default } from './PlanningWorkflow'
+export { default } from '../../components/planning/workflow/PlanningGroupScreen'

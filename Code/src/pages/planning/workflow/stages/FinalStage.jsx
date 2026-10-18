@@ -17,7 +17,12 @@ import {
   Divider,
   useToast,
 } from '@chakra-ui/react';
-import { ExternalLink, Lock, FileSpreadsheet, CheckCircle } from 'lucide-react';
+import {
+  ArrowTopRightOnSquareIcon,
+  LockClosedIcon,
+  DocumentTextIcon,
+  CheckCircleIcon,
+} from '@heroicons/react/24/outline';
 import axios from 'axios';
 
 export default function FinalStage({ cycle, stage, onDataMutated }) {
@@ -71,7 +76,7 @@ export default function FinalStage({ cycle, stage, onDataMutated }) {
             <Button
               size="sm"
               colorScheme="red"
-              leftIcon={<Lock size={14} />}
+              leftIcon={<LockClosedIcon className="h-4 w-4" />}
               onClick={handleLockCycle}
               isLoading={locking}
               loadingText="Locking Cycle..."
@@ -124,7 +129,7 @@ export default function FinalStage({ cycle, stage, onDataMutated }) {
                 <HStack justify="space-between">
                   <VStack align="start" spacing={1}>
                     <HStack>
-                      <FileSpreadsheet size={18} className="text-teal-500" />
+                      <DocumentTextIcon className="h-4 w-4 text-teal-500" />
                       <Text fontWeight="semibold" fontSize="sm">Executive Reports & Excel Exports</Text>
                     </HStack>
                     <Text fontSize="xs" color="gray.500">
@@ -138,7 +143,7 @@ export default function FinalStage({ cycle, stage, onDataMutated }) {
                     size="sm"
                     colorScheme="teal"
                     variant="ghost"
-                    rightIcon={<ExternalLink size={14} />}
+                    rightIcon={<ArrowTopRightOnSquareIcon className="h-4 w-4" />}
                   >
                     Open Reports
                   </Button>
@@ -151,7 +156,7 @@ export default function FinalStage({ cycle, stage, onDataMutated }) {
                 <HStack justify="space-between">
                   <VStack align="start" spacing={1}>
                     <HStack>
-                      <CheckCircle size={18} className="text-gray-600" />
+                      <CheckCircleIcon className="h-4 w-4 text-gray-600" />
                       <Text fontWeight="semibold" fontSize="sm">Cycles Management</Text>
                     </HStack>
                     <Text fontSize="xs" color="gray.500">
@@ -165,7 +170,7 @@ export default function FinalStage({ cycle, stage, onDataMutated }) {
                     size="sm"
                     colorScheme="gray"
                     variant="ghost"
-                    rightIcon={<ExternalLink size={14} />}
+                    rightIcon={<ArrowTopRightOnSquareIcon className="h-4 w-4" />}
                   >
                     All Cycles
                   </Button>

@@ -1,88 +1,51 @@
-# Academic Planning — UI/UX Redesign & Legacy Removal (START HERE)
+# Planning UI v3 — Three dedicated screens (Prepare · Allocate · Build)
 
-**Why this exists.** Phases 1–12 added a workflow engine, but the UI still shows two products side by side: the old *Planning Console / Course Allocation / Planning Grid / Faculty Assignment / Dean Review / Reports* pages and the new *Planning Workflow (v2)* stepper (see the nav bar in your screenshot). Users must guess where to go, and the old screens still carry the old pipeline (Preflight, Demand, Copy-forward, Generate, Validate) and the old stats cards. This package replaces that with **one workflow cockpit** and **removes everything else**, from React pages to backend v1 branches to database tables.
+**Supersedes** the "single cockpit with one vertical rail" in `ui_redesign/00_README` (§ New information architecture, Routes, Cockpit layout). Everything else in `ui_redesign/` (deleting legacy screens, backend/DB cleanup) still stands.
 
-**Decision recorded:** v1 is retired. All cycles become workflow cycles. Cycle 6 (AY 2026-27, FACULTY_ENTRY) is *migrated*, not deleted, so its faculty-entry work survives (U8).
+## What your screenshot shows (current state)
+1. The page title is still "Academic Planning Workflow – 9-Stage…", the rail shows only the label *WORKFLOW STAGES* with no stages, the cycle picker says *Select cycle*, and the body is an endless spinner. Nothing can be done from this screen, so **allocation is unreachable** (the old Course Allocation page was deleted in U6; its replacement, the Allocation stage, lives behind this broken shell).
+2. One screen holds all nine stages. You asked for three screens in workflow order.
 
-## IDE rules (same environment as before)
-1. You have **no DB/backend access**. Write code, run `node --check`, vitest, `node --test`; hand SQL to the user (U8). Preserve CRLF.
-2. **Delete only after proof.** Before deleting any file, run `grep -rn "<basename without extension>" Code/src server --include=*.js --include=*.jsx` and confirm zero remaining imports/uses outside the deletion set. If a use remains, move the code (U1 shows the known ones) instead of deleting.
-3. Never delete a backend route that a surviving frontend service calls. Use `npm run test:planning:contract` after every deletion; add `server/scripts/planning/listUnusedRoutes.js` (U7) to find dead routes.
-4. One phase = one commit. The app must build (`npm run build`) and the planning tests must pass after each phase.
-5. UI standards (U2 defines them) are mandatory for every stage screen.
-
-## UX principles
-1. **One place.** Everything about planning lives under a single sidebar item, *Academic Planning*. No second nav bar of pills.
-2. **One path.** A left rail shows the stages in order, grouped *Prepare → Allocate → Build*. Each stage says what it is for in one line, has **one primary action**, and shows whether it is blocked, stale or done.
-3. **Stats only where they guide a decision.** None on Allocation (plain grid). Cards on Course Review, Electives, Capacity, Sectioning. Setup shows a readiness checklist, not cards.
-4. **Flexible, never silent.** Any completed stage can be reopened with a reason; downstream stages show "stale". Core rows are locked (lock icon, tooltip) everywhere.
-5. **Everything exports** from the stage header (**Export** button, same place on every stage).
-6. **Role-aware.** Admins see all nine stages. HODs/Deans see only their work (*Faculty entry*, *Review*), filtered to their department/school.
-7. **No dead ends.** Every empty, blocked, loading and error state tells the user what to do next.
-
-## New information architecture
-Sidebar (`constants/navigation.js`): the *Academic Planning* group collapses to **one link** → `/planning`.
-
-| Old nav item / route | Fate |
-|---|---|
-| Planning Workflow (v2) `/planning/workflow` | becomes `/planning` (the cockpit) |
-| Planning Console `/planning/console` (Pipeline, Settings, Capacity Policies, Section ID Rules, Course Ownership, Import tabs) | **deleted**; tabs relocated (below) |
-| Course Allocation `/annexureStudent` | **deleted**; replaced by the *Allocation* stage |
-| Planning Grid `/planning/grid` | **embedded** in *Sectioning* stage |
-| Faculty Assignment `/planning/workspace` | **embedded** in *Faculty* stage |
-| Dean Review `/planning/review` | **embedded** in *Final* stage ("Review & Approve") |
-| Reports & Export `/planning/reports` | **embedded** in *Final* stage ("Reports") |
-
-Where the Console's tabs go:
-
-| Console tab | New home |
-|---|---|
-| Pipeline (Preflight, Demand, Copy-forward, Direct generate, Sectioning, Validate cards, LifecycleBar) | **deleted**. Preflight → Setup readiness; demand → Capacity "Freeze demand"; sectioning/validate → Sectioning stage actions |
-| Settings (cycle config) | *Setup* → "Cycle defaults" section |
-| Capacity Policies | already in *Capacity* stage (confirm in U4; delete the tab) |
-| Section ID Rules | *Sectioning* → "Section IDs" tab |
-| Course Ownership | *Faculty* → "Course owners" tab |
-| Import (xlsx baseline) | *Setup* → "Prior cycle & baseline import" |
-
-### Routes
-```
-/planning                         → redirect to last/open cycle, or empty state with "New cycle"
-/planning/:cycleId                → redirect to the cycle's current stage
-/planning/:cycleId/:stage         → stage screen   (stage ∈ setup|crosslist|allocation|review|electives|capacity|sectioning|faculty|final)
-```
-Old URLs (`/planning/workflow|console|grid|workspace|review|reports|home`, `/annexureStudent`) redirect to `/planning` for one release (U2), then are removed (U6). Stage slugs map to `stage_key` (`review`→`COURSE_REVIEW`).
-
-### Cockpit layout
-```
-┌ Sidebar ┬──────────────────────────────────────────────────────────────┐
-│ Academic│ AY 2027-28 ▾  [New cycle]                         ⚙  ?       │  ← CycleBar (only top bar)
-│ Planning├───────────┬──────────────────────────────────────────────────┤
-│         │ PREPARE   │ Allocation                    [Export] [Run …]   │  ← StageHeader (title, purpose,
-│         │ ✓ Setup   │ Core is allocated; electives are only tagged.   │     one primary action, overflow ⋯)
-│         │ ✓ Cross-  │ ┌ banner: blocked / stale / completed ─────────┐ │
-│         │   listing │ └───────────────────────────────────────────────┘ │
-│         │ ALLOCATE  │  stage body (grid / tables / drawers)            │
-│         │ ● Alloc.  │                                                  │
-│         │ ○ Review  │                                                  │
-│         │ ○ Elective│                                                  │
-│         │ ○ Capacity│                                                  │
-│         │ BUILD     │                                                  │
-│         │ ○ Section │                                                  │
-│         │ ○ Faculty │                                                  │
-│         │ ○ Final   │                                                  │
-└─────────┴───────────┴──────────────────────────────────────────────────┘
-```
-
-## Role matrix
-| Role (from `usePlanningScope`) | Sees | Can edit |
+## Cause of the dead screen (verified in the uploaded code, to be re-verified in your repo)
+| # | Finding | Evidence |
 |---|---|---|
-| `is_admin` | all stages | all (subject to stage state) |
-| HOD (department scope) | *Faculty* (own department rows), *Final → Review* read-only | faculty entry & submit for own department |
-| Dean (school scope) | *Final → Review & Approve* for own school, *Reports* | approve / return |
-| other planners | read-only *Reports* | none |
-Non-admin users never see Setup…Sectioning in the rail; `PlanningGuard` stays the server-backed check.
+| C1 | `usePlanningQuery(key, fn, deps)` has no `enabled` option, but `PlanningWorkflow.jsx` (line ~96) passes `{ enabled: !!selectedCycleId }` as the third argument. It is treated as dependency data and ignored, so the stage query always runs and always starts in `isLoading: true`. | `hooks/planning/usePlanningQuery.js` |
+| C2 | No empty state: with no usable cycle, `selectedCycleId` is null, `stages` is `[]`, and the shell still renders a stage body (`SetupStage`) with `cycle = null`, which spins forever. | `PlanningWorkflow.jsx` |
+| C3 | `PlanningWorkflow.jsx` redirects any cycle whose `workflow_version !== 2` to `/planning/console`, a page U6 deleted. Cycle 6 is still `workflow_version = 1` until `UI_CLEANUP.sql` block A is run. | `useEffect` near line 70 |
+| C4 | There is no **New cycle** button in the new shell (it only existed in the deleted Console), so an empty system has no way forward. | screenshot |
+Quick check for the user: browser **Network** tab → `GET /api/planning/cycles` (empty array? `workflow_version` values?). In pgAdmin: `SELECT id, academic_year, status, workflow_version FROM app.plan_cycle ORDER BY id;` and `SELECT cycle_id, count(*) FROM app.plan_stage_state GROUP BY 1;` (expect 9 per cycle).
 
-## Files in this package
-- `01_INVENTORY_KEEP_MOVE_DELETE.md` — every file/route/table: keep, move, delete.
-- `phases/U1…U8` — do in order.
-- `UI_CLEANUP.sql` — database migration + cleanup (run by the user, see U8).
+## The three screens
+The existing pill bar (`components/layout/ContextualNavBar.jsx`) already renders the children of the active sidebar group as pills (it is the bar in your first screenshot). So:
+
+**Sidebar:** *Academic Planning* is a **group** again with three children → pills at the top of every planning page:
+
+| Pill | URL | Stages (tabs inside) | Who |
+|---|---|---|---|
+| **Prepare** | `/planning/prepare` | 1 Setup · 2 Cross-listing | admin |
+| **Allocate** | `/planning/allocate` | 3 Allocation · 4 Course review · 5 Electives · 6 Capacity | admin |
+| **Build** | `/planning/build` | 7 Sectioning · 8 Faculty · 9 Final | admin; HOD/Dean see only their parts |
+
+Each screen has the **same four zones**:
+```
+[ pills: Prepare | Allocate | Build ]                          ← ContextualNavBar (existing)
+Allocate                                     AY 2027-28 ▾  [New cycle]   ← CycleBar
+Progress:  ✓ Prepare 2/2   ● Allocate 1/4   ○ Build 0/3               ← ProgressStrip (clickable)
+[ 3 Allocation ✓ ][ 4 Course review ● ][ 5 Electives ○ ][ 6 Capacity 🔒 ]   ← StageTabs (this group only)
+────────────────────────────────────────────────────────────────────
+ Course review   ● In progress           [ Export ]  [ Primary action ]  ← StageHeader (fixed slots)
+ One-line purpose · ▸ How this stage works
+ [ banner: blocked / stale / completed ]
+ stage body
+ ──────────────  ← Back: Allocation                Next: Electives →  ← StageFooter
+```
+Rules: numbering 1–9 continues across screens; status is one of **Done ✓ · In progress ● · Not started ○ · Blocked 🔒 · Stale ⚠** (same icons in StageTabs and ProgressStrip); **Export is always immediately left of the primary action**, same position on all nine stages; one primary action per stage; only the active stage is mounted.
+
+## Files
+- `phases/W1_unblock_and_empty_states.md` — fix C1–C4 first. **Do this before anything else.**
+- `phases/W2_three_screen_architecture.md` — routes, nav, shared components.
+- `phases/W3_prepare_screen.md` — Setup + Cross-listing (rules are already in the database).
+- `phases/W4_allocate_screen.md` — make allocation reachable and the four-stage flow smooth.
+- `phases/W5_build_screen.md` — Sectioning, Faculty, Final as tabs of one screen.
+- `phases/W6_verification.md` — checklist and rollout.
+IDE rules are the same as in `ui_redesign/00_README_START_HERE.md` (no DB access, preserve CRLF, grep before deleting, build + tests green per phase). The uploaded code predates your U-phase edits, so **confirm every file/line reference against the actual repo** before editing.

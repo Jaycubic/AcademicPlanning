@@ -16,7 +16,14 @@ export const findActiveGroup = (navData, pathname) => {
   const group = navData.find(item => item.type === 'group' && item.children.some(c => isChildActive(c, pathname)));
   if (group) return group;
 
-  const directMatch = navData.find(item => !item.type || item.type !== 'group' ? isChildActive(item, pathname) : false);
+  const directMatch = navData.find(item => {
+    if (item.type === 'group') return false;
+    if (pathname === item.href) {
+      return Boolean(item.activePrefixes?.some(prefix => prefix && prefix !== item.href && (prefix === pathname || pathname.startsWith(prefix + '/'))));
+    }
+    return isChildActive(item, pathname);
+  });
+
   return directMatch ? { type: 'group', name: directMatch.name, children: [directMatch] } : undefined;
 };
 

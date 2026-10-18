@@ -61,6 +61,7 @@ const SportsMasterClassRegistrationSettings = lazy(() => import('./pages/SportsM
 
 // ===== PLANNING ENGINE =====
 const PlanningCockpit = lazy(() => import('./pages/planning/PlanningCockpit'))
+const PlanningGroupScreen = lazy(() => import('./components/planning/workflow/PlanningGroupScreen'))
 // ===== END PLANNING ENGINE =====
 
 // Loading fallback component (restored to Chakra for theme consistency)
@@ -134,18 +135,24 @@ function App() {
             <Route path="/my-payments" element={<FacultyPaymentView />} />
             <Route path="/photo-id-dashboard" element={<PhotoIdDashboard />} />
             {/* ===== PLANNING ENGINE ===== */}
-            <Route path="/planning" element={<PlanningCockpit />} />
+            <Route path="/planning" element={<Navigate to="/planning/prepare" replace />} />
+            <Route path="/planning/prepare" element={<PlanningGroupScreen group="prepare" />} />
+            <Route path="/planning/prepare/:stage" element={<PlanningGroupScreen group="prepare" />} />
+            <Route path="/planning/allocate" element={<PlanningGroupScreen group="allocate" />} />
+            <Route path="/planning/allocate/:stage" element={<PlanningGroupScreen group="allocate" />} />
+            <Route path="/planning/build" element={<PlanningGroupScreen group="build" />} />
+            <Route path="/planning/build/:stage" element={<PlanningGroupScreen group="build" />} />
+            <Route path="/planning/workflow" element={<Navigate to="/planning/prepare" replace />} />
+            <Route path="/planning/console" element={<Navigate to="/planning/prepare" replace />} />
+            <Route path="/planning/grid" element={<Navigate to="/planning/build" replace />} />
+            <Route path="/planning/workspace" element={<Navigate to="/planning/build" replace />} />
+            <Route path="/planning/review" element={<Navigate to="/planning/build" replace />} />
+            <Route path="/planning/reports" element={<Navigate to="/planning/build" replace />} />
+            <Route path="/planning/home" element={<Navigate to="/planning/prepare" replace />} />
+            <Route path="/annexureStudent" element={<Navigate to="/planning/allocate" replace />} />
             <Route path="/planning/:cycleId" element={<PlanningCockpit />} />
             <Route path="/planning/:cycleId/:stage" element={<PlanningCockpit />} />
-            <Route path="/planning/*" element={<PlanningCockpit />} />
-            <Route path="/planning/workflow" element={<Navigate to="/planning" replace />} />
-            <Route path="/planning/console" element={<Navigate to="/planning" replace />} />
-            <Route path="/planning/grid" element={<Navigate to="/planning" replace />} />
-            <Route path="/planning/workspace" element={<Navigate to="/planning" replace />} />
-            <Route path="/planning/review" element={<Navigate to="/planning" replace />} />
-            <Route path="/planning/reports" element={<Navigate to="/planning" replace />} />
-            <Route path="/planning/home" element={<Navigate to="/planning" replace />} />
-            <Route path="/annexureStudent" element={<Navigate to="/planning" replace />} />
+            <Route path="/planning/*" element={<Navigate to="/planning/prepare" replace />} />
             {/* ===== END PLANNING ENGINE ===== */}
             <Route path="/" element={<Dashboard />} />
           </Route>

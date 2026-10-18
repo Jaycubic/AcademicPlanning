@@ -1,10 +1,9 @@
 // Code/src/pages/planning/workflow/stages/CapacityStage.jsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Box,
   VStack,
   HStack,
-  Heading,
   Text,
   Table,
   Thead,
@@ -12,58 +11,51 @@ import {
   Tr,
   Th,
   Td,
-  Input,
-  Checkbox,
   Badge,
-  Button,
   Spinner,
   useToast,
+  Input,
   Select,
-  Modal,
-  ModalOverlay,
-  ModalContent,
-  ModalHeader,
-  ModalFooter,
-  ModalBody,
-  ModalCloseButton,
-  Alert,
-  AlertIcon,
-  useDisclosure,
+  Flex,
+  Stat,
+  StatLabel,
+  StatNumber,
+  StatHelpText,
+  SimpleGrid,
+  IconButton,
 } from '@chakra-ui/react';
+import { XMarkIcon } from '@heroicons/react/24/outline';
 
 import { capacityService } from '../../../../services/planning/capacityService';
-import { CapacityStatsRow } from '../../../../components/planning/workflow/CapacityStatsRow';
-import { StatusChip } from '../../../../components/planning/StatusChip';
 
+/**
+ * Simplified Capacity stage – read-only view of core courses with allocated student counts.
+ * Capacity editing, reconciliation, and freeze features are deferred to the Sectioning stage.
+ */
 export function CapacityStage({ cycleId, stage, canComplete, onComplete, onDataMutated }) {
   const toast = useToast();
-  const { isOpen: isFreezeConfirmOpen, onOpen: onFreezeConfirmOpen, onClose: onFreezeConfirmClose } = useDisclosure();
 
   const [courses, setCourses] = useState([]);
-  const [summary, setSummary] = useState({});
   const [isLoading, setIsLoading] = useState(false);
-  const [isFreezing, setIsFreezing] = useState(false);
-  const [selectedIds, setSelectedIds] = useState(new Set());
 
   // Filters
   const [filterBatch, setFilterBatch] = useState('');
   const [filterDepartment, setFilterDepartment] = useState('');
   const [filterArea, setFilterArea] = useState('');
-  const [filterUnreconciledOnly, setFilterUnreconciledOnly] = useState(false);
-  const [filterOverCapacity, setFilterOverCapacity] = useState(false);
+  const [filterSearch, setFilterSearch] = useState('');
 
-  const fetchCourses = async () => {
+  const fetchCourses = useCallback(async () => {
+    if (!cycleId) return;
     setIsLoading(true);
     try {
       const query = {
         batch: filterBatch || undefined,
         department: filterDepartment || undefined,
         area: filterArea || undefined,
-        unreconciledOnly: filterUnreconciledOnly ? 'true' : undefined,
-        overCapacity: filterOverCapacity ? 'true' : undefined,
+        search: filterSearch || undefined,
       };
       const res = await capacityService.getCourses(cycleId, query);
-      setCourses(res.data.data);
+      setCourses(res.data.data || []);
     } catch (e) {
       toast({
         title: 'Failed to load courses',
@@ -74,286 +66,159 @@ export function CapacityStage({ cycleId, stage, canComplete, onComplete, onDataM
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const fetchSummary = async () => {
-    try {
-      const res = await capacityService.getSummary(cycleId);
-      setSummary(res.data);
-    } catch (e) {
-      console.error('Failed to load summary:', e);
-    }
-  };
+  }, [cycleId, filterBatch, filterDepartment, filterArea, filterSearch, toast]);
 
   useEffect(() => {
     fetchCourses();
-    fetchSummary();
-  }, [cycleId, filterBatch, filterDepartment, filterArea, filterUnreconciledOnly, filterOverCapacity]);
+  }, [fetchCourses]);
 
-  const handleCapacityChange = async (course, newCapacity) => {
-    try {
-      await capacityService.setCapacity(cycleId, {
-        policies: [{
-          batch: course.batch,
-          course_code: course.course_code,
-          area: course.area,
-          capacity: parseInt(newCapacity, 10),
-          min_tail_ratio: course.min_tail_ratio,
-        }],
-      });
-      toast({
-        title: 'Capacity updated',
-        status: 'success',
-        duration: 2000,
-      });
-      fetchCourses();
-      onDataMutated?.();
-    } catch (e) {
-      toast({
-        title: 'Failed to update capacity',
-        description: e.message,
-        status: 'error',
-        duration: 4000,
-      });
-    }
+  // Only active courses
+  const activeCourses = useMemo(() =>
+    courses.filter(c => (c.decision || 'ACTIVE') === 'ACTIVE'),
+  [courses]);
+
+  // Summary stats
+  const stats = useMemo(() => {
+    const totalCourses = activeCourses.length;
+    const coreCourses = activeCourses.filter(c => c.alloc_class === 'CORE').length;
+    const electiveCourses = activeCourses.filter(c => c.alloc_class === 'ELECTIVE').length;
+    const totalStudents = activeCourses.reduce((sum, c) => sum + (Number(c.headcount) || 0), 0);
+    return { totalCourses, coreCourses, electiveCourses, totalStudents };
+  }, [activeCourses]);
+
+  // Unique batches for filter dropdown
+  const batchOptions = useMemo(() => {
+    const set = new Set(courses.map(c => c.batch).filter(Boolean));
+    return [...set].sort();
+  }, [courses]);
+
+  const hasFilters = filterBatch || filterDepartment || filterArea || filterSearch;
+  const clearFilters = () => {
+    setFilterBatch('');
+    setFilterDepartment('');
+    setFilterArea('');
+    setFilterSearch('');
   };
-
-  const handleReconcile = async (course) => {
-    try {
-      await capacityService.reconcile(cycleId, {
-        batch: course.batch,
-        semester_norm: course.semester_norm,
-        course_code: course.course_code,
-        note: 'Reconciled from Capacity stage',
-      });
-      toast({
-        title: 'Course reconciled',
-        status: 'success',
-        duration: 2000,
-      });
-      fetchCourses();
-      fetchSummary();
-      onDataMutated?.();
-    } catch (e) {
-      toast({
-        title: 'Failed to reconcile',
-        description: e.message,
-        status: 'error',
-        duration: 4000,
-      });
-    }
-  };
-
-  const handleBulkReconcile = async () => {
-    const items = courses.filter(c => selectedIds.has(`${c.batch}|${c.semester_norm}|${c.course_code}`));
-    try {
-      await capacityService.bulkReconcile(cycleId, {
-        items: items.map(c => ({
-          batch: c.batch,
-          semester_norm: c.semester_norm,
-          course_code: c.course_code,
-          note: 'Bulk reconciled from Capacity stage',
-        })),
-      });
-      toast({
-        title: `${items.length} courses reconciled`,
-        status: 'success',
-        duration: 3000,
-      });
-      setSelectedIds(new Set());
-      fetchCourses();
-      fetchSummary();
-      onDataMutated?.();
-    } catch (e) {
-      toast({
-        title: 'Failed to bulk reconcile',
-        description: e.message,
-        status: 'error',
-        duration: 4000,
-      });
-    }
-  };
-
-  const handleFreezeDemand = async (allowUnreconciled = false) => {
-    setIsFreezing(true);
-    try {
-      await capacityService.freezeDemand(cycleId, {
-        allowUnreconciled,
-        reason: 'Freeze demand for sectioning',
-      });
-      toast({
-        title: 'Demand frozen successfully',
-        description: 'DEMAND offerings created for sectioning',
-        status: 'success',
-        duration: 5000,
-      });
-      onFreezeConfirmClose();
-      await onComplete?.();
-      onDataMutated?.();
-    } catch (e) {
-      toast({
-        title: 'Failed to freeze demand',
-        description: e.message,
-        status: 'error',
-        duration: 5000,
-      });
-    } finally {
-      setIsFreezing(false);
-    }
-  };
-
-  const toggleSelection = (course) => {
-    const key = `${course.batch}|${course.semester_norm}|${course.course_code}`;
-    const newSet = new Set(selectedIds);
-    if (newSet.has(key)) {
-      newSet.delete(key);
-    } else {
-      newSet.add(key);
-    }
-    setSelectedIds(newSet);
-  };
-
-  const toggleAll = () => {
-    if (selectedIds.size === courses.length) {
-      setSelectedIds(new Set());
-    } else {
-      const newSet = new Set();
-      courses.forEach(c => {
-        newSet.add(`${c.batch}|${c.semester_norm}|${c.course_code}`);
-      });
-      setSelectedIds(newSet);
-    }
-  };
-
-  const activeCourses = courses.filter(c => c.decision === 'ACTIVE');
 
   return (
-    <VStack spacing={6} align="stretch">
-      {/* Stats */}
-      <CapacityStatsRow data={summary} />
+    <VStack spacing={4} align="stretch">
+      {/* Summary Stats */}
+      <SimpleGrid columns={{ base: 2, md: 4 }} spacing={4}>
+        <Stat bg="white" borderWidth="1px" borderRadius="md" p={3} borderColor="blue.200">
+          <StatLabel fontSize="xs" color="gray.600">Total Courses</StatLabel>
+          <StatNumber fontSize="xl" color="blue.700">{stats.totalCourses}</StatNumber>
+          <StatHelpText fontSize="xs" mb={0}>Active offerings</StatHelpText>
+        </Stat>
+        <Stat bg="white" borderWidth="1px" borderRadius="md" p={3} borderColor="green.200">
+          <StatLabel fontSize="xs" color="gray.600">Core Courses</StatLabel>
+          <StatNumber fontSize="xl" color="green.700">{stats.coreCourses}</StatNumber>
+          <StatHelpText fontSize="xs" mb={0}>Mandatory allocations</StatHelpText>
+        </Stat>
+        <Stat bg="white" borderWidth="1px" borderRadius="md" p={3} borderColor="purple.200">
+          <StatLabel fontSize="xs" color="gray.600">Elective Tags</StatLabel>
+          <StatNumber fontSize="xl" color="purple.700">{stats.electiveCourses}</StatNumber>
+          <StatHelpText fontSize="xs" mb={0}>Optional courses</StatHelpText>
+        </Stat>
+        <Stat bg="white" borderWidth="1px" borderRadius="md" p={3} borderColor="orange.200">
+          <StatLabel fontSize="xs" color="gray.600">Total Students</StatLabel>
+          <StatNumber fontSize="xl" color="orange.700">{stats.totalStudents.toLocaleString()}</StatNumber>
+          <StatHelpText fontSize="xs" mb={0}>Active headcount</StatHelpText>
+        </Stat>
+      </SimpleGrid>
 
       {/* Filters */}
-      <HStack spacing={4} wrap="wrap">
-        <Input
-          placeholder="Filter by batch"
+      <Flex gap={3} wrap="wrap" align="center">
+        <Select
+          size="sm"
+          width="140px"
+          placeholder="All Batches"
           value={filterBatch}
           onChange={(e) => setFilterBatch(e.target.value)}
-          width="150px"
-        />
+        >
+          {batchOptions.map(b => (
+            <option key={b} value={b}>{b}</option>
+          ))}
+        </Select>
         <Input
-          placeholder="Filter by department"
+          placeholder="Department"
+          size="sm"
+          width="150px"
           value={filterDepartment}
           onChange={(e) => setFilterDepartment(e.target.value)}
-          width="200px"
         />
         <Input
-          placeholder="Filter by area"
+          placeholder="Area"
+          size="sm"
+          width="120px"
           value={filterArea}
           onChange={(e) => setFilterArea(e.target.value)}
-          width="150px"
         />
-        <Checkbox
-          isChecked={filterUnreconciledOnly}
-          onChange={(e) => setFilterUnreconciledOnly(e.target.checked)}
-        >
-          Unreconciled only
-        </Checkbox>
-        <Checkbox
-          isChecked={filterOverCapacity}
-          onChange={(e) => setFilterOverCapacity(e.target.checked)}
-        >
-          Over capacity
-        </Checkbox>
-      </HStack>
+        <Input
+          placeholder="Search course..."
+          size="sm"
+          width="160px"
+          value={filterSearch}
+          onChange={(e) => setFilterSearch(e.target.value)}
+        />
+        {hasFilters && (
+          <IconButton
+            size="sm"
+            variant="ghost"
+            icon={<XMarkIcon className="h-4 w-4" />}
+            onClick={clearFilters}
+            aria-label="Clear filters"
+          />
+        )}
+        <Text fontSize="xs" color="gray.500" ml="auto">
+          Showing {activeCourses.length} active course{activeCourses.length !== 1 ? 's' : ''}
+        </Text>
+      </Flex>
 
-      {/* Bulk Actions */}
-      {selectedIds.size > 0 && (
-        <Alert status="info" borderRadius="md">
-          <AlertIcon />
-          <Box flex="1">
-            <Text fontWeight="semibold">{selectedIds.size} courses selected</Text>
-          </Box>
-          <Button size="sm" colorScheme="green" onClick={handleBulkReconcile}>
-            Reconcile Selected
-          </Button>
-        </Alert>
-      )}
-
-      {/* Table */}
+      {/* Course Table – Read Only */}
       <Box overflowX="auto" borderWidth="1px" borderRadius="md">
         {isLoading ? (
           <Box py={8} textAlign="center">
             <Spinner size="lg" />
           </Box>
         ) : (
-          <Table size="sm">
+          <Table size="sm" style={{ width: '100%', tableLayout: 'auto' }}>
             <Thead bg="gray.50">
               <Tr>
-                <Th width="40px">
-                  <Checkbox isChecked={selectedIds.size === activeCourses.length && activeCourses.length > 0} onChange={toggleAll} />
-                </Th>
-                <Th>Batch</Th>
-                <Th>Semester</Th>
-                <Th>Course Code</Th>
-                <Th>Course Title</Th>
-                <Th width="80px">Headcount</Th>
-                <Th width="80px">Capacity</Th>
-                <Th width="60px">Sections</Th>
-                <Th width="60px">Status</Th>
-                <Th width="60px">Drifted</Th>
-                <Th width="80px">Actions</Th>
+                <Th fontSize="10px" whiteSpace="nowrap">Batch</Th>
+                <Th fontSize="10px" whiteSpace="nowrap">Semester</Th>
+                <Th fontSize="10px" whiteSpace="nowrap">Course Code</Th>
+                <Th fontSize="10px">Course Title</Th>
+                <Th fontSize="10px" whiteSpace="nowrap">Department</Th>
+                <Th fontSize="10px" whiteSpace="nowrap">Type</Th>
+                <Th fontSize="10px" isNumeric whiteSpace="nowrap">Students</Th>
               </Tr>
             </Thead>
             <Tbody>
               {activeCourses.map((course) => {
                 const key = `${course.batch}|${course.semester_norm}|${course.course_code}`;
-                const isSelected = selectedIds.has(key);
+                const headcount = Number(course.headcount) || 0;
                 return (
                   <Tr key={key}>
-                    <Td>
-                      <Checkbox isChecked={isSelected} onChange={() => toggleSelection(course)} />
+                    <Td fontSize="xs" whiteSpace="nowrap">{course.batch}</Td>
+                    <Td fontSize="xs" whiteSpace="nowrap">{course.semester_norm}</Td>
+                    <Td fontSize="xs" fontWeight="bold" color="blue.700" whiteSpace="nowrap">{course.course_code}</Td>
+                    <Td fontSize="xs">{course.course_title}</Td>
+                    <Td fontSize="xs" whiteSpace="nowrap">{course.department}</Td>
+                    <Td fontSize="xs" whiteSpace="nowrap">
+                      <Badge
+                        colorScheme={course.alloc_class === 'CORE' ? 'green' : 'purple'}
+                        fontSize="10px"
+                      >
+                        {course.alloc_class}
+                      </Badge>
                     </Td>
-                    <Td>{course.batch}</Td>
-                    <Td>{course.semester_norm}</Td>
-                    <Td fontWeight="bold">{course.course_code}</Td>
-                    <Td>{course.course_title}</Td>
-                    <Td>{course.headcount}</Td>
-                    <Td>
-                      <Input
-                        size="sm"
-                        width="70px"
-                        defaultValue={course.policy_capacity}
-                        onBlur={(e) => handleCapacityChange(course, e.target.value)}
-                      />
-                    </Td>
-                    <Td>{course.expected_sections}</Td>
-                    <Td>
-                      {course.reconciled ? (
-                        <Badge colorScheme="green">Reconciled</Badge>
-                      ) : (
-                        <Badge colorScheme="gray">Pending</Badge>
-                      )}
-                    </Td>
-                    <Td>
-                      {course.drifted ? (
-                        <Badge colorScheme="red">Drifted</Badge>
-                      ) : (
-                        <Text color="gray.400">—</Text>
-                      )}
-                    </Td>
-                    <Td>
-                      {!course.reconciled && (
-                        <Button size="xs" colorScheme="blue" onClick={() => handleReconcile(course)}>
-                          Reconcile
-                        </Button>
-                      )}
-                    </Td>
+                    <Td fontSize="xs" isNumeric fontWeight="semibold">{headcount}</Td>
                   </Tr>
                 );
               })}
               {activeCourses.length === 0 && (
                 <Tr>
-                  <Td colSpan={11} textAlign="center" py={8} color="gray.500">
+                  <Td colSpan={7} textAlign="center" py={8} color="gray.500">
                     No active courses found
                   </Td>
                 </Tr>
@@ -362,73 +227,6 @@ export function CapacityStage({ cycleId, stage, canComplete, onComplete, onDataM
           </Table>
         )}
       </Box>
-
-      {/* Freeze Demand Button */}
-      <HStack justify="flex-end">
-        <Button
-          colorScheme="purple"
-          onClick={onFreezeConfirmOpen}
-          isDisabled={summary.unreconciled_courses > 0}
-        >
-          Freeze Demand
-        </Button>
-      </HStack>
-
-      {/* Freeze Confirmation Modal */}
-      <Modal isOpen={isFreezeConfirmOpen} onClose={onFreezeConfirmClose} isCentered>
-        <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>Freeze Demand</ModalHeader>
-          <ModalCloseButton />
-          <ModalBody>
-            <VStack spacing={4}>
-              {summary.unreconciled_courses > 0 ? (
-                <Alert status="warning" borderRadius="md">
-                  <AlertIcon />
-                  <Box>
-                    <Text fontWeight="semibold">{summary.unreconciled_courses} courses are not reconciled</Text>
-                    <Text fontSize="sm">You can still proceed, but it is recommended to reconcile all courses first.</Text>
-                  </Box>
-                </Alert>
-              ) : (
-                <Alert status="info" borderRadius="md">
-                  <AlertIcon />
-                  <Box>
-                    <Text fontWeight="semibold">All {summary.active_courses} active courses are reconciled</Text>
-                    <Text fontSize="sm">This will create DEMAND offerings for sectioning with the current headcount and capacity.</Text>
-                  </Box>
-                </Alert>
-              )}
-              <Text fontSize="sm">
-                After freezing, any allocation or decision changes will mark courses as drifted.
-                This action is audit-logged and idempotent (re-runs are safe if no faculty are assigned).
-              </Text>
-            </VStack>
-          </ModalBody>
-          <ModalFooter>
-            <Button variant="ghost" onClick={onFreezeConfirmClose}>
-              Cancel
-            </Button>
-            {summary.unreconciled_courses > 0 ? (
-              <Button
-                colorScheme="orange"
-                onClick={() => handleFreezeDemand(true)}
-                isLoading={isFreezing}
-              >
-                Proceed Anyway
-              </Button>
-            ) : (
-              <Button
-                colorScheme="purple"
-                onClick={() => handleFreezeDemand(false)}
-                isLoading={isFreezing}
-              >
-                Freeze Demand
-              </Button>
-            )}
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
     </VStack>
   );
 }

@@ -61,9 +61,30 @@ async function runAllocation(cycleId, user = null, opts = {}) {
   const allocConfig = cycle.config?.allocation || {};
   const storedAcademicYear = allocConfig.academicYear || cycle.annexure_academic_year || cycle.academic_year;
   const academicYear = normalizeStoredAcademicYear(storedAcademicYear) || storedAcademicYear;
-  const batches = allocConfig.batches || [];
+  let batches = allocConfig.batches || [];
   const attributeRules = allocConfig.attributeRules || {};
   const excludeCompleted = true;
+
+  // Fallback: if batches were not explicitly saved, resolve the in-scope batches from Setup stage
+  if (!batches || batches.length === 0) {
+    const setupService = require('../workflow/setupService');
+    const setupData = await setupService.getSetup(cycleId);
+    batches = setupData?.scope?.selected_batches || setupData?.scope?.in_scope?.map(b => b.batch) || [];
+
+    if (batches.length > 0) {
+      cycle.config = {
+        ...(cycle.config || {}),
+        allocation: {
+          ...(cycle.config?.allocation || {}),
+          batches,
+          academicYear,
+          attributeRules: allocConfig.attributeRules || setupData.attributeRules,
+          excludeCompleted: true,
+        },
+      };
+      await cycle.save({ transaction: opts.transaction });
+    }
+  }
 
   if (!batches || batches.length === 0) {
     const error = new Error('No batches configured for allocation in Setup stage');
@@ -574,7 +595,12 @@ registerStageExport('ALLOCATION', async (cycle, query, wb) => {
   })));
 
   // Sheet 4: Students without rows
-  const batches = cycle.config?.allocation?.batches || [];
+  let batches = cycle.config?.allocation?.batches || [];
+  if (!batches || batches.length === 0) {
+    const setupService = require('../workflow/setupService');
+    const setupData = await setupService.getSetup(cycle.id);
+    batches = setupData?.scope?.selected_batches || setupData?.scope?.in_scope?.map(b => b.batch) || [];
+  }
   const scopedStudents = await StudentsMajorMinor.findAll({
     where: { batch: { [Op.in]: batches } },
     raw: true,

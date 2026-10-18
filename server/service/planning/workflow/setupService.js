@@ -398,10 +398,7 @@ async function getSetup(cycleId) {
  * Updates setup configuration for a cycle.
  */
 async function saveSetup(cycleId, setupPayload, user) {
-  // Stage edit guard: R6 enforcement
-  await assertEditable(cycleId, 'SETUP');
-
-  const { PlanCycle } = require('../../../models/planning');
+  const { PlanCycle, PlanStageState } = require('../../../models/planning');
   const cycle = await PlanCycle.findByPk(cycleId);
   if (!cycle) {
     const err = new Error(`Cycle ${cycleId} not found`);
@@ -412,6 +409,23 @@ async function saveSetup(cycleId, setupPayload, user) {
 
   const existingConfig = cycle.config || {};
   const currentAlloc = existingConfig.allocation || DEFAULT_CONFIG.allocation;
+  const isUnconfigured = !Array.isArray(currentAlloc.batches) || currentAlloc.batches.length === 0;
+
+  const stage = await PlanStageState.findOne({ where: { cycle_id: cycleId, stage_key: 'SETUP' } });
+  if (stage && stage.status === 'COMPLETED') {
+    if (!isUnconfigured) {
+      // Reopen stage so downstream dependencies know setup was altered
+      stage.status = 'REOPENED';
+      stage.reopened_at = new Date();
+      stage.reopened_by = user?.userId ? parseInt(user.userId, 10) : (user?.id || null);
+      stage.note = 'Setup modified after completion';
+      stage.data_version = (stage.data_version || 0) + 1;
+      await stage.save();
+    }
+  } else {
+    // Stage edit guard: R6 enforcement
+    await assertEditable(cycleId, 'SETUP');
+  }
 
   const newAllocationConfig = {
     ...currentAlloc,

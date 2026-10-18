@@ -255,10 +255,28 @@ const cycleController = {
       }
 
       const allowed_transitions = TRANSITIONS[cycle.status] || [];
+      const cycleJson = cycle.toJSON();
+      const allocConfig = cycleJson.config?.allocation || {};
+      if (!Array.isArray(allocConfig.batches) || allocConfig.batches.length === 0) {
+        try {
+          const setupService = require('../../service/planning/workflow/setupService');
+          const setupData = await setupService.getSetup(cycle.id);
+          const resolvedBatches = setupData?.scope?.selected_batches || setupData?.scope?.in_scope?.map(b => b.batch) || [];
+          if (resolvedBatches.length > 0) {
+            cycleJson.config = {
+              ...(cycleJson.config || {}),
+              allocation: {
+                ...allocConfig,
+                batches: resolvedBatches,
+              },
+            };
+          }
+        } catch (_) {}
+      }
 
       return res.json({
         data: {
-          ...cycle.toJSON(),
+          ...cycleJson,
           allowed_transitions,
         },
       });

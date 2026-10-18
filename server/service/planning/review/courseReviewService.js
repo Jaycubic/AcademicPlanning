@@ -194,6 +194,22 @@ async function getCourses(cycleId, query = {}, scope = null) {
     replacements,
   });
 
+  // PostgreSQL aggregate views return numeric columns as strings – coerce to numbers
+  const NUMERIC_FIELDS = [
+    'headcount', 'allocated', 'eligible', 'selected', 'forced', 'conflicts',
+    'prior_headcount', 'delta', 'batch_count', 'credits',
+    'projected_headcount', 'effective_headcount',
+  ];
+  const parsedRows = rows.map((r) => {
+    const out = { ...r };
+    for (const f of NUMERIC_FIELDS) {
+      if (out[f] !== undefined && out[f] !== null) {
+        out[f] = Number(out[f]) || 0;
+      }
+    }
+    return out;
+  });
+
   // Count query
   const countSql = `
     SELECT ${shouldGroupByCourse ? 'COUNT(DISTINCT v.course_code)' : 'COUNT(*)'} AS total
@@ -215,7 +231,7 @@ async function getCourses(cycleId, query = {}, scope = null) {
   const pages = Math.ceil(total / parseInt(limit, 10));
 
   return {
-    data: rows,
+    data: parsedRows,
     total,
     page: parseInt(page, 10),
     pages,

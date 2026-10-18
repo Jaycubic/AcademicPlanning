@@ -35,6 +35,15 @@ async function getScopeBatches(cycleId) {
     return configured;
   }
 
+  // Fallback: use setupService.getSetup to get eligible in-scope batches
+  try {
+    const setupService = require('../workflow/setupService');
+    const setupData = await setupService.getSetup(cycleId);
+    if (setupData?.scope?.selected_batches?.length > 0) {
+      return setupData.scope.selected_batches;
+    }
+  } catch (_) {}
+
   // Fallback: distinct batches from Annexure for this cycle's annexure academic year
   const Annexure = require('../../../models/Annexure');
   const storedAcademicYear = cycle.annexure_academic_year || cycle.academic_year;

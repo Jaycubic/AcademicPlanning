@@ -181,21 +181,34 @@ export default function ElectivesStage({ cycle, stage, onDataMutated }) {
     if (!cycleId) return;
     setIsSummaryLoading(true);
     try {
-      // Compute summary from courses data
-      const courses = coursesData.data || [];
+      // Fetch full set of courses (up to 2000) for accurate cycle-wide summary
+      const res = await electivesService.getCourses(cycleId, { limit: 2000 });
+      const courses = res.data?.data || coursesData.data || [];
       const summary = {
-        eligible: courses.reduce((sum, c) => sum + (c.eligible || 0), 0),
+        eligible: courses.reduce((sum, c) => sum + (Number(c.eligible) || 0), 0),
         retained: courses.filter(c => c.decision === 'ACTIVE').length,
         frozen: courses.filter(c => c.decision === 'FROZEN').length,
         dropped: courses.filter(c => c.decision === 'DROPPED').length,
-        selected: courses.reduce((sum, c) => sum + (c.selected || 0), 0),
-        forced: courses.reduce((sum, c) => sum + (c.forced || 0), 0),
+        selected: courses.reduce((sum, c) => sum + (Number(c.selected) || 0), 0),
+        forced: courses.reduce((sum, c) => sum + (Number(c.forced) || 0), 0),
         low_enrolment: courses.filter(c => c.low_enrolment).length,
         credit_shortfall: creditShortfall.length,
       };
       setSummary(summary);
     } catch (e) {
       console.warn('[ElectivesStage] fetchSummary:', e.message);
+      const courses = coursesData.data || [];
+      const summary = {
+        eligible: courses.reduce((sum, c) => sum + (Number(c.eligible) || 0), 0),
+        retained: courses.filter(c => c.decision === 'ACTIVE').length,
+        frozen: courses.filter(c => c.decision === 'FROZEN').length,
+        dropped: courses.filter(c => c.decision === 'DROPPED').length,
+        selected: courses.reduce((sum, c) => sum + (Number(c.selected) || 0), 0),
+        forced: courses.reduce((sum, c) => sum + (Number(c.forced) || 0), 0),
+        low_enrolment: courses.filter(c => c.low_enrolment).length,
+        credit_shortfall: creditShortfall.length,
+      };
+      setSummary(summary);
     } finally {
       setIsSummaryLoading(false);
     }

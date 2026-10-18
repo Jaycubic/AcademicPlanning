@@ -123,8 +123,8 @@ async function getCourses(cycleId, query = {}, scope = null) {
       SUM(v.selected) AS selected,
       SUM(v.forced) AS forced,
       SUM(v.conflicts) AS conflicts,
-      MAX(po.demand_count) AS prior_headcount,
-      SUM(v.headcount) - MAX(po.demand_count) AS delta,
+      ${priorCycleId ? 'MAX(po.demand_count)' : 'NULL::int'} AS prior_headcount,
+      ${priorCycleId ? 'SUM(v.headcount) - COALESCE(MAX(po.demand_count), 0)' : 'NULL::int'} AS delta,
       COUNT(DISTINCT v.batch) AS batch_count,
       ARRAY_AGG(DISTINCT v.batch) AS batches,
       MAX(COALESCE(dcd.decision, 'ACTIVE')) AS decision,
@@ -150,8 +150,8 @@ async function getCourses(cycleId, query = {}, scope = null) {
       v.selected,
       v.forced,
       v.conflicts,
-      po.demand_count AS prior_headcount,
-      v.headcount - COALESCE(po.demand_count, 0) AS delta,
+      ${priorCycleId ? 'po.demand_count' : 'NULL::int'} AS prior_headcount,
+      ${priorCycleId ? 'v.headcount - COALESCE(po.demand_count, 0)' : 'NULL::int'} AS delta,
       COALESCE(dcd.decision, 'ACTIVE') AS decision,
       dcd.reason_code,
       dcd.reason,
@@ -196,16 +196,14 @@ async function getCourses(cycleId, query = {}, scope = null) {
 
   // Count query
   const countSql = `
-    SELECT COUNT(*) AS total
+    SELECT ${shouldGroupByCourse ? 'COUNT(DISTINCT v.course_code)' : 'COUNT(*)'} AS total
     FROM app.v_plan_course_headcount v
     LEFT JOIN app.plan_course_decision dcd
       ON dcd.cycle_id = v.cycle_id
       AND dcd.batch = v.batch
       AND dcd.semester_norm = v.semester_norm
       AND dcd.course_code = v.course_code
-    ${priorJoin}
     ${whereSql}
-    ${groupByFields}
   `;
 
   const countResult = await sequelize.query(countSql, {

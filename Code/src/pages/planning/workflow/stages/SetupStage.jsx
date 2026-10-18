@@ -191,7 +191,7 @@ export default function SetupStage({ cycle, onDataMutated }) {
 
   const totalStudentsSelected = inScopeBatches
     .filter(b => selectedBatches.includes(b.batch))
-    .reduce((acc, b) => acc + (b.total_students || 0), 0);
+    .reduce((acc, b) => acc + (Number(b.total_students) || 0), 0);
   const filteredBatches = inScopeBatches.filter(b =>
     b.batch.toLowerCase().includes(batchSearch.trim().toLowerCase())
   );

@@ -452,6 +452,11 @@ async function getSummary(cycleId) {
       AND (pcp.batch = v.batch OR pcp.batch IS NULL)
       AND (pcp.course_code = v.course_code OR pcp.course_code IS NULL)
       AND (pcp.area = v.area OR pcp.area IS NULL)
+    LEFT JOIN app.plan_course_decision dcd
+      ON dcd.cycle_id = v.cycle_id
+      AND dcd.batch = v.batch
+      AND dcd.semester_norm = v.semester_norm
+      AND dcd.course_code = v.course_code
     WHERE v.cycle_id = :cycleId
       AND COALESCE(dcd.decision, 'ACTIVE') = 'ACTIVE'
   `;

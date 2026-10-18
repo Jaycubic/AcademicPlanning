@@ -114,6 +114,16 @@ async function getCourses(cycleId, query = {}) {
     replacements,
   });
 
+  const parsedRows = rows.map((r) => ({
+    ...r,
+    credits: Number(r.credits) || 0,
+    headcount: Number(r.headcount) || 0,
+    eligible: Number(r.eligible) || 0,
+    selected: Number(r.selected) || 0,
+    forced: Number(r.forced) || 0,
+    conflicts: Number(r.conflicts) || 0,
+  }));
+
   // Count query
   const countSql = `
     SELECT COUNT(*) AS total
@@ -135,7 +145,7 @@ async function getCourses(cycleId, query = {}) {
   const pages = Math.ceil(total / parseInt(limit, 10));
 
   return {
-    data: rows,
+    data: parsedRows,
     total,
     page: parseInt(page, 10),
     pages,

@@ -47,9 +47,9 @@ export function AllocationStudentDetailModal({
   }, [cycleId, studentId, isOpen]);
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} size="xl" scrollBehavior="inside">
+    <Modal isOpen={isOpen} onClose={onClose} size="5xl" scrollBehavior="inside">
       <ModalOverlay />
-      <ModalContent>
+      <ModalContent maxW={{ base: '95vw', md: '920px', lg: '1040px' }}>
         <ModalHeader borderBottomWidth="1px">
           {isLoading ? (
             <Text fontSize="md">Loading Student Details...</Text>
@@ -67,7 +67,7 @@ export function AllocationStudentDetailModal({
         </ModalHeader>
         <ModalCloseButton />
 
-        <ModalBody py={4}>
+        <ModalBody py={4} px={6}>
           {isLoading ? (
             <HStack justify="center" py={12}>
               <Spinner size="lg" color="blue.500" />
@@ -102,28 +102,28 @@ export function AllocationStudentDetailModal({
                   </Text>
                   <Badge colorScheme="green">Counted in Headcount</Badge>
                 </HStack>
-                <Table size="sm" variant="simple">
+                <Table size="sm" variant="simple" style={{ width: '100%', tableLayout: 'auto' }}>
                   <Thead bg="gray.50">
                     <Tr>
-                      <Th fontSize="10px">Semester</Th>
-                      <Th fontSize="10px">Code</Th>
+                      <Th fontSize="10px" whiteSpace="nowrap" width="12%">Semester</Th>
+                      <Th fontSize="10px" whiteSpace="nowrap" width="12%">Code</Th>
                       <Th fontSize="10px">Title</Th>
-                      <Th fontSize="10px">Credits</Th>
-                      <Th fontSize="10px">Source</Th>
-                      <Th fontSize="10px">Status</Th>
+                      <Th fontSize="10px" isNumeric whiteSpace="nowrap" width="10%">Credits</Th>
+                      <Th fontSize="10px" whiteSpace="nowrap" width="14%">Source</Th>
+                      <Th fontSize="10px" whiteSpace="nowrap" width="12%">Status</Th>
                     </Tr>
                   </Thead>
                   <Tbody>
                     {data.allocatedCore?.map((c) => (
                       <Tr key={c.id}>
-                        <Td fontSize="xs">{c.semester_norm || c.semester}</Td>
-                        <Td fontSize="xs" fontWeight="bold" color="blue.700">{c.course_code}</Td>
+                        <Td fontSize="xs" whiteSpace="nowrap">{c.semester_norm || c.semester}</Td>
+                        <Td fontSize="xs" fontWeight="bold" color="blue.700" whiteSpace="nowrap">{c.course_code}</Td>
                         <Td fontSize="xs">{c.course_title}</Td>
-                        <Td fontSize="xs">{c.credits}</Td>
-                        <Td fontSize="xs">
+                        <Td fontSize="xs" isNumeric>{c.credits}</Td>
+                        <Td fontSize="xs" whiteSpace="nowrap">
                           <Badge fontSize="10px">{c.source_type}</Badge>
                         </Td>
-                        <Td fontSize="xs">
+                        <Td fontSize="xs" whiteSpace="nowrap">
                           <Badge colorScheme="green" fontSize="10px">{c.status}</Badge>
                         </Td>
                       </Tr>
@@ -142,26 +142,26 @@ export function AllocationStudentDetailModal({
                   </Text>
                   <Badge colorScheme="purple">Eligible / Options</Badge>
                 </HStack>
-                <Table size="sm" variant="simple">
+                <Table size="sm" variant="simple" style={{ width: '100%', tableLayout: 'auto' }}>
                   <Thead bg="gray.50">
                     <Tr>
-                      <Th fontSize="10px">Semester</Th>
-                      <Th fontSize="10px">Code</Th>
+                      <Th fontSize="10px" whiteSpace="nowrap" width="12%">Semester</Th>
+                      <Th fontSize="10px" whiteSpace="nowrap" width="12%">Code</Th>
                       <Th fontSize="10px">Title</Th>
-                      <Th fontSize="10px">Credits</Th>
-                      <Th fontSize="10px">Attribute</Th>
-                      <Th fontSize="10px">Status</Th>
+                      <Th fontSize="10px" isNumeric whiteSpace="nowrap" width="10%">Credits</Th>
+                      <Th fontSize="10px" whiteSpace="nowrap" width="16%">Attribute</Th>
+                      <Th fontSize="10px" whiteSpace="nowrap" width="12%">Status</Th>
                     </Tr>
                   </Thead>
                   <Tbody>
                     {data.electiveOptions?.map((c) => (
                       <Tr key={c.id}>
-                        <Td fontSize="xs">{c.semester_norm || c.semester}</Td>
-                        <Td fontSize="xs" fontWeight="bold">{c.course_code}</Td>
+                        <Td fontSize="xs" whiteSpace="nowrap">{c.semester_norm || c.semester}</Td>
+                        <Td fontSize="xs" fontWeight="bold" whiteSpace="nowrap">{c.course_code}</Td>
                         <Td fontSize="xs">{c.course_title}</Td>
-                        <Td fontSize="xs">{c.credits}</Td>
-                        <Td fontSize="xs">{c.attribute}</Td>
-                        <Td fontSize="xs">
+                        <Td fontSize="xs" isNumeric>{c.credits}</Td>
+                        <Td fontSize="xs" whiteSpace="nowrap">{c.attribute}</Td>
+                        <Td fontSize="xs" whiteSpace="nowrap">
                           <Badge
                             colorScheme={
                               c.status === 'ELIGIBLE'

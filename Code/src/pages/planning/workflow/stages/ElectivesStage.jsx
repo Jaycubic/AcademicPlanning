@@ -245,31 +245,8 @@ export default function ElectivesStage({ cycle, stage, onDataMutated }) {
   };
 
   return (
-    <Box p={6}>
-      <VStack align="stretch" spacing={4}>
-        {/* Header Bar */}
-        <Flex justify="space-between" align="center" wrap="wrap" gap={4}>
-          <Box>
-            <Heading size="md" color="gray.800">
-              Stage 5: Electives Selection
-            </Heading>
-            <Text fontSize="sm" color="gray.500" mt={1}>
-              Review elective tags, force allocate seats, and manage student selections.
-            </Text>
-          </Box>
-
-          <HStack spacing={3}>
-            <Button
-              size="sm"
-              variant="outline"
-              leftIcon={<ArrowDownTrayIcon className="h-4 w-4" />}
-              onClick={handleExport}
-            >
-              Export
-            </Button>
-          </HStack>
-        </Flex>
-
+    <Box p={0}>
+      <VStack align="stretch" spacing={3}>
         {/* Stats Row */}
         <ElectiveStatsRow summary={summary} isLoading={isSummaryLoading} />
 

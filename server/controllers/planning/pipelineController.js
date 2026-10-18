@@ -245,13 +245,19 @@ const pipelineController = {
       }
 
       const state = await job.getState();
+      const isCompleted = state === 'completed';
+      const isFailed = state === 'failed';
+      const status = isCompleted ? 'COMPLETED' : (isFailed ? 'FAILED' : (state === 'active' ? 'RUNNING' : 'PENDING'));
+      const rawProgress = job.progress || 0;
+      const progress = isCompleted ? 100 : Math.min(Math.max(Math.round(rawProgress), 0), 100);
 
       return res.json({
         data: {
           id: job.id,
           type: job.name,
           state,
-          progress: job.progress || 0,
+          status,
+          progress,
           result: job.returnvalue || null,
           failedReason: job.failedReason || null,
         },

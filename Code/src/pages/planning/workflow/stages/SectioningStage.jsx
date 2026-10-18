@@ -87,41 +87,28 @@ export default function SectioningStage({ cycle, stage, onDataMutated }) {
   const isCompleted = stage?.status === 'COMPLETED';
 
   return (
-    <Box p={6}>
-      <VStack align="stretch" spacing={6}>
-        <HStack justify="space-between" align="center">
-          <Box>
-            <HStack spacing={3}>
-              <Heading size="md" color="gray.800">Stage 7: Section Calculation & Planning Grid</Heading>
-              <Badge colorScheme={isCompleted ? 'green' : 'blue'}>
-                {stage?.status || 'NOT_STARTED'}
-              </Badge>
-            </HStack>
-            <Text fontSize="sm" color="gray.500" mt={1}>
-              Generate balanced sections using the Rust sectioning engine, configure section IDs, and edit in Planning Grid.
-            </Text>
-          </Box>
-          <HStack spacing={3}>
-            <Button
-              size="sm"
-              leftIcon={<ArrowPathIcon className="h-4 w-4" />}
-              onClick={fetchStats}
-              isLoading={loading}
-              variant="outline"
-            >
-              Refresh Stats
-            </Button>
-            <Button
-              size="sm"
-              colorScheme="purple"
-              leftIcon={<PlayIcon className="h-4 w-4" />}
-              onClick={handleGenerateSections}
-              isLoading={generating}
-              loadingText="Computing Sections..."
-            >
-              Run Sectioning Engine
-            </Button>
-          </HStack>
+    <Box p={0}>
+      <VStack align="stretch" spacing={3}>
+        <HStack justify="flex-end" spacing={2} wrap="wrap">
+          <Button
+            size="xs"
+            leftIcon={<ArrowPathIcon className="h-3.5 w-3.5" />}
+            onClick={fetchStats}
+            isLoading={loading}
+            variant="outline"
+          >
+            Refresh Stats
+          </Button>
+          <Button
+            size="xs"
+            colorScheme="purple"
+            leftIcon={<PlayIcon className="h-3.5 w-3.5" />}
+            onClick={handleGenerateSections}
+            isLoading={generating}
+            loadingText="Computing Sections..."
+          >
+            Run Sectioning Engine
+          </Button>
         </HStack>
 
         <SimpleGrid columns={{ base: 1, md: 3 }} spacing={4}>

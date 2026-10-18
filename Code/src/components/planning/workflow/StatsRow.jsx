@@ -8,7 +8,7 @@ import { StatTile } from '../StatTile';
  * Wraps StatTile and accepts an array of stat objects:
  * [{ title, value, caption, tone, icon, accent, isLoading }]
  */
-export function StatsRow({ stats = [], isLoading = false, columns, mb = 6 }) {
+export function StatsRow({ stats = [], isLoading = false, columns, mb, isCompact = false }) {
   if (!stats || stats.length === 0) return null;
 
   // Responsive grid columns based on item count
@@ -19,8 +19,10 @@ export function StatsRow({ stats = [], isLoading = false, columns, mb = 6 }) {
     lg: Math.min(stats.length, 5),
   };
 
+  const resolvedMb = mb !== undefined ? mb : (isCompact ? 3 : 6);
+
   return (
-    <SimpleGrid columns={cols} spacing={4} mb={mb}>
+    <SimpleGrid columns={cols} spacing={isCompact ? 2.5 : 4} mb={resolvedMb}>
       {stats.map((stat, idx) => (
         <StatTile
           key={stat.key || stat.title || idx}
@@ -31,6 +33,7 @@ export function StatsRow({ stats = [], isLoading = false, columns, mb = 6 }) {
           icon={stat.icon}
           accent={stat.accent}
           isLoading={stat.isLoading ?? isLoading}
+          isCompact={isCompact}
         />
       ))}
     </SimpleGrid>

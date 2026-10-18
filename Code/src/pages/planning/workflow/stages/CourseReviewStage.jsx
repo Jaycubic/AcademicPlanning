@@ -303,31 +303,8 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
   const isBulkDropDisabled = selectedCoreCount > 0;
 
   return (
-    <Box p={6}>
-      <VStack align="stretch" spacing={4}>
-        {/* Header Bar */}
-        <Flex justify="space-between" align="center" wrap="wrap" gap={4}>
-          <Box>
-            <Heading size="md" color="gray.800">
-              Stage 4: Course Review
-            </Heading>
-            <Text fontSize="sm" color="gray.500" mt={1}>
-              Review courses, drop/freeze where needed, and set projections for cohorts without student rows.
-            </Text>
-          </Box>
-
-          <HStack spacing={3}>
-            <Button
-              size="sm"
-              variant="outline"
-              leftIcon={<ArrowDownTrayIcon className="h-4 w-4" />}
-              onClick={handleExport}
-            >
-              Export
-            </Button>
-          </HStack>
-        </Flex>
-
+    <Box p={0}>
+      <VStack align="stretch" spacing={3}>
         {/* Stats Row */}
         <ReviewStatsRow summary={summary} isLoading={isSummaryLoading} />
 

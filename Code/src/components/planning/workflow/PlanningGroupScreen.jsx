@@ -314,16 +314,7 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
   };
 
   return (
-    <Box p={[2, 4, 6]} pt={[1, 2, 3]} w="100%">
-      <Flex justify="space-between" align="center" gap={4} mb={3} wrap="wrap">
-        <Box>
-          <Heading as="h1" size="lg">{groupConfig.label}</Heading>
-          <Text fontSize="sm" color="gray.600">
-            Cycle {cycle.academic_year ?? cycle.code ?? cycle.name ?? cycle.id}
-          </Text>
-        </Box>
-      </Flex>
-
+    <Box p={[2, 3, 4]} pt={[1, 1, 2]} w="100%">
       <CycleBar
         cycles={cycles}
         selectedCycleId={cycle?.id}
@@ -335,7 +326,7 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
         onSelectStage={goToStage}
       />
 
-      <Box mt={3} borderWidth="1px" borderRadius="lg" p={{ base: 3, md: 5 }} bg="white">
+      <Box mt={2} borderWidth="1px" borderRadius="lg" p={{ base: 2, md: 3 }} bg="white">
         <StageHeader
           stage={activeStage}
           cycle={cycle}
@@ -343,10 +334,10 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
           onCompleteClick={() => handleStageAction('complete')}
           onReopenClick={() => handleStageAction('reopen')}
           isLoading={isStageActionLoading}
-          canComplete={!['ALLOCATION', 'CROSSLIST', 'CAPACITY', 'SECTIONING', 'FACULTY', 'FINAL'].includes(activeStageKey)}
+          canComplete={!['ALLOCATION', 'CAPACITY', 'SECTIONING', 'FACULTY', 'FINAL'].includes(activeStageKey)}
         />
 
-        <VStack align="stretch" spacing={4} mt={4}>
+        <VStack align="stretch" spacing={2} mt={2}>
           <StageGateBanner stage={activeStage} />
           {renderStageBody()}
         </VStack>

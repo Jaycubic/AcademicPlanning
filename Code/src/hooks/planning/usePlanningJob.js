@@ -3,7 +3,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { jobService } from '../../services/planning/jobService';
 import { getSocket } from '../../services/planning/socket';
 
-const POLL_INTERVAL_MS = 3000;
+const POLL_INTERVAL_MS = 2000;
 const TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes
 
 /**
@@ -38,6 +38,9 @@ export function usePlanningJob({ onDone, onError } = {}) {
       socket.off('job:progress');
       socket.off('job:done');
       socket.off('job:error');
+      socket.off('planning:job');
+      socket.off('allocationProgress');
+      socket.off('jobProgress');
     } catch {
       /* socket may not be connected */
     }
@@ -49,17 +52,20 @@ export function usePlanningJob({ onDone, onError } = {}) {
       const job = res?.data ?? res;
       if (!mountedRef.current) return;
 
-      setProgress(job.progress ?? null);
-      setStatus(job.status);
+      const rawStatus = String(job.status || job.state || '').toUpperCase();
+      const rawProgress = job.progress != null ? Math.min(Math.max(Math.round(job.progress), 0), 100) : null;
+      setProgress(rawProgress);
+      setStatus(rawStatus === 'ACTIVE' ? 'RUNNING' : (rawStatus === 'COMPLETED' || rawStatus === 'SUCCEEDED' ? 'DONE' : rawStatus));
 
-      if (job.status === 'DONE' || job.status === 'COMPLETED') {
+      if (rawStatus === 'DONE' || rawStatus === 'COMPLETED' || rawStatus === 'SUCCEEDED') {
         cleanup();
         setStatus('DONE');
+        setProgress(100);
         onDone?.(job);
-      } else if (job.status === 'ERROR' || job.status === 'FAILED') {
+      } else if (rawStatus === 'ERROR' || rawStatus === 'FAILED') {
         cleanup();
         setStatus('ERROR');
-        const errObj = job.error ?? { message: 'Job failed' };
+        const errObj = job.error ?? { message: job.failedReason || 'Job failed' };
         setError(errObj);
         onError?.(errObj);
       }
@@ -96,31 +102,58 @@ export function usePlanningJob({ onDone, onError } = {}) {
       const socket = getSocket();
       socket.emit('subscribe:job', id);
 
-      socket.on('job:progress', (data) => {
-        if (data.jobId !== id || !mountedRef.current) return;
-        setProgress(data.progress);
+      const handleProgress = (data) => {
+        if (!data || (data.jobId && String(data.jobId) !== String(id)) || !mountedRef.current) return;
+        const clamped = data.progress != null ? Math.min(Math.max(Math.round(data.progress), 0), 100) : null;
+        setProgress(clamped);
         setStatus('RUNNING');
-      });
-      socket.on('job:done', (data) => {
-        if (data.jobId !== id || !mountedRef.current) return;
+      };
+
+      const handleDone = (data) => {
+        if (!data || (data.jobId && String(data.jobId) !== String(id)) || !mountedRef.current) return;
         setStatus('DONE');
         setProgress(100);
         cleanup();
         onDone?.(data);
-      });
-      socket.on('job:error', (data) => {
-        if (data.jobId !== id || !mountedRef.current) return;
+      };
+
+      const handleError = (data) => {
+        if (!data || (data.jobId && String(data.jobId) !== String(id)) || !mountedRef.current) return;
         setStatus('ERROR');
         const errObj = data.error ?? { message: 'Job failed' };
         setError(errObj);
         cleanup();
         onError?.(errObj);
+      };
+
+      socket.on('job:progress', handleProgress);
+      socket.on('job:done', handleDone);
+      socket.on('job:error', handleError);
+      socket.on('allocationProgress', (data) => {
+        if (!data || (data.jobId && String(data.jobId) !== String(id))) return;
+        if (data.status === 'SUCCEEDED' || data.status === 'DONE' || data.state === 'completed') {
+          handleDone(data);
+        } else if (data.status === 'FAILED' || data.status === 'ERROR' || data.state === 'failed') {
+          handleError(data);
+        } else {
+          handleProgress(data);
+        }
+      });
+      socket.on('planning:job', (data) => {
+        if (!data || String(data.jobId) !== String(id) || !mountedRef.current) return;
+        if (data.state === 'completed' || data.status === 'SUCCEEDED') {
+          handleDone(data);
+        } else if (data.state === 'failed' || data.status === 'FAILED') {
+          handleError(data);
+        } else {
+          handleProgress(data);
+        }
       });
     } catch {
       /* no socket — fall through to polling */
     }
 
-    // Polling fallback (also runs alongside socket; whichever wins is fine)
+    // Polling fallback (runs alongside socket; whichever wins is fine)
     pollRef.current = setInterval(() => poll(id), POLL_INTERVAL_MS);
     // Immediate first poll
     poll(id);

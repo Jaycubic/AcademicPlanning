@@ -55,23 +55,12 @@ export default function FacultyStage({ cycle, stage, onDataMutated }) {
   const isCompleted = stage?.status === 'COMPLETED';
 
   return (
-    <Box p={6}>
-      <VStack align="stretch" spacing={6}>
-        <HStack justify="space-between" align="center">
-          <Box>
-            <HStack spacing={3}>
-              <Heading size="md" color="gray.800">Stage 8: Faculty Assignments & Workload</Heading>
-              <Badge colorScheme={isCompleted ? 'green' : 'blue'}>
-                {stage?.status || 'NOT_STARTED'}
-              </Badge>
-            </HStack>
-            <Text fontSize="sm" color="gray.500" mt={1}>
-              Assign faculty members to computed sections, manage workload allocations, and track department head sign-offs.
-            </Text>
-          </Box>
+    <Box p={0}>
+      <VStack align="stretch" spacing={3}>
+        <HStack justify="flex-end" spacing={2}>
           <Button
-            size="sm"
-            leftIcon={<ArrowPathIcon className="h-4 w-4" />}
+            size="xs"
+            leftIcon={<ArrowPathIcon className="h-3.5 w-3.5" />}
             onClick={fetchStats}
             isLoading={loading}
             variant="outline"

@@ -58,33 +58,22 @@ export default function FinalStage({ cycle, stage, onDataMutated }) {
   };
 
   return (
-    <Box p={6}>
-      <VStack align="stretch" spacing={6}>
-        <HStack justify="space-between" align="center">
-          <Box>
-            <HStack spacing={3}>
-              <Heading size="md" color="gray.800">Stage 9: Final Review & Baseline Lock</Heading>
-              <Badge colorScheme={isLocked ? 'red' : 'blue'}>
-                {isLocked ? 'BASELINE LOCKED' : (cycle?.status || 'UNDER_REVIEW')}
-              </Badge>
-            </HStack>
-            <Text fontSize="sm" color="gray.500" mt={1}>
-              Validate final plan integrity, generate executive reports, and lock the cycle into baseline.
-            </Text>
-          </Box>
-          {!isLocked && (
+    <Box p={0}>
+      <VStack align="stretch" spacing={3}>
+        {!isLocked && (
+          <HStack justify="flex-end" spacing={2}>
             <Button
-              size="sm"
+              size="xs"
               colorScheme="red"
-              leftIcon={<LockClosedIcon className="h-4 w-4" />}
+              leftIcon={<LockClosedIcon className="h-3.5 w-3.5" />}
               onClick={handleLockCycle}
               isLoading={locking}
               loadingText="Locking Cycle..."
             >
               Lock Cycle as Baseline
             </Button>
-          )}
-        </HStack>
+          </HStack>
+        )}
 
         <SimpleGrid columns={{ base: 1, md: 3 }} spacing={4}>
           <Card variant="outline" bg="white">

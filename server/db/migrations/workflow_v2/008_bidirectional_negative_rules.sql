@@ -38,8 +38,8 @@ WHERE TRIM(c.conflict_code) <> ''
       )
   );
 
--- 2. Backfill reciprocal pairs for active snapshot app.plan_cross_listing_rules
-INSERT INTO app.plan_cross_listing_rules (
+-- 2. Backfill reciprocal pairs for active snapshot app.plan_cross_listing_rule
+INSERT INTO app.plan_cross_listing_rule (
   cycle_id,
   batch,
   major,
@@ -64,13 +64,13 @@ SELECT DISTINCT
   'Reciprocal rule backfilled for ' || TRIM(UPPER(p.course_code)) AS note,
   NOW(),
   NOW()
-FROM app.plan_cross_listing_rules p,
+FROM app.plan_cross_listing_rule p,
 LATERAL unnest(p.conflict_codes) AS c(conflict_code)
 WHERE TRIM(c.conflict_code) <> ''
   AND TRIM(UPPER(c.conflict_code)) <> TRIM(UPPER(p.course_code))
   AND p.status = 'ACTIVE'
   AND NOT EXISTS (
-    SELECT 1 FROM app.plan_cross_listing_rules existing
+    SELECT 1 FROM app.plan_cross_listing_rule existing
     WHERE existing.cycle_id = p.cycle_id
       AND existing.batch = p.batch
       AND COALESCE(existing.major, '') = COALESCE(p.major, '')
@@ -78,14 +78,14 @@ WHERE TRIM(c.conflict_code) <> ''
       AND TRIM(UPPER(existing.course_code)) = TRIM(UPPER(c.conflict_code))
   );
 
--- 3. If an existing reciprocal rule exists in plan_cross_listing_rules, merge the conflict_code into its array
-UPDATE app.plan_cross_listing_rules target
+-- 3. If an existing reciprocal rule exists in plan_cross_listing_rule, merge the conflict_code into its array
+UPDATE app.plan_cross_listing_rule target
 SET
   conflict_codes = ARRAY(
     SELECT DISTINCT unnest(target.conflict_codes || ARRAY[TRIM(UPPER(source.course_code))])
   ),
   updated_at = NOW()
-FROM app.plan_cross_listing_rules source,
+FROM app.plan_cross_listing_rule source,
 LATERAL unnest(source.conflict_codes) AS sc(conflict_code)
 WHERE target.cycle_id = source.cycle_id
   AND target.batch = source.batch

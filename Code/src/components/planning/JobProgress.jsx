@@ -22,10 +22,11 @@ export function JobProgress({ jobId, jobType, progress, status, error }) {
     return () => clearInterval(iv)
   }, [status])
 
-  if (!status || status === 'DONE') return null
+  if (!status || status === 'DONE' || status === 'COMPLETED' || status === 'SUCCEEDED') return null
 
   const isIndeterminate = progress == null || progress < 0
-  const isError = status === 'ERROR' || status === 'TIMEOUT'
+  const clampedProgress = !isIndeterminate ? Math.min(Math.max(Math.round(progress), 0), 100) : null
+  const isError = status === 'ERROR' || status === 'TIMEOUT' || status === 'FAILED'
 
   const errorMessage = typeof error === 'string'
     ? error
@@ -77,12 +78,14 @@ export function JobProgress({ jobId, jobType, progress, status, error }) {
         <Box>
           <Flex justify="space-between" mb={1}>
             <Text fontSize="xs" color="gray.600" fontWeight="500">
-              {jobType ?? 'Processing'} {isIndeterminate ? '' : `${progress}%`}
+              {jobType ?? 'Processing'} {isIndeterminate ? '' : `${clampedProgress}%`}
             </Text>
             <Text fontSize="xs" color="gray.400">{elapsed}s</Text>
           </Flex>
           <Progress
-            value={isIndeterminate ? undefined : progress}
+            value={isIndeterminate ? undefined : clampedProgress}
+            max={100}
+            min={0}
             isIndeterminate={isIndeterminate}
             colorScheme="blue"
             size="sm"

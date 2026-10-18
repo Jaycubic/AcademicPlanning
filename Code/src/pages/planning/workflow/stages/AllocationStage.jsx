@@ -33,11 +33,12 @@ import {
   ExclamationTriangleIcon,
   InformationCircleIcon,
   CheckCircleIcon,
+  EyeIcon,
 } from '@heroicons/react/24/outline';
 
 import { allocationService } from '../../../../services/planning/allocationService';
 import { workflowStageService } from '../../../../services/planning/workflowStageService';
-import { getSocket } from '../../../../services/planning/socket';
+import { usePlanningJob } from '../../../../hooks/planning/usePlanningJob';
 import { DataTable } from '../../../../components/planning/DataTable';
 import { StatusChip } from '../../../../components/planning/StatusChip';
 import { SourceBadge } from '../../../../components/planning/SourceBadge';
@@ -70,7 +71,6 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
 
   // ── Run execution & socket progress ─────────────────────────────────────
   const [isStartingRun, setIsStartingRun] = useState(false);
-  const [activeJob, setActiveJob] = useState(null); // { id, progress, status, error }
   const [lastRun, setLastRun] = useState(null);
 
   // ── Modals / Drawers ────────────────────────────────────────────────────
@@ -102,36 +102,35 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
     }).catch((e) => console.warn('[AllocationStage] getRuns:', e.message));
   }, [cycleId]);
 
-  // Socket listener for real-time allocation job updates
-  useEffect(() => {
-    const socket = getSocket();
-    const handleJobProgress = (payload) => {
-      if (payload && payload.cycleId === cycleId) {
-        setActiveJob((prev) => ({
-          ...prev,
-          id: payload.jobId,
-          progress: payload.progress,
-          status: payload.status || 'RUNNING',
-          error: payload.error || null,
-        }));
-
-        if (payload.status === 'SUCCEEDED' || payload.status === 'DONE') {
-          fetchRows();
-          onDataMutated?.();
-          setActiveJob(null);
-          allocationService.getRuns(cycleId).then((r) => setLastRun(r.data?.[0]));
-        }
-      }
-    };
-
-    socket.on('allocationProgress', handleJobProgress);
-    socket.on('jobProgress', handleJobProgress);
-
-    return () => {
-      socket.off('allocationProgress', handleJobProgress);
-      socket.off('jobProgress', handleJobProgress);
-    };
-  }, [cycleId, onDataMutated]);
+  // Robust background job listener via usePlanningJob (sockets + polling fallback)
+  const {
+    startJob,
+    jobId: activeJobId,
+    progress: jobProgress,
+    status: jobStatus,
+    error: jobError,
+    isRunning: isJobRunning,
+  } = usePlanningJob({
+    onDone: () => {
+      fetchRows();
+      onDataMutated?.();
+      allocationService.getRuns(cycleId).then((r) => setLastRun(r.data?.[0]));
+      toast({
+        title: 'Allocation Complete',
+        description: 'Core courses allocated and Electives tagged.',
+        status: 'success',
+        duration: 4000,
+      });
+    },
+    onError: (err) => {
+      toast({
+        title: 'Allocation Failed',
+        description: err.message || 'Job execution failed',
+        status: 'error',
+        duration: 5000,
+      });
+    },
+  });
 
   // ── Query Builder for grid ──────────────────────────────────────────────
   const queryParams = useMemo(() => {
@@ -187,12 +186,8 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
       const res = await allocationService.startRun(cycleId);
       const runData = res.data;
 
-      if (runData.jobId) {
-        setActiveJob({
-          id: runData.jobId,
-          progress: 5,
-          status: 'RUNNING',
-        });
+      if (runData?.jobId) {
+        startJob(runData.jobId);
         toast({
           title: 'Allocation Job Queued',
           description: 'Allocation engine is running in the background.',
@@ -223,11 +218,6 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
     }
   };
 
-  const handleExport = () => {
-    const url = allocationService.exportUrl(cycleId);
-    window.open(url, '_blank');
-  };
-
   const handleCompleteStage = async () => {
     try {
       await workflowStageService.complete(cycleId, 'ALLOCATION', {
@@ -254,16 +244,17 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
 
   // ── Grid Columns ────────────────────────────────────────────────────────
   const columns = [
-    { key: 'student', label: 'Student', width: 200, sticky: true },
-    { key: 'batch', label: 'Batch', width: 100 },
-    { key: 'semester_norm', label: 'Semester', width: 95 },
-    { key: 'course_code', label: 'Course', width: 110 },
-    { key: 'course_title', label: 'Title', width: 240 },
-    { key: 'credits', label: 'Credits', width: 75, align: 'center' },
-    { key: 'attribute', label: 'Attribute', width: 130 },
+    { key: 'student', label: 'Student', minWidth: 170, sticky: true },
+    { key: 'batch', label: 'Batch', width: 95 },
+    { key: 'semester_norm', label: 'Semester', width: 90 },
+    { key: 'course_code', label: 'Course', width: 105 },
+    { key: 'course_title', label: 'Title', minWidth: 200 },
+    { key: 'credits', label: 'Credits', width: 70, align: 'center' },
+    { key: 'attribute', label: 'Attribute', width: 120 },
     { key: 'category', label: 'Category', width: 100 },
-    { key: 'source_type', label: 'Source', width: 110, align: 'center' },
-    { key: 'status', label: 'Status', width: 140, align: 'center' },
+    { key: 'source_type', label: 'Source', width: 100, align: 'center' },
+    { key: 'status', label: 'Status', width: 120, align: 'center' },
+    { key: 'actions', label: 'Actions', width: 75, align: 'center' },
   ];
 
   const renderCell = (row, col) => {
@@ -344,6 +335,23 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
         );
       }
 
+      case 'actions':
+        return (
+          <Tooltip label="View student records" hasArrow>
+            <IconButton
+              size="xs"
+              variant="ghost"
+              colorScheme="blue"
+              icon={<EyeIcon className="h-4 w-4" />}
+              aria-label="View student records"
+              onClick={() => {
+                setDetailStudentId(row.student_id);
+                detailModal.onOpen();
+              }}
+            />
+          </Tooltip>
+        );
+
       default:
         return null;
     }
@@ -353,68 +361,16 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
   const isBlocked = stage?.is_blocked;
 
   return (
-    <Box p={6}>
-      <VStack align="stretch" spacing={4}>
-        {/* Header Bar */}
-        <Flex justify="space-between" align="center" wrap="wrap" gap={4}>
-          <Box>
-            <Heading size="md" color="gray.800">
-              Stage 3: Course Allocation
-            </Heading>
-            <Text fontSize="sm" color="gray.500" mt={1}>
-              Set-based allocation engine. Core courses are allocated; electives are tagged as eligible.
-            </Text>
-          </Box>
-
-          <HStack spacing={3}>
-            <Button
-              size="sm"
-              variant="outline"
-              leftIcon={<ArrowDownTrayIcon className="h-4 w-4" />}
-              onClick={handleExport}
-            >
-              Export
-            </Button>
-            {hasSuccessfulRun && !['COMPLETED'].includes(stage?.status) && (
-              <Button
-                size="sm"
-                colorScheme="green"
-                leftIcon={<CheckCircleIcon className="h-4 w-4" />}
-                onClick={handleCompleteStage}
-              >
-                Complete Allocation
-              </Button>
-            )}
-            <Tooltip
-              label={
-                isBlocked
-                  ? 'Stage 2 (Cross-Listing) must be completed before running allocation'
-                  : 'Execute set-based allocation engine'
-              }
-              hasArrow
-            >
-              <Button
-                size="sm"
-                colorScheme="blue"
-                leftIcon={<PlayIcon className="h-4 w-4" />}
-                onClick={handleStartRun}
-                isLoading={isStartingRun || Boolean(activeJob)}
-                isDisabled={isBlocked}
-              >
-                Run Allocation
-              </Button>
-            </Tooltip>
-          </HStack>
-        </Flex>
-
+    <Box p={0}>
+      <VStack align="stretch" spacing={3}>
         {/* Real-time Job Progress */}
-        {activeJob && (
+        {isJobRunning && (
           <JobProgress
-            jobId={activeJob.id}
+            jobId={activeJobId}
             jobType="ALLOCATION_RUN"
-            progress={activeJob.progress}
-            status={activeJob.status}
-            error={activeJob.error}
+            progress={jobProgress}
+            status={jobStatus}
+            error={jobError}
           />
         )}
 
@@ -536,6 +492,39 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
                 />
               )}
             </HStack>
+
+            {/* Actions: Run Allocation & Complete */}
+            <HStack spacing={2} wrap="wrap">
+              {hasSuccessfulRun && !['COMPLETED'].includes(stage?.status) && (
+                <Button
+                  size="xs"
+                  colorScheme="green"
+                  leftIcon={<CheckCircleIcon className="h-3.5 w-3.5" />}
+                  onClick={handleCompleteStage}
+                >
+                  Complete Allocation
+                </Button>
+              )}
+              <Tooltip
+                label={
+                  isBlocked
+                    ? 'Stage 2 (Cross-Listing) must be completed before running allocation'
+                    : 'Execute set-based allocation engine'
+                }
+                hasArrow
+              >
+                <Button
+                  size="xs"
+                  colorScheme="blue"
+                  leftIcon={<PlayIcon className="h-3.5 w-3.5" />}
+                  onClick={handleStartRun}
+                  isLoading={isStartingRun || isJobRunning}
+                  isDisabled={isBlocked}
+                >
+                  Run Allocation
+                </Button>
+              </Tooltip>
+            </HStack>
           </Flex>
         </Box>
 
@@ -547,7 +536,7 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
             isLoading={isLoading}
             renderCell={renderCell}
             rowKey="id"
-            height="calc(100vh - 25rem)"
+            height="calc(100vh - 16rem)"
             emptyMessage={
               data.total === 0 && !isLoading
                 ? 'No allocation records found. Click "Run Allocation" to generate rows.'

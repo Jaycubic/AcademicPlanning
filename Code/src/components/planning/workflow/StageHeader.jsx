@@ -40,29 +40,29 @@ export function StageHeader({
       bg="white"
       borderBottom="1px solid"
       borderColor="gray.200"
-      px={{ base: 4, md: 8 }}
-      py={5}
+      px={{ base: 3, md: 4 }}
+      py={2.5}
     >
       <Flex
         direction={{ base: 'column', md: 'row' }}
         justify="space-between"
         align={{ base: 'flex-start', md: 'center' }}
-        gap={4}
+        gap={3}
       >
         {/* Title and metadata */}
         <Box>
-          <HStack spacing={3} align="center" mb={1}>
-            <Heading size="md" color="gray.800" fontWeight="700">
+          <HStack spacing={2.5} align="center" mb={0.5}>
+            <Heading size="sm" color="gray.800" fontWeight="700">
               {stage.label || stage.stage_key}
             </Heading>
-            <StatusChip status={stage.status} kind="stage" size="md" />
+            <StatusChip status={stage.status} kind="stage" size="sm" />
             {stage.data_version > 0 && (
               <Text fontSize="xs" color="gray.400" fontFamily="mono">
                 (version {stage.data_version})
               </Text>
             )}
           </HStack>
-          <Text fontSize="xs" color="gray.500">
+          <Text fontSize="11px" color="gray.500">
             {stage.owns ? `Owns: ${stage.owns}` : 'Workflow stage'}
           </Text>
         </Box>

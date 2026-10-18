@@ -24,6 +24,8 @@ import {
   NoSymbolIcon,
   CheckCircleIcon,
   TrashIcon,
+  PlusIcon,
+  ArrowPathIcon,
 } from '@heroicons/react/24/outline';
 import { DataTable } from '../../DataTable';
 import { SourceBadge } from '../../SourceBadge';
@@ -39,16 +41,19 @@ export function RuleTable({
   selectedIds = new Set(),
   onSelectionChange,
   onBulkStatus,
+  onPullMaster,
+  isPullingMaster = false,
+  onAddRule,
 }) {
   const columns = [
-    { key: 'batch', label: 'Batch', width: 110, sortable: true },
-    { key: 'major', label: 'Major', width: 160, sortable: true },
-    { key: 'minor', label: 'Minor', width: 140, sortable: true },
-    { key: 'course_code', label: 'Course', width: 120, sortable: true },
-    { key: 'conflict_codes', label: 'Conflicting Courses', width: 260 },
-    { key: 'source', label: 'Source', width: 100, align: 'center' },
-    { key: 'status', label: 'Status', width: 110, align: 'center' },
-    { key: 'actions', label: 'Actions', width: 90, align: 'center' },
+    { key: 'batch', label: 'Batch', width: 100, minWidth: 90, sortable: true },
+    { key: 'major', label: 'Major', minWidth: 150, sortable: true },
+    { key: 'minor', label: 'Minor', minWidth: 120, sortable: true },
+    { key: 'course_code', label: 'Course', width: 110, minWidth: 100, sortable: true },
+    { key: 'conflict_codes', label: 'Conflicting Courses', minWidth: 240, wrap: true },
+    { key: 'source', label: 'Source', width: 90, minWidth: 80, align: 'center' },
+    { key: 'status', label: 'Status', width: 100, minWidth: 90, align: 'center' },
+    { key: 'actions', label: 'Actions', width: 75, minWidth: 70, align: 'center' },
   ];
 
   const renderCell = (row, col) => {
@@ -210,29 +215,54 @@ export function RuleTable({
           </Select>
         </HStack>
 
-        {selectedIds.size > 0 && (
-          <HStack spacing={2}>
-            <Text fontSize="xs" color="gray.600">
-              {selectedIds.size} selected
-            </Text>
+        <HStack spacing={2} wrap="wrap">
+          {selectedIds.size > 0 && (
+            <HStack spacing={2} mr={2}>
+              <Text fontSize="xs" color="gray.600">
+                {selectedIds.size} selected
+              </Text>
+              <Button
+                size="xs"
+                colorScheme="orange"
+                variant="outline"
+                onClick={() => onBulkStatus(Array.from(selectedIds), 'DISABLED')}
+              >
+                Disable
+              </Button>
+              <Button
+                size="xs"
+                colorScheme="green"
+                variant="outline"
+                onClick={() => onBulkStatus(Array.from(selectedIds), 'ACTIVE')}
+              >
+                Activate
+              </Button>
+            </HStack>
+          )}
+
+          {onPullMaster && (
             <Button
               size="xs"
-              colorScheme="orange"
               variant="outline"
-              onClick={() => onBulkStatus(Array.from(selectedIds), 'DISABLED')}
+              leftIcon={<ArrowPathIcon className="h-3.5 w-3.5" />}
+              onClick={onPullMaster}
+              isLoading={isPullingMaster}
             >
-              Disable
+              Pull latest from sheet
             </Button>
+          )}
+
+          {onAddRule && (
             <Button
               size="xs"
-              colorScheme="green"
-              variant="outline"
-              onClick={() => onBulkStatus(Array.from(selectedIds), 'ACTIVE')}
+              colorScheme="blue"
+              leftIcon={<PlusIcon className="h-3.5 w-3.5" />}
+              onClick={onAddRule}
             >
-              Activate
+              Add Rule
             </Button>
-          </HStack>
-        )}
+          )}
+        </HStack>
       </Flex>
 
       {/* Virtual Table */}
@@ -242,7 +272,7 @@ export function RuleTable({
         isLoading={isLoading}
         renderCell={renderCell}
         rowKey="id"
-        height="calc(100vh - 24rem)"
+        height="calc(100vh - 15rem)"
         selection={selectedIds}
         onSelectionChange={onSelectionChange}
         emptyMessage="No cross-listing rules found for this cycle"

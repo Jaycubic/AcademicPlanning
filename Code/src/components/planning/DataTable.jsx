@@ -124,16 +124,30 @@ export function DataTable({
         style={{ height, width: '100%' }}
         data={rows}
         overscan={200}
+        components={{
+          Table: ({ style, ...props }) => (
+            <table
+              {...props}
+              style={{
+                ...style,
+                width: '100%',
+                minWidth: '100%',
+                borderCollapse: 'collapse',
+              }}
+            />
+          ),
+        }}
         fixedHeaderContent={() => (
           <tr style={{ background: '#F8FAFC' }}>
             {columns.map((col, i) => (
               <th
                 key={col.key}
                 style={{
-                  width: col.width ?? 100,
-                  minWidth: col.width ?? 100,
+                  width: col.width,
+                  minWidth: col.minWidth ?? col.width ?? 70,
+                  maxWidth: col.maxWidth,
                   textAlign: col.align ?? 'left',
-                  padding: '10px 12px',
+                  padding: '8px 12px',
                   fontSize: '11px',
                   fontWeight: 700,
                   color: '#64748B',
@@ -164,20 +178,21 @@ export function DataTable({
               <td
                 key={col.key}
                 style={{
-                  width: col.width ?? 100,
-                  minWidth: col.width ?? 100,
+                  width: col.width,
+                  minWidth: col.minWidth ?? col.width ?? 70,
+                  maxWidth: col.maxWidth,
                   textAlign: col.align ?? 'left',
-                  padding: '8px 12px',
-                  fontSize: '13px',
+                  padding: '7px 12px',
+                  fontSize: '12px',
                   color: '#1E293B',
                   borderBottom: '1px solid #F1F5F9',
                   position: i < stickyLeftCount ? 'sticky' : undefined,
                   left: i < stickyLeftCount ? stickyOffsets[i] : undefined,
                   background: selection?.has(row[rowKey]) ? '#EFF6FF' : 'white',
                   zIndex: i < stickyLeftCount ? 1 : undefined,
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
+                  whiteSpace: col.wrap ? 'normal' : 'nowrap',
+                  overflow: col.wrap ? 'visible' : 'hidden',
+                  textOverflow: col.wrap ? 'clip' : 'ellipsis',
                   ...(rowProps?.(row)?.style ?? {}),
                 }}
                 onContextMenu={(e) => onRowContextMenu?.(e, row)}

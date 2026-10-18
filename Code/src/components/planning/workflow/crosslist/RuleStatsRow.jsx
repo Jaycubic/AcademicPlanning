@@ -40,5 +40,5 @@ export function RuleStatsRow({ stats = {}, isLoading = false }) {
     },
   ];
 
-  return <StatsRow stats={statItems} isLoading={isLoading} />;
+  return <StatsRow stats={statItems} isLoading={isLoading} isCompact={true} />;
 }

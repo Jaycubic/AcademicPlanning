@@ -206,53 +206,8 @@ export default function CrossListStage({ cycle, stage, onDataMutated }) {
   };
 
   return (
-    <Box p={6}>
-      <VStack align="stretch" spacing={6}>
-        {/* Header Bar */}
-        <Flex justify="space-between" align="center" wrap="wrap" gap={4}>
-          <Box>
-            <Heading size="md" color="gray.800">
-              Stage 2: Cross-Listing & Negative Prerequisites
-            </Heading>
-            <Text fontSize="sm" color="gray.500" mt={1}>
-              Review academic-year-independent negative-course rules. Undergraduate rules apply
-              across in-scope UG batches, while major or minor restrictions on each rule are retained.
-              Conflicting courses are excluded from the same student&apos;s allocation.
-            </Text>
-          </Box>
-
-          <HStack spacing={3}>
-            <Button
-              size="sm"
-              variant="outline"
-              leftIcon={<ArrowDownTrayIcon className="h-4 w-4" />}
-              onClick={handleExport}
-            >
-              Export
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              leftIcon={<ArrowPathIcon className="h-4 w-4" />}
-              onClick={handlePullMaster}
-              isLoading={isPullingMaster}
-            >
-              Pull latest from sheet
-            </Button>
-            <Button
-              size="sm"
-              colorScheme="blue"
-              leftIcon={<PlusIcon className="h-4 w-4" />}
-              onClick={() => {
-                setEditingRule(null);
-                editorDrawer.onOpen();
-              }}
-            >
-              Add Rule
-            </Button>
-          </HStack>
-        </Flex>
-
+    <Box p={0}>
+      <VStack align="stretch" spacing={3}>
         {/* Stats Row */}
         <RuleStatsRow stats={stats} isLoading={isLoading} />
 
@@ -268,7 +223,7 @@ export default function CrossListStage({ cycle, stage, onDataMutated }) {
           }}
         />
 
-        {/* Rules Table */}
+        {/* Rules Table with integrated action toolbar */}
         <RuleTable
           rules={rules}
           isLoading={isLoading}
@@ -283,46 +238,13 @@ export default function CrossListStage({ cycle, stage, onDataMutated }) {
           selectedIds={selectedIds}
           onSelectionChange={setSelectedIds}
           onBulkStatus={handleBulkStatus}
+          onPullMaster={handlePullMaster}
+          isPullingMaster={isPullingMaster}
+          onAddRule={() => {
+            setEditingRule(null);
+            editorDrawer.onOpen();
+          }}
         />
-
-        {/* Bottom Agree & Continue Bar */}
-        <Box
-          p={4}
-          bg="gray.50"
-          border="1px solid"
-          borderColor="gray.200"
-          borderRadius="md"
-        >
-          <Flex justify="space-between" align="center" wrap="wrap" gap={4}>
-            <Box>
-              <Text fontSize="sm" fontWeight="semibold" color="gray.800">
-                Stage 2 Verification
-              </Text>
-              <Text fontSize="xs" color="gray.500">
-                Confirming rules unlocks Stage 3 (Allocation). Any later changes to rules will
-                mark downstream stages stale.
-              </Text>
-            </Box>
-
-            <HStack spacing={3}>
-              {stage?.status === 'COMPLETED' ? (
-                <HStack color="green.600" spacing={1}>
-                  <CheckCircleIcon className="h-5 w-5" />
-                  <Text fontSize="sm" fontWeight="bold">Stage Completed</Text>
-                </HStack>
-              ) : (
-                <Button
-                  colorScheme="green"
-                  size="md"
-                  onClick={handleAgreeAndContinue}
-                  isLoading={isCompleting}
-                >
-                  I have reviewed these rules — Agree & continue
-                </Button>
-              )}
-            </HStack>
-          </Flex>
-        </Box>
       </VStack>
 
       {/* Editor Drawer */}

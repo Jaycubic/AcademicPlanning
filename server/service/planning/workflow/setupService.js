@@ -4,9 +4,14 @@
 const { assertEditable } = require('./stageGuard');
 const { bumpVersion } = require('./stageService');
 const { logAudit } = require('../auditLogger');
-const { validateConfig, DEFAULT_CONFIG } = require('../planningConfig');
+const {
+  validateConfig,
+  DEFAULT_CONFIG,
+  normalizeStoredAcademicYear,
+} = require('../planningConfig');
 const { normalizeAreaName } = require('../normalizers');
 const { registerStageExport, addTableSheet } = require('./exportKit');
+const { STUDENT_PROFILE_CTE } = require('../studentProfileSql');
 
 /**
  * Pure function: calculates scope batches and categorizes them.
@@ -49,7 +54,9 @@ function computeScope(annexureBatches, studentBatches, batchAyRows, academicYear
   const missingAnnexure = [];
   const missingStudents = [];
 
-  const configuredSet = configuredBatches ? new Set(configuredBatches) : null;
+  const configuredSet = Array.isArray(configuredBatches) && configuredBatches.length > 0
+    ? new Set(configuredBatches)
+    : null;
 
   for (const b of allBatches) {
     const hasAnnexure = annexureBatchSet.has(b);
@@ -109,6 +116,7 @@ function evaluateReadiness({
   annexureCount,
   scopeSummary,
   undeclaredStudents = [],
+  undeclaredStudentCount = null,
   annexureAreas = [],
   declaredMajorsMinors = [],
   negativeRuleCourses = [],
@@ -144,13 +152,14 @@ function evaluateReadiness({
 
   // 3. Undeclared students (A3 rule, e.g. 7 of 853 undeclared)
   if (undeclaredStudents && undeclaredStudents.length > 0) {
+    const count = undeclaredStudentCount ?? undeclaredStudents.length;
     findings.push({
       code: 'UNDECLARED_STUDENTS',
       title: 'Students Without Declared Major',
       severity: 'WARNING',
-      count: undeclaredStudents.length,
+      count,
       sample: undeclaredStudents.slice(0, 10).map(s => `${s.student_id} - ${s.name || 'Unnamed'} (${s.batch})`),
-      message: `${undeclaredStudents.length} student(s) in scope have no major assigned. They will only receive common/core courses.`,
+      message: `${count} student(s) in scope have no major assigned. They will only receive common/core courses.`,
     });
   }
 
@@ -233,9 +242,13 @@ async function getSetup(cycleId) {
     throw err;
   }
 
-  const ay = cycle.academic_year;
+  const storedAnnexureYear = cycle.annexure_academic_year || cycle.academic_year;
+  const ay = normalizeStoredAcademicYear(storedAnnexureYear) || String(storedAnnexureYear || '').trim();
   const cycleConfig = cycle.config || {};
   const allocConfig = cycleConfig.allocation || DEFAULT_CONFIG.allocation;
+  const configuredBatches = Array.isArray(allocConfig.batches) && allocConfig.batches.length > 0
+    ? allocConfig.batches
+    : null;
 
   // 1. Annexure distinct batches and course codes
   const [annexureBatchRows, annexureCourseRows, annexureAreaRows] = await Promise.all([
@@ -248,46 +261,28 @@ async function getSetup(cycleId) {
       { replacements: { ay }, type: QueryTypes.SELECT }
     ),
     sequelize.query(
-      `SELECT DISTINCT TRIM(area) as area FROM app.annexure WHERE academic_year = :ay AND area IS NOT NULL AND TRIM(area) != ''`,
+      `SELECT DISTINCT batch, TRIM(area) AS area
+       FROM app.annexure
+       WHERE academic_year = :ay AND area IS NOT NULL AND TRIM(area) != ''`,
       { replacements: { ay }, type: QueryTypes.SELECT }
     ),
   ]);
 
   const annexureCourseCodes = new Set(annexureCourseRows.map(r => r.course_code).filter(Boolean));
-  const annexureAreas = annexureAreaRows.map(r => r.area).filter(Boolean);
 
   // 2. Student major/minor stats
-  const [studentBatchRows, undeclaredStudentRows, declaredMajorsMinorsRows] = await Promise.all([
-    sequelize.query(
-      `SELECT 
-         batch,
-         COUNT(*) AS total_students,
-         COUNT(*) FILTER (WHERE major IS NOT NULL AND TRIM(major) != '' AND TRIM(major) NOT IN ('N/A', '#N/A', 'null')) AS with_major,
-         COUNT(*) FILTER (WHERE major IS NULL OR TRIM(major) = '' OR TRIM(major) IN ('N/A', '#N/A', 'null')) AS without_major
-       FROM app.studentsmajorminor
-       GROUP BY batch
-       ORDER BY batch`,
-      { type: QueryTypes.SELECT }
-    ),
-    sequelize.query(
-      `SELECT student_id, student_name AS name, batch
-       FROM app.studentsmajorminor
-       WHERE major IS NULL OR TRIM(major) = '' OR TRIM(major) IN ('N/A', '#N/A', 'null')
-       ORDER BY batch, student_id
-       LIMIT 50`,
-      { type: QueryTypes.SELECT }
-    ),
-    sequelize.query(
-      `SELECT DISTINCT TRIM(val) as name FROM (
-         SELECT major as val FROM app.studentsmajorminor WHERE major IS NOT NULL AND TRIM(major) != ''
-         UNION
-         SELECT minor as val FROM app.studentsmajorminor WHERE minor IS NOT NULL AND TRIM(minor) != ''
-       ) sub`,
-      { type: QueryTypes.SELECT }
-    ),
-  ]);
-
-  const declaredMajorsMinors = declaredMajorsMinorsRows.map(r => r.name).filter(Boolean);
+  const studentBatchRows = await sequelize.query(
+    `${STUDENT_PROFILE_CTE}
+     SELECT
+       batch,
+       COUNT(*) AS total_students,
+       COUNT(*) FILTER (WHERE major IS NOT NULL AND TRIM(major) != '' AND TRIM(major) NOT IN ('N/A', '#N/A', 'null')) AS with_major,
+       COUNT(*) FILTER (WHERE major IS NULL OR TRIM(major) = '' OR TRIM(major) IN ('N/A', '#N/A', 'null')) AS without_major
+     FROM student_profiles
+     GROUP BY batch
+     ORDER BY batch`,
+    { type: QueryTypes.SELECT }
+  );
 
   // 3. Batch academic years
   const batchAyRows = await sequelize.query(
@@ -317,14 +312,68 @@ async function getSetup(cycleId) {
     studentBatchRows,
     batchAyRows,
     ay,
-    allocConfig.batches
+    configuredBatches
   );
+
+  const selectedStudentBatches = scope.selected_batches;
+  const selectedBatchPredicate = selectedStudentBatches.length > 0
+    ? 'AND batch = ANY(:selectedBatches)'
+    : 'AND false';
+  const [declaredMajorsMinorsRows, undeclaredStudentRows, undeclaredStudentCountRows] = await Promise.all([
+    sequelize.query(
+      `${STUDENT_PROFILE_CTE}
+       SELECT DISTINCT TRIM(val) AS name
+       FROM (
+         SELECT major AS val
+         FROM student_profiles
+         WHERE major IS NOT NULL AND TRIM(major) != '' ${selectedBatchPredicate}
+         UNION
+         SELECT minor AS val
+         FROM student_profiles
+         WHERE minor IS NOT NULL AND TRIM(minor) != '' ${selectedBatchPredicate}
+       ) sub`,
+      {
+        replacements: selectedStudentBatches.length > 0 ? { selectedBatches: selectedStudentBatches } : {},
+        type: QueryTypes.SELECT,
+      }
+    ),
+    sequelize.query(
+      `${STUDENT_PROFILE_CTE}
+       SELECT student_id, student_name AS name, batch
+       FROM student_profiles
+       WHERE (major IS NULL OR TRIM(major) = '' OR TRIM(major) IN ('N/A', '#N/A', 'null'))
+         ${selectedBatchPredicate}
+       ORDER BY batch, student_id
+       LIMIT 50`,
+      {
+        replacements: selectedStudentBatches.length > 0 ? { selectedBatches: selectedStudentBatches } : {},
+        type: QueryTypes.SELECT,
+      }
+    ),
+    sequelize.query(
+      `${STUDENT_PROFILE_CTE}
+       SELECT COUNT(*)::int AS count
+       FROM student_profiles
+       WHERE (major IS NULL OR TRIM(major) = '' OR TRIM(major) IN ('N/A', '#N/A', 'null'))
+         ${selectedBatchPredicate}`,
+      {
+        replacements: selectedStudentBatches.length > 0 ? { selectedBatches: selectedStudentBatches } : {},
+        type: QueryTypes.SELECT,
+      }
+    ),
+  ]);
+  const declaredMajorsMinors = declaredMajorsMinorsRows.map(r => r.name).filter(Boolean);
+  const annexureAreas = annexureAreaRows
+    .filter(row => scope.selected_batches.includes(row.batch))
+    .map(row => row.area)
+    .filter(Boolean);
 
   // Readiness evaluation
   const readiness = evaluateReadiness({
     annexureCount: annexureCourseCodes.size,
-    scopeSummary: scope.in_scope,
+    scopeSummary: scope.in_scope.filter(batch => scope.selected_batches.includes(batch.batch)),
     undeclaredStudents: undeclaredStudentRows,
+    undeclaredStudentCount: undeclaredStudentCountRows[0]?.count || 0,
     annexureAreas,
     declaredMajorsMinors,
     negativeRuleCourses,
@@ -338,7 +387,7 @@ async function getSetup(cycleId) {
     scope,
     attributeRules: allocConfig.attributeRules || DEFAULT_CONFIG.allocation.attributeRules,
     batchWideCategories: allocConfig.batchWideCategories || DEFAULT_CONFIG.allocation.batchWideCategories,
-    excludeCompleted: allocConfig.excludeCompleted ?? true,
+    excludeCompleted: true,
     minTermCredits: allocConfig.minTermCredits || { UG: null, PG: null },
     prior_cycle: priorCycle ? { id: priorCycle.id, name: priorCycle.name, academic_year: priorCycle.academic_year } : null,
     readiness,
@@ -367,10 +416,12 @@ async function saveSetup(cycleId, setupPayload, user) {
   const newAllocationConfig = {
     ...currentAlloc,
     batches: setupPayload.batches !== undefined ? setupPayload.batches : currentAlloc.batches,
-    academicYear: cycle.academic_year,
+    academicYear: normalizeStoredAcademicYear(cycle.annexure_academic_year || cycle.academic_year)
+      || cycle.annexure_academic_year
+      || cycle.academic_year,
     attributeRules: setupPayload.attributeRules || currentAlloc.attributeRules,
     batchWideCategories: setupPayload.batchWideCategories || currentAlloc.batchWideCategories,
-    excludeCompleted: setupPayload.excludeCompleted !== undefined ? setupPayload.excludeCompleted : currentAlloc.excludeCompleted,
+    excludeCompleted: true,
     minTermCredits: setupPayload.minTermCredits || currentAlloc.minTermCredits,
   };
 

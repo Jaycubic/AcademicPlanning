@@ -3,7 +3,12 @@
 
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { buildIndex, appliesToStudent, explain } = require('../conflictIndex');
+const {
+  buildIndex,
+  appliesToStudent,
+  explain,
+  expandMasterRulesForBatches,
+} = require('../conflictIndex');
 
 describe('Crosslist - conflictIndex', () => {
   const rules = [
@@ -87,6 +92,47 @@ describe('Crosslist - conflictIndex', () => {
 
     assert.equal(appliesToStudent(finRule, stuWithFinMinor), true);
     assert.equal(appliesToStudent(finRule, stuNoMinor), false);
+  });
+
+  it('propagates UG master rules across UG targets while preserving major/minor scope', () => {
+    const masterRules = [{
+      id: 30,
+      batch: 'UGLE2023',
+      major: 'Marketing',
+      minor: null,
+      course_code: 'MKTG201',
+      negative_prerequisites: 'ADBR201',
+    }, {
+      id: 31,
+      batch: 'PG2023',
+      major: null,
+      minor: null,
+      course_code: 'PG101',
+      negative_prerequisites: 'PG102',
+    }];
+
+    const expanded = expandMasterRulesForBatches(masterRules, ['UGLE2023', 'UGLE2024', 'PG2023']);
+    assert.deepEqual(expanded.map(rule => rule.batch).sort(), ['PG2023', 'UGLE2023', 'UGLE2024']);
+
+    const index = buildIndex(expanded);
+    assert.deepEqual(
+      index.findConflicts(
+        ['MKTG201', 'ADBR201'],
+        { batch: 'UGLE2024', major: 'Marketing', minor: null }
+      ),
+      [['ADBR201', 'MKTG201']]
+    );
+    assert.deepEqual(
+      index.findConflicts(
+        ['MKTG201', 'ADBR201'],
+        { batch: 'UGLE2024', major: 'Economics', minor: null }
+      ),
+      []
+    );
+    assert.deepEqual(
+      index.findConflicts(['PG101', 'PG102'], { batch: 'PG2023' }),
+      [['PG101', 'PG102']]
+    );
   });
 
   it('generates forward and reverse pairs in findConflicts', () => {

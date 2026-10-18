@@ -6,7 +6,9 @@ const { assertEditable } = require('../workflow/stageGuard');
 const { bumpVersion } = require('../workflow/stageService');
 const { logAudit, logChangeSet } = require('../auditLogger');
 const { registerStageExport, addTableSheet } = require('../workflow/exportKit');
-const { appliesToStudent } = require('../crosslist/conflictIndex');
+const { buildIndex } = require('../crosslist/conflictIndex');
+const { findConflictingCourses } = require('../allocation/conflictResolver');
+const { STUDENT_PROFILE_CTE } = require('../studentProfileSql');
 
 function getUserId(user) {
   if (!user) return null;
@@ -239,7 +241,8 @@ async function getStudentElectives(cycleId, studentId) {
  * Runs conflict check (R4) - conflicting students are skipped.
  *
  * @param {number} cycleId
- * @param {object} body - { scope: { students: [ids] } | { batch, major?, minor?, course_code }, course_code, reason, override }
+ * @param {object} body - { scope: { students: [ids] } | { batch, major?, minor? }, course_code, reason, override }
+ * Negative prerequisite and degree-audit conflicts cannot be overridden.
  * @param {object} user
  * @returns {Promise<{forced: number, skipped: array[]}>}
  */
@@ -263,25 +266,24 @@ async function forceAllocate(cycleId, body, user = null) {
     error.status = 400;
     throw error;
   }
+  const targetCode = String(course_code).trim().toUpperCase();
+  if (!targetCode) {
+    const error = new Error('course_code must not be blank');
+    error.status = 400;
+    throw error;
+  }
 
   const userId = getUserId(user);
-  let targetStudents = [];
+  let scopeStudents = [];
 
   // Resolve target students from scope
   if (scope.students && Array.isArray(scope.students)) {
     // Direct student IDs
-    targetStudents = scope.students.map(id => ({ student_id: id }));
+    scopeStudents = scope.students.map(id => ({ student_id: id }));
   } else if (scope.batch) {
-    // Batch-based scope with optional major/minor filter
-    const students = await StudentsMajorMinor.findAll({
+    scopeStudents = await StudentsMajorMinor.findAll({
       where: { batch: scope.batch },
       raw: true,
-    });
-
-    targetStudents = students.filter(stu => {
-      if (scope.major && stu.major !== scope.major) return false;
-      if (scope.minor && stu.minor !== scope.minor) return false;
-      return true;
     });
   } else {
     const error = new Error('Invalid scope: must provide students array or batch');
@@ -289,6 +291,72 @@ async function forceAllocate(cycleId, body, user = null) {
     throw error;
   }
 
+  if (scopeStudents.length === 0) {
+    return { forced: 0, skipped: [] };
+  }
+
+  const studentIds = Array.from(new Set(scopeStudents.map(student => student.student_id).filter(Boolean)));
+  if (studentIds.length === 0) {
+    return { forced: 0, skipped: [] };
+  }
+  const [profileRows, allocatedRows, historyRows] = await Promise.all([
+    sequelize.query(
+      `${STUDENT_PROFILE_CTE}
+       SELECT student_id, batch, major, secondary_major AS "secondaryMajor", minor
+       FROM student_profiles
+       WHERE student_id = ANY(:studentIds)`,
+      { replacements: { studentIds }, type: QueryTypes.SELECT }
+    ),
+    PlanAllocation.findAll({
+      where: {
+        cycle_id: cycleId,
+        student_id: { [Op.in]: studentIds },
+        status: { [Op.in]: ['ALLOCATED', 'SELECTED', 'FORCED'] },
+      },
+      attributes: ['student_id', 'course_code'],
+      raw: true,
+    }),
+    sequelize.query(
+      `SELECT student_id, UPPER(TRIM(course_code)) AS course_code
+       FROM (
+         SELECT student_id, course_code, enrollment_status
+         FROM app.degreeprogressaudit
+         WHERE student_id = ANY(:studentIds)
+         UNION ALL
+         SELECT student_id, course_code, enrollment_status
+         FROM app.pg_degree_progress_audit
+         WHERE student_id = ANY(:studentIds)
+       ) audit
+       WHERE course_code IS NOT NULL
+         AND UPPER(TRIM(COALESCE(enrollment_status, ''))) IN ('COMPLETED', 'ENROLLED')`,
+      { replacements: { studentIds }, type: QueryTypes.SELECT }
+    ),
+  ]);
+  const profilesByStudent = new Map(profileRows.map(profile => [profile.student_id, profile]));
+  const allocatedByStudent = new Map();
+  for (const row of allocatedRows) {
+    if (!allocatedByStudent.has(row.student_id)) allocatedByStudent.set(row.student_id, new Set());
+    allocatedByStudent.get(row.student_id).add(row.course_code);
+  }
+  const historyByStudent = new Map();
+  for (const row of historyRows) {
+    if (!historyByStudent.has(row.student_id)) historyByStudent.set(row.student_id, new Set());
+    historyByStudent.get(row.student_id).add(row.course_code);
+  }
+
+  let targetStudents = scopeStudents.map(student => ({
+    ...student,
+    ...(profilesByStudent.get(student.student_id) || {}),
+  }));
+  if (scope.batch && scope.major) {
+    targetStudents = targetStudents.filter(student => student.major === scope.major);
+  }
+  if (scope.batch && scope.minor) {
+    targetStudents = targetStudents.filter(student => student.minor === scope.minor);
+  }
+  targetStudents = Array.from(
+    new Map(targetStudents.map(student => [student.student_id, student])).values()
+  );
   if (targetStudents.length === 0) {
     return { forced: 0, skipped: [] };
   }
@@ -300,12 +368,13 @@ async function forceAllocate(cycleId, body, user = null) {
       cycle_id: cycleId,
       status: 'ACTIVE',
       [Op.or]: [
-        { course_code },
-        { conflict_codes: { [Op.contains]: [course_code] } },
+        { course_code: targetCode },
+        { conflict_codes: { [Op.contains]: [targetCode] } },
       ],
     },
     raw: true,
   });
+  const conflictIndex = buildIndex(rules);
 
   const skipped = [];
   let forcedCount = 0;
@@ -313,31 +382,31 @@ async function forceAllocate(cycleId, body, user = null) {
   for (const student of targetStudents) {
     const studentId = student.student_id;
 
-    // Check for conflicts (R4)
-    const conflictingRules = rules.filter(rule => {
-      const mainCode = rule.course_code.toUpperCase();
-      const conflicts = rule.conflict_codes || [];
-      const targetCode = course_code.toUpperCase();
+    const studentData = student;
+    const historyCourses = historyByStudent.get(studentId) || new Set();
+    const existingCourses = allocatedByStudent.get(studentId) || new Set();
+    const conflictingCourses = findConflictingCourses(
+      studentData,
+      targetCode,
+      existingCourses,
+      historyCourses,
+      conflictIndex
+    );
 
-      // Rule applies if student matches scope
-      const studentData = targetStudents.find(s => s.student_id === studentId);
-      if (!studentData) return false;
-
-      const applies = appliesToStudent(
-        { batch: rule.batch, major: rule.major, minor: rule.minor, status: 'ACTIVE' },
-        studentData
-      );
-
-      if (!applies) return false;
-
-      // Check if course is in conflict set
-      return conflicts.includes(targetCode) || mainCode === targetCode;
-    });
-
-    if (conflictingRules.length > 0 && !override) {
+    if (historyCourses.has(targetCode)) {
       skipped.push({
         student_id: studentId,
-        conflict_with: conflictingRules.map(r => r.course_code),
+        conflict_with: [targetCode],
+        reason: 'Course is already enrolled or completed according to degree audit',
+      });
+      continue;
+    }
+
+    if (conflictingCourses.length > 0) {
+      skipped.push({
+        student_id: studentId,
+        conflict_with: conflictingCourses,
+        reason: 'Negative prerequisite conflicts with an allocated, enrolled, or completed course',
       });
       continue;
     }
@@ -347,7 +416,7 @@ async function forceAllocate(cycleId, body, user = null) {
       where: {
         cycle_id: cycleId,
         student_id: studentId,
-        course_code: course_code.toUpperCase(),
+        course_code: targetCode,
         alloc_class: 'ELECTIVE',
       },
     });
@@ -370,7 +439,7 @@ async function forceAllocate(cycleId, body, user = null) {
         where: {
           academic_year: cycle.annexure_academic_year || cycle.academic_year,
           batch: scope.batch || student.batch,
-          course_code: course_code.toUpperCase(),
+          course_code: targetCode,
         },
         raw: true,
       });

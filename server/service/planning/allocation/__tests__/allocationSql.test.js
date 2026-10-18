@@ -1,0 +1,31 @@
+'use strict';
+
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const { buildAllocationInsertSql } = require('../allocationSql');
+
+describe('Allocation SQL', () => {
+  it('uses Salesforce audit profiles and always excludes enrolled/completed courses', () => {
+    const { sql, replacements } = buildAllocationInsertSql({
+      cycleId: 1,
+      runId: 2,
+      academicYear: '2025-26',
+      batches: ['UGLE2023'],
+    });
+
+    assert.match(sql, /app\.degreeprogressaudit/);
+    assert.match(sql, /app\.pg_degree_progress_audit/);
+    assert.match(sql, /audit\.major/);
+    assert.match(sql, /audit\.minor/);
+    assert.match(sql, /source_priority ASC/);
+    assert.match(sql, /'COMPLETED', 'ENROLLED'/);
+    assert.doesNotMatch(sql, /:excludeCompleted/);
+    assert.deepEqual(replacements, {
+      cycleId: 1,
+      runId: 2,
+      academicYear: '2025-26',
+      batches: ['UGLE2023'],
+      mandatoryAttributes: ['CORE', 'CAPSTONE', 'FOUNDATION CORE'],
+    });
+  });
+});

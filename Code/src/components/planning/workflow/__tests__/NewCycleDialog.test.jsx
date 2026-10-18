@@ -19,7 +19,7 @@ describe('NewCycleDialog', () => {
     fireEvent.change(screen.getByLabelText('Planning academic year'), { target: { value: ' ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create cycle' }));
 
-    expect(await screen.findByText('Enter both the planning year and the Annexure year.')).toBeInTheDocument();
+    expect(await screen.findByText('Enter both years in YYYY-YY format, for example 2025-26.')).toBeInTheDocument();
     expect(onCreate).not.toHaveBeenCalled();
   });
 
@@ -30,16 +30,28 @@ describe('NewCycleDialog', () => {
       onCreate,
     });
 
-    fireEvent.change(screen.getByLabelText('Planning academic year'), { target: { value: 'AY 2027-28' } });
-    fireEvent.change(screen.getByLabelText('Annexure academic year'), { target: { value: 'AY 2026-27' } });
+    fireEvent.change(screen.getByLabelText('Planning academic year'), { target: { value: '2027-28' } });
+    fireEvent.change(screen.getByLabelText('Annexure academic year'), { target: { value: '2026-27' } });
     fireEvent.change(screen.getByLabelText('Prior planning cycle'), { target: { value: '12' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create cycle' }));
 
     await waitFor(() => expect(onCreate).toHaveBeenCalledWith({
-      academic_year: 'AY 2027-28',
-      annexure_academic_year: 'AY 2026-27',
+      academic_year: '2027-28',
+      annexure_academic_year: '2026-27',
       prior_cycle_id: 12,
       workflow_version: 2,
     }));
+  });
+
+  it('rejects academic years that do not match the stored YYYY-YY format', async () => {
+    const onCreate = vi.fn();
+    renderDialog({ onCreate });
+
+    fireEvent.change(screen.getByLabelText('Planning academic year'), { target: { value: 'AY 2027-28' } });
+    fireEvent.change(screen.getByLabelText('Annexure academic year'), { target: { value: '2026-27' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create cycle' }));
+
+    expect(await screen.findByText('Enter both years in YYYY-YY format, for example 2025-26.')).toBeInTheDocument();
+    expect(onCreate).not.toHaveBeenCalled();
   });
 });

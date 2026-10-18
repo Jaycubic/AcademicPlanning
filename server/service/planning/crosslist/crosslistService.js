@@ -6,7 +6,12 @@ const { assertEditable } = require('../workflow/stageGuard');
 const { bumpVersion } = require('../workflow/stageService');
 const { logAudit } = require('../auditLogger');
 const { normalizeCourseCode, parseConflictCodes } = require('./ruleParser');
-const { cleanScopeName, appliesToStudent } = require('./conflictIndex');
+const {
+  cleanScopeName,
+  appliesToStudent,
+  expandMasterRulesForBatches,
+} = require('./conflictIndex');
+const { normalizeStoredAcademicYear } = require('../planningConfig');
 const { registerStageExport, addTableSheet } = require('../workflow/exportKit');
 
 /**
@@ -32,10 +37,11 @@ async function getScopeBatches(cycleId) {
 
   // Fallback: distinct batches from Annexure for this cycle's annexure academic year
   const Annexure = require('../../../models/Annexure');
+  const storedAcademicYear = cycle.annexure_academic_year || cycle.academic_year;
   const rows = await Annexure.findAll({
     attributes: [[Annexure.sequelize.fn('DISTINCT', Annexure.sequelize.col('batch')), 'batch']],
     where: {
-      academic_year: cycle.annexure_academic_year || cycle.academic_year,
+      academic_year: normalizeStoredAcademicYear(storedAcademicYear) || storedAcademicYear,
     },
     raw: true,
   });
@@ -65,11 +71,12 @@ async function snapshotFromMaster(cycleId, scopeBatches = null, user = null) {
     return { count: 0, created: 0, updated: 0, preserved: 0 };
   }
 
-  // Fetch master rules for scoped batches
-  const masterRules = await NegativePrerequisite.findAll({
-    where: { batch: { [Op.in]: batches } },
-    raw: true,
-  });
+  // Master negative rules are academic-year independent. UG source rules are
+  // copied to each in-scope UG batch while preserving their major/minor limits.
+  const masterRules = expandMasterRulesForBatches(
+    await NegativePrerequisite.findAll({ raw: true }),
+    batches
+  );
 
   // Fetch existing cycle rules
   const existingRules = await PlanCrossListingRule.findAll({
@@ -92,7 +99,8 @@ async function snapshotFromMaster(cycleId, scopeBatches = null, user = null) {
     if (!mainCode) continue;
 
     const key = `${cleanScopeName(master.batch)}::${cleanScopeName(master.major)}::${cleanScopeName(master.minor)}::${mainCode}`;
-    const parsedConflicts = parseConflictCodes(master.negative_prerequisites).filter(c => c !== mainCode);
+    const parsedConflicts = parseConflictCodes(master.conflict_codes || master.negative_prerequisites)
+      .filter(c => c !== mainCode);
 
     const existing = existingMap.get(key);
 
@@ -587,12 +595,8 @@ async function pullFreshMaster(cycleId, { refreshMaster = true } = {}) {
 
   // 2. Fetch shared master rules or filter the sheet rows to this cycle's scope
   const batches = await getScopeBatches(cycleId);
-  const masterRules = sheetRules
-    ? sheetRules.filter(rule => batches.includes(rule.batch))
-    : await NegativePrerequisite.findAll({
-      where: { batch: { [Op.in]: batches } },
-      raw: true,
-    });
+  const sourceRules = sheetRules || await NegativePrerequisite.findAll({ raw: true });
+  const masterRules = expandMasterRulesForBatches(sourceRules, batches);
 
   // 3. Fetch cycle snapshot
   const snapshotRules = await PlanCrossListingRule.findAll({
@@ -608,7 +612,8 @@ async function pullFreshMaster(cycleId, { refreshMaster = true } = {}) {
     masterMap.set(key, {
       ...m,
       mainCode,
-      conflictCodes: parseConflictCodes(m.negative_prerequisites).filter(c => c !== mainCode),
+      conflictCodes: parseConflictCodes(m.conflict_codes || m.negative_prerequisites)
+        .filter(c => c !== mainCode),
     });
   }
 

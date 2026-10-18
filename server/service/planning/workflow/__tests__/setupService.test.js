@@ -5,9 +5,23 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { computeScope, evaluateReadiness } = require('../setupService');
 const { normalizeAreaName } = require('../../normalizers');
-const { validateConfig, DEFAULT_CONFIG } = require('../../planningConfig');
+const {
+  validateConfig,
+  DEFAULT_CONFIG,
+  isValidAcademicYear,
+  normalizeStoredAcademicYear,
+} = require('../../planningConfig');
 
 describe('Phase 3 - Setup Stage & Readiness Logic', () => {
+  describe('academic-year format', () => {
+    it('accepts Annexure storage format and normalizes legacy AY-prefixed values', () => {
+      assert.equal(isValidAcademicYear('2025-26'), true);
+      assert.equal(isValidAcademicYear('2025-27'), false);
+      assert.equal(isValidAcademicYear('AY 2025-26'), false);
+      assert.equal(normalizeStoredAcademicYear('AY 2025-26'), '2025-26');
+    });
+  });
+
   describe('normalizeAreaName', () => {
     it('normalizes & to AND, converts to uppercase, and trims whitespace', () => {
       assert.equal(
@@ -65,6 +79,22 @@ describe('Phase 3 - Setup Stage & Readiness Logic', () => {
       // Missing students: in annexure but 0 students
       const missingStudentKeys = scope.missing_students.map(b => b.batch);
       assert.deepEqual(missingStudentKeys, ['OBSOLETE2020']);
+    });
+
+    it('selects every eligible cohort by default when no scope has been saved', () => {
+      const scope = computeScope(
+        [{ batch: 'UGLE2025' }, { batch: 'PG2025' }],
+        [
+          { batch: 'UGLE2025', total_students: 10 },
+          { batch: 'PG2025', total_students: 5 },
+        ],
+        [],
+        '2025-26',
+        []
+      );
+
+      assert.deepEqual(scope.selected_batches, ['PG2025', 'UGLE2025']);
+      assert.ok(scope.in_scope.every(batch => batch.selected));
     });
   });
 

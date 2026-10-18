@@ -21,7 +21,12 @@ import { useState } from 'react';
 
 function nextAcademicYear() {
   const startYear = new Date().getFullYear() + 1;
-  return `AY ${startYear}-${String((startYear + 1) % 100).padStart(2, '0')}`;
+  return `${startYear}-${String((startYear + 1) % 100).padStart(2, '0')}`;
+}
+
+function isAcademicYear(value) {
+  const match = /^(\d{4})-(\d{2})$/.exec(value.trim());
+  return Boolean(match && Number(match[2]) === (Number(match[1]) + 1) % 100);
 }
 
 export function NewCycleDialog({ isOpen, onClose, onCreate, cycles = [] }) {
@@ -34,8 +39,8 @@ export function NewCycleDialog({ isOpen, onClose, onCreate, cycles = [] }) {
   const handleCreate = async () => {
     const year = academicYear.trim();
     const annexureYear = annexureAcademicYear.trim();
-    if (!year || !annexureYear) {
-      setError('Enter both the planning year and the Annexure year.');
+    if (!isAcademicYear(year) || !isAcademicYear(annexureYear)) {
+      setError('Enter both years in YYYY-YY format, for example 2025-26.');
       return;
     }
 
@@ -68,15 +73,18 @@ export function NewCycleDialog({ isOpen, onClose, onCreate, cycles = [] }) {
               <Input
                 value={academicYear}
                 onChange={(e) => setAcademicYear(e.target.value)}
-                placeholder="AY 2027-28"
+                placeholder="2027-28"
+                maxLength={7}
               />
+              <FormHelperText>Use the stored year format, for example 2025-26.</FormHelperText>
             </FormControl>
             <FormControl>
               <FormLabel>Annexure academic year</FormLabel>
               <Input
                 value={annexureAcademicYear}
                 onChange={(e) => setAnnexureAcademicYear(e.target.value)}
-                placeholder="AY 2026-27"
+                placeholder="2026-27"
+                maxLength={7}
               />
               <FormHelperText>
                 Select the year containing the student and course records for this plan.

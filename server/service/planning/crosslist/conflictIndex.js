@@ -15,6 +15,41 @@ function cleanScopeName(val) {
     .toUpperCase();
 }
 
+function expandMasterRulesForBatches(masterRules = [], targetBatches = []) {
+  const targets = Array.from(new Set(targetBatches.filter(Boolean)));
+  const targetUgBatches = targets.filter(batch => /^UG/i.test(String(batch).trim()));
+  const expanded = new Map();
+
+  for (const rule of masterRules) {
+    const sourceIsUg = /^UG/i.test(String(rule.batch || '').trim());
+    const applicableBatches = sourceIsUg
+      ? targetUgBatches
+      : targets.filter(batch => cleanScopeName(batch) === cleanScopeName(rule.batch));
+
+    for (const batch of applicableBatches) {
+      const key = [
+        cleanScopeName(batch),
+        cleanScopeName(rule.major),
+        cleanScopeName(rule.minor),
+        normalizeCourseCode(rule.course_code),
+      ].join('::');
+      const conflicts = parseConflictCodes(rule.conflict_codes || rule.negative_prerequisites);
+      const existing = expanded.get(key);
+      if (existing) {
+        existing.conflict_codes = parseConflictCodes([...existing.conflict_codes, ...conflicts]);
+      } else {
+        expanded.set(key, {
+          ...rule,
+          batch,
+          conflict_codes: conflicts,
+        });
+      }
+    }
+  }
+
+  return Array.from(expanded.values());
+}
+
 /**
  * Checks whether a cross-listing / negative rule applies to a given student.
  * Mirrors specializationAuditingController.js & Rule R4:
@@ -229,6 +264,7 @@ function explain(rule) {
 
 module.exports = {
   cleanScopeName,
+  expandMasterRulesForBatches,
   appliesToStudent,
   buildIndex,
   explain,

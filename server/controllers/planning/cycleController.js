@@ -12,7 +12,11 @@ const {
 const Department = require('../../models/Department');
 const Area = require('../../models/Area');
 const { Op } = require('sequelize');
-const { DEFAULT_CONFIG, validateConfig } = require('../../service/planning/planningConfig');
+const {
+  DEFAULT_CONFIG,
+  validateConfig,
+  isValidAcademicYear,
+} = require('../../service/planning/planningConfig');
 const { logAudit } = require('../../service/planning/auditLogger');
 
 // Legal cycle status transitions
@@ -100,9 +104,19 @@ const cycleController = {
         workflow_version,
       } = req.body;
 
-      if (!academic_year) {
+      if (!isValidAcademicYear(academic_year)) {
         await t.rollback();
-        return res.status(400).json({ message: 'academic_year is required', code: 'VALIDATION_ERROR' });
+        return res.status(400).json({
+          message: 'academic_year must use YYYY-YY format, for example 2025-26.',
+          code: 'VALIDATION_ERROR',
+        });
+      }
+      if (annexure_academic_year && !isValidAcademicYear(annexure_academic_year)) {
+        await t.rollback();
+        return res.status(400).json({
+          message: 'annexure_academic_year must use YYYY-YY format, for example 2025-26.',
+          code: 'VALIDATION_ERROR',
+        });
       }
 
       // Check duplicate

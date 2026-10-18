@@ -97,8 +97,9 @@ export function ConflictsDrawer({ isOpen, onClose, cycleId, onAcknowledged }) {
             <Alert status="info" borderRadius="md" py={2}>
               <AlertIcon />
               <Text fontSize="xs">
-                Per Rule R1 (Core is never ruled out), Core/Core collisions remain ALLOCATED.
-                Acknowledging a collision records admin confirmation that the student will take both.
+                Negative prerequisite rules are enforced even for core courses: conflicting courses
+                are never both allocated. For a retained core course, acknowledging confirms that
+                course and locks it for later allocation runs.
               </Text>
             </Alert>
 
@@ -147,7 +148,9 @@ export function ConflictsDrawer({ isOpen, onClose, cycleId, onAcknowledged }) {
                         </Badge>
                       </Td>
                       <Td textAlign="right">
-                        {r.alloc_class === 'CORE' && !r.conflict_ack ? (
+                        {r.status === 'BLOCKED_NEGATIVE' ? (
+                          <Badge colorScheme="red" fontSize="10px">Blocked by rule</Badge>
+                        ) : r.alloc_class === 'CORE' && !r.conflict_ack ? (
                           <Button
                             size="xs"
                             colorScheme="green"
@@ -156,8 +159,10 @@ export function ConflictsDrawer({ isOpen, onClose, cycleId, onAcknowledged }) {
                           >
                             Acknowledge
                           </Button>
-                        ) : (
+                        ) : r.conflict_ack ? (
                           <Badge colorScheme="green" fontSize="10px">Acknowledged</Badge>
+                        ) : (
+                          <Badge colorScheme="purple" fontSize="10px">Choice required</Badge>
                         )}
                       </Td>
                     </Tr>

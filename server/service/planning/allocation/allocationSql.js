@@ -2,6 +2,7 @@
 'use strict';
 
 const { DEFAULT_MANDATORY_ATTRIBUTES } = require('./allocationRules');
+const { STUDENT_PROFILE_CTE } = require('../studentProfileSql');
 
 /**
  * Normalizes area expression for Postgres SQL joins.
@@ -60,6 +61,7 @@ function buildAllocationInsertSql(params) {
   `;
 
   const sql = `
+    ${STUDENT_PROFILE_CTE}
     INSERT INTO app.plan_allocation (
       cycle_id,
       run_id,
@@ -134,7 +136,7 @@ function buildAllocationInsertSql(params) {
         'MAJOR' AS source_type,
         ${statusSql} AS status,
         1 AS source_priority
-      FROM app.studentsmajorminor s
+      FROM student_profiles s
       JOIN app.annexure a
         ON ${normalizeAreaSql('a.area')} = ${normalizeAreaSql('s.major')}
        AND UPPER(TRIM(a.batch)) = UPPER(TRIM(s.batch))
@@ -166,7 +168,7 @@ function buildAllocationInsertSql(params) {
         'SECONDARY_MAJOR' AS source_type,
         ${statusSql} AS status,
         2 AS source_priority
-      FROM app.studentsmajorminor s
+      FROM student_profiles s
       JOIN app.annexure a
         ON ${normalizeAreaSql('a.area')} = ${normalizeAreaSql('s.secondary_major')}
        AND UPPER(TRIM(a.batch)) = UPPER(TRIM(s.batch))
@@ -198,7 +200,7 @@ function buildAllocationInsertSql(params) {
         'MINOR' AS source_type,
         ${statusSql} AS status,
         3 AS source_priority
-      FROM app.studentsmajorminor s
+      FROM student_profiles s
       JOIN app.annexure a
         ON ${normalizeAreaSql('a.area')} = ${normalizeAreaSql('s.minor')}
        AND UPPER(TRIM(a.batch)) = UPPER(TRIM(s.batch))
@@ -230,7 +232,7 @@ function buildAllocationInsertSql(params) {
         'BATCH_WIDE' AS source_type,
         ${statusSql} AS status,
         4 AS source_priority
-      FROM app.studentsmajorminor s
+      FROM student_profiles s
       JOIN app.annexure a
         ON UPPER(TRIM(a.batch)) = UPPER(TRIM(s.batch))
       WHERE a.academic_year = :academicYear
@@ -240,6 +242,22 @@ function buildAllocationInsertSql(params) {
           OR UPPER(TRIM(a.category)) NOT IN ('MAJOR', 'MINOR')
         )
     ) sub
+    WHERE NOT (
+      EXISTS (
+        SELECT 1
+        FROM app.degreeprogressaudit d
+        WHERE d.student_id = sub.student_id
+          AND UPPER(TRIM(d.course_code)) = sub.course_code
+          AND UPPER(TRIM(COALESCE(d.enrollment_status, ''))) IN ('COMPLETED', 'ENROLLED')
+      )
+      OR EXISTS (
+        SELECT 1
+        FROM app.pg_degree_progress_audit d
+        WHERE d.student_id = sub.student_id
+          AND UPPER(TRIM(d.course_code)) = sub.course_code
+          AND UPPER(TRIM(COALESCE(d.enrollment_status, ''))) IN ('COMPLETED', 'ENROLLED')
+      )
+    )
     ORDER BY sub.student_id, sub.annexure_id, sub.source_priority ASC
     ON CONFLICT (cycle_id, student_id, annexure_id) DO UPDATE SET
       run_id = EXCLUDED.run_id,

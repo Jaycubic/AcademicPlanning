@@ -16,10 +16,6 @@ import {
   AlertIcon,
   AlertTitle,
   AlertDescription,
-  Switch,
-  FormControl,
-  FormLabel,
-  FormHelperText,
   Spinner,
   Center,
   useToast,
@@ -67,7 +63,6 @@ export default function SetupStage({ cycle, onDataMutated }) {
   const [selectedBatches, setSelectedBatches] = useState([]);
   const [mandatoryAttributes, setMandatoryAttributes] = useState([]);
   const [electiveAttributes, setElectiveAttributes] = useState([]);
-  const [excludeCompleted, setExcludeCompleted] = useState(true);
   const [batchSearch, setBatchSearch] = useState('');
 
   const cycleId = cycle?.id || cycle?.cycle_id;
@@ -83,7 +78,6 @@ export default function SetupStage({ cycle, onDataMutated }) {
       setSelectedBatches(data.scope?.selected_batches || []);
       setMandatoryAttributes(data.attributeRules?.mandatory || ['Core', 'Capstone', 'Foundation Core']);
       setElectiveAttributes(data.attributeRules?.elective || ['Elective', 'Liberal Education', 'Value Added Courses', 'Experiential Learning']);
-      setExcludeCompleted(data.excludeCompleted ?? true);
     } catch (err) {
       toast({
         title: 'Failed to load Setup data',
@@ -141,7 +135,7 @@ export default function SetupStage({ cycle, onDataMutated }) {
           mandatory: mandatoryAttributes,
           elective: electiveAttributes,
         },
-        excludeCompleted,
+        excludeCompleted: true,
       };
 
       const res = await setupService.updateSetup(cycleId, payload);
@@ -469,23 +463,16 @@ export default function SetupStage({ cycle, onDataMutated }) {
                 </Box>
               </SimpleGrid>
 
-              <FormControl display="flex" alignItems="center" mt={5} pt={4} borderTop="1px solid" borderColor="gray.100">
-                <Switch
-                  id="exclude-completed"
-                  isChecked={excludeCompleted}
-                  onChange={e => setExcludeCompleted(e.target.checked)}
-                  colorScheme="blue"
-                  mr={3}
-                />
+              <Alert status="info" mt={5} borderRadius="md">
+                <AlertIcon />
                 <Box>
-                  <FormLabel htmlFor="exclude-completed" mb="0" fontSize="sm" fontWeight="600">
-                    Exclude completed courses
-                  </FormLabel>
-                  <FormHelperText fontSize="xs">
-                    Do not allocate a course to a student if records show they already completed it.
-                  </FormHelperText>
+                  <AlertTitle>Enrollment history is always checked</AlertTitle>
+                  <AlertDescription fontSize="sm">
+                    Courses marked Enrolled or Completed in undergraduate or postgraduate degree audits
+                    are excluded from allocation for that student.
+                  </AlertDescription>
                 </Box>
-              </FormControl>
+              </Alert>
             </Box>
           </TabPanel>
 

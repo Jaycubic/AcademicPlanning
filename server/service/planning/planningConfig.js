@@ -39,6 +39,17 @@ const DEFAULT_CONFIG = {
   },
 };
 
+function isValidAcademicYear(value) {
+  const match = /^(\d{4})-(\d{2})$/.exec(String(value || '').trim());
+  if (!match) return false;
+  return Number(match[2]) === (Number(match[1]) + 1) % 100;
+}
+
+function normalizeStoredAcademicYear(value) {
+  const year = String(value || '').trim().replace(/^AY\s+/i, '');
+  return isValidAcademicYear(year) ? year : '';
+}
+
 /**
  * Validates a planning configuration object.
  * Throws { code: 'CONFIG_INVALID', message: string } if validation fails.
@@ -388,6 +399,8 @@ function validatePlanningConfig(cfg) {
 module.exports = {
   DEFAULT_CONFIG,
   validateConfig,
+  isValidAcademicYear,
+  normalizeStoredAcademicYear,
   academicYearStart,
   cohortYearIndex,
   DEFAULT_PLANNING_CONFIG,

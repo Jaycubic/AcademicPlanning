@@ -215,8 +215,9 @@ export default function CrossListStage({ cycle, stage, onDataMutated }) {
               Stage 2: Cross-Listing & Negative Prerequisites
             </Heading>
             <Text fontSize="sm" color="gray.500" mt={1}>
-              Review rules governing mutually exclusive courses for the scoped batches.
-              Collisions prevent a student from holding overlapping credits.
+              Review academic-year-independent negative-course rules. Undergraduate rules apply
+              across in-scope UG batches, while major or minor restrictions on each rule are retained.
+              Conflicting courses are excluded from the same student&apos;s allocation.
             </Text>
           </Box>
 

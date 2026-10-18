@@ -9,6 +9,7 @@ const { buildAllocationInsertSql } = require('./allocationSql');
 const { enforceNegativeCrossListing } = require('./negativeEnforcer');
 const { buildAllocationWhereClause } = require('./allocationQueryBuilder');
 const { registerStageExport, addTableSheet } = require('../workflow/exportKit');
+const { normalizeStoredAcademicYear } = require('../planningConfig');
 
 function getUserId(user) {
   if (!user) return null;
@@ -21,7 +22,7 @@ function getUserId(user) {
  * 1. Checks that stage ALLOCATION is editable and CROSSLIST is COMPLETED.
  * 2. Creates a PlanAllocationRun record.
  * 3. Executes set-based SQL to allocate Core courses and tag Electives.
- * 4. Runs negative cross-listing enforcer (Core/Core flagged, Electives blocked, history checked).
+ * 4. Enforces negative cross-listing rules and degree-audit history before retaining allocations.
  * 5. Identifies and handles orphaned/removed rows (Core is never removed, flagged as orphaned_core).
  * 6. Computes comprehensive run statistics.
  * 7. Bumps data_version for stage ALLOCATION and logs audit.
@@ -58,10 +59,11 @@ async function runAllocation(cycleId, user = null, opts = {}) {
   }
 
   const allocConfig = cycle.config?.allocation || {};
-  const academicYear = allocConfig.academicYear || cycle.annexure_academic_year || cycle.academic_year;
+  const storedAcademicYear = allocConfig.academicYear || cycle.annexure_academic_year || cycle.academic_year;
+  const academicYear = normalizeStoredAcademicYear(storedAcademicYear) || storedAcademicYear;
   const batches = allocConfig.batches || [];
   const attributeRules = allocConfig.attributeRules || {};
-  const excludeCompleted = allocConfig.excludeCompleted !== false; // default true
+  const excludeCompleted = true;
 
   if (!batches || batches.length === 0) {
     const error = new Error('No batches configured for allocation in Setup stage');
@@ -109,12 +111,41 @@ async function runAllocation(cycleId, user = null, opts = {}) {
       academicYear,
       batches,
       mandatoryAttributes: attributeRules.mandatory,
+      excludeCompleted,
     });
 
     await sequelize.query(sql, {
       replacements,
       type: QueryTypes.INSERT,
     });
+
+    if (excludeCompleted) {
+      await sequelize.query(
+        `UPDATE app.plan_allocation pa
+         SET status = 'REMOVED',
+             locked = false,
+             status_reason = 'Course is already enrolled or completed according to degree audit',
+             updated_at = now()
+         WHERE pa.cycle_id = :cycleId
+           AND (
+             EXISTS (
+               SELECT 1
+               FROM app.degreeprogressaudit d
+               WHERE d.student_id = pa.student_id
+                 AND UPPER(TRIM(d.course_code)) = UPPER(TRIM(pa.course_code))
+                 AND UPPER(TRIM(COALESCE(d.enrollment_status, ''))) IN ('COMPLETED', 'ENROLLED')
+             )
+             OR EXISTS (
+               SELECT 1
+               FROM app.pg_degree_progress_audit d
+               WHERE d.student_id = pa.student_id
+                 AND UPPER(TRIM(d.course_code)) = UPPER(TRIM(pa.course_code))
+                 AND UPPER(TRIM(COALESCE(d.enrollment_status, ''))) IN ('COMPLETED', 'ENROLLED')
+             )
+           )`,
+        { replacements: { cycleId }, type: QueryTypes.UPDATE }
+      );
+    }
 
     opts.onProgress?.(50);
 
@@ -405,7 +436,9 @@ async function getConflicts(cycleId, query = {}) {
 
   // Filter in JS or SQL for rows with non-empty conflict_with array
   const withConflicts = rows.filter(
-    r => Array.isArray(r.conflict_with) && r.conflict_with.length > 0
+    r => r.status !== 'BLOCKED_NEGATIVE'
+      && Array.isArray(r.conflict_with)
+      && r.conflict_with.length > 0
   );
 
   return {
@@ -415,7 +448,7 @@ async function getConflicts(cycleId, query = {}) {
 }
 
 /**
- * Admin acknowledges a Core/Core conflict on an allocation row (conflict_ack = true).
+ * Admin confirms retention of an allocated core row with a conflicting alternative.
  */
 async function acknowledgeConflict(cycleId, allocationId, user) {
   await assertEditable(cycleId, 'ALLOCATION');
@@ -429,6 +462,17 @@ async function acknowledgeConflict(cycleId, allocationId, user) {
   if (!row) {
     const error = new Error(`Allocation row ${allocationId} not found in cycle ${cycleId}`);
     error.status = 404;
+    throw error;
+  }
+  if (
+    row.alloc_class !== 'CORE'
+    || row.status === 'BLOCKED_NEGATIVE'
+    || !Array.isArray(row.conflict_with)
+    || row.conflict_with.length === 0
+  ) {
+    const error = new Error('Only an allocated core course with a current conflict can be acknowledged');
+    error.status = 409;
+    error.code = 'CONFLICT_NOT_ACKNOWLEDGEABLE';
     throw error;
   }
 

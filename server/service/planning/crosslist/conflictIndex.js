@@ -20,29 +20,51 @@ function expandMasterRulesForBatches(masterRules = [], targetBatches = []) {
   const targetUgBatches = targets.filter(batch => /^UG/i.test(String(batch).trim()));
   const expanded = new Map();
 
+  const addRule = (batch, major, minor, courseCode, conflictCodes, baseRule = {}) => {
+    const normCourse = normalizeCourseCode(courseCode);
+    if (!normCourse) return;
+    const cleanBatch = cleanScopeName(batch);
+    const cleanMajor = cleanScopeName(major);
+    const cleanMinor = cleanScopeName(minor);
+    const key = [cleanBatch, cleanMajor, cleanMinor, normCourse].join('::');
+    const validConflicts = parseConflictCodes(conflictCodes).filter(c => c && c !== normCourse);
+
+    const existing = expanded.get(key);
+    if (existing) {
+      existing.conflict_codes = parseConflictCodes([...existing.conflict_codes, ...validConflicts]);
+    } else {
+      expanded.set(key, {
+        ...baseRule,
+        batch,
+        major: major || null,
+        minor: minor || null,
+        course_code: normCourse,
+        conflict_codes: validConflicts,
+      });
+    }
+  };
+
   for (const rule of masterRules) {
     const sourceIsUg = /^UG/i.test(String(rule.batch || '').trim());
     const applicableBatches = sourceIsUg
       ? targetUgBatches
       : targets.filter(batch => cleanScopeName(batch) === cleanScopeName(rule.batch));
 
+    const mainCode = normalizeCourseCode(rule.course_code);
+    const conflicts = parseConflictCodes(rule.conflict_codes || rule.negative_prerequisites);
+
     for (const batch of applicableBatches) {
-      const key = [
-        cleanScopeName(batch),
-        cleanScopeName(rule.major),
-        cleanScopeName(rule.minor),
-        normalizeCourseCode(rule.course_code),
-      ].join('::');
-      const conflicts = parseConflictCodes(rule.conflict_codes || rule.negative_prerequisites);
-      const existing = expanded.get(key);
-      if (existing) {
-        existing.conflict_codes = parseConflictCodes([...existing.conflict_codes, ...conflicts]);
-      } else {
-        expanded.set(key, {
-          ...rule,
-          batch,
-          conflict_codes: conflicts,
-        });
+      // Forward direction: e.g. MKTG201 -> [ADBR201]
+      addRule(batch, rule.major, rule.minor, mainCode, conflicts, rule);
+
+      // Vice-versa direction: e.g. ADBR201 -> [MKTG201]
+      if (mainCode) {
+        for (const conflictCode of conflicts) {
+          addRule(batch, rule.major, rule.minor, conflictCode, [mainCode], {
+            ...rule,
+            id: undefined,
+          });
+        }
       }
     }
   }

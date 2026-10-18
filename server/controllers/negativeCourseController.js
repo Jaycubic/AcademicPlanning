@@ -88,9 +88,44 @@ const negativeCourseController = {
             const { batch, major, minor, course_code, negative_prerequisites } = req.body;
             if (!batch) return res.status(400).json({ message: 'Batch is required' });
 
+            const mainCode = (course_code || '').trim().toUpperCase();
             const newItem = await NegativePrerequisite.create({
-                batch, major, minor, course_code, negative_prerequisites
+                batch,
+                major: major || null,
+                minor: minor || null,
+                course_code: mainCode,
+                negative_prerequisites,
             });
+
+            // Automatically create or update reciprocal (vice-versa) records
+            const conflicts = (negative_prerequisites || '').split(/[,/]/).map(c => c.trim().toUpperCase()).filter(Boolean);
+            for (const conflict of conflicts) {
+                if (conflict === mainCode) continue;
+                const existing = await NegativePrerequisite.findOne({
+                    where: {
+                        batch,
+                        major: major || null,
+                        minor: minor || null,
+                        course_code: conflict,
+                    },
+                });
+                if (existing) {
+                    const currentCodes = (existing.negative_prerequisites || '').split(/[,/]/).map(c => c.trim().toUpperCase()).filter(Boolean);
+                    if (!currentCodes.includes(mainCode)) {
+                        currentCodes.push(mainCode);
+                        await existing.update({ negative_prerequisites: currentCodes.join(', ') });
+                    }
+                } else {
+                    await NegativePrerequisite.create({
+                        batch,
+                        major: major || null,
+                        minor: minor || null,
+                        course_code: conflict,
+                        negative_prerequisites: mainCode,
+                    });
+                }
+            }
+
             res.status(201).json({ message: 'Negative prerequisite created successfully', data: newItem });
         } catch (error) {
             console.error('Error creating negative course:', error);

@@ -334,6 +334,44 @@ async function createRule(cycleId, ruleDraft, user) {
     updated_at: new Date(),
   });
 
+  // Automatically maintain vice-versa / reciprocal rules
+  for (const conflictCode of parsedConflicts) {
+    if (conflictCode === mainCode) continue;
+    const recip = await PlanCrossListingRule.findOne({
+      where: {
+        cycle_id: cycleId,
+        batch,
+        major: ruleDraft.major ? String(ruleDraft.major).trim() : null,
+        minor: ruleDraft.minor ? String(ruleDraft.minor).trim() : null,
+        course_code: conflictCode,
+      },
+    });
+
+    if (recip) {
+      const current = (recip.conflict_codes || []).map(normalizeCourseCode);
+      if (!current.includes(mainCode)) {
+        recip.conflict_codes = [...current, mainCode];
+        recip.updated_at = new Date();
+        await recip.save();
+      }
+    } else {
+      await PlanCrossListingRule.create({
+        cycle_id: cycleId,
+        batch,
+        major: ruleDraft.major ? String(ruleDraft.major).trim() : null,
+        minor: ruleDraft.minor ? String(ruleDraft.minor).trim() : null,
+        course_code: conflictCode,
+        conflict_codes: [mainCode],
+        source: 'MANUAL',
+        status: 'ACTIVE',
+        note: `Reciprocal rule for ${mainCode}`,
+        created_by: getUserId(user),
+        created_at: new Date(),
+        updated_at: new Date(),
+      });
+    }
+  }
+
   await bumpVersion(cycleId, 'CROSSLIST');
 
   await logAudit({

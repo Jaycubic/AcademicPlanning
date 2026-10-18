@@ -15,9 +15,6 @@ import SectioningStage from '../../../pages/planning/workflow/stages/SectioningS
 import FacultyStage from '../../../pages/planning/workflow/stages/FacultyStage';
 import FinalStage from '../../../pages/planning/workflow/stages/FinalStage';
 import { GROUPS, KEY_TO_SLUG, SLUG_TO_KEY, STAGE_COPY, deriveStatus } from './groups';
-import ProgressStrip from './ProgressStrip';
-import StageTabs from './StageTabs';
-import StageFooter from './StageFooter';
 import { CycleBar } from './CycleBar';
 import { NewCycleDialog } from './NewCycleDialog';
 import { StageHeader } from './StageHeader';
@@ -317,8 +314,8 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
   };
 
   return (
-    <Box p={6} maxW="1200px" mx="auto">
-      <Flex justify="space-between" align="center" gap={4} mb={4} wrap="wrap">
+    <Box p={[2, 4, 6]} pt={[1, 2, 3]} w="100%">
+      <Flex justify="space-between" align="center" gap={4} mb={3} wrap="wrap">
         <Box>
           <Heading as="h1" size="lg">{groupConfig.label}</Heading>
           <Text fontSize="sm" color="gray.600">
@@ -333,17 +330,12 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
         onCycleSelect={setCycleId}
         onNewCycle={() => setIsNewCycleOpen(true)}
         isLoading={isCycleLoading}
+        stages={stages}
+        activeStageKey={activeStageKey}
+        onSelectStage={goToStage}
       />
 
-      <ProgressStrip stages={stages} activeStageKey={activeStageKey} groupLabel={groupConfig.label} />
-
-      <Box mt={4} borderWidth="1px" borderRadius="lg" p={4} bg="white">
-        <StageTabs
-          stages={stages}
-          activeStageKey={activeStageKey}
-          onChange={(value) => goToStage(value)}
-        />
-
+      <Box mt={3} borderWidth="1px" borderRadius="lg" p={{ base: 3, md: 5 }} bg="white">
         <StageHeader
           stage={activeStage}
           cycle={cycle}
@@ -358,22 +350,6 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
           <StageGateBanner stage={activeStage} />
           {renderStageBody()}
         </VStack>
-
-        <StageFooter
-          currentStageName={STAGE_COPY[activeStageKey]?.title ?? activeStage?.label ?? activeStageKey}
-          previousLabel={prevStageKey
-            ? `Back: ${STAGE_COPY[prevStageKey]?.title ?? prevStageKey}`
-            : 'Previous'}
-          nextLabel={nextStageKey
-            ? (groupForStage(nextStageKey) !== selectedGroup
-              ? `Continue to ${GROUPS[groupForStage(nextStageKey)].label} →`
-              : `Next: ${STAGE_COPY[nextStageKey]?.title ?? nextStageKey} →`)
-            : 'Next'}
-          canPrevious={Boolean(prevStageKey)}
-          canNext={Boolean(nextStageKey) && activeStage.status === 'COMPLETED' && !activeStage.is_stale}
-          onPrevious={() => prevStageKey && goToStage(prevStageKey)}
-          onNext={() => nextStageKey && goToStage(nextStageKey)}
-        />
       </Box>
 
       <NewCycleDialog

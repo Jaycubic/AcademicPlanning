@@ -112,7 +112,10 @@ describe('Crosslist - conflictIndex', () => {
     }];
 
     const expanded = expandMasterRulesForBatches(masterRules, ['UGLE2023', 'UGLE2024', 'PG2023']);
-    assert.deepEqual(expanded.map(rule => rule.batch).sort(), ['PG2023', 'UGLE2023', 'UGLE2024']);
+    assert.deepEqual(Array.from(new Set(expanded.map(rule => rule.batch))).sort(), ['PG2023', 'UGLE2023', 'UGLE2024']);
+    // Verify vice-versa reciprocal rules exist
+    assert.equal(expanded.some(r => r.course_code === 'MKTG201' && r.conflict_codes.includes('ADBR201')), true);
+    assert.equal(expanded.some(r => r.course_code === 'ADBR201' && r.conflict_codes.includes('MKTG201')), true);
 
     const index = buildIndex(expanded);
     assert.deepEqual(

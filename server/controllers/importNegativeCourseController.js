@@ -93,6 +93,53 @@ async function importNegativeCourseData({ persist = true } = {}) {
         return { success: false, message: "No valid records found in the sheet to import" };
     }
 
+    // Ensure bidirectional / vice-versa reciprocal entries
+    const rowMap = new Map();
+    for (const r of upsertDataList) {
+        const cleanCourse = (r.course_code || '').trim().toUpperCase();
+        if (!cleanCourse) continue;
+        const key = `${r.batch || ''}::${r.major || ''}::${r.minor || ''}::${cleanCourse}`.toUpperCase();
+        const conflicts = (r.negative_prerequisites || '').split(/[,/]/).map(c => c.trim().toUpperCase()).filter(Boolean);
+        if (rowMap.has(key)) {
+            const existing = rowMap.get(key);
+            const merged = Array.from(new Set([
+                ...(existing.negative_prerequisites || '').split(/[,/]/).map(c => c.trim().toUpperCase()).filter(Boolean),
+                ...conflicts,
+            ])).join(', ');
+            existing.negative_prerequisites = merged;
+        } else {
+            rowMap.set(key, { ...r, course_code: cleanCourse, negative_prerequisites: conflicts.join(', ') });
+        }
+    }
+
+    // Generate reciprocal rules: for MKTG201 -> ADBR201, also create ADBR201 -> MKTG201
+    const entries = Array.from(rowMap.values());
+    for (const r of entries) {
+        const mainCode = (r.course_code || '').trim().toUpperCase();
+        const conflicts = (r.negative_prerequisites || '').split(/[,/]/).map(c => c.trim().toUpperCase()).filter(Boolean);
+        for (const conflict of conflicts) {
+            if (conflict === mainCode) continue;
+            const recipKey = `${r.batch || ''}::${r.major || ''}::${r.minor || ''}::${conflict}`.toUpperCase();
+            if (rowMap.has(recipKey)) {
+                const existing = rowMap.get(recipKey);
+                const existingConflicts = (existing.negative_prerequisites || '').split(/[,/]/).map(c => c.trim().toUpperCase()).filter(Boolean);
+                if (!existingConflicts.includes(mainCode)) {
+                    existingConflicts.push(mainCode);
+                    existing.negative_prerequisites = existingConflicts.join(', ');
+                }
+            } else {
+                rowMap.set(recipKey, {
+                    batch: r.batch,
+                    major: r.major || '',
+                    minor: r.minor || '',
+                    course_code: conflict,
+                    negative_prerequisites: mainCode,
+                });
+            }
+        }
+    }
+    upsertDataList = Array.from(rowMap.values());
+
     if (!persist) {
         return {
             success: true,

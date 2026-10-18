@@ -14,6 +14,28 @@ const emotionCache = createCache({
   prepend: true, // Crucial: Chakra loads FIRST, custom/later styles override
 });
 
+// Auto-recover if browser tries to load a stale Vite chunk after a deployment
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault();
+  window.location.reload();
+});
+
+window.addEventListener('error', (event) => {
+  if (
+    event?.message &&
+    (event.message.includes('Failed to fetch dynamically imported module') ||
+     event.message.includes('error loading dynamically imported module'))
+  ) {
+    const key = 'chunk_reload_ts';
+    const last = sessionStorage.getItem(key);
+    const now = Date.now();
+    if (!last || now - Number(last) > 10000) {
+      sessionStorage.setItem(key, String(now));
+      window.location.reload();
+    }
+  }
+});
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <CacheProvider value={emotionCache}>

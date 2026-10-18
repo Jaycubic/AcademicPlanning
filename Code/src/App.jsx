@@ -1,7 +1,7 @@
-// App.jsx
-import { Suspense, lazy } from 'react'
+import { Suspense, lazy, Component } from 'react'
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
-import { Center, Spinner } from '@chakra-ui/react'
+import { Center, Spinner, Text, Button } from '@chakra-ui/react'
+import PropTypes from 'prop-types'
 import Layout from './components/layout/Layout'
 import ProtectedRoute from './components/auth/ProtectedRoute'
 import Login from './pages/Login'
@@ -69,12 +69,63 @@ const LoadingFallback = () => (
   <Center h="100vh">
     <Spinner size="xl" color="vrv.500" thickness="4px" />
   </Center>
-)
+);
+
+// Error boundary to recover automatically when a chunk fails to fetch after a deployment
+class ChunkErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, isChunkError: false };
+  }
+
+  static getDerivedStateFromError(error) {
+    const isChunkError =
+      error?.name === 'ChunkLoadError' ||
+      (error?.message && (
+        error.message.includes('Failed to fetch dynamically imported module') ||
+        error.message.includes('error loading dynamically imported module')
+      ));
+    return { hasError: true, isChunkError: Boolean(isChunkError) };
+  }
+
+  componentDidCatch(error) {
+    if (this.state.isChunkError) {
+      const key = 'chunk_eb_reload';
+      const last = sessionStorage.getItem(key);
+      const now = Date.now();
+      if (!last || now - Number(last) > 10000) {
+        sessionStorage.setItem(key, String(now));
+        window.location.reload();
+      }
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <Center h="100vh" flexDirection="column" gap={4}>
+          <Text fontSize="lg" fontWeight="600" color="gray.700">
+            A new version of the application was deployed.
+          </Text>
+          <Button colorScheme="blue" onClick={() => window.location.reload()}>
+            Refresh Page
+          </Button>
+        </Center>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+ChunkErrorBoundary.propTypes = {
+  children: PropTypes.node,
+};
 
 function App() {
   return (
     <Router>
-      <Suspense fallback={<LoadingFallback />}>
+      <ChunkErrorBoundary>
+        <Suspense fallback={<LoadingFallback />}>
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/PhotoUpload" element={<PhotoUpload />} />
@@ -160,7 +211,8 @@ function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
-    </Router>
+    </ChunkErrorBoundary>
+  </Router>
   )
 }
 

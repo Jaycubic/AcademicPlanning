@@ -12,8 +12,14 @@ const SportsMasterClassAttendanceBoost = require('../models/SportsMasterClassAtt
 const SportsMasterClassEvent = require('../models/SportsMasterClassEvent');
 const SportsMasterClassRegistration = require('../models/SportsMasterClassRegistration');
 const SportsMasterClassPaymentProcessing = require('../models/SportsMasterClassPaymentProcessing');
+const { google } = require('googleapis');
+const { OAuth2Client } = require('google-auth-library');
+const { parseSportsTerm } = require('../utils/sportsTerm');
 const { isRebuilding, waitForRebuildComplete } = require('../service/generateSportsAttendance');
 require('dotenv').config();
+
+const SPORTS_WORKBOOK_ID = '1xEXmdzQXYjnxtqgs8hmmcw6o_RNZWdaKkh3w8FUSINI';
+const SPORTS_EXEMPTION_SHEET = 'SportsSpecialExcemption';
 
 // ─── Hardcoded override reasons ──────────────────────────────────────────────
 const OVERRIDE_REASONS = {
@@ -54,6 +60,204 @@ function parseSportsCourse(courseStr) {
     academic_year: parts[2] || '',
     sport_name: parts[3] || '',
   };
+}
+
+function normalizeSheetHeader(header) {
+  return String(header || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function exemptionKey(stuNum, sportsCourse, term) {
+  return `${String(stuNum || '').trim()}_${String(sportsCourse || '').trim()}_${parseSportsTerm(term)}`;
+}
+
+async function getSportsGoogleSheetsClient() {
+  if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
+    const error = new Error('Missing GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET in server environment.');
+    error.statusCode = 500;
+    throw error;
+  }
+
+  const tokenRows = await SportsAttendance.sequelize.query(
+    `SELECT refresh_token
+     FROM app.users
+     WHERE email = :email AND refresh_token IS NOT NULL
+     ORDER BY id DESC
+     LIMIT 1`,
+    {
+      replacements: { email: 'sandeep.yadav@flame.edu.in' },
+      type: Sequelize.QueryTypes.SELECT,
+    }
+  );
+  if (!tokenRows[0]?.refresh_token) {
+    const error = new Error('Unable to locate valid Google OAuth credentials with refresh token in the system.');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const oauthClient = new OAuth2Client(
+    process.env.GOOGLE_CLIENT_ID,
+    process.env.GOOGLE_CLIENT_SECRET
+  );
+  oauthClient.setCredentials({ refresh_token: tokenRows[0].refresh_token });
+  try {
+    await oauthClient.getAccessToken();
+  } catch (authError) {
+    const error = new Error(`Failed to refresh Google OAuth token: ${authError.message}`);
+    error.statusCode = 401;
+    throw error;
+  }
+
+  return google.sheets({ version: 'v4', auth: oauthClient });
+}
+
+function buildSpecialExemptionRecord(item, exemptionPercentage, comment, user, basePercentage, masterClassBoost) {
+  const stuNum = String(item.stu_num || '').trim();
+  const sportsCourse = String(item.sports_course || '').trim();
+  const term = parseSportsTerm(item.term);
+  if (!stuNum || !sportsCourse || !term) {
+    throw new Error('Each exemption must include a student ID, sports course, and valid term.');
+  }
+  const originalPercentage = Math.min(100, Math.round(Math.round(basePercentage) + masterClassBoost));
+  const originalGrade = originalPercentage >= 75 ? 'S' : 'U';
+  const finalPercentage = Math.min(100, Math.round(originalPercentage + exemptionPercentage));
+  const newGrade = finalPercentage >= 75 ? 'S' : 'U';
+
+  return {
+    stu_num: stuNum,
+    student_name: item.student_name || 'Student',
+    sports_course: sportsCourse,
+    term,
+    coach_name: item.coach_name || null,
+    original_percentage: originalPercentage,
+    exemption_percentage: exemptionPercentage,
+    final_percentage: finalPercentage,
+    original_grade: originalGrade,
+    new_grade: newGrade,
+    comment,
+    is_active: true,
+    exempted_by_user_id: user.userId || user.id || 0,
+    exempted_by_username: user.username || user.employeeName || 'Sports Director',
+    exempted_by_role: user.role || 'SportsSuperAdmin',
+    reverted_by_user_id: null,
+    reverted_by_username: null,
+    reverted_at: null,
+    result: { stu_num: stuNum, sports_course: sportsCourse, term, finalPct: finalPercentage, newGrade },
+  };
+}
+
+async function applySpecialExemptionToStudent(item, exemptionPercentage, comment, user) {
+  const stuNum = String(item.stu_num || '').trim();
+  const sportsCourse = String(item.sports_course || '').trim();
+  const term = parseSportsTerm(item.term);
+  if (!stuNum || !sportsCourse || !term) {
+    throw new Error('Each exemption must include a student ID, sports course, and valid term.');
+  }
+
+  const attendanceRows = await SportsAttendance.findAll({
+    where: { stu_num: stuNum, sports_course: sportsCourse, term },
+    raw: true,
+  });
+  const totalSessions = attendanceRows.length;
+  const presentSessions = attendanceRows.filter(row => row.attendance === 'P').length;
+  const basePercentage = totalSessions > 0 ? (presentSessions / totalSessions) * 100 : 100;
+  const masterClassRows = await SportsMasterClassAttendanceBoost.findAll({
+    where: {
+      stu_num: stuNum,
+      boosted_sport_course: sportsCourse,
+      term,
+      attended: true,
+    },
+    raw: true,
+  });
+  const masterClassBoost = masterClassRows.reduce(
+    (sum, row) => sum + parseFloat(row.boost_percentage || 10),
+    0
+  );
+  const record = buildSpecialExemptionRecord(
+    {
+      ...item,
+      student_name: item.student_name || attendanceRows[0]?.student_name,
+      coach_name: item.coach_name || attendanceRows[0]?.coach_name,
+    },
+    exemptionPercentage,
+    comment,
+    user,
+    basePercentage,
+    masterClassBoost
+  );
+  const { result } = record;
+  delete record.result;
+
+  await SportsSpecialExemption.upsert(record);
+  await SportsAttendance.update(
+    { grade: result.newGrade },
+    { where: { stu_num: stuNum, sports_course: sportsCourse, term } }
+  );
+  await redisClient.del(`sportsAttendanceStudent:${stuNum}`);
+
+  return result;
+}
+
+async function persistSpecialExemptionBatch(records) {
+  const chunkSize = 250;
+  const transaction = await SportsAttendance.sequelize.transaction();
+  try {
+    for (let start = 0; start < records.length; start += chunkSize) {
+      const chunk = records.slice(start, start + chunkSize);
+      await SportsSpecialExemption.bulkCreate(
+        chunk.map(({ result, ...record }) => record),
+        {
+          transaction,
+          updateOnDuplicate: [
+            'student_name',
+            'coach_name',
+            'original_percentage',
+            'exemption_percentage',
+            'final_percentage',
+            'original_grade',
+            'new_grade',
+            'comment',
+            'is_active',
+            'exempted_by_user_id',
+            'exempted_by_username',
+            'exempted_by_role',
+            'reverted_by_user_id',
+            'reverted_by_username',
+            'reverted_at',
+            'updated_at',
+          ],
+        }
+      );
+
+      const replacements = {};
+      const valueRows = chunk.map((record, index) => {
+        replacements[`stu_num_${index}`] = record.stu_num;
+        replacements[`sports_course_${index}`] = record.sports_course;
+        replacements[`term_${index}`] = record.term;
+        replacements[`grade_${index}`] = record.new_grade;
+        return `(:stu_num_${index}, :sports_course_${index}, :term_${index}, :grade_${index})`;
+      });
+      await SportsAttendance.sequelize.query(
+        `UPDATE app.sports_attendance AS attendance
+         SET grade = updates.new_grade
+         FROM (VALUES ${valueRows.join(', ')}) AS updates(stu_num, sports_course, term, new_grade)
+         WHERE attendance.stu_num = updates.stu_num
+           AND attendance.sports_course = updates.sports_course
+           AND attendance.term = updates.term`,
+        { replacements, transaction }
+      );
+    }
+    await transaction.commit();
+  } catch (error) {
+    await transaction.rollback();
+    throw error;
+  }
+
+  const studentKeys = [...new Set(records.map(record => record.stu_num))];
+  await Promise.all([
+    redisClient.del('sportsAttendanceAll'),
+    ...studentKeys.map(stuNum => redisClient.del(`sportsAttendanceStudent:${stuNum}`)),
+  ]);
 }
 
 // Helper: Build attendance summary for a student-sport combo
@@ -1842,6 +2046,7 @@ const sportsAttendanceController = {
         limit = 50,
         search = '',
         sports_course = '',
+        term = '',
         status = '',
       } = req.query;
 
@@ -1859,6 +2064,14 @@ const sportsAttendanceController = {
 
       if (sports_course) {
         where.sports_course = sports_course;
+      }
+
+      if (term) {
+        const selectedTerm = parseSportsTerm(term);
+        if (!selectedTerm) {
+          return res.status(400).json({ message: 'Term must be a positive whole number.' });
+        }
+        where.term = selectedTerm;
       }
 
       if (status === 'active') {
@@ -1911,6 +2124,7 @@ const sportsAttendanceController = {
         sports_course = '',
         coach_name = '',
         percentage = '',
+        term: termFilter = '',
         exemption_status = 'all', // 'all', 'exempted'
       } = req.query;
 
@@ -1930,22 +2144,14 @@ const sportsAttendanceController = {
       }
       const exemptionMap = {};
       activeExemptions.forEach(ex => {
-        exemptionMap[`${ex.stu_num}_${ex.sports_course}`] = ex;
-        if (ex.term) {
-          exemptionMap[`${ex.stu_num}_${ex.sports_course}_${ex.term}`] = ex;
-        }
+        exemptionMap[exemptionKey(ex.stu_num, ex.sports_course, ex.term)] = ex;
       });
 
       // 2. Fetch MasterClass boosts
       let mcBoostRows = [];
-      let registrationRows = [];
       try {
         mcBoostRows = await SportsMasterClassAttendanceBoost.findAll({
           where: { attended: true },
-          raw: true,
-        });
-        registrationRows = await SportsMasterClassRegistration.findAll({
-          attributes: ['id', 'boosted_sport_course'],
           raw: true,
         });
       } catch (e) {
@@ -1953,11 +2159,8 @@ const sportsAttendanceController = {
       }
       const mcBoostMap = {};
       mcBoostRows.forEach(b => {
-        const reg = registrationRows.find(r => r.id === b.registration_id);
-        if (reg && reg.boosted_sport_course) {
-          const key = `${b.stu_num}_${reg.boosted_sport_course}`;
-          mcBoostMap[key] = (mcBoostMap[key] || 0) + parseFloat(b.boost_percentage || 10);
-        }
+        const key = exemptionKey(b.stu_num, b.boosted_sport_course, b.term);
+        mcBoostMap[key] = (mcBoostMap[key] || 0) + parseFloat(b.boost_percentage || 10);
       });
 
       // 3. Fetch active grade overrides
@@ -1972,10 +2175,7 @@ const sportsAttendanceController = {
       }
       const gradeOverrideMap = {};
       gradeOverrides.forEach(go => {
-        gradeOverrideMap[`${go.stu_num}_${go.sports_course}`] = go.new_grade;
-        if (go.term) {
-          gradeOverrideMap[`${go.stu_num}_${go.sports_course}_${go.term}`] = go.new_grade;
-        }
+        gradeOverrideMap[exemptionKey(go.stu_num, go.sports_course, go.term)] = go.new_grade;
       });
 
       // 4. Query raw attendance rows from app.sports_attendance
@@ -1992,10 +2192,10 @@ const sportsAttendanceController = {
           where: {
             add_drop_date: { [Op.like]: '%DROPPED%' }
           },
-          attributes: ['stu_num', 'sports_course'],
+          attributes: ['stu_num', 'sports_course', 'term'],
           raw: true,
         });
-        droppedSet = new Set(droppedRecords.map(r => `${r.stu_num}_${r.sports_course}`));
+        droppedSet = new Set(droppedRecords.map(r => exemptionKey(r.stu_num, r.sports_course, r.term)));
       } catch (dropErr) {
         console.error('Error querying dropped records:', dropErr.message);
       }
@@ -2005,32 +2205,33 @@ const sportsAttendanceController = {
       try {
         const loadedRecords = await SportsLoadedAttendance.findAll({
           where: { is_active: true },
-          attributes: ['stu_num', 'sports_course'],
+          attributes: ['stu_num', 'sports_course', 'term'],
           raw: true,
         });
-        loadedActiveSetUGrade = new Set(loadedRecords.map(r => `${(r.stu_num || '').trim()}_${(r.sports_course || '').trim()}`));
+        loadedActiveSetUGrade = new Set(loadedRecords.map(r => exemptionKey(r.stu_num, r.sports_course, r.term)));
       } catch (loadedErr) {
         console.warn('[UGradeStudents] Warning fetching loaded attendance for drop-filter protection:', loadedErr.message);
       }
 
       const activeRows = allRows.filter(row => {
-        const key = `${row.stu_num}_${row.sports_course}`;
-        const keyTrimmed = `${(row.stu_num || '').trim()}_${(row.sports_course || '').trim()}`;
-        if (loadedActiveSetUGrade.has(keyTrimmed)) return true;
+        const key = exemptionKey(row.stu_num, row.sports_course, row.term);
+        if (loadedActiveSetUGrade.has(key)) return true;
         return !droppedSet.has(key);
       });
 
-      // 6. Aggregate into Consolidated Map by (stu_num, sports_course)
+      // 6. Aggregate separately by student, sports course, and term.
       const consolidatedMap = {};
       activeRows.forEach(row => {
-        const key = `${row.stu_num}_${row.sports_course}`;
+        const parsedTerm = parseSportsTerm(row.term);
+        if (!parsedTerm) return;
+        const key = exemptionKey(row.stu_num, row.sports_course, parsedTerm);
         if (!consolidatedMap[key]) {
           consolidatedMap[key] = {
             stu_num: row.stu_num,
             student_name: row.student_name,
             sports_course: row.sports_course,
             coach_name: row.coach_name || 'N/A',
-            term: row.term || null,
+            term: parsedTerm,
             total_sessions: 0,
             present_sessions: 0,
             absent_sessions: 0,
@@ -2055,16 +2256,15 @@ const sportsAttendanceController = {
         const absent = item.absent_sessions;
         const basePct = total > 0 ? Math.round((present / total) * 100) : 0;
 
-        const boostKey = `${item.stu_num}_${item.sports_course}`;
-        const mcBoost = mcBoostMap[boostKey] || 0;
-
-        const specialEx = exemptionMap[boostKey] || (item.term ? exemptionMap[`${boostKey}_${item.term}`] : null);
+        const key = exemptionKey(item.stu_num, item.sports_course, item.term);
+        const mcBoost = mcBoostMap[key] || 0;
+        const specialEx = exemptionMap[key] || null;
         const exPct = specialEx ? parseFloat(specialEx.exemption_percentage || 0) : 0;
 
         const naturalBasePct = Math.min(100, Math.round(basePct + mcBoost));
         const finalPct = Math.min(100, Math.round(naturalBasePct + exPct));
         const naturalGrade = finalPct >= 75 ? 'S' : 'U';
-        const gradeOverride = gradeOverrideMap[boostKey] || (item.term ? gradeOverrideMap[`${boostKey}_${item.term}`] : null);
+        const gradeOverride = gradeOverrideMap[key] || null;
         const finalGrade = gradeOverride || (specialEx ? specialEx.new_grade : (item.recorded_grade || naturalGrade));
 
         const isNaturallyU = naturalBasePct < 75 || item.recorded_grade === 'U';
@@ -2090,8 +2290,16 @@ const sportsAttendanceController = {
         };
       });
 
-      // 8. Filter down strictly to U-grade students and students who have had exemptions granted
-      const allUGradeStudents = enriched.filter(item => item.is_u_grade || item.has_exemption);
+      // 8. Filter down strictly to U-grade students and students who have had exemptions granted.
+      const availableTerms = [...new Set(enriched.map(item => item.term))].sort((a, b) => a - b);
+      let allUGradeStudents = enriched.filter(item => item.is_u_grade || item.has_exemption);
+      if (termFilter) {
+        const selectedTerm = parseSportsTerm(termFilter);
+        if (!selectedTerm) {
+          return res.status(400).json({ message: 'Term must be a positive whole number.' });
+        }
+        allUGradeStudents = allUGradeStudents.filter(item => Number(item.term) === selectedTerm);
+      }
 
       // Compute top-level stats
       const totalUGradeCount = allUGradeStudents.length;
@@ -2110,6 +2318,10 @@ const sportsAttendanceController = {
 
       if (coach_name) {
         filtered = filtered.filter(item => item.coach_name === coach_name);
+      }
+
+      if (termFilter) {
+        filtered = filtered.filter(item => Number(item.term) === Number(termFilter));
       }
 
       if (percentage && percentage !== 'all') {
@@ -2153,12 +2365,13 @@ const sportsAttendanceController = {
         );
       }
 
-      // Sort alphabetically by student name, then sports course
+      // Sort by student, course, and term.
       filtered.sort((a, b) => {
         const nameA = (a.student_name || '').toLowerCase();
         const nameB = (b.student_name || '').toLowerCase();
         if (nameA !== nameB) return nameA.localeCompare(nameB);
-        return (a.sports_course || '').localeCompare(b.sports_course || '');
+        const courseOrder = (a.sports_course || '').localeCompare(b.sports_course || '');
+        return courseOrder || Number(a.term) - Number(b.term);
       });
 
       const total = filtered.length;
@@ -2172,7 +2385,8 @@ const sportsAttendanceController = {
         stats: {
           total_u_grade: totalUGradeCount,
           exemptions_applied: exemptionsAppliedCount,
-        }
+        },
+        available_terms: availableTerms,
       });
     } catch (error) {
       console.error('Error fetching consolidated U-grade students:', error);
@@ -2219,74 +2433,20 @@ const sportsAttendanceController = {
         return res.status(400).json({ message: 'Please select at least one student.' });
       }
 
+      const invalidTarget = students.find(item =>
+        !item.stu_num || !item.sports_course || !parseSportsTerm(item.term)
+      );
+      if (invalidTarget) {
+        return res.status(400).json({
+          message: 'Every selected student must include a student ID, sports course, and valid term.',
+        });
+      }
+
       const appliedResults = [];
-
       for (const item of students) {
-        const { stu_num, sports_course, term, student_name, coach_name } = item;
-        if (!stu_num || !sports_course || !term) continue;
-
-        // Fetch current attendance rows
-        const attRows = await SportsAttendance.findAll({
-          where: { stu_num, sports_course, term },
-          raw: true,
-        });
-        const total = attRows.length;
-        const present = attRows.filter(r => r.attendance === 'P').length;
-        const basePct = total > 0 ? (present / total) * 100 : 100;
-
-        let mcBoost = 0;
-        try {
-          const mcRows = await SportsMasterClassAttendanceBoost.findAll({
-            where: { stu_num, attended: true },
-            include: [{
-              model: SportsMasterClassRegistration,
-              as: 'registration',
-              where: { boosted_sport_course: sports_course },
-            }],
-            raw: true,
-          });
-          mcBoost = mcRows.reduce((sum, b) => sum + parseFloat(b.boost_percentage || 10), 0);
-        } catch (e) {}
-
-        const originalPct = Math.min(100, Math.round(basePct + mcBoost));
-        const originalGrade = originalPct >= 75 ? 'S' : 'U';
-
-        const finalPct = Math.min(100, Math.round(originalPct + exPct));
-        const newGrade = finalPct >= 75 ? 'S' : 'U';
-
-        const sName = student_name || attRows[0]?.student_name || 'Student';
-        const cName = coach_name || attRows[0]?.coach_name || null;
-
-        // Upsert into sports_special_exemptions table
-        await SportsSpecialExemption.upsert({
-          stu_num,
-          student_name: sName,
-          sports_course,
-          term,
-          coach_name: cName,
-          original_percentage: originalPct,
-          exemption_percentage: exPct,
-          final_percentage: finalPct,
-          original_grade: originalGrade,
-          new_grade: newGrade,
-          comment: comment.trim(),
-          is_active: true,
-          exempted_by_user_id: user.userId || user.id || 0,
-          exempted_by_username: user.username || user.employeeName || 'Sports Director',
-          exempted_by_role: user.role || 'SportsSuperAdmin',
-          reverted_by_user_id: null,
-          reverted_by_username: null,
-          reverted_at: null,
-        });
-
-        // Update sports_attendance records
-        await SportsAttendance.update(
-          { grade: newGrade },
-          { where: { stu_num, sports_course, term } }
+        appliedResults.push(
+          await applySpecialExemptionToStudent(item, exPct, comment.trim(), user)
         );
-
-        await redisClient.del(`sportsAttendanceStudent:${stu_num}`);
-        appliedResults.push({ stu_num, sports_course, term, finalPct, newGrade });
       }
 
       await redisClient.del('sportsAttendanceAll');
@@ -2300,6 +2460,204 @@ const sportsAttendanceController = {
     } catch (error) {
       console.error('Error in applySpecialExemption:', error);
       res.status(500).json({ message: 'Error applying special exemption', error: error.message });
+    }
+  },
+
+  async importSpecialExemptionsFromGoogleSheet(req, res) {
+    try {
+      if (!ALLOWED_EXEMPTION_ROLES.includes(req.user.role)) {
+        return res.status(403).json({
+          message: 'Only Sports Director / SportsSuperAdmin and Admin can grant special exemptions.',
+        });
+      }
+
+      const sheets = await getSportsGoogleSheetsClient();
+      let sheetRows;
+      try {
+        const result = await sheets.spreadsheets.values.get({
+          spreadsheetId: SPORTS_WORKBOOK_ID,
+          range: `'${SPORTS_EXEMPTION_SHEET}'!A:Z`,
+        });
+        sheetRows = result.data.values;
+      } catch (fetchError) {
+        return res.status(400).json({
+          message: `Could not fetch the "${SPORTS_EXEMPTION_SHEET}" tab from the sports workbook. Verify the tab name and Google Sheet access. ${fetchError.message}`,
+        });
+      }
+
+      if (!sheetRows?.length) {
+        return res.status(400).json({ message: `No data found in the "${SPORTS_EXEMPTION_SHEET}" tab.` });
+      }
+
+      const headerIndexes = new Map(
+        sheetRows[0].map((header, index) => [normalizeSheetHeader(header), index])
+      );
+      const requiredColumns = ['studentid', 'percentage', 'comment', 'term'];
+      const missingColumns = requiredColumns.filter(column => !headerIndexes.has(column));
+      if (missingColumns.length) {
+        return res.status(400).json({
+          message: `Missing required column(s): ${missingColumns.join(', ')}. Expected Student_ID, Percentage, Comment, and Term.`,
+        });
+      }
+
+      const rows = [];
+      const validationErrors = [];
+      const seenStudentTerms = new Set();
+      for (let index = 1; index < sheetRows.length; index += 1) {
+        const row = sheetRows[index] || [];
+        if (!row.some(cell => String(cell || '').trim())) continue;
+
+        const stuNum = String(row[headerIndexes.get('studentid')] || '').trim().replace(/\.0$/, '');
+        const percentageValue = String(row[headerIndexes.get('percentage')] || '').trim();
+        const percentageMatch = percentageValue.match(/^(\d+(?:\.\d+)?)\s*%?$/);
+        const percentage = percentageMatch ? Number(percentageMatch[1]) : Number.NaN;
+        const comment = String(row[headerIndexes.get('comment')] || '').trim();
+        const term = parseSportsTerm(row[headerIndexes.get('term')]);
+        const rowErrors = [];
+        if (!stuNum) rowErrors.push('Student_ID is required');
+        if (!Number.isFinite(percentage) || percentage <= 0 || percentage > 100) {
+          rowErrors.push('Percentage must be greater than 0 and at most 100');
+        }
+        if (!comment) rowErrors.push('Comment is required');
+        if (!term) rowErrors.push('Term must be a positive whole number');
+
+        const studentTermKey = `${stuNum}_${term}`;
+        if (stuNum && term && seenStudentTerms.has(studentTermKey)) {
+          rowErrors.push('Student_ID and Term must not be duplicated');
+        }
+        if (stuNum && term) seenStudentTerms.add(studentTermKey);
+
+        if (rowErrors.length) {
+          validationErrors.push(`Row ${index + 1}: ${rowErrors.join('; ')}`);
+        } else {
+          rows.push({ stu_num: stuNum, exemption_percentage: percentage, comment, term, sheet_row: index + 1 });
+        }
+      }
+
+      if (validationErrors.length) {
+        return res.status(400).json({
+          message: `The Google Sheet contains invalid rows. No exemptions were applied. ${validationErrors.slice(0, 10).join(' ')}`,
+          invalid_rows: validationErrors.length,
+        });
+      }
+      if (!rows.length) {
+        return res.status(400).json({ message: 'No exemption rows found below the header row.' });
+      }
+
+      const studentIds = [...new Set(rows.map(row => row.stu_num))];
+      const terms = [...new Set(rows.map(row => row.term))];
+      const attendanceRows = await SportsAttendance.findAll({
+        where: { stu_num: { [Op.in]: studentIds }, term: { [Op.in]: terms } },
+        raw: true,
+      });
+      const droppedRows = await SportsRegisteredStudents.findAll({
+        where: {
+          stu_num: { [Op.in]: studentIds },
+          add_drop_date: { [Op.like]: '%DROPPED%' },
+        },
+        attributes: ['stu_num', 'sports_course', 'term'],
+        raw: true,
+      });
+      const loadedRows = await SportsLoadedAttendance.findAll({
+        where: { stu_num: { [Op.in]: studentIds }, is_active: true },
+        attributes: ['stu_num', 'sports_course', 'term'],
+        raw: true,
+      });
+      const droppedKeys = new Set(droppedRows.map(item => exemptionKey(item.stu_num, item.sports_course, item.term)));
+      const loadedKeys = new Set(loadedRows.map(item => exemptionKey(item.stu_num, item.sports_course, item.term)));
+      const mcRows = await SportsMasterClassAttendanceBoost.findAll({
+        where: {
+          stu_num: { [Op.in]: studentIds },
+          term: { [Op.in]: terms },
+          attended: true,
+        },
+        raw: true,
+      });
+      const mcBoostMap = mcRows.reduce((map, item) => {
+        const key = exemptionKey(item.stu_num, item.boosted_sport_course, item.term);
+        map[key] = (map[key] || 0) + parseFloat(item.boost_percentage || 10);
+        return map;
+      }, {});
+      const grouped = new Map();
+      attendanceRows.forEach(item => {
+        const term = parseSportsTerm(item.term);
+        if (!term) return;
+        const droppedKey = exemptionKey(item.stu_num, item.sports_course, term);
+        if (droppedKeys.has(droppedKey) && !loadedKeys.has(droppedKey)) return;
+        const key = exemptionKey(item.stu_num, item.sports_course, term);
+        if (!grouped.has(key)) {
+          grouped.set(key, {
+            stu_num: String(item.stu_num || '').trim(),
+            student_name: item.student_name,
+            sports_course: item.sports_course,
+            coach_name: item.coach_name,
+            term,
+            total_sessions: 0,
+            present_sessions: 0,
+            recorded_grade: item.grade,
+          });
+        }
+        const group = grouped.get(key);
+        group.total_sessions += 1;
+        if (item.attendance === 'P') group.present_sessions += 1;
+        if (item.grade === 'U') group.recorded_grade = 'U';
+      });
+
+      const studentTermRows = new Map();
+      for (const group of grouped.values()) {
+        const basePercentage = group.total_sessions
+          ? Math.round((group.present_sessions / group.total_sessions) * 100)
+          : 0;
+        const courseKey = exemptionKey(group.stu_num, group.sports_course, group.term);
+        const naturalPercentage = Math.min(100, Math.round(basePercentage + (mcBoostMap[courseKey] || 0)));
+        if (naturalPercentage >= 75 && group.recorded_grade !== 'U') continue;
+        const key = `${group.stu_num}_${group.term}`;
+        if (!studentTermRows.has(key)) studentTermRows.set(key, []);
+        studentTermRows.get(key).push(group);
+      }
+
+      const unmatched = [];
+      const exemptionRecords = [];
+      for (const row of rows) {
+        const matches = studentTermRows.get(`${row.stu_num}_${row.term}`) || [];
+        if (!matches.length) {
+          unmatched.push({ student_id: row.stu_num, term: row.term, sheet_row: row.sheet_row });
+          continue;
+        }
+        for (const student of matches) {
+          const basePercentage = student.total_sessions
+            ? (student.present_sessions / student.total_sessions) * 100
+            : 100;
+          const key = exemptionKey(student.stu_num, student.sports_course, student.term);
+          exemptionRecords.push(
+            buildSpecialExemptionRecord(
+              student,
+              row.exemption_percentage,
+              row.comment,
+              req.user,
+              basePercentage,
+              mcBoostMap[key] || 0
+            )
+          );
+        }
+      }
+
+      await persistSpecialExemptionBatch(exemptionRecords);
+      const appliedResults = exemptionRecords.map(record => record.result);
+      return res.json({
+        success: true,
+        message: `Applied Google Sheet exemptions to ${appliedResults.length} student-course record(s).`,
+        sheet_rows: rows.length,
+        applied: appliedResults.length,
+        unmatched,
+        data: appliedResults,
+      });
+    } catch (error) {
+      console.error('Error importing Sports Special Exemptions from Google Sheet:', error);
+      res.status(error.statusCode || 500).json({
+        message: 'Error importing Sports Special Exemptions from Google Sheet',
+        error: error.message,
+      });
     }
   },
 
@@ -2322,6 +2680,13 @@ const sportsAttendanceController = {
       if (!Array.isArray(students) || students.length === 0) {
         return res.status(400).json({ message: 'No students specified for exemption reversion.' });
       }
+      if (students.some(item =>
+        !item.id && (!item.stu_num || !item.sports_course || !parseSportsTerm(item.term))
+      )) {
+        return res.status(400).json({
+          message: 'Each exemption to revert must be identified by ID or by student ID, sports course, and valid term.',
+        });
+      }
 
       const revertedResults = [];
 
@@ -2333,9 +2698,9 @@ const sportsAttendanceController = {
           const whereClause = {
             stu_num: item.stu_num,
             sports_course: item.sports_course,
+            term: parseSportsTerm(item.term),
             is_active: true,
           };
-          if (item.term) whereClause.term = item.term;
           exemption = await SportsSpecialExemption.findOne({ where: whereClause });
         }
 
@@ -2350,8 +2715,11 @@ const sportsAttendanceController = {
         });
 
         // Recompute natural grade
-        const attWhere = { stu_num: exemption.stu_num, sports_course: exemption.sports_course };
-        if (exemption.term) attWhere.term = exemption.term;
+        const attWhere = {
+          stu_num: exemption.stu_num,
+          sports_course: exemption.sports_course,
+          term: parseSportsTerm(exemption.term),
+        };
 
         const attRows = await SportsAttendance.findAll({
           where: attWhere,
@@ -2361,25 +2729,27 @@ const sportsAttendanceController = {
         const present = attRows.filter(r => r.attendance === 'P').length;
         const basePct = total > 0 ? (present / total) * 100 : 0;
 
-        let mcBoost = 0;
-        try {
-          const mcRows = await SportsMasterClassAttendanceBoost.findAll({
-            where: { stu_num: exemption.stu_num, attended: true },
-            include: [{
-              model: SportsMasterClassRegistration,
-              as: 'registration',
-              where: { boosted_sport_course: exemption.sports_course },
-            }],
-            raw: true,
-          });
-          mcBoost = mcRows.reduce((sum, b) => sum + parseFloat(b.boost_percentage || 10), 0);
-        } catch (e) {}
+        const mcRows = await SportsMasterClassAttendanceBoost.findAll({
+          where: {
+            stu_num: exemption.stu_num,
+            boosted_sport_course: exemption.sports_course,
+            term: attWhere.term,
+            attended: true,
+          },
+          raw: true,
+        });
+        const mcBoost = mcRows.reduce((sum, b) => sum + parseFloat(b.boost_percentage || 10), 0);
 
-        const naturalGrade = Math.min(100, Math.round(basePct + mcBoost)) >= 75 ? 'S' : 'U';
+        const naturalGrade = Math.min(100, Math.round(Math.round(basePct) + mcBoost)) >= 75 ? 'S' : 'U';
 
         // Check active grade override
         const activeGradeOverride = await SportsGradeOverride.findOne({
-          where: { stu_num: exemption.stu_num, sports_course: exemption.sports_course, is_active: true },
+          where: {
+            stu_num: exemption.stu_num,
+            sports_course: exemption.sports_course,
+            term: attWhere.term,
+            is_active: true,
+          },
           raw: true,
         });
         const finalGrade = activeGradeOverride ? activeGradeOverride.new_grade : naturalGrade;
@@ -2419,6 +2789,7 @@ const sportsAttendanceController = {
         limit = 50,
         search = '',
         sports_course = '',
+        term = '',
         status = '',
       } = req.query;
 
@@ -2439,6 +2810,14 @@ const sportsAttendanceController = {
         where.sports_course = sports_course;
       }
 
+      if (term) {
+        const selectedTerm = parseSportsTerm(term);
+        if (!selectedTerm) {
+          return res.status(400).json({ message: 'Term must be a positive whole number.' });
+        }
+        where.term = selectedTerm;
+      }
+
       if (status === 'active') {
         where.is_active = true;
       } else if (status === 'reverted') {
@@ -2452,12 +2831,18 @@ const sportsAttendanceController = {
         offset,
         raw: true,
       });
+      const termRows = await SportsSpecialExemption.findAll({
+        attributes: [[fn('DISTINCT', col('term')), 'term']],
+        order: [[col('term'), 'ASC']],
+        raw: true,
+      });
 
       res.json({
         data: rows,
         total: count,
         page: parseInt(page),
         pages: Math.ceil(count / parseInt(limit)),
+        available_terms: termRows.map(row => Number(row.term)).filter(Number.isFinite),
       });
     } catch (error) {
       console.error('Error fetching special exemption logs:', error);

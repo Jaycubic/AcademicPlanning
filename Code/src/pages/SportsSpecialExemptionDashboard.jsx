@@ -1,5 +1,5 @@
 // src/pages/SportsSpecialExemptionDashboard.jsx
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Box,
   Flex,
@@ -59,6 +59,7 @@ import {
   CalendarIcon,
   SparklesIcon,
   ArrowUturnLeftIcon,
+  ArrowPathIcon,
   AcademicCapIcon,
   UserIcon,
 } from '@heroicons/react/24/outline';
@@ -80,11 +81,14 @@ export default function SportsSpecialExemptionDashboard() {
   const hoverRowBg = useColorModeValue('blue.50', 'gray.700');
   const tableHeaderBg = useColorModeValue('gray.50', 'gray.900');
   const textMuted = useColorModeValue('gray.600', 'gray.400');
+  const studentTextColor = useColorModeValue('gray.800', 'white');
   const primaryBlueGradient = 'linear-gradient(135deg, #1E3C72 0%, #2563eb 100%, #2A5298 50%)';
 
   // Data State
   const [students, setStudents] = useState([]);
   const [stats, setStats] = useState({ total_u_grade: 0, exemptions_applied: 0 });
+  const [availableTerms, setAvailableTerms] = useState([]);
+  const [isImportingSheet, setIsImportingSheet] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -97,6 +101,7 @@ export default function SportsSpecialExemptionDashboard() {
   const [sportFilter, setSportFilter] = useState('');
   const [coachFilter, setCoachFilter] = useState('');
   const [percentageFilter, setPercentageFilter] = useState('');
+  const [termFilter, setTermFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all', 'exempted'
 
   // Dynamic filter options
@@ -104,7 +109,7 @@ export default function SportsSpecialExemptionDashboard() {
   const [availableCoaches, setAvailableCoaches] = useState([]);
 
   // Multi-Selection State
-  const [selectedKeys, setSelectedKeys] = useState(new Set()); // key: `${stu_num}_${sports_course}`
+  const [selectedKeys, setSelectedKeys] = useState(new Set());
 
   // Exemption Modal State
   const {
@@ -173,6 +178,7 @@ export default function SportsSpecialExemptionDashboard() {
         sports_course: sportFilter || undefined,
         coach_name: coachFilter || undefined,
         percentage: percentageFilter || undefined,
+        term: termFilter || undefined,
         exemption_status: statusFilter,
       };
 
@@ -181,6 +187,7 @@ export default function SportsSpecialExemptionDashboard() {
         setStudents(res.data || []);
         setTotalPages(res.pages || 1);
         setTotalRecords(res.total || 0);
+        setAvailableTerms(res.available_terms || []);
         if (res.stats) {
           setStats(res.stats);
         }
@@ -197,14 +204,14 @@ export default function SportsSpecialExemptionDashboard() {
     } finally {
       setIsLoading(false);
     }
-  }, [currentPage, limit, debouncedSearch, sportFilter, coachFilter, percentageFilter, statusFilter, toast]);
+  }, [currentPage, limit, debouncedSearch, sportFilter, coachFilter, percentageFilter, termFilter, statusFilter, toast]);
 
   useEffect(() => {
     fetchStudents();
   }, [fetchStudents]);
 
   // Unique item key based on consolidated course & student
-  const getItemKey = (item) => `${item.stu_num}_${item.sports_course}`;
+  const getItemKey = (item) => `${item.stu_num}_${item.sports_course}_${item.term}`;
 
   // Multi-Selection Handlers
   const handleSelectAll = (e) => {
@@ -259,6 +266,33 @@ export default function SportsSpecialExemptionDashboard() {
     openExemptionModal();
   };
 
+  const handleImportGoogleSheet = async () => {
+    setIsImportingSheet(true);
+    try {
+      const result = await sportsAttendanceService.importSpecialExemptionsFromGoogleSheet();
+      const unmatchedCount = result.unmatched?.length || 0;
+      toast({
+        title: 'Google Sheet import completed',
+        description: `${result.applied || 0} student-course exemption(s) applied${unmatchedCount ? `; ${unmatchedCount} student/term row(s) had no U-grade match` : ''}.`,
+        status: unmatchedCount ? 'warning' : 'success',
+        duration: 6000,
+        isClosable: true,
+      });
+      setSelectedKeys(new Set());
+      fetchStudents();
+    } catch (err) {
+      toast({
+        title: 'Google Sheet import failed',
+        description: err.response?.data?.message || err.message,
+        status: 'error',
+        duration: 6000,
+        isClosable: true,
+      });
+    } finally {
+      setIsImportingSheet(false);
+    }
+  };
+
   // Apply Special Exemption (Single or Batch)
   const handleApplyExemption = async () => {
     const numPct = parseFloat(exemptionPercentage);
@@ -288,7 +322,7 @@ export default function SportsSpecialExemptionDashboard() {
         students: targetStudents.map(s => ({
           stu_num: s.stu_num,
           sports_course: s.sports_course,
-          term: s.term || 1,
+          term: s.term,
           student_name: s.student_name,
           coach_name: s.coach_name,
         })),
@@ -332,7 +366,7 @@ export default function SportsSpecialExemptionDashboard() {
       await sportsAttendanceService.revertSpecialExemption({
         stu_num: student.stu_num,
         sports_course: student.sports_course,
-        term: student.term || 1,
+        term: student.term,
         reason: 'Removed by Sports Director from Exemption Modal',
       });
 
@@ -374,7 +408,7 @@ export default function SportsSpecialExemptionDashboard() {
       const res = await sportsAttendanceService.revertSpecialExemption({
         stu_num: revertTarget.stu_num,
         sports_course: revertTarget.sports_course,
-        term: revertTarget.term || 1,
+        term: revertTarget.term,
         reason: revertReason.trim() || 'Reverted by Sports Director',
       });
 
@@ -420,7 +454,7 @@ export default function SportsSpecialExemptionDashboard() {
         students: exemptedStudents.map(s => ({
           stu_num: s.stu_num,
           sports_course: s.sports_course,
-          term: s.term || 1,
+          term: s.term,
         })),
         reason: 'Batch removed by Sports Director',
       });
@@ -695,6 +729,25 @@ export default function SportsSpecialExemptionDashboard() {
               ))}
             </Select>
 
+            <Select
+              placeholder="All Terms"
+              value={termFilter}
+              onChange={(e) => {
+                setTermFilter(e.target.value);
+                setSelectedKeys(new Set());
+                setCurrentPage(1);
+              }}
+              maxW={{ base: '100%', md: '150px' }}
+              borderRadius="lg"
+              fontSize="sm"
+              focusBorderColor="blue.500"
+              aria-label="Filter by term"
+            >
+              {availableTerms.map(term => (
+                <option key={term} value={term}>Term {term}</option>
+              ))}
+            </Select>
+
             {/* Coach Filter */}
             <Select
               placeholder="All Coaches"
@@ -710,7 +763,21 @@ export default function SportsSpecialExemptionDashboard() {
               ))}
             </Select>
 
-            {(debouncedSearch || sportFilter || coachFilter || percentageFilter || statusFilter !== 'all') && (
+            {isAuthorized && (
+              <Button
+                leftIcon={<ArrowPathIcon style={{ width: '16px', height: '16px' }} />}
+                colorScheme="blue"
+                variant="outline"
+                onClick={handleImportGoogleSheet}
+                isLoading={isImportingSheet}
+                loadingText="Importing"
+                aria-label="Import sports exemptions from Google Sheet"
+              >
+                Import Google Sheet
+              </Button>
+            )}
+
+            {(debouncedSearch || sportFilter || coachFilter || percentageFilter || termFilter || statusFilter !== 'all') && (
               <Button
                 size="sm"
                 variant="ghost"
@@ -721,7 +788,9 @@ export default function SportsSpecialExemptionDashboard() {
                   setSportFilter('');
                   setCoachFilter('');
                   setPercentageFilter('');
+                  setTermFilter('');
                   setStatusFilter('all');
+                  setSelectedKeys(new Set());
                   setCurrentPage(1);
                 }}
               >
@@ -812,6 +881,7 @@ export default function SportsSpecialExemptionDashboard() {
                 </Th>
                 <Th>Student</Th>
                 <Th>Sports Course</Th>
+                <Th>Term</Th>
                 <Th>Coach</Th>
                 <Th>Sessions</Th>
                 <Th>Base % / MC Boost</Th>
@@ -825,14 +895,14 @@ export default function SportsSpecialExemptionDashboard() {
               {isLoading ? (
                 [...Array(6)].map((_, i) => (
                   <Tr key={i}>
-                    <Td colSpan={10} py={4}>
+                    <Td colSpan={11} py={4}>
                       <Skeleton height="28px" borderRadius="md" />
                     </Td>
                   </Tr>
                 ))
               ) : students.length === 0 ? (
                 <Tr>
-                  <Td colSpan={10} textAlign="center" py={12}>
+                  <Td colSpan={11} textAlign="center" py={12}>
                     <VStack spacing={3}>
                       <Box p={3} borderRadius="full" bg="blue.50" color="blue.500">
                         <AcademicCapIcon style={{ width: '36px', height: '36px' }} />
@@ -879,7 +949,7 @@ export default function SportsSpecialExemptionDashboard() {
                             color="white"
                           />
                           <Box>
-                            <Text fontWeight="bold" fontSize="sm" color={useColorModeValue('gray.800', 'white')}>
+                            <Text fontWeight="bold" fontSize="sm" color={studentTextColor}>
                               {student.student_name}
                             </Text>
                             <Badge variant="outline" fontSize="xs" colorScheme="gray">
@@ -901,6 +971,10 @@ export default function SportsSpecialExemptionDashboard() {
                         >
                           {student.sports_course}
                         </Badge>
+                      </Td>
+
+                      <Td>
+                        <Badge colorScheme="purple" variant="subtle">Term {student.term}</Badge>
                       </Td>
 
                       {/* Coach Name */}
@@ -1168,7 +1242,7 @@ export default function SportsSpecialExemptionDashboard() {
                   </Text>
                   <Flex wrap="wrap" gap={1.5} maxH="80px" overflowY="auto">
                     {targetStudents.map(s => (
-                      <Tag key={s.stu_num} size="sm" colorScheme="blue" borderRadius="full">
+                      <Tag key={getItemKey(s)} size="sm" colorScheme="blue" borderRadius="full">
                         <TagLabel>{s.student_name} ({s.stu_num})</TagLabel>
                       </Tag>
                     ))}

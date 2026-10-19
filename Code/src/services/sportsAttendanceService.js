@@ -200,6 +200,21 @@ class SportsAttendanceService {
     }
   }
 
+  async importSpecialExemptionsFromGoogleSheet() {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.post(
+        `${API_URL}/special-exemption/import-google-sheet`,
+        {},
+        { headers, withCredentials: true }
+      );
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
   async revertSpecialExemption({ id, stu_num, sports_course, term }) {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };

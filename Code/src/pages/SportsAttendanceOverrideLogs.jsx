@@ -1,5 +1,5 @@
 // src/pages/SportsAttendanceOverrideLogs.jsx
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Box,
   Table,
@@ -131,6 +131,8 @@ function SportsAttendanceOverrideLogs() {
   const [exemptionSearchInput, setExemptionSearchInput] = useState('');
   const [exemptionSearch, setExemptionSearch] = useState('');
   const [exemptionStatusFilter, setExemptionStatusFilter] = useState('');
+  const [exemptionTermFilter, setExemptionTermFilter] = useState('');
+  const [exemptionTerms, setExemptionTerms] = useState([]);
   const [revertingExemptionId, setRevertingExemptionId] = useState(null);
 
   // ── Tab 4: MasterClass Attendance Overrides State ───────────────────────────
@@ -264,8 +266,10 @@ function SportsAttendanceOverrideLogs() {
       const filters = {};
       if (exemptionSearch) filters.search = exemptionSearch;
       if (exemptionStatusFilter) filters.status = exemptionStatusFilter;
+      if (exemptionTermFilter) filters.term = exemptionTermFilter;
       const result = await sportsAttendanceService.getSpecialExemptionLogs(exemptionCurrentPage, 50, filters);
       setExemptionLogs(result || { data: [], total: 0, page: 1, pages: 1 });
+      setExemptionTerms(result?.available_terms || []);
     } catch (error) {
       toast({
         title: 'Error loading special exemption logs',
@@ -282,7 +286,7 @@ function SportsAttendanceOverrideLogs() {
     if (tabIndex === 2) {
       fetchExemptionLogs();
     }
-  }, [exemptionCurrentPage, exemptionSearch, exemptionStatusFilter, tabIndex]);
+  }, [exemptionCurrentPage, exemptionSearch, exemptionStatusFilter, exemptionTermFilter, tabIndex]);
 
   // Fetch MasterClass Override Logs
   const fetchMcLogs = async () => {
@@ -947,13 +951,31 @@ function SportsAttendanceOverrideLogs() {
                       <option value="reverted">Reverted ↩️</option>
                     </Select>
 
-                    {(exemptionSearchInput || exemptionStatusFilter) && (
+                    <Select
+                      maxW="140px"
+                      size="sm"
+                      borderRadius="md"
+                      value={exemptionTermFilter}
+                      aria-label="Filter special exemption logs by term"
+                      onChange={(e) => {
+                        setExemptionTermFilter(e.target.value);
+                        setExemptionCurrentPage(1);
+                      }}
+                    >
+                      <option value="">All Terms</option>
+                      {exemptionTerms.map(term => (
+                        <option key={term} value={term}>Term {term}</option>
+                      ))}
+                    </Select>
+
+                    {(exemptionSearchInput || exemptionStatusFilter || exemptionTermFilter) && (
                       <Button
                         variant="ghost"
                         onClick={() => {
                           setExemptionSearchInput('');
                           setExemptionSearch('');
                           setExemptionStatusFilter('');
+                          setExemptionTermFilter('');
                           setExemptionCurrentPage(1);
                         }}
                         size="sm"

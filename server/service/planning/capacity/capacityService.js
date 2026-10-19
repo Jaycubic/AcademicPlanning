@@ -19,7 +19,7 @@ function getUserId(user) {
  * Returns ACTIVE courses with headcount, policy capacity, and expected sections.
  *
  * @param {number} cycleId
- * @param {object} query - filters: batch, department, area, unreconciledOnly, overCapacity
+ * @param {object} query - filters: batch, department, area, type, search, unreconciledOnly, overCapacity
  * @returns {Promise<{data: array[], total: number}>}
  */
 async function getCourses(cycleId, query = {}) {
@@ -53,6 +53,16 @@ async function getCourses(cycleId, query = {}) {
   if (query.area) {
     whereConditions.push('v.area = :area');
     replacements.area = query.area;
+  }
+
+  if (query.type) {
+    whereConditions.push('v.alloc_class = :type');
+    replacements.type = query.type;
+  }
+
+  if (query.search) {
+    whereConditions.push('(v.course_code ILIKE :search OR v.course_title ILIKE :search)');
+    replacements.search = `%${String(query.search).trim()}%`;
   }
 
   if (query.unreconciledOnly === 'true') {

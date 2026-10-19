@@ -19,7 +19,7 @@ function getUserId(user) {
  * Also left-joins prior cycle headcount from plan_offering.demand_count.
  *
  * @param {number} cycleId
- * @param {object} query - filters: batch, department, area, attribute, decision, search, groupByCourse
+ * @param {object} query - filters: batch, department, area, attribute, type, decision, search, groupByCourse
  * @returns {Promise<{data: array[], total: number, page: number, pages: number}>}
  */
 async function getCourses(cycleId, query = {}, scope = null) {
@@ -43,6 +43,7 @@ async function getCourses(cycleId, query = {}, scope = null) {
     department,
     area,
     attribute,
+    type,
     decision,
     search,
     groupByCourse = 'false',
@@ -72,6 +73,10 @@ async function getCourses(cycleId, query = {}, scope = null) {
   if (attribute) {
     whereClauses.push('v.attribute = :attribute');
     replacements.attribute = attribute;
+  }
+  if (type) {
+    whereClauses.push('v.alloc_class = :type');
+    replacements.type = type;
   }
   if (decision) {
     whereClauses.push('COALESCE(dcd.decision, \'ACTIVE\') = :decision');
@@ -261,6 +266,7 @@ async function getSummary(cycleId, query = {}, scope = null) {
     department,
     area,
     attribute,
+    type,
     search,
   } = query;
 
@@ -282,6 +288,10 @@ async function getSummary(cycleId, query = {}, scope = null) {
   if (attribute) {
     whereClauses.push('v.attribute = :attribute');
     replacements.attribute = attribute;
+  }
+  if (type) {
+    whereClauses.push('v.alloc_class = :type');
+    replacements.type = type;
   }
   if (search) {
     whereClauses.push('(v.course_code ILIKE :search OR v.course_title ILIKE :search)');

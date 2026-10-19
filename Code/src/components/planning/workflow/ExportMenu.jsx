@@ -19,16 +19,15 @@ export function ExportMenu({ cycleId, stageKey, stageLabel, size = 'sm', isDisab
   const toast = useToast();
   const [isExporting, setIsExporting] = useState(false);
 
-  const handleExportXlsx = () => {
+  const handleExportXlsx = async () => {
     if (!cycleId || !stageKey) return;
     setIsExporting(true);
     try {
-      const url = workflowStageService.exportUrl(cycleId, stageKey);
-      window.open(url, '_blank');
+      await workflowStageService.downloadExport(cycleId, stageKey);
       toast({
-        title: 'Export Started',
-        description: `Generating Excel export for ${stageLabel || stageKey}...`,
-        status: 'info',
+        title: 'Export downloaded',
+        description: `Excel export for ${stageLabel || stageKey} is ready.`,
+        status: 'success',
         duration: 3000,
         isClosable: true,
       });

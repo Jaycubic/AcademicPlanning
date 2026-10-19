@@ -31,6 +31,7 @@ import {
 } from '@chakra-ui/react';
 
 import { electivesService } from '../../../../services/planning/electivesService';
+import { workflowStageService } from '../../../../services/planning/workflowStageService';
 
 export function ImportWizard({ cycleId, onImportComplete }) {
   const toast = useToast();
@@ -41,6 +42,7 @@ export function ImportWizard({ cycleId, onImportComplete }) {
   const [preview, setPreview] = useState(null);
   const [selectedStatus, setSelectedStatus] = useState('MATCHED');
   const [isCommitting, setIsCommitting] = useState(false);
+  const [isDownloadingStagedRows, setIsDownloadingStagedRows] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
 
   const handleSheetImport = async () => {
@@ -64,6 +66,25 @@ export function ImportWizard({ cycleId, onImportComplete }) {
       });
     } finally {
       setIsImporting(false);
+    }
+  };
+
+  const handleDownloadStagedRows = async () => {
+    if (!importResult?.importId) return;
+    setIsDownloadingStagedRows(true);
+    try {
+      await workflowStageService.downloadExport(cycleId, 'ELECTIVE_IMPORT', {
+        importId: importResult.importId,
+      });
+    } catch (e) {
+      toast({
+        title: 'Staged rows download failed',
+        description: e.message,
+        status: 'error',
+        duration: 4000,
+      });
+    } finally {
+      setIsDownloadingStagedRows(false);
     }
   };
 
@@ -322,10 +343,8 @@ export function ImportWizard({ cycleId, onImportComplete }) {
             {importResult?.importId && (
               <Button
                 variant="outline"
-                onClick={() => {
-                  const url = `/api/planning/cycles/${cycleId}/stages/ELECTIVE_IMPORT/export?importId=${importResult.importId}`;
-                  window.open(url, '_blank');
-                }}
+                onClick={handleDownloadStagedRows}
+                isLoading={isDownloadingStagedRows}
               >
                 Download Staged Rows
               </Button>

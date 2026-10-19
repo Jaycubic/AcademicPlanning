@@ -77,6 +77,7 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
   const [departmentFilter, setDepartmentFilter] = useState('');
   const [areaFilter, setAreaFilter] = useState('');
   const [attributeFilter, setAttributeFilter] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
   const [decisionFilter, setDecisionFilter] = useState('');
 
   // ── Row selection ─────────────────────────────────────────────────────────
@@ -119,9 +120,10 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
     if (departmentFilter) p.department = departmentFilter;
     if (areaFilter) p.area = areaFilter;
     if (attributeFilter) p.attribute = attributeFilter;
+    if (typeFilter) p.type = typeFilter;
     if (decisionFilter) p.decision = decisionFilter;
     return p;
-  }, [currentPage, search, batchFilter, departmentFilter, areaFilter, attributeFilter, decisionFilter, viewMode]);
+  }, [currentPage, search, batchFilter, departmentFilter, areaFilter, attributeFilter, typeFilter, decisionFilter, viewMode]);
 
   const fetchRows = useCallback(async () => {
     if (!cycleId) return;
@@ -150,6 +152,7 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
         department: departmentFilter,
         area: areaFilter,
         attribute: attributeFilter,
+        type: typeFilter,
         search,
       });
       setSummary(res.data || {});
@@ -158,7 +161,7 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
     } finally {
       setIsSummaryLoading(false);
     }
-  }, [cycleId, batchFilter, departmentFilter, areaFilter, attributeFilter, search]);
+  }, [cycleId, batchFilter, departmentFilter, areaFilter, attributeFilter, typeFilter, search]);
 
   // Fetch batch totals (always in detail mode)
   const fetchBatchTotals = useCallback(async () => {
@@ -277,9 +280,12 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
   };
 
   // ── Export ───────────────────────────────────────────────────────────────
-  const handleExport = () => {
-    const url = reviewService.exportUrl(cycleId);
-    window.open(url, '_blank');
+  const handleExport = async () => {
+    try {
+      await workflowStageService.downloadExport(cycleId, 'COURSE_REVIEW');
+    } catch (e) {
+      toast({ title: 'Export failed', description: e.message, status: 'error', duration: 4000 });
+    }
   };
 
   // ── Render helpers ───────────────────────────────────────────────────────
@@ -385,6 +391,17 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
           <Select
             size="sm"
             width="140px"
+            placeholder="All Types"
+            value={typeFilter}
+            onChange={(e) => { setTypeFilter(e.target.value); setCurrentPage(1); }}
+          >
+            <option value="">All Types</option>
+            <option value="CORE">Core</option>
+            <option value="ELECTIVE">Elective</option>
+          </Select>
+          <Select
+            size="sm"
+            width="140px"
             placeholder="Decision"
             value={decisionFilter}
             onChange={(e) => setDecisionFilter(e.target.value)}
@@ -394,7 +411,7 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
             <option value="DROPPED">Dropped</option>
             <option value="FROZEN">Frozen</option>
           </Select>
-          {(search || batchFilter || departmentFilter || areaFilter || attributeFilter || decisionFilter) && (
+          {(search || batchFilter || departmentFilter || areaFilter || attributeFilter || typeFilter || decisionFilter) && (
             <IconButton
               size="sm"
               icon={<XMarkIcon className="h-4 w-4" />}
@@ -405,6 +422,7 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
                 setDepartmentFilter('');
                 setAreaFilter('');
                 setAttributeFilter('');
+                setTypeFilter('');
                 setDecisionFilter('');
                 setCurrentPage(1);
               }}

@@ -5,8 +5,8 @@ export const capacityService = {
   /**
    * GET /cycles/:id/capacity/courses
    */
-  async getCourses(cycleId, params = {}) {
-    return api('GET', `/cycles/${cycleId}/capacity/courses`, { params });
+  async getCourses(cycleId, params = {}, { signal } = {}) {
+    return api('GET', `/cycles/${cycleId}/capacity/courses`, { params, signal });
   },
 
   /**

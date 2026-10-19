@@ -1,9 +1,8 @@
 // Code/src/pages/planning/workflow/stages/CapacityStage.jsx
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Box,
   VStack,
-  HStack,
   Text,
   Table,
   Thead,
@@ -14,6 +13,7 @@ import {
   Badge,
   Spinner,
   useToast,
+  Button,
   Input,
   Select,
   Flex,
@@ -23,10 +23,16 @@ import {
   StatHelpText,
   SimpleGrid,
   IconButton,
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+  PopoverBody,
+  useDisclosure,
 } from '@chakra-ui/react';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 
 import { capacityService } from '../../../../services/planning/capacityService';
+import { lookupService } from '../../../../services/planning/lookupService';
 
 /**
  * Simplified Capacity stage – read-only view of core courses with allocated student counts.
@@ -37,39 +43,80 @@ export function CapacityStage({ cycleId, stage, canComplete, onComplete, onDataM
 
   const [courses, setCourses] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [departments, setDepartments] = useState([]);
 
   // Filters
   const [filterBatch, setFilterBatch] = useState('');
   const [filterDepartment, setFilterDepartment] = useState('');
+  const [departmentSearch, setDepartmentSearch] = useState('');
   const [filterArea, setFilterArea] = useState('');
   const [filterSearch, setFilterSearch] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterType, setFilterType] = useState('');
+  const departmentPopover = useDisclosure();
+  const latestRequest = useRef(0);
+  const requestController = useRef(null);
+
+  useEffect(() => {
+    let isCurrent = true;
+    lookupService.departments()
+      .then((results) => {
+        if (isCurrent) setDepartments(results.filter((department) => department.name));
+      })
+      .catch((e) => {
+        if (!isCurrent) return;
+        toast({
+          title: 'Failed to load departments',
+          description: e.message,
+          status: 'error',
+          duration: 4000,
+        });
+      });
+    return () => { isCurrent = false; };
+  }, [toast]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSearchQuery(filterSearch.trim()), 350);
+    return () => clearTimeout(timer);
+  }, [filterSearch]);
 
   const fetchCourses = useCallback(async () => {
     if (!cycleId) return;
+    requestController.current?.abort();
+    const controller = new AbortController();
+    requestController.current = controller;
+    const requestId = ++latestRequest.current;
     setIsLoading(true);
     try {
       const query = {
         batch: filterBatch || undefined,
         department: filterDepartment || undefined,
         area: filterArea || undefined,
-        search: filterSearch || undefined,
+        type: filterType || undefined,
+        search: searchQuery || undefined,
       };
-      const res = await capacityService.getCourses(cycleId, query);
-      setCourses(res.data.data || []);
+      const res = await capacityService.getCourses(cycleId, query, { signal: controller.signal });
+      if (requestId === latestRequest.current) setCourses(res.data.data || []);
     } catch (e) {
-      toast({
-        title: 'Failed to load courses',
-        description: e.message,
-        status: 'error',
-        duration: 4000,
-      });
+      if (requestId === latestRequest.current) {
+        toast({
+          title: 'Failed to load courses',
+          description: e.message,
+          status: 'error',
+          duration: 4000,
+        });
+      }
     } finally {
-      setIsLoading(false);
+      if (requestId === latestRequest.current) setIsLoading(false);
     }
-  }, [cycleId, filterBatch, filterDepartment, filterArea, filterSearch, toast]);
+  }, [cycleId, filterBatch, filterDepartment, filterArea, filterType, searchQuery, toast]);
 
   useEffect(() => {
     fetchCourses();
+    return () => {
+      latestRequest.current += 1;
+      requestController.current?.abort();
+    };
   }, [fetchCourses]);
 
   // Only active courses
@@ -92,12 +139,24 @@ export function CapacityStage({ cycleId, stage, canComplete, onComplete, onDataM
     return [...set].sort();
   }, [courses]);
 
-  const hasFilters = filterBatch || filterDepartment || filterArea || filterSearch;
+  const filteredDepartments = useMemo(() => {
+    const normalizedSearch = departmentSearch.trim().toLocaleLowerCase();
+    return departments
+      .filter((department) => department.name.toLocaleLowerCase().includes(normalizedSearch))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [departments, departmentSearch]);
+  const visibleDepartments = filteredDepartments.slice(0, 50);
+
+  const hasFilters = filterBatch || filterDepartment || filterArea || filterSearch || filterType;
   const clearFilters = () => {
     setFilterBatch('');
     setFilterDepartment('');
+    setDepartmentSearch('');
     setFilterArea('');
     setFilterSearch('');
+    setSearchQuery('');
+    setFilterType('');
+    departmentPopover.onClose();
   };
 
   return (
@@ -107,22 +166,30 @@ export function CapacityStage({ cycleId, stage, canComplete, onComplete, onDataM
         <Stat bg="white" borderWidth="1px" borderRadius="md" p={3} borderColor="blue.200">
           <StatLabel fontSize="xs" color="gray.600">Total Courses</StatLabel>
           <StatNumber fontSize="xl" color="blue.700">{stats.totalCourses}</StatNumber>
-          <StatHelpText fontSize="xs" mb={0}>Active offerings</StatHelpText>
+          <StatHelpText fontSize="xs" mb={0}>
+            {filterDepartment ? `Active offerings in ${filterDepartment}` : 'Active offerings'}
+          </StatHelpText>
         </Stat>
         <Stat bg="white" borderWidth="1px" borderRadius="md" p={3} borderColor="green.200">
           <StatLabel fontSize="xs" color="gray.600">Core Courses</StatLabel>
           <StatNumber fontSize="xl" color="green.700">{stats.coreCourses}</StatNumber>
-          <StatHelpText fontSize="xs" mb={0}>Mandatory allocations</StatHelpText>
+          <StatHelpText fontSize="xs" mb={0}>
+            {filterDepartment ? `Mandatory allocations in ${filterDepartment}` : 'Mandatory allocations'}
+          </StatHelpText>
         </Stat>
         <Stat bg="white" borderWidth="1px" borderRadius="md" p={3} borderColor="purple.200">
           <StatLabel fontSize="xs" color="gray.600">Elective Tags</StatLabel>
           <StatNumber fontSize="xl" color="purple.700">{stats.electiveCourses}</StatNumber>
-          <StatHelpText fontSize="xs" mb={0}>Optional courses</StatHelpText>
+          <StatHelpText fontSize="xs" mb={0}>
+            {filterDepartment ? `Optional courses in ${filterDepartment}` : 'Optional courses'}
+          </StatHelpText>
         </Stat>
         <Stat bg="white" borderWidth="1px" borderRadius="md" p={3} borderColor="orange.200">
           <StatLabel fontSize="xs" color="gray.600">Total Students</StatLabel>
           <StatNumber fontSize="xl" color="orange.700">{stats.totalStudents.toLocaleString()}</StatNumber>
-          <StatHelpText fontSize="xs" mb={0}>Active headcount</StatHelpText>
+          <StatHelpText fontSize="xs" mb={0}>
+            {filterDepartment ? `Active headcount in ${filterDepartment}` : 'Active headcount'}
+          </StatHelpText>
         </Stat>
       </SimpleGrid>
 
@@ -139,13 +206,56 @@ export function CapacityStage({ cycleId, stage, canComplete, onComplete, onDataM
             <option key={b} value={b}>{b}</option>
           ))}
         </Select>
-        <Input
-          placeholder="Department"
-          size="sm"
-          width="150px"
-          value={filterDepartment}
-          onChange={(e) => setFilterDepartment(e.target.value)}
-        />
+        <Popover
+          isOpen={departmentPopover.isOpen}
+          onClose={departmentPopover.onClose}
+          placement="bottom-start"
+          autoFocus={false}
+        >
+          <PopoverTrigger>
+            <Input
+              placeholder="Search departments..."
+              size="sm"
+              width="220px"
+              value={departmentSearch}
+              onFocus={departmentPopover.onOpen}
+              onChange={(e) => {
+                setDepartmentSearch(e.target.value);
+                departmentPopover.onOpen();
+              }}
+              role="combobox"
+              aria-expanded={departmentPopover.isOpen}
+              aria-label="Search department"
+            />
+          </PopoverTrigger>
+          <PopoverContent width="220px" maxH="280px" overflow="hidden">
+            <PopoverBody p={1} overflowY="auto" maxH="280px">
+              {visibleDepartments.length ? visibleDepartments.map((department) => (
+                <Button
+                  key={department.id || department.name}
+                  variant="ghost"
+                  size="sm"
+                  width="100%"
+                  justifyContent="flex-start"
+                  whiteSpace="normal"
+                  textAlign="left"
+                  onClick={() => {
+                    setFilterDepartment(department.name);
+                    setDepartmentSearch(department.name);
+                    departmentPopover.onClose();
+                  }}
+                >
+                  {department.name}
+                </Button>
+              )) : (
+                <Text px={2} py={2} fontSize="sm" color="gray.500">No departments found</Text>
+              )}
+              {filteredDepartments.length > 50 && (
+                <Text px={2} py={2} fontSize="xs" color="gray.500">More matches available — refine your search.</Text>
+              )}
+            </PopoverBody>
+          </PopoverContent>
+        </Popover>
         <Input
           placeholder="Area"
           size="sm"
@@ -160,6 +270,17 @@ export function CapacityStage({ cycleId, stage, canComplete, onComplete, onDataM
           value={filterSearch}
           onChange={(e) => setFilterSearch(e.target.value)}
         />
+        <Select
+          size="sm"
+          width="140px"
+          value={filterType}
+          onChange={(e) => setFilterType(e.target.value)}
+          aria-label="Filter by course type"
+        >
+          <option value="">All Types</option>
+          <option value="CORE">Core</option>
+          <option value="ELECTIVE">Elective</option>
+        </Select>
         {hasFilters && (
           <IconButton
             size="sm"

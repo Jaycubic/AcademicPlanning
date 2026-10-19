@@ -67,6 +67,7 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
   const [batchFilter, setBatchFilter] = useState('');
   const [semesterFilter, setSemesterFilter] = useState('');
   const [attributeFilter, setAttributeFilter] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
 
   // ── Run execution & socket progress ─────────────────────────────────────
@@ -142,6 +143,7 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
     if (batchFilter) p.batch = batchFilter;
     if (semesterFilter) p.semester = semesterFilter;
     if (attributeFilter) p.attribute = attributeFilter;
+    if (typeFilter) p.alloc_class = typeFilter;
     if (categoryFilter) p.category = categoryFilter;
 
     // Segmented tab filter
@@ -155,7 +157,7 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
     // 'ALL' sends no status filter
 
     return p;
-  }, [currentPage, search, batchFilter, semesterFilter, attributeFilter, categoryFilter, statusTab]);
+  }, [currentPage, search, batchFilter, semesterFilter, attributeFilter, typeFilter, categoryFilter, statusTab]);
 
   const fetchRows = useCallback(async () => {
     if (!cycleId) return;
@@ -475,8 +477,19 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
                   </option>
                 ))}
               </Select>
+              <Select
+                size="xs"
+                w="130px"
+                value={typeFilter}
+                onChange={(e) => { setTypeFilter(e.target.value); setCurrentPage(1); }}
+                placeholder="All Types"
+              >
+                <option value="">All Types</option>
+                <option value="CORE">Core</option>
+                <option value="ELECTIVE">Elective</option>
+              </Select>
 
-              {(search || batchFilter || statusTab !== 'ALLOCATED') && (
+              {(search || batchFilter || typeFilter || statusTab !== 'ALLOCATED') && (
                 <IconButton
                   size="xs"
                   variant="ghost"
@@ -486,6 +499,7 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
                     setSearchInput('');
                     setSearch('');
                     setBatchFilter('');
+                    setTypeFilter('');
                     setStatusTab('ALLOCATED');
                     setCurrentPage(1);
                   }}

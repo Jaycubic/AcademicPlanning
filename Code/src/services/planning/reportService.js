@@ -1,6 +1,5 @@
 // src/services/planning/reportService.js
-import axios from 'axios';
-import { api, isMockMode } from './http';
+import { api, downloadBinary, isMockMode } from './http';
 
 // Mock fixtures
 import summarySchoolFixture from './__fixtures__/summary_school.json';
@@ -100,14 +99,7 @@ export const reportService = {
       return { blob: mockBlob, filename: 'Academic_Planning_Mock.xlsx' };
     }
 
-    const deviceId = localStorage.getItem('deviceId') || '';
-    const res = await axios.get(`/api/planning/exports/${fileId}`, {
-      responseType: 'blob',
-      withCredentials: true,
-      headers: {
-        'x-device-id': deviceId,
-      },
-    });
+    const res = await downloadBinary(`/exports/${fileId}`);
 
     const filename = parseFilename(
       res.headers['content-disposition'],
@@ -128,15 +120,7 @@ export const reportService = {
       return { blob: mockBlob, filename: `Academic_Planning_Cycle_${cycleId}.xlsx` };
     }
 
-    const deviceId = localStorage.getItem('deviceId') || '';
-    const res = await axios.get(`/api/planning/cycles/${cycleId}/export`, {
-      params,
-      responseType: 'blob',
-      withCredentials: true,
-      headers: {
-        'x-device-id': deviceId,
-      },
-    });
+    const res = await downloadBinary(`/cycles/${cycleId}/export`, { params });
 
     const filename = parseFilename(
       res.headers['content-disposition'],
@@ -191,14 +175,8 @@ export const reportService = {
       return { blob: mockCsv, filename: `timetable_feed_cycle_${cycleId}.csv` };
     }
 
-    const deviceId = localStorage.getItem('deviceId') || '';
-    const res = await axios.get(`/api/planning/cycles/${cycleId}/timetable-feed`, {
+    const res = await downloadBinary(`/cycles/${cycleId}/timetable-feed`, {
       params: { ...params, format: 'csv' },
-      responseType: 'blob',
-      withCredentials: true,
-      headers: {
-        'x-device-id': deviceId,
-      },
     });
 
     const filename = parseFilename(

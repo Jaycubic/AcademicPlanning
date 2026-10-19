@@ -1,5 +1,11 @@
 // Code/src/services/planning/workflowStageService.js
-import { api } from './http';
+import { api, downloadBinary } from './http';
+import { downloadBlob } from '../../utils/planning/downloadBlob';
+
+function parseFilename(disposition, fallback) {
+  const match = disposition?.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
+  return match?.[1]?.replace(/['"]/g, '').trim() || fallback;
+}
 
 export const workflowStageService = {
   /**
@@ -43,5 +49,11 @@ export const workflowStageService = {
    */
   exportUrl(cycleId, stageKey) {
     return `/api/planning/cycles/${cycleId}/stages/${stageKey}/export`;
+  },
+
+  async downloadExport(cycleId, stageKey, params) {
+    const filename = `plan_${String(stageKey).toLowerCase()}_cycle_${cycleId}.xlsx`;
+    const res = await downloadBinary(`/cycles/${cycleId}/stages/${stageKey}/export`, { params });
+    downloadBlob(res.data, parseFilename(res.headers['content-disposition'], filename));
   },
 };

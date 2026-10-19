@@ -252,9 +252,12 @@ export default function ElectivesStage({ cycle, stage, onDataMutated }) {
   };
 
   // ── Export ─────────────────────────────────────────────────────────────
-  const handleExport = () => {
-    const url = electivesService.exportUrl(cycleId);
-    window.open(url, '_blank');
+  const handleExport = async () => {
+    try {
+      await workflowStageService.downloadExport(cycleId, 'ELECTIVES');
+    } catch (e) {
+      toast({ title: 'Export failed', description: e.message, status: 'error', duration: 4000 });
+    }
   };
 
   return (

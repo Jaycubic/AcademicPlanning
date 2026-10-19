@@ -94,6 +94,56 @@ export async function api(method, url, { params, data, signal, headers } = {}) {
   }
 }
 
+export async function downloadBinary(url, { params, signal, headers } = {}) {
+  const deviceId = await getDeviceId();
+  try {
+    const res = await axiosInstance.get(url, {
+      params,
+      signal,
+      responseType: 'blob',
+      headers: {
+        'x-device-id': deviceId,
+        ...headers,
+      },
+    });
+
+    if (res.data?.type?.includes('application/json')) {
+      const body = JSON.parse(await res.data.text());
+      throw new PlanningApiError({
+        status: res.status,
+        code: body.code || 'DOWNLOAD_ERROR',
+        message: body.message || 'Download failed',
+        data: body,
+        url,
+        method: 'GET',
+      });
+    }
+
+    return res;
+  } catch (err) {
+    if (axios.isCancel(err)) throw err;
+    if (err instanceof PlanningApiError) throw err;
+    const blob = err.response?.data;
+    let body;
+    if (blob instanceof Blob) {
+      const text = await blob.text();
+      try {
+        body = JSON.parse(text);
+      } catch {
+        body = { message: text || err.message };
+      }
+    }
+    throw new PlanningApiError({
+      status: err.response?.status ?? 0,
+      code: body?.code || (err.response?.status === 401 ? 'UNAUTHORIZED' : 'DOWNLOAD_ERROR'),
+      message: body?.message || err.message,
+      data: body || null,
+      url,
+      method: 'GET',
+    });
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Multipart upload helper (no JSON content-type)
 // ---------------------------------------------------------------------------

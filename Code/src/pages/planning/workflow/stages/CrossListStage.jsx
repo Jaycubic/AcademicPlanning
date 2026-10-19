@@ -200,9 +200,12 @@ export default function CrossListStage({ cycle, stage, onDataMutated }) {
     }
   };
 
-  const handleExport = () => {
-    const url = workflowStageService.exportUrl(cycleId, 'CROSSLIST');
-    window.open(url, '_blank');
+  const handleExport = async () => {
+    try {
+      await workflowStageService.downloadExport(cycleId, 'CROSSLIST');
+    } catch (e) {
+      toast({ title: 'Export failed', description: e.message, status: 'error', duration: 4000 });
+    }
   };
 
   return (

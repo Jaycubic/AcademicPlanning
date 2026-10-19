@@ -16,6 +16,7 @@ const {
   DEFAULT_CONFIG,
   validateConfig,
   isValidAcademicYear,
+  getCycleAcademicYear,
 } = require('../../service/planning/planningConfig');
 const { logAudit } = require('../../service/planning/auditLogger');
 
@@ -118,6 +119,13 @@ const cycleController = {
           code: 'VALIDATION_ERROR',
         });
       }
+      if (annexure_academic_year && annexure_academic_year !== academic_year) {
+        await t.rollback();
+        return res.status(400).json({
+          message: 'annexure_academic_year must match academic_year. Planning uses records from the selected academic year only.',
+          code: 'ACADEMIC_YEAR_MISMATCH',
+        });
+      }
 
       // Check duplicate
       const existing = await PlanCycle.findOne({
@@ -131,6 +139,18 @@ const cycleController = {
 
       // Merge and validate config
       const mergedConfig = { ...DEFAULT_CONFIG, ...(customConfig || {}) };
+      if (mergedConfig.allocation?.academicYear
+        && mergedConfig.allocation.academicYear !== academic_year) {
+        await t.rollback();
+        return res.status(400).json({
+          message: 'allocation.academicYear must exactly match academic_year.',
+          code: 'ACADEMIC_YEAR_MISMATCH',
+        });
+      }
+      mergedConfig.allocation = {
+        ...mergedConfig.allocation,
+        academicYear: academic_year,
+      };
       try {
         validateConfig(mergedConfig);
       } catch (configErr) {
@@ -166,7 +186,7 @@ const cycleController = {
       const cycle = await PlanCycle.create(
         {
           academic_year,
-          annexure_academic_year: annexure_academic_year || academic_year,
+          annexure_academic_year: academic_year,
           workflow_version: effectiveWorkflowVersion,
           prior_cycle_id: effectivePriorCycleId,
           default_capacity: default_capacity || 40,
@@ -313,8 +333,29 @@ const cycleController = {
 
       for (const field of whitelist) {
         if (req.body[field] !== undefined) {
-          if (field === 'config') {
+          if (field === 'annexure_academic_year') {
+            const cycleAcademicYear = getCycleAcademicYear(cycle);
+            if (!isValidAcademicYear(req.body[field]) || req.body[field] !== cycleAcademicYear) {
+              return res.status(400).json({
+                message: 'annexure_academic_year must match the cycle academic_year in exact YYYY-YY format.',
+                code: 'ACADEMIC_YEAR_MISMATCH',
+              });
+            }
+            cycle[field] = cycleAcademicYear;
+          } else if (field === 'config') {
             const merged = { ...cycle.config, ...req.body.config };
+            const cycleAcademicYear = getCycleAcademicYear(cycle);
+            if (merged.allocation?.academicYear
+              && merged.allocation.academicYear !== cycleAcademicYear) {
+              return res.status(400).json({
+                message: 'allocation.academicYear must exactly match the cycle academic_year.',
+                code: 'ACADEMIC_YEAR_MISMATCH',
+              });
+            }
+            merged.allocation = {
+              ...merged.allocation,
+              academicYear: cycleAcademicYear,
+            };
             validateConfig(merged);
             cycle.config = merged;
           } else {

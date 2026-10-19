@@ -5,6 +5,7 @@ const { QueryTypes } = require('sequelize');
 const sequelize = require('../../../config/connection');
 const { deriveAll, buildMasterLookups } = require('./ownerDeriver');
 const { normName } = require('./nameNorm');
+const { getCycleAcademicYear } = require('../planningConfig');
 
 /**
  * Load all master tables and aliases needed for ownership resolution.
@@ -138,7 +139,7 @@ async function getDerivedOwnershipMap(prefer_ay, options = {}) {
  * @returns {Promise<object>}
  */
 async function getOwnershipSummary(cycle, options = {}) {
-  const prefer_ay = cycle.annexure_academic_year || cycle.academic_year;
+  const prefer_ay = getCycleAcademicYear(cycle);
 
   // Find offerings of this cycle to determine course codes
   const cycleOfferings = await sequelize.query(

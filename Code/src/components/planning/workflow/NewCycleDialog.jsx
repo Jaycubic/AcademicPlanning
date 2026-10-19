@@ -25,22 +25,19 @@ function nextAcademicYear() {
 }
 
 function isAcademicYear(value) {
-  const match = /^(\d{4})-(\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})$/.exec(value);
   return Boolean(match && Number(match[2]) === (Number(match[1]) + 1) % 100);
 }
 
 export function NewCycleDialog({ isOpen, onClose, onCreate, cycles = [] }) {
   const [academicYear, setAcademicYear] = useState(nextAcademicYear);
-  const [annexureAcademicYear, setAnnexureAcademicYear] = useState(nextAcademicYear);
   const [priorCycleId, setPriorCycleId] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
 
   const handleCreate = async () => {
-    const year = academicYear.trim();
-    const annexureYear = annexureAcademicYear.trim();
-    if (!isAcademicYear(year) || !isAcademicYear(annexureYear)) {
-      setError('Enter both years in YYYY-YY format, for example 2025-26.');
+    if (!isAcademicYear(academicYear)) {
+      setError('Enter the academic year exactly in YYYY-YY format, for example 2025-26.');
       return;
     }
 
@@ -48,8 +45,8 @@ export function NewCycleDialog({ isOpen, onClose, onCreate, cycles = [] }) {
     setError('');
     try {
       await onCreate?.({
-        academic_year: year,
-        annexure_academic_year: annexureYear,
+        academic_year: academicYear,
+        annexure_academic_year: academicYear,
         prior_cycle_id: priorCycleId ? Number(priorCycleId) : null,
         workflow_version: 2,
       });
@@ -68,26 +65,20 @@ export function NewCycleDialog({ isOpen, onClose, onCreate, cycles = [] }) {
         <ModalCloseButton isDisabled={isSaving} />
         <ModalBody>
           <VStack spacing={4} align="stretch">
-            <FormControl>
-              <FormLabel>Planning academic year</FormLabel>
+            <FormControl isRequired isInvalid={!!academicYear && !isAcademicYear(academicYear)}>
+              <FormLabel>Academic year</FormLabel>
               <Input
                 value={academicYear}
                 onChange={(e) => setAcademicYear(e.target.value)}
                 placeholder="2027-28"
                 maxLength={7}
-              />
-              <FormHelperText>Use the stored year format, for example 2025-26.</FormHelperText>
-            </FormControl>
-            <FormControl>
-              <FormLabel>Annexure academic year</FormLabel>
-              <Input
-                value={annexureAcademicYear}
-                onChange={(e) => setAnnexureAcademicYear(e.target.value)}
-                placeholder="2026-27"
-                maxLength={7}
+                inputMode="numeric"
+                pattern="\d{4}-\d{2}"
+                aria-label="Academic year"
+                aria-invalid={!!academicYear && !isAcademicYear(academicYear)}
               />
               <FormHelperText>
-                Select the year containing the student and course records for this plan.
+                Use the exact format YYYY-YY (for example 2025-26). Planning and Annexure data use this same year.
               </FormHelperText>
             </FormControl>
             <FormControl>

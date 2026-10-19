@@ -29,7 +29,7 @@ import {
   PopoverBody,
   useDisclosure,
 } from '@chakra-ui/react';
-import { XMarkIcon } from '@heroicons/react/24/outline';
+import { ChevronDownIcon, XMarkIcon } from '@heroicons/react/24/outline';
 
 import { capacityService } from '../../../../services/planning/capacityService';
 import { lookupService } from '../../../../services/planning/lookupService';
@@ -145,7 +145,7 @@ export function CapacityStage({ cycleId, stage, canComplete, onComplete, onDataM
       .filter((department) => department.name.toLocaleLowerCase().includes(normalizedSearch))
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [departments, departmentSearch]);
-  const visibleDepartments = filteredDepartments.slice(0, 50);
+  const visibleDepartments = filteredDepartments.slice(0, 10);
 
   const hasFilters = filterBatch || filterDepartment || filterArea || filterSearch || filterType;
   const clearFilters = () => {
@@ -209,27 +209,53 @@ export function CapacityStage({ cycleId, stage, canComplete, onComplete, onDataM
         <Popover
           isOpen={departmentPopover.isOpen}
           onClose={departmentPopover.onClose}
+          onOpen={() => {
+            setDepartmentSearch('');
+            departmentPopover.onOpen();
+          }}
           placement="bottom-start"
           autoFocus={false}
         >
           <PopoverTrigger>
-            <Input
-              placeholder="Search departments..."
+            <Button
               size="sm"
               width="220px"
-              value={departmentSearch}
-              onFocus={departmentPopover.onOpen}
-              onChange={(e) => {
-                setDepartmentSearch(e.target.value);
-                departmentPopover.onOpen();
-              }}
-              role="combobox"
+              variant="outline"
+              justifyContent="space-between"
+              fontWeight="normal"
+              aria-label="Filter by department"
               aria-expanded={departmentPopover.isOpen}
-              aria-label="Search department"
-            />
+            >
+              <Text noOfLines={1}>
+                {filterDepartment || 'All Departments'}
+              </Text>
+              <ChevronDownIcon className="h-4 w-4" />
+            </Button>
           </PopoverTrigger>
-          <PopoverContent width="220px" maxH="280px" overflow="hidden">
-            <PopoverBody p={1} overflowY="auto" maxH="280px">
+          <PopoverContent width="260px" overflow="hidden">
+            <PopoverBody p={2}>
+              <Input
+                placeholder="Search departments..."
+                size="sm"
+                mb={2}
+                value={departmentSearch}
+                onChange={(e) => setDepartmentSearch(e.target.value)}
+                aria-label="Search departments in filter"
+              />
+              <Box overflowY="auto" maxH="260px">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  width="100%"
+                  justifyContent="flex-start"
+                  onClick={() => {
+                    setFilterDepartment('');
+                    setDepartmentSearch('');
+                    departmentPopover.onClose();
+                  }}
+                >
+                  All Departments
+                </Button>
               {visibleDepartments.length ? visibleDepartments.map((department) => (
                 <Button
                   key={department.id || department.name}
@@ -250,9 +276,10 @@ export function CapacityStage({ cycleId, stage, canComplete, onComplete, onDataM
               )) : (
                 <Text px={2} py={2} fontSize="sm" color="gray.500">No departments found</Text>
               )}
-              {filteredDepartments.length > 50 && (
-                <Text px={2} py={2} fontSize="xs" color="gray.500">More matches available — refine your search.</Text>
+              {filteredDepartments.length > 10 && (
+                <Text px={2} py={2} fontSize="xs" color="gray.500">Showing first 10. Search to narrow the list.</Text>
               )}
+              </Box>
             </PopoverBody>
           </PopoverContent>
         </Popover>

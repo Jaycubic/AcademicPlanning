@@ -27,6 +27,7 @@ const { deriveAttributes } = require('./attributeDeriver');
 const { resolveOwner } = require('./ownerResolver');
 const { getDerivedOwnershipMap } = require('./ownership/ownershipQueries');
 const { logAudit } = require('./auditLogger');
+const { getCycleAcademicYear } = require('./planningConfig');
 
 /**
  * Executes a demand aggregation run for a planning cycle.
@@ -83,7 +84,7 @@ async function runDemand(cycleId, { user, onProgress } = {}) {
 
   if (onProgress) onProgress(15);
 
-  const ay = cycle.annexure_academic_year || cycle.academic_year;
+  const ay = getCycleAcademicYear(cycle);
 
   // 3. Preload lookups for owner resolver
   const [ownersList, priorOfferingsList, departments, schools, areas, derivedMap] = await Promise.all([

@@ -41,7 +41,7 @@ export function AllocationHandoff({ variant = 'header' }) {
     // Show only if newest year has no cycle and user is admin
     if (isLoading || !suggested || !isAdmin) return null;
 
-    const ay = suggested.annexure_academic_year || suggested.academic_year;
+    const ay = suggested.academic_year;
 
     return (
       <Alert

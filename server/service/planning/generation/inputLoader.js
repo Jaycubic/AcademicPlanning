@@ -18,6 +18,7 @@ const Area = require('../../../models/Area');
 const Faculty = require('../../../models/Faculty');
 const { getDerivedOwnershipMap } = require('../ownership/ownershipQueries');
 const { buildEnhancedLookups } = require('../ownership/entityResolver');
+const { getCycleAcademicYear } = require('../planningConfig');
 
 /**
  * Loads curriculum Annexure rows for the cycle's target academic year.
@@ -29,8 +30,7 @@ const { buildEnhancedLookups } = require('../ownership/entityResolver');
  * @returns {Promise<Array<object>>}
  */
 async function loadAnnexureInputs({ cycle, transaction } = {}) {
-  const ay = cycle?.annexure_academic_year || cycle?.academic_year;
-  if (!ay) return [];
+  const ay = getCycleAcademicYear(cycle);
 
   return sequelize.query(
     `SELECT id, code, academic_year, batch, semester, course_code, course_title,
@@ -55,8 +55,7 @@ async function loadAnnexureInputs({ cycle, transaction } = {}) {
  * @returns {Promise<Array<object>>}
  */
 async function loadDemandInputs({ cycle, transaction } = {}) {
-  const ay = cycle?.annexure_academic_year || cycle?.academic_year;
-  if (!ay && !cycle?.id) return [];
+  const ay = getCycleAcademicYear(cycle);
 
   // Phase 12A: Workflow v2 switches from annexurestudentcourses to v_plan_course_headcount + review/decisions
   if (cycle?.workflow_version === 2) {
@@ -215,7 +214,7 @@ async function loadPriorCycleInputs({ cycle, transaction, context } = {}) {
  */
 async function loadSectioningRules({ cycle, transaction } = {}) {
   const cycleId = cycle?.id;
-  const ay = cycle?.annexure_academic_year || cycle?.academic_year;
+  const ay = getCycleAcademicYear(cycle);
 
   const [
     coursePolicies,

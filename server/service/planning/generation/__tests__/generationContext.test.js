@@ -15,7 +15,7 @@ const {
 } = require('../../contracts/generationRequest');
 
 test('generationContext: initializes context correctly with default stage', () => {
-  const cycle = { id: 10, academic_year: 'AY 2027-28', annexure_academic_year: 'AY 2027-28' };
+  const cycle = { id: 10, academic_year: 'AY 2027-28', annexure_academic_year: 'AY 2026-27' };
   const actor = { userId: 5, username: 'admin_user', role: 'ADMIN' };
   const options = { force: true, defaultCapacity: 35 };
 

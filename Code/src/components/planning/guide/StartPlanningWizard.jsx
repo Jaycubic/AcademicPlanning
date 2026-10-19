@@ -12,7 +12,6 @@ import {
   HStack,
   Text,
   Input,
-  Select,
   RadioGroup,
   Radio,
   NumberInput,
@@ -41,7 +40,6 @@ export function StartPlanningWizard({
 
   const [step, setStep] = useState(1);
   const [academicYear, setAcademicYear] = useState('');
-  const [annexureYear, setAnnexureYear] = useState('');
   const [priorCycleId, setPriorCycleId] = useState(null);
   const [copySource, setCopySource] = useState('PRIOR_CYCLE');
   const [copyFaculty, setCopyFaculty] = useState('REGULAR_ONLY');
@@ -52,8 +50,7 @@ export function StartPlanningWizard({
   useEffect(() => {
     if (isOpen) {
       setStep(1);
-      setAcademicYear(suggested.academic_year || 'AY 2027-28');
-      setAnnexureYear(suggested.annexure_academic_year || ledgerYears[0]?.academic_year || '2027-28');
+      setAcademicYear(suggested.academic_year || ledgerYears[0]?.academic_year || '2027-28');
       setPriorCycleId(suggested.prior_cycle_id || null);
       setCopySource(suggested.prior_cycle_id ? 'PRIOR_CYCLE' : 'NONE');
       setCopyFaculty('REGULAR_ONLY');
@@ -61,15 +58,29 @@ export function StartPlanningWizard({
     }
   }, [isOpen, suggested, ledgerYears]);
 
-  const selectedLedger = ledgerYears.find((ly) => ly.academic_year === annexureYear);
+  const yearMatch = /^(\d{4})-(\d{2})$/.exec(academicYear);
+  const isValidAcademicYear = Boolean(
+    yearMatch && Number(yearMatch[2]) === (Number(yearMatch[1]) + 1) % 100
+  );
+  const selectedLedger = ledgerYears.find((ly) => ly.academic_year === academicYear);
   const hasIncompleteSourceType = selectedLedger && selectedLedger.with_source_type_pct < 100;
 
   const handleCreate = async (runPipeline = false) => {
+    if (!isValidAcademicYear) {
+      toast({
+        title: 'Invalid academic year',
+        description: 'Enter the year exactly in YYYY-YY format, for example 2025-26.',
+        status: 'error',
+        duration: 4000,
+      });
+      setStep(1);
+      return;
+    }
     setIsSubmitting(true);
     try {
       const payload = {
-        academic_year: academicYear.trim(),
-        annexure_academic_year: annexureYear.trim(),
+        academic_year: academicYear,
+        annexure_academic_year: academicYear,
         prior_cycle_id: copySource === 'PRIOR_CYCLE' ? priorCycleId : null,
         default_capacity: Number(defaultCapacity) || 40,
         copy_forward: {
@@ -133,33 +144,25 @@ export function StartPlanningWizard({
                 <Input
                   value={academicYear}
                   onChange={(e) => setAcademicYear(e.target.value)}
-                  placeholder="e.g. AY 2027-28"
+                  placeholder="e.g. 2027-28"
                   size="sm"
                   borderRadius="8px"
+                  maxLength={7}
+                  inputMode="numeric"
+                  pattern="\d{4}-\d{2}"
                 />
                 <Text fontSize="xs" color="#6B7280" mt={1}>
-                  This creates a clean planning cycle with its own settings, classes, and faculty.
+                  Enter exactly YYYY-YY (for example 2025-26). Course allocations will use only this academic year.
                 </Text>
               </Box>
 
               <Box>
                 <Text fontSize="sm" fontWeight="600" color="#1F2937" mb={1}>
-                  Course allocation data to use:
+                  Course allocation data for this year:
                 </Text>
-                <Select
-                  value={annexureYear}
-                  onChange={(e) => setAnnexureYear(e.target.value)}
-                  size="sm"
-                  borderRadius="8px"
-                >
-                  {ledgerYears.map((ly) => (
-                    <option key={ly.academic_year} value={ly.academic_year}>
-                      {ly.academic_year} ({ly.students.toLocaleString()} students · {ly.rows.toLocaleString()} course allocations)
-                    </option>
-                  ))}
-                </Select>
+                <Text fontSize="sm" fontWeight="600">{academicYear}</Text>
                 <Text fontSize="xs" color="#6B7280" mt={1}>
-                  Students must be allocated in Course Allocation to calculate course demand.
+                  Planning and course allocation data are locked to the same academic year.
                 </Text>
               </Box>
 
@@ -169,7 +172,7 @@ export function StartPlanningWizard({
                   <Box>
                     <Text fontWeight="600">Allocation source data is missing Major/Minor labels.</Text>
                     <Text>
-                      We recommend re-running Course Allocation for {annexureYear} before proceeding.
+                      We recommend re-running Course Allocation for {academicYear} before proceeding.
                     </Text>
                   </Box>
                 </Alert>
@@ -272,7 +275,7 @@ export function StartPlanningWizard({
                 </Text>
                 <VStack align="stretch" spacing={1} color="#4B5563">
                   <Text>• Planning year: <strong>{academicYear}</strong></Text>
-                  <Text>• Course allocation source: <strong>{annexureYear}</strong></Text>
+                  <Text>• Course allocation source: <strong>{academicYear}</strong></Text>
                   <Text>• Prior plan copy: <strong>{copySource}</strong></Text>
                   <Text>• Default capacity: <strong>{defaultCapacity} seats</strong></Text>
                 </VStack>
@@ -306,7 +309,7 @@ export function StartPlanningWizard({
                   colorScheme="blue"
                   rightIcon={<ArrowRightIcon className="h-4 w-4" />}
                   onClick={() => setStep((s) => s + 1)}
-                  isDisabled={!academicYear.trim()}
+                  isDisabled={!isValidAcademicYear}
                 >
                   Next
                 </Button>

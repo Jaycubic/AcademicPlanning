@@ -9,6 +9,7 @@ const { registerStageExport, addTableSheet } = require('../workflow/exportKit');
 const { buildIndex } = require('../crosslist/conflictIndex');
 const { findConflictingCourses } = require('../allocation/conflictResolver');
 const { STUDENT_PROFILE_CTE } = require('../studentProfileSql');
+const { getCycleAcademicYear } = require('../planningConfig');
 
 function getUserId(user) {
   if (!user) return null;
@@ -447,7 +448,7 @@ async function forceAllocate(cycleId, body, user = null) {
       // Try to find Annexure row to create allocation
       const annexure = await Annexure.findOne({
         where: {
-          academic_year: cycle.annexure_academic_year || cycle.academic_year,
+          academic_year: getCycleAcademicYear(cycle),
           batch: scope.batch || student.batch,
           course_code: targetCode,
         },

@@ -1,5 +1,5 @@
 // src/components/planning/console/CreateCycleModal.jsx
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import {
   Modal, ModalOverlay, ModalContent, ModalHeader, ModalFooter, ModalBody, ModalCloseButton,
   Button, FormControl, FormLabel, FormHelperText, FormErrorMessage,
@@ -7,7 +7,6 @@ import {
   NumberInputStepper, NumberIncrementStepper, NumberDecrementStepper,
   useToast, SimpleGrid,
 } from '@chakra-ui/react'
-import { lookupService } from '../../../services/planning/lookupService'
 import { cycleService } from '../../../services/planning/cycleService'
 import { describeError } from '../../../utils/planning/describeError'
 
@@ -15,54 +14,24 @@ export function CreateCycleModal({ isOpen, onClose, cycles = [], onCycleCreated 
   const toast = useToast()
 
   const [academicYear, setAcademicYear] = useState('')
-  const [annexureAY, setAnnexureAY] = useState('')
   const [priorCycleId, setPriorCycleId] = useState('')
   const [defaultCapacity, setDefaultCapacity] = useState(40)
   const [minTailRatio, setMinTailRatio] = useState(0.75)
   const [strategy, setStrategy] = useState('FILL_THEN_REBALANCE')
   const [workloadCredits, setWorkloadCredits] = useState(12)
 
-  const [availableAYs, setAvailableAYs] = useState([])
-  const [isLoadingAYs, setIsLoadingAYs] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [errorCycleExists, setErrorCycleExists] = useState('')
-
-  useEffect(() => {
-    if (!isOpen) return
-    let mounted = true
-    async function loadAYs() {
-      setIsLoadingAYs(true)
-      try {
-        const ays = await lookupService.academicYears()
-        if (mounted) {
-          setAvailableAYs(ays || [])
-          if (ays && ays.length > 0 && !annexureAY) {
-            setAnnexureAY(ays[0].id || ays[0].name)
-          }
-        }
-      } catch (err) {
-        console.error('Failed to load academic years', err)
-      } finally {
-        if (mounted) setIsLoadingAYs(false)
-      }
-    }
-    loadAYs()
-  }, [isOpen])
 
   function handleAYChange(val) {
     setAcademicYear(val)
     setErrorCycleExists('')
-    // If val is like "AY 2027-28", stripped is "2027-28"
-    const stripped = val.replace(/^AY\s*/i, '').trim()
-    const match = availableAYs.find((a) => (a.id || a.name) === stripped)
-    if (match) {
-      setAnnexureAY(match.id || match.name)
-    } else if (stripped) {
-      setAnnexureAY(stripped)
-    }
   }
 
-  const isValidAY = /^AY \d{4}-\d{2}$/.test(academicYear.trim())
+  const isValidAY = (() => {
+    const match = /^(\d{4})-(\d{2})$/.exec(academicYear)
+    return Boolean(match && Number(match[2]) === (Number(match[1]) + 1) % 100)
+  })()
 
   async function handleSubmit(e) {
     e?.preventDefault()
@@ -72,8 +41,8 @@ export function CreateCycleModal({ isOpen, onClose, cycles = [], onCycleCreated 
     setErrorCycleExists('')
     try {
       const payload = {
-        academic_year: academicYear.trim(),
-        annexure_academic_year: annexureAY.trim(),
+        academic_year: academicYear,
+        annexure_academic_year: academicYear,
         prior_cycle_id: priorCycleId ? Number(priorCycleId) : null,
         default_capacity: Number(defaultCapacity),
         min_tail_ratio: Number(minTailRatio),
@@ -115,41 +84,29 @@ export function CreateCycleModal({ isOpen, onClose, cycles = [], onCycleCreated 
             <FormControl isRequired isInvalid={!!errorCycleExists || (academicYear.length > 0 && !isValidAY)}>
               <FormLabel fontSize="sm" fontWeight="600">Academic Year</FormLabel>
               <Input
-                placeholder="AY 2027-28"
+                placeholder="2027-28"
                 value={academicYear}
                 onChange={(e) => handleAYChange(e.target.value)}
                 borderRadius="8px"
                 size="sm"
+                maxLength={7}
+                inputMode="numeric"
+                pattern="\d{4}-\d{2}"
               />
               {errorCycleExists ? (
                 <FormErrorMessage fontSize="xs">{errorCycleExists}</FormErrorMessage>
               ) : academicYear.length > 0 && !isValidAY ? (
-                <FormErrorMessage fontSize="xs">Format must be &quot;AY YYYY-YY&quot; (e.g. AY 2027-28)</FormErrorMessage>
+                <FormErrorMessage fontSize="xs">Format must be exactly YYYY-YY, with the second year one greater (e.g. 2025-26)</FormErrorMessage>
               ) : (
-                <FormHelperText fontSize="xs">Format: AY 2027-28</FormHelperText>
+                <FormHelperText fontSize="xs">Format: YYYY-YY (e.g. 2025-26). No prefix or spaces.</FormHelperText>
               )}
-            </FormControl>
+              </FormControl>
 
-            <FormControl isRequired>
-              <FormLabel fontSize="sm" fontWeight="600">Annexure Academic Year</FormLabel>
-              <Select
-                value={annexureAY}
-                onChange={(e) => setAnnexureAY(e.target.value)}
-                size="sm"
-                borderRadius="8px"
-                isDisabled={isLoadingAYs}
-              >
-                {availableAYs.map((ay) => {
-                  const val = ay.id || ay.name
-                  return <option key={val} value={val}>{val}</option>
-                })}
-                {/* Fallback option if custom value typed */}
-                {annexureAY && !availableAYs.some((a) => (a.id || a.name) === annexureAY) && (
-                  <option value={annexureAY}>{annexureAY}</option>
-                )}
-              </Select>
-              <FormHelperText fontSize="xs">Value used to read the course-allocation ledger</FormHelperText>
-            </FormControl>
+              <FormControl>
+                <FormLabel fontSize="sm" fontWeight="600">Annexure Academic Year</FormLabel>
+                <Input value={academicYear} isReadOnly size="sm" borderRadius="8px" />
+                <FormHelperText fontSize="xs">Always uses the selected cycle academic year.</FormHelperText>
+              </FormControl>
 
             <FormControl>
               <FormLabel fontSize="sm" fontWeight="600">Prior Cycle (optional)</FormLabel>

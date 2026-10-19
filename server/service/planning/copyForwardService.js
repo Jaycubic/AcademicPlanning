@@ -31,6 +31,7 @@ const { buildFacultyIndex } = require('./facultyLinker');
 const { resolveRule, buildSectionId } = require('./sectionIdBuilder');
 const { lettersFor } = require('./sectionLetters');
 const { logAudit } = require('./auditLogger');
+const { getCycleAcademicYear } = require('./planningConfig');
 
 /**
  * Runs copy-forward of curriculum, sections, and faculty from a prior cycle or foundation core planning.
@@ -72,7 +73,7 @@ async function runCopyForward(cycleId, opts = {}, { user, onProgress } = {}) {
     School.findAll({ raw: true }),
     Area.findAll({ raw: true }),
     buildFacultyIndex(),
-    getDerivedOwnershipMap(cycle.annexure_academic_year || cycle.academic_year),
+    getDerivedOwnershipMap(getCycleAcademicYear(cycle)),
   ]);
 
   const ownersMap = new Map();

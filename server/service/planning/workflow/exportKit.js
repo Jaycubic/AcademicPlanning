@@ -1,6 +1,8 @@
 // server/service/planning/workflow/exportKit.js
 'use strict';
 
+const { getCycleAcademicYear } = require('../planningConfig');
+
 // ExcelJS is loaded lazily so pure unit tests can run without native deps
 function getExcelJS() {
   return require('exceljs');
@@ -67,7 +69,7 @@ function addInfoSheet(wb, { cycle, stage, filters = {}, generatedBy = 'System' }
 
   const infoRows = [
     { property: 'Academic Year', value: cycle?.academic_year || 'N/A' },
-    { property: 'Annexure AY', value: cycle?.annexure_academic_year || 'N/A' },
+    { property: 'Annexure AY', value: getCycleAcademicYear(cycle) },
     { property: 'Cycle ID', value: cycle?.id || 'N/A' },
     { property: 'Cycle Status', value: cycle?.status || 'N/A' },
     { property: 'Workflow Version', value: cycle?.workflow_version || 2 },

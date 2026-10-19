@@ -49,7 +49,7 @@ describe('startContext', () => {
     });
 
     expect(res.suggested).toBeDefined();
-    expect(res.suggested.academic_year).toBe('AY 2027-28');
+    expect(res.suggested.academic_year).toBe('2027-28');
     expect(res.suggested.annexure_academic_year).toBe('2027-28');
     expect(res.suggested.prior_cycle_id).toBe(1);
     expect(res.blockers).toEqual([]);

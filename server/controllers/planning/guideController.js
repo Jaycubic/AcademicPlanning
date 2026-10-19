@@ -5,7 +5,12 @@ const sequelize = require('../../config/connection');
 const { QueryTypes, Op } = require('sequelize');
 const { PlanCycle, PlanOffering, PlanSubmission } = require('../../models/planning');
 const Area = require('../../models/Area');
-const { DEFAULT_CONFIG, validateConfig } = require('../../service/planning/planningConfig');
+const {
+  DEFAULT_CONFIG,
+  validateConfig,
+  isValidAcademicYear,
+  normalizeStoredAcademicYear,
+} = require('../../service/planning/planningConfig');
 const { logAudit } = require('../../service/planning/auditLogger');
 const { getStartContext } = require('../../service/planning/guide/startContext');
 const { getReadiness } = require('../../service/planning/guide/readiness');
@@ -58,9 +63,25 @@ const guideController = {
       });
       const suggested = startCtx.suggested || {};
 
-      const academic_year = req.body.academic_year || suggested.academic_year;
-      const annexure_academic_year =
-        req.body.annexure_academic_year || suggested.annexure_academic_year || academic_year;
+      const academic_year = req.body.academic_year !== undefined
+        ? req.body.academic_year
+        : normalizeStoredAcademicYear(suggested.academic_year);
+      const annexure_academic_year = academic_year;
+      if (!isValidAcademicYear(academic_year)) {
+        await t.rollback();
+        return res.status(400).json({
+          message: 'academic_year must use the exact YYYY-YY format, for example 2025-26.',
+          code: 'VALIDATION_ERROR',
+        });
+      }
+      if (req.body.annexure_academic_year !== undefined
+        && req.body.annexure_academic_year !== academic_year) {
+        await t.rollback();
+        return res.status(400).json({
+          message: 'annexure_academic_year must match academic_year. Planning uses records from the selected academic year only.',
+          code: 'ACADEMIC_YEAR_MISMATCH',
+        });
+      }
       let prior_cycle_id =
         req.body.prior_cycle_id !== undefined ? req.body.prior_cycle_id : suggested.prior_cycle_id;
       if (!prior_cycle_id) {
@@ -129,6 +150,10 @@ const guideController = {
       // Merge config and store start intent
       const mergedConfig = {
         ...DEFAULT_CONFIG,
+        allocation: {
+          ...DEFAULT_CONFIG.allocation,
+          academicYear: academic_year,
+        },
         start: {
           copy_forward,
           started_by: req.user?.userId || null,

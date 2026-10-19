@@ -9,7 +9,7 @@ const { buildAllocationInsertSql } = require('./allocationSql');
 const { enforceNegativeCrossListing } = require('./negativeEnforcer');
 const { buildAllocationWhereClause } = require('./allocationQueryBuilder');
 const { registerStageExport, addTableSheet } = require('../workflow/exportKit');
-const { normalizeStoredAcademicYear } = require('../planningConfig');
+const { getCycleAcademicYear } = require('../planningConfig');
 
 function getUserId(user) {
   if (!user) return null;
@@ -59,8 +59,7 @@ async function runAllocation(cycleId, user = null, opts = {}) {
   }
 
   const allocConfig = cycle.config?.allocation || {};
-  const storedAcademicYear = allocConfig.academicYear || cycle.annexure_academic_year || cycle.academic_year;
-  const academicYear = normalizeStoredAcademicYear(storedAcademicYear) || storedAcademicYear;
+  const academicYear = getCycleAcademicYear(cycle);
   let batches = allocConfig.batches || [];
   const attributeRules = allocConfig.attributeRules || {};
   const excludeCompleted = true;
@@ -139,6 +138,24 @@ async function runAllocation(cycleId, user = null, opts = {}) {
       replacements,
       type: QueryTypes.INSERT,
     });
+
+    await PlanAllocation.update(
+      {
+        status: 'REMOVED',
+        locked: false,
+        status_reason: 'Allocation is outside the cycle academic year',
+        updated_at: new Date(),
+      },
+      {
+        where: {
+          cycle_id: cycleId,
+          [Op.or]: [
+            { academic_year: { [Op.ne]: academicYear } },
+            { academic_year: { [Op.is]: null } },
+          ],
+        },
+      }
+    );
 
     if (excludeCompleted) {
       await sequelize.query(

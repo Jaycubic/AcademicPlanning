@@ -333,13 +333,12 @@ async function completeStage(cycleId, stageKey, user, { note = '' } = {}) {
     // When completing SETUP stage, ensure in-scope batches and attribute rules are persisted in cycle.config.allocation
     if (stageKey === 'SETUP') {
       const setupService = require('./setupService');
-      const { normalizeStoredAcademicYear } = require('../planningConfig');
       const allocConfig = cycle.config?.allocation || {};
       if (!Array.isArray(allocConfig.batches) || allocConfig.batches.length === 0) {
         const setupData = await setupService.getSetup(cycleId);
         const resolvedBatches = setupData?.scope?.selected_batches || setupData?.scope?.in_scope?.map(b => b.batch) || [];
-        const storedAcademicYear = allocConfig.academicYear || cycle.annexure_academic_year || cycle.academic_year;
-        const normalizedAY = normalizeStoredAcademicYear(storedAcademicYear) || storedAcademicYear;
+        const { getCycleAcademicYear } = require('../planningConfig');
+        const normalizedAY = getCycleAcademicYear(cycle);
         cycle.config = {
           ...(cycle.config || {}),
           allocation: {

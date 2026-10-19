@@ -22,7 +22,7 @@ function createPlanIR({ cycle = {}, offerings = [] } = {}) {
     cycle: {
       id: cycle.id ?? null,
       academicYear: cycle.academicYear || cycle.academic_year || null,
-      annexureAcademicYear: cycle.annexureAcademicYear || cycle.annexure_academic_year || null,
+      annexureAcademicYear: cycle.academicYear || cycle.academic_year || null,
       defaultCapacity: Number(cycle.defaultCapacity ?? cycle.default_capacity ?? 40),
       minTailRatio: Number(cycle.minTailRatio ?? cycle.min_tail_ratio ?? 0.75),
       sectioningStrategy: cycle.sectioningStrategy || cycle.sectioning_strategy || 'FILL_THEN_REBALANCE',

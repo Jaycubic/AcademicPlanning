@@ -11,7 +11,7 @@ const {
   appliesToStudent,
   expandMasterRulesForBatches,
 } = require('./conflictIndex');
-const { normalizeStoredAcademicYear } = require('../planningConfig');
+const { getCycleAcademicYear } = require('../planningConfig');
 const { registerStageExport, addTableSheet } = require('../workflow/exportKit');
 
 /**
@@ -46,11 +46,10 @@ async function getScopeBatches(cycleId) {
 
   // Fallback: distinct batches from Annexure for this cycle's annexure academic year
   const Annexure = require('../../../models/Annexure');
-  const storedAcademicYear = cycle.annexure_academic_year || cycle.academic_year;
   const rows = await Annexure.findAll({
     attributes: [[Annexure.sequelize.fn('DISTINCT', Annexure.sequelize.col('batch')), 'batch']],
     where: {
-      academic_year: normalizeStoredAcademicYear(storedAcademicYear) || storedAcademicYear,
+      academic_year: getCycleAcademicYear(cycle),
     },
     raw: true,
   });

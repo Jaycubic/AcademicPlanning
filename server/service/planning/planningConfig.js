@@ -40,7 +40,7 @@ const DEFAULT_CONFIG = {
 };
 
 function isValidAcademicYear(value) {
-  const match = /^(\d{4})-(\d{2})$/.exec(String(value || '').trim());
+  const match = /^(\d{4})-(\d{2})$/.exec(String(value || ''));
   if (!match) return false;
   return Number(match[2]) === (Number(match[1]) + 1) % 100;
 }
@@ -48,6 +48,17 @@ function isValidAcademicYear(value) {
 function normalizeStoredAcademicYear(value) {
   const year = String(value || '').trim().replace(/^AY\s+/i, '');
   return isValidAcademicYear(year) ? year : '';
+}
+
+function getCycleAcademicYear(cycle) {
+  const year = normalizeStoredAcademicYear(cycle?.academic_year || cycle?.academicYear);
+  if (!year) {
+    const error = new Error('Cycle academic_year must use the exact YYYY-YY format, for example 2025-26.');
+    error.status = 400;
+    error.code = 'INVALID_ACADEMIC_YEAR';
+    throw error;
+  }
+  return year;
 }
 
 /**
@@ -230,6 +241,12 @@ function validateConfig(cfg) {
       err.code = 'CONFIG_INVALID';
       throw err;
     }
+
+    if (cfg.allocation.academicYear != null && !isValidAcademicYear(cfg.allocation.academicYear)) {
+      const err = new Error('allocation.academicYear must use the exact YYYY-YY format, for example 2025-26');
+      err.code = 'CONFIG_INVALID';
+      throw err;
+    }
   }
 
   return cfg;
@@ -401,6 +418,7 @@ module.exports = {
   validateConfig,
   isValidAcademicYear,
   normalizeStoredAcademicYear,
+  getCycleAcademicYear,
   academicYearStart,
   cohortYearIndex,
   DEFAULT_PLANNING_CONFIG,

@@ -16,6 +16,7 @@ const {
   PlanningGenerationError,
 } = require('../../service/planning/generation/generationErrors');
 const { runPreflight } = require('../../service/planning/preflightService');
+const { getCycleAcademicYear } = require('../../service/planning/planningConfig');
 
 const generationController = {
   /**
@@ -117,7 +118,7 @@ const generationController = {
       }
 
       // Check ledger course allocation data
-      const targetAy = cycle.annexure_academic_year || cycle.academic_year;
+      const targetAy = getCycleAcademicYear(cycle);
       try {
         const [ledgerCheck] = cycle.workflow_version === 2
           ? await sequelize.query(

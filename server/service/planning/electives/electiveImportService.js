@@ -8,6 +8,7 @@ const { logAudit, logChangeSet } = require('../auditLogger');
 const { normalizeSemester } = require('../normalizers');
 const { appliesToStudent } = require('../crosslist/conflictIndex');
 const { registerStageExport, addTableSheet } = require('../workflow/exportKit');
+const { getCycleAcademicYear } = require('../planningConfig');
 
 function getUserId(user) {
   if (!user) return null;
@@ -98,7 +99,7 @@ async function validateImport(importId) {
 
   const cycleId = importRecord.cycle_id;
   const cycle = await require('../../../models/planning').PlanCycle.findByPk(cycleId);
-  const annexureAY = cycle?.annexure_academic_year || cycle?.academic_year;
+  const annexureAY = getCycleAcademicYear(cycle);
 
   // Load all selections for this import
   const selections = await PlanElectiveSelection.findAll({

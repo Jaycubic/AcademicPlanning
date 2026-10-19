@@ -7,6 +7,7 @@ const { PlanCycle, PlanOffering, PlanSection, PlanSubmission } = require('../../
 const Department = require('../../../models/Department');
 const { evaluateReadiness } = require('./readinessRules');
 const { hasRecentExport } = require('../reports/exportStore');
+const { getCycleAcademicYear } = require('../planningConfig');
 
 /**
  * Gathers data and calculates planning readiness for a cycle.
@@ -26,7 +27,7 @@ async function getReadiness(cycleId, { user, scope = {} } = {}) {
     throw err;
   }
 
-  const ay = cycle.annexure_academic_year || cycle.academic_year;
+  const ay = getCycleAcademicYear(cycle);
   const isAdmin = Boolean(scope.is_admin || user?.role === 'admin');
 
   // Run cheap queries in parallel

@@ -136,11 +136,10 @@ async function getStartContext({ user, scope = {}, workflowVersion } = {}) {
     const nullSourceType = parseInt(item.null_source_type || '0', 10);
     const withPct = rows > 0 ? Math.round((withSourceType / rows) * 100) : 0;
 
-    // Match cycle where annexure_academic_year or academic_year matches
+    // Match cycles only by their planning academic year.
     const matchedCycle = cycles.find((c) => {
-      const cAnnexure = String(c.annexure_academic_year || '').trim();
       const cAy = String(c.academic_year || '').trim().replace(/^AY\s*/i, '');
-      return cAnnexure === ay || cAy === ay;
+      return cAy === ay;
     });
 
     const entry = {
@@ -187,7 +186,7 @@ async function getStartContext({ user, scope = {}, workflowVersion } = {}) {
     const candidateYear = ledgerYears.find((ly) => !ly.has_cycle);
     if (candidateYear) {
       const rawAy = candidateYear.academic_year;
-      const formattedAy = /^\d{4}-\d{2}$/.test(rawAy) ? `AY ${rawAy}` : rawAy;
+      const formattedAy = rawAy;
 
       // Find prior cycle:
       // 1) latest non-baseline LOCKED or UNDER_REVIEW cycle

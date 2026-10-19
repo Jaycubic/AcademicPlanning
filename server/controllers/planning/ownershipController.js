@@ -22,6 +22,7 @@ const {
 } = require('../../service/planning/ownership/ownershipQueries');
 const { resolveOwner } = require('../../service/planning/ownerResolver');
 const { logAudit } = require('../../service/planning/auditLogger');
+const { getCycleAcademicYear } = require('../../service/planning/planningConfig');
 
 const ownershipController = {
   /**
@@ -72,7 +73,7 @@ const ownershipController = {
 
       const pageNum = Math.max(1, parseInt(page, 10) || 1);
       const limitNum = Math.min(200, Math.max(1, parseInt(limit, 10) || 50));
-      const prefer_ay = cycle.annexure_academic_year || cycle.academic_year;
+      const prefer_ay = getCycleAcademicYear(cycle);
 
       // 1. Fetch offering counts for this cycle
       const cycleOfferings = await sequelize.query(
@@ -358,7 +359,7 @@ const ownershipController = {
       }
 
       const { course_codes } = req.body || {};
-      const prefer_ay = cycle.annexure_academic_year || cycle.academic_year;
+      const prefer_ay = getCycleAcademicYear(cycle);
 
       const where = { cycle_id: cycleId, status: 'ACTIVE' };
       if (Array.isArray(course_codes) && course_codes.length > 0) {

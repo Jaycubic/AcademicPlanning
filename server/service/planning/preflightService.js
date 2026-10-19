@@ -3,7 +3,7 @@
 
 const { QueryTypes } = require('sequelize');
 const sequelize = require('../../config/connection');
-const { academicYearStart, cohortYearIndex } = require('./planningConfig');
+const { academicYearStart, cohortYearIndex, getCycleAcademicYear } = require('./planningConfig');
 const { isDemandDrivenBatch } = require('./yearShift');
 
 /**
@@ -13,7 +13,7 @@ const { isDemandDrivenBatch } = require('./yearShift');
  * @returns {Promise<object>} preflight report
  */
 async function runPreflight(cycle) {
-  const ay = cycle.annexure_academic_year || cycle.academic_year;
+  const ay = getCycleAcademicYear(cycle);
   const ayStart = academicYearStart(cycle.academic_year);
 
   const blockers = [];

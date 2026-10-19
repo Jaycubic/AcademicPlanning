@@ -9,6 +9,7 @@ const { computeSectionPlan } = require('../rustPlanningProxy');
 const { calculateSectionSizes } = require('./sizingPreview');
 const { registerStageExport, addTableSheet } = require('../workflow/exportKit');
 const { resolveOwner } = require('../ownerResolver');
+const { getCycleAcademicYear } = require('../planningConfig');
 
 function getUserId(user) {
   if (!user) return null;
@@ -37,8 +38,23 @@ async function getCourses(cycleId, query = {}) {
   const minTailRatio = cycle.min_tail_ratio || 0.75;
 
   // Build WHERE clause
-  const whereConditions = [];
-  const replacements = { cycleId };
+  const whereConditions = [
+    'v.cycle_id = :cycleId',
+    `NOT EXISTS (
+      SELECT 1
+      FROM app.plan_allocation pa
+      WHERE pa.cycle_id = v.cycle_id
+        AND pa.batch = v.batch
+        AND pa.semester_norm = v.semester_norm
+        AND pa.course_code = v.course_code
+        AND pa.academic_year IS DISTINCT FROM :academicYear
+        AND pa.status <> 'REMOVED'
+    )`,
+  ];
+  const replacements = {
+    cycleId,
+    academicYear: getCycleAcademicYear(cycle),
+  };
 
   if (query.batch) {
     whereConditions.push('v.batch = :batch');

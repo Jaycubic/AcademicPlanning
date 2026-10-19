@@ -8,6 +8,8 @@ const {
   validateConfig,
   academicYearStart,
   cohortYearIndex,
+  isValidAcademicYear,
+  getCycleAcademicYear,
 } = require('../planningConfig');
 
 test('planningConfig: cohortYearIndex and academicYearStart match §5.5 & §10', () => {
@@ -44,5 +46,18 @@ test('planningConfig: validateConfig rejects invalid values', () => {
   assert.throws(
     () => validateConfig({ demand_programs_regex: '[' }), // invalid regex
     err => err.code === 'CONFIG_INVALID'
+  );
+});
+
+test('planningConfig: academic years use exact consecutive YYYY-YY format', () => {
+  assert.equal(isValidAcademicYear('2025-26'), true);
+  assert.equal(isValidAcademicYear('2025-27'), false);
+  assert.equal(isValidAcademicYear(' 2025-26'), false);
+  assert.equal(isValidAcademicYear('2025-26 '), false);
+  assert.equal(isValidAcademicYear('AY 2025-26'), false);
+  assert.equal(getCycleAcademicYear({ academic_year: 'AY 2025-26', annexure_academic_year: '2024-25' }), '2025-26');
+  assert.throws(
+    () => getCycleAcademicYear({ academic_year: 'not-a-year' }),
+    err => err.code === 'INVALID_ACADEMIC_YEAR'
   );
 });

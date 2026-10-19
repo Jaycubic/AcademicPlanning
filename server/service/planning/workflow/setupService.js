@@ -7,7 +7,7 @@ const { logAudit } = require('../auditLogger');
 const {
   validateConfig,
   DEFAULT_CONFIG,
-  normalizeStoredAcademicYear,
+  getCycleAcademicYear,
 } = require('../planningConfig');
 const { normalizeAreaName } = require('../normalizers');
 const { registerStageExport, addTableSheet } = require('./exportKit');
@@ -242,8 +242,7 @@ async function getSetup(cycleId) {
     throw err;
   }
 
-  const storedAnnexureYear = cycle.annexure_academic_year || cycle.academic_year;
-  const ay = normalizeStoredAcademicYear(storedAnnexureYear) || String(storedAnnexureYear || '').trim();
+  const ay = getCycleAcademicYear(cycle);
   const cycleConfig = cycle.config || {};
   const allocConfig = cycleConfig.allocation || DEFAULT_CONFIG.allocation;
   const configuredBatches = Array.isArray(allocConfig.batches) && allocConfig.batches.length > 0
@@ -430,9 +429,7 @@ async function saveSetup(cycleId, setupPayload, user) {
   const newAllocationConfig = {
     ...currentAlloc,
     batches: setupPayload.batches !== undefined ? setupPayload.batches : currentAlloc.batches,
-    academicYear: normalizeStoredAcademicYear(cycle.annexure_academic_year || cycle.academic_year)
-      || cycle.annexure_academic_year
-      || cycle.academic_year,
+    academicYear: getCycleAcademicYear(cycle),
     attributeRules: setupPayload.attributeRules || currentAlloc.attributeRules,
     batchWideCategories: setupPayload.batchWideCategories || currentAlloc.batchWideCategories,
     excludeCompleted: true,

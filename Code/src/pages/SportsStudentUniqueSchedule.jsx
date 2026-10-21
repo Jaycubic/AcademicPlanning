@@ -806,8 +806,8 @@ function SportsStudentUniqueSchedule() {
 
           {/* Controls */}
           <Flex justify="space-between" align="center" mb={4} gap={3} wrap="wrap">
-            <HStack spacing={2} flexWrap="wrap">
-              <InputGroup maxW="300px">
+            <HStack spacing={2} flexWrap="nowrap" flexShrink={0}>
+              <InputGroup width="300px" flexShrink={0}>
                 <InputLeftElement pointerEvents="none">
                   <MagnifyingGlassIcon className="h-5 w-5 text-gray.400" />
                 </InputLeftElement>
@@ -827,7 +827,8 @@ function SportsStudentUniqueSchedule() {
                 placeholder="All terms"
                 value={termFilter}
                 onChange={e => setTermFilter(e.target.value)}
-                maxW="140px"
+                width="140px"
+                flexShrink={0}
                 isDisabled={isLoading}
               >
                 {(scheduleData.filters?.terms || []).map(term => (
@@ -839,7 +840,8 @@ function SportsStudentUniqueSchedule() {
                 placeholder="All coaches"
                 value={coachNameFilter}
                 onChange={e => setCoachNameFilter(e.target.value)}
-                maxW="220px"
+                width="220px"
+                flexShrink={0}
                 isDisabled={isLoading}
               >
                 {(scheduleData.filters?.coaches || []).map(coach => (

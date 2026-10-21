@@ -4,8 +4,10 @@ const AcademicCalendar = require('../models/AcademicCalendar');
 const HolidayList = require('../models/HolidayList');
 const { toISODate } = require('../service/sportsHolidayService');
 
-const EVENT_COLOR = '#3182ce';
-const HOLIDAY_COLOR = '#e53e3e';
+const EVENT_COLOR = '#EFF6FF';
+const EVENT_TEXT_COLOR = '#1E40AF';
+const HOLIDAY_COLOR = '#FFF7ED';
+const HOLIDAY_TEXT_COLOR = '#9A3412';
 
 function addDays(dateISO, days) {
   const [year, month, day] = dateISO.split('-').map(Number);
@@ -47,6 +49,19 @@ function requireAdmin(req, res) {
   return true;
 }
 
+async function hasDuplicateHoliday(name, startDate, endDate, excludeId = null) {
+  const candidates = await HolidayList.findAll({
+    where: { date: startDate, end_date: endDate },
+    attributes: ['id', 'holiday'],
+    raw: true,
+  });
+  const normalizedName = name.trim().toLocaleLowerCase();
+  return candidates.some(item =>
+    String(item.id) !== String(excludeId) &&
+    item.holiday.trim().toLocaleLowerCase() === normalizedName
+  );
+}
+
 const calendarController = {
   async getAll(req, res) {
     try {
@@ -65,7 +80,8 @@ const calendarController = {
           end: addDays(endDate, 1),
           allDay: true,
           backgroundColor: EVENT_COLOR,
-          borderColor: EVENT_COLOR,
+          borderColor: '#BFDBFE',
+          textColor: EVENT_TEXT_COLOR,
           extendedProps: {
             type: 'event',
             originalId: event.id,
@@ -85,7 +101,8 @@ const calendarController = {
           end: addDays(endDate, 1),
           allDay: true,
           backgroundColor: HOLIDAY_COLOR,
-          borderColor: HOLIDAY_COLOR,
+          borderColor: '#FDBA74',
+          textColor: HOLIDAY_TEXT_COLOR,
           extendedProps: {
             type: 'holiday',
             originalId: holiday.id,
@@ -112,6 +129,11 @@ const calendarController = {
       }
       const range = validateRange(name, start_date, end_date);
       if (range.error) return res.status(400).json({ message: range.error });
+      if (type === 'holiday' && await hasDuplicateHoliday(name, range.startISO, range.endISO)) {
+        return res.status(409).json({
+          message: 'A holiday with this name and date range already exists.',
+        });
+      }
 
       const data = type === 'event'
         ? await AcademicCalendar.create({
@@ -131,6 +153,11 @@ const calendarController = {
       res.status(201).json({ message: `${type === 'event' ? 'Event' : 'Holiday'} created successfully`, data });
     } catch (error) {
       console.error('Error creating calendar record:', error);
+      if (error.name === 'SequelizeUniqueConstraintError') {
+        return res.status(409).json({
+          message: 'A holiday with this name and date range already exists.',
+        });
+      }
       res.status(500).json({ message: 'Error creating calendar record', error: error.message });
     }
   },
@@ -145,6 +172,14 @@ const calendarController = {
       const name = String(title || '').trim();
       const range = validateRange(name, start_date, end_date);
       if (range.error) return res.status(400).json({ message: range.error });
+      if (
+        type === 'holiday' &&
+        await hasDuplicateHoliday(name, range.startISO, range.endISO, req.params.id)
+      ) {
+        return res.status(409).json({
+          message: 'A holiday with this name and date range already exists.',
+        });
+      }
 
       const model = type === 'event' ? AcademicCalendar : HolidayList;
       const record = await model.findByPk(req.params.id);
@@ -168,6 +203,11 @@ const calendarController = {
       res.json({ message: `${type === 'event' ? 'Event' : 'Holiday'} updated successfully`, data: record });
     } catch (error) {
       console.error('Error updating calendar record:', error);
+      if (error.name === 'SequelizeUniqueConstraintError') {
+        return res.status(409).json({
+          message: 'A holiday with this name and date range already exists.',
+        });
+      }
       res.status(500).json({ message: 'Error updating calendar record', error: error.message });
     }
   },

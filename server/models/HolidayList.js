@@ -15,9 +15,13 @@ const HolidayList = sequelize.define('HolidayList', {
     type: DataTypes.DATEONLY,
     allowNull: false,
   },
+  end_date: {
+    type: DataTypes.DATEONLY,
+    allowNull: false,
+  },
   day: {
     type: DataTypes.STRING(50),
-    allowNull: false,
+    allowNull: true,
   },
 }, {
   schema: 'app',

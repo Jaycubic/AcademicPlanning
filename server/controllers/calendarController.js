@@ -1,55 +1,99 @@
+'use strict';
+
 const AcademicCalendar = require('../models/AcademicCalendar');
 const HolidayList = require('../models/HolidayList');
+const { toISODate } = require('../service/sportsHolidayService');
 
-// Colors
-const EVENT_COLOR = '#3182ce'; // Chakra Blue 500
-const HOLIDAY_COLOR = '#e53e3e'; // Chakra Red 500
+const EVENT_COLOR = '#3182ce';
+const HOLIDAY_COLOR = '#e53e3e';
+
+function addDays(dateISO, days) {
+  const [year, month, day] = dateISO.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day + days));
+  return date.toISOString().slice(0, 10);
+}
+
+function getWeekday(dateISO) {
+  const [year, month, day] = dateISO.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString('en-US', {
+    weekday: 'long',
+    timeZone: 'UTC',
+  });
+}
+
+function validateRange(name, startDate, endDate) {
+  if (!String(name || '').trim()) {
+    return { error: 'Event or holiday name is required.' };
+  }
+  const startISO = toISODate(startDate);
+  const endISO = toISODate(endDate);
+  if (!startISO || !endISO) {
+    return { error: `${name}, Start Date, and End Date are required.` };
+  }
+  if (startISO !== startDate || endISO !== endDate) {
+    return { error: 'Dates must use YYYY-MM-DD format.' };
+  }
+  if (startISO > endISO) {
+    return { error: 'End Date must be on or after Start Date.' };
+  }
+  return { startISO, endISO };
+}
+
+function requireAdmin(req, res) {
+  if (req.user?.role !== 'admin') {
+    res.status(403).json({ message: 'Only administrators can manage calendar events and holidays.' });
+    return false;
+  }
+  return true;
+}
 
 const calendarController = {
-  // Get all records (both events and holidays)
-  getAll: async (req, res) => {
+  async getAll(req, res) {
     try {
-      const events = await AcademicCalendar.findAll();
-      const holidays = await HolidayList.findAll();
+      const [events, holidays] = await Promise.all([
+        AcademicCalendar.findAll({ order: [['start_date', 'ASC']] }),
+        HolidayList.findAll({ order: [['date', 'ASC']] }),
+      ]);
 
       const formattedEvents = events.map(event => {
-        const eventObj = {
-          id: `event-${event.id}`, // Unique ID for frontend
-          originalId: event.id,
+        const startDate = toISODate(event.start_date);
+        const endDate = toISODate(event.end_date || event.start_date);
+        return {
+          id: `event-${event.id}`,
           title: event.event_name,
-          start: event.start_date,
-          allDay: true, // Explicitly set for DATEONLY
+          start: startDate,
+          end: addDays(endDate, 1),
+          allDay: true,
           backgroundColor: EVENT_COLOR,
           borderColor: EVENT_COLOR,
           extendedProps: {
             type: 'event',
-            start_day: event.start_day,
-            end_day: event.end_day
-          }
+            originalId: event.id,
+            start_date: startDate,
+            end_date: endDate,
+          },
         };
-
-        // Only add end date if it differs from start date and exists
-        if (event.end_date && event.end_date !== event.start_date) {
-           // FullCalendar end date is exclusive, so add 1 day
-           eventObj.end = new Date(new Date(event.end_date).getTime() + 86400000).toISOString().split('T')[0];
-        }
-
-        return eventObj;
       });
 
-      const formattedHolidays = holidays.map(holiday => ({
-        id: `holiday-${holiday.id}`,
-        originalId: holiday.id,
-        title: holiday.holiday,
-        start: holiday.date,
-        allDay: true,
-        backgroundColor: HOLIDAY_COLOR,
-        borderColor: HOLIDAY_COLOR,
-        extendedProps: {
-          type: 'holiday',
-          day: holiday.day
-        }
-      }));
+      const formattedHolidays = holidays.map(holiday => {
+        const startDate = toISODate(holiday.date);
+        const endDate = toISODate(holiday.end_date || holiday.date);
+        return {
+          id: `holiday-${holiday.id}`,
+          title: holiday.holiday,
+          start: startDate,
+          end: addDays(endDate, 1),
+          allDay: true,
+          backgroundColor: HOLIDAY_COLOR,
+          borderColor: HOLIDAY_COLOR,
+          extendedProps: {
+            type: 'holiday',
+            originalId: holiday.id,
+            start_date: startDate,
+            end_date: endDate,
+          },
+        };
+      });
 
       res.json([...formattedEvents, ...formattedHolidays]);
     } catch (error) {
@@ -58,102 +102,92 @@ const calendarController = {
     }
   },
 
-  // Create new record
-  create: async (req, res) => {
+  async create(req, res) {
     try {
-      const { type, ...data } = req.body;
-      
-      if (type === 'event') {
-        // Sanitize end_date: convert empty string to null
-        const end_date = data.end_date === '' ? null : data.end_date;
-
-        const newEvent = await AcademicCalendar.create({
-          event_name: data.event_name,
-          start_date: data.start_date,
-          end_date: end_date,
-          start_day: data.start_day,
-          end_day: data.end_day
-        });
-        res.status(201).json({ message: 'Event created successfully', data: newEvent });
-      } else if (type === 'holiday') {
-        const newHoliday = await HolidayList.create({
-          holiday: data.holiday,
-          date: data.date,
-          day: data.day
-        });
-        res.status(201).json({ message: 'Holiday created successfully', data: newHoliday });
-      } else {
-        res.status(400).json({ message: 'Invalid type. Must be "event" or "holiday".' });
+      if (!requireAdmin(req, res)) return;
+      const { type, title, start_date, end_date } = req.body;
+      const name = String(title || '').trim();
+      if (!['event', 'holiday'].includes(type)) {
+        return res.status(400).json({ message: 'Type must be "event" or "holiday".' });
       }
+      const range = validateRange(name, start_date, end_date);
+      if (range.error) return res.status(400).json({ message: range.error });
+
+      const data = type === 'event'
+        ? await AcademicCalendar.create({
+          event_name: name,
+          start_date: range.startISO,
+          end_date: range.endISO,
+          start_day: getWeekday(range.startISO),
+          end_day: getWeekday(range.endISO),
+        })
+        : await HolidayList.create({
+          holiday: name,
+          date: range.startISO,
+          end_date: range.endISO,
+          day: getWeekday(range.startISO),
+        });
+
+      res.status(201).json({ message: `${type === 'event' ? 'Event' : 'Holiday'} created successfully`, data });
     } catch (error) {
-      console.error('Error creating record:', error);
-      res.status(500).json({ message: 'Error creating record', error: error.message });
+      console.error('Error creating calendar record:', error);
+      res.status(500).json({ message: 'Error creating calendar record', error: error.message });
     }
   },
 
-  // Update record
-  update: async (req, res) => {
+  async update(req, res) {
     try {
-      const { id } = req.params; 
-      
-      const { type, ...data } = req.body;
-
-      if (!type) {
-        return res.status(400).json({ message: 'Type is required for update' });
+      if (!requireAdmin(req, res)) return;
+      const { type, title, start_date, end_date } = req.body;
+      if (!['event', 'holiday'].includes(type)) {
+        return res.status(400).json({ message: 'Type must be "event" or "holiday".' });
       }
+      const name = String(title || '').trim();
+      const range = validateRange(name, start_date, end_date);
+      if (range.error) return res.status(400).json({ message: range.error });
 
-      if (type === 'event') {
-        const event = await AcademicCalendar.findByPk(id);
-        if (!event) return res.status(404).json({ message: 'Event not found' });
-        
-        // Sanitize end_date
-        const end_date = data.end_date === '' ? null : data.end_date;
-        
-        await event.update({
-            ...data,
-            end_date: end_date
-        });
-        res.json({ message: 'Event updated successfully', data: event });
-      } else if (type === 'holiday') {
-        const holiday = await HolidayList.findByPk(id);
-        if (!holiday) return res.status(404).json({ message: 'Holiday not found' });
-        await holiday.update(data);
-        res.json({ message: 'Holiday updated successfully', data: holiday });
-      } else {
-        res.status(400).json({ message: 'Invalid type' });
-      }
+      const model = type === 'event' ? AcademicCalendar : HolidayList;
+      const record = await model.findByPk(req.params.id);
+      if (!record) return res.status(404).json({ message: `${type} not found.` });
+
+      const values = type === 'event'
+        ? {
+          event_name: name,
+          start_date: range.startISO,
+          end_date: range.endISO,
+          start_day: getWeekday(range.startISO),
+          end_day: getWeekday(range.endISO),
+        }
+        : {
+          holiday: name,
+          date: range.startISO,
+          end_date: range.endISO,
+          day: getWeekday(range.startISO),
+        };
+      await record.update(values);
+      res.json({ message: `${type === 'event' ? 'Event' : 'Holiday'} updated successfully`, data: record });
     } catch (error) {
-      console.error('Error updating record:', error);
-      res.status(500).json({ message: 'Error updating record', error: error.message });
+      console.error('Error updating calendar record:', error);
+      res.status(500).json({ message: 'Error updating calendar record', error: error.message });
     }
   },
 
-  // Delete record
-  delete: async (req, res) => {
+  async delete(req, res) {
     try {
-      const { id } = req.params;
-      const { type } = req.query; // Pass type as query param: ?type=event
-
-      if (!type) {
-        return res.status(400).json({ message: 'Type is required for deletion (query param)' });
+      if (!requireAdmin(req, res)) return;
+      const { type } = req.query;
+      if (!['event', 'holiday'].includes(type)) {
+        return res.status(400).json({ message: 'Type must be "event" or "holiday".' });
       }
-
-      if (type === 'event') {
-        const deleted = await AcademicCalendar.destroy({ where: { id } });
-        if (!deleted) return res.status(404).json({ message: 'Event not found' });
-        res.json({ message: 'Event deleted successfully' });
-      } else if (type === 'holiday') {
-        const deleted = await HolidayList.destroy({ where: { id } });
-        if (!deleted) return res.status(404).json({ message: 'Holiday not found' });
-        res.json({ message: 'Holiday deleted successfully' });
-      } else {
-        res.status(400).json({ message: 'Invalid type' });
-      }
+      const model = type === 'event' ? AcademicCalendar : HolidayList;
+      const deleted = await model.destroy({ where: { id: req.params.id } });
+      if (!deleted) return res.status(404).json({ message: `${type} not found.` });
+      res.json({ message: `${type === 'event' ? 'Event' : 'Holiday'} deleted successfully` });
     } catch (error) {
-      console.error('Error deleting record:', error);
-      res.status(500).json({ message: 'Error deleting record', error: error.message });
+      console.error('Error deleting calendar record:', error);
+      res.status(500).json({ message: 'Error deleting calendar record', error: error.message });
     }
-  }
+  },
 };
 
 module.exports = calendarController;

@@ -1,303 +1,298 @@
-// src/pages/Calendar.jsx
-import React, { useState, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Alert,
+  AlertIcon,
   Box,
+  Button,
   Card,
   Flex,
-  Text,
-  useColorModeValue,
-  useToast,
-  Button,
-  Modal,
-  ModalOverlay,
-  ModalContent,
-  ModalHeader,
-  ModalFooter,
-  ModalBody,
-  ModalCloseButton,
   FormControl,
   FormLabel,
   Input,
-  Select,
-  RadioGroup,
+  Modal,
+  ModalBody,
+  ModalCloseButton,
+  ModalContent,
+  ModalFooter,
+  ModalHeader,
+  ModalOverlay,
   Radio,
+  RadioGroup,
   Stack,
+  Text,
+  useColorModeValue,
   useDisclosure,
-  IconButton
+  useToast,
 } from '@chakra-ui/react';
 import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
-import timeGridPlugin from '@fullcalendar/timegrid';
 import interactionPlugin from '@fullcalendar/interaction';
+import { PlusIcon } from '@heroicons/react/24/outline';
+import { authService } from '../services/authService';
 import { calendarService } from '../services/calendarService';
-import { PlusIcon, TrashIcon } from '@heroicons/react/24/outline'; // Adjust icon import based on availability
 
-// Custom Event Modal
+function toISODate(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function shiftISODate(dateISO, offset) {
+  const [year, month, day] = dateISO.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day + offset));
+  return date.toISOString().slice(0, 10);
+}
+
 const EventModal = ({ isOpen, onClose, initialData, onSave, onDelete }) => {
   const [formData, setFormData] = useState({
-    type: 'event', // 'event' or 'holiday'
+    type: 'event',
     title: '',
     start_date: '',
     end_date: '',
-    day: '',
-    start_day: '',
-    end_day: '',
     id: null,
-    originalId: null
+    originalId: null,
   });
+  const isEditing = Boolean(formData.id);
 
   useEffect(() => {
-    if (initialData) {
-      // If editing existing event
-      if (initialData.extendedProps) {
-        setFormData({
-          type: initialData.extendedProps.type,
-          title: initialData.title,
-          start_date: initialData.startStr.split('T')[0], // Extract YYYY-MM-DD
-          end_date: initialData.endStr ? new Date(new Date(initialData.endStr).getTime() - 86400000).toISOString().split('T')[0] : '', // Adjust exclusive end date
-          day: initialData.extendedProps.day || '',
-          start_day: initialData.extendedProps.start_day || '',
-          end_day: initialData.extendedProps.end_day || '',
-          id: initialData.id,
-          originalId: initialData.extendedProps.originalId || initialData.id.split('-')[1] // Fallback parsing
-        });
-      } else {
-        // New event from date click
-        setFormData({
-          type: 'event',
-          title: '',
-          start_date: initialData.startStr,
-          end_date: initialData.endStr ? new Date(new Date(initialData.endStr).getTime() - 86400000).toISOString().split('T')[0] : '',
-          day: '',
-          start_day: '',
-          end_day: '',
-          id: null
-        })
-      }
-    }
+    if (!initialData) return;
+    setFormData({
+      type: initialData.type || 'event',
+      title: initialData.title || '',
+      start_date: initialData.start_date || '',
+      end_date: initialData.end_date || initialData.start_date || '',
+      id: initialData.id || null,
+      originalId: initialData.originalId || null,
+    });
   }, [initialData]);
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
-  };
-
-  const calculateDay = (dateStr) => {
-    if (!dateStr) return '';
-    const date = new Date(dateStr);
-    return date.toLocaleDateString('en-US', { weekday: 'long' });
-  }
-
-  // Auto-calculate days when dates change
-  useEffect(() => {
-    if (formData.start_date) {
-      const day = calculateDay(formData.start_date);
-      setFormData(prev => ({ ...prev, start_day: day, day: day }));
-    }
-  }, [formData.start_date]);
-
-  useEffect(() => {
-    if (formData.end_date) {
-      setFormData(prev => ({ ...prev, end_day: calculateDay(formData.end_date) }));
-    }
-  }, [formData.end_date]);
-
-
-  const handleSave = () => {
-    // Prepare payload based on type
-    let payload = { type: formData.type };
-    if (formData.type === 'event') {
-      payload = {
-        ...payload,
-        event_name: formData.title,
-        start_date: formData.start_date,
-        end_date: formData.end_date || null,
-        start_day: formData.start_day,
-        end_day: formData.end_day
-      }
-    } else {
-      payload = {
-        ...payload,
-        holiday: formData.title,
-        date: formData.start_date,
-        day: formData.day
-      }
-    }
-    onSave(payload, formData.id, formData.originalId, formData.type);
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    onSave({
+      type: formData.type,
+      title: formData.title.trim(),
+      start_date: formData.start_date,
+      end_date: formData.end_date,
+    }, formData.id, formData.originalId);
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose}>
+    <Modal isOpen={isOpen} onClose={onClose} isCentered>
       <ModalOverlay />
-      <ModalContent>
-        <ModalHeader>{formData.id ? 'Edit Event' : 'Add Event'}</ModalHeader>
+      <ModalContent as="form" onSubmit={handleSubmit}>
+        <ModalHeader>{isEditing ? 'Edit Calendar Entry' : 'Add Calendar Entry'}</ModalHeader>
         <ModalCloseButton />
         <ModalBody>
           <Stack spacing={4}>
-            {!formData.id && (
-              <FormControl>
+            {!isEditing && (
+              <FormControl isRequired>
                 <FormLabel>Type</FormLabel>
-                <RadioGroup onChange={(val) => setFormData({ ...formData, type: val })} value={formData.type}>
-                  <Stack direction='row'>
-                    <Radio value='event'>Event</Radio>
-                    <Radio value='holiday'>Holiday</Radio>
+                <RadioGroup
+                  value={formData.type}
+                  onChange={(type) => setFormData(current => ({ ...current, type }))}
+                >
+                  <Stack direction="row" spacing={5}>
+                    <Radio value="event">Event</Radio>
+                    <Radio value="holiday">Holiday</Radio>
                   </Stack>
                 </RadioGroup>
               </FormControl>
             )}
-
             <FormControl isRequired>
-              <FormLabel>{formData.type === 'event' ? 'Event Name' : 'Holiday Name'}</FormLabel>
-              <Input name="title" value={formData.title} onChange={handleChange} />
+              <FormLabel>{formData.type === 'holiday' ? 'Holiday Name' : 'Event Name'}</FormLabel>
+              <Input
+                value={formData.title}
+                onChange={event => setFormData(current => ({ ...current, title: event.target.value }))}
+                maxLength={255}
+                required
+              />
             </FormControl>
-
             <FormControl isRequired>
               <FormLabel>Start Date</FormLabel>
-              <Input type="date" name="start_date" value={formData.start_date} onChange={handleChange} />
+              <Input
+                type="date"
+                value={formData.start_date}
+                onChange={event => setFormData(current => ({
+                  ...current,
+                  start_date: event.target.value,
+                  end_date: current.end_date && current.end_date < event.target.value
+                    ? event.target.value
+                    : current.end_date,
+                }))}
+                required
+              />
             </FormControl>
-
-            {formData.type === 'event' && (
-              <FormControl>
-                <FormLabel>End Date</FormLabel>
-                <Input type="date" name="end_date" value={formData.end_date} onChange={handleChange} />
-              </FormControl>
-            )}
-
-            {formData.type === 'event' ? (
-              <Flex gap={4}>
-                <FormControl>
-                  <FormLabel>Start Day</FormLabel>
-                  <Input name="start_day" value={formData.start_day} isReadOnly />
-                </FormControl>
-                <FormControl>
-                  <FormLabel>End Day</FormLabel>
-                  <Input name="end_day" value={formData.end_day} isReadOnly />
-                </FormControl>
-              </Flex>
-            ) : (
-              <FormControl>
-                <FormLabel>Day</FormLabel>
-                <Input name="day" value={formData.day} isReadOnly />
-              </FormControl>
-            )}
-
-
+            <FormControl isRequired>
+              <FormLabel>End Date</FormLabel>
+              <Input
+                type="date"
+                value={formData.end_date}
+                min={formData.start_date || undefined}
+                onChange={event => setFormData(current => ({ ...current, end_date: event.target.value }))}
+                required
+              />
+            </FormControl>
           </Stack>
         </ModalBody>
-        <ModalFooter>
-          {formData.id && (
-            <Button colorScheme="red" mr={3} onClick={() => onDelete(formData.originalId, formData.type)}>
+        <ModalFooter gap={3}>
+          {isEditing && (
+            <Button
+              colorScheme="red"
+              mr="auto"
+              type="button"
+              onClick={() => onDelete(formData.originalId, formData.type)}
+            >
               Delete
             </Button>
           )}
-          <Button variant="ghost" mr={3} onClick={onClose}>Cancel</Button>
-          <Button colorScheme="blue" onClick={handleSave}>Save</Button>
+          <Button variant="ghost" type="button" onClick={onClose}>Cancel</Button>
+          <Button colorScheme="blue" type="submit">Save</Button>
         </ModalFooter>
       </ModalContent>
     </Modal>
   );
 };
 
-const Calendar = () => {
+export default function Calendar() {
   const [events, setEvents] = useState([]);
-  const [isOpen, setIsOpen] = useState(false);
   const [currentEvent, setCurrentEvent] = useState(null);
+  const { isOpen, onOpen, onClose } = useDisclosure();
   const toast = useToast();
   const calendarRef = useRef(null);
-
+  const currentUser = authService.getCurrentUser();
+  const canManageCalendar = currentUser?.role === 'admin';
   const bgColor = useColorModeValue('white', 'gray.800');
   const textColor = useColorModeValue('gray.600', 'gray.300');
 
-
-  const fetchEvents = async () => {
+  const fetchEvents = useCallback(async () => {
     try {
       const data = await calendarService.getEvents();
-      setEvents(data);
+      setEvents(Array.isArray(data) ? data : []);
     } catch (error) {
       toast({
-        title: 'Error fetching events',
-        description: error.message,
+        title: 'Error fetching calendar',
+        description: error.response?.data?.message || error.message,
         status: 'error',
+        duration: 4000,
+        isClosable: true,
+      });
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    fetchEvents();
+  }, [fetchEvents]);
+
+  const handleDateSelect = (selection) => {
+    if (!canManageCalendar) return;
+    const startDate = selection.startStr.slice(0, 10);
+    const endDate = shiftISODate(selection.endStr.slice(0, 10), -1);
+    setCurrentEvent({ start_date: startDate, end_date: endDate });
+    onOpen();
+  };
+
+  const handleEventClick = ({ event }) => {
+    if (!canManageCalendar) return;
+    setCurrentEvent({
+      id: event.id,
+      originalId: event.extendedProps.originalId,
+      type: event.extendedProps.type,
+      title: event.title,
+      start_date: event.extendedProps.start_date || toISODate(event.start),
+      end_date: event.extendedProps.end_date || toISODate(event.start),
+    });
+    onOpen();
+  };
+
+  const handleCreateOrUpdate = async (data, id, originalId) => {
+    try {
+      if (id) {
+        await calendarService.updateEvent(originalId, data);
+      } else {
+        await calendarService.createEvent(data);
+      }
+      await fetchEvents();
+      onClose();
+      toast({
+        title: id ? 'Calendar entry updated' : 'Calendar entry created',
+        status: 'success',
         duration: 3000,
+        isClosable: true,
+      });
+    } catch (error) {
+      toast({
+        title: 'Could not save calendar entry',
+        description: error.response?.data?.message || error.message,
+        status: 'error',
+        duration: 5000,
+        isClosable: true,
       });
     }
   };
 
-  useEffect(() => {
-    fetchEvents();
-  }, []);
-
-  const handleDateSelect = (selectInfo) => {
-    setCurrentEvent({
-      startStr: selectInfo.startStr,
-      endStr: selectInfo.endStr,
-      allDay: selectInfo.allDay
-    });
-    setIsOpen(true);
-  };
-
-  const handleEventClick = (clickInfo) => {
-    setCurrentEvent(clickInfo.event);
-    setIsOpen(true);
-  };
-
-  const handleCreateOrUpdate = async (data, id, originalId, type) => {
-    try {
-      if (id) {
-        await calendarService.updateEvent(originalId, { ...data, type }); // Pass type for controller logic
-        toast({ title: 'Success', description: 'Updated successfully', status: 'success' });
-      } else {
-        await calendarService.createEvent(data);
-        toast({ title: 'Success', description: 'Created successfully', status: 'success' });
-      }
-      setIsOpen(false);
-      fetchEvents();
-    } catch (error) {
-      toast({ title: 'Error', description: error.message, status: 'error' });
-    }
-  };
-
   const handleDelete = async (originalId, type) => {
-    if (window.confirm(`Are you sure you want to delete this ${type}?`)) {
-      try {
-        await calendarService.deleteEvent(originalId, type);
-        toast({ title: 'Success', description: 'Deleted successfully', status: 'success' });
-        setIsOpen(false);
-        fetchEvents();
-      } catch (error) {
-        toast({ title: 'Error', description: error.message, status: 'error' });
-      }
+    if (!window.confirm(`Delete this ${type}?`)) return;
+    try {
+      await calendarService.deleteEvent(originalId, type);
+      await fetchEvents();
+      onClose();
+      toast({ title: 'Calendar entry deleted', status: 'success', duration: 3000 });
+    } catch (error) {
+      toast({
+        title: 'Could not delete calendar entry',
+        description: error.response?.data?.message || error.message,
+        status: 'error',
+        duration: 5000,
+        isClosable: true,
+      });
     }
-  }
+  };
 
   return (
     <Box p={[2, 4, 6]} pt={[1, 2, 3]}>
+      {!canManageCalendar && (
+        <Alert status="info" borderRadius="md" mb={4}>
+          <AlertIcon />
+          Calendar entries can only be managed by an administrator.
+        </Alert>
+      )}
       <Card bg={bgColor} p={6} borderRadius="lg" boxShadow="md">
-        <Flex justify="space-between" align="center" mb={6}>
+        <Flex justify="space-between" align="center" mb={6} gap={4} wrap="wrap">
           <Box>
             <Text fontSize="2xl" fontWeight="bold">Academic Calendar</Text>
             <Text color={textColor}>View and manage academic events and holidays</Text>
           </Box>
-          <Button leftIcon={<PlusIcon className="h-5 w-5" />} colorScheme="blue" onClick={() => { setCurrentEvent({ startStr: new Date().toISOString().substring(0, 10) }); setIsOpen(true); }}>
-            Add Event
-          </Button>
+          {canManageCalendar && (
+            <Button
+              leftIcon={<PlusIcon className="h-5 w-5" />}
+              colorScheme="blue"
+              onClick={() => {
+                const today = toISODate(new Date());
+                setCurrentEvent({ start_date: today, end_date: today });
+                onOpen();
+              }}
+            >
+              Add Event or Holiday
+            </Button>
+          )}
         </Flex>
 
         <Box height="700px">
           <FullCalendar
             ref={calendarRef}
-            plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
+            plugins={[dayGridPlugin, interactionPlugin]}
             headerToolbar={{
               left: 'prev,next today',
               center: 'title',
-              right: 'dayGridMonth,timeGridWeek'
+              right: 'dayGridMonth',
             }}
-            initialView='dayGridMonth'
-            editable={true}
-            selectable={true}
-            selectMirror={true}
-            dayMaxEvents={true}
-            weekends={true}
+            initialView="dayGridMonth"
+            editable={false}
+            selectable={canManageCalendar}
+            selectMirror
+            dayMaxEvents
+            weekends
             events={events}
             select={handleDateSelect}
             eventClick={handleEventClick}
@@ -308,13 +303,11 @@ const Calendar = () => {
 
       <EventModal
         isOpen={isOpen}
-        onClose={() => setIsOpen(false)}
+        onClose={onClose}
         initialData={currentEvent}
         onSave={handleCreateOrUpdate}
         onDelete={handleDelete}
       />
     </Box>
   );
-};
-
-export default Calendar;
+}

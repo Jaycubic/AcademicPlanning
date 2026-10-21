@@ -12,7 +12,12 @@ const SportsLoadedAttendance = require('../models/SportsLoadedAttendance');
 const SportsMasterClassAttendanceBoost = require('../models/SportsMasterClassAttendanceBoost');
 const SportsMasterClassRegistration = require('../models/SportsMasterClassRegistration');
 const SportsCourseSetup = require('../models/SportsCourseSetup');
+const HolidayList = require('../models/HolidayList');
 const redisClient = require('../utils/redisClient');
+const {
+  toISODate,
+  getHolidayScheduleKeys,
+} = require('./sportsHolidayService');
 require('dotenv').config();
 const logger = require('../utils/logger');
 
@@ -151,6 +156,12 @@ async function rebuildAttendanceForStudent(stuNum) {
     order: [['date', 'ASC']],
   }) : [];
 
+  const holidays = await HolidayList.findAll({ raw: true });
+  const cancelledScheduleKeys = getHolidayScheduleKeys(allSessions, holidays);
+  const isCancelledSchedule = (course, term, date) => cancelledScheduleKeys.has(
+    `${course}||${Number(term)}||${toISODate(date)}`
+  );
+
   // Group sessions by "course||term" as well as "course"
   const sessionsMap = allSessions.reduce((acc, s) => {
     const key = `${s.sports_course}||${s.term}`;
@@ -252,9 +263,20 @@ async function rebuildAttendanceForStudent(stuNum) {
     const student_name = matchingReg?.student_name || loadedRecord.student_name || stuNum;
     const coach_name = matchingReg?.coach_name || loadedRecord.coach_name || 'External Coach';
 
-    const P = parseInt(loadedRecord.attended_count, 10) || 0;
-    const A = parseInt(loadedRecord.absent_count, 10) || 0;
-    const totalSessions = P + A;
+    const recordedPresent = parseInt(loadedRecord.attended_count, 10) || 0;
+    const recordedAbsent = parseInt(loadedRecord.absent_count, 10) || 0;
+    const scheduledSessions = [
+      ...new Map(
+        (sessionsMap[schedKey] || sessionsMap[sports_course] || [])
+          .map(session => [session.date, session])
+      ).values(),
+    ];
+    const cancelledSessionCount = scheduledSessions.filter(session =>
+      isCancelledSchedule(sports_course, term, session.date)
+    ).length;
+    const totalSessions = Math.max(0, recordedPresent + recordedAbsent - cancelledSessionCount);
+    const P = Math.min(recordedPresent, totalSessions);
+    const A = totalSessions - P;
 
     if (totalSessions === 0) {
       logger.info({ stuNum, sports_course }, 'Loaded attendance has 0 sessions. Skipping prediction.');
@@ -269,7 +291,9 @@ async function rebuildAttendanceForStudent(stuNum) {
     // ─────────────────────────────────────────────────────────────────────────
 
     // Retrieve available course schedule sessions (may be empty for external courses)
-    let courseSessions = (sessionsMap[schedKey] || sessionsMap[sports_course] || []).slice();
+    let courseSessions = (sessionsMap[schedKey] || sessionsMap[sports_course] || [])
+      .filter(session => !isCancelledSchedule(sports_course, term, session.date))
+      .slice();
     const seenDates = new Set();
     courseSessions = courseSessions.filter(s => {
       if (seenDates.has(s.date)) return false;
@@ -396,6 +420,7 @@ async function rebuildAttendanceForStudent(stuNum) {
     // Filter sessions for this registration in memory using date window
     const courseSessions = (sessionsMap[schedKey] || []).filter(session => {
       const sessionDate = new Date(session.date);
+      if (isCancelledSchedule(sports_course, term, session.date)) return false;
       if (strictStartDate && sessionDate < strictStartDate) return false;
       if (strictEndDate) {
         const effectiveEnd = strictEndDate < currentDateTime ? strictEndDate : currentDateTime;
@@ -478,7 +503,9 @@ async function rebuildAttendanceForStudent(stuNum) {
   try {
     // DESTROY: Skip overridden rows (they stay in the table untouched)
     if (overrideKeys.size > 0) {
-      const excludeConditions = activeOverrides.map(o => ({
+      const excludeConditions = activeOverrides
+        .filter(o => !isCancelledSchedule(o.sports_course, o.term, toISODate(o.punchdate)))
+        .map(o => ({
         [Op.and]: [
           { sports_course: o.sports_course },
           { term: o.term },

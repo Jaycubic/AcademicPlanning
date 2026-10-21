@@ -267,6 +267,8 @@ export const AttendanceCalendar = ({ studentDetails, initialTerm = '', isOpen, o
     }
 
     switch (attendance) {
+      case 'HOLIDAY':
+        return { bg: 'orange.100', color: 'orange.800', border: '1px solid #F6AD55' };
       case 'P':
         if (dateData && dateData.is_override) {
           // Manual Present — distinct dashed style
@@ -355,6 +357,9 @@ export const AttendanceCalendar = ({ studentDetails, initialTerm = '', isOpen, o
             const badgeProps = getBadgeStyle(dateData ? dateData.attendance : 'NONE', dateData);
             let badgeContent = day;
             if (dateData) {
+              if (dateData.attendance === 'HOLIDAY') {
+                badgeContent = <>{day}<Text as="span" fontSize="2xs" ml={0.5} aria-label="Holiday">☀️</Text></>;
+              }
               if (dateData.attendance === 'ENROLLED') badgeContent = 'ENR';
               if (dateData.attendance === 'DROPPED') badgeContent = 'DRO';
               if (dateData.attendance === 'MC' || dateData.is_masterclass) {
@@ -373,7 +378,7 @@ export const AttendanceCalendar = ({ studentDetails, initialTerm = '', isOpen, o
 
             const badgeWidth = dateData?.is_masterclass
               ? (dateData?.is_override ? '38px' : '32px')
-              : (dateData?.is_override ? '30px' : '24px');
+              : (dateData?.attendance === 'HOLIDAY' ? '36px' : (dateData?.is_override ? '30px' : '24px'));
 
             const badge = (
               <Badge
@@ -417,6 +422,8 @@ export const AttendanceCalendar = ({ studentDetails, initialTerm = '', isOpen, o
               if (isClickable) tooltipText += '\nClick to mark Present';
             } else if (dateData.attendance === 'F') {
               tooltipText += `, Scheduled`;
+            } else if (dateData.attendance === 'HOLIDAY') {
+              tooltipText += `, ${dateData.holiday_name || 'Holiday'} — class cancelled and excluded from attendance`;
             } else if (dateData.attendance === 'ENROLLED') {
               tooltipText += `, Enrolled`;
             } else if (dateData.attendance === 'DROPPED') {
@@ -577,6 +584,7 @@ export const AttendanceCalendar = ({ studentDetails, initialTerm = '', isOpen, o
               <Badge bg="#2ECC71" color="white" px={3} py={1} border="2px dashed #1a9c56">Present ✏️ (Manual)</Badge>
               <Badge bg="#95A5A6" color="black" px={3} py={1}>Absent</Badge>
               <Badge bg="#D5D8DC" color="white" px={3} py={1}>Scheduled</Badge>
+              <Badge bg="orange.100" color="orange.800" px={3} py={1}>Holiday ☀️</Badge>
               <Badge bg="#319795" color="white" px={3} py={1}>Enrolled</Badge>
               <Badge bg="#DD6B20" color="white" px={3} py={1}>Dropped</Badge>
               <Badge bg="#145A32" color="white" px={3} py={1}>MasterClass ⭐ (+10%)</Badge>

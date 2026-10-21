@@ -8,6 +8,7 @@ const SportsSpecialExemption = require('../models/SportsSpecialExemption');
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const SportsLoadedAttendance = require('../models/SportsLoadedAttendance');
 const SportsCourseSetup = require('../models/SportsCourseSetup');
+const HolidayList = require('../models/HolidayList');
 const SportsMasterClassAttendanceBoost = require('../models/SportsMasterClassAttendanceBoost');
 const SportsMasterClassEvent = require('../models/SportsMasterClassEvent');
 const SportsMasterClassRegistration = require('../models/SportsMasterClassRegistration');
@@ -15,6 +16,12 @@ const SportsMasterClassPaymentProcessing = require('../models/SportsMasterClassP
 const { google } = require('googleapis');
 const { OAuth2Client } = require('google-auth-library');
 const { parseSportsTerm } = require('../utils/sportsTerm');
+const {
+  toISODate,
+  isDateInHolidayRange,
+  getHolidayScheduleKeys,
+  isCancelledScheduledAttendance,
+} = require('../service/sportsHolidayService');
 const { isRebuilding, waitForRebuildComplete } = require('../service/generateSportsAttendance');
 require('dotenv').config();
 
@@ -267,6 +274,90 @@ function buildSummary(attendances) {
   const absent = total - present;
   const percentage = total > 0 ? Math.round((present / total) * 100) : 0;
   return { total, present, absent, percentage };
+}
+
+async function getCancelledScheduleDetailsForRows(rows) {
+  const sportsCourses = [...new Set(rows.map(row => row.sports_course).filter(Boolean))];
+  const terms = [...new Set(rows.map(row => Number(row.term)).filter(Number.isFinite))];
+  if (!sportsCourses.length || !terms.length) return [];
+
+  const [schedules, holidays] = await Promise.all([
+    SportsCourseSetup.findAll({
+      where: {
+        sports_course: { [Op.in]: sportsCourses },
+        term: { [Op.in]: terms },
+      },
+      attributes: ['sports_course', 'term', 'date'],
+      raw: true,
+    }),
+    HolidayList.findAll({ attributes: ['holiday', 'date', 'end_date'], raw: true }),
+  ]);
+  return schedules.flatMap(schedule => {
+    const date = toISODate(schedule.date);
+    const holiday = holidays.find(item => isDateInHolidayRange(date, item));
+    return holiday
+      ? [{
+        sports_course: schedule.sports_course,
+        term: Number(schedule.term),
+        date,
+        holiday: holiday.holiday,
+      }]
+      : [];
+  });
+}
+
+async function getCancelledScheduleKeysForRows(rows) {
+  const details = await getCancelledScheduleDetailsForRows(rows);
+  return new Set(details.map(item =>
+    `${item.sports_course}||${item.term}||${item.date}`
+  ));
+}
+
+function addCancelledHolidayWorksheet(workbook, rows, holidayDetails) {
+  const holidaySheet = workbook.addWorksheet('Cancelled Holidays (Excluded)');
+  holidaySheet.columns = [
+    { header: 'Student Number', key: 'stu_num', width: 16 },
+    { header: 'Student Name', key: 'student_name', width: 28 },
+    { header: 'Sports Course', key: 'sports_course', width: 40 },
+    { header: 'Term', key: 'term', width: 10 },
+    { header: 'Scheduled Date', key: 'date', width: 16 },
+    { header: 'Holiday', key: 'holiday', width: 28 },
+    { header: 'Attendance Status', key: 'status', width: 32 },
+  ];
+  holidaySheet.getRow(1).font = { bold: true };
+  holidaySheet.getRow(1).fill = {
+    type: 'pattern',
+    pattern: 'solid',
+    fgColor: { argb: 'FFFFE5B4' },
+  };
+
+  const studentCourses = new Map();
+  rows.forEach(row => {
+    const key = `${String(row.stu_num || '').trim()}||${row.sports_course}||${Number(row.term)}`;
+    if (!studentCourses.has(key)) {
+      studentCourses.set(key, {
+        stu_num: String(row.stu_num || '').trim(),
+        student_name: row.student_name,
+        sports_course: row.sports_course,
+        term: Number(row.term),
+      });
+    }
+  });
+
+  holidayDetails.forEach(holiday => {
+    for (const studentCourse of studentCourses.values()) {
+      if (
+        studentCourse.sports_course !== holiday.sports_course ||
+        studentCourse.term !== holiday.term
+      ) continue;
+      holidaySheet.addRow({
+        ...studentCourse,
+        date: holiday.date,
+        holiday: holiday.holiday,
+        status: '☀️ Holiday — excluded from attendance',
+      });
+    }
+  });
 }
 
 // Helper: Group attendances for calendar (by registration record)
@@ -529,6 +620,18 @@ async function getFilteredStudents(filters = {}) {
         COUNT(*) FILTER (WHERE attendance = 'A') AS absent_sessions
       FROM app.sports_attendance sa
       ${whereClause}
+        ${whereClause ? 'AND' : 'WHERE'} NOT EXISTS (
+          SELECT 1
+          FROM app.sports_course_setup scheduled
+          JOIN app.holiday_list holiday
+            ON scheduled.date BETWEEN holiday.date AND COALESCE(holiday.end_date, holiday.date)
+          WHERE scheduled.sports_course = sa.sports_course
+            AND scheduled.term = sa.term
+            AND scheduled.date = CASE
+              WHEN sa.punchdate ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN sa.punchdate::date
+              ELSE TO_DATE(sa.punchdate, 'DD-MM-YYYY')
+            END
+        )
       GROUP BY stu_num, student_name, sports_course, term
 
       UNION ALL
@@ -539,10 +642,42 @@ async function getFilteredStudents(filters = {}) {
         sa.sports_course,
         sa.coach_name,
         sa.term,
-        COALESCE(NULLIF(sa.total_sessions, 0), sa.attended_count + sa.absent_count) AS total_sessions,
-        sa.attended_count AS present_sessions,
-        sa.absent_count AS absent_sessions
+        GREATEST(
+          0,
+          COALESCE(NULLIF(sa.total_sessions, 0), sa.attended_count + sa.absent_count)
+            - COALESCE(holiday_counts.cancelled_sessions, 0)
+        ) AS total_sessions,
+        LEAST(
+          sa.attended_count,
+          GREATEST(
+            0,
+            COALESCE(NULLIF(sa.total_sessions, 0), sa.attended_count + sa.absent_count)
+              - COALESCE(holiday_counts.cancelled_sessions, 0)
+          )
+        ) AS present_sessions,
+        GREATEST(
+          0,
+          COALESCE(NULLIF(sa.total_sessions, 0), sa.attended_count + sa.absent_count)
+            - COALESCE(holiday_counts.cancelled_sessions, 0)
+            - LEAST(
+              sa.attended_count,
+              GREATEST(
+                0,
+                COALESCE(NULLIF(sa.total_sessions, 0), sa.attended_count + sa.absent_count)
+                  - COALESCE(holiday_counts.cancelled_sessions, 0)
+              )
+            )
+        ) AS absent_sessions
       FROM app.sports_loaded_attendance sa
+      LEFT JOIN LATERAL (
+        SELECT COUNT(DISTINCT scheduled.date)::int AS cancelled_sessions
+        FROM app.sports_course_setup scheduled
+        JOIN app.holiday_list holiday
+          ON scheduled.date BETWEEN holiday.date AND COALESCE(holiday.end_date, holiday.date)
+        WHERE scheduled.sports_course = sa.sports_course
+          AND scheduled.term = sa.term
+          AND scheduled.date <= CURRENT_DATE
+      ) holiday_counts ON TRUE
       WHERE sa.is_active = TRUE
         ${loadedAttendanceConditions}
         AND NOT EXISTS (
@@ -842,6 +977,11 @@ async function getStudentCalendar(stuNum) {
     where: { sports_course: { [Op.in]: courseStrings } },
     raw: true,
   });
+  const holidays = await HolidayList.findAll({ raw: true });
+  const cancelledScheduleKeys = getHolidayScheduleKeys(schedules, holidays);
+  const activeAttendances = attendances.filter(
+    row => !isCancelledScheduledAttendance(row, cancelledScheduleKeys)
+  );
 
   // Fetch active overrides for this student to mark in calendar
   const activeOverrides = await SportsAttendanceOverride.findAll({
@@ -854,7 +994,29 @@ async function getStudentCalendar(stuNum) {
   });
 
   // Map sports to enrollment and drop dates
-  const calendarGroups = groupForCalendar(attendances, registrations, schedules);
+  const calendarGroups = groupForCalendar(activeAttendances, registrations, schedules);
+
+  schedules.forEach(schedule => {
+    const dateISO = toISODate(schedule.date);
+    if (!dateISO || !cancelledScheduleKeys.has(
+      `${schedule.sports_course}||${Number(schedule.term)}||${dateISO}`
+    )) return;
+    const holiday = holidays.find(item => isDateInHolidayRange(dateISO, item));
+    const group = calendarGroups.find(item =>
+      item.sports_course === schedule.sports_course &&
+      Number(item.term) === Number(schedule.term)
+    );
+    if (!group) return;
+    const [year, month, day] = dateISO.split('-');
+    const dateKey = `${day}-${month}-${year}`;
+    const date = new Date(`${dateISO}T00:00:00Z`);
+    group.dates[dateKey] = {
+      date: dateKey,
+      weekday: date.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }),
+      attendance: 'HOLIDAY',
+      holiday_name: holiday?.holiday || 'Holiday',
+    };
+  });
 
   // Annotate calendar dates with override metadata
   calendarGroups.forEach(group => {
@@ -949,18 +1111,29 @@ async function getStudentCalendar(stuNum) {
   let totalSessions = 0;
 
   calendarGroups.forEach(group => {
-    const groupAttendances = attendances.filter(a =>
+    const groupAttendances = activeAttendances.filter(a =>
       a.sports_course === group.sports_course && Number(a.term) === Number(group.term) &&
       (a.attendance === 'P' || a.attendance === 'A')
     );
     const loaded = loadedAttendance.find(row =>
       row.sports_course === group.sports_course && Number(row.term) === Number(group.term)
     );
+    const holidayScheduleCount = schedules.filter(schedule =>
+      schedule.sports_course === group.sports_course &&
+      Number(schedule.term) === Number(group.term) &&
+      toISODate(schedule.date) <= getCurrentISTDate() &&
+      cancelledScheduleKeys.has(
+        `${schedule.sports_course}||${Number(schedule.term)}||${toISODate(schedule.date)}`
+      )
+    ).length;
+    const loadedTotal = loaded
+      ? Number(loaded.total_sessions || (Number(loaded.attended_count) + Number(loaded.absent_count)))
+      : 0;
     group.total_sessions = groupAttendances.length ||
-      (loaded ? Number(loaded.total_sessions || (Number(loaded.attended_count) + Number(loaded.absent_count))) : 0);
+      Math.max(0, loadedTotal - holidayScheduleCount);
     group.present_sessions = groupAttendances.length
       ? groupAttendances.filter(a => a.attendance === 'P').length
-      : (loaded ? Number(loaded.attended_count || 0) : 0);
+      : Math.min(group.total_sessions, loaded ? Number(loaded.attended_count || 0) : 0);
     group.absent_sessions = Math.max(0, group.total_sessions - group.present_sessions);
     totalSessions += group.total_sessions;
     totalPresent += group.present_sessions;
@@ -1183,6 +1356,10 @@ const sportsAttendanceController = {
         ORDER BY sports_course ASC, student_name ASC, punchdate DESC
       `;
       const rows = await SportsAttendance.sequelize.query(rawQuery, { type: Sequelize.QueryTypes.SELECT });
+      const cancelledHolidayDetails = await getCancelledScheduleDetailsForRows(rows);
+      const cancelledScheduleKeys = new Set(cancelledHolidayDetails.map(item =>
+        `${item.sports_course}||${item.term}||${item.date}`
+      ));
 
       // Filter out dropped students — but protect loaded (external/offline) attendance
       const droppedRecords = await SportsRegisteredStudents.findAll({
@@ -1212,6 +1389,7 @@ const sportsAttendanceController = {
       }
 
       const filteredRows = rows.filter(row => {
+        if (isCancelledScheduledAttendance(row, cancelledScheduleKeys)) return false;
         const key = `${row.stu_num}_${row.sports_course}_${row.term}`;
         const keyTrimmed = `${(row.stu_num || '').trim()}_${(row.sports_course || '').trim()}_${row.term}`;
         // Keep the row if it has active loaded attendance OR is not in the dropped set
@@ -1237,6 +1415,7 @@ const sportsAttendanceController = {
       worksheet.getRow(1).font = { bold: true };
       worksheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0E0E0' } };
       filteredRows.forEach(row => worksheet.addRow(row));
+      addCancelledHolidayWorksheet(workbook, rows, cancelledHolidayDetails);
 
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', 'attachment; filename=Sports_Attendance_Raw.xlsx');
@@ -1320,6 +1499,10 @@ const sportsAttendanceController = {
         ${whereClause}
       `;
       const rows = await SportsAttendance.sequelize.query(rawQuery, { type: Sequelize.QueryTypes.SELECT });
+      const cancelledHolidayDetails = await getCancelledScheduleDetailsForRows(rows);
+      const cancelledScheduleKeys = new Set(cancelledHolidayDetails.map(item =>
+        `${item.sports_course}||${item.term}||${item.date}`
+      ));
 
       // Filter out dropped students — but protect loaded (external/offline) attendance
       const droppedRecords = await SportsRegisteredStudents.findAll({
@@ -1347,6 +1530,7 @@ const sportsAttendanceController = {
       }
 
       const filteredRows = rows.filter(row => {
+        if (isCancelledScheduledAttendance(row, cancelledScheduleKeys)) return false;
         const key = `${row.stu_num}_${row.sports_course}_${row.term}`;
         const keyTrimmed = `${(row.stu_num || '').trim()}_${(row.sports_course || '').trim()}_${row.term}`;
         if (loadedActiveSetConsol.has(keyTrimmed)) return true;
@@ -1396,6 +1580,22 @@ const sportsAttendanceController = {
           where: { is_active: true },
           raw: true,
         });
+        const loadedCourses = [...new Set(allLoadedRecords.map(record => record.sports_course).filter(Boolean))];
+        const loadedTerms = [...new Set(allLoadedRecords.map(record => Number(record.term)).filter(Number.isFinite))];
+        const [loadedSchedules, holidayRanges] = loadedCourses.length && loadedTerms.length
+          ? await Promise.all([
+            SportsCourseSetup.findAll({
+              where: {
+                sports_course: { [Op.in]: loadedCourses },
+                term: { [Op.in]: loadedTerms },
+              },
+              attributes: ['sports_course', 'term', 'date'],
+              raw: true,
+            }),
+            HolidayList.findAll({ attributes: ['holiday', 'date', 'end_date'], raw: true }),
+          ])
+          : [[], []];
+        const loadedCancelledScheduleKeys = getHolidayScheduleKeys(loadedSchedules, holidayRanges);
 
         for (const loaded of allLoadedRecords) {
           const stuNum = (loaded.stu_num || '').trim();
@@ -1413,9 +1613,19 @@ const sportsAttendanceController = {
           if (existing || consolidatedData[key]) continue;
 
           // Not found — inject from loaded attendance directly
-          const attended = parseInt(loaded.attended_count, 10) || 0;
-          const absent = parseInt(loaded.absent_count, 10) || 0;
-          const total = attended + absent;
+          const recordedAttended = parseInt(loaded.attended_count, 10) || 0;
+          const recordedAbsent = parseInt(loaded.absent_count, 10) || 0;
+          const cancelledSessions = loadedSchedules.filter(schedule =>
+            schedule.sports_course === course &&
+            Number(schedule.term) === Number(loaded.term) &&
+            toISODate(schedule.date) <= getCurrentISTDate() &&
+            loadedCancelledScheduleKeys.has(
+              `${course}||${Number(loaded.term)}||${toISODate(schedule.date)}`
+            )
+          ).length;
+          const total = Math.max(0, recordedAttended + recordedAbsent - cancelledSessions);
+          const attended = Math.min(recordedAttended, total);
+          const absent = Math.max(0, total - attended);
           const pct = total > 0 ? ((attended / total) * 100).toFixed(2) + '%' : (parseFloat(loaded.attendance_percentage || 0).toFixed(2) + '%');
 
           consolidatedData[key] = {
@@ -1552,6 +1762,8 @@ const sportsAttendanceController = {
           grade: finalGrade,
         });
       });
+
+      addCancelledHolidayWorksheet(workbook, rows, cancelledHolidayDetails);
 
       // ─── MasterClassAttendance worksheet ──────────────────────────────────────
       const mcSheet = workbook.addWorksheet('MasterClassAttendance');
@@ -2180,10 +2392,11 @@ const sportsAttendanceController = {
 
       // 4. Query raw attendance rows from app.sports_attendance
       const rawQuery = `
-        SELECT sports_course, coach_name, student_name, stu_num, attendance, grade, term
+        SELECT sports_course, coach_name, student_name, stu_num, attendance, grade, term, punchdate
         FROM app.sports_attendance sa
       `;
       const allRows = await SportsAttendance.sequelize.query(rawQuery, { type: Sequelize.QueryTypes.SELECT });
+      const cancelledScheduleKeys = await getCancelledScheduleKeysForRows(allRows);
 
       // 5. Exclude dropped students — but protect loaded (external/offline) attendance
       let droppedSet = new Set();
@@ -2214,6 +2427,7 @@ const sportsAttendanceController = {
       }
 
       const activeRows = allRows.filter(row => {
+        if (isCancelledScheduledAttendance(row, cancelledScheduleKeys)) return false;
         const key = exemptionKey(row.stu_num, row.sports_course, row.term);
         if (loadedActiveSetUGrade.has(key)) return true;
         return !droppedSet.has(key);

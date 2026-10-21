@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS app.sports_class_cancellations (
     coach_name VARCHAR(60) DEFAULT NULL,
     
     -- Reason & Documentation
-    reason_category VARCHAR(50) NOT NULL,         -- WEATHER, FACILITY_UNAVAILABLE, FACULTY_ABSENT, MEDICAL_EXEMPTION, EVENT_DUTY, HOLIDAY, OTHER
+    reason_category VARCHAR(50) NOT NULL,         -- WEATHER, FACILITY_UNAVAILABLE, FACULTY_ABSENT, MEDICAL_EXEMPTION, EVENT_DUTY, HOLIDAY, SPORTS_CLASS_ENDED, OTHER
     reason_details TEXT DEFAULT NULL,             -- Optional notes/explanation
     
     -- Lifecycle & Status

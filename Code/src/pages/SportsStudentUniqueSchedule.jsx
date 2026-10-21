@@ -118,6 +118,7 @@ const REASON_CATEGORIES = [
   { code: 'MEDICAL_EXEMPTION', label: 'Medical Exemption / Excused Sick Leave' },
   { code: 'EVENT_DUTY', label: 'University Representation / Tournament Duty' },
   { code: 'HOLIDAY', label: 'Holiday / Campus Closure' },
+  { code: 'SPORTS_CLASS_ENDED', label: 'Sports Class Ended (Term / Season Over)' },
   { code: 'OTHER', label: 'Other Administrative Reason' },
 ];
 

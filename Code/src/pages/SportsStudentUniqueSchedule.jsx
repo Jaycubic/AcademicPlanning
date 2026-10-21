@@ -595,10 +595,18 @@ const ScheduleCalendar = ({ record, schedule: propSchedule, studentName: propStu
 };
 
 function SportsStudentUniqueSchedule() {
-  const [scheduleData, setScheduleData] = useState({ data: [], total: 0, page: 1, pages: 1 });
+  const [scheduleData, setScheduleData] = useState({
+    data: [],
+    total: 0,
+    page: 1,
+    pages: 1,
+    filters: { terms: [], coaches: [] },
+  });
   const [isLoading, setIsLoading] = useState(true);
   const [globalFilters, setGlobalFilters] = useState({ search: '' });
   const [sportsCourseFilter, setSportsCourseFilter] = useState('');
+  const [termFilter, setTermFilter] = useState('');
+  const [coachNameFilter, setCoachNameFilter] = useState('');
   const [sortField, setSortField] = useState('');
   const [sortDir, setSortDir] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -624,7 +632,7 @@ function SportsStudentUniqueSchedule() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [globalFilters, sportsCourseFilter, sortField, sortDir]);
+  }, [globalFilters, sportsCourseFilter, termFilter, coachNameFilter, sortField, sortDir]);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -636,7 +644,9 @@ function SportsStudentUniqueSchedule() {
           globalFilters.search,
           sportsCourseFilter,
           sortField,
-          sortDir
+          sortDir,
+          termFilter,
+          coachNameFilter
         );
         setScheduleData(data);
       } catch (error) {
@@ -652,7 +662,7 @@ function SportsStudentUniqueSchedule() {
       }
     };
     fetchData();
-  }, [currentPage, globalFilters, sportsCourseFilter, sortField, sortDir, toast]);
+  }, [currentPage, globalFilters, sportsCourseFilter, termFilter, coachNameFilter, sortField, sortDir, toast]);
 
   const goToPreviousPage = () => { if (currentPage > 1) setCurrentPage(currentPage - 1); };
   const goToNextPage = () => { if (currentPage < scheduleData.pages) setCurrentPage(currentPage + 1); };
@@ -795,8 +805,8 @@ function SportsStudentUniqueSchedule() {
           </Flex>
 
           {/* Controls */}
-          <Flex justify="space-between" align="center" mb={4}>
-            <HStack spacing={2}>
+          <Flex justify="space-between" align="center" mb={4} gap={3} wrap="wrap">
+            <HStack spacing={2} flexWrap="wrap">
               <InputGroup maxW="300px">
                 <InputLeftElement pointerEvents="none">
                   <MagnifyingGlassIcon className="h-5 w-5 text-gray.400" />
@@ -812,6 +822,30 @@ function SportsStudentUniqueSchedule() {
                 )}
                 {(!isLoading && searchInput !== globalFilters.search) && <InputRightElement><Spinner size="sm" /></InputRightElement>}
               </InputGroup>
+              <Select
+                aria-label="Filter by term"
+                placeholder="All terms"
+                value={termFilter}
+                onChange={e => setTermFilter(e.target.value)}
+                maxW="140px"
+                isDisabled={isLoading}
+              >
+                {(scheduleData.filters?.terms || []).map(term => (
+                  <option key={term} value={term}>Term {formatTerm(term)}</option>
+                ))}
+              </Select>
+              <Select
+                aria-label="Filter by coach name"
+                placeholder="All coaches"
+                value={coachNameFilter}
+                onChange={e => setCoachNameFilter(e.target.value)}
+                maxW="220px"
+                isDisabled={isLoading}
+              >
+                {(scheduleData.filters?.coaches || []).map(coach => (
+                  <option key={coach} value={coach}>{coach}</option>
+                ))}
+              </Select>
               {sportsCourseFilter && !isLoading && (
                 <Tooltip label="Clear sports course filter" hasArrow>
                   <IconButton

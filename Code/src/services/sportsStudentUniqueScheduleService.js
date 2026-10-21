@@ -16,10 +16,17 @@ class SportsStudentUniqueScheduleService {
     return deviceId;
   }
 
-  async getAll(page = 1, limit = 50, search = '', sportsCourseFilter = '', sortField = '', sortDir = '') {
+  async getAll(page = 1, limit = 50, search = '', sportsCourseFilter = '', sortField = '', sortDir = '', termFilter = '', coachNameFilter = '') {
     const deviceId = await this.getDeviceId();
     const headers = { 'x-device-id': deviceId };
-    const params = { page, limit, search, sports_course: sportsCourseFilter };
+    const params = {
+      page,
+      limit,
+      search,
+      sports_course: sportsCourseFilter,
+      term: termFilter,
+      coach_name: coachNameFilter,
+    };
     if (sortField) {
       params.sortField = sortField;
       params.sortDir = sortDir;

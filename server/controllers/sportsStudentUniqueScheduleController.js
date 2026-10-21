@@ -147,11 +147,27 @@ const sportsStudentUniqueScheduleController = {
       const offset = (page - 1) * limit;
       const search = req.query.search || '';
       const sportsCourseFilter = req.query.sports_course || '';
+      const termFilter = termKey(req.query.term);
+      const coachNameFilter = String(req.query.coach_name || '').trim().toLocaleLowerCase();
       const sortField = req.query.sortField || 'stu_num';
       const sortDir = req.query.sortDir || 'ASC';
 
       // Process fresh data real-time (applies smart logic for duplicates)
       let data = await processSchedules();
+      const terms = [...new Set(data.map(item => termKey(item.term)).filter(Boolean))]
+        .sort((a, b) => Number(a) - Number(b));
+      const coaches = [...new Set(data.map(item => String(item.coach_name || '').trim()).filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b));
+
+      if (termFilter) {
+        data = data.filter(item => termKey(item.term) === termFilter);
+      }
+
+      if (coachNameFilter) {
+        data = data.filter(item =>
+          String(item.coach_name || '').trim().toLocaleLowerCase() === coachNameFilter
+        );
+      }
 
       // Apply sports_course filter
       if (sportsCourseFilter) {
@@ -189,6 +205,7 @@ const sportsStudentUniqueScheduleController = {
         total,
         page,
         pages,
+        filters: { terms, coaches },
       });
     } catch (error) {
       console.error('Error fetching sports student unique schedules:', error);

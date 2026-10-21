@@ -44,6 +44,49 @@ class SportsStudentUniqueScheduleService {
     }
   }
 
+  async cancelClass(payload) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.post(`${API_URL}/cancel-class`, payload, {
+        headers,
+        withCredentials: true,
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  async revertCancellation(payload) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.post(`${API_URL}/revert-cancellation`, payload, {
+        headers,
+        withCredentials: true,
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
+  async getCancellations(params = {}) {
+    const deviceId = await this.getDeviceId();
+    const headers = { 'x-device-id': deviceId };
+    try {
+      const response = await axios.get(`${API_URL}/cancellations`, {
+        params,
+        headers,
+        withCredentials: true,
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error);
+    }
+  }
+
   handleError(error) {
     const errorDetails = {
       message: error.message,

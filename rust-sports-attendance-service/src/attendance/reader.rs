@@ -4,7 +4,7 @@ use sqlx::PgPool;
 use std::collections::HashSet;
 
 use super::{
-    GradeOverrideRow, LoadedAttendanceRow, MasterClassBoostRow, OverrideRow,
+    ClassCancellationRow, GradeOverrideRow, LoadedAttendanceRow, MasterClassBoostRow, OverrideRow,
     PunchRow, RegistrationRow, ScheduleRow, SessionRow, SpecialExemptionRow, StudentDataBundle,
 };
 

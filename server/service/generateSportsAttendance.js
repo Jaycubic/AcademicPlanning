@@ -12,6 +12,7 @@ const SportsLoadedAttendance = require('../models/SportsLoadedAttendance');
 const SportsMasterClassAttendanceBoost = require('../models/SportsMasterClassAttendanceBoost');
 const SportsMasterClassRegistration = require('../models/SportsMasterClassRegistration');
 const SportsCourseSetup = require('../models/SportsCourseSetup');
+const SportsClassCancellation = require('../models/SportsClassCancellation');
 const HolidayList = require('../models/HolidayList');
 const redisClient = require('../utils/redisClient');
 const {
@@ -162,6 +163,37 @@ async function rebuildAttendanceForStudent(stuNum) {
     `${course}||${Number(term)}||${toISODate(date)}`
   );
 
+  // ── Fetch active class cancellations (ALL students or INDIVIDUAL for this student) ──
+  let classCancellations = [];
+  try {
+    classCancellations = await SportsClassCancellation.findAll({
+      where: {
+        is_active: true,
+        [Op.or]: [
+          { cancellation_scope: 'ALL' },
+          { cancellation_scope: 'INDIVIDUAL', stu_num: stuNum },
+        ],
+      },
+      raw: true,
+    });
+  } catch (cancelErr) {
+    logger.warn({ stuNum, err: cancelErr.message }, 'Failed to fetch class cancellations in attendance generator');
+  }
+
+  const isClassCancelledForStudent = (course, term, date) => {
+    const isoDate = toISODate(date);
+    const ddmmyyyy = formatDateToDDMMYYYY(isoDate);
+    return classCancellations.some(c => {
+      const matchCourse = (c.sports_course || '').trim() === (course || '').trim();
+      const matchTerm = Number(c.term) === Number(term);
+      const matchDate = (c.cancellation_date === isoDate || c.punchdate === ddmmyyyy);
+      if (!matchCourse || !matchTerm || !matchDate) return false;
+      if (c.cancellation_scope === 'ALL') return true;
+      if (c.cancellation_scope === 'INDIVIDUAL' && (c.stu_num || '').trim() === stuNum.trim()) return true;
+      return false;
+    });
+  };
+
   // Group sessions by "course||term" as well as "course"
   const sessionsMap = allSessions.reduce((acc, s) => {
     const key = `${s.sports_course}||${s.term}`;
@@ -272,7 +304,7 @@ async function rebuildAttendanceForStudent(stuNum) {
       ).values(),
     ];
     const cancelledSessionCount = scheduledSessions.filter(session =>
-      isCancelledSchedule(sports_course, term, session.date)
+      isCancelledSchedule(sports_course, term, session.date) || isClassCancelledForStudent(sports_course, term, session.date)
     ).length;
     const totalSessions = Math.max(0, recordedPresent + recordedAbsent - cancelledSessionCount);
     const P = Math.min(recordedPresent, totalSessions);
@@ -292,7 +324,7 @@ async function rebuildAttendanceForStudent(stuNum) {
 
     // Retrieve available course schedule sessions (may be empty for external courses)
     let courseSessions = (sessionsMap[schedKey] || sessionsMap[sports_course] || [])
-      .filter(session => !isCancelledSchedule(sports_course, term, session.date))
+      .filter(session => !isCancelledSchedule(sports_course, term, session.date) && !isClassCancelledForStudent(sports_course, term, session.date))
       .slice();
     const seenDates = new Set();
     courseSessions = courseSessions.filter(s => {
@@ -421,6 +453,7 @@ async function rebuildAttendanceForStudent(stuNum) {
     const courseSessions = (sessionsMap[schedKey] || []).filter(session => {
       const sessionDate = new Date(session.date);
       if (isCancelledSchedule(sports_course, term, session.date)) return false;
+      if (isClassCancelledForStudent(sports_course, term, session.date)) return false;
       if (strictStartDate && sessionDate < strictStartDate) return false;
       if (strictEndDate) {
         const effectiveEnd = strictEndDate < currentDateTime ? strictEndDate : currentDateTime;
@@ -644,12 +677,49 @@ async function generateSportsAttendance() {
       logger.warn({ err: e.message }, 'Failed to check changed loaded attendances in cron');
     }
 
+    // Get changed class cancellations
+    let changedCancellations = [];
+    const cancellationStuNums = [];
+    try {
+      changedCancellations = await SportsClassCancellation.findAll({
+        where: {
+          [Op.or]: [
+            { created_at: { [Op.gt]: lastSync } },
+            { updated_at: { [Op.gt]: lastSync } },
+          ],
+        },
+        raw: true,
+      });
+
+      for (const cancel of changedCancellations) {
+        if (cancel.cancellation_scope === 'INDIVIDUAL' && cancel.stu_num) {
+          cancellationStuNums.push(cancel.stu_num.trim());
+        } else if (cancel.cancellation_scope === 'ALL') {
+          // Query all students enrolled in this course & term
+          const enrolled = await SportsRegisteredStudents.findAll({
+            where: {
+              sports_course: cancel.sports_course,
+              term: cancel.term,
+            },
+            attributes: ['stu_num'],
+            raw: true,
+          });
+          enrolled.forEach(s => {
+            if (s.stu_num) cancellationStuNums.push(s.stu_num.trim());
+          });
+        }
+      }
+    } catch (cErr) {
+      logger.warn({ err: cErr.message }, 'Failed to check changed cancellations in cron');
+    }
+
     // Collect unique affected stu_nums
     const affectedStuNums = [...new Set([
       ...changedPunches.map(p => p.stu_num?.trim()).filter(Boolean),
       ...changedSchedules.map(s => s.stu_num?.trim()).filter(Boolean),
       ...changedRegistrations.map(r => r.stu_num?.trim()).filter(Boolean),
       ...changedLoaded.map(l => l.stu_num?.trim()).filter(Boolean),
+      ...cancellationStuNums.filter(Boolean),
     ])];
 
     if (affectedStuNums.length === 0) {

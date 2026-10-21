@@ -155,6 +155,17 @@ export const AttendanceCalendar = ({ studentDetails, initialTerm = '', isOpen, o
   };
 
   const handleBadgeClick = (sport, dateKey, dateData) => {
+    if (dateData.attendance === 'CANCELLED') {
+      const scope = dateData.cancellation_scope === 'ALL' ? 'ALL students in class' : 'Individual student';
+      toast({
+        title: 'Class Cancelled',
+        description: `This session was cancelled for ${scope}. Reason: ${dateData.cancellation_reason || 'N/A'}${dateData.cancellation_details ? ` - ${dateData.cancellation_details}` : ''}. It is excluded from total classes and attendance. To restore, use the Sports Schedule calendar.`,
+        status: 'info',
+        duration: 5000,
+        isClosable: true,
+      });
+      return;
+    }
     if (!canEdit) return;
     if (dateData.attendance === 'A') {
       // Override: Absent → Present
@@ -269,6 +280,8 @@ export const AttendanceCalendar = ({ studentDetails, initialTerm = '', isOpen, o
     switch (attendance) {
       case 'HOLIDAY':
         return { bg: 'orange.100', color: 'orange.800', border: '1px solid #F6AD55' };
+      case 'CANCELLED':
+        return { bg: '#ED8936', color: 'white', border: '1px solid #C05621' };
       case 'P':
         if (dateData && dateData.is_override) {
           // Manual Present — distinct dashed style
@@ -360,6 +373,9 @@ export const AttendanceCalendar = ({ studentDetails, initialTerm = '', isOpen, o
               if (dateData.attendance === 'HOLIDAY') {
                 badgeContent = <>{day}<Text as="span" fontSize="2xs" ml={0.5} aria-label="Holiday">☀️</Text></>;
               }
+              if (dateData.attendance === 'CANCELLED') {
+                badgeContent = <>{day}<Text as="span" fontSize="2xs" ml={0.5} aria-label="Cancelled">🚫</Text></>;
+              }
               if (dateData.attendance === 'ENROLLED') badgeContent = 'ENR';
               if (dateData.attendance === 'DROPPED') badgeContent = 'DRO';
               if (dateData.attendance === 'MC' || dateData.is_masterclass) {
@@ -371,9 +387,12 @@ export const AttendanceCalendar = ({ studentDetails, initialTerm = '', isOpen, o
             }
 
             // Determine if this badge is clickable
-            const isClickable = sportEditable && dateData && (
-              dateData.attendance === 'A' || // Can override absent
-              (dateData.attendance === 'P' && dateData.is_override) // Can revert manual P
+            const isClickable = dateData && (
+              (sportEditable && (
+                dateData.attendance === 'A' || // Can override absent
+                (dateData.attendance === 'P' && dateData.is_override) // Can revert manual P
+              )) ||
+              dateData.attendance === 'CANCELLED' // Can click to inspect cancellation
             );
 
             const badgeWidth = dateData?.is_masterclass
@@ -422,6 +441,8 @@ export const AttendanceCalendar = ({ studentDetails, initialTerm = '', isOpen, o
               if (isClickable) tooltipText += '\nClick to mark Present';
             } else if (dateData.attendance === 'F') {
               tooltipText += `, Scheduled`;
+            } else if (dateData.attendance === 'CANCELLED') {
+              tooltipText += `, Class Cancelled (${dateData.cancellation_scope === 'ALL' ? 'All Students in Class' : 'Individual Student'})\nReason: ${dateData.cancellation_reason || 'N/A'}${dateData.cancellation_details ? ` - ${dateData.cancellation_details}` : ''}\n(Excluded from attendance count and Excel)`;
             } else if (dateData.attendance === 'HOLIDAY') {
               tooltipText += `, ${dateData.holiday_name || 'Holiday'} — class cancelled and excluded from attendance`;
             } else if (dateData.attendance === 'ENROLLED') {
@@ -584,6 +605,7 @@ export const AttendanceCalendar = ({ studentDetails, initialTerm = '', isOpen, o
               <Badge bg="#2ECC71" color="white" px={3} py={1} border="2px dashed #1a9c56">Present ✏️ (Manual)</Badge>
               <Badge bg="#95A5A6" color="black" px={3} py={1}>Absent</Badge>
               <Badge bg="#D5D8DC" color="white" px={3} py={1}>Scheduled</Badge>
+              <Badge bg="#ED8936" color="white" px={3} py={1}>Cancelled 🚫 (Excluded)</Badge>
               <Badge bg="orange.100" color="orange.800" px={3} py={1}>Holiday ☀️</Badge>
               <Badge bg="#319795" color="white" px={3} py={1}>Enrolled</Badge>
               <Badge bg="#DD6B20" color="white" px={3} py={1}>Dropped</Badge>

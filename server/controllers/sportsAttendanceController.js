@@ -8,6 +8,7 @@ const SportsSpecialExemption = require('../models/SportsSpecialExemption');
 const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const SportsLoadedAttendance = require('../models/SportsLoadedAttendance');
 const SportsCourseSetup = require('../models/SportsCourseSetup');
+const SportsClassCancellation = require('../models/SportsClassCancellation');
 const HolidayList = require('../models/HolidayList');
 const SportsMasterClassAttendanceBoost = require('../models/SportsMasterClassAttendanceBoost');
 const SportsMasterClassEvent = require('../models/SportsMasterClassEvent');
@@ -979,8 +980,35 @@ async function getStudentCalendar(stuNum) {
   });
   const holidays = await HolidayList.findAll({ raw: true });
   const cancelledScheduleKeys = getHolidayScheduleKeys(schedules, holidays);
+
+  // Fetch active class cancellations (ALL students or INDIVIDUAL for this student)
+  let activeClassCancellations = [];
+  try {
+    activeClassCancellations = await SportsClassCancellation.findAll({
+      where: {
+        is_active: true,
+        [Op.or]: [
+          { cancellation_scope: 'ALL', sports_course: { [Op.in]: courseStrings } },
+          { cancellation_scope: 'INDIVIDUAL', stu_num: stuNum },
+        ],
+      },
+      raw: true,
+    });
+  } catch (cancelErr) {
+    console.error('Error fetching class cancellations for calendar:', cancelErr.message);
+  }
+
+  const isCancelledClassDate = (course, term, punchdate) => {
+    return activeClassCancellations.some(c =>
+      (c.sports_course || '').trim() === (course || '').trim() &&
+      Number(c.term) === Number(term) &&
+      c.punchdate === punchdate &&
+      (c.cancellation_scope === 'ALL' || (c.cancellation_scope === 'INDIVIDUAL' && (c.stu_num || '').trim() === String(stuNum).trim()))
+    );
+  };
+
   const activeAttendances = attendances.filter(
-    row => !isCancelledScheduledAttendance(row, cancelledScheduleKeys)
+    row => !isCancelledScheduledAttendance(row, cancelledScheduleKeys) && !isCancelledClassDate(row.sports_course, row.term, row.punchdate)
   );
 
   // Fetch active overrides for this student to mark in calendar
@@ -1015,6 +1043,30 @@ async function getStudentCalendar(stuNum) {
       weekday: date.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }),
       attendance: 'HOLIDAY',
       holiday_name: holiday?.holiday || 'Holiday',
+    };
+  });
+
+  // Annotate calendar dates with class cancellations
+  activeClassCancellations.forEach(cancel => {
+    const group = calendarGroups.find(item =>
+      (item.sports_course || '').trim() === (cancel.sports_course || '').trim() &&
+      Number(item.term) === Number(cancel.term)
+    );
+    if (!group) return;
+    const dateKey = cancel.punchdate;
+    const dateObj = new Date(`${cancel.cancellation_date}T00:00:00Z`);
+    const weekday = !isNaN(dateObj.getTime()) ? dateObj.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }) : '';
+    group.dates[dateKey] = {
+      date: dateKey,
+      weekday: group.dates[dateKey]?.weekday || weekday,
+      attendance: 'CANCELLED',
+      color: '#E67E22',
+      is_cancelled: true,
+      cancellation_id: cancel.id,
+      cancellation_scope: cancel.cancellation_scope,
+      cancellation_reason: cancel.reason_category,
+      cancellation_details: cancel.reason_details,
+      cancelled_by: cancel.cancelled_by_username,
     };
   });
 
@@ -1244,6 +1296,7 @@ async function getStudentCalendar(stuNum) {
     summary: summary,
     grade_overrides: activeGradeOverrides,
     special_exemptions: activeSpecialExemptions,
+    class_cancellations: activeClassCancellations,
     masterclass_boosts: masterclassBoosts.filter(b => b.attended).map(b => ({
       event_name: b.registration?.event?.event_name,
       event_date: b.registration?.event?.event_date,

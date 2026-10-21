@@ -106,6 +106,17 @@ pub struct MasterClassBoostRow {
     pub boost_percentage: BigDecimal,
 }
 
+/// Represents a schedule class cancellation (individual student or all students in class).
+#[derive(Debug, Clone, sqlx::FromRow, Serialize, Deserialize)]
+pub struct ClassCancellationRow {
+    pub cancellation_scope: String,
+    pub sports_course: String,
+    pub term: BigDecimal,
+    pub cancellation_date: NaiveDate,
+    pub punchdate: String,
+    pub stu_num: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AttendanceRecord {
     pub stu_num: String,
@@ -136,6 +147,8 @@ pub struct StudentDataBundle {
     pub special_exemptions: Vec<SpecialExemptionRow>,
     /// Verified / manually marked MasterClass attendance boosts
     pub masterclass_boosts: Vec<MasterClassBoostRow>,
+    /// Active class cancellations (individual or class-wide)
+    pub class_cancellations: Vec<ClassCancellationRow>,
 }
 
 

@@ -8,4 +8,9 @@ const { validateToken } = require('../middleware/auth');
 router.get('/', validateToken, sportsStudentUniqueScheduleController.getAll);
 router.get('/unique', validateToken, sportsStudentUniqueScheduleController.getUniqueSportsCourses);
 
+// Class cancellation routes
+router.post('/cancel-class', validateToken, sportsStudentUniqueScheduleController.cancelClass);
+router.post('/revert-cancellation', validateToken, sportsStudentUniqueScheduleController.revertCancellation);
+router.get('/cancellations', validateToken, sportsStudentUniqueScheduleController.getCancellations);
+
 module.exports = router;

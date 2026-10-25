@@ -55,11 +55,11 @@ export const NAVIGATION_DATA = [
     name: 'Academic Audit',
     icon: ClipboardDocumentListIcon,
     children: [
-      { name: 'Undergraduate Audit', href: '/auditing-console', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user'] },
-      { name: 'Postgraduate & Masters Audit', href: '/pg-auditing-console', icon: ClipboardDocumentListIcon, roles: ['admin', 'Faculty', 'user'] },
-      { name: 'Communication Dashboard', href: '/audit-communication', icon: EnvelopeIcon, roles: ['admin', 'Faculty', 'user'] },
-      { name: 'UG Data Upload', href: '/degree-progress-audit', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
-      { name: 'PG Data Upload', href: '/pg-degree-progress-audit', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
+      { name: 'Undergraduate Audit', href: '/auditing-console', icon: ClipboardDocumentListIcon, roles: ['admin', 'user'] },
+      { name: 'Postgraduate & Masters Audit', href: '/pg-auditing-console', icon: ClipboardDocumentListIcon, roles: ['admin', 'user'] },
+      { name: 'Communication Dashboard', href: '/audit-communication', icon: EnvelopeIcon, roles: ['admin', 'user'] },
+      { name: 'UG Data Upload', href: '/degree-progress-audit', icon: BookOpenIcon, roles: ['admin', 'user'] },
+      { name: 'PG Data Upload', href: '/pg-degree-progress-audit', icon: BookOpenIcon, roles: ['admin', 'user'] },
     ],
   },
 
@@ -69,12 +69,12 @@ export const NAVIGATION_DATA = [
     name: 'Academic References',
     icon: CircleStackIcon,
     children: [
-      { name: 'Annexure Records', href: '/annexure', icon: DocumentIcon, roles: ['admin', 'Faculty', 'user'] },
-      { name: 'Major & Minor Records', href: '/majorminor', icon: AcademicCapIcon, roles: ['admin', 'Faculty'] },
-      { name: 'Foundation Core Records', href: '/foundation-core-planning', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
-      { name: 'Specialization Prerequisites', href: '/specs-course-preq', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
-      { name: 'Study Abroad Data Upload', href: '/study-abroad', icon: MapPinIcon, roles: ['admin', 'Faculty', 'user'] },
-      { name: 'Negative Prerequisites Records', href: '/negative-courses', icon: XMarkIcon, roles: ['admin', 'Faculty', 'user'] },
+      { name: 'Annexure Records', href: '/annexure', icon: DocumentIcon, roles: ['admin', 'user'] },
+      { name: 'Major & Minor Records', href: '/majorminor', icon: AcademicCapIcon, roles: ['admin'] },
+      { name: 'Foundation Core Records', href: '/foundation-core-planning', icon: BookOpenIcon, roles: ['admin', 'user'] },
+      { name: 'Specialization Prerequisites', href: '/specs-course-preq', icon: BookOpenIcon, roles: ['admin', 'user'] },
+      { name: 'Study Abroad Data Upload', href: '/study-abroad', icon: MapPinIcon, roles: ['admin', 'user'] },
+      { name: 'Negative Prerequisites Records', href: '/negative-courses', icon: XMarkIcon, roles: ['admin', 'user'] },
     ],
   },
 
@@ -86,7 +86,7 @@ export const NAVIGATION_DATA = [
     children: [
       { name: 'Student Master Records', href: '/student-master', icon: UsersIcon, roles: ['admin', 'Student', 'user', 'Council', 'AdminLite'] },
       { name: 'Academic Cluster Records', href: '/academic-cluster', icon: BuildingOfficeIcon, roles: ['admin', 'AdminLite'] },
-      { name: 'Course Area Master', href: '/coursearea-master', icon: BookOpenIcon, roles: ['admin', 'Faculty', 'user'] },
+      { name: 'Course Area Master', href: '/coursearea-master', icon: BookOpenIcon, roles: ['admin', 'user'] },
     ],
   },
 

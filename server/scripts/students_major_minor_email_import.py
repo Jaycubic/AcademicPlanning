@@ -162,8 +162,6 @@ def create_engine():
             f"{quote_plus(required['DBP_PASSWORD'])}@{required['DBP_HOST']}:"
             f"{required['DBP_PORT']}/{required['DBP_NAME']}"
         )
-    if os.getenv("TABLE_NAME", TARGET_TABLE) != TARGET_TABLE:
-        raise RuntimeError(f"TABLE_NAME must be {TARGET_TABLE}")
     return sqlalchemy_create_engine(database_url, pool_pre_ping=True)
 
 

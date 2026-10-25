@@ -15,7 +15,6 @@ from decimal import Decimal, InvalidOperation
 from email.header import decode_header, make_header
 from email.utils import parseaddr
 from pathlib import Path
-from urllib.parse import quote_plus
 from zoneinfo import ZoneInfo
 
 
@@ -146,27 +145,26 @@ def load_environment():
 def create_engine():
     try:
         from sqlalchemy import create_engine as sqlalchemy_create_engine
+        from sqlalchemy.engine import URL
     except ImportError as error:
         raise RuntimeError("SQLAlchemy and psycopg2 are required; install the Python importer requirements") from error
 
-    database_url = os.getenv("DATABASE_URL")
-    if not database_url:
-        required = {
-            "DBP_NAME": os.getenv("DBP_NAME"),
-            "DBP_USER": os.getenv("DBP_USER"),
-            "DBP_PASSWORD": os.getenv("DBP_PASSWORD"),
-            "DBP_HOST": os.getenv("DBP_HOST"),
-            "DBP_PORT": os.getenv("DBP_PORT", "5432"),
-        }
-        missing = [key for key, value in required.items() if not value]
-        if missing:
-            raise RuntimeError(f"Missing database configuration: {', '.join(missing)}")
-        database_url = (
-            f"postgresql+psycopg2://{quote_plus(required['DBP_USER'])}:"
-            f"{quote_plus(required['DBP_PASSWORD'])}@{required['DBP_HOST']}:"
-            f"{required['DBP_PORT']}/{required['DBP_NAME']}"
-        )
-    return sqlalchemy_create_engine(database_url, pool_pre_ping=True)
+    database_url = URL.create(
+        "postgresql+psycopg2",
+        username=os.getenv("DBP_USER") or "postgres",
+        password=os.getenv("DBP_PASSWORD") or "",
+        host=os.getenv("DBP_HOST") or "127.0.0.1",
+        port=int(os.getenv("DBP_PORT") or "5432"),
+        database=os.getenv("DBP_NAME") or "academicplanning",
+    )
+    return sqlalchemy_create_engine(
+        database_url,
+        echo=False,
+        pool_size=10,
+        max_overflow=0,
+        pool_timeout=30,
+        pool_recycle=10,
+    )
 
 
 def create_gmail_service(engine):

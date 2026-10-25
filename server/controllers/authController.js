@@ -18,6 +18,48 @@ const oAuth2Client = new google.auth.OAuth2(
   process.env.GOOGLE_REDIRECT_URI
 );
 
+const POAMS_GMAIL_ACCOUNT = 'poams@flame.edu.in';
+const BASIC_GOOGLE_SCOPES = [
+  'https://www.googleapis.com/auth/userinfo.email',
+  'https://www.googleapis.com/auth/userinfo.profile',
+  'openid',
+];
+
+function getGoogleScopes(roleName, email, isVerificationFallback = false) {
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  if (roleName === 'user' && normalizedEmail === POAMS_GMAIL_ACCOUNT) {
+    return [...BASIC_GOOGLE_SCOPES, 'https://www.googleapis.com/auth/gmail.readonly'];
+  }
+
+  if (normalizedEmail === 'recruitments@flame.edu.in') {
+    if (isVerificationFallback) {
+      return [
+        'https://www.googleapis.com/auth/userinfo.email',
+        'https://www.googleapis.com/auth/userinfo.profile',
+        'https://www.googleapis.com/auth/gmail.readonly',
+        'https://www.googleapis.com/auth/spreadsheets',
+        'https://www.googleapis.com/auth/calendar',
+        'https://www.googleapis.com/auth/drive.readonly',
+        'https://www.googleapis.com/auth/forms.responses.readonly',
+      ];
+    }
+    return [
+      'https://www.googleapis.com/auth/userinfo.email',
+      'https://www.googleapis.com/auth/userinfo.profile',
+      'https://mail.google.com/',
+      'https://www.googleapis.com/auth/gmail.modify',
+      'https://www.googleapis.com/auth/gmail.compose',
+      'https://www.googleapis.com/auth/gmail.readonly',
+      'https://www.googleapis.com/auth/spreadsheets',
+      'https://www.googleapis.com/auth/calendar',
+      'https://www.googleapis.com/auth/drive',
+      'https://www.googleapis.com/auth/forms.responses.readonly',
+    ];
+  }
+
+  return BASIC_GOOGLE_SCOPES;
+}
+
 // Nodemailer transporter setup
 const transporter = nodemailer.createTransport({
   host: 'smtp.gmail.com',
@@ -220,25 +262,7 @@ const authController = {
         console.log('Google sign-in required for role:', role.name);
         const deviceId = req.body.deviceId || 'unknown';
         const isSportsSecretary = role.name === 'SportsSecretary';
-        const isRecruitment = user.email && user.email.toLowerCase() === 'recruitments@flame.edu.in';
-        const scopes = isRecruitment
-          ? [
-              'https://www.googleapis.com/auth/userinfo.email',
-              'https://www.googleapis.com/auth/userinfo.profile',
-              'https://mail.google.com/',
-              'https://www.googleapis.com/auth/gmail.modify',
-              'https://www.googleapis.com/auth/gmail.compose',
-              'https://www.googleapis.com/auth/gmail.readonly',
-              'https://www.googleapis.com/auth/spreadsheets',
-              'https://www.googleapis.com/auth/calendar',
-              'https://www.googleapis.com/auth/drive',
-              'https://www.googleapis.com/auth/forms.responses.readonly',
-            ]
-          : [
-              'https://www.googleapis.com/auth/userinfo.email',
-              'https://www.googleapis.com/auth/userinfo.profile',
-              'openid',
-            ];
+        const scopes = getGoogleScopes(role.name, user.email);
         const authUrl = oAuth2Client.generateAuthUrl({
           access_type: 'offline',
           prompt: 'consent',
@@ -580,6 +604,7 @@ const authController = {
     const deviceId = req.query.deviceId || 'unknown';
     const email = req.query.email || null;
     let isSportsSecretary = req.query.role === 'SportsSecretary';
+    let requestedRoleName = null;
 
     // ── Silent auth: if email provided, try using stored refresh token ──
     if (email) {
@@ -587,6 +612,7 @@ const authController = {
         const user = await User.findOne({ where: { email } });
         if (user) {
           const role = await Role.findByPk(user.role_id);
+          requestedRoleName = role?.name || null;
           if (role && role.name === 'SportsSecretary') {
             isSportsSecretary = true;
           }
@@ -600,41 +626,51 @@ const authController = {
             silentClient.setCredentials({ refresh_token: user.refresh_token });
             try {
               const { credentials } = await silentClient.refreshAccessToken();
-              // Update stored tokens
-              await user.update({
-                access_token: credentials.access_token,
-                refresh_token: credentials.refresh_token || user.refresh_token,
-                expiry_date: credentials.expiry_date ? new Date(credentials.expiry_date) : null,
-                updated_at: new Date()
-              });
-              // Generate app JWT + cookies (same as googleCallback)
-              const { encryptedToken, exp, fingerprintHash } = generateEncryptedAccessToken(user, role.name, req, deviceId);
-              const refreshToken = generateRefreshToken();
-              await redisClient.set(`refresh:${refreshToken}`, JSON.stringify({ userId: user.id, fpHash: fingerprintHash }), { EX: 604800 });
-              res.cookie('refreshToken', refreshToken, {
-                httpOnly: true,
-                secure: true,
-                sameSite: 'strict',
-                maxAge: 604800000
-              });
-              res.cookie('accessToken', encryptedToken, {
-                httpOnly: true,
-                secure: true,
-                sameSite: 'strict',
-                maxAge: (exp * 1000 - Date.now())
-              });
-              console.log('Silent Google auth succeeded for:', email);
-              return res.json({
-                message: 'success',
-                token: encryptedToken,
-                expiresAt: exp,
-                user: {
-                  id: user.id,
-                  username: user.username,
-                  email: user.email,
-                  role: role.name,
-                },
-              });
+              const needsGmailReadonly =
+                role.name === 'user' &&
+                String(user.email || '').trim().toLowerCase() === POAMS_GMAIL_ACCOUNT;
+              const grantedScopes = needsGmailReadonly && credentials.access_token
+                ? await silentClient.getTokenInfo(credentials.access_token)
+                : null;
+              const hasGmailReadonly = !needsGmailReadonly ||
+                grantedScopes?.scopes?.includes('https://www.googleapis.com/auth/gmail.readonly');
+
+              if (hasGmailReadonly) {
+                await user.update({
+                  access_token: credentials.access_token,
+                  refresh_token: credentials.refresh_token || user.refresh_token,
+                  expiry_date: credentials.expiry_date ? new Date(credentials.expiry_date) : null,
+                  updated_at: new Date()
+                });
+                const { encryptedToken, exp, fingerprintHash } = generateEncryptedAccessToken(user, role.name, req, deviceId);
+                const refreshToken = generateRefreshToken();
+                await redisClient.set(`refresh:${refreshToken}`, JSON.stringify({ userId: user.id, fpHash: fingerprintHash }), { EX: 604800 });
+                res.cookie('refreshToken', refreshToken, {
+                  httpOnly: true,
+                  secure: true,
+                  sameSite: 'strict',
+                  maxAge: 604800000
+                });
+                res.cookie('accessToken', encryptedToken, {
+                  httpOnly: true,
+                  secure: true,
+                  sameSite: 'strict',
+                  maxAge: (exp * 1000 - Date.now())
+                });
+                console.log('Silent Google auth succeeded for:', email);
+                return res.json({
+                  message: 'success',
+                  token: encryptedToken,
+                  expiresAt: exp,
+                  user: {
+                    id: user.id,
+                    username: user.username,
+                    email: user.email,
+                    role: role.name,
+                  },
+                });
+              }
+              console.log('Requesting Google consent to add Gmail readonly for:', email);
             } catch (refreshErr) {
               console.log('Silent auth refresh failed for', email, '- falling through to OAuth redirect:', refreshErr.message);
               // Fall through to standard OAuth flow
@@ -648,25 +684,11 @@ const authController = {
     }
 
     // ── Standard OAuth flow: redirect to Google consent ──
-    const isRecruitment = req.query.role === 'recruitment' || req.query.scope === 'recruitment' || (email && email.toLowerCase() === 'recruitments@flame.edu.in');
-    const scopes = isRecruitment
-      ? [
-          'https://www.googleapis.com/auth/userinfo.email',
-          'https://www.googleapis.com/auth/userinfo.profile',
-          'https://mail.google.com/',
-          'https://www.googleapis.com/auth/gmail.modify',
-          'https://www.googleapis.com/auth/gmail.compose',
-          'https://www.googleapis.com/auth/gmail.readonly',
-          'https://www.googleapis.com/auth/spreadsheets',
-          'https://www.googleapis.com/auth/calendar',
-          'https://www.googleapis.com/auth/drive',
-          'https://www.googleapis.com/auth/forms.responses.readonly',
-        ]
-      : [
-          'https://www.googleapis.com/auth/userinfo.email',
-          'https://www.googleapis.com/auth/userinfo.profile',
-          'openid',
-        ];
+    const isRecruitmentRequest =
+      req.query.role === 'recruitment' || req.query.scope === 'recruitment';
+    const scopes = isRecruitmentRequest
+      ? getGoogleScopes(null, 'recruitments@flame.edu.in')
+      : getGoogleScopes(requestedRoleName, email);
 
     const authUrlOptions = {
       access_type: 'offline',
@@ -1070,22 +1092,7 @@ const authController = {
       }
       if (needsRedirect) {
         const isSportsSecretary = role && role.name === 'SportsSecretary';
-        const isRecruitment = user.email && user.email.toLowerCase() === 'recruitments@flame.edu.in';
-        const scopes = (isSportsSecretary || !isRecruitment)
-          ? [
-              'https://www.googleapis.com/auth/userinfo.email',
-              'https://www.googleapis.com/auth/userinfo.profile',
-              'openid',
-            ]
-          : [
-              'https://www.googleapis.com/auth/userinfo.email',
-              'https://www.googleapis.com/auth/userinfo.profile',
-              'https://www.googleapis.com/auth/gmail.readonly',
-              'https://www.googleapis.com/auth/spreadsheets',
-              'https://www.googleapis.com/auth/calendar',
-              'https://www.googleapis.com/auth/drive.readonly',
-              'https://www.googleapis.com/auth/forms.responses.readonly',
-            ];
+        const scopes = getGoogleScopes(role.name, user.email, true);
         const authUrl = oAuth2Client.generateAuthUrl({
           access_type: 'offline',
           prompt: 'consent',

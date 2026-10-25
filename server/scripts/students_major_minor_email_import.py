@@ -176,7 +176,7 @@ def create_gmail_service(engine):
 
     client_id = os.getenv("GOOGLE_CLIENT_ID")
     client_secret = os.getenv("GOOGLE_CLIENT_SECRET")
-    gmail_account = os.getenv("GMAIL_USER_EMAIL", DEFAULT_GMAIL_ACCOUNT).strip()
+    gmail_account = DEFAULT_GMAIL_ACCOUNT
     if not client_id or not client_secret:
         raise RuntimeError("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be configured")
 

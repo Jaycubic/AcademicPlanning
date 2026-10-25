@@ -358,9 +358,9 @@ def process_for_date(engine, service, target_date):
     count, initial_import = import_message(engine, message["id"], csv_bytes)
     if count:
         action = "initial snapshot loaded" if initial_import else "records upserted"
-        logging.info("%s: %d Student records %s", TARGET_TABLE, count, action)
+        logging.info("SUCCESS: %s: %d Student records %s", TARGET_TABLE, count, action)
     else:
-        logging.info("Gmail message %s was already imported", message["id"])
+        logging.info("SUCCESS: Gmail message %s was already imported", message["id"])
     return True
 
 
@@ -381,40 +381,64 @@ def run_scheduler():
     poll_seconds = max(5, int(os.getenv("POLL_INTERVAL", "20")))
     window_minutes = max(1, int(os.getenv("IMPORT_WINDOW_MINUTES", "15")))
 
+    today = datetime.now(KOLKATA).date()
+    try:
+        if not process_for_date(engine, service, today):
+            logging.info("Startup check: no matching report email available yet")
+    except Exception:
+        logging.exception("Startup import attempt failed; nightly schedule remains active")
+
     while True:
         now = datetime.now(KOLKATA)
         start = datetime.combine(now.date(), datetime_time(23, 0), tzinfo=KOLKATA)
         end = start + timedelta(minutes=window_minutes)
         if now < start:
+            logging.info("Next scheduled import window starts at %s", start.isoformat())
             time.sleep(max(1, (start - now).total_seconds()))
             continue
+
         if now > end:
             try:
                 if not process_for_date(engine, service, now.date()):
-                    logging.warning("No matching report email was found for today")
+                    logging.info("No matching report email found for today's scheduled import")
             except Exception:
-                logging.exception("Late same-day import attempt failed")
-        else:
-            imported_or_failed = False
-            while datetime.now(KOLKATA) <= end:
-                try:
-                    if process_for_date(engine, service, now.date()):
-                        imported_or_failed = True
-                        break
-                except Exception:
-                    logging.exception("Students Major/Minor email import failed")
+                logging.exception("Late scheduled import attempt failed")
+            next_day = now.date() + timedelta(days=1)
+            start = datetime.combine(next_day, datetime_time(23, 0), tzinfo=KOLKATA)
+            logging.info("Next scheduled import window starts at %s", start.isoformat())
+            time.sleep(max(1, (start - datetime.now(KOLKATA)).total_seconds()))
+            continue
+
+        logging.info("Scheduled import window is open; checking for today's report")
+        imported_or_failed = False
+        while datetime.now(KOLKATA) <= end:
+            try:
+                if process_for_date(engine, service, now.date()):
                     imported_or_failed = True
                     break
-                time.sleep(poll_seconds)
-            if not imported_or_failed:
-                logging.warning("No matching report email was found during today's import window")
+            except Exception:
+                logging.exception("Students Major/Minor scheduled import failed")
+                imported_or_failed = True
+                break
+            time.sleep(poll_seconds)
+        if not imported_or_failed:
+            logging.info("No matching report email arrived during today's import window")
 
-        tomorrow = datetime.combine(
-            now.date() + timedelta(days=1),
-            datetime_time(23, 0),
-            tzinfo=KOLKATA,
-        )
-        time.sleep(max(1, (tomorrow - datetime.now(KOLKATA)).total_seconds()))
+
+class BelowErrorFilter(logging.Filter):
+    def filter(self, record):
+        return record.levelno < logging.ERROR
+
+
+def configure_logging():
+    stdout_handler = logging.StreamHandler(sys.stdout)
+    stdout_handler.addFilter(BelowErrorFilter())
+    stderr_handler = logging.StreamHandler(sys.stderr)
+    logging.basicConfig(
+        level=os.getenv("LOG_LEVEL", "INFO").upper(),
+        format="%(asctime)s %(levelname)s %(message)s",
+        handlers=[stdout_handler, stderr_handler],
+    )
 
 
 def main():
@@ -425,10 +449,7 @@ def main():
         help="Import today's matching email once, then exit",
     )
     args = parser.parse_args()
-    logging.basicConfig(
-        level=os.getenv("LOG_LEVEL", "INFO").upper(),
-        format="%(asctime)s %(levelname)s %(message)s",
-    )
+    configure_logging()
     try:
         if args.once:
             return run_once()

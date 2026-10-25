@@ -8,10 +8,12 @@ import io
 import logging
 import os
 import re
+import smtplib
 import sys
 import time
 from datetime import datetime, time as datetime_time, timedelta
 from decimal import Decimal, InvalidOperation
+from email.message import EmailMessage
 from email.header import decode_header, make_header
 from email.utils import parseaddr
 from pathlib import Path
@@ -24,6 +26,7 @@ DEFAULT_FROM = "nikhalesh.mishra@flame.edu.in"
 DEFAULT_GMAIL_ACCOUNT = "poams@flame.edu.in"
 TARGET_TABLE = "studentsmajorminor"
 IMPORT_STATE_TABLE = "studentsmajorminor_import_state"
+IMPORT_WINDOW_MINUTES = 10
 BATCH_PATTERN = re.compile(r"\(([A-Za-z0-9]+)\).*?\b((?:19|20)\d{2})\b")
 NULL_VALUES = {"", "na", "n/a", "#n/a", "null", "none", "-", "tbd"}
 
@@ -140,6 +143,48 @@ def load_environment():
         raise FileNotFoundError(f"Required importer environment file not found: {env_path}")
     load_dotenv(env_path, override=True)
     logging.info("Loaded importer configuration from %s", env_path)
+
+
+def send_alert_email(subject, body, recipient=None):
+    smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com")
+    smtp_port = int(os.getenv("SMTP_PORT", "587"))
+    email_user = os.getenv("EMAIL_USER")
+    email_pass = os.getenv("EMAIL_PASS")
+    to_address = recipient or os.getenv("ALERT_TO", "student.awards@flame.edu.in")
+    if not email_user or not email_pass or not to_address:
+        logging.warning(
+            "Email alert not sent: configure EMAIL_USER, EMAIL_PASS, and the alert recipient in server/.env"
+        )
+        return False
+
+    message = EmailMessage()
+    message["From"] = email_user
+    message["To"] = to_address
+    message["Subject"] = subject
+    message.set_content(body)
+    try:
+        with smtplib.SMTP(smtp_host, smtp_port, timeout=30) as smtp:
+            smtp.ehlo()
+            smtp.starttls()
+            smtp.login(email_user, email_pass)
+            smtp.send_message(message)
+        logging.info("Alert email sent to %s: %s", to_address, subject)
+        return True
+    except (OSError, smtplib.SMTPException):
+        logging.exception("Failed to send alert email to %s", to_address)
+        return False
+
+
+def notify_import_failure(error, context):
+    recipient = os.getenv("UPSERT_ERROR_EMAIL", "jofrey.joseph@flame.edu.in")
+    body = (
+        "The Students Major/Minor ERP import failed.\n\n"
+        f"Time: {datetime.now(KOLKATA).isoformat()}\n"
+        f"Context: {context}\n"
+        f"Error: {error}\n\n"
+        "The importer will remain scheduled and will try again at the next run."
+    )
+    send_alert_email("Students Major/Minor import error", body, recipient)
 
 
 def create_engine():
@@ -379,30 +424,46 @@ def run_scheduler():
     engine = create_engine()
     service = create_gmail_service(engine)
     poll_seconds = max(5, int(os.getenv("POLL_INTERVAL", "20")))
-    window_minutes = max(1, int(os.getenv("IMPORT_WINDOW_MINUTES", "15")))
 
     today = datetime.now(KOLKATA).date()
     try:
         if not process_for_date(engine, service, today):
             logging.info("Startup check: no matching report email available yet")
-    except Exception:
+    except Exception as error:
         logging.exception("Startup import attempt failed; nightly schedule remains active")
+        notify_import_failure(error, "Immediate startup attempt")
 
     while True:
         now = datetime.now(KOLKATA)
         start = datetime.combine(now.date(), datetime_time(23, 0), tzinfo=KOLKATA)
-        end = start + timedelta(minutes=window_minutes)
+        end = start + timedelta(minutes=IMPORT_WINDOW_MINUTES)
         if now < start:
-            logging.info("Next scheduled import window starts at %s", start.isoformat())
+            logging.info(
+                "Next scheduled import window: %s through %s",
+                start.isoformat(),
+                end.isoformat(),
+            )
             time.sleep(max(1, (start - now).total_seconds()))
             continue
 
         if now > end:
             try:
                 if not process_for_date(engine, service, now.date()):
-                    logging.info("No matching report email found for today's scheduled import")
-            except Exception:
+                    message = (
+                        f"No matching report arrived between {start.isoformat()} "
+                        f"and {end.isoformat()}."
+                    )
+                    logging.error(message)
+                    send_alert_email(
+                        "Students Major/Minor report email missing",
+                        f"The scheduled report was not found during the 10-minute import window.\n\n"
+                        f"Expected sender: {os.getenv('SEARCH_FROM', DEFAULT_FROM)}\n"
+                        f"Expected subject: {os.getenv('SEARCH_SUBJECT', DEFAULT_SUBJECT)}\n"
+                        f"Window: {start.isoformat()} - {end.isoformat()}",
+                    )
+            except Exception as error:
                 logging.exception("Late scheduled import attempt failed")
+                notify_import_failure(error, "Late scheduled attempt")
             next_day = now.date() + timedelta(days=1)
             start = datetime.combine(next_day, datetime_time(23, 0), tzinfo=KOLKATA)
             logging.info("Next scheduled import window starts at %s", start.isoformat())
@@ -416,13 +477,24 @@ def run_scheduler():
                 if process_for_date(engine, service, now.date()):
                     imported_or_failed = True
                     break
-            except Exception:
+            except Exception as error:
                 logging.exception("Students Major/Minor scheduled import failed")
+                notify_import_failure(error, "Nightly scheduled import")
                 imported_or_failed = True
                 break
             time.sleep(poll_seconds)
         if not imported_or_failed:
-            logging.info("No matching report email arrived during today's import window")
+            message = (
+                f"No matching report arrived during the 10-minute import window "
+                f"({start.isoformat()} - {end.isoformat()})."
+            )
+            logging.error(message)
+            send_alert_email(
+                "Students Major/Minor report email missing",
+                f"{message}\n\n"
+                f"Expected sender: {os.getenv('SEARCH_FROM', DEFAULT_FROM)}\n"
+                f"Expected subject: {os.getenv('SEARCH_SUBJECT', DEFAULT_SUBJECT)}",
+            )
 
 
 class BelowErrorFilter(logging.Filter):

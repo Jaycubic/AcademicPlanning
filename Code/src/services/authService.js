@@ -144,6 +144,9 @@ class AuthService {
         return { silentSuccess: true, data };
       }
       // Need OAuth redirect
+      if (!data.url) {
+        throw new Error(data.message || 'Google Sign-In did not return an authorization URL');
+      }
       return data.url;
     } catch (error) {
       throw error;

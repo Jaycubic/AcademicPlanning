@@ -266,6 +266,7 @@ const authController = {
         const authUrl = oAuth2Client.generateAuthUrl({
           access_type: 'offline',
           prompt: 'consent',
+          include_granted_scopes: true,
           login_hint: user.email,
           scope: scopes,
           state: JSON.stringify({ googleSignIn: true, deviceId, isSportsSecretary })
@@ -693,6 +694,7 @@ const authController = {
     const authUrlOptions = {
       access_type: 'offline',
       prompt: 'consent',
+      include_granted_scopes: true,
       scope: scopes,
       state: JSON.stringify({ googleSignIn: true, deviceId, isSportsSecretary })
     };
@@ -730,6 +732,37 @@ const authController = {
       if (role.name === 'admin' || role.name === 'SportsVisitingFaculty' || role.name === 'SportsFaculty' || role.name === 'SportsSuperAdmin' || role.name === 'Visiting Faculty') {
         const errorMessage = 'Cannot use Google Sign-In.';
         return res.redirect(`${process.env.FRONTEND_URL}/login?error=${encodeURIComponent(errorMessage)}`);
+      }
+      const needsGmailReadonly =
+        role.name === 'user' &&
+        String(user.email || '').trim().toLowerCase() === POAMS_GMAIL_ACCOUNT;
+      if (needsGmailReadonly) {
+        const grantedScopeValues = String(tokens.scope || '').split(/\s+/).filter(Boolean);
+        if (!grantedScopeValues.includes('https://www.googleapis.com/auth/gmail.readonly')) {
+          const tokenInfo = await oAuth2Client.getTokenInfo(tokens.access_token);
+          grantedScopeValues.push(...(tokenInfo.scopes || []));
+        }
+        const grantedScopes = new Set(grantedScopeValues);
+        if (!grantedScopes.has('https://www.googleapis.com/auth/gmail.readonly')) {
+          if (stateObj.gmailScopeRequired) {
+            const errorMessage = 'Gmail readonly access was not granted to poams@flame.edu.in.';
+            return res.redirect(`${process.env.FRONTEND_URL}/login?error=${encodeURIComponent(errorMessage)}`);
+          }
+          const authUrl = oAuth2Client.generateAuthUrl({
+            access_type: 'offline',
+            prompt: 'consent',
+            include_granted_scopes: true,
+            login_hint: POAMS_GMAIL_ACCOUNT,
+            scope: getGoogleScopes(role.name, user.email),
+            state: JSON.stringify({
+              googleSignIn: true,
+              deviceId,
+              isSportsSecretary: false,
+              gmailScopeRequired: true,
+            }),
+          });
+          return res.redirect(authUrl);
+        }
       }
       await user.update({
         access_token: tokens.access_token,

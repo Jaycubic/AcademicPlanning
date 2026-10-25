@@ -162,7 +162,7 @@ function Login() {
         setIsVerificationStep(true);
         setUserId(response.userId);
       } else if (response.message === 'redirect') {
-        window.location.href = response.url;
+        window.location.assign(response.url);
       } else if (response.message === 'success') {
         localStorage.setItem('token', response.token);
         localStorage.setItem('expiresAt', response.expiresAt);
@@ -269,7 +269,7 @@ function Login() {
       }
       // Need OAuth redirect
       if (result) {
-        window.location.href = result;
+        window.location.assign(result);
       } else {
         setError('Failed to initiate Google Sign-In');
       }

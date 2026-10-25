@@ -1,0 +1,93 @@
+import csv
+import io
+import unittest
+
+from students_major_minor_email_import import make_batch, parse_student_csv
+
+
+HEADERS = [
+    "Program Status",
+    "Student Number",
+    "Contact: Full Name",
+    "Contact: Primary Contact Type",
+    "Contact Email",
+    "Contact: Major",
+    "Contact: Minor",
+    "Contact: Second Major",
+    "Discipline Selection Approval",
+    "Major",
+    "Minor",
+    "Discipline Option: Discipline Option Name",
+    "Discipline Description",
+    "Program Discipline: Degree Awarded",
+    "Program Discipline: Degree Awarded (3YR Program)",
+    "Degree",
+    "GPA",
+    "Program Plan: Program Plan Name",
+]
+
+
+def csv_bytes(rows):
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(HEADERS)
+    writer.writerows(rows)
+    return output.getvalue().encode("utf-8")
+
+
+class StudentsMajorMinorEmailImportTests(unittest.TestCase):
+    def test_builds_batch_code_from_parenthetical_code_and_year(self):
+        self.assertEqual(make_batch("Undergraduate Program (UGLE) 2024"), "UGLE2024")
+
+    def test_imports_only_student_contact_rows_and_ignores_report_footer(self):
+        student = [
+            "Current",
+            "230001",
+            "Student Example",
+            "Student",
+            "student@example.edu",
+            "Computer Science",
+            "Mathematics",
+            "Data Science",
+            "Approved",
+            "Ignored Major",
+            "Ignored Minor",
+            "Computing",
+            "Computing description",
+            "",
+            "",
+            "BA",
+            "3.50",
+            "Undergraduate Program (UGLE) 2024",
+        ]
+        alumni = student.copy()
+        alumni[1] = "230002"
+        alumni[3] = "Alumni"
+        result = parse_student_csv(csv_bytes([
+            student,
+            alumni,
+            ["PE with Major & Minor with email (AMS)"],
+            ["Confidential Information - Do Not Distribute"],
+        ]))
+
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["student_id"], "230001")
+        self.assertEqual(result[0]["major"], "Computer Science")
+        self.assertEqual(result[0]["secondary_major"], "Data Science")
+        self.assertEqual(result[0]["minor"], "Mathematics")
+        self.assertEqual(result[0]["discipline_selection_approval"], "Approved")
+        self.assertEqual(result[0]["batch"], "UGLE2024")
+        self.assertEqual(str(result[0]["cgpa"]), "3.50")
+
+    def test_rejects_duplicate_student_ids(self):
+        student = [
+            "Current", "230001", "Student Example", "Student", "student@example.edu",
+            "Computer Science", "Mathematics", "", "", "", "", "Computing", "",
+            "", "", "BA", "", "Undergraduate Program (UGLE) 2024",
+        ]
+        with self.assertRaisesRegex(ValueError, "duplicate Student Number"):
+            parse_student_csv(csv_bytes([student, student]))
+
+
+if __name__ == "__main__":
+    unittest.main()

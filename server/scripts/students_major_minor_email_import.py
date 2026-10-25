@@ -1,0 +1,438 @@
+#!/usr/bin/env python3
+"""Nightly Salesforce CSV importer for app.studentsmajorminor."""
+
+import argparse
+import base64
+import csv
+import io
+import logging
+import os
+import re
+import sys
+import time
+from datetime import datetime, time as datetime_time, timedelta
+from decimal import Decimal, InvalidOperation
+from email.header import decode_header, make_header
+from email.utils import parseaddr
+from pathlib import Path
+from urllib.parse import quote_plus
+from zoneinfo import ZoneInfo
+
+
+KOLKATA = ZoneInfo("Asia/Kolkata")
+DEFAULT_SUBJECT = "Report results (PE with Major & Minor with email (AMS))"
+DEFAULT_FROM = "nikhalesh.mishra@flame.edu.in"
+DEFAULT_GMAIL_ACCOUNT = "poams@flame.edu.in"
+TARGET_TABLE = "studentsmajorminor"
+IMPORT_STATE_TABLE = "studentsmajorminor_import_state"
+BATCH_PATTERN = re.compile(r"\(([A-Za-z0-9]+)\).*?\b((?:19|20)\d{2})\b")
+NULL_VALUES = {"", "na", "n/a", "#n/a", "null", "none", "-", "tbd"}
+
+SOURCE_FIELDS = {
+    "student_id": "Student Number",
+    "student_name": "Contact: Full Name",
+    "email": "Contact Email",
+    "major": "Contact: Major",
+    "secondary_major": "Contact: Second Major",
+    "minor": "Contact: Minor",
+    "discipline_selection_approval": "Discipline Selection Approval",
+    "discipline": "Discipline Option: Discipline Option Name",
+    "discipline_description": "Discipline Description",
+    "cgpa": "GPA",
+    "degree": "Degree",
+}
+
+REQUIRED_HEADERS = {
+    "Contact: Primary Contact Type",
+    *SOURCE_FIELDS.values(),
+    "Program Plan: Program Plan Name",
+}
+
+
+def clean_value(value):
+    if value is None:
+        return None
+    value = str(value).strip()
+    return None if value.casefold() in NULL_VALUES else value
+
+
+def make_batch(program_plan):
+    if not program_plan:
+        raise ValueError("Program Plan: Program Plan Name is empty or invalid")
+    match = BATCH_PATTERN.search(program_plan)
+    if not match:
+        raise ValueError("Program Plan: Program Plan Name must contain a code in parentheses and a four-digit year")
+    return f"{match.group(1).upper()}{match.group(2)}"
+
+
+def parse_cgpa(value, line_number):
+    value = clean_value(value)
+    if value is None:
+        return None
+    try:
+        result = Decimal(value.replace(",", "."))
+    except InvalidOperation as error:
+        raise ValueError(f"CSV row {line_number}: GPA is not numeric") from error
+    if not result.is_finite():
+        raise ValueError(f"CSV row {line_number}: GPA is not a finite number")
+    return result.quantize(Decimal("0.01"))
+
+
+def parse_student_csv(csv_bytes):
+    try:
+        content = csv_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        content = csv_bytes.decode("cp1252")
+
+    reader = csv.DictReader(io.StringIO(content, newline=""))
+    if not reader.fieldnames:
+        raise ValueError("CSV is missing its header row")
+    reader.fieldnames = [str(header or "").strip() for header in reader.fieldnames]
+    missing_headers = sorted(REQUIRED_HEADERS.difference(reader.fieldnames))
+    if missing_headers:
+        raise ValueError(f"CSV is missing required columns: {', '.join(missing_headers)}")
+
+    records = []
+    seen_student_ids = set()
+    eligible_rows = 0
+    for line_number, raw_row in enumerate(reader, start=2):
+        row = {str(key).strip(): value for key, value in raw_row.items() if key is not None}
+        contact_type = (clean_value(row.get("Contact: Primary Contact Type")) or "").casefold()
+        if contact_type != "student":
+            continue
+
+        eligible_rows += 1
+        record = {key: clean_value(row.get(source)) for key, source in SOURCE_FIELDS.items()}
+        student_id = record["student_id"]
+        if student_id and re.fullmatch(r"\d+\.0", student_id):
+            student_id = student_id[:-2]
+            record["student_id"] = student_id
+        if not student_id:
+            raise ValueError(f"CSV row {line_number}: Student Number is required for Student records")
+        if student_id in seen_student_ids:
+            raise ValueError(f"CSV row {line_number}: duplicate Student Number in the report")
+        seen_student_ids.add(student_id)
+
+        for field in ("student_name", "email"):
+            if not record[field]:
+                raise ValueError(f"CSV row {line_number}: {SOURCE_FIELDS[field]} is required for Student records")
+
+        record["batch"] = make_batch(clean_value(row.get("Program Plan: Program Plan Name")))
+        record["cgpa"] = parse_cgpa(row.get("GPA"), line_number)
+        records.append(record)
+
+    if not records:
+        raise ValueError(f"CSV contains no valid Student rows ({eligible_rows} eligible rows found)")
+    return records
+
+
+def load_environment():
+    try:
+        from dotenv import load_dotenv
+    except ImportError as error:
+        raise RuntimeError("python-dotenv is required; install the Python importer requirements") from error
+
+    configured_path = os.getenv("ENV_PATH")
+    root_env = Path(__file__).resolve().parents[2] / ".env"
+    server_env = Path(__file__).resolve().parents[1] / ".env"
+    env_path = Path(configured_path) if configured_path else (root_env if root_env.exists() else server_env)
+    load_dotenv(env_path)
+
+
+def create_engine():
+    try:
+        from sqlalchemy import create_engine as sqlalchemy_create_engine
+    except ImportError as error:
+        raise RuntimeError("SQLAlchemy and psycopg2 are required; install the Python importer requirements") from error
+
+    database_url = os.getenv("DATABASE_URL")
+    if not database_url:
+        required = {
+            "DBP_NAME": os.getenv("DBP_NAME"),
+            "DBP_USER": os.getenv("DBP_USER"),
+            "DBP_PASSWORD": os.getenv("DBP_PASSWORD"),
+            "DBP_HOST": os.getenv("DBP_HOST"),
+            "DBP_PORT": os.getenv("DBP_PORT", "5432"),
+        }
+        missing = [key for key, value in required.items() if not value]
+        if missing:
+            raise RuntimeError(f"Missing database configuration: {', '.join(missing)}")
+        database_url = (
+            f"postgresql+psycopg2://{quote_plus(required['DBP_USER'])}:"
+            f"{quote_plus(required['DBP_PASSWORD'])}@{required['DBP_HOST']}:"
+            f"{required['DBP_PORT']}/{required['DBP_NAME']}"
+        )
+    if os.getenv("TABLE_NAME", TARGET_TABLE) != TARGET_TABLE:
+        raise RuntimeError(f"TABLE_NAME must be {TARGET_TABLE}")
+    return sqlalchemy_create_engine(database_url, pool_pre_ping=True)
+
+
+def create_gmail_service(engine):
+    try:
+        from google.auth.transport.requests import Request
+        from google.oauth2.credentials import Credentials
+        from googleapiclient.discovery import build
+        from sqlalchemy import text
+    except ImportError as error:
+        raise RuntimeError("Google API client libraries are required; install the Python importer requirements") from error
+
+    client_id = os.getenv("GOOGLE_CLIENT_ID")
+    client_secret = os.getenv("GOOGLE_CLIENT_SECRET")
+    gmail_account = os.getenv("GMAIL_USER_EMAIL", DEFAULT_GMAIL_ACCOUNT).strip()
+    if not client_id or not client_secret:
+        raise RuntimeError("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be configured")
+
+    with engine.connect() as connection:
+        refresh_token = connection.execute(
+            text(
+                "SELECT refresh_token FROM app.users "
+                "WHERE LOWER(email) = LOWER(:email) AND refresh_token IS NOT NULL "
+                "ORDER BY id DESC LIMIT 1"
+            ),
+            {"email": gmail_account},
+        ).scalar_one_or_none()
+    if not refresh_token:
+        raise RuntimeError(f"No Gmail refresh token found in app.users for {gmail_account}")
+
+    credentials = Credentials(
+        token=None,
+        refresh_token=refresh_token,
+        token_uri="https://oauth2.googleapis.com/token",
+        client_id=client_id,
+        client_secret=client_secret,
+        scopes=["https://www.googleapis.com/auth/gmail.readonly"],
+    )
+    credentials.refresh(Request())
+    return build("gmail", "v1", credentials=credentials, cache_discovery=False)
+
+
+def decoded_header(headers, name):
+    value = next((item.get("value", "") for item in headers if item.get("name", "").casefold() == name.casefold()), "")
+    return str(make_header(decode_header(value)))
+
+
+def latest_matching_message(service, target_date):
+    from_addr = os.getenv("SEARCH_FROM", DEFAULT_FROM).strip().casefold()
+    subject = os.getenv("SEARCH_SUBJECT", DEFAULT_SUBJECT).strip()
+    next_date = target_date + timedelta(days=1)
+    query = (
+        f'has:attachment from:{from_addr} subject:"{subject}" '
+        f"after:{target_date:%Y/%m/%d} before:{next_date:%Y/%m/%d}"
+    )
+    response = service.users().messages().list(
+        userId="me",
+        q=query,
+        maxResults=50,
+    ).execute()
+    messages = response.get("messages", [])
+    candidates = []
+    for message in messages:
+        full_message = service.users().messages().get(
+            userId="me",
+            id=message["id"],
+            format="full",
+        ).execute()
+        payload = full_message.get("payload", {})
+        headers = payload.get("headers", [])
+        actual_subject = decoded_header(headers, "Subject").strip()
+        actual_sender = parseaddr(decoded_header(headers, "From"))[1].casefold()
+        if actual_subject != subject or actual_sender != from_addr:
+            continue
+        received_at = datetime.fromtimestamp(
+            int(full_message.get("internalDate", "0")) / 1000,
+            tz=KOLKATA,
+        )
+        if received_at.date() == target_date:
+            candidates.append((received_at, full_message))
+    return max(candidates, key=lambda candidate: candidate[0])[1] if candidates else None
+
+
+def find_csv_part(parts):
+    for part in parts or []:
+        filename = part.get("filename", "")
+        body = part.get("body", {})
+        if filename.lower().endswith(".csv"):
+            return filename, body
+        found = find_csv_part(part.get("parts", []))
+        if found:
+            return found
+    return None
+
+
+def download_csv(service, message):
+    found = find_csv_part(message.get("payload", {}).get("parts", []))
+    if not found:
+        raise ValueError("Matching report email has no CSV attachment")
+    _, body = found
+    data = body.get("data")
+    attachment_id = body.get("attachmentId")
+    if attachment_id:
+        attachment = service.users().messages().attachments().get(
+            userId="me",
+            messageId=message["id"],
+            id=attachment_id,
+        ).execute()
+        data = attachment.get("data")
+    if not data:
+        raise ValueError("CSV attachment is empty")
+    return base64.urlsafe_b64decode(data.encode("ascii"))
+
+
+def import_message(engine, message_id, csv_bytes):
+    from sqlalchemy import text
+
+    records = parse_student_csv(csv_bytes)
+    columns = [
+        "student_id",
+        "student_name",
+        "email",
+        "major",
+        "secondary_major",
+        "minor",
+        "discipline_selection_approval",
+        "discipline",
+        "discipline_description",
+        "cgpa",
+        "degree",
+        "batch",
+    ]
+    bind_names = ", ".join(f":{column}" for column in columns)
+    column_names = ", ".join(columns)
+    update_values = ", ".join(
+        f"{column} = EXCLUDED.{column}" for column in columns if column != "student_id"
+    )
+    upsert_sql = text(
+        f"INSERT INTO app.studentsmajorminor ({column_names}) "
+        f"VALUES ({bind_names}) "
+        f"ON CONFLICT (student_id) DO UPDATE SET {update_values}"
+    )
+
+    with engine.begin() as connection:
+        state = connection.execute(
+            text(
+                "SELECT initial_snapshot_completed, last_gmail_message_id "
+                "FROM app.studentsmajorminor_import_state WHERE id = TRUE FOR UPDATE"
+            )
+        ).mappings().one_or_none()
+        if state is None:
+            raise RuntimeError(
+                "Import state is not initialized; run "
+                "20261025_studentsmajorminor_erp_import.sql first"
+            )
+        if state["last_gmail_message_id"] == message_id:
+            return 0, False
+
+        initial_import = not state["initial_snapshot_completed"]
+        if initial_import:
+            connection.execute(text("TRUNCATE TABLE app.studentsmajorminor RESTART IDENTITY"))
+
+        for start in range(0, len(records), 500):
+            chunk = records[start:start + 500]
+            connection.execute(upsert_sql, [{column: record[column] for column in columns} for record in chunk])
+
+        connection.execute(
+            text(
+                "UPDATE app.studentsmajorminor_import_state "
+                "SET initial_snapshot_completed = TRUE, "
+                "last_gmail_message_id = :message_id, last_imported_at = NOW() "
+                "WHERE id = TRUE"
+            ),
+            {"message_id": message_id},
+        )
+    return len(records), initial_import
+
+
+def process_for_date(engine, service, target_date):
+    message = latest_matching_message(service, target_date)
+    if not message:
+        return False
+    csv_bytes = download_csv(service, message)
+    count, initial_import = import_message(engine, message["id"], csv_bytes)
+    if count:
+        action = "initial snapshot loaded" if initial_import else "records upserted"
+        logging.info("%s: %d Student records %s", TARGET_TABLE, count, action)
+    else:
+        logging.info("Gmail message %s was already imported", message["id"])
+    return True
+
+
+def run_once():
+    load_environment()
+    engine = create_engine()
+    service = create_gmail_service(engine)
+    if not process_for_date(engine, service, datetime.now(KOLKATA).date()):
+        logging.error("No matching CSV report email found for today")
+        return 1
+    return 0
+
+
+def run_scheduler():
+    load_environment()
+    engine = create_engine()
+    service = create_gmail_service(engine)
+    poll_seconds = max(5, int(os.getenv("POLL_INTERVAL", "20")))
+    window_minutes = max(1, int(os.getenv("IMPORT_WINDOW_MINUTES", "15")))
+
+    while True:
+        now = datetime.now(KOLKATA)
+        start = datetime.combine(now.date(), datetime_time(23, 0), tzinfo=KOLKATA)
+        end = start + timedelta(minutes=window_minutes)
+        if now < start:
+            time.sleep(max(1, (start - now).total_seconds()))
+            continue
+        if now > end:
+            try:
+                if not process_for_date(engine, service, now.date()):
+                    logging.warning("No matching report email was found for today")
+            except Exception:
+                logging.exception("Late same-day import attempt failed")
+        else:
+            imported_or_failed = False
+            while datetime.now(KOLKATA) <= end:
+                try:
+                    if process_for_date(engine, service, now.date()):
+                        imported_or_failed = True
+                        break
+                except Exception:
+                    logging.exception("Students Major/Minor email import failed")
+                    imported_or_failed = True
+                    break
+                time.sleep(poll_seconds)
+            if not imported_or_failed:
+                logging.warning("No matching report email was found during today's import window")
+
+        tomorrow = datetime.combine(
+            now.date() + timedelta(days=1),
+            datetime_time(23, 0),
+            tzinfo=KOLKATA,
+        )
+        time.sleep(max(1, (tomorrow - datetime.now(KOLKATA)).total_seconds()))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--once",
+        action="store_true",
+        help="Import today's matching email once, then exit",
+    )
+    args = parser.parse_args()
+    logging.basicConfig(
+        level=os.getenv("LOG_LEVEL", "INFO").upper(),
+        format="%(asctime)s %(levelname)s %(message)s",
+    )
+    try:
+        if args.once:
+            return run_once()
+        run_scheduler()
+    except KeyboardInterrupt:
+        logging.info("Importer stopped")
+        return 0
+    except Exception:
+        logging.exception("Students Major/Minor importer stopped due to an error")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

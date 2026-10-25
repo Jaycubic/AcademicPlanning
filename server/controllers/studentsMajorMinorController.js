@@ -5,7 +5,6 @@ const sequelize = require('../config/connection');
 const StudentsMajorMinor = require('../models/StudentsMajorMinor');
 const cacheStudents = require('../service/cacheStudents'); // Import to trigger refresh on writes
 require('dotenv').config();
-const { importData } = require('./importController');
 
 const studentsMajorMinorController = {
   async getAllStudents(req, res) {
@@ -30,7 +29,10 @@ const studentsMajorMinorController = {
       }
 
       // Column filters for major, minor, degree, batch (exact matches)
-      const columns = ['major', 'minor', 'degree', 'batch', 'secondary_major', 'discipline', 'discipline_description'];
+      const columns = [
+        'major', 'minor', 'degree', 'batch', 'secondary_major',
+        'discipline', 'discipline_description', 'discipline_selection_approval',
+      ];
       for (const column of columns) {
         if (req.query[column]) {
           const vals = req.query[column].split(',');
@@ -105,7 +107,10 @@ const studentsMajorMinorController = {
   async getUnique(req, res) {
     try {
       const { column } = req.query;
-      const allowedColumns = ['major', 'minor', 'degree', 'batch', 'secondary_major', 'discipline', 'discipline_description'];
+      const allowedColumns = [
+        'major', 'minor', 'degree', 'batch', 'secondary_major',
+        'discipline', 'discipline_description', 'discipline_selection_approval',
+      ];
       if (!allowedColumns.includes(column)) {
         return res.status(400).json({ message: 'Invalid column' });
       }
@@ -127,7 +132,10 @@ const studentsMajorMinorController = {
 
   async createStudent(req, res) {
     try {
-      const { student_id, student_name, email, major, minor, degree, batch, secondary_major, discipline, discipline_description } = req.body;
+      const {
+        student_id, student_name, email, major, minor, degree, batch,
+        secondary_major, discipline, discipline_description, discipline_selection_approval,
+      } = req.body;
       if (!student_id || !student_name || !email || !batch) {
         return res.status(400).json({ message: 'Missing required fields: student_id, student_name, email, batch' });
       }
@@ -148,6 +156,7 @@ const studentsMajorMinorController = {
         secondary_major,
         discipline,
         discipline_description,
+        discipline_selection_approval,
       });
 
       // Refresh cache after write for near real-time update
@@ -180,7 +189,10 @@ const studentsMajorMinorController = {
   async updateStudent(req, res) {
     try {
       const { id } = req.params;
-      const { student_id, student_name, email, major, minor, degree, batch, secondary_major, discipline, discipline_description } = req.body;
+      const {
+        student_id, student_name, email, major, minor, degree, batch,
+        secondary_major, discipline, discipline_description, discipline_selection_approval,
+      } = req.body;
 
       const student = await StudentsMajorMinor.findByPk(id);
       if (!student) {
@@ -198,6 +210,9 @@ const studentsMajorMinorController = {
       if (secondary_major !== undefined) updateData.secondary_major = secondary_major;
       if (discipline !== undefined) updateData.discipline = discipline;
       if (discipline_description !== undefined) updateData.discipline_description = discipline_description;
+      if (discipline_selection_approval !== undefined) {
+        updateData.discipline_selection_approval = discipline_selection_approval;
+      }
 
       await student.update(updateData);
 
@@ -230,21 +245,6 @@ const studentsMajorMinorController = {
     } catch (error) {
       console.error('Error deleting student:', error);
       res.status(500).json({ message: 'Error deleting student', error: error.message });
-    }
-  },
-
-  async importFromSheet(req, res) {
-    try {
-      const response = await importData();
-      if (response.success) {
-        cacheStudents();
-        res.json({ message: response.message });
-      } else {
-        res.status(400).json({ message: response.message });
-      }
-    } catch (error) {
-      console.error('Error importing from sheet:', error);
-      res.status(500).json({ message: 'Error importing from sheet', error: error.message });
     }
   },
 };

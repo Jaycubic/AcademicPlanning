@@ -53,7 +53,6 @@ import {
   MagnifyingGlassIcon,
   FunnelIcon,
   XMarkIcon,
-  CloudArrowDownIcon,
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso } from 'react-virtuoso';
 import { majorminorService } from '../services/majorminorService';
@@ -73,7 +72,7 @@ const Shimmer = () => (
 
 const SkeletonRow = () => (
   <Tr>
-    {[...Array(10)].map((_, i) => (
+    {[...Array(11)].map((_, i) => (
       <Td key={i} borderColor="gray.200">
         <Box position="relative" overflow="hidden" borderRadius="md">
           <Skeleton height="20px" />
@@ -100,13 +99,14 @@ function MajorMinor() {
   const [studentsData, setStudentsData] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
   const [selectedStudent, setSelectedStudent] = useState(null);
-  const [editForm, setEditForm] = useState({ student_id: '', student_name: '', email: '', major: '', secondary_major: '', minor: '', discipline: '', discipline_description: '', cgpa: '', degree: '', batch: '' });
+  const [editForm, setEditForm] = useState({ student_id: '', student_name: '', email: '', major: '', secondary_major: '', minor: '', discipline: '', discipline_description: '', discipline_selection_approval: '', cgpa: '', degree: '', batch: '' });
   const [globalFilters, setGlobalFilters] = useState({ search: '' });
   const initialColumnFilters = {
     major: [],
     secondary_major: [],
     minor: [],
     discipline: [],
+    discipline_selection_approval: [],
     degree: [],
     batch: [],
   };
@@ -115,7 +115,6 @@ function MajorMinor() {
   const [sortDir, setSortDir] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [filterTexts, setFilterTexts] = useState({});
-  const [isImporting, setIsImporting] = useState(false);
   const [searchInput, setSearchInput] = useState('');
 
   const toast = useToast();
@@ -128,7 +127,15 @@ function MajorMinor() {
   const titleColor = useColorModeValue('gray.700', 'white');
   const hoverBg = useColorModeValue('gray.50', 'gray.700');
 
-  const filterableColumns = ['major', 'secondary_major', 'minor', 'discipline', 'degree', 'batch'];
+  const filterableColumns = [
+    'major',
+    'secondary_major',
+    'minor',
+    'discipline',
+    'discipline_selection_approval',
+    'degree',
+    'batch',
+  ];
   const hasFilters = Object.values(columnFilters).some(arr => arr.length > 0);
 
   useEffect(() => {
@@ -180,6 +187,7 @@ function MajorMinor() {
       minor: student.minor || '',
       discipline: student.discipline || '',
       discipline_description: student.discipline_description || '',
+      discipline_selection_approval: student.discipline_selection_approval || '',
       cgpa: student.cgpa || '',
       degree: student.degree || '',
       batch: student.batch || '',
@@ -218,24 +226,6 @@ function MajorMinor() {
   const handleSort = (column, dir) => {
     setSortField(column);
     setSortDir(dir);
-  };
-
-  const handleImport = async () => {
-    setIsImporting(true);
-    try {
-      const result = await majorminorService.importFromSheet();
-      toast({ title: 'Success', description: result.message, status: 'success', duration: 3000 });
-      const filters = { ...globalFilters };
-      for (const col in columnFilters) {
-        if (columnFilters[col].length > 0) filters[col] = columnFilters[col].join(',');
-      }
-      const data = await majorminorService.getStudents(currentPage, 100, filters, sortField, sortDir);
-      setStudentsData(data);
-    } catch (error) {
-      toast({ title: 'Error', description: error.response?.data?.message || error.message, status: 'error', duration: 3000 });
-    } finally {
-      setIsImporting(false);
-    }
   };
 
   const FilterPopoverContent = ({ column }) => {
@@ -354,17 +344,6 @@ function MajorMinor() {
                 </>
               )}
             </Box>
-
-            <VStack align="flex-end" spacing={2}>
-              <Tooltip label="Import from Sheet" hasArrow>
-                <IconButton
-                  icon={isImporting ? <Spinner size="sm" /> : <CloudArrowDownIcon className="h-5 w-5" />}
-                  onClick={handleImport}
-                  isDisabled={isImporting}
-                  aria-label="Import from Sheet"
-                />
-              </Tooltip>
-            </VStack>
           </Flex>
 
           {/* Controls */}
@@ -420,7 +399,7 @@ function MajorMinor() {
                 <Table>
                   <Thead>
                     <Tr bg={gradientBg}>
-                      {[...Array(10)].map((_, i) => (
+                      {[...Array(11)].map((_, i) => (
                         <Th key={i} color="white">
                           <Skeleton height="20px" width="80%" />
                         </Th>
@@ -444,7 +423,7 @@ function MajorMinor() {
                     TableBody: React.forwardRef(({ ...props }, ref) => <Tbody {...props} ref={ref} />),
                     EmptyPlaceholder: () => (
                       <Tr>
-                        <Td colSpan={10} textAlign="center" py={8} borderColor={borderColor}>
+                        <Td colSpan={11} textAlign="center" py={8} borderColor={borderColor}>
                           No students found
                         </Td>
                       </Tr>
@@ -476,6 +455,12 @@ function MajorMinor() {
                         <Flex justify="space-between" align="center">
                           <Text color="white">Discipline</Text>
                           {renderFilterPopover('discipline')}
+                        </Flex>
+                      </Th>
+                      <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">
+                        <Flex justify="space-between" align="center">
+                          <Text color="white">Discipline Approval</Text>
+                          {renderFilterPopover('discipline_selection_approval')}
                         </Flex>
                       </Th>
                       <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">CGPA</Th>
@@ -518,6 +503,9 @@ function MajorMinor() {
                         <Tooltip label={student.discipline_description || 'No description'}>
                           <Text fontSize="sm" color={textColor} cursor="help">{student.discipline || 'N/A'}</Text>
                         </Tooltip>
+                      </Td>
+                      <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
+                        <Text fontSize="sm" color={textColor}>{student.discipline_selection_approval || 'N/A'}</Text>
                       </Td>
                       <Td borderColor={borderColor} borderRight="1px solid" borderRightColor={borderColor}>
                         <Text fontSize="sm" color={textColor}>{student.cgpa ? parseFloat(student.cgpa).toFixed(2) : 'N/A'}</Text>
@@ -567,6 +555,7 @@ function MajorMinor() {
                       <Tooltip label={student.discipline_description || 'No description'}>
                         <Text fontSize="sm" color={textColor} cursor="help">Discipline: {student.discipline || 'N/A'}</Text>
                       </Tooltip>
+                      <Text fontSize="sm" color={textColor}>Discipline Approval: {student.discipline_selection_approval || 'N/A'}</Text>
                       <Text fontSize="sm" color={textColor}>CGPA: {student.cgpa ? parseFloat(student.cgpa).toFixed(2) : 'N/A'}</Text>
                       <Text fontSize="sm" color={textColor}>Degree: {student.degree || 'N/A'}</Text>
                       <Text fontSize="sm" color={textColor}>Batch: {student.batch || 'N/A'}</Text>
@@ -588,7 +577,7 @@ function MajorMinor() {
         </Box>
       </Card>
 
-      {/* Edit Modal - unchanged */}
+      {/* Edit Student Modal */}
       <Modal isOpen={isOpen} onClose={onClose} size="lg">
         <ModalOverlay />
         <ModalContent maxH="90vh" overflowY="auto">
@@ -607,6 +596,7 @@ function MajorMinor() {
                 <FormControl><FormLabel>Minor</FormLabel><Input value={editForm.minor} onChange={e => setEditForm({ ...editForm, minor: e.target.value })} /></FormControl>
                 <FormControl><FormLabel>Discipline</FormLabel><Input value={editForm.discipline} onChange={e => setEditForm({ ...editForm, discipline: e.target.value })} /></FormControl>
                 <FormControl><FormLabel>Discipline Description</FormLabel><Input value={editForm.discipline_description} onChange={e => setEditForm({ ...editForm, discipline_description: e.target.value })} /></FormControl>
+                <FormControl><FormLabel>Discipline Selection Approval</FormLabel><Input value={editForm.discipline_selection_approval} onChange={e => setEditForm({ ...editForm, discipline_selection_approval: e.target.value })} /></FormControl>
                 <FormControl><FormLabel>CGPA</FormLabel><Input type="number" step="0.01" value={editForm.cgpa} onChange={e => setEditForm({ ...editForm, cgpa: e.target.value })} /></FormControl>
                 <FormControl><FormLabel>Degree</FormLabel><Input value={editForm.degree} onChange={e => setEditForm({ ...editForm, degree: e.target.value })} /></FormControl>
                 <FormControl><FormLabel>Batch</FormLabel><Input value={editForm.batch} onChange={e => setEditForm({ ...editForm, batch: e.target.value })} /></FormControl>

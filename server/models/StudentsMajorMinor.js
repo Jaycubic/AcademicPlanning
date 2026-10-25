@@ -42,6 +42,10 @@ const StudentsMajorMinor = sequelize.define('studentsmajorminor', {
     type: DataTypes.TEXT,
     allowNull: true,
   },
+  discipline_selection_approval: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
   cgpa: {
     type: DataTypes.DECIMAL(5, 2),
     allowNull: true,

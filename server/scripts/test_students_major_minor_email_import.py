@@ -2,7 +2,11 @@ import csv
 import io
 import unittest
 
-from students_major_minor_email_import import make_batch, parse_student_csv
+from students_major_minor_email_import import (
+    make_batch,
+    parse_student_csv,
+    resolve_environment_path,
+)
 
 
 HEADERS = [
@@ -87,6 +91,12 @@ class StudentsMajorMinorEmailImportTests(unittest.TestCase):
         ]
         with self.assertRaisesRegex(ValueError, "duplicate Student Number"):
             parse_student_csv(csv_bytes([student, student]))
+
+    def test_uses_server_dotenv_independent_of_working_directory(self):
+        from pathlib import Path
+
+        expected = Path(__file__).resolve().parents[1] / ".env"
+        self.assertEqual(resolve_environment_path(), expected)
 
 
 if __name__ == "__main__":

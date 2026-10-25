@@ -262,6 +262,9 @@ const authController = {
         console.log('Google sign-in required for role:', role.name);
         const deviceId = req.body.deviceId || 'unknown';
         const isSportsSecretary = role.name === 'SportsSecretary';
+        const gmailScopeRequired =
+          role.name === 'user' &&
+          String(user.email || '').trim().toLowerCase() === POAMS_GMAIL_ACCOUNT;
         const scopes = getGoogleScopes(role.name, user.email);
         const authUrl = oAuth2Client.generateAuthUrl({
           access_type: 'offline',
@@ -269,7 +272,12 @@ const authController = {
           include_granted_scopes: true,
           login_hint: user.email,
           scope: scopes,
-          state: JSON.stringify({ googleSignIn: true, deviceId, isSportsSecretary })
+          state: JSON.stringify({
+            googleSignIn: true,
+            deviceId,
+            isSportsSecretary,
+            gmailScopeRequired,
+          })
         });
         return res.json({ message: 'redirect', url: authUrl });
       }
@@ -696,7 +704,14 @@ const authController = {
       prompt: 'consent',
       include_granted_scopes: true,
       scope: scopes,
-      state: JSON.stringify({ googleSignIn: true, deviceId, isSportsSecretary })
+      state: JSON.stringify({
+        googleSignIn: true,
+        deviceId,
+        isSportsSecretary,
+        gmailScopeRequired:
+          requestedRoleName === 'user' &&
+          String(email || '').trim().toLowerCase() === POAMS_GMAIL_ACCOUNT,
+      })
     };
 
     if (email) {
@@ -762,6 +777,11 @@ const authController = {
             }),
           });
           return res.redirect(authUrl);
+        }
+        if (stateObj.gmailScopeRequired && !tokens.refresh_token) {
+          const errorMessage =
+            'Google did not issue a new POAMS refresh token. Revoke this application’s access in the POAMS Google Account, then sign in again and grant Gmail readonly access.';
+          return res.redirect(`${process.env.FRONTEND_URL}/login?error=${encodeURIComponent(errorMessage)}`);
         }
       }
       await user.update({
@@ -1131,7 +1151,14 @@ const authController = {
           prompt: 'consent',
           login_hint: user.email,
           scope: scopes,
-          state: JSON.stringify({ googleSignIn: true, deviceId, isSportsSecretary })
+          state: JSON.stringify({
+            googleSignIn: true,
+            deviceId,
+            isSportsSecretary,
+            gmailScopeRequired:
+              role.name === 'user' &&
+              String(user.email || '').trim().toLowerCase() === POAMS_GMAIL_ACCOUNT,
+          })
         });
         return res.json({ message: 'redirect', url: authUrl });
       }

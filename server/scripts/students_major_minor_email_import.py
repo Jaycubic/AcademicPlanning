@@ -126,17 +126,21 @@ def parse_student_csv(csv_bytes):
     return records
 
 
+def resolve_environment_path():
+    return Path(__file__).resolve().parents[1] / ".env"
+
+
 def load_environment():
     try:
         from dotenv import load_dotenv
     except ImportError as error:
         raise RuntimeError("python-dotenv is required; install the Python importer requirements") from error
 
-    configured_path = os.getenv("ENV_PATH")
-    root_env = Path(__file__).resolve().parents[2] / ".env"
-    server_env = Path(__file__).resolve().parents[1] / ".env"
-    env_path = Path(configured_path) if configured_path else (root_env if root_env.exists() else server_env)
-    load_dotenv(env_path)
+    env_path = resolve_environment_path()
+    if not env_path.is_file():
+        raise FileNotFoundError(f"Required importer environment file not found: {env_path}")
+    load_dotenv(env_path, override=True)
+    logging.info("Loaded importer configuration from %s", env_path)
 
 
 def create_engine():
@@ -200,7 +204,15 @@ def create_gmail_service(engine):
         client_secret=client_secret,
         scopes=["https://www.googleapis.com/auth/gmail.readonly"],
     )
-    credentials.refresh(Request())
+    try:
+        credentials.refresh(Request())
+    except Exception as error:
+        raise RuntimeError(
+            "Could not refresh the POAMS Gmail authorization. The stored refresh token must "
+            "be issued by the same GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET used by this "
+            "importer. Ensure the importer loads the same OAuth configuration as the web "
+            "app, then sign in as poams@flame.edu.in again and grant Gmail readonly access."
+        ) from error
     return build("gmail", "v1", credentials=credentials, cache_discovery=False)
 
 

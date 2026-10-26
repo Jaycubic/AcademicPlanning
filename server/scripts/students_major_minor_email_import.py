@@ -60,11 +60,16 @@ def clean_value(value):
 
 
 def make_batch(program_plan):
+    """Extract batch code from a Program Plan name, e.g. 'Undergraduate Program (UGLE) 2022 - 2025' → 'UGLE2022'.
+
+    Returns None if the value is blank or doesn't contain a recognised
+    (CODE) + four-digit-year pattern.  The first four-digit year is used.
+    """
     if not program_plan:
-        raise ValueError("Program Plan: Program Plan Name is empty or invalid")
+        return None
     match = BATCH_PATTERN.search(program_plan)
     if not match:
-        raise ValueError("Program Plan: Program Plan Name must contain a code in parentheses and a four-digit year")
+        return None
     return f"{match.group(1).upper()}{match.group(2)}"
 
 
@@ -117,7 +122,15 @@ def parse_student_csv(csv_bytes):
             if not record[field]:
                 raise ValueError(f"CSV row {line_number}: {SOURCE_FIELDS[field]} is required for Student records")
 
-        record["batch"] = make_batch(clean_value(row.get("Program Plan: Program Plan Name")))
+        program_plan = clean_value(row.get("Program Plan: Program Plan Name"))
+        batch = make_batch(program_plan)
+        if batch is None and program_plan:
+            logging.debug(
+                "CSV row %d: could not extract batch from Program Plan '%s'; setting batch to NULL",
+                line_number,
+                program_plan,
+            )
+        record["batch"] = batch
         record["cgpa"] = parse_cgpa(row.get("GPA"), line_number)
 
         if student_id in records_by_id:

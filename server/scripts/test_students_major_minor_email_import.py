@@ -99,24 +99,32 @@ class StudentsMajorMinorEmailImportTests(unittest.TestCase):
         self.assertEqual(result[0]["student_name"], "Student Final")
         self.assertEqual(result[0]["major"], "Data Science")
 
-    def test_make_batch_infers_from_student_id_or_degree(self):
+    def test_make_batch_extracts_code_and_year(self):
+        self.assertEqual(make_batch("Undergraduate Program (UGLE) 2024"), "UGLE2024")
         self.assertEqual(make_batch("UGLE 2023"), "UGLE2023")
-        self.assertEqual(make_batch(None, student_id="230952"), "UGLE2023")
-        self.assertEqual(make_batch("", student_id="240123"), "UGLE2024")
-        self.assertEqual(make_batch(None, student_id="220770", degree="Master of Business Administration"), "PGB2022")
-        self.assertIsNone(make_batch(None, student_id=None))
-        self.assertIsNone(make_batch("Undergraduate Program without year", student_id=None))
+        self.assertIsNone(make_batch(None))
+        self.assertIsNone(make_batch(""))
+        self.assertIsNone(make_batch("Undergraduate Program without year or code"))
 
-    def test_parses_row_with_missing_program_plan_and_infers_batch(self):
-        student = [
+    def test_drops_records_with_blank_or_invalid_batch(self):
+        valid_student = [
+            "Current", "230001", "Valid Student", "Student", "valid@example.edu",
+            "Computer Science", "Mathematics", "", "", "", "", "Computing", "",
+            "", "", "BA", "3.50", "Undergraduate Program (UGLE) 2024",
+        ]
+        no_plan_student = [
             "Current", "230952", "Kirti Kamuni", "Student", "kirti.kamuni@flame.edu.in",
             "Advertising and Branding", "Digital Marketing and Communications", "", "", "", "",
             "", "", "", "", "", "", "",
         ]
-        result = parse_student_csv(csv_bytes([student]))
+        invalid_plan_student = [
+            "Current", "230953", "Other Student", "Student", "other@flame.edu.in",
+            "Economics", "", "", "", "", "", "", "", "", "", "", "", "Invalid Plan Name",
+        ]
+        result = parse_student_csv(csv_bytes([valid_student, no_plan_student, invalid_plan_student]))
         self.assertEqual(len(result), 1)
-        self.assertEqual(result[0]["student_id"], "230952")
-        self.assertEqual(result[0]["batch"], "UGLE2023")
+        self.assertEqual(result[0]["student_id"], "230001")
+        self.assertEqual(result[0]["batch"], "UGLE2024")
 
     def test_uses_server_dotenv_independent_of_working_directory(self):
         from pathlib import Path

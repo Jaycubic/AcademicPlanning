@@ -29,6 +29,9 @@ TARGET_TABLE = "studentsmajorminor"
 IMPORT_STATE_TABLE = "studentsmajorminor_import_state"
 IMPORT_WINDOW_MINUTES = 10
 BATCH_PATTERN = re.compile(r"\(([A-Za-z0-9]+)\).*?\b((?:19|20)\d{2})\b")
+CODE_YEAR_PATTERN = re.compile(r"\b([A-Za-z]{3,6})\b.*?\b((?:19|20)\d{2})\b")
+YEAR_PATTERN = re.compile(r"\b((?:19|20)\d{2})\b")
+PAREN_CODE_PATTERN = re.compile(r"\(([A-Za-z0-9]+)\)")
 NULL_VALUES = {"", "na", "n/a", "#n/a", "null", "none", "-", "tbd"}
 
 SOURCE_FIELDS = {
@@ -59,18 +62,67 @@ def clean_value(value):
     return None if value.casefold() in NULL_VALUES else value
 
 
-def make_batch(program_plan):
-    """Extract batch code from a Program Plan name, e.g. 'Undergraduate Program (UGLE) 2022 - 2025' → 'UGLE2022'.
+def infer_program_code(degree=None):
+    if degree:
+        deg_lower = str(degree).lower()
+        if any(kw in deg_lower for kw in ("master", "mba", "pgb", "postgraduate")):
+            return "PGB"
+        if any(kw in deg_lower for kw in ("design", "bdes")):
+            return "BDES"
+    return "UGLE"
 
-    Returns None if the value is blank or doesn't contain a recognised
-    (CODE) + four-digit-year pattern.  The first four-digit year is used.
+
+def infer_year_from_student_id(student_id):
+    if not student_id:
+        return None
+    clean_id = re.sub(r"\D", "", str(student_id))
+    if len(clean_id) >= 4:
+        prefix = clean_id[:2]
+        if prefix.isdigit():
+            val = int(prefix)
+            if 10 <= val <= 50:
+                return str(2000 + val)
+            if 70 <= val <= 99:
+                return str(1900 + val)
+    return None
+
+
+def make_batch(program_plan=None, student_id=None, degree=None):
+    """Extract or infer batch code (e.g. 'UGLE2023').
+
+    1. Checks for '(CODE) YEAR' in program_plan.
+    2. Checks for 'CODE YEAR' in program_plan.
+    3. If program_plan has 4-digit year, pairs it with inferred program code from degree.
+    4. If program_plan has '(CODE)', pairs it with year inferred from student_id.
+    5. Infers year from student_id (e.g. '230952' -> 2023) and code from degree.
     """
-    if not program_plan:
-        return None
-    match = BATCH_PATTERN.search(program_plan)
-    if not match:
-        return None
-    return f"{match.group(1).upper()}{match.group(2)}"
+    if program_plan:
+        plan_str = str(program_plan).strip()
+        match = BATCH_PATTERN.search(plan_str)
+        if match:
+            return f"{match.group(1).upper()}{match.group(2)}"
+
+        match = CODE_YEAR_PATTERN.search(plan_str)
+        if match:
+            return f"{match.group(1).upper()}{match.group(2)}"
+
+        year_match = YEAR_PATTERN.search(plan_str)
+        if year_match:
+            code = infer_program_code(degree)
+            return f"{code}{year_match.group(1)}"
+
+        code_match = PAREN_CODE_PATTERN.search(plan_str)
+        if code_match:
+            id_year = infer_year_from_student_id(student_id)
+            if id_year:
+                return f"{code_match.group(1).upper()}{id_year}"
+
+    id_year = infer_year_from_student_id(student_id)
+    if id_year:
+        code = infer_program_code(degree)
+        return f"{code}{id_year}"
+
+    return None
 
 
 def parse_cgpa(value, line_number):
@@ -123,13 +175,10 @@ def parse_student_csv(csv_bytes):
                 raise ValueError(f"CSV row {line_number}: {SOURCE_FIELDS[field]} is required for Student records")
 
         program_plan = clean_value(row.get("Program Plan: Program Plan Name"))
-        batch = make_batch(program_plan)
-        if batch is None and program_plan:
-            logging.debug(
-                "CSV row %d: could not extract batch from Program Plan '%s'; setting batch to NULL",
-                line_number,
-                program_plan,
-            )
+        degree = record.get("degree")
+        batch = make_batch(program_plan, student_id=student_id, degree=degree)
+        if not batch:
+            batch = "UNKNOWN"
         record["batch"] = batch
         record["cgpa"] = parse_cgpa(row.get("GPA"), line_number)
 
@@ -406,6 +455,12 @@ def ensure_import_schema(connection):
         text(
             f"ALTER TABLE app.{TARGET_TABLE} "
             f"ADD COLUMN IF NOT EXISTS discipline_selection_approval TEXT"
+        )
+    )
+    connection.execute(
+        text(
+            f"ALTER TABLE app.{TARGET_TABLE} "
+            f"ALTER COLUMN batch DROP NOT NULL"
         )
     )
     connection.execute(

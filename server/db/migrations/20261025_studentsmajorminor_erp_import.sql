@@ -1,6 +1,9 @@
 ALTER TABLE app.studentsmajorminor
   ADD COLUMN IF NOT EXISTS discipline_selection_approval TEXT;
 
+ALTER TABLE app.studentsmajorminor
+  ALTER COLUMN batch DROP NOT NULL;
+
 CREATE TABLE IF NOT EXISTS app.studentsmajorminor_import_state (
   id BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (id),
   initial_snapshot_completed BOOLEAN NOT NULL DEFAULT FALSE,

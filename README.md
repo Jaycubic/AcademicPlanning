@@ -8,6 +8,38 @@
 [![Database](https://img.shields.io/badge/Database-PostgreSQL%20%7C%20MySQL%20%7C%20Redis-4169e1.svg)](https://www.postgresql.org/)
 
 ---
+##We need to create Similar Importer, will use the same email, same sender except the subject changes to "Report results (Students Details Active Batches (AMS))" and the CSV has the Following columns 
+1.App Reference ID	
+2.Category	
+3.Citizenship	
+4.Are you an Indian	
+5.Account Name	
+6.Reported on Campus	
+7.Salutation	
+8.First Name	
+9.Last Name	
+10.Gender	
+11.Email	
+12.CVUE Student Number	
+13.Program Version	
+14.Date of Birth	
+15.Mailing City	
+16.Blood Group	
+17.CGPA	
+18.Contact City	
+19.City	
+20.Religion	
+21.Scholastic Name	
+22.Contact Record Type	
+23.Primary Contact Type	
+24.Father's Email ID	
+25.Mother's Email ID	
+26.Father's Mobile No.	
+27.Mother's Mobile No.	
+28.Mobile	
+29.Student Batch
+
+NOTE there are columns that we have to Drop cause theya re really not important rather just enlraging the databse drop the following column in our local databse, salutation, contact_id, all withdraw columns all of them 
 
 ## 1. Executive Summary & Conceptual Architecture
 

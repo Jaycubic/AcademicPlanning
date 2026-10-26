@@ -300,6 +300,38 @@ def latest_matching_message(service, target_date):
     return max(candidates, key=lambda candidate: candidate[0])[1] if candidates else None
 
 
+def latest_matching_message_any_date(service):
+    """Search for the most recent matching report email regardless of date."""
+    from_addr = os.getenv("SEARCH_FROM", DEFAULT_FROM).strip().casefold()
+    subject = os.getenv("SEARCH_SUBJECT", DEFAULT_SUBJECT).strip()
+    query = f'has:attachment from:{from_addr} subject:"{subject}"'
+    response = service.users().messages().list(
+        userId="me",
+        q=query,
+        maxResults=50,
+    ).execute()
+    messages = response.get("messages", [])
+    candidates = []
+    for message in messages:
+        full_message = service.users().messages().get(
+            userId="me",
+            id=message["id"],
+            format="full",
+        ).execute()
+        payload = full_message.get("payload", {})
+        headers = payload.get("headers", [])
+        actual_subject = decoded_header(headers, "Subject").strip()
+        actual_sender = parseaddr(decoded_header(headers, "From"))[1].casefold()
+        if actual_subject != subject or actual_sender != from_addr:
+            continue
+        received_at = datetime.fromtimestamp(
+            int(full_message.get("internalDate", "0")) / 1000,
+            tz=KOLKATA,
+        )
+        candidates.append((received_at, full_message))
+    return max(candidates, key=lambda candidate: candidate[0])[1] if candidates else None
+
+
 def find_csv_part(parts):
     for part in parts or []:
         filename = part.get("filename", "")
@@ -395,10 +427,45 @@ def import_message(engine, message_id, csv_bytes):
     return len(records), initial_import
 
 
+def is_target_table_empty(engine):
+    """Return True if the studentsmajorminor table has zero rows."""
+    from sqlalchemy import text
+
+    with engine.connect() as connection:
+        count = connection.execute(
+            text(f"SELECT COUNT(*) FROM app.{TARGET_TABLE}")
+        ).scalar()
+    return count == 0
+
+
 def process_for_date(engine, service, target_date):
     message = latest_matching_message(service, target_date)
     if not message:
         return False
+    csv_bytes = download_csv(service, message)
+    count, initial_import = import_message(engine, message["id"], csv_bytes)
+    if count:
+        action = "initial snapshot loaded" if initial_import else "records upserted"
+        logging.info("SUCCESS: %s: %d Student records %s", TARGET_TABLE, count, action)
+    else:
+        logging.info("SUCCESS: Gmail message %s was already imported", message["id"])
+    return True
+
+
+def process_latest_available(engine, service):
+    """Find and import the latest matching email regardless of date."""
+    message = latest_matching_message_any_date(service)
+    if not message:
+        return False
+    received_at = datetime.fromtimestamp(
+        int(message.get("internalDate", "0")) / 1000,
+        tz=KOLKATA,
+    )
+    logging.info(
+        "Found latest matching report email from %s (message %s)",
+        received_at.isoformat(),
+        message["id"],
+    )
     csv_bytes = download_csv(service, message)
     count, initial_import = import_message(engine, message["id"], csv_bytes)
     if count:
@@ -425,13 +492,36 @@ def run_scheduler():
     service = create_gmail_service(engine)
     poll_seconds = max(5, int(os.getenv("POLL_INTERVAL", "20")))
 
-    today = datetime.now(KOLKATA).date()
+    # On startup: if the target table is empty, immediately import the latest
+    # available report email regardless of date so data is available right away.
     try:
-        if not process_for_date(engine, service, today):
-            logging.info("Startup check: no matching report email available yet")
-    except Exception as error:
-        logging.exception("Startup import attempt failed; nightly schedule remains active")
-        notify_import_failure(error, "Immediate startup attempt")
+        table_empty = is_target_table_empty(engine)
+    except Exception:
+        logging.exception("Could not check if %s is empty; falling back to today-only startup check", TARGET_TABLE)
+        table_empty = False
+
+    if table_empty:
+        logging.info(
+            "Startup check: %s table is empty — searching for the latest available report email (any date)",
+            TARGET_TABLE,
+        )
+        try:
+            if not process_latest_available(engine, service):
+                logging.warning(
+                    "Startup check: no matching report email found in mailbox; "
+                    "table remains empty until a report arrives"
+                )
+        except Exception as error:
+            logging.exception("Startup import from latest email failed; nightly schedule remains active")
+            notify_import_failure(error, "Startup import (table empty, latest email)")
+    else:
+        today = datetime.now(KOLKATA).date()
+        try:
+            if not process_for_date(engine, service, today):
+                logging.info("Startup check: no matching report email for today; table already has data")
+        except Exception as error:
+            logging.exception("Startup import attempt failed; nightly schedule remains active")
+            notify_import_failure(error, "Immediate startup attempt")
 
     while True:
         now = datetime.now(KOLKATA)

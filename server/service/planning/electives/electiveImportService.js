@@ -633,7 +633,7 @@ registerStageExport('ELECTIVE_IMPORT', async (cycle, query, wb, stage) => {
     raw: true,
   });
 
-  addTableSheet(wb, 'Import Staged Rows', [
+  await addTableSheet(wb, 'Import Staged Rows', [
     { header: 'Student ID', key: 'student_id', width: 15 },
     { header: 'Batch', key: 'batch', width: 10 },
     { header: 'Course Code', key: 'course_code', width: 15 },

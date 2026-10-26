@@ -36,12 +36,14 @@ describe('Allocation - allocationRules (A1, A2 & Priorities)', () => {
     assert.equal(classify({ attribute: 'Random Course' }, customConfig), 'ELECTIVE');
   });
 
-  it('resolves sourceFor correctly based on major, secondary major, minor', () => {
+  it('matches student choices to Annexure departments and respects course category', () => {
     const annexureRow = {
       batch: 'UG2024',
+      department: 'Economics',
       area: 'Economics',
       category: 'Major',
     };
+    const minorRow = { ...annexureRow, category: 'Minor' };
 
     const studentMajor = { batch: 'UG2024', major: 'Economics' };
     const studentSecMajor = { batch: 'UG2024', major: 'Philosophy', secondary_major: 'Economics' };
@@ -51,9 +53,54 @@ describe('Allocation - allocationRules (A1, A2 & Priorities)', () => {
 
     assert.equal(sourceFor(annexureRow, studentMajor), 'MAJOR');
     assert.equal(sourceFor(annexureRow, studentSecMajor), 'SECONDARY_MAJOR');
-    assert.equal(sourceFor(annexureRow, studentMinor), 'MINOR');
+    assert.equal(sourceFor(annexureRow, studentMinor), null);
+    assert.equal(sourceFor(minorRow, studentMinor), 'MINOR');
     assert.equal(sourceFor(annexureRow, studentDifferent), null);
     assert.equal(sourceFor(annexureRow, studentWrongBatch), null);
+  });
+
+  it('matches the interdisciplinary major from the description and ignores generic minor values', () => {
+    const row = {
+      batch: 'UG2024',
+      department: 'Computer Science & Design',
+      area: 'Other Area',
+      category: 'Major',
+    };
+    const student = {
+      batch: 'UG2024',
+      major: 'Open',
+      minor: 'Open',
+      discipline_description: 'Major in Computer Science and Design\nMinor in Undeclared Minor',
+    };
+
+    assert.equal(sourceFor(row, student), 'MAJOR');
+    assert.equal(sourceFor({ ...row, department: 'Open', area: 'Open' }, student), null);
+  });
+
+  it('can use a second described major when the secondary-major field is empty', () => {
+    const row = {
+      batch: 'UG2024',
+      department: 'Economics',
+      category: 'Major',
+    };
+    const student = {
+      batch: 'UG2024',
+      major: 'Philosophy',
+      discipline_description: 'Major in Philosophy\nSecondary Major in Economics',
+    };
+
+    assert.equal(sourceFor(row, student), 'SECONDARY_MAJOR');
+  });
+
+  it('does not fall back to Annexure Area when Department does not match', () => {
+    const row = {
+      batch: 'UG2024',
+      department: 'Mathematics',
+      area: 'Economics',
+      category: 'Major',
+    };
+
+    assert.equal(sourceFor(row, { batch: 'UG2024', major: 'Economics' }), null);
   });
 
   it('Rule A2: non-Major/Minor categories are assigned BATCH_WIDE', () => {

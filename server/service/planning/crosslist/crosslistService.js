@@ -753,7 +753,7 @@ registerStageExport('CROSSLIST', async (cycle, query, wb) => {
     note: r.note || '',
   }));
 
-  addTableSheet(wb, 'Active Rules', [
+  await addTableSheet(wb, 'Active Rules', [
     { header: 'Batch', key: 'batch', width: 14 },
     { header: 'Major', key: 'major', width: 22 },
     { header: 'Minor', key: 'minor', width: 20 },
@@ -785,7 +785,7 @@ registerStageExport('CROSSLIST', async (cycle, query, wb) => {
     note: r.note || '',
   }));
 
-  addTableSheet(wb, 'Disabled & Removed', [
+  await addTableSheet(wb, 'Disabled & Removed', [
     { header: 'Batch', key: 'batch', width: 14 },
     { header: 'Major', key: 'major', width: 22 },
     { header: 'Minor', key: 'minor', width: 20 },
@@ -829,7 +829,7 @@ registerStageExport('CROSSLIST', async (cycle, query, wb) => {
     })),
   ];
 
-  addTableSheet(wb, 'Changes vs Master', [
+  await addTableSheet(wb, 'Changes vs Master', [
     { header: 'Diff Type', key: 'diff_type', width: 20 },
     { header: 'Batch', key: 'batch', width: 14 },
     { header: 'Major', key: 'major', width: 22 },

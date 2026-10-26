@@ -223,6 +223,72 @@ function normalizeAreaName(raw) {
   return s;
 }
 
+/**
+ * Resolves and normalizes batch codes to canonical form:
+ * - Uppercase, trimmed, removes internal whitespace.
+ * - Resolves DES to BDES (e.g. 'DES2023' -> 'BDES2023', 'DES 2023' -> 'BDES2023').
+ * - Handles compound batches like 'UGLE2027/DES2027' -> 'UGLE2027/BDES2027'.
+ * - Preserves already canonical batches ('BDES2023' stays 'BDES2023').
+ *
+ * @param {string|null|undefined} raw
+ * @returns {string}
+ */
+function normalizeBatch(raw) {
+  if (raw === null || raw === undefined) {
+    return '';
+  }
+  let s = String(raw).trim().toUpperCase();
+  if (!s) return '';
+
+  // Standardize slashes in compound batches (e.g. 'UGLE2027 / DES2027' -> 'UGLE2027/DES2027')
+  s = s.replace(/\s*\/\s*/g, '/');
+
+  // Replace B.DES or B DES with BDES (e.g. B.DES 2023 -> BDES2023)
+  s = s.replace(/\bB\.?\s*DES\s*(\d{4})\b/g, 'BDES$1');
+
+  // Replace standalone DES<year> with BDES<year>
+  // Matches start of string or non-letter preceding DES (e.g. '/DES2023' or 'DES2023' or ' DES 2023')
+  s = s.replace(/(^|[^A-Z])DES\s*(\d{4})\b/g, '$1BDES$2');
+
+  return s.replace(/\s+/g, '');
+}
+
+/**
+ * SQL snippet generator to normalize batch columns in Postgres:
+ * Replaces standalone DES with BDES and removes spaces.
+ *
+ * @param {string} col - Column name or SQL expression
+ * @returns {string}
+ */
+const normalizeBatchSql = (col) =>
+  `REGEXP_REPLACE(REGEXP_REPLACE(UPPER(TRIM(COALESCE(${col}, ''))), '(^|[^A-Z])DES\\s*([0-9]{4})', '\\1BDES\\2', 'g'), '\\s+', '', 'g')`;
+
+/**
+ * Given a list of batches, returns an array containing both the canonical batch
+ * and legacy/alias variations (e.g. BDES2023 -> [BDES2023, DES2023]).
+ * This allows index-optimized SQL queries (`WHERE batch IN (...)`) to match rows
+ * regardless of whether they were stored as DES or BDES.
+ *
+ * @param {string[]} batches
+ * @returns {string[]}
+ */
+function expandBatchVariants(batches) {
+  if (!Array.isArray(batches)) return [];
+  const set = new Set();
+  for (const b of batches) {
+    if (!b) continue;
+    const norm = normalizeBatch(b);
+    if (!norm) continue;
+    set.add(norm);
+    if (norm.startsWith('BDES')) {
+      set.add(norm.replace(/^BDES/, 'DES'));
+    } else if (norm.includes('/BDES')) {
+      set.add(norm.replace(/\/BDES/g, '/DES'));
+    }
+  }
+  return Array.from(set);
+}
+
 module.exports = {
   normalizeSemester,
   normalizeAttribute,
@@ -232,4 +298,7 @@ module.exports = {
   parseCredits,
   toTitleDept,
   normalizeAreaName,
+  normalizeBatch,
+  normalizeBatchSql,
+  expandBatchVariants,
 };

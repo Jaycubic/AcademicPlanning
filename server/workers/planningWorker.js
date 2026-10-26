@@ -22,6 +22,10 @@ const planningWorker = new Worker(
   {
     connection: redisConnection,
     concurrency: 1,
+    lockDuration: 300000, // 5 minutes lock duration to prevent premature stall terminations
+    lockRenewTime: 30000, // Renew lock every 30 seconds
+    stalledInterval: 60000,
+    maxStalledCount: 3,
   }
 );
 

@@ -256,7 +256,7 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
     { key: 'category', label: 'Category', width: 100 },
     { key: 'source_type', label: 'Source', width: 100, align: 'center' },
     { key: 'status', label: 'Status', width: 120, align: 'center' },
-    { key: 'actions', label: 'Actions', width: 75, align: 'center' },
+    { key: 'actions', label: 'Actions', width: 75, align: 'center', wrap: true },
   ];
 
   const renderCell = (row, col) => {
@@ -339,14 +339,27 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
 
       case 'actions':
         return (
-          <Tooltip label="View student records" hasArrow>
+          <Tooltip
+            label="View student records"
+            placement="left"
+            hasArrow
+            openDelay={300}
+            closeOnClick
+            modifiers={[
+              {
+                name: 'preventOverflow',
+                options: { boundary: 'viewport', padding: 8 },
+              },
+            ]}
+          >
             <IconButton
               size="xs"
               variant="ghost"
               colorScheme="blue"
               icon={<EyeIcon className="h-4 w-4" />}
               aria-label="View student records"
-              onClick={() => {
+              onClick={(e) => {
+                e.stopPropagation();
                 setDetailStudentId(row.student_id);
                 detailModal.onOpen();
               }}

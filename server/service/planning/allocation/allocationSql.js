@@ -3,9 +3,10 @@
 
 const { DEFAULT_MANDATORY_ATTRIBUTES } = require('./allocationRules');
 const { STUDENT_PROFILE_CTE } = require('../studentProfileSql');
+const { normalizeBatchSql, expandBatchVariants } = require('../normalizers');
 
 /**
- * Normalizes area expression for Postgres SQL joins.
+ * Normalizes department/profile names for Postgres SQL joins.
  */
 const normalizeAreaSql = (col) =>
   `REGEXP_REPLACE(REPLACE(UPPER(TRIM(COALESCE(${col}, ''))), '&', 'AND'), '\\s+', ' ', 'g')`;
@@ -29,6 +30,8 @@ function buildAllocationInsertSql(params) {
     batches = [],
     mandatoryAttributes = DEFAULT_MANDATORY_ATTRIBUTES,
   } = params;
+
+  const expandedBatches = expandBatchVariants(batches);
 
   const mandatoryUpper = (mandatoryAttributes || DEFAULT_MANDATORY_ATTRIBUTES).map(a =>
     String(a).trim().toUpperCase()
@@ -138,8 +141,8 @@ function buildAllocationInsertSql(params) {
         1 AS source_priority
       FROM student_profiles s
       JOIN app.annexure a
-        ON ${normalizeAreaSql('a.area')} = ${normalizeAreaSql('s.major')}
-       AND UPPER(TRIM(a.batch)) = UPPER(TRIM(s.batch))
+        ON ${normalizeAreaSql('a.department')} = ${normalizeAreaSql('s.major')}
+       AND ${normalizeBatchSql('a.batch')} = ${normalizeBatchSql('s.batch')}
       WHERE s.major IS NOT NULL
         AND TRIM(s.major) != ''
         AND a.academic_year = :academicYear
@@ -170,8 +173,8 @@ function buildAllocationInsertSql(params) {
         2 AS source_priority
       FROM student_profiles s
       JOIN app.annexure a
-        ON ${normalizeAreaSql('a.area')} = ${normalizeAreaSql('s.secondary_major')}
-       AND UPPER(TRIM(a.batch)) = UPPER(TRIM(s.batch))
+        ON ${normalizeAreaSql('a.department')} = ${normalizeAreaSql('s.secondary_major')}
+       AND ${normalizeBatchSql('a.batch')} = ${normalizeBatchSql('s.batch')}
       WHERE s.secondary_major IS NOT NULL
         AND TRIM(s.secondary_major) != ''
         AND a.academic_year = :academicYear
@@ -202,8 +205,8 @@ function buildAllocationInsertSql(params) {
         3 AS source_priority
       FROM student_profiles s
       JOIN app.annexure a
-        ON ${normalizeAreaSql('a.area')} = ${normalizeAreaSql('s.minor')}
-       AND UPPER(TRIM(a.batch)) = UPPER(TRIM(s.batch))
+        ON ${normalizeAreaSql('a.department')} = ${normalizeAreaSql('s.minor')}
+       AND ${normalizeBatchSql('a.batch')} = ${normalizeBatchSql('s.batch')}
       WHERE s.minor IS NOT NULL
         AND TRIM(s.minor) != ''
         AND a.academic_year = :academicYear
@@ -234,7 +237,7 @@ function buildAllocationInsertSql(params) {
         4 AS source_priority
       FROM student_profiles s
       JOIN app.annexure a
-        ON UPPER(TRIM(a.batch)) = UPPER(TRIM(s.batch))
+        ON ${normalizeBatchSql('a.batch')} = ${normalizeBatchSql('s.batch')}
       WHERE a.academic_year = :academicYear
         AND a.batch IN (:batches)
         AND (
@@ -285,7 +288,7 @@ function buildAllocationInsertSql(params) {
       cycleId,
       runId,
       academicYear,
-      batches,
+      batches: expandedBatches,
       mandatoryAttributes: mandatoryUpper,
     },
   };

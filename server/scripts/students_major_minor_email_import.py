@@ -63,6 +63,7 @@ def clean_value(value):
 def make_batch(program_plan):
     """Extract batch code from a Program Plan name, e.g. 'Undergraduate Program (UGLE) 2022 - 2025' → 'UGLE2022'.
 
+    Resolves 'DES' to canonical 'BDES' (e.g. DES2023 -> BDES2023).
     Returns None if the value is blank or doesn't contain a recognised
     (CODE) + four-digit-year pattern.
     """
@@ -71,10 +72,16 @@ def make_batch(program_plan):
     plan_str = str(program_plan).strip()
     match = BATCH_PATTERN.search(plan_str)
     if match:
-        return f"{match.group(1).upper()}{match.group(2)}"
+        code = match.group(1).upper()
+        if code == "DES":
+            code = "BDES"
+        return f"{code}{match.group(2)}"
     match = CODE_YEAR_PATTERN.search(plan_str)
     if match:
-        return f"{match.group(1).upper()}{match.group(2)}"
+        code = match.group(1).upper()
+        if code == "DES":
+            code = "BDES"
+        return f"{code}{match.group(2)}"
     return None
 
 

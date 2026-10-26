@@ -50,7 +50,7 @@ function newWorkbook(meta = {}, { stream } = {}) {
 /**
  * Adds a standard "Info" overview sheet to the workbook.
  */
-function addInfoSheet(wb, { cycle, stage, filters = {}, generatedBy = 'System' }) {
+async function addInfoSheet(wb, { cycle, stage, filters = {}, generatedBy = 'System' }) {
   const ws = wb.addWorksheet('Info', {
     views: [{ showGridLines: true }],
   });
@@ -90,43 +90,35 @@ function addInfoSheet(wb, { cycle, stage, filters = {}, generatedBy = 'System' }
 
   for (const infoRow of infoRows) {
     const row = ws.addRow(infoRow);
-    row.eachCell(cell => {
-      cell.border = BORDER_THIN;
-    });
     if (typeof row.commit === 'function') row.commit();
   }
-  if (typeof ws.commit !== 'function') {
-    ws.eachRow((row, rowNumber) => {
-      if (rowNumber > 1) {
-        row.eachCell(cell => {
-          cell.border = BORDER_THIN;
-        });
-      }
-    });
+
+  if (typeof ws.commit === 'function') {
+    await ws.commit();
   }
-  if (typeof ws.commit === 'function') ws.commit();
 
   return ws;
 }
 
 /**
  * Adds a styled data table sheet to the workbook with frozen headers and autofilter.
+ * Supports both standard Iterables (Arrays, Sets) and AsyncIterables (Async Generators).
  *
  * @param {ExcelJS.Workbook} wb
  * @param {string} name - Worksheet title (max 31 chars)
  * @param {Array<{ header: string, key: string, width?: number, numFmt?: string }>} columns
- * @param {Iterable<object>} rowsIterable
+ * @param {Iterable<object>|AsyncIterable<object>} rowsIterable
  */
-function addTableSheet(wb, name, columns, rowsIterable = []) {
-  const safeName = name.substring(0, 31);
+async function addTableSheet(wb, name, columns, rowsIterable = []) {
+  const safeName = (name || 'Sheet').substring(0, 31);
   const ws = wb.addWorksheet(safeName, {
     views: [{ state: 'frozen', ySplit: 1, showGridLines: true }],
   });
 
-  ws.columns = columns.map(col => ({
+  ws.columns = (columns || []).map(col => ({
     header: col.header,
     key: col.key,
-    width: col.width || Math.max(col.header.length + 4, 12),
+    width: col.width || Math.max((col.header || '').length + 4, 12),
     style: col.numFmt ? { numFmt: col.numFmt } : undefined,
   }));
 
@@ -137,77 +129,48 @@ function addTableSheet(wb, name, columns, rowsIterable = []) {
   headerRow.height = 24;
   headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
 
-  for (let c = 1; c <= columns.length; c++) {
+  for (let c = 1; c <= ws.columns.length; c++) {
     headerRow.getCell(c).border = BORDER_THIN;
+  }
+  if (typeof headerRow.commit === 'function') {
+    headerRow.commit();
   }
 
   let rowCount = 0;
-  for (const rowData of rowsIterable) {
-    const row = ws.addRow(rowData);
-    row.height = 18;
-    row.alignment = { vertical: 'middle' };
-    row.eachCell(cell => {
-      cell.border = BORDER_THIN;
-    });
-    if (typeof row.commit === 'function') row.commit();
-    rowCount++;
+  if (rowsIterable && typeof rowsIterable[Symbol.asyncIterator] === 'function') {
+    for await (const rowData of rowsIterable) {
+      const row = ws.addRow(rowData);
+      row.height = 18;
+      row.alignment = { vertical: 'middle' };
+      if (typeof row.commit === 'function') row.commit();
+      rowCount++;
+    }
+  } else if (rowsIterable) {
+    for (const rowData of rowsIterable) {
+      const row = ws.addRow(rowData);
+      row.height = 18;
+      row.alignment = { vertical: 'middle' };
+      if (typeof row.commit === 'function') row.commit();
+      rowCount++;
+    }
   }
 
   // Enable AutoFilter on table range
-  if (columns.length > 0) {
+  if (columns && columns.length > 0) {
     ws.autoFilter = {
       from: { row: 1, column: 1 },
       to: { row: Math.max(rowCount + 1, 1), column: columns.length },
     };
   }
-  if (typeof ws.commit === 'function') ws.commit();
+
+  if (typeof ws.commit === 'function') {
+    await ws.commit();
+  }
 
   return ws;
 }
 
-async function addStreamedTableSheet(wb, name, columns, rowsIterable) {
-  const safeName = name.substring(0, 31);
-  const ws = wb.addWorksheet(safeName, {
-    views: [{ state: 'frozen', ySplit: 1, showGridLines: true }],
-  });
-  ws.columns = columns.map(col => ({
-    header: col.header,
-    key: col.key,
-    width: col.width || Math.max(col.header.length + 4, 12),
-    style: col.numFmt ? { numFmt: col.numFmt } : undefined,
-  }));
-
-  const headerRow = ws.getRow(1);
-  headerRow.fill = HEADER_FILL;
-  headerRow.font = HEADER_FONT;
-  headerRow.height = 24;
-  headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
-  for (let c = 1; c <= columns.length; c++) {
-    headerRow.getCell(c).border = BORDER_THIN;
-  }
-  if (typeof headerRow.commit === 'function') headerRow.commit();
-
-  let rowCount = 0;
-  for await (const rowData of rowsIterable) {
-    const row = ws.addRow(rowData);
-    row.height = 18;
-    row.alignment = { vertical: 'middle' };
-    row.eachCell(cell => {
-      cell.border = BORDER_THIN;
-    });
-    if (typeof row.commit === 'function') row.commit();
-    rowCount++;
-  }
-
-  if (columns.length > 0) {
-    ws.autoFilter = {
-      from: { row: 1, column: 1 },
-      to: { row: Math.max(rowCount + 1, 1), column: columns.length },
-    };
-  }
-  if (typeof ws.commit === 'function') ws.commit();
-  return ws;
-}
+const addStreamedTableSheet = addTableSheet;
 
 // ── Stage Export Registry ───────────────────────────────────────────────────
 const stageExportRegistry = new Map();
@@ -241,7 +204,7 @@ async function buildStageExportWorkbook(stageKey, cycle, query = {}, user = {}, 
   });
 
   // Always add the standard Info sheet
-  addInfoSheet(wb, {
+  await addInfoSheet(wb, {
     cycle,
     stage: stage || { key: stageKey },
     filters: Object.fromEntries(

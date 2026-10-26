@@ -96,6 +96,24 @@ describe('Phase 3 - Setup Stage & Readiness Logic', () => {
       assert.deepEqual(scope.selected_batches, ['PG2025', 'UGLE2025']);
       assert.ok(scope.in_scope.every(batch => batch.selected));
     });
+
+    it('unifies DES and BDES into canonical BDES batch', () => {
+      const scope = computeScope(
+        [{ batch: 'BDES2023' }],
+        [{ batch: 'DES2023', total_students: 45, with_major: 45, without_major: 0 }],
+        [{ batch: 'BDES2023', valid_academic_years: ['2026-27'] }],
+        '2026-27'
+      );
+
+      assert.deepEqual(scope.all_batches, ['BDES2023']);
+      assert.equal(scope.in_scope.length, 1);
+      assert.equal(scope.in_scope[0].batch, 'BDES2023');
+      assert.equal(scope.in_scope[0].total_students, 45);
+      assert.equal(scope.in_scope[0].has_annexure, true);
+      assert.equal(scope.in_scope[0].has_students, true);
+      assert.equal(scope.missing_annexure.length, 0);
+      assert.equal(scope.missing_students.length, 0);
+    });
   });
 
   describe('evaluateReadiness', () => {
@@ -134,7 +152,7 @@ describe('Phase 3 - Setup Stage & Readiness Logic', () => {
         annexureCount: 120,
         scopeSummary: [{ batch: 'UGLE2026', total_students: 853 }],
         undeclaredStudents: undeclared,
-        annexureAreas: ['Computer Science', 'Business Analytics & AI'],
+        annexureDepartments: ['Computer Science', 'Business Analytics & AI'],
         declaredMajorsMinors: ['Computer Science', 'Business Analytics and AI'],
         annexureCourseCodes: new Set(['CS101']),
         priorCycle: { id: 1 },
@@ -151,12 +169,12 @@ describe('Phase 3 - Setup Stage & Readiness Logic', () => {
       assert.equal(unmatchedAreaFinding, undefined, 'Normalized areas should match without finding');
     });
 
-    it('flags UNMATCHED_AREA when an Annexure area does not match any declared student major/minor', () => {
+    it('flags UNMATCHED_AREA when an Annexure department does not match any declared student major/minor', () => {
       const findings = evaluateReadiness({
         annexureCount: 10,
         scopeSummary: [{ batch: 'UGLE2026', total_students: 100 }],
         undeclaredStudents: [],
-        annexureAreas: ['Astrobiology & Rocketry'],
+        annexureDepartments: ['Astrobiology & Rocketry'],
         declaredMajorsMinors: ['Computer Science', 'Economics'],
         annexureCourseCodes: new Set(['AB101']),
         priorCycle: { id: 1 },
@@ -174,7 +192,7 @@ describe('Phase 3 - Setup Stage & Readiness Logic', () => {
         annexureCount: 10,
         scopeSummary: [{ batch: 'UGLE2026', total_students: 100 }],
         undeclaredStudents: [],
-        annexureAreas: [],
+        annexureDepartments: [],
         declaredMajorsMinors: [],
         negativeRuleCourses: ['NON_EXISTENT_300', 'MATH101'],
         annexureCourseCodes: new Set(['MATH101', 'PHYS101']),

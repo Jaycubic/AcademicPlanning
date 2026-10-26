@@ -10,7 +10,6 @@ import {
   Input,
   Select,
   Button,
-  ButtonGroup,
   Badge,
   Tooltip,
   IconButton,
@@ -25,22 +24,18 @@ import {
   Th,
   Td,
   Checkbox,
-  Divider,
+  SimpleGrid,
+  Spinner,
 } from '@chakra-ui/react';
 import {
-  ArrowDownTrayIcon,
-  FunnelIcon,
   XMarkIcon,
   LockClosedIcon,
   ChevronDownIcon,
   ChevronRightIcon,
-  ExclamationTriangleIcon,
-  InformationCircleIcon,
 } from '@heroicons/react/24/outline';
 
 import { reviewService } from '../../../../services/planning/reviewService';
 import { workflowStageService } from '../../../../services/planning/workflowStageService';
-import { ReviewStatsRow } from '../../../../components/planning/workflow/ReviewStatsRow';
 import { ReasonDialog } from '../../../../components/planning/workflow/ReasonDialog';
 import { StatusChip } from '../../../../components/planning/StatusChip';
 
@@ -58,8 +53,8 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
   const toast = useToast();
   const cycleId = cycle?.id;
 
-  // ── View toggle ─────────────────────────────────────────────────────────
-  const [viewMode, setViewMode] = useState('byCourse'); // 'byCourse' | 'byBatch'
+  // ── View toggle: 'overview' | 'byCourse' | 'byBatch' ─────────────────────
+  const [viewMode, setViewMode] = useState('overview');
 
   // ── Grid data & pagination ──────────────────────────────────────────────
   const [data, setData] = useState({ data: [], total: 0, page: 1, pages: 1 });
@@ -69,6 +64,14 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
   // ── Summary stats ────────────────────────────────────────────────────────
   const [summary, setSummary] = useState({});
   const [isSummaryLoading, setIsSummaryLoading] = useState(true);
+
+  // ── Dropped courses for Overview ─────────────────────────────────────────
+  const [droppedCourses, setDroppedCourses] = useState([]);
+  const [isDroppedLoading, setIsDroppedLoading] = useState(false);
+
+  // ── Batch totals for Overview ───────────────────────────────────────────
+  const [batchTotals, setBatchTotals] = useState([]);
+  const [isBatchTotalsLoading, setIsBatchTotalsLoading] = useState(false);
 
   // ── Filters & Search ────────────────────────────────────────────────────
   const [searchInput, setSearchInput] = useState('');
@@ -85,15 +88,14 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
 
   // ── Bulk action dialog ───────────────────────────────────────────────────
   const reasonDialog = useDisclosure();
-  const [pendingAction, setPendingAction] = useState(null); // 'DROP' | 'FREEZE' | 'REACTIVATE'
+  const [pendingAction, setPendingAction] = useState(null); // 'DROP' | 'REACTIVATE'
   const [pendingReasonCode, setPendingReasonCode] = useState('');
   const [isApplyingAction, setIsApplyingAction] = useState(false);
+  const selectedReason = REASON_CODES.find(code => code.value === pendingReasonCode);
+  const isOtherReason = pendingReasonCode === 'OTHER';
 
   // ── Expanded rows (for byCourse view) ────────────────────────────────────
   const [expandedCourseCodes, setExpandedCourseCodes] = useState(new Set());
-
-  // ── Batch totals ────────────────────────────────────────────────────────
-  const [batchTotals, setBatchTotals] = useState([]);
 
   const scopeBatches = useMemo(() => {
     return cycle?.config?.allocation?.batches || [];
@@ -126,7 +128,7 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
   }, [currentPage, search, batchFilter, departmentFilter, areaFilter, attributeFilter, typeFilter, decisionFilter, viewMode]);
 
   const fetchRows = useCallback(async () => {
-    if (!cycleId) return;
+    if (!cycleId || viewMode === 'overview') return;
     setIsLoading(true);
     try {
       const res = await reviewService.getCourses(cycleId, queryParams);
@@ -141,7 +143,7 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
     } finally {
       setIsLoading(false);
     }
-  }, [cycleId, queryParams, toast]);
+  }, [cycleId, queryParams, viewMode, toast]);
 
   const fetchSummary = useCallback(async () => {
     if (!cycleId) return;
@@ -163,15 +165,14 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
     }
   }, [cycleId, batchFilter, departmentFilter, areaFilter, attributeFilter, typeFilter, search]);
 
-  // Fetch batch totals (always in detail mode)
   const fetchBatchTotals = useCallback(async () => {
     if (!cycleId) return;
+    setIsBatchTotalsLoading(true);
     try {
       const res = await reviewService.getCourses(cycleId, {
         limit: 1000,
         groupByCourse: 'false',
       });
-      // Aggregate by batch
       const totals = {};
       (res.data?.data || []).forEach(row => {
         if (!totals[row.batch]) {
@@ -193,26 +194,49 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
       setBatchTotals(Object.values(totals));
     } catch (e) {
       console.warn('[CourseReviewStage] fetchBatchTotals:', e.message);
+    } finally {
+      setIsBatchTotalsLoading(false);
+    }
+  }, [cycleId]);
+
+  const fetchDroppedCourses = useCallback(async () => {
+    if (!cycleId) return;
+    setIsDroppedLoading(true);
+    try {
+      const res = await reviewService.getCourses(cycleId, {
+        limit: 1000,
+        decision: 'DROPPED',
+        groupByCourse: 'false',
+      });
+      setDroppedCourses(res.data?.data || []);
+    } catch (e) {
+      console.warn('[CourseReviewStage] fetchDroppedCourses:', e.message);
+    } finally {
+      setIsDroppedLoading(false);
     }
   }, [cycleId]);
 
   useEffect(() => {
     fetchRows();
+  }, [fetchRows]);
+
+  useEffect(() => {
     fetchSummary();
     fetchBatchTotals();
-  }, [fetchRows, fetchSummary, fetchBatchTotals]);
+    fetchDroppedCourses();
+  }, [fetchSummary, fetchBatchTotals, fetchDroppedCourses]);
 
   // ── Bulk actions ────────────────────────────────────────────────────────
   const handleBulkAction = (action) => {
     if (selectedIds.size === 0) return;
 
-    // Check for Core rows - reject if trying to drop/freeze
+    // Check for Core rows - reject if trying to drop
     const selectedRows = data.data.filter(row => selectedIds.has(getRowKey(row)));
     const hasCore = selectedRows.some(row => row.alloc_class === 'CORE');
 
-    if ((action === 'DROP' || action === 'FREEZE') && hasCore) {
+    if (action === 'DROP' && hasCore) {
       toast({
-        title: 'Core courses cannot be dropped or frozen',
+        title: 'Core courses cannot be dropped',
         description: 'Use the Cross-Listing stage to edit negative cross-listing rules instead.',
         status: 'error',
         duration: 5000,
@@ -226,7 +250,7 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
   };
 
   const handleConfirmAction = async (reasonText) => {
-    if (!pendingAction || selectedIds.size === 0) return;
+    if (!pendingAction || selectedIds.size === 0 || !selectedReason) return;
 
     setIsApplyingAction(true);
     try {
@@ -237,17 +261,17 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
         course_code: row.course_code,
       }));
 
-      const decision = pendingAction === 'REACTIVATE' ? 'ACTIVE' : pendingAction;
+      const decision = pendingAction === 'DROP' ? 'DROPPED' : 'ACTIVE';
 
       await reviewService.setDecisions(cycleId, {
         rows: rowsPayload,
         decision,
         reason_code: pendingReasonCode,
-        reason: reasonText,
+        reason: isOtherReason ? reasonText : selectedReason.label,
       });
 
       toast({
-        title: `${pendingAction} applied successfully`,
+        title: `${pendingAction === 'DROP' ? 'Drop' : 'Reactivate'} applied successfully`,
         description: `${selectedIds.size} course(s) updated`,
         status: 'success',
         duration: 3000,
@@ -257,6 +281,7 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
       fetchRows();
       fetchSummary();
       fetchBatchTotals();
+      fetchDroppedCourses();
       onDataMutated?.();
     } catch (e) {
       toast({
@@ -271,21 +296,45 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
     }
   };
 
+  const handleQuickReactivate = async (row) => {
+    try {
+      await reviewService.setDecisions(cycleId, {
+        rows: [{
+          batch: row.batch,
+          semester_norm: row.semester_norm,
+          course_code: row.course_code,
+        }],
+        decision: 'ACTIVE',
+        reason_code: 'OTHER',
+        reason: 'Reactivated from Overview',
+      });
+      toast({
+        title: 'Course reactivated',
+        description: `${row.course_code} (${row.batch}) is now active`,
+        status: 'success',
+        duration: 3000,
+      });
+      fetchRows();
+      fetchSummary();
+      fetchBatchTotals();
+      fetchDroppedCourses();
+      onDataMutated?.();
+    } catch (e) {
+      toast({
+        title: 'Reactivation failed',
+        description: e.response?.data?.message || e.message,
+        status: 'error',
+        duration: 4000,
+      });
+    }
+  };
+
   // ── Row key generation ──────────────────────────────────────────────────
   const getRowKey = (row) => {
     if (viewMode === 'byCourse') {
       return row.course_code;
     }
     return `${row.batch}-${row.semester_norm}-${row.course_code}`;
-  };
-
-  // ── Export ───────────────────────────────────────────────────────────────
-  const handleExport = async () => {
-    try {
-      await workflowStageService.downloadExport(cycleId, 'COURSE_REVIEW');
-    } catch (e) {
-      toast({ title: 'Export failed', description: e.message, status: 'error', duration: 4000 });
-    }
   };
 
   // ── Render helpers ───────────────────────────────────────────────────────
@@ -310,15 +359,20 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
 
   return (
     <Box p={0}>
-      <VStack align="stretch" spacing={3}>
-        {/* Stats Row */}
-        <ReviewStatsRow summary={summary} isLoading={isSummaryLoading} />
-
-        {/* View Toggle */}
-        <HStack spacing={2}>
+      <VStack align="stretch" spacing={4}>
+        {/* View Mode Tabs */}
+        <HStack spacing={2} pb={2} borderBottomWidth="1px" borderColor="gray.200">
           <Button
             size="sm"
-            variant={viewMode === 'byCourse' ? 'solid' : 'outline'}
+            variant={viewMode === 'overview' ? 'solid' : 'ghost'}
+            colorScheme={viewMode === 'overview' ? 'blue' : 'gray'}
+            onClick={() => setViewMode('overview')}
+          >
+            Overview
+          </Button>
+          <Button
+            size="sm"
+            variant={viewMode === 'byCourse' ? 'solid' : 'ghost'}
             colorScheme={viewMode === 'byCourse' ? 'blue' : 'gray'}
             onClick={() => {
               setViewMode('byCourse');
@@ -330,7 +384,7 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
           </Button>
           <Button
             size="sm"
-            variant={viewMode === 'byBatch' ? 'solid' : 'outline'}
+            variant={viewMode === 'byBatch' ? 'solid' : 'ghost'}
             colorScheme={viewMode === 'byBatch' ? 'blue' : 'gray'}
             onClick={() => {
               setViewMode('byBatch');
@@ -342,384 +396,553 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
           </Button>
         </HStack>
 
-        {/* Filters */}
-        <Flex gap={3} wrap="wrap" align="center">
-          <Input
-            placeholder="Search course code or title..."
-            size="sm"
-            width="240px"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-          />
-          <Select
-            size="sm"
-            width="140px"
-            placeholder="Batch"
-            value={batchFilter}
-            onChange={(e) => setBatchFilter(e.target.value)}
-          >
-            <option value="">All Batches</option>
-            {scopeBatches.map(b => (
-              <option key={b} value={b}>{b}</option>
-            ))}
-          </Select>
-          <Input
-            placeholder="Department"
-            size="sm"
-            width="140px"
-            value={departmentFilter}
-            onChange={(e) => setDepartmentFilter(e.target.value)}
-          />
-          <Input
-            placeholder="Area"
-            size="sm"
-            width="140px"
-            value={areaFilter}
-            onChange={(e) => setAreaFilter(e.target.value)}
-          />
-          <Select
-            size="sm"
-            width="140px"
-            placeholder="Attribute"
-            value={attributeFilter}
-            onChange={(e) => setAttributeFilter(e.target.value)}
-          >
-            <option value="">All Attributes</option>
-            <option value="Core">Core</option>
-            <option value="Elective">Elective</option>
-          </Select>
-          <Select
-            size="sm"
-            width="140px"
-            placeholder="All Types"
-            value={typeFilter}
-            onChange={(e) => { setTypeFilter(e.target.value); setCurrentPage(1); }}
-          >
-            <option value="">All Types</option>
-            <option value="CORE">Core</option>
-            <option value="ELECTIVE">Elective</option>
-          </Select>
-          <Select
-            size="sm"
-            width="140px"
-            placeholder="Decision"
-            value={decisionFilter}
-            onChange={(e) => setDecisionFilter(e.target.value)}
-          >
-            <option value="">All Decisions</option>
-            <option value="ACTIVE">Active</option>
-            <option value="DROPPED">Dropped</option>
-            <option value="FROZEN">Frozen</option>
-          </Select>
-          {(search || batchFilter || departmentFilter || areaFilter || attributeFilter || typeFilter || decisionFilter) && (
-            <IconButton
-              size="sm"
-              icon={<XMarkIcon className="h-4 w-4" />}
-              onClick={() => {
-                setSearchInput('');
-                setSearch('');
-                setBatchFilter('');
-                setDepartmentFilter('');
-                setAreaFilter('');
-                setAttributeFilter('');
-                setTypeFilter('');
-                setDecisionFilter('');
-                setCurrentPage(1);
-              }}
-              aria-label="Clear filters"
-            />
-          )}
-        </Flex>
-
-        {/* Bulk Action Bar */}
-        {selectedIds.size > 0 && (
-          <Alert status="info" borderRadius="md">
-            <Flex align="center" justify="space-between" width="100%">
-              <HStack spacing={4}>
-                <AlertIcon />
-                <Text fontSize="sm">
-                  {selectedIds.size} course(s) selected
-                  {selectedCoreCount > 0 && (
-                    <Text as="span" color="red.600" ml={2}>
-                      ({selectedCoreCount} Core - cannot drop/freeze)
-                    </Text>
-                  )}
+        {/* ── OVERVIEW TAB ──────────────────────────────────────────────── */}
+        {viewMode === 'overview' && (
+          <VStack align="stretch" spacing={6}>
+            {/* Horizontal summary metrics row */}
+            <SimpleGrid columns={{ base: 2, md: 4 }} spacing={4}>
+              <Box p={4} bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="lg" shadow="sm">
+                <Text fontSize="xs" fontWeight="semibold" textTransform="uppercase" letterSpacing="wider" color="gray.500">
+                  Active Courses
                 </Text>
-              </HStack>
-              <HStack spacing={2}>
-                <Button
-                  size="xs"
-                  colorScheme="red"
-                  onClick={() => handleBulkAction('DROP')}
-                  isDisabled={isBulkDropDisabled}
-                >
-                  Drop
-                </Button>
-                <Button
-                  size="xs"
-                  colorScheme="orange"
-                  onClick={() => handleBulkAction('FREEZE')}
-                  isDisabled={isBulkDropDisabled}
-                >
-                  Freeze
-                </Button>
-                <Button
-                  size="xs"
-                  colorScheme="green"
-                  onClick={() => handleBulkAction('REACTIVATE')}
-                >
-                  Reactivate
-                </Button>
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => setSelectedIds(new Set())}
-                >
-                  Clear
-                </Button>
-              </HStack>
-            </Flex>
-          </Alert>
-        )}
+                <Text fontSize="2xl" fontWeight="bold" color="green.600" mt={1}>
+                  {isSummaryLoading ? '...' : (summary.active_courses ?? 0)}
+                </Text>
+                <Text fontSize="xs" color="gray.500" mt={1}>
+                  Available for planning
+                </Text>
+              </Box>
 
-        {/* Data Table */}
-        <Box overflowX="auto" borderWidth="1px" borderRadius="md">
-          <Table size="sm">
-            <Thead bg="gray.50">
-              <Tr>
-                <Th width="40px" textAlign="center">
-                  <Checkbox
-                    isChecked={selectedIds.size > 0 && data.data.length > 0 && data.data.every(row => selectedIds.has(getRowKey(row)))}
-                    isIndeterminate={selectedIds.size > 0 && !data.data.every(row => selectedIds.has(getRowKey(row)))}
-                    onChange={(e) => {
-                      if (e.target.checked) {
-                        setSelectedIds(new Set(data.data.map(getRowKey)));
-                      } else {
-                        setSelectedIds(new Set());
-                      }
-                    }}
-                  />
-                </Th>
-                {viewMode === 'byCourse' && <Th width="30px" />}
-                <Th width="120px">Batch</Th>
-                <Th width="100px">Semester</Th>
-                <Th width="110px">Course Code</Th>
-                <Th width="250px">Title</Th>
-                <Th width="80px">Credits</Th>
-                <Th width="100px">Attribute</Th>
-                <Th width="80px">Headcount</Th>
-                <Th width="80px">Prior</Th>
-                <Th width="80px">Delta</Th>
-                <Th width="100px">Decision</Th>
-                <Th width="100px">Action</Th>
-              </Tr>
-            </Thead>
-            <Tbody>
-              {isLoading ? (
-                <Tr>
-                  <Td colSpan={12} textAlign="center" py={8}>
-                    Loading...
-                  </Td>
-                </Tr>
-              ) : data.data.length === 0 ? (
-                <Tr>
-                  <Td colSpan={12} textAlign="center" py={8}>
-                    No courses found
-                  </Td>
-                </Tr>
-              ) : (
-                data.data.map((row, idx) => {
-                  const rowKey = getRowKey(row);
-                  const isCore = row.alloc_class === 'CORE';
-                  const isSelected = selectedIds.has(rowKey);
-                  const isExpanded = expandedCourseCodes.has(row.course_code);
+              <Box p={4} bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="lg" shadow="sm">
+                <Text fontSize="xs" fontWeight="semibold" textTransform="uppercase" letterSpacing="wider" color="gray.500">
+                  Dropped Courses
+                </Text>
+                <Text fontSize="2xl" fontWeight="bold" color={summary.dropped_courses > 0 ? 'red.500' : 'gray.600'} mt={1}>
+                  {isSummaryLoading ? '...' : (summary.dropped_courses ?? 0)}
+                </Text>
+                <Text fontSize="xs" color="gray.500" mt={1}>
+                  Excluded from demand
+                </Text>
+              </Box>
 
-                  return (
-                    <React.Fragment key={rowKey}>
-                      <Tr bg={isSelected ? 'blue.50' : undefined}>
-                        <Td textAlign="center">
-                          <Checkbox
-                            isChecked={isSelected}
-                            onChange={(e) => {
-                              const newSet = new Set(selectedIds);
-                              if (e.target.checked) {
-                                newSet.add(rowKey);
-                              } else {
-                                newSet.delete(rowKey);
-                              }
-                              setSelectedIds(newSet);
-                            }}
-                          />
-                        </Td>
-                        {viewMode === 'byCourse' && (
-                          <Td textAlign="center">
-                            <IconButton
-                              size="xs"
-                              variant="ghost"
-                              icon={isExpanded ? <ChevronDownIcon className="h-4 w-4" /> : <ChevronRightIcon className="h-4 w-4" />}
-                              onClick={() => {
-                                const newSet = new Set(expandedCourseCodes);
-                                if (isExpanded) {
-                                  newSet.delete(row.course_code);
-                                } else {
-                                  newSet.add(row.course_code);
-                                }
-                                setExpandedCourseCodes(newSet);
-                              }}
-                              aria-label="Expand"
-                            />
-                          </Td>
-                        )}
-                        <Td>
-                          {viewMode === 'byCourse' ? (
-                            <Tooltip label={row.batches?.join(', ')}>
-                              <Text fontSize="xs">{row.batch_count} batches</Text>
-                            </Tooltip>
-                          ) : (
-                            <Text fontSize="xs">{row.batch}</Text>
-                          )}
-                        </Td>
-                        <Td>
-                          <Text fontSize="xs">{row.semester_norm || '—'}</Text>
-                        </Td>
-                        <Td>
-                          <Text fontSize="xs" fontWeight="bold">{row.course_code}</Text>
-                        </Td>
-                        <Td>
-                          <Tooltip label={row.course_title}>
-                            <Text fontSize="xs" noOfLines={1}>{row.course_title}</Text>
-                          </Tooltip>
-                        </Td>
-                        <Td>
-                          <Text fontSize="xs">{row.credits || '—'}</Text>
-                        </Td>
-                        <Td>
-                          <Badge fontSize="10px" colorScheme={isCore ? 'purple' : 'pink'}>
-                            {row.attribute || '—'}
-                          </Badge>
-                        </Td>
-                        <Td>
-                          <Text fontSize="xs" fontWeight="semibold">{row.headcount || 0}</Text>
-                        </Td>
-                        <Td>
-                          <Text fontSize="xs" color="gray.500">{row.prior_headcount || '—'}</Text>
-                        </Td>
-                        <Td>
-                          <Text fontSize="xs" color={getDeltaColor(row.delta)} fontWeight="semibold">
-                            {getDeltaSign(row.delta)}{row.delta || 0}
-                          </Text>
-                        </Td>
-                        <Td>
-                          <StatusChip status={row.decision} kind="stage" size="sm" />
-                        </Td>
-                        <Td>
-                          {isCore ? (
-                            <Tooltip label="Core courses cannot be dropped or frozen (R1)">
-                              <LockClosedIcon className="h-4 w-4 text-gray-400" />
-                            </Tooltip>
-                          ) : (
-                            <Button
-                              size="xs"
-                              variant="ghost"
-                              onClick={() => {
-                                setSelectedIds(new Set([rowKey]));
-                                handleBulkAction(row.decision === 'ACTIVE' ? 'DROP' : 'REACTIVATE');
-                              }}
-                            >
-                              {row.decision === 'ACTIVE' ? 'Drop' : 'Reactivate'}
-                            </Button>
-                          )}
+              <Box p={4} bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="lg" shadow="sm">
+                <Text fontSize="xs" fontWeight="semibold" textTransform="uppercase" letterSpacing="wider" color="gray.500">
+                  Total Students
+                </Text>
+                <Text fontSize="2xl" fontWeight="bold" color="purple.600" mt={1}>
+                  {isSummaryLoading ? '...' : (summary.total_students ?? 0)}
+                </Text>
+                <Text fontSize="xs" color="gray.500" mt={1}>
+                  Headcount in active courses
+                </Text>
+              </Box>
+
+              <Box p={4} bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="lg" shadow="sm">
+                <Text fontSize="xs" fontWeight="semibold" textTransform="uppercase" letterSpacing="wider" color="gray.500">
+                  Core Rows
+                </Text>
+                <Text fontSize="2xl" fontWeight="bold" color="blue.600" mt={1}>
+                  {isSummaryLoading ? '...' : (summary.core_rows ?? 0)}
+                </Text>
+                <Text fontSize="xs" color="gray.500" mt={1}>
+                  Mandatory allocations
+                </Text>
+              </Box>
+            </SimpleGrid>
+
+            {/* Batch Totals Card */}
+            <Box bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="lg" shadow="sm" overflow="hidden">
+              <Box px={5} py={3} bg="gray.50" borderBottomWidth="1px" borderColor="gray.200">
+                <Flex justify="space-between" align="center">
+                  <Box>
+                    <Heading size="xs" textTransform="uppercase" letterSpacing="wider" color="gray.700">
+                      Batch Totals
+                    </Heading>
+                    <Text fontSize="xs" color="gray.500">
+                      Aggregated course demand and student headcount by cohort
+                    </Text>
+                  </Box>
+                  <Badge colorScheme="blue" variant="subtle">
+                    {batchTotals.length} Batches
+                  </Badge>
+                </Flex>
+              </Box>
+              <Box overflowX="auto">
+                <Table size="sm">
+                  <Thead bg="gray.50">
+                    <Tr>
+                      <Th width="180px">Batch</Th>
+                      <Th isNumeric>Courses</Th>
+                      <Th isNumeric>Core Rows</Th>
+                      <Th isNumeric>Elective Tags</Th>
+                      <Th isNumeric>Students</Th>
+                    </Tr>
+                  </Thead>
+                  <Tbody>
+                    {isBatchTotalsLoading ? (
+                      <Tr>
+                        <Td colSpan={5} textAlign="center" py={6}>
+                          <Spinner size="sm" mr={2} /> Loading batch totals...
                         </Td>
                       </Tr>
-                      {/* Expanded batch rows for byCourse view */}
-                      {viewMode === 'byCourse' && isExpanded && row.batches && (
-                        <Tr bg="gray.50">
-                          <Td colSpan={12} px={0}>
-                            <Box pl={8} py={2}>
-                              <Text fontSize="xs" color="gray.500" mb={2}>
-                                Batches: {row.batches.join(', ')}
-                              </Text>
-                              {/* Would load batch detail rows here in a real implementation */}
-                              <Text fontSize="xs" color="gray.400">
-                                (Batch detail rows would be loaded here)
-                              </Text>
-                            </Box>
-                          </Td>
+                    ) : batchTotals.length === 0 ? (
+                      <Tr>
+                        <Td colSpan={5} textAlign="center" py={6} color="gray.500">
+                          No batch data available
+                        </Td>
+                      </Tr>
+                    ) : (
+                      batchTotals.map(row => (
+                        <Tr key={row.batch}>
+                          <Td fontWeight="bold" color="gray.800">{row.batch}</Td>
+                          <Td isNumeric>{row.courses}</Td>
+                          <Td isNumeric>{row.core_rows}</Td>
+                          <Td isNumeric>{row.elective_tags}</Td>
+                          <Td isNumeric fontWeight="semibold" color="blue.600">{row.students}</Td>
                         </Tr>
-                      )}
-                    </React.Fragment>
-                  );
-                })
-              )}
-            </Tbody>
-          </Table>
-        </Box>
+                      ))
+                    )}
+                  </Tbody>
+                </Table>
+              </Box>
+            </Box>
 
-        {/* Pagination */}
-        {data.pages > 1 && (
-          <Flex justify="center" gap={2}>
-            <Button
-              size="sm"
-              isDisabled={currentPage === 1}
-              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-            >
-              Previous
-            </Button>
-            <Text fontSize="sm" alignSelf="center">
-              Page {currentPage} of {data.pages} ({data.total} total)
-            </Text>
-            <Button
-              size="sm"
-              isDisabled={currentPage === data.pages}
-              onClick={() => setCurrentPage(p => Math.min(data.pages, p + 1))}
-            >
-              Next
-            </Button>
-          </Flex>
+            {/* Dropped Courses Card */}
+            <Box bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="lg" shadow="sm" overflow="hidden">
+              <Box px={5} py={3} bg="gray.50" borderBottomWidth="1px" borderColor="gray.200">
+                <Flex justify="space-between" align="center">
+                  <Box>
+                    <Heading size="xs" textTransform="uppercase" letterSpacing="wider" color="gray.700">
+                      Dropped Courses
+                    </Heading>
+                    <Text fontSize="xs" color="gray.500">
+                      Courses flagged as dropped in this planning cycle. Click Reactivate to restore them.
+                    </Text>
+                  </Box>
+                  <Badge colorScheme={droppedCourses.length > 0 ? 'red' : 'green'} variant="subtle">
+                    {droppedCourses.length} Dropped
+                  </Badge>
+                </Flex>
+              </Box>
+              <Box overflowX="auto">
+                <Table size="sm">
+                  <Thead bg="gray.50">
+                    <Tr>
+                      <Th width="120px">Batch</Th>
+                      <Th width="100px">Semester</Th>
+                      <Th width="120px">Course Code</Th>
+                      <Th>Title</Th>
+                      <Th width="90px" isNumeric>Headcount</Th>
+                      <Th width="150px">Reason Code</Th>
+                      <Th>Reason / Justification</Th>
+                      <Th width="110px" textAlign="center">Action</Th>
+                    </Tr>
+                  </Thead>
+                  <Tbody>
+                    {isDroppedLoading ? (
+                      <Tr>
+                        <Td colSpan={8} textAlign="center" py={6}>
+                          <Spinner size="sm" mr={2} /> Loading dropped courses...
+                        </Td>
+                      </Tr>
+                    ) : droppedCourses.length === 0 ? (
+                      <Tr>
+                        <Td colSpan={8} textAlign="center" py={8} color="gray.500">
+                          <Text fontWeight="medium" color="green.600">No dropped courses in this cycle.</Text>
+                          <Text fontSize="xs" color="gray.400" mt={1}>All planned courses are currently active.</Text>
+                        </Td>
+                      </Tr>
+                    ) : (
+                      droppedCourses.map(row => {
+                        const key = `${row.batch}-${row.semester_norm}-${row.course_code}`;
+                        return (
+                          <Tr key={key}>
+                            <Td fontWeight="medium">{row.batch}</Td>
+                            <Td>{row.semester_norm || '—'}</Td>
+                            <Td fontWeight="bold" color="red.600">{row.course_code}</Td>
+                            <Td>
+                              <Tooltip label={row.course_title}>
+                                <Text fontSize="xs" noOfLines={1}>{row.course_title}</Text>
+                              </Tooltip>
+                            </Td>
+                            <Td isNumeric fontWeight="medium">{row.headcount || 0}</Td>
+                            <Td>
+                              <Badge size="sm" colorScheme="gray">{row.reason_code || '—'}</Badge>
+                            </Td>
+                            <Td>
+                              <Text fontSize="xs" color="gray.600" noOfLines={1}>
+                                {row.reason || '—'}
+                              </Text>
+                            </Td>
+                            <Td textAlign="center">
+                              <Button
+                                size="xs"
+                                colorScheme="green"
+                                variant="outline"
+                                onClick={() => handleQuickReactivate(row)}
+                              >
+                                Reactivate
+                              </Button>
+                            </Td>
+                          </Tr>
+                        );
+                      })
+                    )}
+                  </Tbody>
+                </Table>
+              </Box>
+            </Box>
+          </VStack>
         )}
 
-        {/* Batch Totals Table */}
-        <Divider />
-        <Box>
-          <Heading size="sm" mb={3}>Batch Totals</Heading>
-          <Box overflowX="auto" borderWidth="1px" borderRadius="md">
-            <Table size="sm">
-              <Thead bg="gray.50">
-                <Tr>
-                  <Th width="120px">Batch</Th>
-                  <Th width="100px">Courses</Th>
-                  <Th width="100px">Core Rows</Th>
-                  <Th width="120px">Elective Tags</Th>
-                  <Th width="100px">Students</Th>
-                </Tr>
-              </Thead>
-              <Tbody>
-                {batchTotals.map(row => (
-                  <Tr key={row.batch}>
-                    <Td fontWeight="bold">{row.batch}</Td>
-                    <Td>{row.courses}</Td>
-                    <Td>{row.core_rows}</Td>
-                    <Td>{row.elective_tags}</Td>
-                    <Td fontWeight="semibold">{row.students}</Td>
-                  </Tr>
+        {/* ── BY COURSE / BY BATCH TABS ─────────────────────────────────── */}
+        {viewMode !== 'overview' && (
+          <VStack align="stretch" spacing={3}>
+            {/* Filters */}
+            <Flex gap={3} wrap="wrap" align="center">
+              <Input
+                placeholder="Search course code or title..."
+                size="sm"
+                width="240px"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+              />
+              <Select
+                size="sm"
+                width="140px"
+                placeholder="Batch"
+                value={batchFilter}
+                onChange={(e) => setBatchFilter(e.target.value)}
+              >
+                <option value="">All Batches</option>
+                {scopeBatches.map(b => (
+                  <option key={b} value={b}>{b}</option>
                 ))}
-              </Tbody>
-            </Table>
-          </Box>
-        </Box>
+              </Select>
+              <Input
+                placeholder="Department"
+                size="sm"
+                width="140px"
+                value={departmentFilter}
+                onChange={(e) => setDepartmentFilter(e.target.value)}
+              />
+              <Input
+                placeholder="Area"
+                size="sm"
+                width="140px"
+                value={areaFilter}
+                onChange={(e) => setAreaFilter(e.target.value)}
+              />
+              <Select
+                size="sm"
+                width="140px"
+                placeholder="Attribute"
+                value={attributeFilter}
+                onChange={(e) => setAttributeFilter(e.target.value)}
+              >
+                <option value="">All Attributes</option>
+                <option value="Core">Core</option>
+                <option value="Elective">Elective</option>
+              </Select>
+              <Select
+                size="sm"
+                width="140px"
+                placeholder="All Types"
+                value={typeFilter}
+                onChange={(e) => { setTypeFilter(e.target.value); setCurrentPage(1); }}
+              >
+                <option value="">All Types</option>
+                <option value="CORE">Core</option>
+                <option value="ELECTIVE">Elective</option>
+              </Select>
+              <Select
+                size="sm"
+                width="140px"
+                placeholder="Decision"
+                value={decisionFilter}
+                onChange={(e) => setDecisionFilter(e.target.value)}
+              >
+                <option value="">All Decisions</option>
+                <option value="ACTIVE">Active</option>
+                <option value="DROPPED">Dropped</option>
+              </Select>
+              {(search || batchFilter || departmentFilter || areaFilter || attributeFilter || typeFilter || decisionFilter) && (
+                <IconButton
+                  size="sm"
+                  icon={<XMarkIcon className="h-4 w-4" />}
+                  onClick={() => {
+                    setSearchInput('');
+                    setSearch('');
+                    setBatchFilter('');
+                    setDepartmentFilter('');
+                    setAreaFilter('');
+                    setAttributeFilter('');
+                    setTypeFilter('');
+                    setDecisionFilter('');
+                    setCurrentPage(1);
+                  }}
+                  aria-label="Clear filters"
+                />
+              )}
+            </Flex>
+
+            {/* Bulk Action Bar */}
+            {selectedIds.size > 0 && (
+              <Alert status="info" borderRadius="md">
+                <Flex align="center" justify="space-between" width="100%">
+                  <HStack spacing={4}>
+                    <AlertIcon />
+                    <Text fontSize="sm">
+                      {selectedIds.size} course(s) selected
+                      {selectedCoreCount > 0 && (
+                        <Text as="span" color="red.600" ml={2}>
+                          ({selectedCoreCount} Core - cannot drop)
+                        </Text>
+                      )}
+                    </Text>
+                  </HStack>
+                  <HStack spacing={2}>
+                    <Button
+                      size="xs"
+                      colorScheme="red"
+                      onClick={() => handleBulkAction('DROP')}
+                      isDisabled={isBulkDropDisabled}
+                    >
+                      Drop
+                    </Button>
+                    <Button
+                      size="xs"
+                      colorScheme="green"
+                      onClick={() => handleBulkAction('REACTIVATE')}
+                    >
+                      Reactivate
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      onClick={() => setSelectedIds(new Set())}
+                    >
+                      Clear
+                    </Button>
+                  </HStack>
+                </Flex>
+              </Alert>
+            )}
+
+            {/* Data Table */}
+            <Box overflowX="auto" borderWidth="1px" borderRadius="md" bg="white">
+              <Table size="sm">
+                <Thead bg="gray.50">
+                  <Tr>
+                    <Th width="40px" textAlign="center">
+                      <Checkbox
+                        isChecked={selectedIds.size > 0 && data.data.length > 0 && data.data.every(row => selectedIds.has(getRowKey(row)))}
+                        isIndeterminate={selectedIds.size > 0 && !data.data.every(row => selectedIds.has(getRowKey(row)))}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedIds(new Set(data.data.map(getRowKey)));
+                          } else {
+                            setSelectedIds(new Set());
+                          }
+                        }}
+                      />
+                    </Th>
+                    {viewMode === 'byCourse' && <Th width="30px" />}
+                    <Th width="120px">Batch</Th>
+                    <Th width="100px">Semester</Th>
+                    <Th width="110px">Course Code</Th>
+                    <Th width="250px">Title</Th>
+                    <Th width="80px">Credits</Th>
+                    <Th width="100px">Attribute</Th>
+                    <Th width="80px">Headcount</Th>
+                    <Th width="80px">Prior</Th>
+                    <Th width="80px">Delta</Th>
+                    <Th width="100px">Decision</Th>
+                    <Th width="100px">Action</Th>
+                  </Tr>
+                </Thead>
+                <Tbody>
+                  {isLoading ? (
+                    <Tr>
+                      <Td colSpan={12} textAlign="center" py={8}>
+                        <Spinner size="sm" mr={2} /> Loading courses...
+                      </Td>
+                    </Tr>
+                  ) : data.data.length === 0 ? (
+                    <Tr>
+                      <Td colSpan={12} textAlign="center" py={8} color="gray.500">
+                        No courses found
+                      </Td>
+                    </Tr>
+                  ) : (
+                    data.data.map((row) => {
+                      const rowKey = getRowKey(row);
+                      const isCore = row.alloc_class === 'CORE';
+                      const isSelected = selectedIds.has(rowKey);
+                      const isExpanded = expandedCourseCodes.has(row.course_code);
+
+                      return (
+                        <React.Fragment key={rowKey}>
+                          <Tr bg={isSelected ? 'blue.50' : undefined}>
+                            <Td textAlign="center">
+                              <Checkbox
+                                isChecked={isSelected}
+                                onChange={(e) => {
+                                  const newSet = new Set(selectedIds);
+                                  if (e.target.checked) {
+                                    newSet.add(rowKey);
+                                  } else {
+                                    newSet.delete(rowKey);
+                                  }
+                                  setSelectedIds(newSet);
+                                }}
+                              />
+                            </Td>
+                            {viewMode === 'byCourse' && (
+                              <Td textAlign="center">
+                                <IconButton
+                                  size="xs"
+                                  variant="ghost"
+                                  icon={isExpanded ? <ChevronDownIcon className="h-4 w-4" /> : <ChevronRightIcon className="h-4 w-4" />}
+                                  onClick={() => {
+                                    const newSet = new Set(expandedCourseCodes);
+                                    if (isExpanded) {
+                                      newSet.delete(row.course_code);
+                                    } else {
+                                      newSet.add(row.course_code);
+                                    }
+                                    setExpandedCourseCodes(newSet);
+                                  }}
+                                  aria-label="Expand"
+                                />
+                              </Td>
+                            )}
+                            <Td>
+                              {viewMode === 'byCourse' ? (
+                                <Tooltip label={row.batches?.join(', ')}>
+                                  <Text fontSize="xs">{row.batch_count} batches</Text>
+                                </Tooltip>
+                              ) : (
+                                <Text fontSize="xs">{row.batch}</Text>
+                              )}
+                            </Td>
+                            <Td>
+                              <Text fontSize="xs">{row.semester_norm || '—'}</Text>
+                            </Td>
+                            <Td>
+                              <Text fontSize="xs" fontWeight="bold">{row.course_code}</Text>
+                            </Td>
+                            <Td>
+                              <Tooltip label={row.course_title}>
+                                <Text fontSize="xs" noOfLines={1}>{row.course_title}</Text>
+                              </Tooltip>
+                            </Td>
+                            <Td>
+                              <Text fontSize="xs">{row.credits || '—'}</Text>
+                            </Td>
+                            <Td>
+                              <Badge fontSize="10px" colorScheme={isCore ? 'purple' : 'pink'}>
+                                {row.attribute || '—'}
+                              </Badge>
+                            </Td>
+                            <Td>
+                              <Text fontSize="xs" fontWeight="semibold">{row.headcount || 0}</Text>
+                            </Td>
+                            <Td>
+                              <Text fontSize="xs" color="gray.500">{row.prior_headcount || '—'}</Text>
+                            </Td>
+                            <Td>
+                              <Text fontSize="xs" color={getDeltaColor(row.delta)} fontWeight="semibold">
+                                {getDeltaSign(row.delta)}{row.delta || 0}
+                              </Text>
+                            </Td>
+                            <Td>
+                              <StatusChip status={row.decision} kind="stage" size="sm" />
+                            </Td>
+                            <Td>
+                              {isCore ? (
+                                <Tooltip label="Core courses cannot be dropped (R1)">
+                                  <LockClosedIcon className="h-4 w-4 text-gray-400" />
+                                </Tooltip>
+                              ) : (
+                                <Button
+                                  size="xs"
+                                  variant="ghost"
+                                  onClick={() => {
+                                    setSelectedIds(new Set([rowKey]));
+                                    handleBulkAction(row.decision === 'ACTIVE' ? 'DROP' : 'REACTIVATE');
+                                  }}
+                                >
+                                  {row.decision === 'ACTIVE' ? 'Drop' : 'Reactivate'}
+                                </Button>
+                              )}
+                            </Td>
+                          </Tr>
+                          {/* Expanded batch rows for byCourse view */}
+                          {viewMode === 'byCourse' && isExpanded && row.batches && (
+                            <Tr bg="gray.50">
+                              <Td colSpan={12} px={0}>
+                                <Box pl={8} py={2}>
+                                  <Text fontSize="xs" color="gray.500">
+                                    Batches: {row.batches.join(', ')}
+                                  </Text>
+                                </Box>
+                              </Td>
+                            </Tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })
+                  )}
+                </Tbody>
+              </Table>
+            </Box>
+
+            {/* Pagination */}
+            {data.pages > 1 && (
+              <Flex justify="center" gap={2}>
+                <Button
+                  size="sm"
+                  isDisabled={currentPage === 1}
+                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                >
+                  Previous
+                </Button>
+                <Text fontSize="sm" alignSelf="center">
+                  Page {currentPage} of {data.pages} ({data.total} total)
+                </Text>
+                <Button
+                  size="sm"
+                  isDisabled={currentPage === data.pages}
+                  onClick={() => setCurrentPage(p => Math.min(data.pages, p + 1))}
+                >
+                  Next
+                </Button>
+              </Flex>
+            )}
+          </VStack>
+        )}
 
         {/* Reason Dialog */}
         <ReasonDialog
           isOpen={reasonDialog.isOpen}
           onClose={reasonDialog.onClose}
           onConfirm={handleConfirmAction}
-          title={`${pendingAction} Courses`}
+          title={`${pendingAction === 'DROP' ? 'Drop' : 'Reactivate'} Courses`}
           description={`You are about to ${pendingAction?.toLowerCase()} ${selectedIds.size} course(s). This action will be audit-logged.`}
           placeholder="Provide a reason for this action..."
-          confirmLabel={`${pendingAction}`}
-          confirmColorScheme={pendingAction === 'DROP' ? 'red' : pendingAction === 'FREEZE' ? 'orange' : 'green'}
+          confirmLabel={`${pendingAction === 'DROP' ? 'Drop' : 'Reactivate'}`}
+          confirmColorScheme={pendingAction === 'DROP' ? 'red' : 'green'}
           isLoading={isApplyingAction}
-          minChars={3}
+          minChars={isOtherReason ? 3 : 0}
+          reasonReadOnly={!isOtherReason}
+          reasonValue={isOtherReason ? '' : selectedReason?.label || ''}
+          reasonHelpText={isOtherReason
+            ? 'Audit-logged. Enter at least 3 characters.'
+            : pendingReasonCode
+              ? 'The selected reason is recorded as the justification.'
+              : 'Select a reason code above.'}
+          canConfirm={Boolean(selectedReason)}
         >
           <Select
             size="sm"
@@ -727,7 +950,7 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
             onChange={(e) => setPendingReasonCode(e.target.value)}
             placeholder="Select reason code"
           >
-            <option value="">Optional reason code</option>
+            <option value="">Select reason code</option>
             {REASON_CODES.map(rc => (
               <option key={rc.value} value={rc.value}>{rc.label}</option>
             ))}

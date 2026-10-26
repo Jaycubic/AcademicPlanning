@@ -41,7 +41,6 @@ import {
 
 import { electivesService } from '../../../../services/planning/electivesService';
 import { workflowStageService } from '../../../../services/planning/workflowStageService';
-import { ElectiveStatsRow } from '../../../../components/planning/workflow/ElectiveStatsRow';
 import { ForceAllocateDrawer } from '../../../../components/planning/workflow/electives/ForceAllocateDrawer';
 import { ImportWizard } from '../../../../components/planning/workflow/electives/ImportWizard';
 import { StatusChip } from '../../../../components/planning/StatusChip';
@@ -187,8 +186,7 @@ export default function ElectivesStage({ cycle, stage, onDataMutated }) {
       const summary = {
         eligible: courses.reduce((sum, c) => sum + (Number(c.eligible) || 0), 0),
         retained: courses.filter(c => c.decision === 'ACTIVE').length,
-        frozen: courses.filter(c => c.decision === 'FROZEN').length,
-        dropped: courses.filter(c => c.decision === 'DROPPED').length,
+        dropped: courses.filter(c => c.decision === 'DROPPED' || c.decision === 'FROZEN').length,
         selected: courses.reduce((sum, c) => sum + (Number(c.selected) || 0), 0),
         forced: courses.reduce((sum, c) => sum + (Number(c.forced) || 0), 0),
         low_enrolment: courses.filter(c => c.low_enrolment).length,
@@ -201,8 +199,7 @@ export default function ElectivesStage({ cycle, stage, onDataMutated }) {
       const summary = {
         eligible: courses.reduce((sum, c) => sum + (Number(c.eligible) || 0), 0),
         retained: courses.filter(c => c.decision === 'ACTIVE').length,
-        frozen: courses.filter(c => c.decision === 'FROZEN').length,
-        dropped: courses.filter(c => c.decision === 'DROPPED').length,
+        dropped: courses.filter(c => c.decision === 'DROPPED' || c.decision === 'FROZEN').length,
         selected: courses.reduce((sum, c) => sum + (Number(c.selected) || 0), 0),
         forced: courses.reduce((sum, c) => sum + (Number(c.forced) || 0), 0),
         low_enrolment: courses.filter(c => c.low_enrolment).length,
@@ -263,12 +260,10 @@ export default function ElectivesStage({ cycle, stage, onDataMutated }) {
   return (
     <Box p={0}>
       <VStack align="stretch" spacing={3}>
-        {/* Stats Row */}
-        <ElectiveStatsRow summary={summary} isLoading={isSummaryLoading} />
-
         {/* Tabs */}
         <Tabs index={activeTab} onChange={setActiveTab}>
           <TabList>
+            <Tab>Overview</Tab>
             <Tab>Courses</Tab>
             <Tab>Students</Tab>
             <Tab>Selections</Tab>
@@ -277,6 +272,32 @@ export default function ElectivesStage({ cycle, stage, onDataMutated }) {
           </TabList>
 
           <TabPanels>
+            {/* Overview Tab (Coming Soon) */}
+            <TabPanel>
+              <Box
+                p={12}
+                borderWidth="1px"
+                borderStyle="dashed"
+                borderColor="gray.300"
+                borderRadius="lg"
+                bg="white"
+                textAlign="center"
+              >
+                <VStack spacing={3}>
+                  <Box p={3} bg="blue.50" color="blue.600" borderRadius="full">
+                    <InformationCircleIcon className="h-8 w-8" />
+                  </Box>
+                  <Heading size="md" color="gray.700">Overview</Heading>
+                  <Text color="gray.500" fontSize="sm" maxW="md">
+                    Overview dashboard for Electives Selection is coming soon. Use the Courses, Students, Selections, and Credit Shortfall tabs to review and manage elective allocations.
+                  </Text>
+                  <Badge colorScheme="blue" variant="subtle" px={3} py={1} borderRadius="full">
+                    Coming Soon
+                  </Badge>
+                </VStack>
+              </Box>
+            </TabPanel>
+
             {/* Courses Tab */}
             <TabPanel>
               <VStack spacing={4} align="stretch">
@@ -318,7 +339,6 @@ export default function ElectivesStage({ cycle, stage, onDataMutated }) {
                     <option value="">All Decisions</option>
                     <option value="ACTIVE">Active</option>
                     <option value="DROPPED">Dropped</option>
-                    <option value="FROZEN">Frozen</option>
                   </Select>
                   <Input
                     size="sm"

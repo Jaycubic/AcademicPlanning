@@ -20,6 +20,7 @@ const cohortCases = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
 test('cohortStrategy: parseBatch parses program and 4-digit year', () => {
   assert.deepEqual(parseBatch('UGLE2026'), { program: 'UGLE', year: 2026 });
   assert.deepEqual(parseBatch('bdes2025'), { program: 'BDES', year: 2025 });
+  assert.deepEqual(parseBatch('DES2023'), { program: 'BDES', year: 2023 });
   assert.deepEqual(parseBatch('PGB2027'), { program: 'PGB', year: 2027 });
   assert.deepEqual(parseBatch('UGLE2026/BDES2026'), { program: 'UGLE', year: 2026 });
   assert.deepEqual(parseBatch('INVALID'), { program: null, year: null });

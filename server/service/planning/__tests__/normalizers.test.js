@@ -11,6 +11,8 @@ const {
   parseCapacity,
   parseCredits,
   toTitleDept,
+  normalizeBatch,
+  expandBatchVariants,
 } = require('../normalizers');
 
 test('normalizeSemester: handles standard cases from §5.1', () => {
@@ -107,4 +109,26 @@ test('toTitleDept: trims only, no re-casing', () => {
   assert.equal(toTitleDept('  Computer Science and Engineering  '), 'Computer Science and Engineering');
   assert.equal(toTitleDept('EXPERIENCE DESIGN'), 'EXPERIENCE DESIGN');
   assert.equal(toTitleDept(null), '');
+});
+
+test('normalizeBatch: resolves DES to canonical BDES and handles compounds', () => {
+  assert.equal(normalizeBatch('DES2023'), 'BDES2023');
+  assert.equal(normalizeBatch('des2023'), 'BDES2023');
+  assert.equal(normalizeBatch('DES 2023'), 'BDES2023');
+  assert.equal(normalizeBatch('BDES2023'), 'BDES2023');
+  assert.equal(normalizeBatch('B.DES 2023'), 'BDES2023');
+  assert.equal(normalizeBatch('UGLE2027/DES2027'), 'UGLE2027/BDES2027');
+  assert.equal(normalizeBatch('UGLE2027/BDES2027'), 'UGLE2027/BDES2027');
+  assert.equal(normalizeBatch('DES2025/UGLE2025'), 'BDES2025/UGLE2025');
+  assert.equal(normalizeBatch('UGLE2024'), 'UGLE2024');
+  assert.equal(normalizeBatch('MSC2025'), 'MSC2025');
+  assert.equal(normalizeBatch(''), '');
+  assert.equal(normalizeBatch(null), '');
+});
+
+test('expandBatchVariants: generates canonical and alias variants for DB queries', () => {
+  assert.deepEqual(expandBatchVariants(['BDES2023']).sort(), ['BDES2023', 'DES2023'].sort());
+  assert.deepEqual(expandBatchVariants(['DES2023']).sort(), ['BDES2023', 'DES2023'].sort());
+  assert.deepEqual(expandBatchVariants(['UGLE2024']), ['UGLE2024']);
+  assert.deepEqual(expandBatchVariants(['UGLE2027/BDES2027']).sort(), ['UGLE2027/BDES2027', 'UGLE2027/DES2027'].sort());
 });

@@ -1,5 +1,5 @@
 // Code/src/components/planning/workflow/ReasonDialog.jsx
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Modal,
   ModalOverlay,
@@ -31,6 +31,10 @@ export function ReasonDialog({
   confirmColorScheme = 'blue',
   isLoading = false,
   minChars = 3,
+  reasonReadOnly = false,
+  reasonValue = '',
+  reasonHelpText,
+  canConfirm = true,
   children,
 }) {
   const [reason, setReason] = useState('');
@@ -39,13 +43,15 @@ export function ReasonDialog({
     if (isOpen) {
       setReason('');
     }
-  }, [isOpen]);
+  }, [isOpen, reasonValue]);
 
-  const isValid = reason.trim().length >= minChars;
+  const isValid = reasonReadOnly
+    ? Boolean(reasonValue.trim())
+    : reason.trim().length >= minChars;
 
   const handleConfirm = async () => {
-    if (!isValid || isLoading) return;
-    await onConfirm(reason.trim());
+    if (!isValid || !canConfirm || isLoading) return;
+    await onConfirm(reasonReadOnly ? reasonValue.trim() : reason.trim());
   };
 
   return (
@@ -69,15 +75,16 @@ export function ReasonDialog({
                 Reason / Justification
               </FormLabel>
               <Textarea
-                value={reason}
+                value={reasonReadOnly ? reasonValue : reason}
                 onChange={e => setReason(e.target.value)}
                 placeholder={placeholder}
                 rows={4}
                 borderRadius="md"
                 autoFocus={!children}
+                isReadOnly={reasonReadOnly}
               />
               <Text fontSize="xs" color="gray.400" mt={1}>
-                Audit-logged. Minimum {minChars} characters required.
+                {reasonHelpText || `Audit-logged. Minimum ${minChars} characters required.`}
               </Text>
             </FormControl>
           </VStack>
@@ -91,7 +98,7 @@ export function ReasonDialog({
             colorScheme={confirmColorScheme}
             onClick={handleConfirm}
             isLoading={isLoading}
-            isDisabled={!isValid}
+            isDisabled={!isValid || !canConfirm}
           >
             {confirmLabel}
           </Button>

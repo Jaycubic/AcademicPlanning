@@ -785,7 +785,7 @@ registerStageExport('CAPACITY', async (cycle, query, wb, stage) => {
     replacements: { cycleId, defaultCapacity },
   });
 
-  addTableSheet(wb, 'Capacity Plan', [
+  await addTableSheet(wb, 'Capacity Plan', [
     { header: 'Batch', key: 'batch', width: 12 },
     { header: 'Semester', key: 'semester_norm', width: 12 },
     { header: 'Course Code', key: 'course_code', width: 15 },
@@ -814,7 +814,7 @@ registerStageExport('CAPACITY', async (cycle, query, wb, stage) => {
   // Drift list export
   const drifted = rows.filter(r => r.drifted);
   if (drifted.length > 0) {
-    addTableSheet(wb, 'Drift List', [
+    await addTableSheet(wb, 'Drift List', [
       { header: 'Batch', key: 'batch', width: 12 },
       { header: 'Semester', key: 'semester_norm', width: 12 },
       { header: 'Course Code', key: 'course_code', width: 15 },
@@ -835,7 +835,7 @@ registerStageExport('CAPACITY', async (cycle, query, wb, stage) => {
   const multiplier = query.multiplier || 1;
   const overCapacity = rows.filter(r => r.headcount > r.capacity * multiplier);
   if (overCapacity.length > 0) {
-    addTableSheet(wb, 'Over Capacity', [
+    await addTableSheet(wb, 'Over Capacity', [
       { header: 'Batch', key: 'batch', width: 12 },
       { header: 'Semester', key: 'semester_norm', width: 12 },
       { header: 'Course Code', key: 'course_code', width: 15 },

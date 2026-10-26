@@ -42,6 +42,8 @@ def csv_bytes(rows):
 class StudentsMajorMinorEmailImportTests(unittest.TestCase):
     def test_builds_batch_code_from_parenthetical_code_and_year(self):
         self.assertEqual(make_batch("Undergraduate Program (UGLE) 2024"), "UGLE2024")
+        self.assertEqual(make_batch("Bachelor of Design (DES) 2023 - 2027"), "BDES2023")
+        self.assertEqual(make_batch("Bachelor of Design (BDES) 2023"), "BDES2023")
 
     def test_imports_only_student_contact_rows_and_ignores_report_footer(self):
         student = [

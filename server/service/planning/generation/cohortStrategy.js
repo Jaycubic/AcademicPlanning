@@ -2,12 +2,14 @@
 'use strict';
 
 const { academicYearStart } = require('../planningConfig');
+const { normalizeBatch } = require('../normalizers');
 
 /**
  * Parses batch string into constituent program and batch year.
  * Examples:
  *   'UGLE2026' -> { program: 'UGLE', year: 2026 }
  *   'BDES2025' -> { program: 'BDES', year: 2025 }
+ *   'DES2025'  -> { program: 'BDES', year: 2025 }
  *   'UGLE2026/BDES2026' -> { program: 'UGLE', year: 2026 }
  *   'PGB2027' -> { program: 'PGB', year: 2027 }
  *
@@ -19,15 +21,20 @@ function parseBatch(batch) {
     return { program: null, year: null };
   }
 
-  const trimmed = batch.trim();
+  const normalized = normalizeBatch(batch);
   // Match program prefix and 4-digit year
-  const match = trimmed.match(/^([A-Za-z]+)\s*(\d{4})/);
+  const match = normalized.match(/^([A-Za-z]+)\s*(\d{4})/);
   if (!match) {
     return { program: null, year: null };
   }
 
+  let program = match[1].toUpperCase();
+  if (program === 'DES') {
+    program = 'BDES';
+  }
+
   return {
-    program: match[1].toUpperCase(),
+    program,
     year: parseInt(match[2], 10),
   };
 }

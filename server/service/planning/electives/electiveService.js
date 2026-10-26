@@ -626,7 +626,8 @@ async function getCreditShortfall(cycleId, query = {}) {
   const whereSql = whereClauses.join(' AND ');
 
   const sql = `
-    WITH student_credits AS (
+    ${STUDENT_PROFILE_CTE},
+    student_credits AS (
       SELECT
         a.student_id,
         a.student_name,
@@ -643,12 +644,12 @@ async function getCreditShortfall(cycleId, query = {}) {
       sc.batch,
       sc.semester_norm,
       sc.total_credits,
-      pm.major AS program,
+      profile.major AS program,
       s.major_config->>'minTermCredits' AS configured_min
     FROM student_credits sc
-    LEFT JOIN app.studentsmajorminor pm ON pm.student_id = sc.student_id
+    LEFT JOIN student_profiles profile ON profile.student_id = sc.student_id
     LEFT JOIN app.plan_cycle s ON s.id = :cycleId
-    WHERE sc.total_credits < (s.config->'allocation'->'minTermCredits'->>pm.major)::NUMERIC
+    WHERE sc.total_credits < (s.config->'allocation'->'minTermCredits'->>profile.major)::NUMERIC
     ORDER BY sc.batch, sc.student_id
   `;
 
@@ -788,7 +789,7 @@ async function dropLowEnrolment(cycleId, body, user = null) {
 async function exportElectiveCourses(cycleId, query, wb) {
   const result = await getCourses(cycleId, { ...query, limit: 10000 });
 
-  addTableSheet(wb, 'Elective Courses', [
+  await addTableSheet(wb, 'Elective Courses', [
     { header: 'Batch', key: 'batch', width: 12 },
     { header: 'Semester', key: 'semester_norm', width: 12 },
     { header: 'Course Code', key: 'course_code', width: 15 },
@@ -831,7 +832,7 @@ async function exportSelections(cycleId, query, wb) {
     replacements: { cycleId },
   });
 
-  addTableSheet(wb, 'Selections', [
+  await addTableSheet(wb, 'Selections', [
     { header: 'Student ID', key: 'student_id', width: 15 },
     { header: 'Student Name', key: 'student_name', width: 25 },
     { header: 'Batch', key: 'batch', width: 12 },
@@ -870,7 +871,7 @@ async function exportForced(cycleId, query, wb) {
     replacements: { cycleId },
   });
 
-  addTableSheet(wb, 'Forced Allocations', [
+  await addTableSheet(wb, 'Forced Allocations', [
     { header: 'Student ID', key: 'student_id', width: 15 },
     { header: 'Student Name', key: 'student_name', width: 25 },
     { header: 'Batch', key: 'batch', width: 12 },
@@ -886,7 +887,7 @@ async function exportForced(cycleId, query, wb) {
 async function exportNeedsReselect(cycleId, query, wb) {
   const result = await getNeedsReselect(cycleId);
 
-  addTableSheet(wb, 'Needs Re-selection', [
+  await addTableSheet(wb, 'Needs Re-selection', [
     { header: 'Student ID', key: 'student_id', width: 15 },
     { header: 'Student Name', key: 'student_name', width: 25 },
     { header: 'Batch', key: 'batch', width: 12 },
@@ -901,7 +902,7 @@ async function exportNeedsReselect(cycleId, query, wb) {
 async function exportCreditShortfall(cycleId, query, wb) {
   const result = await getCreditShortfall(cycleId, query);
 
-  addTableSheet(wb, 'Credit Shortfall', [
+  await addTableSheet(wb, 'Credit Shortfall', [
     { header: 'Student ID', key: 'student_id', width: 15 },
     { header: 'Student Name', key: 'student_name', width: 25 },
     { header: 'Batch', key: 'batch', width: 12 },
@@ -916,29 +917,45 @@ async function exportStudentElectiveMatrix(cycleId, query, wb) {
   const { PlanAllocation } = require('../../../models/planning');
   const sequelize = PlanAllocation.sequelize;
 
-  const sql = `
-    SELECT
-      a.student_id,
-      a.student_name,
-      a.batch,
-      a.course_code,
-      a.course_title,
-      a.credits,
-      a.status,
-      a.conflict_with,
-      a.conflict_ack
-    FROM app.plan_allocation a
-    WHERE a.cycle_id = :cycleId
-      AND a.alloc_class = 'ELECTIVE'
-    ORDER BY a.batch, a.student_id, a.course_code
-  `;
+  // Stream in chunks of 5000 to keep memory < 10MB
+  async function* streamElectiveMatrix() {
+    const limit = 5000;
+    let offset = 0;
+    while (true) {
+      const rows = await sequelize.query(`
+        SELECT
+          a.student_id,
+          a.student_name,
+          a.batch,
+          a.course_code,
+          a.course_title,
+          a.credits,
+          a.status,
+          a.conflict_with,
+          a.conflict_ack
+        FROM app.plan_allocation a
+        WHERE a.cycle_id = :cycleId
+          AND a.alloc_class = 'ELECTIVE'
+        ORDER BY a.batch, a.student_id, a.course_code
+        LIMIT :limit OFFSET :offset
+      `, {
+        type: QueryTypes.SELECT,
+        replacements: { cycleId, limit, offset },
+      });
 
-  const result = await sequelize.query(sql, {
-    type: QueryTypes.SELECT,
-    replacements: { cycleId },
-  });
+      for (const r of rows) {
+        yield {
+          ...r,
+          conflict_with: Array.isArray(r.conflict_with) ? r.conflict_with.join(', ') : (r.conflict_with || ''),
+          conflict_ack: r.conflict_ack ? 'YES' : 'NO',
+        };
+      }
+      if (rows.length < limit) break;
+      offset += limit;
+    }
+  }
 
-  addTableSheet(wb, 'Student x Elective Matrix', [
+  await addTableSheet(wb, 'Student x Elective Matrix', [
     { header: 'Student ID', key: 'student_id', width: 15 },
     { header: 'Student Name', key: 'student_name', width: 25 },
     { header: 'Batch', key: 'batch', width: 12 },
@@ -948,7 +965,7 @@ async function exportStudentElectiveMatrix(cycleId, query, wb) {
     { header: 'Status', key: 'status', width: 12 },
     { header: 'Conflict With', key: 'conflict_with', width: 30 },
     { header: 'Conflict Ack', key: 'conflict_ack', width: 12 },
-  ], result);
+  ], streamElectiveMatrix());
 }
 
 // Register export handlers

@@ -122,7 +122,10 @@ const stageController = {
     } catch (err) {
       if (res.headersSent) {
         console.error('[stageController.exportStage] Export stream failed', err);
-        return res.destroy(err);
+        try {
+          res.destroy();
+        } catch (_) {}
+        return undefined;
       }
       const status = err.status || 500;
       return res.status(status).json({

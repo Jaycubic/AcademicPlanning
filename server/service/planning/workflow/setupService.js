@@ -9,7 +9,7 @@ const {
   DEFAULT_CONFIG,
   getCycleAcademicYear,
 } = require('../planningConfig');
-const { normalizeAreaName } = require('../normalizers');
+const { normalizeAreaName, normalizeBatch } = require('../normalizers');
 const { registerStageExport, addTableSheet } = require('./exportKit');
 const { STUDENT_PROFILE_CTE } = require('../studentProfileSql');
 
@@ -24,26 +24,31 @@ const { STUDENT_PROFILE_CTE } = require('../studentProfileSql');
  * @returns {object} scope details
  */
 function computeScope(annexureBatches, studentBatches, batchAyRows, academicYear, configuredBatches = null) {
-  const annexureBatchSet = new Set((annexureBatches || []).map(r => r.batch).filter(Boolean));
+  const annexureBatchSet = new Set((annexureBatches || []).map(r => normalizeBatch(r.batch)).filter(Boolean));
   const studentMap = new Map();
   for (const s of (studentBatches || [])) {
-    if (s.batch) {
-      studentMap.set(s.batch, {
-        total_students: parseInt(s.total_students, 10) || 0,
-        with_major: parseInt(s.with_major, 10) || 0,
-        without_major: parseInt(s.without_major, 10) || 0,
+    const b = normalizeBatch(s.batch);
+    if (b) {
+      const prev = studentMap.get(b) || { total_students: 0, with_major: 0, without_major: 0 };
+      studentMap.set(b, {
+        total_students: prev.total_students + (parseInt(s.total_students, 10) || 0),
+        with_major: prev.with_major + (parseInt(s.with_major, 10) || 0),
+        without_major: prev.without_major + (parseInt(s.without_major, 10) || 0),
       });
     }
   }
 
   const batchAyMap = new Map();
   for (const r of (batchAyRows || [])) {
-    if (r.batch) {
-      batchAyMap.set(r.batch, Array.isArray(r.valid_academic_years) ? r.valid_academic_years : []);
+    const b = normalizeBatch(r.batch);
+    if (b) {
+      const existing = batchAyMap.get(b) || [];
+      const newAys = Array.isArray(r.valid_academic_years) ? r.valid_academic_years : [];
+      batchAyMap.set(b, Array.from(new Set([...existing, ...newAys])));
     }
   }
 
-  // All distinct batches seen anywhere
+  // All distinct batches seen anywhere (canonically normalized)
   const allBatches = Array.from(new Set([
     ...annexureBatchSet,
     ...studentMap.keys(),
@@ -55,7 +60,7 @@ function computeScope(annexureBatches, studentBatches, batchAyRows, academicYear
   const missingStudents = [];
 
   const configuredSet = Array.isArray(configuredBatches) && configuredBatches.length > 0
-    ? new Set(configuredBatches)
+    ? new Set(configuredBatches.map(normalizeBatch))
     : null;
 
   for (const b of allBatches) {
@@ -105,7 +110,7 @@ function computeScope(annexureBatches, studentBatches, batchAyRows, academicYear
  * @param {number} params.annexureCount
  * @param {Array<object>} params.scopeSummary
  * @param {Array<{student_id: string, name: string, batch: string}>} params.undeclaredStudents
- * @param {Array<string>} params.annexureAreas
+ * @param {Array<string>} params.annexureDepartments
  * @param {Array<string>} params.declaredMajorsMinors
  * @param {Array<string>} params.negativeRuleCourses
  * @param {Set<string>} params.annexureCourseCodes
@@ -117,7 +122,7 @@ function evaluateReadiness({
   scopeSummary,
   undeclaredStudents = [],
   undeclaredStudentCount = null,
-  annexureAreas = [],
+  annexureDepartments = [],
   declaredMajorsMinors = [],
   negativeRuleCourses = [],
   annexureCourseCodes = new Set(),
@@ -163,31 +168,31 @@ function evaluateReadiness({
     });
   }
 
-  // 4. Annexure areas not matching any student major/minor (alias problem)
+  // 4. Annexure departments not matching any student major/minor (alias problem)
   // Exclude common universal categories like Core, Foundation, Liberal Education, General
-  const ignoredAreaPrefixes = new Set(['CORE', 'FOUNDATION', 'GENERAL', 'LIBERAL', 'VALUE ADDED', 'EXPERIENTIAL', 'CAPSTONE']);
+  const ignoredDepartmentPrefixes = new Set(['CORE', 'FOUNDATION', 'GENERAL', 'LIBERAL', 'VALUE ADDED', 'EXPERIENTIAL', 'CAPSTONE']);
   const normalizedMajorsMinors = new Set(
     declaredMajorsMinors.map(m => normalizeAreaName(m)).filter(Boolean)
   );
 
-  const unmatchedAreas = [];
-  for (const area of annexureAreas) {
-    const norm = normalizeAreaName(area);
+  const unmatchedDepartments = [];
+  for (const department of annexureDepartments) {
+    const norm = normalizeAreaName(department);
     if (!norm) continue;
-    const isIgnored = Array.from(ignoredAreaPrefixes).some(p => norm.startsWith(p));
+    const isIgnored = Array.from(ignoredDepartmentPrefixes).some(p => norm.startsWith(p));
     if (!isIgnored && !normalizedMajorsMinors.has(norm)) {
-      unmatchedAreas.push(area);
+      unmatchedDepartments.push(department);
     }
   }
 
-  if (unmatchedAreas.length > 0) {
+  if (unmatchedDepartments.length > 0) {
     findings.push({
       code: 'UNMATCHED_AREA',
-      title: 'Annexure Areas With No Matching Major/Minor',
+      title: 'Annexure Departments With No Matching Major/Minor',
       severity: 'WARNING',
-      count: unmatchedAreas.length,
-      sample: unmatchedAreas.slice(0, 10),
-      message: `${unmatchedAreas.length} area(s) in Annexure do not match any declared student major or minor (possible alias/spelling mismatch).`,
+      count: unmatchedDepartments.length,
+      sample: unmatchedDepartments.slice(0, 10),
+      message: `${unmatchedDepartments.length} department(s) in Annexure do not match any declared student major or minor (possible alias/spelling mismatch).`,
     });
   }
 
@@ -250,7 +255,7 @@ async function getSetup(cycleId) {
     : null;
 
   // 1. Annexure distinct batches and course codes
-  const [annexureBatchRows, annexureCourseRows, annexureAreaRows] = await Promise.all([
+  const [annexureBatchRows, annexureCourseRows, annexureDepartmentRows] = await Promise.all([
     sequelize.query(
       `SELECT DISTINCT batch FROM app.annexure WHERE academic_year = :ay AND batch IS NOT NULL`,
       { replacements: { ay }, type: QueryTypes.SELECT }
@@ -260,9 +265,10 @@ async function getSetup(cycleId) {
       { replacements: { ay }, type: QueryTypes.SELECT }
     ),
     sequelize.query(
-      `SELECT DISTINCT batch, TRIM(area) AS area
+      `SELECT DISTINCT batch, TRIM(department) AS department
        FROM app.annexure
-       WHERE academic_year = :ay AND area IS NOT NULL AND TRIM(area) != ''`,
+       WHERE academic_year = :ay AND department IS NOT NULL AND TRIM(department) != ''
+         AND UPPER(TRIM(COALESCE(category, ''))) IN ('MAJOR', 'MINOR')`,
       { replacements: { ay }, type: QueryTypes.SELECT }
     ),
   ]);
@@ -327,6 +333,10 @@ async function getSetup(cycleId) {
          FROM student_profiles
          WHERE major IS NOT NULL AND TRIM(major) != '' ${selectedBatchPredicate}
          UNION
+         SELECT secondary_major AS val
+         FROM student_profiles
+         WHERE secondary_major IS NOT NULL AND TRIM(secondary_major) != '' ${selectedBatchPredicate}
+         UNION
          SELECT minor AS val
          FROM student_profiles
          WHERE minor IS NOT NULL AND TRIM(minor) != '' ${selectedBatchPredicate}
@@ -362,9 +372,9 @@ async function getSetup(cycleId) {
     ),
   ]);
   const declaredMajorsMinors = declaredMajorsMinorsRows.map(r => r.name).filter(Boolean);
-  const annexureAreas = annexureAreaRows
+  const annexureDepartments = annexureDepartmentRows
     .filter(row => scope.selected_batches.includes(row.batch))
-    .map(row => row.area)
+    .map(row => row.department)
     .filter(Boolean);
 
   // Readiness evaluation
@@ -373,7 +383,7 @@ async function getSetup(cycleId) {
     scopeSummary: scope.in_scope.filter(batch => scope.selected_batches.includes(batch.batch)),
     undeclaredStudents: undeclaredStudentRows,
     undeclaredStudentCount: undeclaredStudentCountRows[0]?.count || 0,
-    annexureAreas,
+    annexureDepartments,
     declaredMajorsMinors,
     negativeRuleCourses,
     annexureCourseCodes,
@@ -428,7 +438,9 @@ async function saveSetup(cycleId, setupPayload, user) {
 
   const newAllocationConfig = {
     ...currentAlloc,
-    batches: setupPayload.batches !== undefined ? setupPayload.batches : currentAlloc.batches,
+    batches: setupPayload.batches !== undefined
+      ? Array.from(new Set((setupPayload.batches || []).map(normalizeBatch).filter(Boolean)))
+      : currentAlloc.batches,
     academicYear: getCycleAcademicYear(cycle),
     attributeRules: setupPayload.attributeRules || currentAlloc.attributeRules,
     batchWideCategories: setupPayload.batchWideCategories || currentAlloc.batchWideCategories,
@@ -482,7 +494,7 @@ registerStageExport('SETUP', async (cycle, _query, wb) => {
     valid_for_ay: b.valid_for_ay ? 'YES' : 'NO',
   }));
 
-  addTableSheet(wb, 'Scope Batches', [
+  await addTableSheet(wb, 'Scope Batches', [
     { header: 'Batch', key: 'batch', width: 16 },
     { header: 'Selected', key: 'selected', width: 12 },
     { header: 'Total Students', key: 'total_students', width: 15 },
@@ -502,7 +514,7 @@ registerStageExport('SETUP', async (cycle, _query, wb) => {
     message: f.message,
   }));
 
-  addTableSheet(wb, 'Readiness Findings', [
+  await addTableSheet(wb, 'Readiness Findings', [
     { header: 'Code', key: 'code', width: 22 },
     { header: 'Title', key: 'title', width: 28 },
     { header: 'Severity', key: 'severity', width: 14 },
@@ -525,7 +537,7 @@ registerStageExport('SETUP', async (cycle, _query, wb) => {
     })),
   ];
 
-  addTableSheet(wb, 'Scope Anomalies', [
+  await addTableSheet(wb, 'Scope Anomalies', [
     { header: 'Batch', key: 'batch', width: 18 },
     { header: 'Issue', key: 'issue', width: 40 },
     { header: 'Total Students', key: 'total_students', width: 16 },

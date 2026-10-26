@@ -73,8 +73,8 @@ function classify(annexureRow, attributeRules = null) {
  * Determines the source_type for allocating an annexure row to a student.
  * Implements Rule A2 (batch-wide categories) and priority MAJOR > SECONDARY_MAJOR > MINOR > BATCH_WIDE.
  *
- * @param {object} annexureRow - { batch, area, category, ... }
- * @param {object} student - { batch, major, secondary_major, secondaryMajor, minor }
+ * @param {object} annexureRow - { batch, department, category, ... }
+ * @param {object} student - { batch, major, secondary_major, secondaryMajor, minor, discipline_description }
  * @returns {'MAJOR'|'SECONDARY_MAJOR'|'MINOR'|'BATCH_WIDE'|null}
  */
 function sourceFor(annexureRow, student) {
@@ -94,28 +94,67 @@ function sourceFor(annexureRow, student) {
     return 'BATCH_WIDE';
   }
 
-  const rowArea = normalizeAreaName(annexureRow.area);
-  if (!rowArea) {
-    return 'BATCH_WIDE';
+  const rowDepartment = normalizeAreaName(annexureRow.department);
+  if (!rowDepartment) {
+    return null;
   }
 
-  const stuMajor = normalizeAreaName(student.major);
-  const stuSecMajor = normalizeAreaName(student.secondaryMajor || student.secondary_major);
-  const stuMinor = normalizeAreaName(student.minor);
+  const describedMajors = extractDisciplineValues(
+    student.discipline_description || student.disciplineDescription,
+    /^[ \t]*(?:Secondary[ \t]+)?Major[ \t]+in[ \t]*(.+?)[ \t]*$/gim
+  );
+  const describedMinors = extractDisciplineValues(
+    student.discipline_description || student.disciplineDescription,
+    /^[ \t]*Minor[ \t]+in[ \t]*(.+?)[ \t]*$/gim
+  );
+  const stuMajor = normalizeAreaName(
+    usableDisciplineValue(student.major) || describedMajors[0]
+  );
+  const stuSecMajor = normalizeAreaName(
+    usableDisciplineValue(student.secondaryMajor || student.secondary_major) || describedMajors[1]
+  );
+  const stuMinor = normalizeAreaName(
+    usableDisciplineValue(student.minor) || describedMinors[0]
+  );
 
-  if (stuMajor && stuMajor === rowArea) {
+  if (category === 'MAJOR' && stuMajor && stuMajor === rowDepartment) {
     return 'MAJOR';
   }
 
-  if (stuSecMajor && stuSecMajor === rowArea) {
+  if (category === 'MAJOR' && stuSecMajor && stuSecMajor === rowDepartment) {
     return 'SECONDARY_MAJOR';
   }
 
-  if (stuMinor && stuMinor === rowArea) {
+  if (category === 'MINOR' && stuMinor && stuMinor === rowDepartment) {
     return 'MINOR';
   }
 
   return null;
+}
+
+const NON_DECLARATION_VALUES = new Set([
+  '',
+  'OPEN',
+  'UNDECLARED',
+  'UNDECLARED MINOR',
+  'UNDECLARED MAJOR',
+  'N/A',
+  '#N/A',
+  'NULL',
+  'NONE',
+  '-',
+  'TBD',
+]);
+
+function usableDisciplineValue(value) {
+  if (value == null) return null;
+  const normalized = String(value).trim();
+  return NON_DECLARATION_VALUES.has(normalized.toUpperCase()) ? null : normalized;
+}
+
+function extractDisciplineValues(description, pattern) {
+  if (!description) return [];
+  return Array.from(String(description).matchAll(pattern), match => usableDisciplineValue(match[1]));
 }
 
 /**

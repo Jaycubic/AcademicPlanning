@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
+  addTableSheet,
   addStreamedTableSheet,
   buildStageExportWorkbook,
 } = require('../exportKit');
@@ -66,6 +67,22 @@ test('streamed table export consumes an async iterable and commits the sheet', a
     'Courses',
     [{ header: 'Course', key: 'course' }],
     sourceRows()
+  );
+
+  assert.equal(rows.filter(row => row.data).length, 2);
+  assert.equal(sheets[0].committed, true);
+  assert.deepEqual(sheets[0].autoFilter.to, { row: 3, column: 1 });
+});
+
+test('addTableSheet consumes a synchronous array and commits the sheet', async () => {
+  const { workbook, rows, sheets } = createFakeWorkbook();
+  const data = [{ course: 'MATH101' }, { course: 'MATH102' }];
+
+  await addTableSheet(
+    workbook,
+    'Math Courses',
+    [{ header: 'Course', key: 'course' }],
+    data
   );
 
   assert.equal(rows.filter(row => row.data).length, 2);

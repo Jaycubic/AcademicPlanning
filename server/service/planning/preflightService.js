@@ -5,6 +5,7 @@ const { QueryTypes } = require('sequelize');
 const sequelize = require('../../config/connection');
 const { academicYearStart, cohortYearIndex, getCycleAcademicYear } = require('./planningConfig');
 const { isDemandDrivenBatch } = require('./yearShift');
+const { STUDENT_PROFILE_CTE } = require('./studentProfileSql');
 
 /**
  * Runs preflight validation on the database state before initiating a demand run.
@@ -142,12 +143,13 @@ async function runPreflight(cycle) {
 
   // 5. Batches in StudentsMajorMinor & Ledger analysis
   const smmBatches = await sequelize.query(
-    `SELECT 
+    `${STUDENT_PROFILE_CTE}
+     SELECT
        batch,
        COUNT(*) AS total_students,
-       COUNT(*) FILTER (WHERE major IS NOT NULL AND TRIM(major) != '') AS with_major,
-       COUNT(*) FILTER (WHERE major IS NULL OR TRIM(major) = '') AS without_major
-     FROM app.studentsmajorminor
+       COUNT(*) FILTER (WHERE major IS NOT NULL) AS with_major,
+       COUNT(*) FILTER (WHERE major IS NULL) AS without_major
+     FROM student_profiles
      GROUP BY batch
      ORDER BY batch`,
     { type: QueryTypes.SELECT }
@@ -232,39 +234,45 @@ async function runPreflight(cycle) {
 
   // 6. Unmatched Major/Minor names check
   const unmatchedQuery = await sequelize.query(
-    `WITH student_choices AS (
-       SELECT DISTINCT batch, UPPER(TRIM(major)) AS area_choice
-       FROM app.studentsmajorminor
-       WHERE major IS NOT NULL AND TRIM(major) != ''
+    `${STUDENT_PROFILE_CTE},
+     student_choices AS (
+       SELECT batch, 'MAJOR' AS source_type, major AS choice
+       FROM student_profiles WHERE major IS NOT NULL
        UNION
-       SELECT DISTINCT batch, UPPER(TRIM(secondary_major)) AS area_choice
-       FROM app.studentsmajorminor
-       WHERE secondary_major IS NOT NULL AND TRIM(secondary_major) != ''
+       SELECT batch, 'SECONDARY_MAJOR' AS source_type, secondary_major AS choice
+       FROM student_profiles WHERE secondary_major IS NOT NULL
        UNION
-       SELECT DISTINCT batch, UPPER(TRIM(minor)) AS area_choice
-       FROM app.studentsmajorminor
-       WHERE minor IS NOT NULL AND TRIM(minor) != ''
+       SELECT batch, 'MINOR' AS source_type, minor AS choice
+       FROM student_profiles WHERE minor IS NOT NULL
      ),
-     annexure_areas AS (
-       SELECT DISTINCT batch, UPPER(TRIM(area)) AS area
+     annexure_departments AS (
+       SELECT DISTINCT batch, UPPER(TRIM(category)) AS category,
+              REGEXP_REPLACE(REPLACE(UPPER(TRIM(COALESCE(department, ''))), '&', 'AND'), '\\s+', ' ', 'g') AS department
        FROM app.annexure
-       WHERE academic_year = :ay AND area IS NOT NULL AND TRIM(area) != ''
+       WHERE academic_year = :ay
+         AND UPPER(TRIM(COALESCE(category, ''))) IN ('MAJOR', 'MINOR')
+         AND department IS NOT NULL AND TRIM(department) != ''
      )
-     SELECT sc.batch, sc.area_choice
+     SELECT sc.batch, sc.choice AS department_choice
      FROM student_choices sc
-     LEFT JOIN annexure_areas aa 
-       ON sc.batch = aa.batch AND sc.area_choice = aa.area
-     WHERE aa.area IS NULL
-     ORDER BY sc.batch, sc.area_choice
+     LEFT JOIN annexure_departments ad
+       ON sc.batch = ad.batch
+      AND (
+        (sc.source_type IN ('MAJOR', 'SECONDARY_MAJOR') AND ad.category = 'MAJOR')
+        OR (sc.source_type = 'MINOR' AND ad.category = 'MINOR')
+      )
+      AND REGEXP_REPLACE(REPLACE(UPPER(TRIM(COALESCE(sc.choice, ''))), '&', 'AND'), '\\s+', ' ', 'g') = ad.department
+     WHERE ad.department IS NULL
+     ORDER BY sc.batch, department_choice
      LIMIT 50`,
     { replacements: { ay }, type: QueryTypes.SELECT }
   );
 
   if (unmatchedQuery.length > 0) {
-    const items = unmatchedQuery.map(u => `Batch ${u.batch}: "${u.area_choice}"`);
+    const items = unmatchedQuery.map(u => `Batch ${u.batch}: "${u.department_choice}"`);
     warnings.push({
       code: 'MAJOR_NAME_UNMATCHED',
-      message: `${unmatchedQuery.length} student major/minor selection(s) do not match any annexure area for "${ay}". These students receive no course allocations for these areas.`,
+      message: `${unmatchedQuery.length} student major/minor selection(s) do not match an Annexure department for "${ay}". These students receive no course allocations for these departments.`,
       items,
     });
   }

@@ -79,8 +79,12 @@ async function getCourses(cycleId, query = {}, scope = null) {
     replacements.type = type;
   }
   if (decision) {
-    whereClauses.push('COALESCE(dcd.decision, \'ACTIVE\') = :decision');
-    replacements.decision = decision;
+    if (decision === 'DROPPED') {
+      whereClauses.push("COALESCE(dcd.decision, 'ACTIVE') IN ('DROPPED', 'FROZEN')");
+    } else {
+      whereClauses.push("COALESCE(dcd.decision, 'ACTIVE') = :decision");
+      replacements.decision = decision;
+    }
   }
   if (search) {
     whereClauses.push('(v.course_code ILIKE :search OR v.course_title ILIKE :search)');
@@ -329,8 +333,8 @@ async function getSummary(cycleId, query = {}, scope = null) {
     SELECT
       COUNT(DISTINCT batch || '-' || semester_norm || '-' || course_code) AS total_courses,
       COUNT(DISTINCT CASE WHEN decision = 'ACTIVE' THEN batch || '-' || semester_norm || '-' || course_code END) AS active_courses,
-      COUNT(DISTINCT CASE WHEN decision = 'DROPPED' THEN batch || '-' || semester_norm || '-' || course_code END) AS dropped_courses,
-      COUNT(DISTINCT CASE WHEN decision = 'FROZEN' THEN batch || '-' || semester_norm || '-' || course_code END) AS frozen_courses,
+      COUNT(DISTINCT CASE WHEN decision IN ('DROPPED', 'FROZEN') THEN batch || '-' || semester_norm || '-' || course_code END) AS dropped_courses,
+      0 AS frozen_courses,
       COUNT(DISTINCT CASE WHEN alloc_class = 'CORE' AND decision = 'ACTIVE' THEN batch || '-' || semester_norm || '-' || course_code END) AS core_rows,
       COUNT(DISTINCT CASE WHEN alloc_class = 'ELECTIVE' AND decision = 'ACTIVE' THEN batch || '-' || semester_norm || '-' || course_code END) AS elective_tags,
       SUM(headcount) FILTER (WHERE decision = 'ACTIVE') AS total_students,
@@ -348,7 +352,7 @@ async function getSummary(cycleId, query = {}, scope = null) {
 }
 
 /**
- * Upserts course decisions (ACTIVE, DROPPED, FROZEN).
+ * Upserts course decisions (ACTIVE, DROPPED).
  *
  * Rejects Core rows with 409 CORE_LOCKED (R1).
  * Bumps COURSE_REVIEW data_version and logs audit.
@@ -373,8 +377,8 @@ async function setDecisions(cycleId, body, user = null) {
 
   const { rows = [], decision, reason_code, reason } = body;
 
-  if (!decision || !['ACTIVE', 'DROPPED', 'FROZEN'].includes(decision)) {
-    const error = new Error('Invalid decision. Must be ACTIVE, DROPPED, or FROZEN');
+  if (!decision || !['ACTIVE', 'DROPPED'].includes(decision)) {
+    const error = new Error('Invalid decision. Must be ACTIVE or DROPPED');
     error.status = 400;
     throw error;
   }
@@ -385,7 +389,7 @@ async function setDecisions(cycleId, body, user = null) {
     throw error;
   }
 
-  // R1: Check for Core rows - reject if trying to drop/freeze
+  // R1: Check for Core rows - reject if trying to drop
   if (decision !== 'ACTIVE') {
     const coreChecks = await PlanAllocation.findAll({
       where: {
@@ -402,7 +406,7 @@ async function setDecisions(cycleId, body, user = null) {
     });
 
     if (coreChecks.length > 0) {
-      const error = new Error('Core courses cannot be dropped or frozen (R1). Use the Cross-Listing stage to edit rules instead.');
+      const error = new Error('Core courses cannot be dropped (R1). Use the Cross-Listing stage to edit rules instead.');
       error.status = 409;
       error.code = 'CORE_LOCKED';
       error.details = coreChecks;
@@ -626,7 +630,7 @@ async function exportCourseSummary(cycleId, query, wb) {
     query._planningScope
   );
 
-  addTableSheet(wb, 'Course Summary', [
+  await addTableSheet(wb, 'Course Summary', [
     { header: 'Course Code', key: 'course_code', width: 15 },
     { header: 'Title', key: 'course_title', width: 35 },
     { header: 'Credits', key: 'credits', width: 10 },
@@ -654,7 +658,7 @@ async function exportByBatch(cycleId, query, wb) {
     query._planningScope
   );
 
-  addTableSheet(wb, 'By Batch', [
+  await addTableSheet(wb, 'By Batch', [
     { header: 'Batch', key: 'batch', width: 12 },
     { header: 'Semester', key: 'semester_norm', width: 12 },
     { header: 'Course Code', key: 'course_code', width: 15 },
@@ -679,7 +683,7 @@ async function exportByDepartment(cycleId, query, wb) {
     query._planningScope
   );
 
-  addTableSheet(wb, 'By Department', [
+  await addTableSheet(wb, 'By Department', [
     { header: 'Department', key: 'department', width: 25 },
     { header: 'Course Code', key: 'course_code', width: 15 },
     { header: 'Title', key: 'course_title', width: 35 },
@@ -697,7 +701,7 @@ async function exportDroppedFrozen(cycleId, query, wb) {
     query._planningScope
   );
 
-  addTableSheet(wb, 'Dropped & Frozen', [
+  await addTableSheet(wb, 'Dropped Courses', [
     { header: 'Batch', key: 'batch', width: 12 },
     { header: 'Semester', key: 'semester_norm', width: 12 },
     { header: 'Course Code', key: 'course_code', width: 15 },
@@ -765,7 +769,7 @@ async function exportBatchTotals(cycleId, query, wb) {
     replacements,
   });
 
-  addTableSheet(wb, 'Batch Totals', [
+  await addTableSheet(wb, 'Batch Totals', [
     { header: 'Batch', key: 'batch', width: 12 },
     { header: 'Courses', key: 'courses', width: 12 },
     { header: 'Core Rows', key: 'core_rows', width: 12 },

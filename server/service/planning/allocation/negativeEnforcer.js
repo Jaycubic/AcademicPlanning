@@ -1,10 +1,11 @@
 // server/service/planning/allocation/negativeEnforcer.js
 'use strict';
 
-const { Op } = require('sequelize');
+const { Op, QueryTypes } = require('sequelize');
 const { buildIndex } = require('../crosslist/conflictIndex');
 const { normalizeCourseCode } = require('../crosslist/ruleParser');
 const { resolveStudentConflicts } = require('./conflictResolver');
+const { STUDENT_PROFILE_CTE } = require('../studentProfileSql');
 
 /**
  * Enforces negative cross-listing rules and past degree history across all students in the cycle.
@@ -20,7 +21,6 @@ async function enforceNegativeCrossListing(params) {
   const { cycleId, excludeCompleted = true, onProgress } = params;
 
   const { PlanCrossListingRule, PlanAllocation } = require('../../../models/planning');
-  const StudentsMajorMinor = require('../../../models/StudentsMajorMinor');
   const DegreeProgressAudit = require('../../../models/DegreeProgressAudit');
   const PgDegreeProgressAudit = require('../../../models/PgDegreeProgressAudit');
   const sequelize = PlanAllocation.sequelize;
@@ -65,11 +65,13 @@ async function enforceNegativeCrossListing(params) {
 
     // Fetch major/minor declaration details
     const [studentProfiles, undergraduateAuditRows, postgraduateAuditRows] = await Promise.all([
-      StudentsMajorMinor.findAll({
-        where: { student_id: { [Op.in]: chunkIds } },
-        attributes: ['student_id', 'batch', 'major', 'secondary_major', 'minor'],
-        raw: true,
-      }),
+      sequelize.query(
+        `${STUDENT_PROFILE_CTE}
+         SELECT student_id, batch, major, secondary_major, minor
+         FROM student_profiles
+         WHERE student_id IN (:chunkIds)`,
+        { replacements: { chunkIds }, type: QueryTypes.SELECT }
+      ),
       DegreeProgressAudit.findAll({
         where: { student_id: { [Op.in]: chunkIds } },
         attributes: [
@@ -100,40 +102,6 @@ async function enforceNegativeCrossListing(params) {
     }
 
     const historyMap = new Map();
-    const latestAuditProfile = new Map();
-    const combinedAuditRows = [
-      ...undergraduateAuditRows.map(row => ({ ...row, sourcePriority: 0 })),
-      ...postgraduateAuditRows.map(row => ({ ...row, sourcePriority: 1 })),
-    ];
-    for (const auditRow of combinedAuditRows) {
-      const profile = profileMap.get(auditRow.student_id);
-      if (!profile || String(profile.batch || '').trim().toUpperCase()
-        !== String(auditRow.class_year || '').trim().toUpperCase()) {
-        continue;
-      }
-
-      const current = latestAuditProfile.get(auditRow.student_id);
-      const currentTime = current ? new Date(current.created_at || 0).getTime() : -Infinity;
-      const nextTime = new Date(auditRow.created_at || 0).getTime();
-      if (!current || nextTime > currentTime
-        || (nextTime === currentTime && auditRow.id > current.id)
-        || (nextTime === currentTime && auditRow.id === current.id
-          && auditRow.sourcePriority < current.sourcePriority)) {
-        latestAuditProfile.set(auditRow.student_id, auditRow);
-      }
-    }
-
-    const usableProfileValue = value => {
-      const normalized = String(value || '').trim();
-      return normalized && !['N/A', '#N/A', 'NULL'].includes(normalized.toUpperCase())
-        ? normalized
-        : null;
-    };
-    for (const [studentId, auditProfile] of latestAuditProfile) {
-      const profile = profileMap.get(studentId);
-      profile.major = usableProfileValue(auditProfile.major) || usableProfileValue(profile.major);
-      profile.minor = usableProfileValue(auditProfile.minor) || usableProfileValue(profile.minor);
-    }
 
     if (excludeCompleted) {
       for (const historyRow of [...undergraduateAuditRows, ...postgraduateAuditRows]) {
@@ -227,10 +195,12 @@ async function enforceNegativeCrossListing(params) {
       }
     }
 
-    // Bulk save changed rows in this chunk
+    // Bulk save changed rows in this chunk in parallel sub-batches to prevent event-loop stalling
     if (updates.length > 0) {
-      for (const u of updates) {
-        await u.save();
+      const BATCH_SIZE = 100;
+      for (let b = 0; b < updates.length; b += BATCH_SIZE) {
+        const subBatch = updates.slice(b, b + BATCH_SIZE);
+        await Promise.all(subBatch.map(u => u.save()));
       }
     }
 

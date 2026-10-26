@@ -17,6 +17,10 @@ describe('Allocation SQL', () => {
     assert.match(sql, /app\.pg_degree_progress_audit/);
     assert.match(sql, /audit\.major/);
     assert.match(sql, /audit\.minor/);
+    assert.match(sql, /discipline_description/);
+    assert.match(sql, /UNDECLARED MINOR/);
+    assert.match(sql, /a\.department/);
+    assert.doesNotMatch(sql, /ON [^\n]*a\.area[^\n]*s\.(major|secondary_major|minor)/);
     assert.match(sql, /source_priority ASC/);
     assert.match(sql, /a\.batch IN \(:batches\)/);
     assert.match(sql, /UPPER\(TRIM\(COALESCE\(a\.attribute, ''\)\)\) IN \(:mandatoryAttributes\)/);

@@ -97,12 +97,24 @@ async function runAllocation(cycleId, user = null, opts = {}) {
       cycle_id: cycleId,
       status: { [Op.in]: ['QUEUED', 'RUNNING'] },
     },
+    order: [['id', 'DESC']],
   });
   if (activeRun) {
-    const error = new Error(`An allocation run (#${activeRun.id}) is already ${activeRun.status} for cycle ${cycleId}`);
-    error.status = 409;
-    error.code = 'ALLOCATION_RUN_IN_PROGRESS';
-    throw error;
+    const elapsedMs = Date.now() - new Date(activeRun.started_at || activeRun.created_at).getTime();
+    // If the active run has been in RUNNING/QUEUED state for > 3 minutes, it is an orphaned run from a past abort/restart
+    if (elapsedMs > 180000) {
+      console.warn(`[allocationService] Found stale active run #${activeRun.id} (${Math.round(elapsedMs / 1000)}s old). Marking FAILED to permit retry.`);
+      await activeRun.update({
+        status: 'FAILED',
+        error: 'Run timed out or worker process was restarted',
+        finished_at: new Date(),
+      });
+    } else {
+      const error = new Error(`An allocation run (#${activeRun.id}) is already ${activeRun.status} for cycle ${cycleId}`);
+      error.status = 409;
+      error.code = 'ALLOCATION_RUN_IN_PROGRESS';
+      throw error;
+    }
   }
 
   // 1. Create run record
@@ -244,78 +256,68 @@ async function runAllocation(cycleId, user = null, opts = {}) {
 
     opts.onProgress?.(92);
 
-    // 5. Compute comprehensive stats
-    const allAllocations = await PlanAllocation.findAll({
-      where: { cycle_id: cycleId },
-      attributes: [
-        'student_id',
-        'batch',
-        'alloc_class',
-        'status',
-        'source_type',
-        'conflict_with',
-      ],
-      raw: true,
+    // 5. Compute comprehensive stats via set-based SQL aggregation (prevents allocating 300k+ objects in memory)
+    const [overallStats] = await sequelize.query(`
+      SELECT
+        COUNT(*) FILTER (WHERE status != 'REMOVED' AND alloc_class = 'CORE')::int AS core_rows,
+        COUNT(*) FILTER (WHERE status != 'REMOVED' AND alloc_class != 'CORE')::int AS elective_tags,
+        COUNT(*) FILTER (WHERE status != 'REMOVED' AND source_type = 'BATCH_WIDE')::int AS batch_wide_rows,
+        COUNT(*) FILTER (WHERE status = 'BLOCKED_NEGATIVE')::int AS blocked,
+        COUNT(*) FILTER (WHERE status != 'REMOVED' AND alloc_class = 'CORE' AND conflict_with IS NOT NULL AND array_length(conflict_with, 1) > 0)::int AS core_conflicts,
+        COUNT(*) FILTER (WHERE status != 'REMOVED')::int AS total_rows,
+        COUNT(DISTINCT student_id) FILTER (WHERE status != 'REMOVED')::int AS distinct_students_with_rows
+      FROM app.plan_allocation
+      WHERE cycle_id = :cycleId
+    `, {
+      replacements: { cycleId },
+      type: QueryTypes.SELECT,
     });
 
-    let coreRows = 0;
-    let electiveTags = 0;
-    let batchWideRows = 0;
-    let blockedRows = 0;
-    let coreConflicts = 0;
-    const perBatch = {};
-    const studentsWithRows = new Set();
+    const perBatchRows = await sequelize.query(`
+      SELECT
+        batch,
+        COUNT(*) FILTER (WHERE status != 'REMOVED' AND alloc_class = 'CORE')::int AS core,
+        COUNT(*) FILTER (WHERE status != 'REMOVED' AND alloc_class != 'CORE')::int AS elective,
+        COUNT(*) FILTER (WHERE status = 'BLOCKED_NEGATIVE')::int AS blocked,
+        COUNT(*) FILTER (WHERE status != 'REMOVED')::int AS total
+      FROM app.plan_allocation
+      WHERE cycle_id = :cycleId
+      GROUP BY batch
+    `, {
+      replacements: { cycleId },
+      type: QueryTypes.SELECT,
+    });
 
+    const perBatch = {};
     for (const b of batches) {
       perBatch[b] = { core: 0, elective: 0, blocked: 0, total: 0 };
     }
-
-    for (const a of allAllocations) {
-      if (a.status === 'REMOVED') continue;
-
-      studentsWithRows.add(a.student_id);
-
-      if (!perBatch[a.batch]) {
-        perBatch[a.batch] = { core: 0, elective: 0, blocked: 0, total: 0 };
-      }
-      perBatch[a.batch].total++;
-
-      if (a.alloc_class === 'CORE') {
-        coreRows++;
-        perBatch[a.batch].core++;
-        if (Array.isArray(a.conflict_with) && a.conflict_with.length > 0) {
-          coreConflicts++;
-        }
-      } else {
-        electiveTags++;
-        perBatch[a.batch].elective++;
-      }
-
-      if (a.source_type === 'BATCH_WIDE') {
-        batchWideRows++;
-      }
-
-      if (a.status === 'BLOCKED_NEGATIVE') {
-        blockedRows++;
-        perBatch[a.batch].blocked++;
+    for (const row of perBatchRows) {
+      if (row.batch) {
+        perBatch[row.batch] = {
+          core: row.core || 0,
+          elective: row.elective || 0,
+          blocked: row.blocked || 0,
+          total: row.total || 0,
+        };
       }
     }
 
-    // Students in scope without rows
     const totalScopedStudents = await StudentsMajorMinor.count({
       where: { batch: { [Op.in]: batches } },
     });
-    const studentsWithoutRows = Math.max(0, totalScopedStudents - studentsWithRows.size);
+    const studentsWithRowsCount = overallStats?.distinct_students_with_rows || 0;
+    const studentsWithoutRows = Math.max(0, totalScopedStudents - studentsWithRowsCount);
 
     const stats = {
-      core_rows: coreRows,
-      elective_tags: electiveTags,
-      batch_wide_rows: batchWideRows,
-      blocked: blockedRows,
-      core_conflicts: coreConflicts,
+      core_rows: overallStats?.core_rows || 0,
+      elective_tags: overallStats?.elective_tags || 0,
+      batch_wide_rows: overallStats?.batch_wide_rows || 0,
+      blocked: overallStats?.blocked || 0,
+      core_conflicts: overallStats?.core_conflicts || 0,
       students_without_rows: studentsWithoutRows,
       orphaned_core: orphanedCoreCount,
-      total_rows: allAllocations.length,
+      total_rows: overallStats?.total_rows || 0,
       per_batch: perBatch,
     };
 
@@ -538,16 +540,21 @@ async function acknowledgeConflict(cycleId, allocationId, user) {
 // ── Register Allocation Export ──────────────────────────────────────────────
 registerStageExport('ALLOCATION', async (cycle, query, wb) => {
   const { PlanAllocation } = require('../../../models/planning');
-  const StudentsMajorMinor = require('../../../models/StudentsMajorMinor');
+  const sequelize = PlanAllocation.sequelize;
 
-  // Sheet 1: Allocated Core
+  // Sheet 1: Allocated Core (~11,500 rows)
   const coreRows = await PlanAllocation.findAll({
+    attributes: [
+      'student_id', 'student_name', 'batch', 'semester_norm',
+      'course_code', 'course_title', 'credits', 'attribute',
+      'source_type', 'status', 'conflict_with',
+    ],
     where: { cycle_id: cycle.id, alloc_class: 'CORE', status: { [Op.ne]: 'REMOVED' } },
-    order: [['batch', 'ASC'], ['student_name', 'ASC']],
+    order: [['batch', 'ASC'], ['student_name', 'ASC'], ['course_code', 'ASC']],
     raw: true,
   });
 
-  addTableSheet(wb, 'Allocated Core', [
+  await addTableSheet(wb, 'Allocated Core', [
     { header: 'Student ID', key: 'student_id', width: 14 },
     { header: 'Student Name', key: 'student_name', width: 22 },
     { header: 'Batch', key: 'batch', width: 12 },
@@ -561,17 +568,35 @@ registerStageExport('ALLOCATION', async (cycle, query, wb) => {
     { header: 'Conflicts', key: 'conflict_with', width: 20 },
   ], coreRows.map(r => ({
     ...r,
-    conflict_with: Array.isArray(r.conflict_with) ? r.conflict_with.join(', ') : '',
+    conflict_with: Array.isArray(r.conflict_with) ? r.conflict_with.join(', ') : (r.conflict_with || ''),
   })));
 
-  // Sheet 2: Elective tags
-  const electiveRows = await PlanAllocation.findAll({
-    where: { cycle_id: cycle.id, alloc_class: 'ELECTIVE', status: { [Op.ne]: 'REMOVED' } },
-    order: [['batch', 'ASC'], ['student_name', 'ASC']],
-    raw: true,
-  });
+  // Sheet 2: Elective tags (~158,000 rows) - Streamed in chunks of 5000 to keep memory < 15MB
+  async function* streamElectiveTags() {
+    const limit = 5000;
+    let offset = 0;
+    while (true) {
+      const rows = await PlanAllocation.findAll({
+        attributes: [
+          'student_id', 'student_name', 'batch', 'semester_norm',
+          'course_code', 'course_title', 'credits', 'attribute',
+          'source_type', 'status', 'status_reason',
+        ],
+        where: { cycle_id: cycle.id, alloc_class: 'ELECTIVE', status: { [Op.ne]: 'REMOVED' } },
+        order: [['batch', 'ASC'], ['student_name', 'ASC'], ['course_code', 'ASC']],
+        limit,
+        offset,
+        raw: true,
+      });
+      for (const r of rows) {
+        yield r;
+      }
+      if (rows.length < limit) break;
+      offset += limit;
+    }
+  }
 
-  addTableSheet(wb, 'Elective Tags', [
+  await addTableSheet(wb, 'Elective Tags', [
     { header: 'Student ID', key: 'student_id', width: 14 },
     { header: 'Student Name', key: 'student_name', width: 22 },
     { header: 'Batch', key: 'batch', width: 12 },
@@ -583,20 +608,32 @@ registerStageExport('ALLOCATION', async (cycle, query, wb) => {
     { header: 'Source', key: 'source_type', width: 14 },
     { header: 'Status', key: 'status', width: 14 },
     { header: 'Reason / Conflicts', key: 'status_reason', width: 30 },
-  ], electiveRows);
+  ], streamElectiveTags());
 
-  // Sheet 3: Conflicts
-  const conflictRows = await PlanAllocation.findAll({
-    where: {
-      cycle_id: cycle.id,
-      status: { [Op.ne]: 'REMOVED' },
-    },
-    raw: true,
-  }).then(rows =>
-    rows.filter(r => Array.isArray(r.conflict_with) && r.conflict_with.length > 0)
-  );
+  // Sheet 3: Conflicts (only the conflicting rows, queried directly in SQL)
+  const conflictSql = `
+    SELECT
+      student_id,
+      student_name,
+      batch,
+      alloc_class,
+      course_code,
+      conflict_with,
+      conflict_ack,
+      status
+    FROM app.plan_allocation
+    WHERE cycle_id = :cycleId
+      AND status != 'REMOVED'
+      AND conflict_with IS NOT NULL
+      AND array_length(conflict_with, 1) > 0
+    ORDER BY batch, student_name, course_code
+  `;
+  const conflictRows = await sequelize.query(conflictSql, {
+    type: QueryTypes.SELECT,
+    replacements: { cycleId: cycle.id },
+  });
 
-  addTableSheet(wb, 'Conflicts', [
+  await addTableSheet(wb, 'Conflicts', [
     { header: 'Student ID', key: 'student_id', width: 14 },
     { header: 'Student Name', key: 'student_name', width: 22 },
     { header: 'Batch', key: 'batch', width: 12 },
@@ -607,33 +644,44 @@ registerStageExport('ALLOCATION', async (cycle, query, wb) => {
     { header: 'Status', key: 'status', width: 14 },
   ], conflictRows.map(r => ({
     ...r,
-    conflict_with: (r.conflict_with || []).join(', '),
+    conflict_with: Array.isArray(r.conflict_with) ? r.conflict_with.join(', ') : (r.conflict_with || ''),
     conflict_ack: r.conflict_ack ? 'YES' : 'NO',
   })));
 
-  // Sheet 4: Students without rows
+  // Sheet 4: Students without rows (queried directly with NOT EXISTS in SQL)
   let batches = cycle.config?.allocation?.batches || [];
   if (!batches || batches.length === 0) {
     const setupService = require('../workflow/setupService');
     const setupData = await setupService.getSetup(cycle.id);
     batches = setupData?.scope?.selected_batches || setupData?.scope?.in_scope?.map(b => b.batch) || [];
   }
-  const scopedStudents = await StudentsMajorMinor.findAll({
-    where: { batch: { [Op.in]: batches } },
-    raw: true,
-  });
 
-  const studentIdsWithRows = new Set(
-    await PlanAllocation.findAll({
-      attributes: ['student_id'],
-      where: { cycle_id: cycle.id, status: { [Op.ne]: 'REMOVED' } },
-      raw: true,
-    }).then(r => r.map(x => x.student_id))
-  );
+  let withoutRows = [];
+  if (batches && batches.length > 0) {
+    const unallocatedSql = `
+      SELECT
+        s.student_id,
+        s.student_name,
+        s.batch,
+        s.major,
+        s.minor
+      FROM app.studentsmajorminor s
+      WHERE s.batch IN (:batches)
+        AND NOT EXISTS (
+          SELECT 1 FROM app.plan_allocation a
+          WHERE a.cycle_id = :cycleId
+            AND a.student_id = s.student_id
+            AND a.status != 'REMOVED'
+        )
+      ORDER BY s.batch, s.student_name
+    `;
+    withoutRows = await sequelize.query(unallocatedSql, {
+      type: QueryTypes.SELECT,
+      replacements: { cycleId: cycle.id, batches },
+    });
+  }
 
-  const withoutRows = scopedStudents.filter(s => !studentIdsWithRows.has(s.student_id));
-
-  addTableSheet(wb, 'Students Without Rows', [
+  await addTableSheet(wb, 'Students Without Rows', [
     { header: 'Student ID', key: 'student_id', width: 14 },
     { header: 'Student Name', key: 'student_name', width: 22 },
     { header: 'Batch', key: 'batch', width: 12 },

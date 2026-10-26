@@ -95,8 +95,8 @@ def parse_student_csv(csv_bytes):
     if missing_headers:
         raise ValueError(f"CSV is missing required columns: {', '.join(missing_headers)}")
 
-    records = []
-    seen_student_ids = set()
+    records_by_id = {}
+    duplicate_count = 0
     eligible_rows = 0
     for line_number, raw_row in enumerate(reader, start=2):
         row = {str(key).strip(): value for key, value in raw_row.items() if key is not None}
@@ -112,9 +112,6 @@ def parse_student_csv(csv_bytes):
             record["student_id"] = student_id
         if not student_id:
             raise ValueError(f"CSV row {line_number}: Student Number is required for Student records")
-        if student_id in seen_student_ids:
-            raise ValueError(f"CSV row {line_number}: duplicate Student Number in the report")
-        seen_student_ids.add(student_id)
 
         for field in ("student_name", "email"):
             if not record[field]:
@@ -122,8 +119,18 @@ def parse_student_csv(csv_bytes):
 
         record["batch"] = make_batch(clean_value(row.get("Program Plan: Program Plan Name")))
         record["cgpa"] = parse_cgpa(row.get("GPA"), line_number)
-        records.append(record)
 
+        if student_id in records_by_id:
+            duplicate_count += 1
+        records_by_id[student_id] = record
+
+    if duplicate_count:
+        logging.warning(
+            "CSV contains %d duplicate Student Number(s); keeping the last occurrence for each",
+            duplicate_count,
+        )
+
+    records = list(records_by_id.values())
     if not records:
         raise ValueError(f"CSV contains no valid Student rows ({eligible_rows} eligible rows found)")
     return records

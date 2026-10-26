@@ -398,7 +398,36 @@ def download_csv(service, message):
     return base64.urlsafe_b64decode(data.encode("ascii"))
 
 
-def import_message(engine, message_id, csv_bytes):
+def ensure_import_schema(connection):
+    """Ensure required columns, import state table, and singleton state row exist."""
+    from sqlalchemy import text
+
+    connection.execute(
+        text(
+            f"ALTER TABLE app.{TARGET_TABLE} "
+            f"ADD COLUMN IF NOT EXISTS discipline_selection_approval TEXT"
+        )
+    )
+    connection.execute(
+        text(
+            f"CREATE TABLE IF NOT EXISTS app.{IMPORT_STATE_TABLE} ("
+            f"id BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (id), "
+            f"initial_snapshot_completed BOOLEAN NOT NULL DEFAULT FALSE, "
+            f"last_gmail_message_id TEXT, "
+            f"last_imported_at TIMESTAMPTZ"
+            f")"
+        )
+    )
+    connection.execute(
+        text(
+            f"INSERT INTO app.{IMPORT_STATE_TABLE} (id) "
+            f"VALUES (TRUE) "
+            f"ON CONFLICT (id) DO NOTHING"
+        )
+    )
+
+
+def import_message(engine, message_id, csv_bytes, force=False):
     from sqlalchemy import text
 
     records = parse_student_csv(csv_bytes)
@@ -422,29 +451,31 @@ def import_message(engine, message_id, csv_bytes):
         f"{column} = EXCLUDED.{column}" for column in columns if column != "student_id"
     )
     upsert_sql = text(
-        f"INSERT INTO app.studentsmajorminor ({column_names}) "
+        f"INSERT INTO app.{TARGET_TABLE} ({column_names}) "
         f"VALUES ({bind_names}) "
         f"ON CONFLICT (student_id) DO UPDATE SET {update_values}"
     )
 
     with engine.begin() as connection:
+        ensure_import_schema(connection)
+
         state = connection.execute(
             text(
-                "SELECT initial_snapshot_completed, last_gmail_message_id "
-                "FROM app.studentsmajorminor_import_state WHERE id = TRUE FOR UPDATE"
+                f"SELECT initial_snapshot_completed, last_gmail_message_id "
+                f"FROM app.{IMPORT_STATE_TABLE} WHERE id = TRUE FOR UPDATE"
             )
-        ).mappings().one_or_none()
-        if state is None:
-            raise RuntimeError(
-                "Import state is not initialized; run "
-                "20261025_studentsmajorminor_erp_import.sql first"
-            )
-        if state["last_gmail_message_id"] == message_id:
+        ).mappings().one()
+
+        target_empty = connection.execute(
+            text(f"SELECT COUNT(*) FROM app.{TARGET_TABLE}")
+        ).scalar() == 0
+
+        if not target_empty and not force and state["last_gmail_message_id"] == message_id:
             return 0, False
 
-        initial_import = not state["initial_snapshot_completed"]
+        initial_import = not state["initial_snapshot_completed"] or target_empty
         if initial_import:
-            connection.execute(text("TRUNCATE TABLE app.studentsmajorminor RESTART IDENTITY"))
+            connection.execute(text(f"TRUNCATE TABLE app.{TARGET_TABLE} RESTART IDENTITY"))
 
         for start in range(0, len(records), 500):
             chunk = records[start:start + 500]
@@ -452,10 +483,10 @@ def import_message(engine, message_id, csv_bytes):
 
         connection.execute(
             text(
-                "UPDATE app.studentsmajorminor_import_state "
-                "SET initial_snapshot_completed = TRUE, "
-                "last_gmail_message_id = :message_id, last_imported_at = NOW() "
-                "WHERE id = TRUE"
+                f"UPDATE app.{IMPORT_STATE_TABLE} "
+                f"SET initial_snapshot_completed = TRUE, "
+                f"last_gmail_message_id = :message_id, last_imported_at = NOW() "
+                f"WHERE id = TRUE"
             ),
             {"message_id": message_id},
         )
@@ -502,7 +533,7 @@ def process_latest_available(engine, service):
         message["id"],
     )
     csv_bytes = download_csv(service, message)
-    count, initial_import = import_message(engine, message["id"], csv_bytes)
+    count, initial_import = import_message(engine, message["id"], csv_bytes, force=True)
     if count:
         action = "initial snapshot loaded" if initial_import else "records upserted"
         logging.info("SUCCESS: %s: %d Student records %s", TARGET_TABLE, count, action)

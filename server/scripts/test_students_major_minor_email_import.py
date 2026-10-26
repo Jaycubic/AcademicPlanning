@@ -83,14 +83,26 @@ class StudentsMajorMinorEmailImportTests(unittest.TestCase):
         self.assertEqual(result[0]["batch"], "UGLE2024")
         self.assertEqual(str(result[0]["cgpa"]), "3.50")
 
-    def test_rejects_duplicate_student_ids(self):
-        student = [
-            "Current", "230001", "Student Example", "Student", "student@example.edu",
+    def test_deduplicates_student_ids_keeping_last_occurrence(self):
+        student1 = [
+            "Current", "230001", "Student Initial", "Student", "student@example.edu",
             "Computer Science", "Mathematics", "", "", "", "", "Computing", "",
-            "", "", "BA", "", "Undergraduate Program (UGLE) 2024",
+            "", "", "BA", "3.00", "Undergraduate Program (UGLE) 2024",
         ]
-        with self.assertRaisesRegex(ValueError, "duplicate Student Number"):
-            parse_student_csv(csv_bytes([student, student]))
+        student2 = [
+            "Current", "230001", "Student Final", "Student", "student@example.edu",
+            "Data Science", "Mathematics", "", "", "", "", "Computing", "",
+            "", "", "BA", "3.80", "Undergraduate Program (UGLE) 2024",
+        ]
+        result = parse_student_csv(csv_bytes([student1, student2]))
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["student_name"], "Student Final")
+        self.assertEqual(result[0]["major"], "Data Science")
+
+    def test_make_batch_returns_none_for_invalid_or_blank(self):
+        self.assertIsNone(make_batch(None))
+        self.assertIsNone(make_batch(""))
+        self.assertIsNone(make_batch("Undergraduate Program without year or code"))
 
     def test_uses_server_dotenv_independent_of_working_directory(self):
         from pathlib import Path

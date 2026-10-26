@@ -23,6 +23,7 @@ from zoneinfo import ZoneInfo
 KOLKATA = ZoneInfo("Asia/Kolkata")
 DEFAULT_SUBJECT = "Report results (PE with Major & Minor with email (AMS))"
 DEFAULT_FROM = "nikhalesh.mishra@flame.edu.in"
+ATTACHMENT_NAME_PREFIX = "PE with Major & Minor with email (AMS)"
 DEFAULT_GMAIL_ACCOUNT = "poams@flame.edu.in"
 TARGET_TABLE = "studentsmajorminor"
 IMPORT_STATE_TABLE = "studentsmajorminor_import_state"
@@ -264,72 +265,86 @@ def decoded_header(headers, name):
     return str(make_header(decode_header(value)))
 
 
+def _search_gmail_messages(service, query):
+    """Run a Gmail search query and return the newest matching message (full format), or None.
+
+    Mirrors the proven NOUT.py approach: trust the Gmail query filter, fetch only
+    metadata to rank by internalDate, then fetch full content for the single best
+    candidate.  This avoids the brittle exact-match re-validation on decoded
+    Subject / From headers that was silently discarding valid emails.
+    """
+    response = service.users().messages().list(
+        userId="me",
+        q=query,
+        maxResults=50,
+    ).execute()
+    messages = response.get("messages", [])
+    if not messages:
+        logging.debug("Gmail query returned 0 results: %s", query)
+        return None
+    logging.debug("Gmail query returned %d result(s): %s", len(messages), query)
+
+    # Pick the newest message by internalDate (metadata-only fetch for speed)
+    best_id = None
+    best_date = 0
+    for msg in messages:
+        meta = service.users().messages().get(
+            userId="me",
+            id=msg["id"],
+            format="metadata",
+            metadataHeaders=[],
+        ).execute()
+        internal_date = int(meta.get("internalDate", 0))
+        if internal_date > best_date:
+            best_id = msg["id"]
+            best_date = internal_date
+
+    if not best_id:
+        return None
+
+    received_at = datetime.fromtimestamp(best_date / 1000, tz=KOLKATA)
+    logging.info(
+        "Selected newest matching email: message %s received at %s",
+        best_id,
+        received_at.isoformat(),
+    )
+    return service.users().messages().get(
+        userId="me",
+        id=best_id,
+        format="full",
+    ).execute()
+
+
 def latest_matching_message(service, target_date):
-    from_addr = os.getenv("SEARCH_FROM", DEFAULT_FROM).strip().casefold()
+    """Find the newest matching report email for a specific date."""
+    from_addr = os.getenv("SEARCH_FROM", DEFAULT_FROM).strip()
     subject = os.getenv("SEARCH_SUBJECT", DEFAULT_SUBJECT).strip()
     next_date = target_date + timedelta(days=1)
     query = (
         f'has:attachment from:{from_addr} subject:"{subject}" '
         f"after:{target_date:%Y/%m/%d} before:{next_date:%Y/%m/%d}"
     )
-    response = service.users().messages().list(
-        userId="me",
-        q=query,
-        maxResults=50,
-    ).execute()
-    messages = response.get("messages", [])
-    candidates = []
-    for message in messages:
-        full_message = service.users().messages().get(
-            userId="me",
-            id=message["id"],
-            format="full",
-        ).execute()
-        payload = full_message.get("payload", {})
-        headers = payload.get("headers", [])
-        actual_subject = decoded_header(headers, "Subject").strip()
-        actual_sender = parseaddr(decoded_header(headers, "From"))[1].casefold()
-        if actual_subject != subject or actual_sender != from_addr:
-            continue
-        received_at = datetime.fromtimestamp(
-            int(full_message.get("internalDate", "0")) / 1000,
-            tz=KOLKATA,
-        )
-        if received_at.date() == target_date:
-            candidates.append((received_at, full_message))
-    return max(candidates, key=lambda candidate: candidate[0])[1] if candidates else None
+    return _search_gmail_messages(service, query)
 
 
 def latest_matching_message_any_date(service):
-    """Search for the most recent matching report email regardless of date."""
-    from_addr = os.getenv("SEARCH_FROM", DEFAULT_FROM).strip().casefold()
+    """Find the newest matching report email regardless of date.
+
+    Tries subject+from query first; falls back to searching by the known
+    attachment filename prefix in case the subject was changed upstream.
+    """
+    from_addr = os.getenv("SEARCH_FROM", DEFAULT_FROM).strip()
     subject = os.getenv("SEARCH_SUBJECT", DEFAULT_SUBJECT).strip()
     query = f'has:attachment from:{from_addr} subject:"{subject}"'
-    response = service.users().messages().list(
-        userId="me",
-        q=query,
-        maxResults=50,
-    ).execute()
-    messages = response.get("messages", [])
-    candidates = []
-    for message in messages:
-        full_message = service.users().messages().get(
-            userId="me",
-            id=message["id"],
-            format="full",
-        ).execute()
-        payload = full_message.get("payload", {})
-        headers = payload.get("headers", [])
-        actual_subject = decoded_header(headers, "Subject").strip()
-        actual_sender = parseaddr(decoded_header(headers, "From"))[1].casefold()
-        if actual_subject != subject or actual_sender != from_addr:
-            continue
-        received_at = datetime.fromtimestamp(
-            int(full_message.get("internalDate", "0")) / 1000,
-            tz=KOLKATA,
-        )
-        candidates.append((received_at, full_message))
-    return max(candidates, key=lambda candidate: candidate[0])[1] if candidates else None
+    result = _search_gmail_messages(service, query)
+    if result:
+        return result
+
+    # Fallback: search by attachment filename prefix
+    attachment_prefix = os.getenv("ATTACHMENT_NAME_PREFIX", ATTACHMENT_NAME_PREFIX)
+    fallback_query = f'has:attachment from:{from_addr} filename:"{attachment_prefix}"'
+    logging.info("Primary subject search found nothing; trying attachment filename search")
+    return _search_gmail_messages(service, fallback_query)
 
 
 def find_csv_part(parts):

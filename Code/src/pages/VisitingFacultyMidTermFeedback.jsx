@@ -37,6 +37,7 @@ import {
 import { MagnifyingGlassIcon, UserCircleIcon } from '@heroicons/react/24/outline';
 import { authService } from '../services/authService';
 import { visitingFacultyMidTermFeedbackService } from '../services/visitingFacultyMidTermFeedbackService';
+import { formatMidTermQuestionText } from '../constants/midTermQuestions';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const COMPLIANCE_KEYS = ['m1', 'm2', 'm3', 'm4', 'm5'];
@@ -776,7 +777,7 @@ function VisitingFacultyMidTermFeedback() {
                           {complianceQs.map((q, idx) => (
                             <ComplianceAggRow
                               key={q.id ?? `m${idx + 1}`}
-                              questionText={q.question_text}
+                              questionText={formatMidTermQuestionText(q.question_order, q.question_text)}
                               stats={complianceStats[idx]}
                               isLast={idx === complianceQs.length - 1}
                             />

@@ -56,6 +56,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { TableVirtuoso } from 'react-virtuoso';
 import { midTermSemFacultyFeedbackService } from '../services/midTermSemFacultyFeedbackService';
+import { formatMidTermQuestionText } from '../constants/midTermQuestions';
 
 const SkeletonRow = ({ numColumns = 30 }) => (
   <Tr>
@@ -819,7 +820,7 @@ function MidTermSemFacultyFeedback() {
               <VStack align="stretch" spacing={4}>
                 {feedbackData.questions.map((q, index) => (
                   <Box key={q.question_order} p={4} border="1px" borderColor="gray.200" borderRadius="md">
-                    <Text fontWeight="bold" mb={2}>{`Q${q.question_order}: ${q.question_text}`}</Text>
+                    <Text fontWeight="bold" mb={2}>{formatMidTermQuestionText(q.question_order, q.question_text)}</Text>
                     <Text color={textColor}>Score: {selectedRowForQuestions[`m${q.question_order}`] || 'N/A'}</Text>
                   </Box>
                 ))}

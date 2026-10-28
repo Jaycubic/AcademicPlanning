@@ -7,21 +7,19 @@ startup.
 
 ## Configuration
 
-Environment values are loaded from `server/.env`, `../server/.env`, or `.env`
-relative to the process working directory, in that order. Set
-`ELECTIVES_ENV_FILE` to select an explicit file. Values already injected into
-the process environment take precedence. Use [`.env.example`](./.env.example)
-as a template; replace all placeholders with locally generated/deployment
-values. In deployment, the systemd unit reads the shared
-`/opt/View/AcademicPlanning/server/.env`; copy only the needed service values
-there. Never commit secrets or put them in deployment manifests.
+The service loads only its own `.env` from the service working directory; it
+does not load or parse `server/.env`. Values already injected by systemd take
+precedence. Copy [`.env.example`](./.env.example) to `.env` in this service
+directory, replace the placeholders with this service's database and
+credential values, and protect the file from unauthorized access. Never commit
+secrets or put them in deployment manifests.
 
 Required service settings:
 
 | Variable | Purpose |
 |---|---|
 | `ELECTIVES_DATABASE_URL` | PostgreSQL URL; otherwise the service uses the existing `DBP_HOST`, `DBP_PORT`, `DBP_NAME`, `DBP_USER`, and `DBP_PASSWORD` settings. |
-| `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | Existing MySQL settings from `server/config/database.js`; Rust uses these to connect to the `studentdata` identity table. Defaults match the Node configuration (`studenttracking`, `root`, empty password, `localhost`, `3306`). |
+| `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | MySQL connection settings in this service's own `.env`; Rust uses them to connect to the `studentdata` identity table. Names match the existing Node configuration, but values are independently configured for this service. |
 | `ELECTIVES_INTERNAL_KEY` | Shared Node-to-Rust key, at least 32 bytes. |
 | `ELECTIVES_STAFF_ASSERTION_KEY` | Shared HMAC key for short-lived, Node-signed administrator assertions, at least 32 bytes. |
 | `ELECTIVES_OTP_HMAC_KEY` | At least 32 bytes; used for OTP digests and keyed rate-limit identifiers. |
@@ -84,8 +82,8 @@ validation. On the deployment host, `make install` builds the release binary,
 installs `deploy/rust-electives-service.service` into systemd, and enables it
 at boot. The unit expects the service at
 `/opt/View/AcademicPlanning/rust-electives-service`, runs as `jofrey`, and
-loads `/opt/View/AcademicPlanning/server/.env`; adjust the unit file if the
-deployment paths or service account differ. Start it with `make start`.
+loads that service directory's `.env`; adjust the unit file if the deployment
+paths or service account differ. Start it with `make start`.
 `make stop`, `make restart`, `make status`, and `make logs` operate on the
 systemd unit. `make health` checks the loopback liveness endpoint on port
 `8051` by default; override `PORT` or `HEALTH_URL` when needed. `make run`

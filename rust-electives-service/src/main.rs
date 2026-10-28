@@ -62,16 +62,9 @@ async fn main() -> anyhow::Result<()> {
 }
 
 fn load_environment() -> anyhow::Result<()> {
-    if let Some(path) = std::env::var_os("ELECTIVES_ENV_FILE") {
-        dotenv::from_path(path)?;
-        return Ok(());
-    }
-
-    for candidate in ["server/.env", "../server/.env", ".env"] {
-        if Path::new(candidate).is_file() {
-            dotenv::from_path(candidate)?;
-            return Ok(());
-        }
+    let service_env = Path::new(".env");
+    if service_env.is_file() {
+        dotenv::from_path(service_env)?;
     }
     Ok(())
 }

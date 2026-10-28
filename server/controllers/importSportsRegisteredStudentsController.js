@@ -397,19 +397,23 @@ async function importAddDropData() {
     headerMap[h.toLowerCase().replace(/[^a-z0-9]/g, '')] = i;
   });
 
-  // Allowed aliases for each column
-  const columnAliases = {
+  // Required columns in Add/Drop sheet
+  const requiredColumnAliases = {
     stu_num: ["Student Number", "Student Id", "Student_Number", "Roll No", "Roll Number", "Student No"],
     enrollment_status: ["Enrollment Status", "Enrollment_Status", "Status"],
     last_modified_date: ["Last Modified Date", "Last Modified", "Modified Date", "Date", "Last_Modified_Date"],
     sports_course: ["Sport Course", "Sports Course", "Course", "Sport", "Course Name"],
+  };
+
+  // Optional columns in Add/Drop sheet (if missing, term will be resolved from student's existing registration)
+  const optionalColumnAliases = {
     term: ["Term", "Semester", "Sem"],
   };
 
   const resolvedIndices = {};
   const missingColumns = [];
 
-  for (const [key, aliases] of Object.entries(columnAliases)) {
+  for (const [key, aliases] of Object.entries(requiredColumnAliases)) {
     let foundIdx = undefined;
     for (const alias of aliases) {
       const normalized = alias.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -427,6 +431,26 @@ async function importAddDropData() {
     if (foundIdx === undefined) {
       missingColumns.push(aliases[0]);
     } else {
+      resolvedIndices[key] = foundIdx;
+    }
+  }
+
+  for (const [key, aliases] of Object.entries(optionalColumnAliases)) {
+    let foundIdx = undefined;
+    for (const alias of aliases) {
+      const normalized = alias.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (headerMap[alias] !== undefined) {
+        foundIdx = headerMap[alias];
+        break;
+      } else if (headerMap[alias.toLowerCase()] !== undefined) {
+        foundIdx = headerMap[alias.toLowerCase()];
+        break;
+      } else if (headerMap[normalized] !== undefined) {
+        foundIdx = headerMap[normalized];
+        break;
+      }
+    }
+    if (foundIdx !== undefined) {
       resolvedIndices[key] = foundIdx;
     }
   }
@@ -451,20 +475,27 @@ async function importAddDropData() {
       if (!row || row.length === 0 || !row.some(cell => cell !== undefined && cell !== null && String(cell).trim())) return;
 
       const rowDict = {};
-      Object.keys(columnAliases).forEach(key => {
+      for (const key of ['stu_num', 'enrollment_status', 'last_modified_date', 'sports_course']) {
         const colIdx = resolvedIndices[key];
         let val = row[colIdx];
         if (val === undefined || val === null) {
           val = '';
         }
         rowDict[key] = val.toString().trim();
-      });
-
-      const term = parseSportsTerm(rowDict.term);
-      if (term === null) {
-        invalidTermRows.push(idx + 2);
-        return;
       }
+
+      let term = null;
+      if (resolvedIndices.term !== undefined) {
+        const rawTerm = row[resolvedIndices.term];
+        if (rawTerm !== undefined && rawTerm !== null && String(rawTerm).trim() !== '') {
+          term = parseSportsTerm(rawTerm);
+          if (term === null) {
+            invalidTermRows.push(idx + 2);
+            return;
+          }
+        }
+      }
+
       const rowData = {
         stu_num: rowDict.stu_num,
         enrollment_status: rowDict.enrollment_status,
@@ -477,7 +508,7 @@ async function importAddDropData() {
     });
 
     if (invalidTermRows.length > 0) {
-      return { success: false, message: `Term is required and must be a positive number. Invalid Add/Drop row(s): ${invalidTermRows.slice(0, 10).join(', ')}.` };
+      return { success: false, message: `Term must be a positive number when provided. Invalid Add/Drop row(s): ${invalidTermRows.slice(0, 10).join(', ')}.` };
     }
     const disqualifiedKeys = await getDisqualifiedStudentKeysFromTracking(
       upsertDataList.map(row => row.stu_num)
@@ -574,12 +605,66 @@ async function processAddDropLogic() {
 
   // Helper to fetch coach name
   const getCoachForCourse = async (courseName, term) => {
-    const mapping = await SportsRegisteredStudents.findOne({
-      where: { sports_course: courseName, term },
+    const where = { sports_course: courseName };
+    if (term) where.term = term;
+    let mapping = await SportsRegisteredStudents.findOne({
+      where,
       attributes: ['coach_name'],
       raw: true,
     });
+    if (!mapping && term) {
+      mapping = await SportsRegisteredStudents.findOne({
+        where: { sports_course: courseName },
+        attributes: ['coach_name'],
+        raw: true,
+      });
+    }
     return mapping ? mapping.coach_name : 'Unknown Coach';
+  };
+
+  // Helper to resolve term for student / course when term is omitted from Add/Drop sheet
+  const resolveTermForStudent = async (stu_num, courseToAdd, currentActiveRecords) => {
+    // 1. From current active records of the student
+    if (currentActiveRecords && currentActiveRecords.length > 0) {
+      const rec = currentActiveRecords.find(r => r.term && Number(r.term) > 0);
+      if (rec) return Number(rec.term);
+    }
+    // 2. From student's past records in SportsRegisteredStudents
+    const pastStudent = await SportsRegisteredStudents.findOne({
+      where: { stu_num, term: { [Op.ne]: null } },
+      order: [['id', 'DESC']],
+    });
+    if (pastStudent && pastStudent.term && Number(pastStudent.term) > 0) {
+      return Number(pastStudent.term);
+    }
+    // 3. From course setup for the course being added
+    if (courseToAdd) {
+      const setup = await SportsCourseSetup.findOne({
+        where: { sports_course: courseToAdd, term: { [Op.ne]: null } },
+        order: [['id', 'DESC']],
+      });
+      if (setup && setup.term && Number(setup.term) > 0) {
+        return Number(setup.term);
+      }
+    }
+    // 4. From any latest record in SportsRegisteredStudents
+    const latestStudent = await SportsRegisteredStudents.findOne({
+      where: { term: { [Op.ne]: null } },
+      order: [['id', 'DESC']],
+    });
+    if (latestStudent && latestStudent.term && Number(latestStudent.term) > 0) {
+      return Number(latestStudent.term);
+    }
+    // 5. From any latest record in SportsCourseSetup
+    const latestSetup = await SportsCourseSetup.findOne({
+      where: { term: { [Op.ne]: null } },
+      order: [['id', 'DESC']],
+    });
+    if (latestSetup && latestSetup.term && Number(latestSetup.term) > 0) {
+      return Number(latestSetup.term);
+    }
+    // 6. Default fallback
+    return 3;
   };
 
 
@@ -632,18 +717,18 @@ async function processAddDropLogic() {
       // "If find Sport course that matches with current sport that a student is in, and then check it's enrollment status if is 'Withdrawn'"
       for (const withdrawn of withdrawnRecords) {
         const courseToDrop = withdrawn.sports_course;
-        const term = Number(withdrawn.term);
+        const term = withdrawn.term !== null && withdrawn.term !== undefined ? Number(withdrawn.term) : null;
         // Does student have this active in DB?
-        // Note: activeRecord comes from currentActiveRecords which was fetched before this loop.
+        // Match course and term (if term was in sheet), or match course directly
         const activeRecord = currentActiveRecords.find(r =>
-          r.sports_course === courseToDrop && Number(r.term) === term
+          r.sports_course === courseToDrop && (term === null || Number(r.term) === term)
         );
 
         if (activeRecord) {
-          // FOUND MATCH: Student is active in DB, but Withdrawn in Sheet.
+          const resolvedTerm = Number(activeRecord.term);
           // Check if they are also "Enrolled" back into the SAME course in the staging (net zero)?
-            const reEnrolledSameCourse = enrolledRecords.find(r =>
-            r.sports_course === courseToDrop && Number(r.term) === term
+          const reEnrolledSameCourse = enrolledRecords.find(r =>
+            r.sports_course === courseToDrop && (r.term === null || r.term === undefined || Number(r.term) === resolvedTerm)
           );
           if (reEnrolledSameCourse) {
             console.log(`[ProcessAddDrop] Student ${stu_num} withdrawn and re-enrolled in same course ${courseToDrop}. Skipping drop.`);
@@ -673,7 +758,7 @@ async function processAddDropLogic() {
               await recordToUpdate.save();
               console.log(`[ProcessAddDrop] Successfully updated record ID ${activeRecord.id} with split ${dropString}`);
               droppedCount++;
-              droppedCoursesThisRun.add(`${courseToDrop}||${term}`);
+              droppedCoursesThisRun.add(`${courseToDrop}||${resolvedTerm}`);
             } else {
               console.error(`[ProcessAddDrop] Record ID ${activeRecord.id} not found when trying to update DROP.`);
               errors.push(`Record ID ${activeRecord.id} for student ${stu_num} not found.`);
@@ -691,7 +776,10 @@ async function processAddDropLogic() {
       // "If 'Enrollment Status' is 'Enrolled' ... check corresponding 'Sport Course'"
       for (const enrolled of enrolledRecords) {
         const courseToAdd = enrolled.sports_course;
-        const term = Number(enrolled.term);
+        let term = enrolled.term !== null && enrolled.term !== undefined ? Number(enrolled.term) : null;
+        if (term === null) {
+          term = await resolveTermForStudent(stu_num, courseToAdd, currentActiveRecords);
+        }
 
         // Check if student is ALREADY active in this course in DB (and not dropping it effectively)
         // We re-check currentActiveRecords, but note that if we JUST dropped them above, they are still in 'currentActiveRecords' array in memory.

@@ -74,11 +74,16 @@ availability without verified authoritative sources.
 ## Local checks and release gates
 
 Use `make build`, `make check`, and `make test` from this directory for local
-validation. `make start`, `make stop`, `make restart`, `make status`, and
-`make logs` operate on the `rust-electives-service` systemd unit; an authorized
-operator must provision that unit separately. `make health` checks the
-loopback liveness endpoint on port `8051` by default; override `PORT` or
-`HEALTH_URL` when needed. `make run` starts the service in the foreground.
+validation. On the deployment host, `make install` builds the release binary,
+installs `deploy/rust-electives-service.service` into systemd, and enables it
+at boot. The unit expects the service at
+`/opt/View/AcademicPlanning/rust-electives-service`, runs as `jofrey`, and
+loads `/opt/View/AcademicPlanning/server/.env`; adjust the unit file if the
+deployment paths or service account differ. Start it with `make start`.
+`make stop`, `make restart`, `make status`, and `make logs` operate on the
+systemd unit. `make health` checks the loopback liveness endpoint on port
+`8051` by default; override `PORT` or `HEALTH_URL` when needed. `make run`
+starts the service in the foreground.
 
 The equivalent direct checks are `cargo fmt --check`, `cargo check`, and
 `cargo test`;

@@ -1,12 +1,12 @@
 # Deployment and local development helpers for rust-electives-service.
-# Usage: make build | make check | make test | make start | make stop | make restart | make logs | make status
+# Usage: make build | make check | make test | make install | make start | make stop | make restart | make logs | make status
 
 SERVICE = rust-electives-service
 BINARY = target/release/$(SERVICE)
 PORT ?= 8051
 HEALTH_URL ?= http://127.0.0.1:$(PORT)/health
 
-.PHONY: build check test fmt run start stop restart status logs clean health
+.PHONY: build check test fmt run install start stop restart status logs clean health
 
 ## Build optimized release binary
 build:
@@ -28,6 +28,13 @@ test:
 ## Run service in the foreground using the current environment
 run:
 	cargo run
+
+## Build, install, and enable the systemd service
+install: build
+	sudo cp deploy/$(SERVICE).service /etc/systemd/system/
+	sudo systemctl daemon-reload
+	sudo systemctl enable $(SERVICE)
+	@echo "$(SERVICE) unit installed and enabled; use 'make start' to start it"
 
 ## Start systemd service
 start:

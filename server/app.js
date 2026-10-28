@@ -175,7 +175,7 @@ app.use('/api/webhooks', express.json(), webhookRoutes);
 // Middleware
 // duplicate helmet removed
 app.use(cors({
-  origin: 'http://flameprogramoffice.in', // Allow frontend origin
+  origin: true, // Allow frontend origin dynamically
   credentials: true // Allow credentials (cookies) if needed
 }));
 

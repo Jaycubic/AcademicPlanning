@@ -5,22 +5,25 @@ import {
   Badge,
   Box,
   Button,
+  Card,
+  CardBody,
   Checkbox,
   Container,
+  Divider,
+  Flex,
   FormControl,
   FormLabel,
   Heading,
   HStack,
+  Image,
   Input,
-  SimpleGrid,
   Select,
+  SimpleGrid,
   Spinner,
   Stack,
   Text,
-  Tabs,
-  TabList,
-  Tab,
   useToast,
+  VStack,
 } from '@chakra-ui/react'
 import axios from 'axios'
 import {
@@ -30,10 +33,10 @@ import {
 } from '../utils/electivesSessionToken'
 
 const API = '/api/electives-portal/v1'
-const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)'
+const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%)'
 
 function messageFromError(error) {
-  return error.response?.data?.error?.message || error.message || 'The request could not be completed. Please try again.'
+  return error.response?.data?.error?.message || error.response?.data?.message || error.message || 'The request could not be completed. Please try again.'
 }
 
 /**
@@ -74,18 +77,23 @@ export default function ElectivesPortal() {
   const availableTerms = currentCycle?.terms || (currentCycle?.semester ? [currentCycle.semester] : [])
 
   const loadCycles = useCallback(async () => {
-    const response = await axios.get(`${API}/student/cycles`, requestConfig())
-    const list = response.data?.data?.cycles || []
-    setCycles(list)
-    const nextCycle = list.find((cycle) => cycle.isOpen) || list[0]
-    const nextCycleId = nextCycle?.id || ''
-    setCycleId(nextCycleId)
-    const initialTerm = nextCycle?.selectedTerm || nextCycle?.terms?.[0] || nextCycle?.semester || ''
-    setSelectedTerm(initialTerm)
-    return { nextCycleId, initialTerm }
+    try {
+      const response = await axios.get(`${API}/student/cycles`, requestConfig())
+      const list = response.data?.data?.cycles || []
+      setCycles(list)
+      const nextCycle = list.find((cycle) => cycle.isOpen) || list[0]
+      const nextCycleId = nextCycle?.id || ''
+      setCycleId(nextCycleId)
+      const initialTerm = nextCycle?.selectedTerm || nextCycle?.terms?.[0] || nextCycle?.semester || ''
+      setSelectedTerm(initialTerm)
+      return { nextCycleId, initialTerm }
+    } catch {
+      setCycles([])
+      return { nextCycleId: '', initialTerm: '' }
+    }
   }, [])
 
-  const loadCycleData = useCallback(async (id, term = '') => {
+  const loadCycleData = useCallback(async (id, term) => {
     if (!id) {
       setOptions([])
       setCredits(null)
@@ -93,35 +101,40 @@ export default function ElectivesPortal() {
       setSelectedCodes([])
       return
     }
-    const termQuery = term ? `?term=${encodeURIComponent(term)}` : ''
-    const [optionResponse, selectionResponse] = await Promise.all([
-      axios.get(`${API}/student/cycles/${id}/options${termQuery}`, requestConfig()),
-      axios.get(`${API}/student/cycles/${id}/selection${termQuery}`, requestConfig()),
-    ])
-    const optionData = optionResponse.data?.data || {}
-    const allChoices = [...(optionData.options || []), ...(optionData.savedChoices || [])]
-    setOptions(allChoices)
-    setCredits(optionData.credits || null)
-    if (optionData.term && !term) {
-      setSelectedTerm(optionData.term)
-    }
 
-    const selectionData = selectionResponse.data?.data || {}
-    setSelectionState(selectionData.state || 'NONE')
-    const activeSelected = allChoices
-      .filter((option) => option.alreadySelected || option.status === 'SELECTED' || option.status === 'FORCED')
-      .map((option) => option.courseCode)
-    setSelectedCodes(activeSelected)
+    const termParam = term ? `?term=${encodeURIComponent(term)}` : ''
+    try {
+      const [optionResponse, selectionResponse] = await Promise.all([
+        axios.get(`${API}/student/cycles/${id}/options${termParam}`, requestConfig()),
+        axios.get(`${API}/student/cycles/${id}/selection${termParam}`, requestConfig()),
+      ])
+      const optionData = optionResponse.data?.data || {}
+      const allChoices = [...(optionData.options || []), ...(optionData.savedChoices || [])]
+      setOptions(allChoices)
+      setCredits(optionData.credits || null)
+      const selectionData = selectionResponse.data?.data || {}
+      setSelectionState(selectionData.state || 'NONE')
+      setSelectedCodes(
+        allChoices
+          .filter((option) => option.alreadySelected || option.status === 'SELECTED' || option.status === 'FORCED')
+          .map((option) => option.courseCode)
+      )
+    } catch (err) {
+      console.warn('[ElectivesPortal] loadCycleData error:', err.message)
+    }
   }, [])
 
   const loadStudent = useCallback(async () => {
     try {
       const response = await axios.get(`${API}/auth/session`, requestConfig())
-      setStudent(response.data?.data?.student)
+      setStudent(response.data?.data?.student || null)
       const { nextCycleId, initialTerm } = await loadCycles()
-      await loadCycleData(nextCycleId, initialTerm)
+      if (nextCycleId) {
+        await loadCycleData(nextCycleId, initialTerm)
+      }
     } catch (error) {
-      if (error.response?.status !== 401) {
+      // 401 simply means student is not logged in yet — do not pop error banner
+      if (error.response?.status !== 401 && error.response?.status !== 503) {
         toast({ status: 'error', title: messageFromError(error), isClosable: true })
       }
       setStudent(null)
@@ -139,15 +152,16 @@ export default function ElectivesPortal() {
 
   const requestCode = async (event) => {
     event.preventDefault()
+    if (!studentId.trim()) return
     setBusy(true)
     try {
       const response = await axios.post(
         `${API}/auth/request-code`,
-        { studentId },
+        { studentId: studentId.trim() },
         requestConfig()
       )
       setChallengeId(response.data?.data?.challengeId)
-      toast({ status: 'info', title: response.data?.data?.message, duration: 6000, isClosable: true })
+      toast({ status: 'info', title: response.data?.data?.message || 'Verification code sent', duration: 6000, isClosable: true })
     } catch (error) {
       toast({ status: 'error', title: messageFromError(error), isClosable: true })
     } finally {
@@ -161,7 +175,7 @@ export default function ElectivesPortal() {
     try {
       const response = await axios.post(
         `${API}/auth/verify-code`,
-        { studentId, challengeId, code },
+        { studentId: studentId.trim(), challengeId, code: code.trim() },
         requestConfig()
       )
       const sessionToken = response.data?.data?.sessionToken
@@ -182,8 +196,8 @@ export default function ElectivesPortal() {
     setBusy(true)
     try {
       await axios.post(`${API}/auth/logout`, {}, requestConfig())
-    } catch (error) {
-      toast({ status: 'error', title: messageFromError(error), isClosable: true })
+    } catch {
+      // ignore
     } finally {
       clearSessionToken()
       setStudent(null)
@@ -229,7 +243,7 @@ export default function ElectivesPortal() {
       try {
         await loadCycleData(cycleId, selectedTerm)
       } catch (refreshError) {
-        toast({ status: 'warning', title: `Could not refresh choices: ${messageFromError(refreshError)}`, isClosable: true })
+        console.warn('Could not refresh choices:', refreshError.message)
       }
     } finally {
       setBusy(false)
@@ -246,67 +260,237 @@ export default function ElectivesPortal() {
 
   const renderCourse = (option) => {
     const isLocked = option.isForced || option.status === 'FORCED'
+    const isSelected = selectedSet.has(option.courseCode)
+
     return (
-      <Box key={`${option.courseCode}-${option.term || ''}`} bg="white" borderWidth="1px" borderRadius="lg" p={4} shadow="xs">
-        <HStack justify="space-between" align="start">
+      <Box
+        key={`${option.courseCode}-${option.term || ''}`}
+        bg="white"
+        borderWidth="1.5px"
+        borderColor={isSelected ? 'blue.400' : 'gray.200'}
+        borderRadius="xl"
+        p={4}
+        shadow="xs"
+        _hover={{ borderColor: 'blue.300', shadow: 'sm' }}
+        transition="all 0.15s ease"
+      >
+        <Flex justify="space-between" align="start" wrap="wrap" gap={2}>
           <Checkbox
-            isChecked={selectedSet.has(option.courseCode)}
+            isChecked={isSelected}
             isDisabled={!isOpen || busy || isLocked}
             onChange={(event) => toggleCourse(option.courseCode, event.target.checked)}
+            size="lg"
+            colorScheme="blue"
           >
-            <Text fontWeight="semibold">{option.courseCode}{option.title ? ` · ${option.title}` : ''}</Text>
+            <VStack align="start" spacing={0} ml={1}>
+              <HStack spacing={2}>
+                <Text fontWeight="bold" fontSize="sm" color="gray.800">
+                  {option.courseCode}
+                </Text>
+                {option.title && (
+                  <Text fontWeight="medium" fontSize="sm" color="gray.700">
+                    · {option.title}
+                  </Text>
+                )}
+              </HStack>
+              <Text fontSize="xs" color="gray.500" mt={0.5}>
+                {option.credits} Credits · {option.department || option.area || 'General Elective'} {option.term ? `· Term: ${option.term}` : ''}
+              </Text>
+            </VStack>
           </Checkbox>
+
           <HStack spacing={2}>
-            {isLocked && <Badge colorScheme="purple">Admin Locked (Forced)</Badge>}
-            {!isLocked && option.alreadySelected && <Badge colorScheme="green">Saved Choice</Badge>}
-            {!isLocked && !option.alreadySelected && <Badge colorScheme="blue">Eligible Option</Badge>}
+            {isLocked && (
+              <Badge bg="purple.50" color="purple.700" border="1px solid" borderColor="purple.200" px={2.5} py={0.5} borderRadius="full" fontSize="xs">
+                Admin Locked (Forced)
+              </Badge>
+            )}
+            {!isLocked && option.alreadySelected && (
+              <Badge bg="green.50" color="green.700" border="1px solid" borderColor="green.200" px={2.5} py={0.5} borderRadius="full" fontSize="xs">
+                Saved Choice
+              </Badge>
+            )}
+            {!isLocked && !option.alreadySelected && (
+              <Badge bg="blue.50" color="blue.700" border="1px solid" borderColor="blue.200" px={2.5} py={0.5} borderRadius="full" fontSize="xs">
+                Eligible Option
+              </Badge>
+            )}
           </HStack>
-        </HStack>
-        <Text ml={6} mt={1} fontSize="sm" color="gray.600">
-          {option.credits} credits · Term: {option.term || selectedTerm} {option.department ? `· ${option.department}` : ''}
-        </Text>
+        </Flex>
       </Box>
     )
   }
 
   if (loading) {
-    return <Box minH="60vh" display="grid" placeItems="center"><Spinner size="xl" /></Box>
-  }
-
-  if (!student) {
     return (
-      <Container maxW="md" py={{ base: 8, md: 16 }}>
-        <Box bg="white" borderRadius="xl" boxShadow="lg" p={{ base: 6, md: 8 }}>
-          <Heading size="lg" mb={2} color="blue.800">Course Electives</Heading>
-          <Text color="gray.600" mb={6}>Sign in with your registered student ID and email verification code.</Text>
-          {!challengeId ? (
-            <form onSubmit={requestCode}>
-              <Stack spacing={4}>
-                <FormControl isRequired>
-                  <FormLabel>Student ID</FormLabel>
-                  <Input value={studentId} onChange={(event) => setStudentId(event.target.value)} autoComplete="username" />
-                </FormControl>
-                <Button type="submit" bg={gradientBg} color="white" _hover={{ opacity: 0.9 }} isLoading={busy}>Send verification code</Button>
-              </Stack>
-            </form>
-          ) : (
-            <form onSubmit={verifyCode}>
-              <Stack spacing={4}>
-                <Alert status="info"><AlertIcon />If the details match an eligible student record, a code has been sent to the registered email.</Alert>
-                <FormControl isRequired>
-                  <FormLabel>8-digit verification code</FormLabel>
-                  <Input value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 8))} inputMode="numeric" autoComplete="one-time-code" />
-                </FormControl>
-                <Button type="submit" bg={gradientBg} color="white" _hover={{ opacity: 0.9 }} isLoading={busy} isDisabled={code.length !== 8}>Verify and continue</Button>
-                <Button variant="ghost" onClick={() => setChallengeId('')}>Use a different student ID</Button>
-              </Stack>
-            </form>
-          )}
-        </Box>
-      </Container>
+      <Flex minH="70vh" align="center" justify="center">
+        <VStack spacing={4}>
+          <Box
+            bg="white"
+            boxSize="56px"
+            borderRadius="md"
+            display="flex"
+            alignItems="center"
+            justifyContent="center"
+            p={1.5}
+            boxShadow="sm"
+            border="1px solid"
+            borderColor="gray.100"
+          >
+            <Image src="/Images/FLAME.png" alt="FLAME Logo" maxW="100%" maxH="100%" objectFit="contain" fallback={<Box />} />
+          </Box>
+          <Spinner size="lg" thickness="3px" color="blue.600" />
+          <Text fontSize="sm" color="gray.600" fontWeight="medium">
+            Loading FLAME Electives Portal...
+          </Text>
+        </VStack>
+      </Flex>
     )
   }
 
+  // ── Render: Sign In Screen ─────────────────────────────────────────────────
+  if (!student) {
+    return (
+      <Box minH="100vh" bg="#f8fafc" py={{ base: 8, md: 14 }} px={4}>
+        <Container maxW="md">
+          {/* Header Branding */}
+          <VStack spacing={3} mb={6} textAlign="center">
+            <HStack justify="center" spacing={3}>
+              <Box
+                bg="white"
+                boxSize="52px"
+                borderRadius="md"
+                display="flex"
+                alignItems="center"
+                justifyContent="center"
+                p={1.5}
+                boxShadow="sm"
+                border="1px solid"
+                borderColor="gray.100"
+              >
+                <Image src="/Images/FLAME.png" alt="FLAME Logo" maxW="100%" maxH="100%" objectFit="contain" fallback={<Box />} />
+              </Box>
+              <VStack align="start" spacing={0}>
+                <Text fontSize="lg" fontWeight="black" color="blue.950" letterSpacing="tight">
+                  FLAME UNIVERSITY
+                </Text>
+                <Text fontSize="xs" fontWeight="bold" color="blue.600" letterSpacing="wider">
+                  PROGRAM OFFICE · ELECTIVES
+                </Text>
+              </VStack>
+            </HStack>
+
+            <Badge bg="#1e3a8a" color="#f2c14e" px={3} py={1} borderRadius="full" fontSize="xs" fontWeight="bold">
+              COURSE ELECTIVES SELECTION PORTAL
+            </Badge>
+          </VStack>
+
+          {/* Login Card */}
+          <Card
+            borderRadius="2xl"
+            border="1px solid"
+            borderColor="gray.200"
+            boxShadow="0 10px 25px -5px rgba(0, 0, 0, 0.05)"
+            bg="white"
+            overflow="hidden"
+          >
+            <Box bg={gradientBg} p={6} color="white" textAlign="center">
+              <Heading size="md" fontWeight="bold">Student Verification</Heading>
+              <Text fontSize="xs" color="blue.100" mt={1}>
+                Sign in with your registered Student ID and email verification code
+              </Text>
+            </Box>
+
+            <CardBody p={{ base: 6, md: 8 }}>
+              {!challengeId ? (
+                <form onSubmit={requestCode}>
+                  <Stack spacing={4}>
+                    <FormControl isRequired>
+                      <FormLabel fontSize="xs" fontWeight="bold" color="gray.700">Student ID / Cvue No.</FormLabel>
+                      <Input
+                        value={studentId}
+                        onChange={(event) => setStudentId(event.target.value)}
+                        placeholder="e.g. 100123"
+                        autoComplete="username"
+                        size="md"
+                        focusBorderColor="blue.500"
+                      />
+                      <Text fontSize="xs" color="gray.500" mt={1}>
+                        Enter numbers only. Located on your FLAME ID card.
+                      </Text>
+                    </FormControl>
+
+                    <Button
+                      type="submit"
+                      bg={gradientBg}
+                      color="white"
+                      size="md"
+                      _hover={{ opacity: 0.9 }}
+                      isLoading={busy}
+                      isDisabled={!studentId.trim()}
+                    >
+                      Send Verification Code
+                    </Button>
+                  </Stack>
+                </form>
+              ) : (
+                <form onSubmit={verifyCode}>
+                  <Stack spacing={4}>
+                    <Alert status="info" borderRadius="md" py={2}>
+                      <AlertIcon />
+                      <Text fontSize="xs">
+                        A verification code was sent to your registered FLAME email address for ID: <strong>{studentId}</strong>.
+                      </Text>
+                    </Alert>
+
+                    <FormControl isRequired>
+                      <FormLabel fontSize="xs" fontWeight="bold" color="gray.700">8-Digit Verification Code</FormLabel>
+                      <Input
+                        value={code}
+                        onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 8))}
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        placeholder="12345678"
+                        size="lg"
+                        textAlign="center"
+                        letterSpacing="widest"
+                        fontSize="xl"
+                        fontWeight="bold"
+                        focusBorderColor="blue.500"
+                      />
+                    </FormControl>
+
+                    <Button
+                      type="submit"
+                      bg={gradientBg}
+                      color="white"
+                      size="md"
+                      _hover={{ opacity: 0.9 }}
+                      isLoading={busy}
+                      isDisabled={code.length !== 8}
+                    >
+                      Verify and Continue
+                    </Button>
+
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      color="gray.600"
+                      onClick={() => { setChallengeId(''); setCode(''); }}
+                    >
+                      Use a different student ID
+                    </Button>
+                  </Stack>
+                </form>
+              )}
+            </CardBody>
+          </Card>
+        </Container>
+      </Box>
+    )
+  }
+
+  // ── Render: Authenticated Student Portal ──────────────────────────────────
   const isOpen = currentCycle?.isOpen
   const savedChoices = options.filter((option) => option.alreadySelected || option.status === 'SELECTED' || option.status === 'FORCED')
   const availableOptions = options.filter((option) => !option.alreadySelected && option.status !== 'SELECTED' && option.status !== 'FORCED')
@@ -319,134 +503,234 @@ export default function ElectivesPortal() {
   const shortfall = credits?.shortfall ?? Math.max(0, minTarget - projTotal)
 
   return (
-    <Container maxW="6xl" py={{ base: 5, md: 10 }}>
-      <Stack spacing={6}>
-        <HStack justify="space-between" align="start" flexWrap="wrap">
-          <Box flex="1" borderRadius="lg" px={5} py={4} bg={gradientBg}>
-            <Heading size="lg" color="white">Course Electives</Heading>
-            <Text color="blue.100" mt={1}>{student.name || student.studentId} · {student.batch || ''}</Text>
-          </Box>
-          <Button onClick={signOut} variant="outline" colorScheme="blue" isLoading={busy}>Sign out</Button>
-        </HStack>
-
-        {cycles.length === 0 ? (
-          <Alert status="info"><AlertIcon />No published elective cycles are currently available for your academic profile.</Alert>
-        ) : (
-          <>
-            <HStack spacing={4} flexWrap="wrap">
-              <FormControl maxW="md">
-                <FormLabel fontWeight="bold">Planning cycle</FormLabel>
-                <Select
-                  value={cycleId}
-                  onChange={async (event) => {
-                    const newId = event.target.value
-                    setCycleId(newId)
-                    const found = cycles.find(c => c.id === newId)
-                    const newTerm = found?.selectedTerm || found?.terms?.[0] || found?.semester || ''
-                    setSelectedTerm(newTerm)
-                    try {
-                      await loadCycleData(newId, newTerm)
-                    } catch (error) {
-                      toast({ status: 'error', title: messageFromError(error), isClosable: true })
-                    }
-                  }}
+    <Box minH="100vh" bg="#f8fafc" py={{ base: 5, md: 8 }} px={{ base: 3, md: 6 }}>
+      <Container maxW="5xl">
+        <Stack spacing={6}>
+          {/* Header Branding Banner */}
+          <Box
+            borderRadius="2xl"
+            p={{ base: 4, md: 5 }}
+            bg={gradientBg}
+            boxShadow="md"
+            color="white"
+          >
+            <Flex justify="space-between" align="center" wrap="wrap" gap={3}>
+              <HStack spacing={3}>
+                <Box
+                  bg="white"
+                  boxSize="48px"
+                  borderRadius="lg"
+                  display="flex"
+                  alignItems="center"
+                  justifyContent="center"
+                  p={1}
+                  boxShadow="sm"
                 >
-                  {cycles.map((cycle) => (
-                    <option key={cycle.id} value={cycle.id}>
-                      {cycle.title || `${cycle.academicYear} Elective Selection`}
-                    </option>
-                  ))}
-                </Select>
-              </FormControl>
-
-              {availableTerms.length > 1 && (
-                <FormControl maxW="xs">
-                  <FormLabel fontWeight="bold">Target Term / Semester</FormLabel>
-                  <Select
-                    value={selectedTerm}
-                    onChange={async (event) => {
-                      const newTerm = event.target.value
-                      setSelectedTerm(newTerm)
-                      try {
-                        await loadCycleData(cycleId, newTerm)
-                      } catch (error) {
-                        toast({ status: 'error', title: messageFromError(error), isClosable: true })
-                      }
-                    }}
-                  >
-                    {availableTerms.map((t) => (
-                      <option key={t} value={t}>{t}</option>
-                    ))}
-                  </Select>
-                </FormControl>
-              )}
-            </HStack>
-
-            {!isOpen && <Alert status="warning"><AlertIcon />This selection window is not currently open for modifications.</Alert>}
-
-            {/* Per-Term Credit Summary Cards */}
-            <SimpleGrid columns={{ base: 1, md: 4 }} spacing={4}>
-              <Box bg="white" borderWidth="1px" borderRadius="lg" p={4} shadow="xs">
-                <Text fontSize="sm" color="gray.600">Core Allocated Credits ({selectedTerm || 'Term'})</Text>
-                <Text fontSize="2xl" fontWeight="bold" color="gray.800">{Number(baseCredits).toFixed(2)}</Text>
-              </Box>
-              <Box bg="white" borderWidth="1px" borderRadius="lg" p={4} shadow="xs">
-                <Text fontSize="sm" color="gray.600">Selected Electives</Text>
-                <Text fontSize="2xl" fontWeight="bold" color="blue.600">{Number(selectedCredits).toFixed(2)}</Text>
-              </Box>
-              <Box bg="white" borderWidth="1px" borderRadius="lg" p={4} shadow="xs">
-                <Text fontSize="sm" color="gray.600">Projected Term Total</Text>
-                <Text fontSize="2xl" fontWeight="bold" color={projTotal >= minTarget ? 'green.600' : 'orange.600'}>
-                  {Number(projTotal).toFixed(2)}
-                </Text>
-              </Box>
-              <Box bg="white" borderWidth="1px" borderRadius="lg" p={4} shadow="xs">
-                <Text fontSize="sm" color="gray.600">Term Credit Target / Shortfall</Text>
-                <HStack align="baseline">
-                  <Text fontSize="2xl" fontWeight="bold" color={shortfall > 0 ? 'red.600' : 'green.600'}>
-                    {shortfall > 0 ? `-${Number(shortfall).toFixed(2)}` : 'Met'}
+                  <Image src="/Images/FLAME.png" alt="FLAME Logo" maxW="100%" maxH="100%" objectFit="contain" fallback={<Box />} />
+                </Box>
+                <Box>
+                  <HStack spacing={2} mb={0.5}>
+                    <Text fontSize="10px" fontWeight="bold" color="blue.200" letterSpacing="wider">
+                      FLAME UNIVERSITY · PROGRAM OFFICE
+                    </Text>
+                    <Badge bg="#f2c14e" color="blue.950" px={2} py={0.2} borderRadius="full" fontSize="9px" fontWeight="extrabold">
+                      ELECTIVES PORTAL
+                    </Badge>
+                  </HStack>
+                  <Heading size="sm" color="white" fontWeight="bold">
+                    {student.name || `Student ${student.studentId}`}
+                  </Heading>
+                  <Text fontSize="xs" color="blue.100">
+                    ID: <strong>{student.studentId}</strong> · Batch: <strong>{student.batch || '—'}</strong> {student.degree ? `· ${student.degree}` : ''}
                   </Text>
-                  <Text fontSize="xs" color="gray.500">of {minTarget} cr</Text>
-                </HStack>
-              </Box>
-            </SimpleGrid>
+                </Box>
+              </HStack>
 
-            {shortfall > 0 && (
-              <Alert status="warning" borderRadius="md">
+              <Button
+                onClick={signOut}
+                size="sm"
+                variant="outline"
+                color="white"
+                borderColor="whiteAlpha.400"
+                _hover={{ bg: 'whiteAlpha.200' }}
+                isLoading={busy}
+              >
+                Sign out
+              </Button>
+            </Flex>
+          </Box>
+
+          {cycles.length === 0 ? (
+            <Card borderRadius="xl" p={6} border="1px solid" borderColor="gray.200" bg="white">
+              <Alert status="info" borderRadius="md">
                 <AlertIcon />
-                You are currently {Number(shortfall).toFixed(2)} credits short of the minimum {minTarget}-credit term requirement. Please select additional electives.
+                No published elective selection windows are currently open for your cohort. Please check back when announced by the Program Office.
               </Alert>
-            )}
+            </Card>
+          ) : (
+            <>
+              {/* Planning Cycle & Term Selector */}
+              <Card borderRadius="xl" p={4} border="1px solid" borderColor="gray.200" bg="white">
+                <HStack spacing={4} flexWrap="wrap">
+                  <FormControl maxW="md">
+                    <FormLabel fontSize="xs" fontWeight="bold" color="gray.700">Selection Cycle</FormLabel>
+                    <Select
+                      size="sm"
+                      value={cycleId}
+                      onChange={async (event) => {
+                        const newId = event.target.value
+                        setCycleId(newId)
+                        const found = cycles.find(c => c.id === newId)
+                        const newTerm = found?.selectedTerm || found?.terms?.[0] || found?.semester || ''
+                        setSelectedTerm(newTerm)
+                        try {
+                          await loadCycleData(newId, newTerm)
+                        } catch (error) {
+                          toast({ status: 'error', title: messageFromError(error), isClosable: true })
+                        }
+                      }}
+                    >
+                      {cycles.map((cycle) => (
+                        <option key={cycle.id} value={cycle.id}>
+                          {cycle.title || `${cycle.academicYear} Elective Selection`}
+                        </option>
+                      ))}
+                    </Select>
+                  </FormControl>
 
-            <HStack justify="space-between" align="center">
-              <Text color="gray.600">
-                Minimum target: <strong>{Number(minTarget).toFixed(2)} credits</strong> · Submission Status: <Badge colorScheme={selectionState === 'SUBMITTED' ? 'green' : 'orange'}>{selectionState}</Badge>
-              </Text>
-            </HStack>
+                  {availableTerms.length > 1 && (
+                    <FormControl maxW="xs">
+                      <FormLabel fontSize="xs" fontWeight="bold" color="gray.700">Target Term / Semester</FormLabel>
+                      <Select
+                        size="sm"
+                        value={selectedTerm}
+                        onChange={async (event) => {
+                          const newTerm = event.target.value
+                          setSelectedTerm(newTerm)
+                          try {
+                            await loadCycleData(cycleId, newTerm)
+                          } catch (error) {
+                            toast({ status: 'error', title: messageFromError(error), isClosable: true })
+                          }
+                        }}
+                      >
+                        {availableTerms.map((t) => (
+                          <option key={t} value={t}>{t}</option>
+                        ))}
+                      </Select>
+                    </FormControl>
+                  )}
+                </HStack>
+              </Card>
 
-            <Stack spacing={4}>
-              {savedChoices.length > 0 && (
-                <>
-                  <Text fontWeight="bold" fontSize="md">Current Choices ({selectedTerm || 'This Term'})</Text>
-                  {savedChoices.map(renderCourse)}
-                </>
+              {!isOpen && (
+                <Alert status="warning" borderRadius="md">
+                  <AlertIcon />
+                  This selection window is not currently open for modifications. You can view your current choices below.
+                </Alert>
               )}
-              {availableOptions.length > 0 && (
-                <>
-                  <Text fontWeight="bold" fontSize="md" pt={2}>Available Elective Options</Text>
-                  {availableOptions.map(renderCourse)}
-                </>
-              )}
-              {options.length === 0 && <Alert status="info"><AlertIcon />No eligible elective options found for {selectedTerm || 'this term'}.</Alert>}
-            </Stack>
 
-            <HStack justify="end" flexWrap="wrap" pt={4}>
-              <Button variant="outline" colorScheme="blue" onClick={() => saveSelection(false)} isLoading={busy} isDisabled={!isOpen}>Save draft</Button>
-              <Button bg={gradientBg} color="white" _hover={{ opacity: 0.9 }} onClick={() => saveSelection(true)} isLoading={busy} isDisabled={!isOpen}>Submit choices</Button>
-            </HStack>
-          </>
-        )}
-      </Stack>
-    </Container>
+              {/* Per-Term Credit Summary Cards */}
+              <SimpleGrid columns={{ base: 2, md: 4 }} spacing={3}>
+                <Box bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="xl" p={3.5} shadow="xs">
+                  <Text fontSize="xs" color="gray.500" fontWeight="bold">CORE CREDITS ({selectedTerm || 'Term'})</Text>
+                  <Text fontSize="xl" fontWeight="bold" color="gray.800">{Number(baseCredits).toFixed(2)}</Text>
+                </Box>
+                <Box bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="xl" p={3.5} shadow="xs">
+                  <Text fontSize="xs" color="gray.500" fontWeight="bold">ELECTIVE CREDITS</Text>
+                  <Text fontSize="xl" fontWeight="bold" color="blue.600">{Number(selectedCredits).toFixed(2)}</Text>
+                </Box>
+                <Box bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="xl" p={3.5} shadow="xs">
+                  <Text fontSize="xs" color="gray.500" fontWeight="bold">PROJECTED TOTAL</Text>
+                  <Text fontSize="xl" fontWeight="bold" color={projTotal >= minTarget ? 'green.600' : 'orange.600'}>
+                    {Number(projTotal).toFixed(2)}
+                  </Text>
+                </Box>
+                <Box bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="xl" p={3.5} shadow="xs">
+                  <Text fontSize="xs" color="gray.500" fontWeight="bold">TARGET / SHORTFALL</Text>
+                  <HStack align="baseline" spacing={1}>
+                    <Text fontSize="xl" fontWeight="bold" color={shortfall > 0 ? 'red.600' : 'green.600'}>
+                      {shortfall > 0 ? `-${Number(shortfall).toFixed(2)}` : 'Met'}
+                    </Text>
+                    <Text fontSize="xs" color="gray.500">of {minTarget} cr</Text>
+                  </HStack>
+                </Box>
+              </SimpleGrid>
+
+              {shortfall > 0 && (
+                <Alert status="warning" borderRadius="md" py={2}>
+                  <AlertIcon />
+                  <Text fontSize="xs">
+                    You are currently <strong>{Number(shortfall).toFixed(2)} credits short</strong> of the minimum {minTarget}-credit requirement. Please select additional electives.
+                  </Text>
+                </Alert>
+              )}
+
+              {/* Course Selection Lists */}
+              <Stack spacing={4}>
+                {savedChoices.length > 0 && (
+                  <Box>
+                    <Text fontWeight="bold" fontSize="sm" color="gray.700" mb={2}>
+                      Selected Choices ({selectedTerm || 'This Term'})
+                    </Text>
+                    <Stack spacing={2.5}>
+                      {savedChoices.map(renderCourse)}
+                    </Stack>
+                  </Box>
+                )}
+
+                {availableOptions.length > 0 && (
+                  <Box>
+                    <Text fontWeight="bold" fontSize="sm" color="gray.700" mb={2}>
+                      Available Elective Options
+                    </Text>
+                    <Stack spacing={2.5}>
+                      {availableOptions.map(renderCourse)}
+                    </Stack>
+                  </Box>
+                )}
+
+                {options.length === 0 && (
+                  <Alert status="info" borderRadius="md">
+                    <AlertIcon />
+                    No eligible elective options found for {selectedTerm || 'this term'}.
+                  </Alert>
+                )}
+              </Stack>
+
+              {/* Action Buttons */}
+              <Flex justify="space-between" align="center" wrap="wrap" gap={3} pt={2} pb={6}>
+                <Text fontSize="xs" color="gray.500">
+                  Submission Status: <Badge colorScheme={selectionState === 'SUBMITTED' ? 'green' : 'orange'}>{selectionState}</Badge>
+                </Text>
+                <HStack spacing={3}>
+                  <Button
+                    variant="outline"
+                    colorScheme="blue"
+                    size="sm"
+                    onClick={() => saveSelection(false)}
+                    isLoading={busy}
+                    isDisabled={!isOpen}
+                  >
+                    Save Draft
+                  </Button>
+                  <Button
+                    bg={gradientBg}
+                    color="white"
+                    size="sm"
+                    _hover={{ opacity: 0.9 }}
+                    onClick={() => saveSelection(true)}
+                    isLoading={busy}
+                    isDisabled={!isOpen}
+                  >
+                    Submit Choices
+                  </Button>
+                </HStack>
+              </Flex>
+            </>
+          )}
+        </Stack>
+      </Container>
+    </Box>
   )
 }

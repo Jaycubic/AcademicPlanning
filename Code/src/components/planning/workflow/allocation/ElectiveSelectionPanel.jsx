@@ -69,7 +69,7 @@ import { reviewService } from '../../../../services/planning/reviewService';
 import { workflowStageService } from '../../../../services/planning/workflowStageService';
 import { ForceAllocateDrawer } from '../electives/ForceAllocateDrawer';
 import { ReasonDialog } from '../ReasonDialog';
-import { StatusChip } from '../../../StatusChip';
+import { StatusChip } from '../../StatusChip';
 import { notifyPlanningError } from '../../../../utils/planningToast';
 
 const PAGE_SIZE = 50;

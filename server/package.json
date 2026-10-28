@@ -7,6 +7,7 @@
     "test": "node --test service/planning/__tests__/*.test.js service/planning/generation/__tests__/*.test.js service/planning/ownership/__tests__/*.test.js service/planning/crosslist/__tests__/*.test.js service/planning/allocation/__tests__/*.test.js service/planning/workflow/__tests__/*.test.js",
     "test:planning": "node --test service/planning/__tests__/*.test.js service/planning/generation/__tests__/*.test.js service/planning/ownership/__tests__/*.test.js service/planning/crosslist/__tests__/*.test.js service/planning/allocation/__tests__/*.test.js service/planning/workflow/__tests__/*.test.js",
     "test:planning:contract": "node scripts/planning/checkContract.js",
+    "test:electives:proxy": "node --test tests/electivesPortalProxy.test.js",
     "start": "nodemon index.js"
   },
   "author": "",

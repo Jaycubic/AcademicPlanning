@@ -13,56 +13,11 @@ const router = express.Router();
 const timeoutMs = 10_000;
 const bodyLimitBytes = 65_536;
 
-// ── Rate limits for auth ────────────────────────────────────────────────────
 router.use('/auth/request-code', authLimiter);
 router.use('/auth/verify-code', authLimiter);
-
-// ── Student Direct Routes (Active Planning Cycle & Term Attached) ───────────
-// These provide immediate canonical planning-cycle & term attached functionality
-// even when the optional Rust microservice is dormant or compiling.
-router.get('/student/cycles', tryProxyThen(studentElectiveController.getCycles));
-router.get('/student/selection-windows', tryProxyThen(studentElectiveController.getCycles));
-
-router.get('/student/cycles/:id/options', tryProxyThen(studentElectiveController.getOptions));
-router.get('/student/cycles/:id/selection', tryProxyThen(studentElectiveController.getSelection));
-router.put('/student/cycles/:id/draft', tryProxyThen(studentElectiveController.saveDraft));
-router.post('/student/cycles/:id/submit', tryProxyThen(studentElectiveController.submitSelection));
-
-router.get('/student/planning-cycles/:cycleId/terms/:term/options', tryProxyThen(studentElectiveController.getOptions));
-router.get('/student/planning-cycles/:cycleId/terms/:term/selection', tryProxyThen(studentElectiveController.getSelection));
-router.put('/student/planning-cycles/:cycleId/terms/:term/draft', tryProxyThen(studentElectiveController.saveDraft));
-router.post('/student/planning-cycles/:cycleId/terms/:term/submit', tryProxyThen(studentElectiveController.submitSelection));
-
-// General router fallback
 router.use('/auth', proxyToRust);
 router.use('/student', proxyToRust);
 router.use('/admin', validateToken, requireAdmin, proxyToRust);
-
-/**
- * Middleware helper that attempts to proxy to Rust, but gracefully falls back
- * to the Node handler if Rust is unavailable or connection is refused.
- */
-function tryProxyThen(fallbackHandler) {
-  return async (req, res, next) => {
-    const baseUrl = process.env.ELECTIVES_SERVICE_URL || 'http://127.0.0.1:8051';
-    const internalKey = process.env.ELECTIVES_INTERNAL_KEY;
-
-    if (!internalKey) {
-      // Internal key not configured for Rust proxy, run Node handler directly
-      return fallbackHandler(req, res, next);
-    }
-
-    try {
-      // Quick check if Rust is running
-      await proxyToRust(req, res);
-    } catch (err) {
-      if (err.code === 'ECONNREFUSED' || err.status === 503) {
-        return fallbackHandler(req, res, next);
-      }
-      return next(err);
-    }
-  };
-}
 
 async function proxyToRust(req, res) {
   const requestId = randomUUID();

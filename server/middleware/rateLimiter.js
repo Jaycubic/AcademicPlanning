@@ -1,11 +1,11 @@
 // middleware/rateLimiter.js
 //
-// Rate limiting with graceful Redis fallback.
+// Rate limiting with Redis-backed store.
 //
-// Uses the SHARED Redis client from utils/redisClient.js instead of
-// creating a duplicate connection.  If Redis is momentarily unavailable
-// during startup, the rate limiter falls back to the in-memory store
-// until the Redis connection is established.
+// Uses the SHARED Redis client from utils/redisClient.js.
+// `sendCommand` awaits `redisClient.whenReady` so that the RedisStore
+// constructor can load its Lua scripts even though Redis may still be
+// connecting when this module is first required.
 
 'use strict';
 
@@ -14,17 +14,12 @@ const { RedisStore } = require('rate-limit-redis');
 const redisClient = require('../utils/redisClient');
 const logger = require('../utils/logger');
 
-// ── Build a RedisStore that tolerates a not-yet-connected client ────────
-// `sendCommand` will throw if the client is not open yet.  We wrap it so
-// that express-rate-limit falls back to the in-memory store until Redis
-// is actually ready, instead of crashing the request pipeline.
+// ── sendCommand that waits for the connection to be ready ───────────────
+// RedisStore calls sendCommand() synchronously during `new RedisStore()`
+// to load its Lua scripts.  Because it treats the return value as a
+// Promise, we can return a promise that awaits the connection first.
 function safeSendCommand(...args) {
-  if (!redisClient.isOpen) {
-    // Client not connected yet — throw so express-rate-limit uses its
-    // built-in in-memory fallback for this request.
-    throw new Error('Redis not connected yet');
-  }
-  return redisClient.sendCommand(args);
+  return redisClient.whenReady.then(() => redisClient.sendCommand(args));
 }
 
 // ── Shared 429 handler ─────────────────────────────────────────────────
@@ -44,7 +39,7 @@ const handler = (req, res, _next, options) => {
 const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 2000,
-  standardHeaders: false, // hide RateLimit-* headers from clients
+  standardHeaders: false,
   legacyHeaders: false,
   store: new RedisStore({
     sendCommand: safeSendCommand,

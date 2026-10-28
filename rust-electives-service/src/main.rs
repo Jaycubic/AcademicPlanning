@@ -64,8 +64,25 @@ async fn main() -> anyhow::Result<()> {
 fn load_environment() -> anyhow::Result<()> {
     let service_env = Path::new(".env");
     if service_env.is_file() {
-        if let Err(error) = dotenv::from_path(service_env) {
-            eprintln!("[warn] Failed to parse .env file with dotenv ({error}); continuing with process environment");
+        if let Ok(content) = std::fs::read_to_string(service_env) {
+            for raw_line in content.lines() {
+                let line = raw_line.trim();
+                if line.is_empty() || line.starts_with('#') {
+                    continue;
+                }
+                if let Some((key, val)) = line.split_once('=') {
+                    let key = key.trim();
+                    let mut val = val.trim();
+                    if (val.starts_with('"') && val.ends_with('"') && val.len() >= 2)
+                        || (val.starts_with(''') && val.ends_with(''') && val.len() >= 2)
+                    {
+                        val = &val[1..val.len() - 1];
+                    }
+                    if !key.is_empty() {
+                        std::env::set_var(key, val);
+                    }
+                }
+            }
         }
     }
     Ok(())

@@ -147,11 +147,15 @@ async fn send_job(state: &AppState, job: MailJob) -> Result<(), ApiError> {
         return Err(ApiError::Internal);
     }
 
-    let from: Mailbox = state
-        .config
-        .smtp_from
-        .parse()
-        .map_err(|_| ApiError::Internal)?;
+    let from_str = if state.config.smtp_from.contains('@') {
+        state.config.smtp_from.clone()
+    } else {
+        format!("{} <{}>", state.config.smtp_from.trim(), state.config.smtp_user.trim())
+    };
+    let from: Mailbox = from_str.parse().map_err(|error| {
+        tracing::error!(error = %error, "Invalid from mailbox '{}'", from_str);
+        ApiError::Internal
+    })?;
     let to: Mailbox = recipient.parse().map_err(|_| ApiError::Internal)?;
     let message = Message::builder()
         .from(from)
@@ -162,9 +166,14 @@ async fn send_job(state: &AppState, job: MailJob) -> Result<(), ApiError> {
             payload.code
         ))
         .map_err(|_| ApiError::Internal)?;
+    let smtp_pass = if state.config.smtp_host.contains("gmail.com") {
+        state.config.smtp_password.replace(' ', "")
+    } else {
+        state.config.smtp_password.clone()
+    };
     let credentials = Credentials::new(
         state.config.smtp_user.clone(),
-        state.config.smtp_password.clone(),
+        smtp_pass,
     );
     let mailer = AsyncSmtpTransport::<Tokio1Executor>::relay(&state.config.smtp_host)
         .map_err(|_| ApiError::Unavailable)?

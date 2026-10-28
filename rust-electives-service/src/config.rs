@@ -5,7 +5,11 @@ pub struct Config {
     pub bind_addr: IpAddr,
     pub port: u16,
     pub postgres_url: String,
-    pub mysql_url: String,
+    pub mysql_host: String,
+    pub mysql_port: u16,
+    pub mysql_database: String,
+    pub mysql_user: String,
+    pub mysql_password: String,
     pub internal_key: Arc<[u8]>,
     pub staff_assertion_key: Arc<[u8]>,
     pub otp_hmac_key: Arc<[u8]>,
@@ -61,16 +65,15 @@ impl Config {
             anyhow::bail!("Electives PostgreSQL URL has an invalid scheme");
         }
 
-        let mysql_url = required("ELECTIVES_IDENTITY_DATABASE_URL")?;
-        if !mysql_url.starts_with("mysql://") && !mysql_url.starts_with("mariadb://") {
-            anyhow::bail!("Electives identity MySQL URL has an invalid scheme");
-        }
-
         let config = Self {
             bind_addr,
             port: parse_or("ELECTIVES_PORT", 8051)?,
             postgres_url,
-            mysql_url,
+            mysql_host: env::var("DB_HOST").unwrap_or_else(|_| "localhost".into()),
+            mysql_port: parse_or("DB_PORT", 3306)?,
+            mysql_database: env::var("DB_NAME").unwrap_or_else(|_| "studenttracking".into()),
+            mysql_user: env::var("DB_USER").unwrap_or_else(|_| "root".into()),
+            mysql_password: env::var("DB_PASSWORD").unwrap_or_default(),
             internal_key: required_bytes("ELECTIVES_INTERNAL_KEY")?.into(),
             staff_assertion_key: required_bytes("ELECTIVES_STAFF_ASSERTION_KEY")?.into(),
             otp_hmac_key: required_bytes("ELECTIVES_OTP_HMAC_KEY")?.into(),

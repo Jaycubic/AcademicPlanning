@@ -10,15 +10,18 @@ startup.
 Environment values are loaded from `server/.env`, `../server/.env`, or `.env`
 relative to the process working directory, in that order. Set
 `ELECTIVES_ENV_FILE` to select an explicit file. Values already injected into
-the process environment take precedence. Never commit secrets or copy them
-into deployment manifests.
+the process environment take precedence. Use [`.env.example`](./.env.example)
+as a template; replace all placeholders with locally generated/deployment
+values. In deployment, the systemd unit reads the shared
+`/opt/View/AcademicPlanning/server/.env`; copy only the needed service values
+there. Never commit secrets or put them in deployment manifests.
 
 Required service settings:
 
 | Variable | Purpose |
 |---|---|
 | `ELECTIVES_DATABASE_URL` | PostgreSQL URL; otherwise the service uses the existing `DBP_HOST`, `DBP_PORT`, `DBP_NAME`, `DBP_USER`, and `DBP_PASSWORD` settings. |
-| `ELECTIVES_IDENTITY_DATABASE_URL` | MySQL URL for a dedicated principal with read-only access to the required `studentdata` columns only. The service does not fall back to a general MySQL application account. |
+| `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | Existing MySQL settings from `server/config/database.js`; Rust uses these to connect to the `studentdata` identity table. Defaults match the Node configuration (`studenttracking`, `root`, empty password, `localhost`, `3306`). |
 | `ELECTIVES_INTERNAL_KEY` | Shared Node-to-Rust key, at least 32 bytes. |
 | `ELECTIVES_STAFF_ASSERTION_KEY` | Shared HMAC key for short-lived, Node-signed administrator assertions, at least 32 bytes. |
 | `ELECTIVES_OTP_HMAC_KEY` | At least 32 bytes; used for OTP digests and keyed rate-limit identifiers. |
@@ -35,8 +38,11 @@ and backed by a hashed token in PostgreSQL.
 
 At startup, the service rejects a MySQL identity column whose declared type is
 not character-based. It does not cast a numeric ID to text, preserving exact
-identifier semantics. Live uniqueness, email quality, update behavior, and
-staging connectivity still require authorized verification.
+identifier semantics. The table is `studentdata`; the source columns are
+`Student Cvue No.` and `Email ID`, as mapped by `server/models/StudentData.js`.
+Live uniqueness, email quality, update behavior, and staging connectivity
+still require authorized verification. Ensure the configured MySQL account
+has only the read permissions the service needs.
 
 ## Schema and operation
 

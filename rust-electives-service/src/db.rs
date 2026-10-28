@@ -1,4 +1,8 @@
-use sqlx::{mysql::MySqlPoolOptions, postgres::PgPoolOptions, MySqlPool, PgPool};
+use sqlx::{
+    mysql::{MySqlConnectOptions, MySqlPoolOptions},
+    postgres::PgPoolOptions,
+    MySqlPool, PgPool,
+};
 use std::time::Duration;
 
 use crate::config::Config;
@@ -15,11 +19,17 @@ pub async fn create_postgres_pool(config: &Config) -> anyhow::Result<PgPool> {
 }
 
 pub async fn create_identity_pool(config: &Config) -> anyhow::Result<MySqlPool> {
+    let options = MySqlConnectOptions::new()
+        .host(&config.mysql_host)
+        .port(config.mysql_port)
+        .database(&config.mysql_database)
+        .username(&config.mysql_user)
+        .password(&config.mysql_password);
     let pool = MySqlPoolOptions::new()
         .max_connections(config.mysql_pool_max)
         .acquire_timeout(Duration::from_secs(5))
         .idle_timeout(Duration::from_secs(60))
-        .connect(&config.mysql_url)
+        .connect_with(options)
         .await?;
     sqlx::query("SELECT 1").execute(&pool).await?;
     Ok(pool)
@@ -30,13 +40,13 @@ pub async fn validate_identity_schema(pool: &MySqlPool) -> anyhow::Result<()> {
         "SELECT COLUMN_NAME, DATA_TYPE
          FROM information_schema.COLUMNS
          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'studentdata'
-           AND COLUMN_NAME IN ('Student Cvue No.', 'EmailID')",
+           AND COLUMN_NAME IN ('Student Cvue No.', 'Email ID')",
     )
     .fetch_all(pool)
     .await?;
     if rows.len() != 2 {
         anyhow::bail!(
-            "MySQL studentdata must expose Student Cvue No. and EmailID columns"
+            "MySQL studentdata must expose Student Cvue No. and Email ID columns"
         );
     }
 

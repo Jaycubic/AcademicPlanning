@@ -77,7 +77,7 @@ pub async fn request_code(
     apply_ip_limit(&state, &ip_hash).await?;
 
     let identity = sqlx::query(
-        "SELECT `Student Cvue No.` AS student_id, `EmailID` AS email
+        "SELECT `Student Cvue No.` AS student_id, `Email ID` AS email
          FROM studentdata
          WHERE `Student Cvue No.` = ?
          LIMIT 2",

@@ -46,20 +46,32 @@ pub fn start_outbox_worker(state: web::Data<AppState>) {
 }
 
 async fn update_cycle_lifecycle(state: &AppState) -> Result<(), ApiError> {
-    // 1. Advance canonical plan_elective_selection_config windows
-    sqlx::query(
-        "UPDATE app.plan_elective_selection_config
-         SET status = CASE
-               WHEN status = 'PUBLISHED' AND opens_at <= now() AND closes_at > now() THEN 'OPEN'
-               WHEN status IN ('PUBLISHED', 'OPEN') AND closes_at <= now() THEN 'CLOSED'
-               ELSE status
-             END,
-             updated_at = now(), row_version = row_version + 1
-         WHERE (status = 'PUBLISHED' AND opens_at <= now())
-            OR (status = 'OPEN' AND closes_at <= now())",
+    // 1. Advance canonical plan_elective_selection_config windows (if table exists)
+    let config_table_exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+           SELECT 1 FROM information_schema.tables
+           WHERE table_schema = 'app' AND table_name = 'plan_elective_selection_config'
+         )",
     )
-    .execute(&state.postgres)
-    .await?;
+    .fetch_one(&state.postgres)
+    .await
+    .unwrap_or(false);
+
+    if config_table_exists {
+        sqlx::query(
+            "UPDATE app.plan_elective_selection_config
+             SET status = CASE
+                   WHEN status = 'PUBLISHED' AND opens_at <= now() AND closes_at > now() THEN 'OPEN'
+                   WHEN status IN ('PUBLISHED', 'OPEN') AND closes_at <= now() THEN 'CLOSED'
+                   ELSE status
+                 END,
+                 updated_at = now(), row_version = row_version + 1
+             WHERE (status = 'PUBLISHED' AND opens_at <= now())
+                OR (status = 'OPEN' AND closes_at <= now())",
+        )
+        .execute(&state.postgres)
+        .await?;
+    }
 
     // 2. Backward compatibility: advance legacy elective_portal_cycle if table exists
     let legacy_exists: bool = sqlx::query_scalar(

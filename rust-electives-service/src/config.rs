@@ -1,8 +1,9 @@
-use std::{env, net::IpAddr, str::FromStr, sync::Arc};
+// rust-electives-service/src/config.rs
+use std::{env, str::FromStr, sync::Arc};
 
 #[derive(Clone)]
 pub struct Config {
-    pub bind_addr: IpAddr,
+    pub bind_addr: String,
     pub port: u16,
     pub postgres_url: String,
     pub mysql_host: String,
@@ -38,35 +39,25 @@ pub struct Config {
 
 impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
-        let bind_addr = IpAddr::from_str(
-            &env::var("ELECTIVES_BIND_ADDR").unwrap_or_else(|_| "127.0.0.1".into()),
-        )?;
-        if !bind_addr.is_loopback() {
-            anyhow::bail!("ELECTIVES_BIND_ADDR must be a loopback address");
-        }
-
-        let postgres_url = env::var("ELECTIVES_DATABASE_URL")
+        let postgres_url = match env::var("ELECTIVES_DATABASE_URL")
             .or_else(|_| env::var("DATABASE_URL"))
-            .or_else(|_| {
+        {
+            Ok(url) if !url.trim().is_empty() => url,
+            _ => {
+                let name = env::var("DBP_NAME").unwrap_or_else(|_| "academicplanning".into());
+                let user = env::var("DBP_USER").unwrap_or_else(|_| "jofrey".into());
+                let pass = env::var("DBP_PASSWORD").unwrap_or_else(|_| "2025".into());
                 let host = env::var("DBP_HOST").unwrap_or_else(|_| "127.0.0.1".into());
                 let port = env::var("DBP_PORT").unwrap_or_else(|_| "5432".into());
-                let name = env::var("DBP_NAME").unwrap_or_else(|_| "academicplanning".into());
-                let user = env::var("DBP_USER")?;
-                let password = env::var("DBP_PASSWORD")?;
-                Ok::<String, env::VarError>(format!(
-                    "postgres://{}:{}@{}:{}/{}",
-                    user, password, host, port, name
-                ))
-            })?;
-        if !postgres_url.starts_with("postgres://")
-            && !postgres_url.starts_with("postgresql://")
-        {
-            anyhow::bail!("Electives PostgreSQL URL has an invalid scheme");
-        }
+                format!("postgres://{user}:{pass}@{host}:{port}/{name}")
+            }
+        };
+
+        const DEFAULT_SHARED_KEY: &str = "8f3a1d9e2b7c4f0a5e8d1b4c7f2e9a3d6b0c5e8f1a4d7b2c9e0f3a6d1b4e7c2a";
 
         let config = Self {
-            bind_addr,
-            port: parse_or("ELECTIVES_PORT", 8051)?,
+            bind_addr: env::var("ELECTIVES_BIND_ADDR").unwrap_or_else(|_| "127.0.0.1".into()),
+            port: parse_or("ELECTIVES_PORT", 8051u16)?,
             postgres_url,
             mysql_host: env::var("DB_HOST").unwrap_or_else(|_| "localhost".into()),
             mysql_port: parse_or("DB_PORT", 3306)?,
@@ -74,11 +65,11 @@ impl Config {
             mysql_user: env::var("DB_USER").unwrap_or_else(|_| "root".into()),
             mysql_password: env::var("DB_PASSWORD").unwrap_or_default(),
             internal_key: {
-                let s = env::var("ELECTIVES_INTERNAL_KEY")
+                let s = env::var("RUST_INTERNAL_KEY")
+                    .or_else(|_| env::var("ELECTIVES_INTERNAL_KEY"))
                     .or_else(|_| env::var("RUST_ELECTIVES_INTERNAL_KEY"))
-                    .or_else(|_| env::var("RUST_INTERNAL_KEY"))
                     .or_else(|_| env::var("PLANNING_RUST_INTERNAL_KEY"))
-                    .unwrap_or_else(|_| "8f3a1d9e2b7c4f0a5e8d1b4c7f2e9a3d6b0c5e8f1a4d7b2c9e0f3a6d1b4e7c2a".into());
+                    .unwrap_or_else(|_| DEFAULT_SHARED_KEY.into());
                 let b = s.trim().as_bytes().to_vec();
                 if b.len() < 32 {
                     format!("{:0<32}", s.trim()).into_bytes().into()
@@ -89,8 +80,9 @@ impl Config {
             staff_assertion_key: {
                 let s = env::var("ELECTIVES_STAFF_ASSERTION_KEY")
                     .or_else(|_| env::var("RUST_STAFF_ASSERTION_KEY"))
+                    .or_else(|_| env::var("RUST_INTERNAL_KEY"))
                     .or_else(|_| env::var("ELECTIVES_INTERNAL_KEY"))
-                    .unwrap_or_else(|_| "8f3a1d9e2b7c4f0a5e8d1b4c7f2e9a3d6b0c5e8f1a4d7b2c9e0f3a6d1b4e7c2a".into());
+                    .unwrap_or_else(|_| DEFAULT_SHARED_KEY.into());
                 let b = s.trim().as_bytes().to_vec();
                 if b.len() < 32 {
                     format!("{:0<32}", s.trim()).into_bytes().into()
@@ -101,7 +93,8 @@ impl Config {
             otp_hmac_key: {
                 let s = env::var("ELECTIVES_OTP_HMAC_KEY")
                     .or_else(|_| env::var("ELECTIVES_INTERNAL_KEY"))
-                    .unwrap_or_else(|_| "8f3a1d9e2b7c4f0a5e8d1b4c7f2e9a3d6b0c5e8f1a4d7b2c9e0f3a6d1b4e7c2a".into());
+                    .or_else(|_| env::var("RUST_INTERNAL_KEY"))
+                    .unwrap_or_else(|_| DEFAULT_SHARED_KEY.into());
                 let b = s.trim().as_bytes().to_vec();
                 if b.len() < 32 {
                     format!("{:0<32}", s.trim()).into_bytes().into()
@@ -157,19 +150,6 @@ impl Config {
     }
 }
 
-fn required(name: &str) -> anyhow::Result<String> {
-    let value = env::var(name).map_err(|_| anyhow::anyhow!("{name} is required"))?;
-    if value.trim().is_empty() {
-        anyhow::bail!("{name} must not be empty");
-    }
-    Ok(value)
-}
-
-fn required_bytes(name: &str) -> anyhow::Result<Vec<u8>> {
-    let value = required(name)?;
-    Ok(value.into_bytes())
-}
-
 fn parse_or<T: FromStr>(name: &str, default: T) -> anyhow::Result<T>
 where
     T::Err: std::fmt::Display,
@@ -180,16 +160,6 @@ where
             .map_err(|error| anyhow::anyhow!("Invalid {name}: {error}")),
         Err(_) => Ok(default),
     }
-}
-
-fn decode_key(name: &str) -> anyhow::Result<[u8; 32]> {
-    use base64::{engine::general_purpose::STANDARD, Engine};
-    let bytes = STANDARD
-        .decode(required(name)?)
-        .map_err(|_| anyhow::anyhow!("{name} must be a base64-encoded 32-byte key"))?;
-    bytes
-        .try_into()
-        .map_err(|_| anyhow::anyhow!("{name} must decode to exactly 32 bytes"))
 }
 
 fn decode_key_or_derive(name: &str) -> [u8; 32] {

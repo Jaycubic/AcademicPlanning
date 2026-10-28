@@ -1,6 +1,6 @@
 use actix_service::{Service, Transform};
 use actix_web::{
-    body::{BoxBody, EitherBody, MessageBody},
+    body::{EitherBody, MessageBody},
     dev::{ServiceRequest, ServiceResponse},
     error::Error,
     http::header,

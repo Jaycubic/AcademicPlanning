@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(test), allow(dead_code))]
 pub enum CourseDecision {
     Active,
     Dropped,
@@ -10,6 +11,7 @@ pub enum CourseDecision {
     LegacyOther,
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn option_is_available(
     alloc_class: &str,
     allocation_status: &str,
@@ -23,6 +25,7 @@ pub fn option_is_available(
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(not(test), allow(dead_code))]
 pub struct CreditSummary {
     pub base_credits: f64,
     pub eligible_elective_credits: f64,
@@ -31,6 +34,7 @@ pub struct CreditSummary {
     pub minimum_target_credits: f64,
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn calculate_credit_summary(
     base_credits: f64,
     eligible_credits: &[f64],

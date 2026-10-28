@@ -13,6 +13,7 @@ use crate::{errors::ApiError, state::AppState};
 type HmacSha256 = Hmac<Sha256>;
 
 #[derive(Debug, Deserialize)]
+#[allow(dead_code)]
 pub struct StaffClaims {
     pub sub: String,
     pub role: String,

@@ -42,6 +42,7 @@ struct SelectionRequest {
 }
 
 #[derive(sqlx::FromRow)]
+#[allow(dead_code)]
 struct CycleRow {
     id: Uuid,
     planning_cycle_id: i32,

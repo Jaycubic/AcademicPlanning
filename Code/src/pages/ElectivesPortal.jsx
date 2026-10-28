@@ -20,12 +20,33 @@ import {
   useToast,
 } from '@chakra-ui/react'
 import axios from 'axios'
+import {
+  saveSessionToken,
+  getSessionToken,
+  clearSessionToken,
+} from '../utils/electivesSessionToken'
 
 const API = '/api/electives-portal/v1'
 const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)'
 
 function messageFromError(error) {
   return error.response?.data?.error?.message || 'The request could not be completed. Please try again.'
+}
+
+/**
+ * Build an axios request config that includes the localStorage Bearer token
+ * as a fallback when cookies may not be available.
+ */
+function requestConfig(extra = {}) {
+  const config = { withCredentials: true, ...extra }
+  const token = getSessionToken()
+  if (token) {
+    config.headers = {
+      ...(config.headers || {}),
+      Authorization: `Bearer ${token}`,
+    }
+  }
+  return config
 }
 
 export default function ElectivesPortal() {
@@ -48,7 +69,7 @@ export default function ElectivesPortal() {
   const currentCycle = cycles.find((cycle) => cycle.id === cycleId)
 
   const loadCycles = useCallback(async () => {
-    const response = await axios.get(`${API}/student/cycles`, { withCredentials: true })
+    const response = await axios.get(`${API}/student/cycles`, requestConfig())
     const list = response.data.data.cycles || []
     setCycles(list)
     const nextCycleId = list.find((cycle) => cycle.isOpen)?.id || list[0]?.id || ''
@@ -65,8 +86,8 @@ export default function ElectivesPortal() {
       return
     }
     const [optionResponse, selectionResponse] = await Promise.all([
-      axios.get(`${API}/student/cycles/${id}/options`, { withCredentials: true }),
-      axios.get(`${API}/student/cycles/${id}/selection`, { withCredentials: true }),
+      axios.get(`${API}/student/cycles/${id}/options`, requestConfig()),
+      axios.get(`${API}/student/cycles/${id}/selection`, requestConfig()),
     ])
     const optionData = optionResponse.data.data
     const allChoices = [...(optionData.options || []), ...(optionData.savedChoices || [])]
@@ -83,7 +104,7 @@ export default function ElectivesPortal() {
 
   const loadStudent = useCallback(async () => {
     try {
-      const response = await axios.get(`${API}/auth/session`, { withCredentials: true })
+      const response = await axios.get(`${API}/auth/session`, requestConfig())
       setStudent(response.data.data.student)
       const nextCycleId = await loadCycles()
       await loadCycleData(nextCycleId)
@@ -92,6 +113,10 @@ export default function ElectivesPortal() {
         toast({ status: 'error', title: messageFromError(error), isClosable: true })
       }
       setStudent(null)
+      // If session is invalid, clear the stored token too
+      if (error.response?.status === 401) {
+        clearSessionToken()
+      }
     } finally {
       setLoading(false)
     }
@@ -108,7 +133,7 @@ export default function ElectivesPortal() {
       const response = await axios.post(
         `${API}/auth/request-code`,
         { studentId },
-        { withCredentials: true }
+        requestConfig()
       )
       setChallengeId(response.data.data.challengeId)
       toast({ status: 'info', title: response.data.data.message, duration: 6000, isClosable: true })
@@ -123,11 +148,16 @@ export default function ElectivesPortal() {
     event.preventDefault()
     setBusy(true)
     try {
-      await axios.post(
+      const response = await axios.post(
         `${API}/auth/verify-code`,
         { studentId, challengeId, code },
-        { withCredentials: true }
+        requestConfig()
       )
+      // Store the session token in localStorage as a cookie fallback
+      const sessionToken = response.data?.data?.sessionToken
+      if (sessionToken) {
+        saveSessionToken(sessionToken)
+      }
       setChallengeId('')
       setCode('')
       await loadStudent()
@@ -141,10 +171,11 @@ export default function ElectivesPortal() {
   const signOut = async () => {
     setBusy(true)
     try {
-      await axios.post(`${API}/auth/logout`, {}, { withCredentials: true })
+      await axios.post(`${API}/auth/logout`, {}, requestConfig())
     } catch (error) {
       toast({ status: 'error', title: messageFromError(error), isClosable: true })
     } finally {
+      clearSessionToken()
       setStudent(null)
       setCycles([])
       setOptions([])
@@ -161,13 +192,14 @@ export default function ElectivesPortal() {
     idempotencyKeys.current.set(keyName, idempotencyKey)
     try {
       const endpoint = submit ? 'submit' : 'draft'
-      const response = await axios.request({
-        method: submit ? 'POST' : 'PUT',
-        url: `${API}/student/cycles/${cycleId}/${endpoint}`,
-        data: { course_codes: selectedCodes },
-        headers: { 'Idempotency-Key': idempotencyKey },
-        withCredentials: true,
-      })
+      const response = await axios.request(
+        requestConfig({
+          method: submit ? 'POST' : 'PUT',
+          url: `${API}/student/cycles/${cycleId}/${endpoint}`,
+          data: { course_codes: selectedCodes },
+          headers: { 'Idempotency-Key': idempotencyKey },
+        })
+      )
       setSelectionState(response.data.data.state)
       idempotencyKeys.current.delete(keyName)
       toast({

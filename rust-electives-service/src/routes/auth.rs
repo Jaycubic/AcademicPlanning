@@ -1,7 +1,7 @@
 use actix_web::{web, HttpRequest, HttpResponse};
 use chrono::{Duration, Utc};
 use hmac::{Hmac, Mac};
-use rand::{rngs::OsRng, Rng};
+use rand::rngs::OsRng;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::Row;
@@ -307,6 +307,7 @@ pub async fn verify_code(
         .insert_header(("Cache-Control", "no-store"))
         .json(serde_json::json!({
             "data": {
+                "sessionToken": token,
                 "student": {
                     "studentId": student_id,
                     "name": student_name,
@@ -316,7 +317,7 @@ pub async fn verify_code(
                 "expiresAt": (Utc::now() + Duration::seconds(state.config.session_absolute_secs)).to_rfc3339()
             }
         }));
-    response.add_cookie(&auth::session_cookie(
+    response.add_cookie(&session_auth::session_cookie(
         &token,
         state.config.cookie_secure,
         state.config.session_absolute_secs,
@@ -345,7 +346,7 @@ pub async fn logout(
     let mut response = HttpResponse::NoContent()
         .insert_header(("Cache-Control", "no-store"))
         .finish();
-    auth::clear_session_cookie(&mut response, state.config.cookie_secure)
+    session_auth::clear_session_cookie(&mut response, state.config.cookie_secure)
         .map_err(|_| ApiError::Internal)?;
     Ok(response)
 }

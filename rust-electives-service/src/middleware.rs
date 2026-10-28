@@ -1,6 +1,6 @@
 use actix_service::{Service, Transform};
 use actix_web::{
-    body::BoxBody,
+    body::{BoxBody, EitherBody, MessageBody},
     dev::{ServiceRequest, ServiceResponse},
     error::Error,
     http::header,
@@ -20,11 +20,12 @@ impl InternalServiceAuth {
     }
 }
 
-impl<S> Transform<S, ServiceRequest> for InternalServiceAuth
+impl<S, B> Transform<S, ServiceRequest> for InternalServiceAuth
 where
-    S: Service<ServiceRequest, Response = ServiceResponse<BoxBody>, Error = Error> + 'static,
+    S: Service<ServiceRequest, Response = ServiceResponse<B>, Error = Error> + 'static,
+    B: MessageBody + 'static,
 {
-    type Response = ServiceResponse<BoxBody>;
+    type Response = ServiceResponse<EitherBody<B>>;
     type Error = Error;
     type InitError = ();
     type Transform = InternalServiceAuthMiddleware<S>;
@@ -43,11 +44,12 @@ pub struct InternalServiceAuthMiddleware<S> {
     expected: Arc<[u8]>,
 }
 
-impl<S> Service<ServiceRequest> for InternalServiceAuthMiddleware<S>
+impl<S, B> Service<ServiceRequest> for InternalServiceAuthMiddleware<S>
 where
-    S: Service<ServiceRequest, Response = ServiceResponse<BoxBody>, Error = Error> + 'static,
+    S: Service<ServiceRequest, Response = ServiceResponse<B>, Error = Error> + 'static,
+    B: MessageBody + 'static,
 {
-    type Response = ServiceResponse<BoxBody>;
+    type Response = ServiceResponse<EitherBody<B>>;
     type Error = Error;
     type Future = LocalBoxFuture<'static, Result<Self::Response, Self::Error>>;
 
@@ -58,7 +60,10 @@ where
     fn call(&self, request: ServiceRequest) -> Self::Future {
         if request.path() == "/health" {
             let future = self.service.call(request);
-            return Box::pin(future);
+            return Box::pin(async move {
+                let response = future.await?;
+                Ok(response.map_into_left_body())
+            });
         }
 
         let provided = request
@@ -78,10 +83,13 @@ where
                         "message": "Unauthorized"
                     }
                 }));
-            return Box::pin(async move { Ok(request.into_response(response).map_into_boxed_body()) });
+            return Box::pin(async move { Ok(request.into_response(response).map_into_right_body()) });
         }
 
         let future = self.service.call(request);
-        Box::pin(future)
+        Box::pin(async move {
+            let response = future.await?;
+            Ok(response.map_into_left_body())
+        })
     }
 }

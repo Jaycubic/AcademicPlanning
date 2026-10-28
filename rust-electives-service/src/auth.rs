@@ -4,7 +4,7 @@ use hmac::{Hmac, Mac};
 use jsonwebtoken::{decode, Algorithm, DecodingKey, Validation};
 use rand::{rngs::OsRng, Rng};
 use serde::{Deserialize, Serialize};
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
@@ -62,14 +62,34 @@ pub fn require_staff(request: &HttpRequest, state: &AppState) -> Result<StaffCla
     Ok(claims)
 }
 
+/// Extract a Bearer token from the Authorization header (localStorage fallback).
+fn extract_bearer_token(request: &HttpRequest) -> Option<String> {
+    let header = request
+        .headers()
+        .get("authorization")?
+        .to_str()
+        .ok()?;
+    let token = header.strip_prefix("Bearer ")?;
+    if token.is_empty() {
+        return None;
+    }
+    Some(token.to_owned())
+}
+
 pub async fn require_student_session(
     request: &HttpRequest,
     state: &AppState,
 ) -> Result<StudentSession, ApiError> {
-    let cookie = request
-        .cookie("electives_session")
-        .ok_or(ApiError::Unauthorized("Student session required"))?;
-    let digest = Sha256::digest(cookie.value().as_bytes());
+    // Try cookie first, then fall back to Authorization: Bearer <token> header
+    // (localStorage fallback for browsers that block cookies).
+    let token_value: String = if let Some(cookie) = request.cookie("electives_session") {
+        cookie.value().to_owned()
+    } else if let Some(bearer) = extract_bearer_token(request) {
+        bearer
+    } else {
+        return Err(ApiError::Unauthorized("Student session required"));
+    };
+    let digest = Sha256::digest(token_value.as_bytes());
     let row = sqlx::query_as::<_, (Uuid, String)>(
         "SELECT id, student_id
          FROM app.elective_portal_session
@@ -276,7 +296,7 @@ pub fn make_ip_hash(state: &AppState, forwarded_ip: &str) -> Vec<u8> {
 pub fn clear_session_cookie(
     response: &mut HttpResponse,
     secure: bool,
-) -> Result<(), actix_web::cookie::CookieError> {
+) -> Result<(), actix_web::Error> {
     let cookie = Cookie::build("electives_session", "")
         .http_only(true)
         .secure(secure)
@@ -284,5 +304,5 @@ pub fn clear_session_cookie(
         .path("/api/electives-portal/v1")
         .max_age(actix_web::cookie::time::Duration::seconds(0))
         .finish();
-    response.add_removal_cookie(&cookie)
+    response.add_removal_cookie(&cookie).map_err(actix_web::Error::from)
 }

@@ -73,7 +73,15 @@ availability without verified authoritative sources.
 
 ## Local checks and release gates
 
-Run `cargo fmt --check`, `cargo check`, and `cargo test` from this directory;
+Use `make build`, `make check`, and `make test` from this directory for local
+validation. `make start`, `make stop`, `make restart`, `make status`, and
+`make logs` operate on the `rust-electives-service` systemd unit; an authorized
+operator must provision that unit separately. `make health` checks the
+loopback liveness endpoint on port `8051` by default; override `PORT` or
+`HEALTH_URL` when needed. `make run` starts the service in the foreground.
+
+The equivalent direct checks are `cargo fmt --check`, `cargo check`, and
+`cargo test`;
 run the Code package build/tests from `Code/` and the planning service tests
 from `server/`. These tools require their normal Rust and Node toolchains.
 The SQL migration is not run by the service.

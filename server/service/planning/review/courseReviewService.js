@@ -454,6 +454,41 @@ async function setDecisions(cycleId, body, user = null) {
         }, { transaction });
       }
 
+      if (decision === 'DROPPED') {
+        // Invalidate affected active student selections consistently
+        await PlanAllocation.update({
+          status: 'REMOVED',
+          status_reason: 'COURSE_DROPPED',
+          decided_at: new Date(),
+        }, {
+          where: {
+            cycle_id: cycleId,
+            batch,
+            semester_norm,
+            course_code,
+            status: 'SELECTED',
+          },
+          transaction,
+        });
+      } else if (decision === 'ACTIVE') {
+        // Restore previously dropped allocations back to ELIGIBLE
+        await PlanAllocation.update({
+          status: 'ELIGIBLE',
+          status_reason: 'COURSE_REACTIVATED',
+          decided_at: new Date(),
+        }, {
+          where: {
+            cycle_id: cycleId,
+            batch,
+            semester_norm,
+            course_code,
+            status: 'REMOVED',
+            status_reason: 'COURSE_DROPPED',
+          },
+          transaction,
+        });
+      }
+
       updatedCount++;
     }
 

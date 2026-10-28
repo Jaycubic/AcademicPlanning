@@ -696,8 +696,10 @@ async function getNeedsReselect(cycleId) {
       AND dcd.course_code = a.course_code
     WHERE a.cycle_id = :cycleId
       AND a.alloc_class = 'ELECTIVE'
-      AND a.status IN ('SELECTED', 'FORCED')
-      AND dcd.decision IN ('DROPPED', 'FROZEN')
+      AND (
+        (a.status IN ('SELECTED', 'FORCED') AND dcd.decision IN ('DROPPED', 'FROZEN'))
+        OR (a.status = 'REMOVED' AND a.status_reason = 'COURSE_DROPPED')
+      )
     ORDER BY a.batch, a.student_id, a.course_code
   `;
 

@@ -77,7 +77,7 @@ pub async fn request_code(
     apply_ip_limit(&state, &ip_hash).await?;
 
     let identity = sqlx::query(
-        "SELECT `Student Cvue No.` AS student_id, `Email ID` AS email
+        "SELECT CAST(`Student Cvue No.` AS CHAR) AS student_id, `Email ID` AS email
          FROM studentdata
          WHERE `Student Cvue No.` = ?
          LIMIT 2",
@@ -94,7 +94,11 @@ pub async fn request_code(
         return Ok(generic_response(&state, Uuid::new_v4()));
     }
     let row = &identity[0];
-    let canonical_id: Option<String> = row.try_get("student_id").ok();
+    let canonical_id: Option<String> = row
+        .try_get::<String, _>("student_id")
+        .or_else(|_| row.try_get::<i64, _>("student_id").map(|n| n.to_string()))
+        .or_else(|_| row.try_get::<i32, _>("student_id").map(|n| n.to_string()))
+        .ok();
     let email: Option<String> = row.try_get("email").ok();
     let (Some(canonical_id), Some(email)) = (canonical_id, email) else {
         return Ok(generic_response(&state, Uuid::new_v4()));

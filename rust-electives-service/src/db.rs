@@ -56,8 +56,19 @@ pub async fn validate_identity_schema(pool: &MySqlPool) -> anyhow::Result<()> {
         use sqlx::Row;
         let name: String = row.try_get("COLUMN_NAME")?;
         let data_type: String = row.try_get("DATA_TYPE")?;
-        if !matches!(
-            data_type.to_ascii_lowercase().as_str(),
+        let dt = data_type.to_ascii_lowercase();
+        if name == "Student Cvue No." {
+            if !matches!(
+                dt.as_str(),
+                "char" | "varchar" | "tinytext" | "text" | "mediumtext" | "longtext"
+                    | "int" | "integer" | "bigint" | "mediumint" | "smallint" | "tinyint" | "decimal" | "numeric"
+            ) {
+                anyhow::bail!(
+                    "MySQL studentdata.{name} has unsupported type '{data_type}'"
+                );
+            }
+        } else if !matches!(
+            dt.as_str(),
             "char" | "varchar" | "tinytext" | "text" | "mediumtext" | "longtext"
         ) {
             anyhow::bail!(

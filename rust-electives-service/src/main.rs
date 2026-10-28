@@ -64,7 +64,9 @@ async fn main() -> anyhow::Result<()> {
 fn load_environment() -> anyhow::Result<()> {
     let service_env = Path::new(".env");
     if service_env.is_file() {
-        dotenv::from_path(service_env)?;
+        if let Err(error) = dotenv::from_path(service_env) {
+            eprintln!("[warn] Failed to parse .env file with dotenv ({error}); continuing with process environment");
+        }
     }
     Ok(())
 }

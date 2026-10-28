@@ -74,7 +74,7 @@ fn load_environment() -> anyhow::Result<()> {
                     let key = key.trim();
                     let mut val = val.trim();
                     if (val.starts_with('"') && val.ends_with('"') && val.len() >= 2)
-                        || (val.starts_with(''') && val.ends_with(''') && val.len() >= 2)
+                        || (val.starts_with('\'') && val.ends_with('\'') && val.len() >= 2)
                     {
                         val = &val[1..val.len() - 1];
                     }

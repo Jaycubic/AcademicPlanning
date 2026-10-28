@@ -283,6 +283,8 @@ app.use('/api/planning', require('./routes/planningReportRoutes'));
 app.use('/api/planning', require('./routes/planningOwnershipRoutes'));
 // ===== END PLANNING ENGINE =====
 
+app.use('/api/electives-portal/v1', require('./routes/electivesPortalRoutes'));
+
 app.use('/api/foundation-core-auditing', foundationCoreAuditingRoutes);
 app.use('/api/experiential-learning-auditing', experientialLearningAuditingRoutes);
 app.use('/api/export', exportRoutes);

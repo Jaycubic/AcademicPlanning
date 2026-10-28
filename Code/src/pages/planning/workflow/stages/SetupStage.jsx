@@ -46,6 +46,7 @@ import {
   ArrowRightIcon,
 } from '@heroicons/react/24/outline';
 import { setupService } from '../../../../services/planning/setupService';
+import { notifyPlanningError } from '../../../../utils/planningToast';
 
 const SEVERITY_BADGES = {
   BLOCKER: { colorScheme: 'red', icon: ExclamationCircleIcon, label: 'BLOCKER' },
@@ -151,13 +152,7 @@ export default function SetupStage({ cycle, onDataMutated }) {
         await onDataMutated();
       }
     } catch (err) {
-      toast({
-        title: 'Save Failed',
-        description: err.message,
-        status: 'error',
-        duration: 5000,
-        isClosable: true,
-      });
+      notifyPlanningError(toast, err, 'Save Failed', { stageName: 'SETUP' });
     } finally {
       setIsSaving(false);
     }

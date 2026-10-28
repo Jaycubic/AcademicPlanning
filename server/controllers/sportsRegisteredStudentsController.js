@@ -379,11 +379,12 @@ const sportsRegisteredStudentsController = {
         cacheSportsRegisteredStudents();
         res.json({ message: response.message });
       } else {
-        res.status(400).json({ message: response.message });
+        console.warn('[SportsRegisteredStudents] importAddDrop returned failure:', response.message);
+        res.status(400).json({ message: response.message, error: response.message });
       }
     } catch (error) {
       console.error('Error importing Add/Drop data:', error);
-      res.status(500).json({ message: 'Error importing Add/Drop data', error: error.message });
+      res.status(500).json({ message: error.message || 'Error importing Add/Drop data', error: error.message });
     }
   },
 

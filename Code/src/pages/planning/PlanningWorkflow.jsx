@@ -17,6 +17,8 @@ import { StageRail } from '../../components/planning/workflow/StageRail';
 import { StageHeader } from '../../components/planning/workflow/StageHeader';
 import { StageGateBanner } from '../../components/planning/workflow/StageGateBanner';
 import { ReasonDialog } from '../../components/planning/workflow/ReasonDialog';
+import { ReopenStageDialog } from '../../components/planning/workflow/ReopenStageDialog';
+import { notifyPlanningError } from '../../utils/planningToast';
 
 import { workflowStageService } from '../../services/planning/workflowStageService';
 import { cycleService } from '../../services/planning/cycleService';
@@ -197,13 +199,7 @@ export default function PlanningWorkflow() {
       reopenDisclosure.onClose();
       await refetchStages();
     } catch (err) {
-      toast({
-        title: 'Failed to reopen stage',
-        description: err.message || 'An error occurred',
-        status: 'error',
-        duration: 4000,
-        isClosable: true,
-      });
+      notifyPlanningError(toast, err, 'Failed to reopen stage');
     } finally {
       setIsActionLoading(false);
     }
@@ -298,18 +294,14 @@ export default function PlanningWorkflow() {
         minChars={0}
       />
 
-      {/* Reopen Reason Modal (Mandatory Reason) */}
-      <ReasonDialog
+      {/* Reopen Modal */}
+      <ReopenStageDialog
         isOpen={reopenDisclosure.isOpen}
         onClose={reopenDisclosure.onClose}
         onConfirm={handleReopenStage}
-        title={`Reopen ${activeStage?.label || activeStageKey}`}
-        description="Reopening this stage will allow edits, but will mark downstream stages as STALE. An audit-logged reason is mandatory."
-        placeholder="State the reason why this stage needs to be reopened..."
-        confirmLabel="Reopen Stage"
-        confirmColorScheme="purple"
+        stageName={activeStage?.label || activeStageKey}
+        stageKey={activeStageKey}
         isLoading={isActionLoading}
-        minChars={5}
       />
     </PageShell>
   );

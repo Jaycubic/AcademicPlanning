@@ -45,6 +45,7 @@ import { SourceBadge } from '../../../../components/planning/SourceBadge';
 import { JobProgress } from '../../../../components/planning/JobProgress';
 import { ConflictsDrawer } from '../../../../components/planning/workflow/allocation/ConflictsDrawer';
 import { AllocationStudentDetailModal } from '../../../../components/planning/workflow/allocation/AllocationStudentDetailModal';
+import { notifyPlanningError } from '../../../../utils/planningToast';
 
 const PAGE_SIZE = 50;
 
@@ -124,12 +125,7 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
       });
     },
     onError: (err) => {
-      toast({
-        title: 'Allocation Failed',
-        description: err.message || 'Job execution failed',
-        status: 'error',
-        duration: 5000,
-      });
+      notifyPlanningError(toast, err, 'Allocation Failed', { stageName: 'ALLOCATION' });
     },
   });
 
@@ -209,12 +205,7 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
         onDataMutated?.();
       }
     } catch (e) {
-      toast({
-        title: 'Allocation failed',
-        description: e.response?.data?.message || e.message,
-        status: 'error',
-        duration: 5000,
-      });
+      notifyPlanningError(toast, e, 'Allocation failed', { stageName: 'ALLOCATION' });
     } finally {
       setIsStartingRun(false);
     }
@@ -233,12 +224,7 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
         duration: 4000,
       });
     } catch (e) {
-      toast({
-        title: 'Unable to complete allocation',
-        description: e.response?.data?.message || e.message,
-        status: 'error',
-        duration: 5000,
-      });
+      notifyPlanningError(toast, e, 'Unable to complete allocation', { stageName: 'ALLOCATION' });
     }
   };
 

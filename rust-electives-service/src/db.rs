@@ -1,0 +1,57 @@
+use sqlx::{mysql::MySqlPoolOptions, postgres::PgPoolOptions, MySqlPool, PgPool};
+use std::time::Duration;
+
+use crate::config::Config;
+
+pub async fn create_postgres_pool(config: &Config) -> anyhow::Result<PgPool> {
+    let pool = PgPoolOptions::new()
+        .max_connections(config.db_pool_max)
+        .acquire_timeout(Duration::from_secs(5))
+        .idle_timeout(Duration::from_secs(60))
+        .connect(&config.postgres_url)
+        .await?;
+    sqlx::query("SELECT 1").execute(&pool).await?;
+    Ok(pool)
+}
+
+pub async fn create_identity_pool(config: &Config) -> anyhow::Result<MySqlPool> {
+    let pool = MySqlPoolOptions::new()
+        .max_connections(config.mysql_pool_max)
+        .acquire_timeout(Duration::from_secs(5))
+        .idle_timeout(Duration::from_secs(60))
+        .connect(&config.mysql_url)
+        .await?;
+    sqlx::query("SELECT 1").execute(&pool).await?;
+    Ok(pool)
+}
+
+pub async fn validate_identity_schema(pool: &MySqlPool) -> anyhow::Result<()> {
+    let rows = sqlx::query(
+        "SELECT COLUMN_NAME, DATA_TYPE
+         FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'studentdata'
+           AND COLUMN_NAME IN ('Student Cvue No.', 'EmailID')",
+    )
+    .fetch_all(pool)
+    .await?;
+    if rows.len() != 2 {
+        anyhow::bail!(
+            "MySQL studentdata must expose Student Cvue No. and EmailID columns"
+        );
+    }
+
+    for row in rows {
+        use sqlx::Row;
+        let name: String = row.try_get("COLUMN_NAME")?;
+        let data_type: String = row.try_get("DATA_TYPE")?;
+        if !matches!(
+            data_type.to_ascii_lowercase().as_str(),
+            "char" | "varchar" | "tinytext" | "text" | "mediumtext" | "longtext"
+        ) {
+            anyhow::bail!(
+                "MySQL studentdata.{name} must be a character column to preserve identity values"
+            );
+        }
+    }
+    Ok(())
+}

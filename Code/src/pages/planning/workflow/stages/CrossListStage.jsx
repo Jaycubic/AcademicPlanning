@@ -28,6 +28,7 @@ import { RuleStatsRow } from '../../../../components/planning/workflow/crosslist
 import { RuleTable } from '../../../../components/planning/workflow/crosslist/RuleTable';
 import { RuleEditorDrawer } from '../../../../components/planning/workflow/crosslist/RuleEditorDrawer';
 import { MasterDiffPanel } from '../../../../components/planning/workflow/crosslist/MasterDiffPanel';
+import { notifyPlanningError } from '../../../../utils/planningToast';
 
 export default function CrossListStage({ cycle, stage, onDataMutated }) {
   const toast = useToast();
@@ -144,12 +145,7 @@ export default function CrossListStage({ cycle, stage, onDataMutated }) {
       fetchRules();
       onDataMutated?.();
     } catch (e) {
-      toast({
-        title: 'Error updating rule status',
-        description: e.response?.data?.message || e.message,
-        status: 'error',
-        duration: 4000,
-      });
+      notifyPlanningError(toast, e, 'Error updating rule status', { stageName: 'CROSSLIST' });
     }
   };
 
@@ -165,12 +161,7 @@ export default function CrossListStage({ cycle, stage, onDataMutated }) {
       fetchRules();
       onDataMutated?.();
     } catch (e) {
-      toast({
-        title: 'Error updating bulk status',
-        description: e.response?.data?.message || e.message,
-        status: 'error',
-        duration: 4000,
-      });
+      notifyPlanningError(toast, e, 'Error updating bulk status', { stageName: 'CROSSLIST' });
     }
   };
 

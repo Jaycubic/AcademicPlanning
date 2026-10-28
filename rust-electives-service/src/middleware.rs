@@ -1,0 +1,87 @@
+use actix_service::{Service, Transform};
+use actix_web::{
+    body::BoxBody,
+    dev::{ServiceRequest, ServiceResponse},
+    error::Error,
+    http::header,
+    HttpResponse,
+};
+use futures_util::future::{ok, LocalBoxFuture, Ready};
+use std::{sync::Arc, task::{Context, Poll}};
+use subtle::ConstantTimeEq;
+
+pub struct InternalServiceAuth {
+    expected: Arc<[u8]>,
+}
+
+impl InternalServiceAuth {
+    pub fn new(expected: Arc<[u8]>) -> Self {
+        Self { expected }
+    }
+}
+
+impl<S> Transform<S, ServiceRequest> for InternalServiceAuth
+where
+    S: Service<ServiceRequest, Response = ServiceResponse<BoxBody>, Error = Error> + 'static,
+{
+    type Response = ServiceResponse<BoxBody>;
+    type Error = Error;
+    type InitError = ();
+    type Transform = InternalServiceAuthMiddleware<S>;
+    type Future = Ready<Result<Self::Transform, Self::InitError>>;
+
+    fn new_transform(&self, service: S) -> Self::Future {
+        ok(InternalServiceAuthMiddleware {
+            service,
+            expected: Arc::clone(&self.expected),
+        })
+    }
+}
+
+pub struct InternalServiceAuthMiddleware<S> {
+    service: S,
+    expected: Arc<[u8]>,
+}
+
+impl<S> Service<ServiceRequest> for InternalServiceAuthMiddleware<S>
+where
+    S: Service<ServiceRequest, Response = ServiceResponse<BoxBody>, Error = Error> + 'static,
+{
+    type Response = ServiceResponse<BoxBody>;
+    type Error = Error;
+    type Future = LocalBoxFuture<'static, Result<Self::Response, Self::Error>>;
+
+    fn poll_ready(&self, context: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        self.service.poll_ready(context)
+    }
+
+    fn call(&self, request: ServiceRequest) -> Self::Future {
+        if request.path() == "/health" {
+            let future = self.service.call(request);
+            return Box::pin(future);
+        }
+
+        let provided = request
+            .headers()
+            .get("x-internal-key")
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("")
+            .as_bytes();
+        let valid = provided.len() == self.expected.len()
+            && bool::from(provided.ct_eq(self.expected.as_ref()));
+        if !valid {
+            let response = HttpResponse::Unauthorized()
+                .insert_header((header::CACHE_CONTROL, "no-store"))
+                .json(serde_json::json!({
+                    "error": {
+                        "code": "INTERNAL_AUTH_REQUIRED",
+                        "message": "Unauthorized"
+                    }
+                }));
+            return Box::pin(async move { Ok(request.into_response(response).map_into_boxed_body()) });
+        }
+
+        let future = self.service.call(request);
+        Box::pin(future)
+    }
+}

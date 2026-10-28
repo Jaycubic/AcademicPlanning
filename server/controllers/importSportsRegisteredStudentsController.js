@@ -389,22 +389,53 @@ async function importAddDropData() {
   }
 
   // Clean headers: Trim whitespace
-  const headers = values[0].map(h => h.trim());
+  const headers = values[0].map(h => (h || '').toString().trim());
   const headerMap = {};
-  headers.forEach((h, i) => headerMap[h] = i);
+  headers.forEach((h, i) => {
+    headerMap[h] = i;
+    headerMap[h.toLowerCase()] = i;
+    headerMap[h.toLowerCase().replace(/[^a-z0-9]/g, '')] = i;
+  });
 
-  // Mapping: Database Staging Field -> Google Sheet Header
-  const columnMapping = {
-    stu_num: "Student Number",
-    enrollment_status: "Enrollment Status",
-    last_modified_date: "Last Modified Date",
-    sports_course: "Sport Course",
-    term: "Term",
+  // Allowed aliases for each column
+  const columnAliases = {
+    stu_num: ["Student Number", "Student Id", "Student_Number", "Roll No", "Roll Number", "Student No"],
+    enrollment_status: ["Enrollment Status", "Enrollment_Status", "Status"],
+    last_modified_date: ["Last Modified Date", "Last Modified", "Modified Date", "Date", "Last_Modified_Date"],
+    sports_course: ["Sport Course", "Sports Course", "Course", "Sport", "Course Name"],
+    term: ["Term", "Semester", "Sem"],
   };
 
-  const missingColumns = Object.values(columnMapping).filter(c => headerMap[c] === undefined);
+  const resolvedIndices = {};
+  const missingColumns = [];
+
+  for (const [key, aliases] of Object.entries(columnAliases)) {
+    let foundIdx = undefined;
+    for (const alias of aliases) {
+      const normalized = alias.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (headerMap[alias] !== undefined) {
+        foundIdx = headerMap[alias];
+        break;
+      } else if (headerMap[alias.toLowerCase()] !== undefined) {
+        foundIdx = headerMap[alias.toLowerCase()];
+        break;
+      } else if (headerMap[normalized] !== undefined) {
+        foundIdx = headerMap[normalized];
+        break;
+      }
+    }
+    if (foundIdx === undefined) {
+      missingColumns.push(aliases[0]);
+    } else {
+      resolvedIndices[key] = foundIdx;
+    }
+  }
+
   if (missingColumns.length > 0) {
-    return { success: false, message: `The following required columns are missing in Add/Drop sheet: ${missingColumns.join(', ')}.` };
+    return {
+      success: false,
+      message: `The following required columns are missing in Add/Drop sheet: ${missingColumns.join(', ')}. Found sheet headers: [${headers.filter(Boolean).join(', ')}].`
+    };
   }
 
   const dataRows = values.slice(1);
@@ -420,9 +451,8 @@ async function importAddDropData() {
       if (!row || row.length === 0 || !row.some(cell => cell !== undefined && cell !== null && String(cell).trim())) return;
 
       const rowDict = {};
-      Object.keys(columnMapping).forEach(key => {
-        const sheetColName = columnMapping[key];
-        const colIdx = headerMap[sheetColName];
+      Object.keys(columnAliases).forEach(key => {
+        const colIdx = resolvedIndices[key];
         let val = row[colIdx];
         if (val === undefined || val === null) {
           val = '';

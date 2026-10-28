@@ -191,7 +191,14 @@ function SportsRegisteredStudents() {
       setStudentsData(data);
     } catch (error) {
       console.error('Error with Add/Drop process:', error);
-      toast({ title: 'Add/Drop Failed', description: error.message || 'Process failed', status: 'error', duration: 4000 });
+      const errorMsg = error.response?.data?.message || error.response?.data?.error || error.message || 'Process failed';
+      toast({
+        title: 'Add/Drop Failed',
+        description: errorMsg,
+        status: 'error',
+        duration: 8000,
+        isClosable: true,
+      });
     }
   };
 
@@ -235,9 +242,10 @@ function SportsRegisteredStudents() {
       } catch (error) {
         toast({
           title: 'Error loading data',
-          description: error.message,
+          description: error.response?.data?.message || error.response?.data?.error || error.message,
           status: 'error',
-          duration: 3000,
+          duration: 4000,
+          isClosable: true,
         });
       } finally {
         setIsLoading(false);
@@ -333,7 +341,13 @@ function SportsRegisteredStudents() {
       }
       onClose();
     } catch (error) {
-      toast({ title: 'Error', description: error.message, status: 'error', duration: 3000 });
+      toast({
+        title: 'Error',
+        description: error.response?.data?.message || error.response?.data?.error || error.message,
+        status: 'error',
+        duration: 4000,
+        isClosable: true,
+      });
     }
   };
 
@@ -353,7 +367,13 @@ function SportsRegisteredStudents() {
       setStudentsData(refreshedData);
       toast({ title: 'Success', description: 'Record deleted successfully', status: 'success', duration: 2000 });
     } catch (error) {
-      toast({ title: 'Error', description: error.message, status: 'error', duration: 3000 });
+      toast({
+        title: 'Error',
+        description: error.response?.data?.message || error.response?.data?.error || error.message,
+        status: 'error',
+        duration: 4000,
+        isClosable: true,
+      });
     }
     onDeleteClose();
   };

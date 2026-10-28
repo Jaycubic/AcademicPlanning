@@ -38,6 +38,7 @@ import { reviewService } from '../../../../services/planning/reviewService';
 import { workflowStageService } from '../../../../services/planning/workflowStageService';
 import { ReasonDialog } from '../../../../components/planning/workflow/ReasonDialog';
 import { StatusChip } from '../../../../components/planning/StatusChip';
+import { notifyPlanningError } from '../../../../utils/planningToast';
 
 const PAGE_SIZE = 50;
 
@@ -284,12 +285,7 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
       fetchDroppedCourses();
       onDataMutated?.();
     } catch (e) {
-      toast({
-        title: 'Action failed',
-        description: e.response?.data?.message || e.message,
-        status: 'error',
-        duration: 5000,
-      });
+      notifyPlanningError(toast, e, 'Action failed', { stageName: 'COURSE_REVIEW' });
     } finally {
       setIsApplyingAction(false);
       reasonDialog.onClose();
@@ -320,12 +316,7 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
       fetchDroppedCourses();
       onDataMutated?.();
     } catch (e) {
-      toast({
-        title: 'Reactivation failed',
-        description: e.response?.data?.message || e.message,
-        status: 'error',
-        duration: 4000,
-      });
+      notifyPlanningError(toast, e, 'Reactivation failed', { stageName: 'COURSE_REVIEW' });
     }
   };
 

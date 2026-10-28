@@ -22,6 +22,8 @@ import { StageGateBanner } from './StageGateBanner';
 import { StageEmpty } from './StageEmpty';
 import { StageError } from './StageError';
 import { StageSkeleton } from './StageSkeleton';
+import { ReopenStageDialog } from './ReopenStageDialog';
+import { notifyPlanningError } from '../../../utils/planningToast';
 
 const ALL_STAGE_KEYS = Object.values(GROUPS).flatMap((config) => config.stages);
 
@@ -31,6 +33,7 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
   const toast = useToast();
   const [searchParams] = useSearchParams();
   const [isNewCycleOpen, setIsNewCycleOpen] = useState(false);
+  const [isReopenOpen, setIsReopenOpen] = useState(false);
   const [isStageActionLoading, setIsStageActionLoading] = useState(false);
   const autoStartedStageRef = useRef(null);
   const selectedGroup = routeGroup ?? group;
@@ -125,26 +128,42 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
   };
 
   const handleStageAction = async (action) => {
+    if (action === 'reopen') {
+      setIsReopenOpen(true);
+      return;
+    }
+
     setIsStageActionLoading(true);
     try {
       if (action === 'start') {
         await workflowStageService.start(cycleId, activeStageKey);
       } else if (action === 'complete') {
         await workflowStageService.complete(cycleId, activeStageKey);
-      } else {
-        const reason = window.prompt('Why are you reopening this planning stage?');
-        if (!reason?.trim()) return;
-        await workflowStageService.reopen(cycleId, activeStageKey, { reason: reason.trim() });
       }
       await refetchStages();
     } catch (error) {
+      notifyPlanningError(toast, error, `Unable to ${action} stage`);
+    } finally {
+      setIsStageActionLoading(false);
+    }
+  };
+
+  const handleConfirmReopen = async (reason) => {
+    setIsStageActionLoading(true);
+    try {
+      await workflowStageService.reopen(cycleId, activeStageKey, { reason });
+      await refetchStages();
+      await refetchPlanningData();
+      setIsReopenOpen(false);
       toast({
-        title: `Unable to ${action} stage`,
-        description: error.message || 'The planning stage could not be updated.',
-        status: 'error',
-        duration: 5000,
+        title: 'Stage Reopened',
+        description: `Stage "${activeStage?.label ?? activeStageKey}" has been reopened. You can now modify data and re-run processes.`,
+        status: 'info',
+        duration: 4000,
         isClosable: true,
       });
+    } catch (error) {
+      notifyPlanningError(toast, error, 'Unable to reopen stage');
     } finally {
       setIsStageActionLoading(false);
     }
@@ -348,6 +367,15 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
         onClose={() => setIsNewCycleOpen(false)}
         onCreate={handleCreateCycle}
         cycles={cycles}
+      />
+
+      <ReopenStageDialog
+        isOpen={isReopenOpen}
+        onClose={() => setIsReopenOpen(false)}
+        onConfirm={handleConfirmReopen}
+        stageName={activeStage?.label ?? activeStageKey}
+        stageKey={activeStageKey}
+        isLoading={isStageActionLoading}
       />
     </Box>
   );

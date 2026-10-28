@@ -1,0 +1,159 @@
+use std::{env, net::IpAddr, str::FromStr, sync::Arc};
+
+#[derive(Clone)]
+pub struct Config {
+    pub bind_addr: IpAddr,
+    pub port: u16,
+    pub postgres_url: String,
+    pub mysql_url: String,
+    pub internal_key: Arc<[u8]>,
+    pub staff_assertion_key: Arc<[u8]>,
+    pub otp_hmac_key: Arc<[u8]>,
+    pub outbox_encryption_key: [u8; 32],
+    pub allowed_origin: String,
+    pub db_pool_max: u32,
+    pub mysql_pool_max: u32,
+    pub http_workers: usize,
+    pub max_request_bytes: usize,
+    pub request_timeout_secs: u64,
+    pub otp_ttl_secs: i64,
+    pub otp_max_attempts: i16,
+    pub otp_resend_secs: i64,
+    pub session_idle_secs: i64,
+    pub session_absolute_secs: i64,
+    pub cookie_secure: bool,
+    pub smtp_host: String,
+    pub smtp_port: u16,
+    pub smtp_user: String,
+    pub smtp_password: String,
+    pub smtp_from: String,
+    pub mail_concurrency: usize,
+    pub mail_batch_size: i64,
+    pub mail_max_attempts: i16,
+    pub rust_log: String,
+}
+
+impl Config {
+    pub fn from_env() -> anyhow::Result<Self> {
+        let bind_addr = IpAddr::from_str(
+            &env::var("ELECTIVES_BIND_ADDR").unwrap_or_else(|_| "127.0.0.1".into()),
+        )?;
+        if !bind_addr.is_loopback() {
+            anyhow::bail!("ELECTIVES_BIND_ADDR must be a loopback address");
+        }
+
+        let postgres_url = env::var("ELECTIVES_DATABASE_URL")
+            .or_else(|_| env::var("DATABASE_URL"))
+            .or_else(|_| {
+                let host = env::var("DBP_HOST").unwrap_or_else(|_| "127.0.0.1".into());
+                let port = env::var("DBP_PORT").unwrap_or_else(|_| "5432".into());
+                let name = env::var("DBP_NAME").unwrap_or_else(|_| "academicplanning".into());
+                let user = env::var("DBP_USER")?;
+                let password = env::var("DBP_PASSWORD")?;
+                Ok::<String, env::VarError>(format!(
+                    "postgres://{}:{}@{}:{}/{}",
+                    user, password, host, port, name
+                ))
+            })?;
+        if !postgres_url.starts_with("postgres://")
+            && !postgres_url.starts_with("postgresql://")
+        {
+            anyhow::bail!("Electives PostgreSQL URL has an invalid scheme");
+        }
+
+        let mysql_url = required("ELECTIVES_IDENTITY_DATABASE_URL")?;
+        if !mysql_url.starts_with("mysql://") && !mysql_url.starts_with("mariadb://") {
+            anyhow::bail!("Electives identity MySQL URL has an invalid scheme");
+        }
+
+        let config = Self {
+            bind_addr,
+            port: parse_or("ELECTIVES_PORT", 8051)?,
+            postgres_url,
+            mysql_url,
+            internal_key: required_bytes("ELECTIVES_INTERNAL_KEY")?.into(),
+            staff_assertion_key: required_bytes("ELECTIVES_STAFF_ASSERTION_KEY")?.into(),
+            otp_hmac_key: required_bytes("ELECTIVES_OTP_HMAC_KEY")?.into(),
+            outbox_encryption_key: decode_key("ELECTIVES_OUTBOX_ENCRYPTION_KEY")?,
+            allowed_origin: required("ELECTIVES_ALLOWED_ORIGIN")?,
+            db_pool_max: parse_or("ELECTIVES_DB_POOL_MAX", 6)?,
+            mysql_pool_max: parse_or("ELECTIVES_MYSQL_POOL_MAX", 3)?,
+            http_workers: parse_or("ELECTIVES_HTTP_WORKERS", 2usize)?,
+            max_request_bytes: parse_or("ELECTIVES_MAX_REQUEST_BYTES", 65_536usize)?,
+            request_timeout_secs: parse_or("ELECTIVES_REQUEST_TIMEOUT_SECS", 10u64)?,
+            otp_ttl_secs: parse_or("ELECTIVES_OTP_TTL_SECS", 600i64)?,
+            otp_max_attempts: parse_or("ELECTIVES_OTP_MAX_ATTEMPTS", 5i16)?,
+            otp_resend_secs: parse_or("ELECTIVES_OTP_RESEND_SECS", 60i64)?,
+            session_idle_secs: parse_or("ELECTIVES_SESSION_IDLE_SECS", 1800i64)?,
+            session_absolute_secs: parse_or("ELECTIVES_SESSION_ABSOLUTE_SECS", 7200i64)?,
+            cookie_secure: parse_or("ELECTIVES_COOKIE_SECURE", true)?,
+            smtp_host: required("ELECTIVES_SMTP_HOST")?,
+            smtp_port: parse_or("ELECTIVES_SMTP_PORT", 587u16)?,
+            smtp_user: required("ELECTIVES_SMTP_USER")?,
+            smtp_password: required("ELECTIVES_SMTP_PASSWORD")?,
+            smtp_from: required("ELECTIVES_SMTP_FROM")?,
+            mail_concurrency: parse_or("ELECTIVES_MAIL_CONCURRENCY", 1usize)?,
+            mail_batch_size: parse_or("ELECTIVES_MAIL_BATCH_SIZE", 10i64)?,
+            mail_max_attempts: parse_or("ELECTIVES_MAIL_MAX_ATTEMPTS", 5i16)?,
+            rust_log: env::var("RUST_LOG")
+                .unwrap_or_else(|_| "rust_electives_service=info,actix_web=info".into()),
+        };
+        if config.internal_key.len() < 32
+            || config.staff_assertion_key.len() < 32
+            || config.otp_hmac_key.len() < 32
+        {
+            anyhow::bail!("Electives authentication keys must be at least 32 bytes");
+        }
+        if config.db_pool_max == 0
+            || config.mysql_pool_max == 0
+            || config.http_workers == 0
+            || config.mail_concurrency == 0
+            || config.mail_batch_size <= 0
+            || config.max_request_bytes == 0
+            || config.otp_ttl_secs <= 0
+            || config.otp_max_attempts <= 0
+            || config.otp_resend_secs < 0
+            || config.session_idle_secs <= 0
+            || config.session_absolute_secs < config.session_idle_secs
+            || config.mail_max_attempts <= 0
+        {
+            anyhow::bail!("Electives service limits and durations must be positive and consistent");
+        }
+        Ok(config)
+    }
+}
+
+fn required(name: &str) -> anyhow::Result<String> {
+    let value = env::var(name).map_err(|_| anyhow::anyhow!("{name} is required"))?;
+    if value.trim().is_empty() {
+        anyhow::bail!("{name} must not be empty");
+    }
+    Ok(value)
+}
+
+fn required_bytes(name: &str) -> anyhow::Result<Vec<u8>> {
+    let value = required(name)?;
+    Ok(value.into_bytes())
+}
+
+fn parse_or<T: FromStr>(name: &str, default: T) -> anyhow::Result<T>
+where
+    T::Err: std::fmt::Display,
+{
+    match env::var(name) {
+        Ok(value) => value
+            .parse()
+            .map_err(|error| anyhow::anyhow!("Invalid {name}: {error}")),
+        Err(_) => Ok(default),
+    }
+}
+
+fn decode_key(name: &str) -> anyhow::Result<[u8; 32]> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let bytes = STANDARD
+        .decode(required(name)?)
+        .map_err(|_| anyhow::anyhow!("{name} must be a base64-encoded 32-byte key"))?;
+    bytes
+        .try_into()
+        .map_err(|_| anyhow::anyhow!("{name} must decode to exactly 32 bytes"))
+}

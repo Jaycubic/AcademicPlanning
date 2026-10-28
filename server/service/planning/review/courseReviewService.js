@@ -417,55 +417,77 @@ async function setDecisions(cycleId, body, user = null) {
   // Upsert decisions
   let updatedCount = 0;
   const userId = getUserId(user);
+  const transaction = await sequelize.transaction();
 
-  for (const row of rows) {
-    const { batch, semester_norm, course_code } = row;
+  try {
+    for (const row of rows) {
+      const { batch, semester_norm, course_code } = row;
 
-    if (!batch || !semester_norm || !course_code) {
-      continue;
-    }
+      if (!batch || !semester_norm || !course_code) {
+        continue;
+      }
 
-    const [decisionRow] = await PlanCourseDecision.findOrCreate({
-      where: {
-        cycle_id: cycleId,
-        batch,
-        semester_norm,
-        course_code,
-      },
-      defaults: {
-        decision,
-        reason_code,
-        reason,
-        decided_by: userId,
-        decided_at: new Date(),
-      },
-    });
-
-    if (decisionRow.decision !== decision) {
-      await decisionRow.update({
-        decision,
-        reason_code,
-        reason,
-        decided_by: userId,
-        decided_at: new Date(),
+      const [decisionRow] = await PlanCourseDecision.findOrCreate({
+        where: {
+          cycle_id: cycleId,
+          batch,
+          semester_norm,
+          course_code,
+        },
+        defaults: {
+          decision,
+          reason_code,
+          reason,
+          decided_by: userId,
+          decided_at: new Date(),
+        },
+        transaction,
       });
+
+      if (decisionRow.decision !== decision) {
+        await decisionRow.update({
+          decision,
+          reason_code,
+          reason,
+          decided_by: userId,
+          decided_at: new Date(),
+        }, { transaction });
+      }
+
+      updatedCount++;
     }
 
-    updatedCount++;
+    await bumpVersion(cycleId, 'COURSE_REVIEW', transaction);
+
+    await logChangeSet({
+      cycleId,
+      changeSetId: `review-decisions-${Date.now()}`,
+      actor: user,
+      operationType: 'SET_COURSE_DECISION',
+      reason: reason || `Bulk set ${decision}`,
+      affectedCount: updatedCount,
+      metadata: { decision, reason_code },
+      transaction,
+    });
+    await transaction.commit();
+  } catch (error) {
+    if (!transaction.finished) {
+      await transaction.rollback();
+    }
+    const databaseError = error.original || error.parent;
+    if (
+      databaseError?.code === '23514'
+      && String(databaseError.message || '').includes('portal selection is locked')
+    ) {
+      const conflict = new Error(
+        'A selected elective is locked by planning. Unlock or resolve that allocation before dropping the course.'
+      );
+      conflict.status = 409;
+      conflict.code = 'PORTAL_SELECTION_LOCKED';
+      throw conflict;
+    }
+    throw error;
   }
-
-  // Bump version and audit
-  await bumpVersion(cycleId, 'COURSE_REVIEW');
-
-  await logChangeSet({
-    cycleId,
-    changeSetId: `review-decisions-${Date.now()}`,
-    actor: user,
-    operationType: 'SET_COURSE_DECISION',
-    reason: reason || `Bulk set ${decision}`,
-    affectedCount: updatedCount,
-    metadata: { decision, reason_code },
-  });
 
   return { updated: updatedCount };
 }

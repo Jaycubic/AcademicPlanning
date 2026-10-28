@@ -122,6 +122,10 @@ class SportsRegisteredStudentsService {
   }
 
   handleError(error) {
+    const serverMessage = error.response?.data?.message || error.response?.data?.error;
+    if (serverMessage) {
+      error.message = serverMessage;
+    }
     const errorDetails = {
       message: error.message,
       status: error.response?.status,

@@ -44,6 +44,7 @@ import { workflowStageService } from '../../../../services/planning/workflowStag
 import { ForceAllocateDrawer } from '../../../../components/planning/workflow/electives/ForceAllocateDrawer';
 import { ImportWizard } from '../../../../components/planning/workflow/electives/ImportWizard';
 import { StatusChip } from '../../../../components/planning/StatusChip';
+import { notifyPlanningError } from '../../../../utils/planningToast';
 
 const PAGE_SIZE = 50;
 
@@ -237,12 +238,7 @@ export default function ElectivesStage({ cycle, stage, onDataMutated }) {
       fetchNeedsReselect();
       onDataMutated?.();
     } catch (e) {
-      toast({
-        title: 'Force allocation failed',
-        description: e.response?.data?.message || e.message,
-        status: 'error',
-        duration: 5000,
-      });
+      notifyPlanningError(toast, e, 'Force allocation failed', { stageName: 'ELECTIVES' });
     } finally {
       setIsForcing(false);
     }

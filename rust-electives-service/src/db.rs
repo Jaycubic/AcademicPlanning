@@ -19,12 +19,14 @@ pub async fn create_postgres_pool(config: &Config) -> anyhow::Result<PgPool> {
 }
 
 pub async fn create_identity_pool(config: &Config) -> anyhow::Result<MySqlPool> {
-    let options = MySqlConnectOptions::new()
+    let mut options = MySqlConnectOptions::new()
         .host(&config.mysql_host)
         .port(config.mysql_port)
         .database(&config.mysql_database)
-        .username(&config.mysql_user)
-        .password(&config.mysql_password);
+        .username(&config.mysql_user);
+    if !config.mysql_password.trim().is_empty() {
+        options = options.password(&config.mysql_password);
+    }
     let pool = MySqlPoolOptions::new()
         .max_connections(config.mysql_pool_max)
         .acquire_timeout(Duration::from_secs(5))

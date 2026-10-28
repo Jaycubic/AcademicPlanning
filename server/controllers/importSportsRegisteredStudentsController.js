@@ -397,23 +397,19 @@ async function importAddDropData() {
     headerMap[h.toLowerCase().replace(/[^a-z0-9]/g, '')] = i;
   });
 
-  // Required columns in Add/Drop sheet
-  const requiredColumnAliases = {
+  // Allowed aliases for each column (all required)
+  const columnAliases = {
     stu_num: ["Student Number", "Student Id", "Student_Number", "Roll No", "Roll Number", "Student No"],
     enrollment_status: ["Enrollment Status", "Enrollment_Status", "Status"],
     last_modified_date: ["Last Modified Date", "Last Modified", "Modified Date", "Date", "Last_Modified_Date"],
     sports_course: ["Sport Course", "Sports Course", "Course", "Sport", "Course Name"],
-  };
-
-  // Optional columns in Add/Drop sheet (if missing, term will be resolved from student's existing registration)
-  const optionalColumnAliases = {
     term: ["Term", "Semester", "Sem"],
   };
 
   const resolvedIndices = {};
   const missingColumns = [];
 
-  for (const [key, aliases] of Object.entries(requiredColumnAliases)) {
+  for (const [key, aliases] of Object.entries(columnAliases)) {
     let foundIdx = undefined;
     for (const alias of aliases) {
       const normalized = alias.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -431,26 +427,6 @@ async function importAddDropData() {
     if (foundIdx === undefined) {
       missingColumns.push(aliases[0]);
     } else {
-      resolvedIndices[key] = foundIdx;
-    }
-  }
-
-  for (const [key, aliases] of Object.entries(optionalColumnAliases)) {
-    let foundIdx = undefined;
-    for (const alias of aliases) {
-      const normalized = alias.toLowerCase().replace(/[^a-z0-9]/g, '');
-      if (headerMap[alias] !== undefined) {
-        foundIdx = headerMap[alias];
-        break;
-      } else if (headerMap[alias.toLowerCase()] !== undefined) {
-        foundIdx = headerMap[alias.toLowerCase()];
-        break;
-      } else if (headerMap[normalized] !== undefined) {
-        foundIdx = headerMap[normalized];
-        break;
-      }
-    }
-    if (foundIdx !== undefined) {
       resolvedIndices[key] = foundIdx;
     }
   }
@@ -475,27 +451,20 @@ async function importAddDropData() {
       if (!row || row.length === 0 || !row.some(cell => cell !== undefined && cell !== null && String(cell).trim())) return;
 
       const rowDict = {};
-      for (const key of ['stu_num', 'enrollment_status', 'last_modified_date', 'sports_course']) {
+      Object.keys(columnAliases).forEach(key => {
         const colIdx = resolvedIndices[key];
         let val = row[colIdx];
         if (val === undefined || val === null) {
           val = '';
         }
         rowDict[key] = val.toString().trim();
-      }
+      });
 
-      let term = null;
-      if (resolvedIndices.term !== undefined) {
-        const rawTerm = row[resolvedIndices.term];
-        if (rawTerm !== undefined && rawTerm !== null && String(rawTerm).trim() !== '') {
-          term = parseSportsTerm(rawTerm);
-          if (term === null) {
-            invalidTermRows.push(idx + 2);
-            return;
-          }
-        }
+      const term = parseSportsTerm(rowDict.term);
+      if (term === null) {
+        invalidTermRows.push(idx + 2);
+        return;
       }
-
       const rowData = {
         stu_num: rowDict.stu_num,
         enrollment_status: rowDict.enrollment_status,
@@ -508,7 +477,7 @@ async function importAddDropData() {
     });
 
     if (invalidTermRows.length > 0) {
-      return { success: false, message: `Term must be a positive number when provided. Invalid Add/Drop row(s): ${invalidTermRows.slice(0, 10).join(', ')}.` };
+      return { success: false, message: `Term is required and must be a positive number. Invalid Add/Drop row(s): ${invalidTermRows.slice(0, 10).join(', ')}.` };
     }
     const disqualifiedKeys = await getDisqualifiedStudentKeysFromTracking(
       upsertDataList.map(row => row.stu_num)
@@ -520,6 +489,17 @@ async function importAddDropData() {
       !disqualifiedKeys.has(studentNumberKey(row.stu_num))
     );
     console.log(`[ImportAddDrop] Prepared ${upsertDataList.length} eligible rows; excluded ${excludedCount} ineligible rows.`);
+
+    // Ensure 'term' column exists on sports_add_drop_staging before bulk insert
+    try {
+      await sequelize.query('ALTER TABLE app.sports_add_drop_staging ADD COLUMN IF NOT EXISTS term NUMERIC;');
+    } catch (_) {
+      try {
+        await sequelize.query('ALTER TABLE sports_add_drop_staging ADD COLUMN IF NOT EXISTS term NUMERIC;');
+      } catch (alterErr) {
+        console.warn('[ImportAddDrop] Could not auto-add term column:', alterErr.message);
+      }
+    }
 
     // Use Transaction to populate Staging
     await sequelize.transaction(async (t) => {

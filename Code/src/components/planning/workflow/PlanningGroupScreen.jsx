@@ -9,7 +9,7 @@ import SetupStage from '../../../pages/planning/workflow/stages/SetupStage';
 import CrossListStage from '../../../pages/planning/workflow/stages/CrossListStage';
 import AllocationStage from '../../../pages/planning/workflow/stages/AllocationStage';
 import CourseReviewStage from '../../../pages/planning/workflow/stages/CourseReviewStage';
-import ElectivesStage from '../../../pages/planning/workflow/stages/ElectivesStage';
+// ElectivesStage superseded by embedded subpanel in AllocationStage
 import { CapacityStage } from '../../../pages/planning/workflow/stages/CapacityStage';
 import SectioningStage from '../../../pages/planning/workflow/stages/SectioningStage';
 import FacultyStage from '../../../pages/planning/workflow/stages/FacultyStage';
@@ -265,7 +265,7 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
     }
 
     if (selectedGroup === 'allocate' && activeStageKey === 'ELECTIVES') {
-      return <ElectivesStage cycle={cycle} stage={activeStage} onDataMutated={refetchPlanningData} />;
+      return <AllocationStage cycle={cycle} stage={activeStage} onDataMutated={refetchPlanningData} initialTab="electives" />;
     }
 
     if (selectedGroup === 'allocate' && activeStageKey === 'CAPACITY') {

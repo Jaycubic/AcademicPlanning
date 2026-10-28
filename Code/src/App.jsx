@@ -63,7 +63,6 @@ const SportsMasterClassRegistrationSettings = lazy(() => import('./pages/SportsM
 const PlanningCockpit = lazy(() => import('./pages/planning/PlanningCockpit'))
 const PlanningGroupScreen = lazy(() => import('./components/planning/workflow/PlanningGroupScreen'))
 const ElectivesPortal = lazy(() => import('./pages/ElectivesPortal'))
-const ElectivesPortalAdmin = lazy(() => import('./pages/ElectivesPortalAdmin'))
 // ===== END PLANNING ENGINE =====
 
 // Loading fallback component (restored to Chakra for theme consistency)
@@ -207,7 +206,7 @@ function App() {
             <Route path="/planning/:cycleId" element={<PlanningCockpit />} />
             <Route path="/planning/:cycleId/:stage" element={<PlanningCockpit />} />
             <Route path="/planning/*" element={<Navigate to="/planning/prepare" replace />} />
-            <Route path="/course-electives/admin" element={<ElectivesPortalAdmin />} />
+            <Route path="/course-electives/admin" element={<Navigate to="/planning/allocate?tab=electives" replace />} />
             {/* ===== END PLANNING ENGINE ===== */}
             <Route path="/" element={<Dashboard />} />
           </Route>

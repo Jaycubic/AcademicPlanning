@@ -46,7 +46,6 @@ export const NAVIGATION_DATA = [
       { name: 'Prepare', href: '/planning/prepare', icon: ClipboardDocumentCheckIcon, roles: ['admin'], activePrefixes: ['/planning/prepare'], landingRoles: ['admin'] },
       { name: 'Allocate', href: '/planning/allocate', icon: UsersIcon, roles: ['admin'], activePrefixes: ['/planning/allocate'] },
       { name: 'Build', href: '/planning/build', icon: TableCellsIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'], activePrefixes: ['/planning/build'], landingRoles: ['Faculty', 'user', 'AdminLite'] },
-      { name: 'Course Electives', href: '/course-electives/admin', icon: AcademicCapIcon, roles: ['admin'] },
     ],
   },
 

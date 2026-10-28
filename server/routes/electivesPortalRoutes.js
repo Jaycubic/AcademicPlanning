@@ -42,6 +42,8 @@ async function proxyToRust(req, res) {
   };
   const origin = req.get('origin');
   if (origin) headers.origin = origin;
+  const authHeader = req.get('authorization');
+  if (authHeader) headers.authorization = authHeader;
   if (req.cookies?.electives_session) {
     headers.cookie = `electives_session=${encodeURIComponent(req.cookies.electives_session)}`;
   }

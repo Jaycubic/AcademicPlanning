@@ -1,5 +1,7 @@
 // Code/src/pages/planning/workflow/stages/AllocationStage.jsx
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { ElectiveSelectionPanel } from '../../../../components/planning/workflow/allocation/ElectiveSelectionPanel';
 import {
   Box,
   Flex,
@@ -49,9 +51,18 @@ import { notifyPlanningError } from '../../../../utils/planningToast';
 
 const PAGE_SIZE = 50;
 
-export default function AllocationStage({ cycle, stage, onDataMutated }) {
+export default function AllocationStage({ cycle, stage, onDataMutated, initialTab }) {
   const toast = useToast();
   const cycleId = cycle?.id;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlTab = searchParams.get('tab');
+  const [topTab, setTopTab] = useState(initialTab || (urlTab === 'electives' ? 'electives' : 'grid'));
+
+  useEffect(() => {
+    if (initialTab) {
+      setTopTab(initialTab);
+    }
+  }, [initialTab]);
 
   // ── Grid data & pagination ──────────────────────────────────────────────
   const [data, setData] = useState({ data: [], total: 0, page: 1, pages: 1 });
@@ -364,7 +375,45 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
   return (
     <Box p={0}>
       <VStack align="stretch" spacing={3}>
-        {/* Real-time Job Progress */}
+        {/* Top-Level Allocation Section Toggle */}
+        <Flex justify="space-between" align="center" bg="white" p={2} border="1px solid" borderColor="gray.200" borderRadius="md">
+          <ButtonGroup size="sm" isAttached variant="outline">
+            <Button
+              colorScheme={topTab === 'grid' ? 'blue' : 'gray'}
+              variant={topTab === 'grid' ? 'solid' : 'outline'}
+              onClick={() => {
+                setTopTab('grid');
+                const nextParams = new URLSearchParams(searchParams);
+                nextParams.delete('tab');
+                setSearchParams(nextParams, { replace: true });
+              }}
+            >
+              Allocation Grid
+            </Button>
+            <Button
+              colorScheme={topTab === 'electives' ? 'blue' : 'gray'}
+              variant={topTab === 'electives' ? 'solid' : 'outline'}
+              onClick={() => {
+                setTopTab('electives');
+                const nextParams = new URLSearchParams(searchParams);
+                nextParams.set('tab', 'electives');
+                setSearchParams(nextParams, { replace: true });
+              }}
+            >
+              Student Elective Selection
+            </Button>
+          </ButtonGroup>
+        </Flex>
+
+        {topTab === 'electives' ? (
+          <ElectiveSelectionPanel
+            cycle={cycle}
+            stage={stage}
+            onDataMutated={onDataMutated}
+          />
+        ) : (
+          <>
+            {/* Real-time Job Progress */}
         {isJobRunning && (
           <JobProgress
             jobId={activeJobId}
@@ -596,6 +645,8 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
             </HStack>
           </Flex>
         </Box>
+          </>
+        )}
       </VStack>
 
       {/* Conflicts Drawer */}

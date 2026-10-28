@@ -6,7 +6,7 @@ export const GROUPS = {
   },
   allocate: {
     label: 'Allocate',
-    stages: ['ALLOCATION', 'COURSE_REVIEW', 'ELECTIVES', 'CAPACITY'],
+    stages: ['ALLOCATION', 'COURSE_REVIEW', 'CAPACITY'],
     path: '/planning/allocate',
   },
   build: {
@@ -37,11 +37,10 @@ export const STAGE_NUMBER = {
   CROSSLIST: 2,
   ALLOCATION: 3,
   COURSE_REVIEW: 4,
-  ELECTIVES: 5,
-  CAPACITY: 6,
-  SECTIONING: 7,
-  FACULTY: 8,
-  FINAL: 9,
+  CAPACITY: 5,
+  SECTIONING: 6,
+  FACULTY: 7,
+  FINAL: 8,
 };
 
 export const STAGE_COPY = {

@@ -16,6 +16,16 @@ router.get('/cycles/:id/electives/credit-shortfall', validateToken, electivesCon
 router.get('/cycles/:id/electives/needs-reselect', validateToken, electivesController.getNeedsReselect);
 router.post('/cycles/:id/electives/low-enrolment/drop', validateToken, requireAdmin, electivesController.dropLowEnrolment);
 
+// Selection Window & Configuration routes
+router.get('/cycles/:id/electives/selection-config', validateToken, electivesController.getSelectionConfig);
+router.put('/cycles/:id/electives/selection-config', validateToken, requireAdmin, electivesController.saveSelectionConfig);
+router.get('/cycles/:id/electives/selection-config/preview', validateToken, electivesController.getSelectionPreview);
+router.post('/cycles/:id/electives/selection-config/publish', validateToken, requireAdmin, electivesController.publishSelectionWindow);
+router.post('/cycles/:id/electives/selection-config/pause', validateToken, requireAdmin, electivesController.pauseSelectionWindow);
+router.post('/cycles/:id/electives/selection-config/resume', validateToken, requireAdmin, electivesController.resumeSelectionWindow);
+router.post('/cycles/:id/electives/selection-config/close', validateToken, requireAdmin, electivesController.closeSelectionWindow);
+
+
 // Import routes
 router.post('/cycles/:id/electives/import/sheet', validateToken, requireAdmin, electivesController.importFromSheet);
 router.post('/cycles/:id/electives/import/upload', validateToken, requireAdmin, electivesController.importFromUpload);

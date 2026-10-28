@@ -240,6 +240,112 @@ const electivesController = {
       return res.status(status).json({ message: err.message, code: err.code });
     }
   },
+
+  /**
+   * GET /api/planning/cycles/:id/electives/selection-config
+   */
+  async getSelectionConfig(req, res) {
+    try {
+      const cycleId = parseInt(req.params.id, 10);
+      const result = await electiveService.getSelectionConfig(cycleId);
+      return res.json({ data: result });
+    } catch (err) {
+      console.error('[electivesController.getSelectionConfig]', err);
+      const status = err.status || 500;
+      return res.status(status).json({ message: err.message, code: err.code });
+    }
+  },
+
+  /**
+   * PUT /api/planning/cycles/:id/electives/selection-config
+   */
+  async saveSelectionConfig(req, res) {
+    try {
+      const cycleId = parseInt(req.params.id, 10);
+      const result = await electiveService.saveSelectionConfig(cycleId, req.body, req.user);
+      return res.json({ data: result });
+    } catch (err) {
+      console.error('[electivesController.saveSelectionConfig]', err);
+      const status = err.status || 500;
+      return res.status(status).json({ message: err.message, code: err.code });
+    }
+  },
+
+  /**
+   * GET /api/planning/cycles/:id/electives/selection-config/preview
+   */
+  async getSelectionPreview(req, res) {
+    try {
+      const cycleId = parseInt(req.params.id, 10);
+      const result = await electiveService.getSelectionPreview(cycleId);
+      return res.json({ data: result });
+    } catch (err) {
+      console.error('[electivesController.getSelectionPreview]', err);
+      const status = err.status || 500;
+      return res.status(status).json({ message: err.message, code: err.code });
+    }
+  },
+
+  /**
+   * POST /api/planning/cycles/:id/electives/selection-config/publish
+   */
+  async publishSelectionWindow(req, res) {
+    try {
+      const cycleId = parseInt(req.params.id, 10);
+      const result = await electiveService.publishSelectionWindow(cycleId, req.user);
+      return res.json({ data: result });
+    } catch (err) {
+      console.error('[electivesController.publishSelectionWindow]', err);
+      const status = err.status || 500;
+      return res.status(status).json({ message: err.message, code: err.code });
+    }
+  },
+
+  /**
+   * POST /api/planning/cycles/:id/electives/selection-config/pause
+   */
+  async pauseSelectionWindow(req, res) {
+    try {
+      const cycleId = parseInt(req.params.id, 10);
+      const result = await electiveService.pauseSelectionWindow(cycleId, req.user);
+      return res.json({ data: result });
+    } catch (err) {
+      console.error('[electivesController.pauseSelectionWindow]', err);
+      const status = err.status || 500;
+      return res.status(status).json({ message: err.message, code: err.code });
+    }
+  },
+
+  /**
+   * POST /api/planning/cycles/:id/electives/selection-config/resume
+   */
+  async resumeSelectionWindow(req, res) {
+    try {
+      const cycleId = parseInt(req.params.id, 10);
+      const result = await electiveService.resumeSelectionWindow(cycleId, req.user);
+      return res.json({ data: result });
+    } catch (err) {
+      console.error('[electivesController.resumeSelectionWindow]', err);
+      const status = err.status || 500;
+      return res.status(status).json({ message: err.message, code: err.code });
+    }
+  },
+
+  /**
+   * POST /api/planning/cycles/:id/electives/selection-config/close
+   */
+  async closeSelectionWindow(req, res) {
+    try {
+      const cycleId = parseInt(req.params.id, 10);
+      const result = await electiveService.closeSelectionWindow(cycleId, req.user);
+      return res.json({ data: result });
+    } catch (err) {
+      console.error('[electivesController.closeSelectionWindow]', err);
+      const status = err.status || 500;
+      return res.status(status).json({ message: err.message, code: err.code });
+    }
+  },
+
 };
 
 module.exports = electivesController;

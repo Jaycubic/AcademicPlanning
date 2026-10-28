@@ -106,6 +106,56 @@ export const electivesService = {
   /**
    * Direct download link for stage Excel export
    */
+
+  /**
+   * GET /cycles/:id/electives/selection-config
+   */
+  async getSelectionConfig(cycleId) {
+    return api('GET', `/cycles/${cycleId}/electives/selection-config`);
+  },
+
+  /**
+   * PUT /cycles/:id/electives/selection-config
+   */
+  async saveSelectionConfig(cycleId, body) {
+    return api('PUT', `/cycles/${cycleId}/electives/selection-config`, body);
+  },
+
+  /**
+   * GET /cycles/:id/electives/selection-config/preview
+   */
+  async getSelectionPreview(cycleId) {
+    return api('GET', `/cycles/${cycleId}/electives/selection-config/preview`);
+  },
+
+  /**
+   * POST /cycles/:id/electives/selection-config/publish
+   */
+  async publishSelectionWindow(cycleId) {
+    return api('POST', `/cycles/${cycleId}/electives/selection-config/publish`);
+  },
+
+  /**
+   * POST /cycles/:id/electives/selection-config/pause
+   */
+  async pauseSelectionWindow(cycleId) {
+    return api('POST', `/cycles/${cycleId}/electives/selection-config/pause`);
+  },
+
+  /**
+   * POST /cycles/:id/electives/selection-config/resume
+   */
+  async resumeSelectionWindow(cycleId) {
+    return api('POST', `/cycles/${cycleId}/electives/selection-config/resume`);
+  },
+
+  /**
+   * POST /cycles/:id/electives/selection-config/close
+   */
+  async closeSelectionWindow(cycleId) {
+    return api('POST', `/cycles/${cycleId}/electives/selection-config/close`);
+  },
+
   exportUrl(cycleId) {
     return `/api/planning/cycles/${cycleId}/stages/ELECTIVES/export`;
   },

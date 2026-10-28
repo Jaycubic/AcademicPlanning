@@ -978,7 +978,319 @@ registerStageExport('ELECTIVES', async (cycle, query, wb, stage) => {
   await exportStudentElectiveMatrix(cycle.id, query, wb);
 });
 
+
+/**
+ * Returns elective selection configuration attached to the plan cycle.
+ */
+async function getSelectionConfig(cycleId) {
+  const { PlanCycle, PlanAllocation } = require('../../../models/planning');
+  const cycle = await PlanCycle.findByPk(cycleId);
+  if (!cycle) {
+    const error = new Error(`Cycle ${cycleId} not found`);
+    error.status = 404;
+    throw error;
+  }
+
+  // Derive available terms and batches from allocation
+  const termsResult = await PlanAllocation.findAll({
+    where: { cycle_id: cycleId, alloc_class: 'ELECTIVE' },
+    attributes: [
+      [PlanAllocation.sequelize.fn('DISTINCT', PlanAllocation.sequelize.col('semester_norm')), 'semester_norm']
+    ],
+    raw: true,
+  });
+  const availableTerms = termsResult.map(r => r.semester_norm).filter(Boolean);
+  const availableBatches = cycle.config?.allocation?.batches || [];
+
+  const existingConfig = cycle.config?.elective_selection || {};
+
+  const defaultConfig = {
+    status: 'DRAFT',
+    opens_at: new Date().toISOString(),
+    closes_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+    display_timezone: 'Asia/Kolkata',
+    target_mode: 'BATCHES',
+    target_batches: availableBatches,
+    target_students: [],
+    target_terms: availableTerms,
+    policy_by_program_level: {
+      UG: { minimum_target_credits: 18.0 },
+      BDES: { minimum_target_credits: 18.0 },
+      PG: { minimum_target_credits: 18.0 },
+      MSC: { minimum_target_credits: 18.0 },
+    },
+    maximum_elective_count: null,
+    group_rules: {},
+    published_at: null,
+    published_by: null,
+  };
+
+  return {
+    cycleId,
+    academicYear: cycle.academic_year,
+    annexureAcademicYear: cycle.annexure_academic_year,
+    cycleStatus: cycle.status,
+    availableBatches,
+    availableTerms,
+    config: {
+      ...defaultConfig,
+      ...existingConfig,
+    },
+  };
+}
+
+/**
+ * Updates elective selection configuration.
+ */
+async function saveSelectionConfig(cycleId, body, user = null) {
+  const { PlanCycle } = require('../../../models/planning');
+  const cycle = await PlanCycle.findByPk(cycleId);
+  if (!cycle) {
+    const error = new Error(`Cycle ${cycleId} not found`);
+    error.status = 404;
+    throw error;
+  }
+
+  const existing = cycle.config?.elective_selection || {};
+  const currentStatus = existing.status || 'DRAFT';
+
+  // Validation
+  const scopeBatches = cycle.config?.allocation?.batches || [];
+  if (body.target_batches && Array.isArray(body.target_batches)) {
+    for (const b of body.target_batches) {
+      if (!scopeBatches.includes(b)) {
+        const error = new Error(`Batch "${b}" is not in the scope of this planning cycle`);
+        error.status = 400;
+        throw error;
+      }
+    }
+  }
+
+  if (body.opens_at && body.closes_at) {
+    const openTime = new Date(body.opens_at).getTime();
+    const closeTime = new Date(body.closes_at).getTime();
+    if (closeTime <= openTime) {
+      const error = new Error('Closing time must be after opening time');
+      error.status = 400;
+      throw error;
+    }
+  }
+
+  const updatedConfig = {
+    ...existing,
+    status: currentStatus,
+    opens_at: body.opens_at || existing.opens_at || new Date().toISOString(),
+    closes_at: body.closes_at || existing.closes_at || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+    display_timezone: body.display_timezone || 'Asia/Kolkata',
+    target_mode: body.target_mode || existing.target_mode || 'BATCHES',
+    target_batches: body.target_batches !== undefined ? body.target_batches : (existing.target_batches || scopeBatches),
+    target_students: body.target_students !== undefined ? body.target_students : (existing.target_students || []),
+    target_terms: body.target_terms !== undefined ? body.target_terms : (existing.target_terms || []),
+    policy_by_program_level: body.policy_by_program_level || existing.policy_by_program_level || {
+      UG: { minimum_target_credits: 18.0 },
+      BDES: { minimum_target_credits: 18.0 },
+      PG: { minimum_target_credits: 18.0 },
+      MSC: { minimum_target_credits: 18.0 },
+    },
+    maximum_elective_count: body.maximum_elective_count !== undefined ? body.maximum_elective_count : existing.maximum_elective_count,
+    group_rules: body.group_rules || existing.group_rules || {},
+    updated_at: new Date().toISOString(),
+    updated_by: getUserId(user),
+  };
+
+  const newCycleConfig = {
+    ...(cycle.config || {}),
+    elective_selection: updatedConfig,
+  };
+
+  await cycle.update({ config: newCycleConfig });
+  return updatedConfig;
+}
+
+/**
+ * Returns preflight preview metrics before publishing.
+ */
+async function getSelectionPreview(cycleId) {
+  const { PlanCycle, PlanAllocation } = require('../../../models/planning');
+  const sequelize = PlanAllocation.sequelize;
+  const cycle = await PlanCycle.findByPk(cycleId);
+  if (!cycle) {
+    const error = new Error(`Cycle ${cycleId} not found`);
+    error.status = 404;
+    throw error;
+  }
+
+  const config = cycle.config?.elective_selection || {};
+  const targetBatches = config.target_batches || cycle.config?.allocation?.batches || [];
+  const targetStudents = config.target_students || [];
+  const targetMode = config.target_mode || 'BATCHES';
+
+  let studentScopeClause = '';
+  const replacements = { cycleId };
+
+  if (targetMode === 'STUDENTS' && targetStudents.length > 0) {
+    studentScopeClause = 'AND a.student_id IN (:targetStudents)';
+    replacements.targetStudents = targetStudents;
+  } else if (targetBatches.length > 0) {
+    studentScopeClause = 'AND a.batch IN (:targetBatches)';
+    replacements.targetBatches = targetBatches;
+  }
+
+  const [stats] = await sequelize.query(`
+    SELECT
+      COUNT(DISTINCT a.student_id) AS total_students_targeted,
+      COUNT(DISTINCT CASE WHEN a.status = 'ELIGIBLE' THEN a.student_id END) AS students_with_eligible_options,
+      COUNT(DISTINCT CASE WHEN a.status = 'SELECTED' THEN a.student_id END) AS students_selected,
+      COUNT(DISTINCT a.course_code) AS total_elective_courses,
+      COUNT(DISTINCT CASE WHEN dcd.decision = 'ACTIVE' THEN a.course_code END) AS active_courses,
+      COUNT(DISTINCT CASE WHEN dcd.decision = 'DROPPED' THEN a.course_code END) AS dropped_courses,
+      COUNT(DISTINCT CASE WHEN dcd.decision IS NULL THEN a.course_code END) AS missing_decision_courses
+    FROM app.plan_allocation a
+    LEFT JOIN app.plan_course_decision dcd
+      ON dcd.cycle_id = a.cycle_id
+     AND dcd.batch = a.batch
+     AND dcd.semester_norm = a.semester_norm
+     AND dcd.course_code = a.course_code
+    WHERE a.cycle_id = :cycleId
+      AND a.alloc_class = 'ELECTIVE'
+      ${studentScopeClause}
+  `, { replacements, type: QueryTypes.SELECT });
+
+  return {
+    totalStudentsTargeted: Number(stats?.total_students_targeted) || 0,
+    studentsWithEligibleOptions: Number(stats?.students_with_eligible_options) || 0,
+    studentsSelected: Number(stats?.students_selected) || 0,
+    totalElectiveCourses: Number(stats?.total_elective_courses) || 0,
+    activeCourses: Number(stats?.active_courses) || 0,
+    droppedCourses: Number(stats?.dropped_courses) || 0,
+    missingDecisionCourses: Number(stats?.missing_decision_courses) || 0,
+    readyToPublish: (Number(stats?.total_students_targeted) > 0) && (Number(stats?.missing_decision_courses) === 0),
+  };
+}
+
+/**
+ * Explicitly publishes the selection window after validation.
+ */
+async function publishSelectionWindow(cycleId, user = null) {
+  const { PlanCycle } = require('../../../models/planning');
+  const cycle = await PlanCycle.findByPk(cycleId);
+  if (!cycle) {
+    const error = new Error(`Cycle ${cycleId} not found`);
+    error.status = 404;
+    throw error;
+  }
+
+  const preview = await getSelectionPreview(cycleId);
+  if (preview.totalStudentsTargeted === 0) {
+    const error = new Error('No students targeted in this selection window');
+    error.status = 400;
+    throw error;
+  }
+  if (preview.missingDecisionCourses > 0) {
+    const error = new Error(`Cannot publish: ${preview.missingDecisionCourses} elective course(s) have missing decisions. Mark them ACTIVE or DROPPED in Course Review first.`);
+    error.status = 400;
+    throw error;
+  }
+
+  const existing = cycle.config?.elective_selection || {};
+  const now = new Date();
+  const openTime = new Date(existing.opens_at || now);
+  const closeTime = new Date(existing.closes_at || (now.getTime() + 7 * 86400000));
+
+  let newStatus = 'PUBLISHED';
+  if (now >= openTime && now < closeTime) {
+    newStatus = 'OPEN';
+  }
+
+  const updatedConfig = {
+    ...existing,
+    status: newStatus,
+    published_at: now.toISOString(),
+    published_by: getUserId(user),
+    updated_at: now.toISOString(),
+  };
+
+  const newCycleConfig = {
+    ...(cycle.config || {}),
+    elective_selection: updatedConfig,
+  };
+  await cycle.update({ config: newCycleConfig });
+  return updatedConfig;
+}
+
+/**
+ * Pauses the selection window.
+ */
+async function pauseSelectionWindow(cycleId, user = null) {
+  const { PlanCycle } = require('../../../models/planning');
+  const cycle = await PlanCycle.findByPk(cycleId);
+  if (!cycle) {
+    const error = new Error(`Cycle ${cycleId} not found`);
+    error.status = 404;
+    throw error;
+  }
+  const existing = cycle.config?.elective_selection || {};
+  existing.status = 'PAUSED';
+  existing.updated_at = new Date().toISOString();
+  existing.updated_by = getUserId(user);
+
+  await cycle.update({ config: { ...(cycle.config || {}), elective_selection: existing } });
+  return existing;
+}
+
+/**
+ * Resumes the selection window.
+ */
+async function resumeSelectionWindow(cycleId, user = null) {
+  const { PlanCycle } = require('../../../models/planning');
+  const cycle = await PlanCycle.findByPk(cycleId);
+  if (!cycle) {
+    const error = new Error(`Cycle ${cycleId} not found`);
+    error.status = 404;
+    throw error;
+  }
+  const existing = cycle.config?.elective_selection || {};
+  const now = new Date();
+  const openTime = new Date(existing.opens_at || now);
+  const closeTime = new Date(existing.closes_at || (now.getTime() + 7 * 86400000));
+
+  existing.status = (now >= openTime && now < closeTime) ? 'OPEN' : 'PUBLISHED';
+  existing.updated_at = now.toISOString();
+  existing.updated_by = getUserId(user);
+
+  await cycle.update({ config: { ...(cycle.config || {}), elective_selection: existing } });
+  return existing;
+}
+
+/**
+ * Closes the selection window.
+ */
+async function closeSelectionWindow(cycleId, user = null) {
+  const { PlanCycle } = require('../../../models/planning');
+  const cycle = await PlanCycle.findByPk(cycleId);
+  if (!cycle) {
+    const error = new Error(`Cycle ${cycleId} not found`);
+    error.status = 404;
+    throw error;
+  }
+  const existing = cycle.config?.elective_selection || {};
+  existing.status = 'CLOSED';
+  existing.updated_at = new Date().toISOString();
+  existing.updated_by = getUserId(user);
+
+  await cycle.update({ config: { ...(cycle.config || {}), elective_selection: existing } });
+  return existing;
+}
+
 module.exports = {
+  getSelectionConfig,
+  saveSelectionConfig,
+  getSelectionPreview,
+  publishSelectionWindow,
+  pauseSelectionWindow,
+  resumeSelectionWindow,
+  closeSelectionWindow,
+
   getCourses,
   getStudentElectives,
   forceAllocate,

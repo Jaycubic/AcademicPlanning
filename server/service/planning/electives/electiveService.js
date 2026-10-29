@@ -1214,18 +1214,21 @@ async function publishSelectionWindow(cycleId, user = null) {
     await PlanCycle.sequelize.query(
       `INSERT INTO app.elective_portal_course_resolution
          (id, planning_cycle_id, batch, semester_norm, course_code, issue_code)
-       SELECT DISTINCT gen_random_uuid(), a.cycle_id, a.batch, a.semester_norm,
-              a.course_code, 'MISSING_COURSE_DECISION'
-       FROM app.plan_allocation a
-       LEFT JOIN app.plan_course_decision d
-         ON d.cycle_id = a.cycle_id
-        AND d.batch = a.batch
-        AND d.semester_norm = a.semester_norm
-        AND upper(btrim(d.course_code)) = upper(btrim(a.course_code))
-       WHERE a.cycle_id = :cycleId
-         AND a.alloc_class = 'ELECTIVE'
-         AND a.status = 'ELIGIBLE'
-         AND d.id IS NULL
+       SELECT gen_random_uuid(), sub.cycle_id, sub.batch, sub.semester_norm,
+              sub.course_code, 'MISSING_COURSE_DECISION'
+       FROM (
+         SELECT DISTINCT a.cycle_id, a.batch, a.semester_norm, a.course_code
+         FROM app.plan_allocation a
+         LEFT JOIN app.plan_course_decision d
+           ON d.cycle_id = a.cycle_id
+          AND d.batch = a.batch
+          AND d.semester_norm = a.semester_norm
+          AND upper(btrim(d.course_code)) = upper(btrim(a.course_code))
+         WHERE a.cycle_id = :cycleId
+           AND a.alloc_class = 'ELECTIVE'
+           AND a.status = 'ELIGIBLE'
+           AND d.id IS NULL
+       ) sub
        ON CONFLICT (planning_cycle_id, batch, semester_norm, course_code, issue_code)
        DO UPDATE SET last_seen_at = now(),
          status = CASE

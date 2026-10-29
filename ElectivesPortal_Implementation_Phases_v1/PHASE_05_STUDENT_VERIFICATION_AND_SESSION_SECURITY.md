@@ -6,7 +6,7 @@
 
 1. Student opens the portal and enters the university student ID.
 2. Rust normalizes only safe formatting (trim whitespace; do not numeric-cast or alter leading zeros) and queries the canonical student source established in Phase 1.
-3. If the record is active and has a usable registered email, create an OTP challenge and an email-outbox event. The service returns the same generic response as for an unknown/ineligible student ID: “If the details match an eligible student record, a verification code has been sent to the registered email.” Never accept an email address from the browser as the delivery destination.
+3. If the record has a usable registered email, create an OTP challenge and an email-outbox event. The service returns the same generic response as for an unknown/ineligible student ID. Never accept an email address from the browser as the delivery destination.
 4. Student enters the one-time code. Rust validates challenge state, expiry, attempts, purpose, student, and unused status in a single atomic database operation.
 5. On success, in the same DB transaction mark the challenge consumed and create a fresh session record. Return a `Secure`, `HttpOnly`, `SameSite=Lax` cookie on HTTPS; use a CSRF token or strict same-origin/Origin checks for state-changing cookie-authenticated requests.
 6. The student chooses courses. Student ID is derived from the verified session on every request; later endpoints do not trust `student_id` supplied in JSON.
@@ -19,7 +19,7 @@ No Google OAuth or password is needed for this first flow unless the identity ow
 Initial tunable defaults (the security owner may tighten them after review):
 
 - 8-digit numeric OTP generated using the operating system's cryptographically secure random generator.
-- 10-minute TTL, single-use.
+- Five-minute maximum TTL, single-use. A lower configured expiry is permitted.
 - Maximum 5 verification attempts per challenge; after that the challenge is locked and a fresh challenge is required.
 - Resend delay around 60 seconds; limit requests per student and per IP over a rolling window (example: 3 per 15 minutes per student and 10 per 15 minutes per IP); tune using real campaign requirements.
 - Also enforce a daily per-student ceiling and global mail-provider circuit breaker to prevent abuse/bill spikes.

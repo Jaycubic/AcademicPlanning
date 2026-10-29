@@ -26,7 +26,7 @@ Required service settings:
 | `ELECTIVES_OUTBOX_ENCRYPTION_KEY` | Base64 encoding of exactly 32 random bytes, used for encrypted mail recipients and content. |
 | `ELECTIVES_ALLOWED_ORIGIN` | Exact browser origin, including scheme and host, matching the Express deployment. |
 | `ELECTIVES_SMTP_HOST`, `ELECTIVES_SMTP_PORT` | SMTP host and port. |
-| `ELECTIVES_SMTP_USER`, `ELECTIVES_SMTP_PASSWORD`, `ELECTIVES_SMTP_FROM` | SMTP credentials and the sender mailbox. |
+| `ELECTIVES_SMTP_USER`, `ELECTIVES_SMTP_PASSWORD`, `ELECTIVES_SMTP_FROM` | SMTP credentials and sender display name/mailbox. A display name uses `ELECTIVES_SMTP_USER` as the sender address. |
 
 Set `ELECTIVES_SERVICE_URL` and the same internal/assertion keys in the Node
 server environment. Additional pool, request, session, OTP, and outbox limits
@@ -45,24 +45,42 @@ has only the read permissions the service needs.
 ## Schema and operation
 
 1. Review and manually apply `server/db/migrations/20261027_electives_portal.sql`
-   to a backed-up PostgreSQL staging database before starting the service. It
-   requires the existing `app.plan_cycle` and PostgreSQL's built-in
-   `gen_random_uuid()`; it does not install extensions or modify unrelated
-   planning migrations.
+   and then `server/db/migrations/20261029_electives_auth_audit.sql` to a
+   backed-up PostgreSQL staging database before starting the service. The
+   first migration requires the existing `app.plan_cycle` and PostgreSQL's
+   built-in `gen_random_uuid()`; neither migration installs extensions or
+   modifies unrelated planning migrations.
 2. Keep the service bound to loopback/private networking and configure Node as
    its only API gateway. The proxy requires existing administrator authentication
    for `/admin` and does not forward the browser's staff token to Rust.
-3. Configure and test SMTP delivery with a staging sink. The worker claims
-   encrypted outbox rows with leases and bounded retries; delivery is
-   at-least-once if SMTP accepts a message but the subsequent database update
-   fails.
-4. Administrator-created elective cycles bind an exact planning-cycle academic
+3. Configure and test SMTP delivery with a staging sink. A verification code
+   expires after five minutes; `ELECTIVES_OTP_TTL_SECS` may be lower but cannot
+   exceed 300 seconds. The login screen allows resend after the configured
+   cooldown and checks the outbox delivery state. SMTP errors are written to
+   Rust service logs with the outbox/challenge IDs and retry count, but never
+   the code, recipient, or SMTP password. The worker claims encrypted outbox
+   rows with leases and bounded retries; delivery is at-least-once if SMTP
+   accepts a message but the subsequent database update fails.
+4. `app.elective_portal_auth_event` records code requests/resends, successful
+   and failed logins, logout, and SMTP acceptance/failure outcomes with PostgreSQL
+   timestamps. It stores a keyed IP hash instead of a raw IP and never stores
+   verification codes or full email addresses. Audit rows are append-only; the
+   migration also shortens any still-pending legacy code expiry to five minutes.
+   To review successful logins:
+
+   ```sql
+   SELECT student_id, occurred_at, session_id
+   FROM app.elective_portal_auth_event
+   WHERE event_type = 'LOGIN_SUCCESS'
+   ORDER BY occurred_at DESC;
+   ```
+5. Administrator-created elective cycles bind an exact planning-cycle academic
    year (`YYYY-YY`), batch, semester, program level, and optional Annexure
    department. The cycle policy requires a maximum elective count and supports
    tagged group rules, e.g.
    `{"Category":{"minCount":1,"maxCount":2}}`. Group tags match allocation
    `category` or `attribute`.
-5. Publication is explicit. Missing course decisions block publication and
+6. Publication is explicit. Missing course decisions block publication and
    create resolution items. Students see only `ELIGIBLE`/saved `SELECTED`
    elective allocations with an explicit `ACTIVE` course decision.
 
@@ -87,7 +105,9 @@ paths or service account differ. Start it with `make start`.
 `make stop`, `make restart`, `make status`, and `make logs` operate on the
 systemd unit. `make health` checks the loopback liveness endpoint on port
 `8051` by default; override `PORT` or `HEALTH_URL` when needed. `make run`
-starts the service in the foreground.
+starts the service in the foreground. The readiness endpoint also reports
+whether the required OTP, outbox, and authentication-audit tables exist; apply
+both migrations before expecting it to return ready.
 
 The equivalent direct checks are `cargo fmt --check`, `cargo check`, and
 `cargo test`;

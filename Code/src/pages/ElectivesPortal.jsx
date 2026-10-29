@@ -9,7 +9,6 @@ import {
   CardBody,
   Checkbox,
   Container,
-  Divider,
   Flex,
   FormControl,
   FormLabel,
@@ -62,6 +61,9 @@ export default function ElectivesPortal() {
   const [studentId, setStudentId] = useState('')
   const [challengeId, setChallengeId] = useState('')
   const [code, setCode] = useState('')
+  const [resendSeconds, setResendSeconds] = useState(0)
+  const [deliveryStatus, setDeliveryStatus] = useState('')
+  const [deliveryRefresh, setDeliveryRefresh] = useState(0)
   const [cycles, setCycles] = useState([])
   const [cycleId, setCycleId] = useState('')
   const [selectedTerm, setSelectedTerm] = useState('')
@@ -71,6 +73,58 @@ export default function ElectivesPortal() {
   const [selectedCodes, setSelectedCodes] = useState([])
   const [busy, setBusy] = useState(false)
   const idempotencyKeys = useRef(new Map())
+
+  useEffect(() => {
+    if (!challengeId) return undefined
+    const timer = window.setInterval(() => {
+      setResendSeconds((seconds) => {
+        if (seconds <= 1) {
+          window.clearInterval(timer)
+          return 0
+        }
+        return seconds - 1
+      })
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [challengeId, deliveryRefresh])
+
+  useEffect(() => {
+    if (!challengeId) return undefined
+    let cancelled = false
+    let timer
+    let checks = 0
+
+    const checkDelivery = async () => {
+      if (cancelled) return
+      checks += 1
+      try {
+        const response = await axios.post(
+          `${API}/auth/code-status`,
+          { challengeId },
+          requestConfig()
+        )
+        const status = response.data?.data?.status || 'QUEUED'
+        if (cancelled) return
+        setDeliveryStatus(status)
+        if (status === 'SENT' || status === 'FAILED') return
+      } catch {
+        if (!cancelled) setDeliveryStatus('UNAVAILABLE')
+        return
+      }
+
+      if (checks >= 12) {
+        setDeliveryStatus('CHECK_TIMEOUT')
+        return
+      }
+      timer = window.setTimeout(checkDelivery, 5000)
+    }
+
+    timer = window.setTimeout(checkDelivery, 1500)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [challengeId, deliveryRefresh])
 
   const selectedSet = useMemo(() => new Set(selectedCodes), [selectedCodes])
   const currentCycle = cycles.find((cycle) => cycle.id === cycleId)
@@ -150,18 +204,28 @@ export default function ElectivesPortal() {
     loadStudent()
   }, [loadStudent])
 
-  const requestCode = async (event) => {
+  const requestCode = async (event, resend = false) => {
     event.preventDefault()
     if (!studentId.trim()) return
     setBusy(true)
     try {
       const response = await axios.post(
         `${API}/auth/request-code`,
-        { studentId: studentId.trim() },
+        { studentId: studentId.trim(), resend },
         requestConfig()
       )
       setChallengeId(response.data?.data?.challengeId)
-      toast({ status: 'info', title: response.data?.data?.message || 'Verification code sent', duration: 6000, isClosable: true })
+      setCode('')
+      setDeliveryStatus('QUEUED')
+      setDeliveryRefresh((refresh) => refresh + 1)
+      setResendSeconds(Math.max(0, Number(response.data?.data?.resendAfterSeconds) || 60))
+      toast({
+        status: 'info',
+        title: resend ? 'Resend request received' : 'Verification request received',
+        description: 'We are checking email delivery. The code can take a short time to arrive.',
+        duration: 6000,
+        isClosable: true,
+      })
     } catch (error) {
       toast({ status: 'error', title: messageFromError(error), isClosable: true })
     } finally {
@@ -436,11 +500,25 @@ export default function ElectivesPortal() {
               ) : (
                 <form onSubmit={verifyCode}>
                   <Stack spacing={4}>
-                    <Alert status="info" borderRadius="md" py={2}>
+                    <Alert
+                      status={deliveryStatus === 'SENT' ? 'success' : deliveryStatus === 'FAILED' || deliveryStatus === 'UNAVAILABLE' ? 'warning' : 'info'}
+                      borderRadius="md"
+                      py={2}
+                    >
                       <AlertIcon />
-                      <Text fontSize="xs">
-                        A verification code was sent to your registered FLAME email address for ID: <strong>{studentId}</strong>.
-                      </Text>
+                      <Box>
+                        <Text fontSize="xs">
+                          Verification email status for ID <strong>{studentId}</strong>:
+                          {' '}
+                          {deliveryStatus === 'SENT' && 'accepted by the email server; check your inbox and spam folder.'}
+                          {deliveryStatus === 'FAILED' && 'delivery failed after retries. Please resend or contact the program office if it continues.'}
+                          {deliveryStatus === 'RETRYING' && 'the email server did not accept the message yet; delivery is being retried.'}
+                          {deliveryStatus === 'UNAVAILABLE' && 'delivery status is temporarily unavailable. You can still resend when the timer ends.'}
+                          {deliveryStatus === 'CHECK_TIMEOUT' && 'still waiting for an email delivery update. Check your inbox and spam folder, or resend when enabled.'}
+                          {(!deliveryStatus || deliveryStatus === 'QUEUED') && 'the request is queued; checking delivery status.'}
+                          {' '}Codes expire after five minutes.
+                        </Text>
+                      </Box>
                     </Alert>
 
                     <FormControl isRequired>
@@ -473,10 +551,29 @@ export default function ElectivesPortal() {
                     </Button>
 
                     <Button
+                      type="button"
+                      variant="outline"
+                      colorScheme="blue"
+                      size="sm"
+                      onClick={(event) => requestCode(event, true)}
+                      isLoading={busy}
+                      isDisabled={busy || resendSeconds > 0}
+                    >
+                      {resendSeconds > 0 ? `Resend code in ${resendSeconds}s` : 'Resend verification code'}
+                    </Button>
+
+                    <Button
+                      type="button"
                       variant="ghost"
                       size="sm"
                       color="gray.600"
-                      onClick={() => { setChallengeId(''); setCode(''); }}
+                      onClick={() => {
+                        setChallengeId('')
+                        setCode('')
+                        setDeliveryStatus('')
+                        setResendSeconds(0)
+                        setDeliveryRefresh((refresh) => refresh + 1)
+                      }}
                     >
                       Use a different student ID
                     </Button>

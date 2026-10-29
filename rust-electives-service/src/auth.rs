@@ -134,6 +134,7 @@ pub async fn enqueue_code(
     student_id: &str,
     email: &str,
     ip_hash: &[u8],
+    event_type: &str,
 ) -> Result<Uuid, ApiError> {
     let now = Utc::now();
     let student_hash = keyed_hash(&state.config.otp_hmac_key, student_id.as_bytes());
@@ -209,7 +210,46 @@ pub async fn enqueue_code(
     .bind(payload_ciphertext)
     .execute(&mut **transaction)
     .await?;
+    log_auth_event(
+        transaction,
+        Some(student_id),
+        event_type,
+        Some(challenge_id),
+        None,
+        Some(ip_hash),
+        serde_json::json!({}),
+    )
+    .await
+    .map_err(|error| {
+        tracing::error!(error = %error, "Failed to write authentication audit event");
+        ApiError::Unavailable
+    })?;
     Ok(challenge_id)
+}
+
+pub async fn log_auth_event(
+    transaction: &mut Transaction<'_, Postgres>,
+    student_id: Option<&str>,
+    event_type: &str,
+    challenge_id: Option<Uuid>,
+    session_id: Option<Uuid>,
+    ip_hash: Option<&[u8]>,
+    details: serde_json::Value,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO app.elective_portal_auth_event
+           (student_id, event_type, challenge_id, session_id, ip_hash, details)
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(student_id)
+    .bind(event_type)
+    .bind(challenge_id)
+    .bind(session_id)
+    .bind(ip_hash)
+    .bind(details)
+    .execute(&mut **transaction)
+    .await?;
+    Ok(())
 }
 
 async fn enforce_rate_limit(

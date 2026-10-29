@@ -203,7 +203,7 @@ async fn send_job(state: &AppState, job: MailJob) -> Result<(), ApiError> {
         .to(to)
         .subject("Course Electives verification code")
         .body(format!(
-            "Your Course Electives verification code is {}. It expires in 10 minutes. If you did not request it, ignore this email.",
+            "Your Course Electives verification code is {}. It expires in 5 minutes. If you did not request it, ignore this email.",
             payload.code
         ))
         .map_err(|_| ApiError::Internal)?;
@@ -216,14 +216,22 @@ async fn send_job(state: &AppState, job: MailJob) -> Result<(), ApiError> {
         state.config.smtp_user.clone(),
         smtp_pass,
     );
-    let mailer = AsyncSmtpTransport::<Tokio1Executor>::relay(&state.config.smtp_host)
-        .map_err(|_| ApiError::Unavailable)?
-        .port(state.config.smtp_port)
-        .credentials(credentials)
-        .build();
+    let delivery_result =
+        match AsyncSmtpTransport::<Tokio1Executor>::relay(&state.config.smtp_host) {
+            Ok(builder) => {
+                builder
+                    .port(state.config.smtp_port)
+                    .credentials(credentials)
+                    .build()
+                    .send(message)
+                    .await
+            }
+            Err(error) => Err(error),
+        };
 
-    match mailer.send(message).await {
+    match delivery_result {
         Ok(_) => {
+            let mut transaction = state.postgres.begin().await?;
             sqlx::query(
                 "UPDATE app.elective_portal_email_outbox
                  SET status = 'SENT', sent_at = now(),
@@ -232,15 +240,47 @@ async fn send_job(state: &AppState, job: MailJob) -> Result<(), ApiError> {
                  WHERE id = $1 AND status = 'SENDING'",
             )
             .bind(job.id)
-            .execute(&state.postgres)
+            .execute(&mut *transaction)
             .await?;
+            sqlx::query(
+                "UPDATE app.elective_portal_auth_challenge
+                 SET sent_at = now()
+                 WHERE id = $1",
+            )
+            .bind(job.challenge_id)
+            .execute(&mut *transaction)
+            .await?;
+            log_mail_event(
+                state,
+                &mut transaction,
+                job.challenge_id,
+                "EMAIL_ACCEPTED",
+                serde_json::json!({"attempt": job.attempts}),
+            )
+            .await?;
+            transaction.commit().await?;
+            tracing::info!(
+                outbox_id = %job.id,
+                challenge_id = %job.challenge_id,
+                attempt = job.attempts,
+                "Verification email accepted by SMTP server"
+            );
             Ok(())
         }
-        Err(_) => {
+        Err(error) => {
             let backoff_seconds = 5i64.saturating_mul(2i64.saturating_pow(
                 u32::try_from(job.attempts.min(8)).unwrap_or(8),
             ));
             let exhausted = job.attempts >= state.config.mail_max_attempts;
+            tracing::error!(
+                outbox_id = %job.id,
+                challenge_id = %job.challenge_id,
+                attempt = job.attempts,
+                error = %error,
+                retrying = !exhausted,
+                "SMTP delivery of verification email failed"
+            );
+            let mut transaction = state.postgres.begin().await?;
             sqlx::query(
                 "UPDATE app.elective_portal_email_outbox
                  SET status = CASE WHEN $2 THEN 'DEAD' ELSE 'RETRY' END,
@@ -254,9 +294,50 @@ async fn send_job(state: &AppState, job: MailJob) -> Result<(), ApiError> {
             .bind(job.id)
             .bind(exhausted)
             .bind(Utc::now() + Duration::seconds(backoff_seconds))
-            .execute(&state.postgres)
+            .execute(&mut *transaction)
             .await?;
+            log_mail_event(
+                state,
+                &mut transaction,
+                job.challenge_id,
+                "EMAIL_DELIVERY_FAILED",
+                serde_json::json!({
+                    "attempt": job.attempts,
+                    "retrying": !exhausted
+                }),
+            )
+            .await?;
+            transaction.commit().await?;
             Ok(())
         }
     }
+}
+
+async fn log_mail_event(
+    state: &AppState,
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    challenge_id: Uuid,
+    event_type: &str,
+    details: serde_json::Value,
+) -> Result<(), ApiError> {
+    let student_id: Option<String> = sqlx::query_scalar(
+        "SELECT student_id FROM app.elective_portal_auth_challenge WHERE id = $1",
+    )
+    .bind(challenge_id)
+    .fetch_optional(&mut **transaction)
+    .await?;
+    crate::auth::log_auth_event(
+        transaction,
+        student_id.as_deref(),
+        event_type,
+        Some(challenge_id),
+        None,
+        None,
+        details,
+    )
+    .await
+    .map_err(|error| {
+        tracing::error!(error = %error, "Failed to write email delivery audit event");
+        ApiError::Unavailable
+    })
 }

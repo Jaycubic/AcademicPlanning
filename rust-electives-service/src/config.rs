@@ -108,7 +108,7 @@ impl Config {
             http_workers: parse_or("ELECTIVES_HTTP_WORKERS", 2usize)?,
             max_request_bytes: parse_or("ELECTIVES_MAX_REQUEST_BYTES", 65_536usize)?,
             request_timeout_secs: parse_or("ELECTIVES_REQUEST_TIMEOUT_SECS", 10u64)?,
-            otp_ttl_secs: parse_or("ELECTIVES_OTP_TTL_SECS", 600i64)?,
+            otp_ttl_secs: parse_or("ELECTIVES_OTP_TTL_SECS", 300i64)?,
             otp_max_attempts: parse_or("ELECTIVES_OTP_MAX_ATTEMPTS", 5i16)?,
             otp_resend_secs: parse_or("ELECTIVES_OTP_RESEND_SECS", 60i64)?,
             session_idle_secs: parse_or("ELECTIVES_SESSION_IDLE_SECS", 1800i64)?,
@@ -145,6 +145,33 @@ impl Config {
             || config.mail_max_attempts <= 0
         {
             anyhow::bail!("Electives service limits and durations must be positive and consistent");
+        }
+        if config.otp_ttl_secs > 300 {
+            anyhow::bail!("ELECTIVES_OTP_TTL_SECS must not exceed 300 seconds");
+        }
+        if config.smtp_host.trim().is_empty()
+            || config.smtp_user.trim().is_empty()
+            || config.smtp_password.trim().is_empty()
+            || config.smtp_from.trim().is_empty()
+        {
+            anyhow::bail!(
+                "ELECTIVES_SMTP_HOST, ELECTIVES_SMTP_USER, ELECTIVES_SMTP_PASSWORD, and ELECTIVES_SMTP_FROM must be configured"
+            );
+        }
+        let smtp_from = if config.smtp_from.contains('@') {
+            config.smtp_from.clone()
+        } else {
+            format!("{} <{}>", config.smtp_from.trim(), config.smtp_user.trim())
+        };
+        if config
+            .smtp_user
+            .parse::<lettre::message::Mailbox>()
+            .is_err()
+            || smtp_from
+                .parse::<lettre::message::Mailbox>()
+                .is_err()
+        {
+            anyhow::bail!("ELECTIVES_SMTP_USER or ELECTIVES_SMTP_FROM is not a valid mailbox");
         }
         Ok(config)
     }

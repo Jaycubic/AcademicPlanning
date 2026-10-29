@@ -17,13 +17,22 @@ use crate::{
 type HmacSha256 = Hmac<Sha256>;
 
 const GENERIC_MESSAGE: &str =
-    "If the details match an eligible student record, a verification code has been sent to the registered email.";
+    "If the details match an eligible student record, a verification code request has been received.";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RequestCode {
     #[serde(rename = "studentId")]
     student_id: String,
+    #[serde(default)]
+    resend: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CodeStatusRequest {
+    #[serde(rename = "challengeId")]
+    challenge_id: Uuid,
 }
 
 #[derive(Deserialize)]
@@ -65,15 +74,7 @@ pub async fn request_code(
         return Err(ApiError::BadRequest("Enter a valid student ID."));
     }
 
-    let ip = request
-        .headers()
-        .get("x-forwarded-for")
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.split(',').next())
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .unwrap_or("unknown");
-    let ip_hash = session_auth::make_ip_hash(&state, ip);
+    let ip_hash = request_ip_hash(&request, &state);
     apply_ip_limit(&state, &ip_hash).await?;
 
     let identity = sqlx::query(
@@ -124,6 +125,11 @@ pub async fn request_code(
         &canonical_id,
         &email,
         &ip_hash,
+        if body.resend {
+            "CODE_RESENT"
+        } else {
+            "CODE_REQUESTED"
+        },
     )
     .await
     {
@@ -133,11 +139,69 @@ pub async fn request_code(
         }
         Err(ApiError::RateLimited(_)) => {
             transaction.commit().await?;
-            return Ok(generic_response(&state, Uuid::new_v4()));
+            let pending_challenge = sqlx::query_scalar(
+                "SELECT id FROM app.elective_portal_auth_challenge
+                 WHERE student_id = $1 AND state = 'PENDING' AND expires_at > now()
+                 ORDER BY created_at DESC LIMIT 1",
+            )
+            .bind(&canonical_id)
+            .fetch_optional(&state.postgres)
+            .await?;
+            return Ok(generic_response(
+                &state,
+                pending_challenge.unwrap_or_else(Uuid::new_v4),
+            ));
         }
         Err(error) => return Err(error),
     };
     Ok(generic_response(&state, challenge_id))
+}
+
+pub async fn code_status(
+    request: HttpRequest,
+    state: web::Data<AppState>,
+    body: web::Json<CodeStatusRequest>,
+) -> Result<HttpResponse, ApiError> {
+    require_same_origin(&request, &state)?;
+    let row = sqlx::query(
+        "SELECT status FROM app.elective_portal_email_outbox
+         WHERE deduplication_key = $1",
+    )
+    .bind(body.challenge_id.to_string())
+    .fetch_optional(&state.postgres)
+    .await?;
+
+    let status = match row {
+        Some(row) => {
+            let raw_status: String = row.try_get("status").map_err(|_| ApiError::Internal)?;
+            match raw_status.as_str() {
+                "PENDING" | "SENDING" => "QUEUED",
+                "RETRY" => "RETRYING",
+                "SENT" => "SENT",
+                "DEAD" => "FAILED",
+                _ => "UNKNOWN",
+            }
+        }
+        None => "QUEUED",
+    };
+
+    Ok(HttpResponse::Ok()
+        .insert_header(("Cache-Control", "no-store"))
+        .json(serde_json::json!({
+            "data": { "status": status }
+        })))
+}
+
+fn request_ip_hash(request: &HttpRequest, state: &AppState) -> Vec<u8> {
+    let ip = request
+        .headers()
+        .get("x-forwarded-for")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(',').next())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("unknown");
+    session_auth::make_ip_hash(state, ip)
 }
 
 fn generic_response(state: &AppState, challenge_id: Uuid) -> HttpResponse {
@@ -203,6 +267,7 @@ pub async fn verify_code(
     {
         return Err(ApiError::Unauthorized("Verification code is invalid or expired."));
     }
+    let ip_hash = request_ip_hash(&request, &state);
     let mut transaction = state.postgres.begin().await?;
     let challenge = sqlx::query(
         "SELECT otp_hmac, attempt_count, max_attempts, expires_at, state
@@ -213,10 +278,22 @@ pub async fn verify_code(
     .bind(body.challenge_id)
     .bind(student_id)
     .fetch_optional(&mut *transaction)
-    .await?
-    .ok_or(ApiError::Unauthorized(
-        "Verification code is invalid or expired.",
-    ))?;
+    .await?;
+    let Some(challenge) = challenge else {
+        session_auth::log_auth_event(
+            &mut transaction,
+            Some(student_id),
+            "LOGIN_FAILED",
+            Some(body.challenge_id),
+            None,
+            Some(&ip_hash),
+            serde_json::json!({"reason": "CHALLENGE_NOT_FOUND"}),
+        )
+        .await
+        .map_err(|_| ApiError::Internal)?;
+        transaction.commit().await?;
+        return Err(ApiError::Unauthorized("Verification code is invalid or expired."));
+    };
 
     let expected: Vec<u8> = challenge.try_get("otp_hmac").map_err(|_| ApiError::Internal)?;
     let attempts: i16 = challenge.try_get("attempt_count").map_err(|_| ApiError::Internal)?;
@@ -232,14 +309,27 @@ pub async fn verify_code(
         && bool::from(expected.as_slice().ct_eq(actual.as_slice()));
 
     if challenge_state != "PENDING" || expires_at <= Utc::now() || attempts >= max_attempts {
-        sqlx::query(
-            "UPDATE app.elective_portal_auth_challenge
-             SET state = CASE WHEN attempt_count >= max_attempts THEN 'LOCKED' ELSE 'EXPIRED' END
-             WHERE id = $1",
+        if challenge_state == "PENDING" {
+            sqlx::query(
+                "UPDATE app.elective_portal_auth_challenge
+                 SET state = CASE WHEN attempt_count >= max_attempts THEN 'LOCKED' ELSE 'EXPIRED' END
+                 WHERE id = $1",
+            )
+            .bind(body.challenge_id)
+            .execute(&mut *transaction)
+            .await?;
+        }
+        session_auth::log_auth_event(
+            &mut transaction,
+            Some(student_id),
+            "LOGIN_FAILED",
+            Some(body.challenge_id),
+            None,
+            Some(&ip_hash),
+            serde_json::json!({"reason": "CODE_EXPIRED_OR_INACTIVE"}),
         )
-        .bind(body.challenge_id)
-        .execute(&mut *transaction)
-        .await?;
+        .await
+        .map_err(|_| ApiError::Internal)?;
         transaction.commit().await?;
         return Err(ApiError::Unauthorized(
             "Verification code is invalid or expired.",
@@ -256,6 +346,17 @@ pub async fn verify_code(
         .bind(body.challenge_id)
         .execute(&mut *transaction)
         .await?;
+        session_auth::log_auth_event(
+            &mut transaction,
+            Some(student_id),
+            "LOGIN_FAILED",
+            Some(body.challenge_id),
+            None,
+            Some(&ip_hash),
+            serde_json::json!({"reason": "INVALID_CODE", "attempt": attempts + 1}),
+        )
+        .await
+        .map_err(|_| ApiError::Internal)?;
         transaction.commit().await?;
         return Err(ApiError::Unauthorized(
             "Verification code is invalid or expired.",
@@ -298,6 +399,20 @@ pub async fn verify_code(
     .fetch_all(&mut *transaction)
     .await?;
     if profile.len() != 1 {
+        transaction.rollback().await?;
+        let mut audit_transaction = state.postgres.begin().await?;
+        session_auth::log_auth_event(
+            &mut audit_transaction,
+            Some(student_id),
+            "LOGIN_FAILED",
+            Some(body.challenge_id),
+            Some(session_id),
+            Some(&ip_hash),
+            serde_json::json!({"reason": "PROFILE_UNAVAILABLE"}),
+        )
+        .await
+        .map_err(|_| ApiError::Internal)?;
+        audit_transaction.commit().await?;
         return Err(ApiError::Forbidden(
             "Your academic profile is unavailable. Contact the administrator.",
         ));
@@ -305,6 +420,17 @@ pub async fn verify_code(
     let student_name: Option<String> = profile[0].try_get("student_name").ok();
     let degree: Option<String> = profile[0].try_get("degree").ok();
     let batch: Option<String> = profile[0].try_get("batch").ok();
+    session_auth::log_auth_event(
+        &mut transaction,
+        Some(student_id),
+        "LOGIN_SUCCESS",
+        Some(body.challenge_id),
+        Some(session_id),
+        Some(&ip_hash),
+        serde_json::json!({}),
+    )
+    .await
+    .map_err(|_| ApiError::Internal)?;
     transaction.commit().await?;
 
     let mut response = HttpResponse::Ok()
@@ -337,12 +463,25 @@ pub async fn logout(
     require_same_origin(&request, &state)?;
     match require_student_session(&request, &state).await {
         Ok(session) => {
+            let mut transaction = state.postgres.begin().await?;
             sqlx::query(
                 "UPDATE app.elective_portal_session SET revoked_at = now() WHERE id = $1",
             )
             .bind(session.session_id)
-            .execute(&state.postgres)
+            .execute(&mut *transaction)
             .await?;
+            session_auth::log_auth_event(
+                &mut transaction,
+                Some(&session.student_id),
+                "LOGOUT",
+                None,
+                Some(session.session_id),
+                None,
+                serde_json::json!({}),
+            )
+            .await
+            .map_err(|_| ApiError::Internal)?;
+            transaction.commit().await?;
         }
         Err(ApiError::Unauthorized(_)) => {}
         Err(error) => return Err(error),

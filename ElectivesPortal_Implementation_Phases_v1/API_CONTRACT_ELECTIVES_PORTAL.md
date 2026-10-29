@@ -159,7 +159,9 @@ Initial values to tune under tests (not universal fixed policy):
 - OTP requests: about 3 per student ID per 15 minutes, 10 per IP per 15 minutes, plus global/provider circuit limits.
 - Resend cooldown: about 60 seconds.
 - OTP attempts: maximum 5 per challenge; lock/expire challenge and require a new request.
-- OTP lifetime: 10 minutes initially, but configurable.
+- OTP lifetime: five minutes maximum; a stricter lower configured value is permitted.
+- Resend uses a new challenge after the cooldown; the previous challenge is superseded.
+- A delivery-status response reports queue/retry/SMTP acceptance/failure without exposing student eligibility or recipient details.
 - Rate limits must be enforced by durable/shared counters or a Redis/distributed mechanism if multiple instances run. Do not rely only on process-local counters.
 - Responses should not disclose whether ID exists. Use `429` only when the client can safely interpret it without account enumeration.
 

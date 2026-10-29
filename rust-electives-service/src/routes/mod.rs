@@ -14,6 +14,7 @@ pub fn configure(config: &mut web::ServiceConfig) {
                 .service(
                     web::scope("/auth")
                         .route("/request-code", web::post().to(auth::request_code))
+                        .route("/code-status", web::post().to(auth::code_status))
                         .route("/verify-code", web::post().to(auth::verify_code))
                         .route("/logout", web::post().to(auth::logout))
                         .route("/session", web::get().to(auth::session)),

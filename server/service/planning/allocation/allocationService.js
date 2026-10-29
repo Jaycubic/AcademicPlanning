@@ -37,7 +37,6 @@ async function runAllocation(cycleId, user = null, opts = {}) {
     PlanAllocationRun,
   } = require('../../../models/planning');
   const StudentsMajorMinor = require('../../../models/StudentsMajorMinor');
-  const Annexure = require('../../../models/Annexure');
   const sequelize = PlanAllocation.sequelize;
 
   const cycle = await PlanCycle.findByPk(cycleId);
@@ -215,44 +214,39 @@ async function runAllocation(cycleId, user = null, opts = {}) {
     // Rules:
     // - Non-core, unlocked rows: status = 'REMOVED'
     // - Core rows that disappeared: NEVER removed! Counted as orphaned_core
-    const currentAnnexureIds = await Annexure.findAll({
-      attributes: ['id'],
-      where: {
-        academic_year: academicYear,
-        batch: { [Op.in]: batches },
-      },
-      raw: true,
-    }).then(rows => rows.map(r => r.id));
-
-    const outOfScopeWhere = {
-      cycle_id: cycleId,
-      annexure_id: { [Op.notIn]: currentAnnexureIds },
-      locked: false,
-    };
-
-    // Mark non-core rows as REMOVED
-    await PlanAllocation.update(
-      {
-        status: 'REMOVED',
-        status_reason: 'Course no longer present in Annexure for scoped batches',
-        updated_at: new Date(),
-      },
-      {
-        where: {
-          ...outOfScopeWhere,
-          alloc_class: 'ELECTIVE',
-        },
-      }
+    // Use SQL subquery instead of loading all annexure IDs into JS array
+    // This avoids a huge NOT IN (...thousands of IDs...) clause and saves memory
+    await sequelize.query(
+      `UPDATE app.plan_allocation
+       SET status = 'REMOVED',
+           locked = false,
+           status_reason = 'Course no longer present in Annexure for scoped batches',
+           updated_at = now()
+       WHERE cycle_id = :cycleId
+         AND locked = false
+         AND alloc_class = 'ELECTIVE'
+         AND annexure_id NOT IN (
+           SELECT id FROM app.annexure
+           WHERE academic_year = :academicYear
+             AND batch IN (:batches)
+         )`,
+      { replacements: { cycleId, academicYear, batches }, type: QueryTypes.UPDATE }
     );
 
-    // Count orphaned Core rows (kept ALLOCATED)
-    const orphanedCoreCount = await PlanAllocation.count({
-      where: {
-        cycle_id: cycleId,
-        annexure_id: { [Op.notIn]: currentAnnexureIds },
-        alloc_class: 'CORE',
-      },
-    });
+    // Count orphaned Core rows (kept ALLOCATED) — also via subquery
+    const [orphanedResult] = await sequelize.query(
+      `SELECT count(*)::int AS count
+       FROM app.plan_allocation
+       WHERE cycle_id = :cycleId
+         AND alloc_class = 'CORE'
+         AND annexure_id NOT IN (
+           SELECT id FROM app.annexure
+           WHERE academic_year = :academicYear
+             AND batch IN (:batches)
+         )`,
+      { replacements: { cycleId, academicYear, batches }, type: QueryTypes.SELECT }
+    );
+    const orphanedCoreCount = orphanedResult?.count || 0;
 
     opts.onProgress?.(92);
 
@@ -461,29 +455,40 @@ async function getStudentAllocations(cycleId, studentId) {
 
 /**
  * Returns all unacknowledged conflicts in the cycle.
+ * Uses SQL-side filtering to avoid loading 100K+ rows into Node memory.
  */
 async function getConflicts(cycleId, query = {}) {
   const { PlanAllocation } = require('../../../models/planning');
+  const sequelize = PlanAllocation.sequelize;
 
-  const rows = await PlanAllocation.findAll({
-    where: {
-      cycle_id: cycleId,
-      conflict_ack: false,
-      status: { [Op.ne]: 'REMOVED' },
-    },
-    order: [['batch', 'ASC'], ['student_name', 'ASC']],
-  });
+  const page = Math.max(parseInt(query.page, 10) || 1, 1);
+  const limit = Math.min(parseInt(query.limit, 10) || 100, 500);
+  const offset = (page - 1) * limit;
 
-  // Filter in JS or SQL for rows with non-empty conflict_with array
-  const withConflicts = rows.filter(
-    r => r.status !== 'BLOCKED_NEGATIVE'
-      && Array.isArray(r.conflict_with)
-      && r.conflict_with.length > 0
+  const baseSql = `
+    FROM app.plan_allocation
+    WHERE cycle_id = :cycleId
+      AND conflict_ack = false
+      AND status NOT IN ('REMOVED', 'BLOCKED_NEGATIVE')
+      AND conflict_with IS NOT NULL
+      AND array_length(conflict_with, 1) > 0
+  `;
+
+  const [countResult] = await sequelize.query(
+    `SELECT count(*)::int AS count ${baseSql}`,
+    { replacements: { cycleId }, type: QueryTypes.SELECT }
+  );
+
+  const conflicts = await sequelize.query(
+    `SELECT * ${baseSql} ORDER BY batch ASC, student_name ASC LIMIT :limit OFFSET :offset`,
+    { replacements: { cycleId, limit, offset }, type: QueryTypes.SELECT }
   );
 
   return {
-    count: withConflicts.length,
-    conflicts: withConflicts,
+    count: countResult?.count || 0,
+    conflicts,
+    page,
+    pages: Math.ceil((countResult?.count || 0) / limit) || 1,
   };
 }
 

@@ -136,6 +136,21 @@ const electivesController = {
   },
 
   /**
+   * POST /api/planning/cycles/:id/electives/approve-all
+   */
+  async approveAllElectives(req, res) {
+    try {
+      const cycleId = parseInt(req.params.id, 10);
+      const result = await electiveService.approveAllElectives(cycleId, req.user);
+      return res.json({ data: result });
+    } catch (err) {
+      console.error('[electivesController.approveAllElectives]', err);
+      const status = err.status || 500;
+      return res.status(status).json({ message: err.message, code: err.code });
+    }
+  },
+
+  /**
    * POST /api/planning/cycles/:id/electives/import/sheet
    */
   async importFromSheet(req, res) {

@@ -124,6 +124,7 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
   const [pendingCourseAction, setPendingCourseAction] = useState(null); // { row, action: 'DROP' | 'REACTIVATE' }
   const [pendingReasonCode, setPendingReasonCode] = useState('FACULTY_DISCUSSION');
   const [isActionLoading, setIsActionLoading] = useState(false);
+  const [isApprovingAll, setIsApprovingAll] = useState(false);
 
   // ── Students tab data ────────────────────────────────────────────────────
   const [studentSearch, setStudentSearch] = useState('');
@@ -366,6 +367,27 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
     }
   };
 
+  const handleApproveAllElectives = async () => {
+    if (!cycleId) return;
+    setIsApprovingAll(true);
+    try {
+      await electivesService.approveAllElectives(cycleId);
+      toast({
+        title: 'All unreviewed electives approved',
+        description: 'All curriculum electives are now marked ACTIVE and will be available for student selection.',
+        status: 'success',
+        duration: 4000,
+      });
+      fetchCourses();
+      fetchPreview();
+      onDataMutated?.();
+    } catch (e) {
+      notifyPlanningError(toast, e, 'Failed to approve all electives');
+    } finally {
+      setIsApprovingAll(false);
+    }
+  };
+
   // ── Student lookup ───────────────────────────────────────────────────────
   const handleStudentSearch = async () => {
     if (!cycleId || !studentSearch.trim()) return;
@@ -561,6 +583,18 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
                           ? 'Not offered until resolved in Course Review'
                           : 'All decisions explicit'}
                       </Text>
+                      {preview?.missingDecisionCourses > 0 && (
+                        <Button
+                          size="xs"
+                          colorScheme="blue"
+                          mt={2}
+                          w="full"
+                          onClick={handleApproveAllElectives}
+                          isLoading={isApprovingAll}
+                        >
+                          Approve All as Active
+                        </Button>
+                      )}
                     </Box>
                   </SimpleGrid>
 
@@ -812,13 +846,14 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
                       </Select>
                       <Select
                         size="xs"
-                        w="130px"
+                        w="140px"
                         placeholder="All Decisions"
                         value={decisionFilter}
                         onChange={(e) => { setDecisionFilter(e.target.value); setCoursesPage(1); }}
                       >
                         <option value="ACTIVE">Active</option>
                         <option value="DROPPED">Dropped</option>
+                        <option value="MISSING">Unreviewed / Missing</option>
                       </Select>
                     </HStack>
                     <Text fontSize="xs" color="gray.500">
@@ -870,9 +905,13 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
                               <Td fontSize="xs" isNumeric fontWeight="semibold" color="green.600">{c.selected || 0}</Td>
                               <Td fontSize="xs" isNumeric color="blue.600">{c.forced || 0}</Td>
                               <Td fontSize="xs">
-                                <Badge colorScheme={c.decision === 'DROPPED' ? 'red' : 'green'}>
-                                  {c.decision}
-                                </Badge>
+                                {c.decision === 'DROPPED' ? (
+                                  <Badge colorScheme="red">DROPPED</Badge>
+                                ) : c.decision === 'ACTIVE' ? (
+                                  <Badge colorScheme="green">ACTIVE</Badge>
+                                ) : (
+                                  <Badge colorScheme="orange">UNREVIEWED</Badge>
+                                )}
                               </Td>
                               <Td fontSize="xs">
                                 {c.decision === 'ACTIVE' ? (
@@ -888,10 +927,10 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
                                   <Button
                                     size="xs"
                                     colorScheme="green"
-                                    variant="outline"
+                                    variant="solid"
                                     onClick={() => promptDropOrReactivate(c, 'REACTIVATE')}
                                   >
-                                    Reactivate
+                                    {c.decision === 'DROPPED' ? 'Reactivate' : 'Approve (Active)'}
                                   </Button>
                                 )}
                               </Td>

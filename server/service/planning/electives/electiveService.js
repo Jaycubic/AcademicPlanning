@@ -67,8 +67,12 @@ async function getCourses(cycleId, query = {}) {
     replacements.area = area;
   }
   if (decision) {
-    whereClauses.push('COALESCE(dcd.decision, \'ACTIVE\') = :decision');
-    replacements.decision = decision;
+    if (decision === 'MISSING') {
+      whereClauses.push('dcd.decision IS NULL');
+    } else {
+      whereClauses.push('dcd.decision = :decision');
+      replacements.decision = decision;
+    }
   }
   if (search) {
     whereClauses.push('(v.course_code ILIKE :search OR v.course_title ILIKE :search)');
@@ -92,7 +96,7 @@ async function getCourses(cycleId, query = {}) {
       v.selected,
       v.forced,
       v.conflicts,
-      COALESCE(dcd.decision, 'ACTIVE') AS decision,
+      COALESCE(dcd.decision, 'MISSING') AS decision,
       dcd.reason_code,
       dcd.reason,
       CASE WHEN v.headcount < :minEnrol THEN true ELSE false END AS low_enrolment
@@ -1171,6 +1175,62 @@ async function getSelectionPreview(cycleId) {
 }
 
 /**
+ * Approves all unreviewed elective courses as ACTIVE for a cycle.
+ * Courses explicitly marked DROPPED are preserved and never overridden.
+ */
+async function approveAllElectives(cycleId, user = null) {
+  const { PlanCycle } = require('../../../models/planning');
+  const cycle = await PlanCycle.findByPk(cycleId);
+  if (!cycle) {
+    const error = new Error(`Cycle ${cycleId} not found`);
+    error.status = 404;
+    throw error;
+  }
+
+  const userId = getUserId(user);
+
+  await PlanCycle.sequelize.query(
+    `INSERT INTO app.plan_course_decision
+       (cycle_id, batch, semester_norm, course_code, decision, reason_code, reason, decided_by, decided_at)
+     SELECT DISTINCT a.cycle_id, a.batch, a.semester_norm, a.course_code,
+            'ACTIVE', 'CURRICULUM', 'Bulk approved from curriculum', :userId, now()
+     FROM app.plan_allocation a
+     LEFT JOIN app.plan_course_decision d
+       ON d.cycle_id = a.cycle_id
+      AND d.batch = a.batch
+      AND d.semester_norm = a.semester_norm
+      AND upper(btrim(d.course_code)) = upper(btrim(a.course_code))
+     WHERE a.cycle_id = :cycleId
+       AND a.alloc_class = 'ELECTIVE'
+       AND a.status = 'ELIGIBLE'
+       AND d.id IS NULL
+     ON CONFLICT (cycle_id, batch, semester_norm, course_code)
+     DO NOTHING`,
+    { replacements: { cycleId, userId } }
+  );
+
+  // Auto-resolve any open MISSING_COURSE_DECISION resolution queue items
+  await PlanCycle.sequelize.query(
+    `UPDATE app.elective_portal_course_resolution r
+     SET status = 'RESOLVED', resolved_at = now(), resolved_by = :userId,
+         resolution_note = 'Resolved via Bulk Approve All Electives'
+     WHERE r.planning_cycle_id = :cycleId
+       AND r.status = 'OPEN'
+       AND EXISTS (
+         SELECT 1 FROM app.plan_course_decision d
+         WHERE d.cycle_id = r.planning_cycle_id
+           AND d.batch = r.batch
+           AND d.semester_norm = r.semester_norm
+           AND upper(btrim(d.course_code)) = upper(btrim(r.course_code))
+           AND d.decision = 'ACTIVE'
+       )`,
+    { replacements: { cycleId, userId } }
+  );
+
+  return { message: 'All unreviewed curriculum electives have been approved as ACTIVE.' };
+}
+
+/**
  * Explicitly publishes the selection window after validation.
  */
 async function publishSelectionWindow(cycleId, user = null) {
@@ -1210,7 +1270,48 @@ async function publishSelectionWindow(cycleId, user = null) {
     ...(cycle.config || {}),
     elective_selection: updatedConfig,
   };
+  const userId = getUserId(user);
   await PlanCycle.sequelize.transaction(async transaction => {
+    // 1. Auto-seed unreviewed curriculum electives as ACTIVE (never overwrites DROPPED)
+    await PlanCycle.sequelize.query(
+      `INSERT INTO app.plan_course_decision
+         (cycle_id, batch, semester_norm, course_code, decision, reason_code, reason, decided_by, decided_at)
+       SELECT DISTINCT a.cycle_id, a.batch, a.semester_norm, a.course_code,
+              'ACTIVE', 'CURRICULUM', 'Auto-approved from curriculum on publish', :userId, now()
+       FROM app.plan_allocation a
+       LEFT JOIN app.plan_course_decision d
+         ON d.cycle_id = a.cycle_id
+        AND d.batch = a.batch
+        AND d.semester_norm = a.semester_norm
+        AND upper(btrim(d.course_code)) = upper(btrim(a.course_code))
+       WHERE a.cycle_id = :cycleId
+         AND a.alloc_class = 'ELECTIVE'
+         AND a.status = 'ELIGIBLE'
+         AND d.id IS NULL
+       ON CONFLICT (cycle_id, batch, semester_norm, course_code)
+       DO NOTHING`,
+      { replacements: { cycleId, userId }, transaction }
+    );
+
+    // 2. Auto-resolve any open resolution items for active courses
+    await PlanCycle.sequelize.query(
+      `UPDATE app.elective_portal_course_resolution r
+       SET status = 'RESOLVED', resolved_at = now(), resolved_by = :userId,
+           resolution_note = 'Auto-resolved upon publishing active selection window'
+       WHERE r.planning_cycle_id = :cycleId
+         AND r.status = 'OPEN'
+         AND EXISTS (
+           SELECT 1 FROM app.plan_course_decision d
+           WHERE d.cycle_id = r.planning_cycle_id
+             AND d.batch = r.batch
+             AND d.semester_norm = r.semester_norm
+             AND upper(btrim(d.course_code)) = upper(btrim(r.course_code))
+             AND d.decision = 'ACTIVE'
+         )`,
+      { replacements: { cycleId, userId }, transaction }
+    );
+
+    // 3. Record any remaining unresolved courses if any exist
     await PlanCycle.sequelize.query(
       `INSERT INTO app.elective_portal_course_resolution
          (id, planning_cycle_id, batch, semester_norm, course_code, issue_code)
@@ -1310,6 +1411,7 @@ module.exports = {
   getSelectionConfig,
   saveSelectionConfig,
   getSelectionPreview,
+  approveAllElectives,
   publishSelectionWindow,
   pauseSelectionWindow,
   resumeSelectionWindow,

@@ -15,6 +15,7 @@ router.post('/cycles/:id/electives/release', validateToken, requireAdmin, electi
 router.get('/cycles/:id/electives/credit-shortfall', validateToken, electivesController.getCreditShortfall);
 router.get('/cycles/:id/electives/needs-reselect', validateToken, electivesController.getNeedsReselect);
 router.post('/cycles/:id/electives/low-enrolment/drop', validateToken, requireAdmin, electivesController.dropLowEnrolment);
+router.post('/cycles/:id/electives/approve-all', validateToken, requireAdmin, electivesController.approveAllElectives);
 
 // Selection Window & Configuration routes
 router.get('/cycles/:id/electives/selection-config', validateToken, electivesController.getSelectionConfig);
@@ -43,5 +44,6 @@ router.post('/electives/release', validateToken, requireAdmin, electivesControll
 router.get('/electives/credit-shortfall', validateToken, electivesController.getCreditShortfall);
 router.get('/electives/needs-reselect', validateToken, electivesController.getNeedsReselect);
 router.post('/electives/low-enrolment/drop', validateToken, requireAdmin, electivesController.dropLowEnrolment);
+router.post('/electives/approve-all', validateToken, requireAdmin, electivesController.approveAllElectives);
 
 module.exports = router;

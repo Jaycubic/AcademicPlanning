@@ -59,6 +59,13 @@ export const electivesService = {
   },
 
   /**
+   * POST /cycles/:id/electives/approve-all
+   */
+  async approveAllElectives(cycleId) {
+    return api('POST', `/cycles/${cycleId}/electives/approve-all`);
+  },
+
+  /**
    * POST /cycles/:id/electives/import/sheet
    */
   async importFromSheet(cycleId) {

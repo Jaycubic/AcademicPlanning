@@ -248,6 +248,27 @@ async function runAllocation(cycleId, user = null, opts = {}) {
     );
     const orphanedCoreCount = orphanedResult?.count || 0;
 
+    // Auto-seed all allocated curriculum electives as ACTIVE by default
+    await sequelize.query(
+      `INSERT INTO app.plan_course_decision
+         (cycle_id, batch, semester_norm, course_code, decision, reason_code, reason, decided_at)
+       SELECT DISTINCT a.cycle_id, a.batch, a.semester_norm, a.course_code,
+              'ACTIVE', 'CURRICULUM', 'Auto-approved curriculum elective from allocation', now()
+       FROM app.plan_allocation a
+       LEFT JOIN app.plan_course_decision d
+         ON d.cycle_id = a.cycle_id
+        AND d.batch = a.batch
+        AND d.semester_norm = a.semester_norm
+        AND upper(btrim(d.course_code)) = upper(btrim(a.course_code))
+       WHERE a.cycle_id = :cycleId
+         AND a.alloc_class = 'ELECTIVE'
+         AND a.status != 'REMOVED'
+         AND d.id IS NULL
+       ON CONFLICT (cycle_id, batch, semester_norm, course_code)
+       DO NOTHING`,
+      { replacements: { cycleId }, type: QueryTypes.INSERT }
+    );
+
     opts.onProgress?.(92);
 
     // 5. Compute comprehensive stats via set-based SQL aggregation (prevents allocating 300k+ objects in memory)

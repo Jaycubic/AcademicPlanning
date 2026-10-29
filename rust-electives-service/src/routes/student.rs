@@ -373,8 +373,7 @@ async fn load_options_tx(
         "SELECT a.id AS allocation_id, a.course_code, a.course_title, a.credits,
                 a.department, a.category, a.attribute, a.source_type,
                 a.status AS allocation_status,
-                d.decision
-         FROM app.plan_allocation a
+                COALESCE(d.decision, 'ACTIVE') AS decision
          LEFT JOIN app.plan_course_decision d
            ON d.cycle_id = a.cycle_id AND d.batch = a.batch
           AND d.semester_norm = a.semester_norm
@@ -913,13 +912,7 @@ async fn persist_selection(
          WHERE a.cycle_id = $1 AND a.student_id = $2 AND a.alloc_class = 'ELECTIVE'
            AND a.batch = $3 AND a.semester_norm = $4
            AND a.status = 'SELECTED' AND a.locked = false
-           AND EXISTS (
-             SELECT 1 FROM app.plan_course_decision d
-             WHERE d.cycle_id = a.cycle_id AND d.batch = a.batch
-               AND d.semester_norm = a.semester_norm
-               AND upper(btrim(d.course_code)) = upper(btrim(a.course_code))
-               AND d.decision = 'ACTIVE'
-           )",
+           AND NOT EXISTS ( SELECT 1 FROM app.plan_course_decision d WHERE d.cycle_id = a.cycle_id AND d.batch = a.batch AND d.semester_norm = a.semester_norm AND upper(btrim(d.course_code)) = upper(btrim(a.course_code)) AND d.decision = 'DROPPED' )",
     )
     .bind(planning_cycle_id)
     .bind(&session.student_id)
@@ -937,13 +930,7 @@ async fn persist_selection(
                AND a.semester_norm = $4 AND a.alloc_class = 'ELECTIVE'
                AND a.status = 'ELIGIBLE' AND a.locked = false
                AND upper(btrim(a.course_code)) = $5
-               AND EXISTS (
-                 SELECT 1 FROM app.plan_course_decision d
-                 WHERE d.cycle_id = a.cycle_id AND d.batch = a.batch
-                   AND d.semester_norm = a.semester_norm
-                   AND upper(btrim(d.course_code)) = upper(btrim(a.course_code))
-                   AND d.decision = 'ACTIVE'
-               )
+               AND NOT EXISTS ( SELECT 1 FROM app.plan_course_decision d WHERE d.cycle_id = a.cycle_id AND d.batch = a.batch AND d.semester_norm = a.semester_norm AND upper(btrim(d.course_code)) = upper(btrim(a.course_code)) AND d.decision = 'DROPPED' )
              RETURNING a.id",
         )
         .bind(planning_cycle_id)

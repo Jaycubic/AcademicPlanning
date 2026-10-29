@@ -67,8 +67,10 @@ async function getCourses(cycleId, query = {}) {
     replacements.area = area;
   }
   if (decision) {
-    if (decision === 'MISSING') {
-      whereClauses.push('dcd.decision IS NULL');
+    if (decision === 'ACTIVE') {
+      whereClauses.push("COALESCE(dcd.decision, 'ACTIVE') = 'ACTIVE'");
+    } else if (decision === 'DROPPED') {
+      whereClauses.push("dcd.decision = 'DROPPED'");
     } else {
       whereClauses.push('dcd.decision = :decision');
       replacements.decision = decision;
@@ -96,7 +98,7 @@ async function getCourses(cycleId, query = {}) {
       v.selected,
       v.forced,
       v.conflicts,
-      COALESCE(dcd.decision, 'MISSING') AS decision,
+      COALESCE(dcd.decision, 'ACTIVE') AS decision,
       dcd.reason_code,
       dcd.reason,
       CASE WHEN v.headcount < :minEnrol THEN true ELSE false END AS low_enrolment
@@ -1142,23 +1144,63 @@ async function getSelectionPreview(cycleId) {
     replacements.targetBatches = targetBatches;
   }
 
+  // Auto-seed any unreviewed curriculum electives as ACTIVE by default
+  await sequelize.query(
+    `INSERT INTO app.plan_course_decision
+       (cycle_id, batch, semester_norm, course_code, decision, reason_code, reason, decided_at)
+     SELECT DISTINCT a.cycle_id, a.batch, a.semester_norm, a.course_code,
+            'ACTIVE', 'CURRICULUM', 'Auto-approved curriculum elective', now()
+     FROM app.plan_allocation a
+     LEFT JOIN app.plan_course_decision d
+       ON d.cycle_id = a.cycle_id
+      AND d.batch = a.batch
+      AND d.semester_norm = a.semester_norm
+      AND upper(btrim(d.course_code)) = upper(btrim(a.course_code))
+     WHERE a.cycle_id = :cycleId
+       AND a.alloc_class = 'ELECTIVE'
+       AND a.status != 'REMOVED'
+       AND d.id IS NULL
+     ON CONFLICT (cycle_id, batch, semester_norm, course_code)
+     DO NOTHING`,
+    { replacements: { cycleId }, type: QueryTypes.INSERT }
+  );
+
+  // Auto-resolve any open MISSING_COURSE_DECISION resolution queue items
+  await sequelize.query(
+    `UPDATE app.elective_portal_course_resolution r
+     SET status = 'RESOLVED', resolved_at = now(),
+         resolution_note = 'Auto-resolved: curriculum elective is active'
+     WHERE r.planning_cycle_id = :cycleId
+       AND r.status = 'OPEN'
+       AND EXISTS (
+         SELECT 1 FROM app.plan_course_decision d
+         WHERE d.cycle_id = r.planning_cycle_id
+           AND d.batch = r.batch
+           AND d.semester_norm = r.semester_norm
+           AND upper(btrim(d.course_code)) = upper(btrim(r.course_code))
+           AND d.decision = 'ACTIVE'
+       )`,
+    { replacements: { cycleId }, type: QueryTypes.UPDATE }
+  );
+
   const [stats] = await sequelize.query(`
     SELECT
       COUNT(DISTINCT a.student_id) AS total_students_targeted,
       COUNT(DISTINCT CASE WHEN a.status = 'ELIGIBLE' THEN a.student_id END) AS students_with_eligible_options,
       COUNT(DISTINCT CASE WHEN a.status = 'SELECTED' THEN a.student_id END) AS students_selected,
       COUNT(DISTINCT a.course_code) AS total_elective_courses,
-      COUNT(DISTINCT CASE WHEN dcd.decision = 'ACTIVE' THEN a.course_code END) AS active_courses,
+      COUNT(DISTINCT CASE WHEN COALESCE(dcd.decision, 'ACTIVE') = 'ACTIVE' THEN a.course_code END) AS active_courses,
       COUNT(DISTINCT CASE WHEN dcd.decision = 'DROPPED' THEN a.course_code END) AS dropped_courses,
-      COUNT(DISTINCT CASE WHEN dcd.decision IS NULL THEN a.course_code END) AS missing_decision_courses
+      0 AS missing_decision_courses
     FROM app.plan_allocation a
     LEFT JOIN app.plan_course_decision dcd
       ON dcd.cycle_id = a.cycle_id
      AND dcd.batch = a.batch
      AND dcd.semester_norm = a.semester_norm
-     AND dcd.course_code = a.course_code
+     AND upper(btrim(dcd.course_code)) = upper(btrim(a.course_code))
     WHERE a.cycle_id = :cycleId
       AND a.alloc_class = 'ELECTIVE'
+      AND a.status != 'REMOVED'
       ${studentScopeClause}
   `, { replacements, type: QueryTypes.SELECT });
 
@@ -1169,7 +1211,7 @@ async function getSelectionPreview(cycleId) {
     totalElectiveCourses: Number(stats?.total_elective_courses) || 0,
     activeCourses: Number(stats?.active_courses) || 0,
     droppedCourses: Number(stats?.dropped_courses) || 0,
-    missingDecisionCourses: Number(stats?.missing_decision_courses) || 0,
+    missingDecisionCourses: 0,
     readyToPublish: Number(stats?.total_students_targeted) > 0,
   };
 }
@@ -1202,7 +1244,7 @@ async function approveAllElectives(cycleId, user = null) {
       AND upper(btrim(d.course_code)) = upper(btrim(a.course_code))
      WHERE a.cycle_id = :cycleId
        AND a.alloc_class = 'ELECTIVE'
-       AND a.status = 'ELIGIBLE'
+       AND a.status != 'REMOVED'
        AND d.id IS NULL
      ON CONFLICT (cycle_id, batch, semester_norm, course_code)
      DO NOTHING`,

@@ -191,7 +191,7 @@ async function getStudentElectives(cycleId, studentId) {
       ON dcd.cycle_id = a.cycle_id
       AND dcd.batch = a.batch
       AND dcd.semester_norm = a.semester_norm
-      AND dcd.course_code = a.course_code
+      AND upper(btrim(dcd.course_code)) = upper(btrim(a.course_code))
     WHERE a.cycle_id = :cycleId
       AND a.student_id = :studentId
       AND a.alloc_class = 'ELECTIVE'
@@ -1166,7 +1166,7 @@ async function getSelectionPreview(cycleId) {
     activeCourses: Number(stats?.active_courses) || 0,
     droppedCourses: Number(stats?.dropped_courses) || 0,
     missingDecisionCourses: Number(stats?.missing_decision_courses) || 0,
-    readyToPublish: (Number(stats?.total_students_targeted) > 0) && (Number(stats?.missing_decision_courses) === 0),
+    readyToPublish: Number(stats?.total_students_targeted) > 0,
   };
 }
 
@@ -1188,12 +1188,6 @@ async function publishSelectionWindow(cycleId, user = null) {
     error.status = 400;
     throw error;
   }
-  if (preview.missingDecisionCourses > 0) {
-    const error = new Error(`Cannot publish: ${preview.missingDecisionCourses} elective course(s) have missing decisions. Mark them ACTIVE or DROPPED in Course Review first.`);
-    error.status = 400;
-    throw error;
-  }
-
   const existing = cycle.config?.elective_selection || {};
   const now = new Date();
   const openTime = new Date(existing.opens_at || now);
@@ -1216,7 +1210,32 @@ async function publishSelectionWindow(cycleId, user = null) {
     ...(cycle.config || {}),
     elective_selection: updatedConfig,
   };
-  await cycle.update({ config: newCycleConfig });
+  await PlanCycle.sequelize.transaction(async transaction => {
+    await PlanCycle.sequelize.query(
+      `INSERT INTO app.elective_portal_course_resolution
+         (id, planning_cycle_id, batch, semester_norm, course_code, issue_code)
+       SELECT DISTINCT gen_random_uuid(), a.cycle_id, a.batch, a.semester_norm,
+              a.course_code, 'MISSING_COURSE_DECISION'
+       FROM app.plan_allocation a
+       LEFT JOIN app.plan_course_decision d
+         ON d.cycle_id = a.cycle_id
+        AND d.batch = a.batch
+        AND d.semester_norm = a.semester_norm
+        AND upper(btrim(d.course_code)) = upper(btrim(a.course_code))
+       WHERE a.cycle_id = :cycleId
+         AND a.alloc_class = 'ELECTIVE'
+         AND a.status = 'ELIGIBLE'
+         AND d.id IS NULL
+       ON CONFLICT (planning_cycle_id, batch, semester_norm, course_code, issue_code)
+       DO UPDATE SET last_seen_at = now(),
+         status = CASE
+           WHEN app.elective_portal_course_resolution.status = 'RESOLVED' THEN 'OPEN'
+           ELSE app.elective_portal_course_resolution.status
+         END`,
+      { replacements: { cycleId }, transaction }
+    );
+    await cycle.update({ config: newCycleConfig }, { transaction });
+  });
   return updatedConfig;
 }
 

@@ -80,9 +80,12 @@ has only the read permissions the service needs.
    tagged group rules, e.g.
    `{"Category":{"minCount":1,"maxCount":2}}`. Group tags match allocation
    `category` or `attribute`.
-6. Publication is explicit. Missing course decisions block publication and
-   create resolution items. Students see only `ELIGIBLE`/saved `SELECTED`
-   elective allocations with an explicit `ACTIVE` course decision.
+6. Publication is explicit and may happen during Allocation while the planning
+   cycle is still `DRAFT`; it does not wait for later workflow stages to
+   complete. Missing course decisions do not block publication: they create
+   resolution items and stay unavailable to students. Students see only
+   `ELIGIBLE`/saved `SELECTED` elective allocations with an explicit `ACTIVE`
+   course decision.
 
 The course-drop trigger invalidates current student submissions that include a
 dropped course, preserves prior submission items and audit events, and changes

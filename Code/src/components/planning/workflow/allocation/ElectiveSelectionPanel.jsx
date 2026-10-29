@@ -557,7 +557,9 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
                         {preview?.missingDecisionCourses ?? 0}
                       </Text>
                       <Text fontSize="xs" color={preview?.missingDecisionCourses > 0 ? 'red.600' : 'green.600'}>
-                        {preview?.missingDecisionCourses > 0 ? 'Must resolve before publish' : 'All decisions explicit'}
+                        {preview?.missingDecisionCourses > 0
+                          ? 'Not offered until resolved in Course Review'
+                          : 'All decisions explicit'}
                       </Text>
                     </Box>
                   </SimpleGrid>
@@ -568,7 +570,7 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
                       <Box>
                         <Heading size="xs" color="blue.900">SELECTION WINDOW CONTROLS</Heading>
                         <Text fontSize="xs" color="blue.700">
-                          Current status: <strong>{windowStatus}</strong>. Publishing makes electives available on the student portal (/electives).
+                          Current status: <strong>{windowStatus}</strong>. You can publish during Allocation while the planning cycle is still DRAFT. Courses without an ACTIVE decision stay unavailable and are flagged for resolution.
                         </Text>
                       </Box>
                       <HStack spacing={2}>
@@ -1134,4 +1136,3 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
   );
 }
 export default ElectiveSelectionPanel;
-

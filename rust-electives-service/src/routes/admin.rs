@@ -411,29 +411,6 @@ async fn publish_selection(
         ));
     }
 
-    // Preflight: missing course decisions
-    let missing_decisions: i64 = sqlx::query_scalar(
-        "SELECT count(DISTINCT (a.batch, a.semester_norm, a.course_code))
-         FROM app.plan_allocation a
-         LEFT JOIN app.plan_course_decision d
-           ON d.cycle_id = a.cycle_id AND d.batch = a.batch
-          AND d.semester_norm = a.semester_norm
-          AND upper(btrim(d.course_code)) = upper(btrim(a.course_code))
-         WHERE a.cycle_id = $1
-           AND a.alloc_class = 'ELECTIVE'
-           AND a.status = 'ELIGIBLE'
-           AND d.id IS NULL",
-    )
-    .bind(planning_cycle_id)
-    .fetch_one(&mut *transaction)
-    .await?;
-
-    if missing_decisions > 0 {
-        return Err(ApiError::Conflict(
-            "Resolve missing course decisions before publishing this selection window.",
-        ));
-    }
-
     sqlx::query(
         "UPDATE app.plan_elective_selection_config
          SET status = 'PUBLISHED', published_at = now(), published_by = $2,

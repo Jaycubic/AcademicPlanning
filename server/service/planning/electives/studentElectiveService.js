@@ -167,7 +167,10 @@ async function getStudentOptions(cycleId, studentId, termParam = null) {
 
   const decisionMap = new Map();
   decisions.forEach(d => {
-    decisionMap.set(`${d.batch}||${d.semester_norm}||${d.course_code}`, d.decision);
+    decisionMap.set(
+      `${d.batch}||${d.semester_norm}||${String(d.course_code).trim().toUpperCase()}`,
+      d.decision
+    );
   });
 
   // 4. Categorize options
@@ -178,8 +181,8 @@ async function getStudentOptions(cycleId, studentId, termParam = null) {
   let availableElectiveCredits = 0;
 
   for (const alloc of electiveAllocations) {
-    const decKey = `${alloc.batch}||${alloc.semester_norm}||${alloc.course_code}`;
-    const decision = decisionMap.get(decKey) || 'ACTIVE'; // default active if no explicit decision
+    const decKey = `${alloc.batch}||${alloc.semester_norm}||${String(alloc.course_code).trim().toUpperCase()}`;
+    const decision = decisionMap.get(decKey);
     const isDropped = decision === 'DROPPED';
     const isFrozen = decision === 'FROZEN';
 
@@ -207,7 +210,7 @@ async function getStudentOptions(cycleId, studentId, termParam = null) {
     if (isSelected || isForced) {
       selectedCredits += creditsNum;
       savedChoices.push(item);
-    } else if (alloc.status === 'ELIGIBLE' && !isDropped && !isFrozen) {
+    } else if (alloc.status === 'ELIGIBLE' && decision === 'ACTIVE') {
       availableElectiveCredits += creditsNum;
       options.push(item);
     }
@@ -336,9 +339,21 @@ async function mutateStudentSelection(cycleId, studentId, termParam, requestedCo
       transaction: t,
     });
 
-    for (const d of decisions) {
-      if (d.decision === 'DROPPED') {
-        const error = new Error(`Course ${d.course_code} has been dropped and cannot be selected.`);
+    const decisionsByScope = new Map(decisions.map(d => [
+      `${d.batch}||${d.semester_norm}||${String(d.course_code).trim().toUpperCase()}`,
+      d.decision,
+    ]));
+    const activeCodes = new Set(allocs
+      .filter(alloc => {
+        const key = `${alloc.batch}||${alloc.semester_norm}||${String(alloc.course_code).trim().toUpperCase()}`;
+        return ['ELIGIBLE', 'SELECTED', 'FORCED'].includes(alloc.status)
+          && decisionsByScope.get(key) === 'ACTIVE';
+      })
+      .map(alloc => String(alloc.course_code).trim().toUpperCase()));
+
+    for (const courseCode of requestedCodes) {
+      if (!activeCodes.has(String(courseCode).trim().toUpperCase())) {
+        const error = new Error(`Course ${courseCode} is not currently offered for selection.`);
         error.status = 400;
         throw error;
       }

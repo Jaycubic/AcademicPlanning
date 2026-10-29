@@ -25,7 +25,7 @@ Required service settings:
 | `ELECTIVES_OTP_HMAC_KEY` | At least 32 bytes; used for OTP digests and keyed rate-limit identifiers. |
 | `ELECTIVES_OUTBOX_ENCRYPTION_KEY` | Base64 encoding of exactly 32 random bytes, used for encrypted mail recipients and content. |
 | `ELECTIVES_ALLOWED_ORIGIN` | Exact browser origin, including scheme and host, matching the Express deployment. |
-| `ELECTIVES_SMTP_HOST`, `ELECTIVES_SMTP_PORT` | SMTP host and port. |
+| `ELECTIVES_SMTP_HOST`, `ELECTIVES_SMTP_PORT` | SMTP host and port. Port `587` uses required STARTTLS; for Gmail use `smtp.gmail.com:587`. |
 | `ELECTIVES_SMTP_USER`, `ELECTIVES_SMTP_PASSWORD`, `ELECTIVES_SMTP_FROM` | SMTP credentials and sender display name/mailbox. A display name uses `ELECTIVES_SMTP_USER` as the sender address. |
 
 Set `ELECTIVES_SERVICE_URL` and the same internal/assertion keys in the Node

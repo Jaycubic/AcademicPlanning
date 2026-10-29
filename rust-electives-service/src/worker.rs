@@ -217,7 +217,7 @@ async fn send_job(state: &AppState, job: MailJob) -> Result<(), ApiError> {
         smtp_pass,
     );
     let delivery_result =
-        match AsyncSmtpTransport::<Tokio1Executor>::relay(&state.config.smtp_host) {
+        match AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&state.config.smtp_host) {
             Ok(builder) => {
                 builder
                     .port(state.config.smtp_port)

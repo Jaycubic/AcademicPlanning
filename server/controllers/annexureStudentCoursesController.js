@@ -137,7 +137,7 @@ populateQueue.process('populate', async (job) => {
     }
 
     console.log(`Job ${job.id}: Starting bulk insert with UNION ALL query...`);
-    // Normalize department/profile names on both sides, including '&' vs 'AND' variants.
+    // Normalize Annexure Area/profile names on both sides, including '&' vs 'AND' variants.
     const normalizeDiscipline = (col) => `REGEXP_REPLACE(REPLACE(UPPER(TRIM(COALESCE(${col}, ''))), '&', 'AND'), '\\s+', ' ', 'g')`;
     await sequelize.query(`
       ${STUDENT_PROFILE_CTE}
@@ -146,7 +146,7 @@ populateQueue.process('populate', async (job) => {
       SELECT 
         s.student_id, s.student_name, s.batch, a.academic_year, a.semester, a.course_code, a.course_title, a.credits, a.year, a.attribute, a.department, a.area, 'MAJOR', a.id
       FROM student_profiles s
-      JOIN app.annexure a ON ${normalizeDiscipline('a.department')} = ${normalizeDiscipline('s.major')}
+      JOIN app.annexure a ON ${normalizeDiscipline('a.area')} = ${normalizeDiscipline('s.major')}
        AND UPPER(TRIM(a.batch)) = UPPER(TRIM(s.batch))
       WHERE s.major IS NOT NULL AND TRIM(s.major) != ''
         AND UPPER(TRIM(COALESCE(a.category, ''))) = 'MAJOR'${whereExt}
@@ -156,7 +156,7 @@ populateQueue.process('populate', async (job) => {
       SELECT 
         s.student_id, s.student_name, s.batch, a.academic_year, a.semester, a.course_code, a.course_title, a.credits, a.year, a.attribute, a.department, a.area, 'SECONDARY_MAJOR', a.id
       FROM student_profiles s
-      JOIN app.annexure a ON ${normalizeDiscipline('a.department')} = ${normalizeDiscipline('s.secondary_major')}
+      JOIN app.annexure a ON ${normalizeDiscipline('a.area')} = ${normalizeDiscipline('s.secondary_major')}
        AND UPPER(TRIM(a.batch)) = UPPER(TRIM(s.batch))
       WHERE s.secondary_major IS NOT NULL AND TRIM(s.secondary_major) != ''
         AND UPPER(TRIM(COALESCE(a.category, ''))) = 'MAJOR'${whereExt}
@@ -166,7 +166,7 @@ populateQueue.process('populate', async (job) => {
       SELECT 
         s.student_id, s.student_name, s.batch, a.academic_year, a.semester, a.course_code, a.course_title, a.credits, a.year, a.attribute, a.department, a.area, 'MINOR', a.id
       FROM student_profiles s
-      JOIN app.annexure a ON ${normalizeDiscipline('a.department')} = ${normalizeDiscipline('s.minor')}
+      JOIN app.annexure a ON ${normalizeDiscipline('a.area')} = ${normalizeDiscipline('s.minor')}
        AND UPPER(TRIM(a.batch)) = UPPER(TRIM(s.batch))
       WHERE s.minor IS NOT NULL AND TRIM(s.minor) != ''
         AND UPPER(TRIM(COALESCE(a.category, ''))) = 'MINOR'${whereExt}

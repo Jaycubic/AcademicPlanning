@@ -36,7 +36,7 @@ describe('Allocation - allocationRules (A1, A2 & Priorities)', () => {
     assert.equal(classify({ attribute: 'Random Course' }, customConfig), 'ELECTIVE');
   });
 
-  it('matches student choices to Annexure departments and respects course category', () => {
+  it('matches student choices to Annexure Areas and respects course category', () => {
     const annexureRow = {
       batch: 'UG2024',
       department: 'Economics',
@@ -63,7 +63,7 @@ describe('Allocation - allocationRules (A1, A2 & Priorities)', () => {
     const row = {
       batch: 'UG2024',
       department: 'Computer Science & Design',
-      area: 'Other Area',
+      area: 'Computer Science & Design',
       category: 'Major',
     };
     const student = {
@@ -74,13 +74,14 @@ describe('Allocation - allocationRules (A1, A2 & Priorities)', () => {
     };
 
     assert.equal(sourceFor(row, student), 'MAJOR');
-    assert.equal(sourceFor({ ...row, department: 'Open', area: 'Open' }, student), null);
+    assert.equal(sourceFor({ ...row, area: 'Open' }, student), null);
   });
 
   it('can use a second described major when the secondary-major field is empty', () => {
     const row = {
       batch: 'UG2024',
       department: 'Economics',
+      area: 'Economics',
       category: 'Major',
     };
     const student = {
@@ -92,7 +93,7 @@ describe('Allocation - allocationRules (A1, A2 & Priorities)', () => {
     assert.equal(sourceFor(row, student), 'SECONDARY_MAJOR');
   });
 
-  it('does not fall back to Annexure Area when Department does not match', () => {
+  it('matches against Annexure Area rather than Department', () => {
     const row = {
       batch: 'UG2024',
       department: 'Mathematics',
@@ -100,7 +101,11 @@ describe('Allocation - allocationRules (A1, A2 & Priorities)', () => {
       category: 'Major',
     };
 
-    assert.equal(sourceFor(row, { batch: 'UG2024', major: 'Economics' }), null);
+    assert.equal(sourceFor(row, { batch: 'UG2024', major: 'Economics' }), 'MAJOR');
+    assert.equal(
+      sourceFor({ ...row, area: 'Mathematics' }, { batch: 'UG2024', major: 'Economics' }),
+      null
+    );
   });
 
   it('Rule A2: non-Major/Minor categories are assigned BATCH_WIDE', () => {

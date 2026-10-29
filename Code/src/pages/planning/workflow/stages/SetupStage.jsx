@@ -44,6 +44,7 @@ import {
   MagnifyingGlassIcon,
   ArrowLeftIcon,
   ArrowRightIcon,
+  ArrowPathIcon,
 } from '@heroicons/react/24/outline';
 import { setupService } from '../../../../services/planning/setupService';
 import { notifyPlanningError } from '../../../../utils/planningToast';
@@ -58,7 +59,9 @@ export default function SetupStage({ cycle, onDataMutated }) {
   const toast = useToast();
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isValidating, setIsValidating] = useState(false);
   const [setupData, setSetupData] = useState(null);
+  const [validatedAt, setValidatedAt] = useState(null);
 
   // Editable local state
   const [selectedBatches, setSelectedBatches] = useState([]);
@@ -155,6 +158,28 @@ export default function SetupStage({ cycle, onDataMutated }) {
       notifyPlanningError(toast, err, 'Save Failed', { stageName: 'SETUP' });
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleValidate = async () => {
+    if (!cycleId) return;
+    setIsValidating(true);
+    try {
+      const res = await setupService.getSetup(cycleId);
+      const data = res.data || res;
+      setSetupData(data);
+      setValidatedAt(new Date());
+      toast({
+        title: 'Data validation complete',
+        description: `${data.readiness?.length || 0} readiness finding(s) returned from the latest source data.`,
+        status: 'success',
+        duration: 3000,
+        isClosable: true,
+      });
+    } catch (err) {
+      notifyPlanningError(toast, err, 'Validation Failed', { stageName: 'SETUP' });
+    } finally {
+      setIsValidating(false);
     }
   };
 
@@ -477,13 +502,30 @@ export default function SetupStage({ cycle, onDataMutated }) {
                 <Box>
                   <Heading size="sm" color="gray.800">Data readiness findings</Heading>
                   <Text fontSize="sm" color="gray.500" mt={1}>
-                    Checks on Annexure offerings and student records for this planning cycle.
+                    Checks on the latest Annexure offerings and student records for this planning cycle.
                   </Text>
+                  {validatedAt && (
+                    <Text fontSize="xs" color="gray.500" mt={1}>
+                      Last validated: {validatedAt.toLocaleString()}
+                    </Text>
+                  )}
                 </Box>
-                <HStack spacing={2}>
+                <HStack spacing={2} wrap="wrap">
                   <Badge colorScheme="red">{blockerCount} blockers</Badge>
                   <Badge colorScheme="orange">{warningCount} warnings</Badge>
                   <Badge colorScheme="blue">{readiness.filter(r => r.severity === 'INFO').length} info</Badge>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    colorScheme="blue"
+                    leftIcon={<Icon as={ArrowPathIcon} />}
+                    onClick={handleValidate}
+                    isLoading={isValidating}
+                    loadingText="Validating..."
+                    isDisabled={isSaving}
+                  >
+                    Validate latest data
+                  </Button>
                 </HStack>
               </HStack>
 
@@ -513,23 +555,35 @@ export default function SetupStage({ cycle, onDataMutated }) {
                           <Badge colorScheme={badgeMeta.colorScheme}>{badgeMeta.label}</Badge>
                         </HStack>
                         <Text fontSize="sm" color="gray.700">{finding.message}</Text>
-                        {finding.sample?.length > 0 && (
+                        {(finding.items?.length > 0 || finding.sample?.length > 0) && (
                           <Accordion allowToggle mt={3}>
                             <AccordionItem border="0">
                               <AccordionButton px={0} py={1}>
                                 <Text flex="1" textAlign="left" fontSize="xs" fontWeight="semibold">
-                                  View examples ({finding.sample.length})
+                                  {finding.items?.length
+                                    ? `Preview all records (${finding.items.length})`
+                                    : `View examples (${finding.sample.length})`}
                                 </Text>
                                 <AccordionIcon />
                               </AccordionButton>
                               <AccordionPanel px={0} pb={0}>
-                                <HStack wrap="wrap" spacing={1}>
-                                  {finding.sample.map((item, idx) => (
-                                    <Badge key={`${finding.code}-${idx}`} variant="outline" fontSize="10px" colorScheme="gray">
-                                      {item}
-                                    </Badge>
-                                  ))}
-                                </HStack>
+                                <Box maxH="320px" overflowY="auto" pr={2}>
+                                  <Stack spacing={1}>
+                                    {(finding.items?.length ? finding.items : finding.sample).map((item, idx) => (
+                                      <Badge
+                                        key={`${finding.code}-${idx}`}
+                                        variant="outline"
+                                        fontSize="10px"
+                                        colorScheme="gray"
+                                        whiteSpace="normal"
+                                        textAlign="left"
+                                        py={1}
+                                      >
+                                        {item}
+                                      </Badge>
+                                    ))}
+                                  </Stack>
+                                </Box>
                               </AccordionPanel>
                             </AccordionItem>
                           </Accordion>

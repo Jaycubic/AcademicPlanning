@@ -245,24 +245,24 @@ async function runPreflight(cycle) {
        SELECT batch, 'MINOR' AS source_type, minor AS choice
        FROM student_profiles WHERE minor IS NOT NULL
      ),
-     annexure_departments AS (
+     annexure_areas AS (
        SELECT DISTINCT batch, UPPER(TRIM(category)) AS category,
-              REGEXP_REPLACE(REPLACE(UPPER(TRIM(COALESCE(department, ''))), '&', 'AND'), '\\s+', ' ', 'g') AS department
+              REGEXP_REPLACE(REPLACE(UPPER(TRIM(COALESCE(area, ''))), '&', 'AND'), '\\s+', ' ', 'g') AS area
        FROM app.annexure
        WHERE academic_year = :ay
          AND UPPER(TRIM(COALESCE(category, ''))) IN ('MAJOR', 'MINOR')
-         AND department IS NOT NULL AND TRIM(department) != ''
+         AND area IS NOT NULL AND TRIM(area) != ''
      )
      SELECT sc.batch, sc.choice AS department_choice
      FROM student_choices sc
-     LEFT JOIN annexure_departments ad
+     LEFT JOIN annexure_areas ad
        ON sc.batch = ad.batch
       AND (
         (sc.source_type IN ('MAJOR', 'SECONDARY_MAJOR') AND ad.category = 'MAJOR')
         OR (sc.source_type = 'MINOR' AND ad.category = 'MINOR')
       )
-      AND REGEXP_REPLACE(REPLACE(UPPER(TRIM(COALESCE(sc.choice, ''))), '&', 'AND'), '\\s+', ' ', 'g') = ad.department
-     WHERE ad.department IS NULL
+      AND REGEXP_REPLACE(REPLACE(UPPER(TRIM(COALESCE(sc.choice, ''))), '&', 'AND'), '\\s+', ' ', 'g') = ad.area
+     WHERE ad.area IS NULL
      ORDER BY sc.batch, department_choice
      LIMIT 50`,
     { replacements: { ay }, type: QueryTypes.SELECT }
@@ -272,7 +272,7 @@ async function runPreflight(cycle) {
     const items = unmatchedQuery.map(u => `Batch ${u.batch}: "${u.department_choice}"`);
     warnings.push({
       code: 'MAJOR_NAME_UNMATCHED',
-      message: `${unmatchedQuery.length} student major/minor selection(s) do not match an Annexure department for "${ay}". These students receive no course allocations for these departments.`,
+      message: `${unmatchedQuery.length} student major/minor selection(s) do not match an Annexure Area for "${ay}". These students receive no course allocations for these areas.`,
       items,
     });
   }

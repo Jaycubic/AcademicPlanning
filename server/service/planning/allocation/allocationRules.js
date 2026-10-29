@@ -73,7 +73,7 @@ function classify(annexureRow, attributeRules = null) {
  * Determines the source_type for allocating an annexure row to a student.
  * Implements Rule A2 (batch-wide categories) and priority MAJOR > SECONDARY_MAJOR > MINOR > BATCH_WIDE.
  *
- * @param {object} annexureRow - { batch, department, category, ... }
+ * @param {object} annexureRow - { batch, area, category, ... }
  * @param {object} student - { batch, major, secondary_major, secondaryMajor, minor, discipline_description }
  * @returns {'MAJOR'|'SECONDARY_MAJOR'|'MINOR'|'BATCH_WIDE'|null}
  */
@@ -94,8 +94,8 @@ function sourceFor(annexureRow, student) {
     return 'BATCH_WIDE';
   }
 
-  const rowDepartment = normalizeAreaName(annexureRow.department);
-  if (!rowDepartment) {
+  const rowArea = normalizeAreaName(annexureRow.area);
+  if (!rowArea) {
     return null;
   }
 
@@ -117,15 +117,15 @@ function sourceFor(annexureRow, student) {
     usableDisciplineValue(student.minor) || describedMinors[0]
   );
 
-  if (category === 'MAJOR' && stuMajor && stuMajor === rowDepartment) {
+  if (category === 'MAJOR' && stuMajor && stuMajor === rowArea) {
     return 'MAJOR';
   }
 
-  if (category === 'MAJOR' && stuSecMajor && stuSecMajor === rowDepartment) {
+  if (category === 'MAJOR' && stuSecMajor && stuSecMajor === rowArea) {
     return 'SECONDARY_MAJOR';
   }
 
-  if (category === 'MINOR' && stuMinor && stuMinor === rowDepartment) {
+  if (category === 'MINOR' && stuMinor && stuMinor === rowArea) {
     return 'MINOR';
   }
 

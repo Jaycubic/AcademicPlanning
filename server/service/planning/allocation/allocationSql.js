@@ -6,7 +6,7 @@ const { STUDENT_PROFILE_CTE } = require('../studentProfileSql');
 const { normalizeBatchSql, expandBatchVariants } = require('../normalizers');
 
 /**
- * Normalizes department/profile names for Postgres SQL joins.
+ * Normalizes Annexure Area/profile names for Postgres SQL joins.
  */
 const normalizeAreaSql = (col) =>
   `REGEXP_REPLACE(REPLACE(UPPER(TRIM(COALESCE(${col}, ''))), '&', 'AND'), '\\s+', ' ', 'g')`;
@@ -141,7 +141,7 @@ function buildAllocationInsertSql(params) {
         1 AS source_priority
       FROM student_profiles s
       JOIN app.annexure a
-        ON ${normalizeAreaSql('a.department')} = ${normalizeAreaSql('s.major')}
+        ON ${normalizeAreaSql('a.area')} = ${normalizeAreaSql('s.major')}
        AND ${normalizeBatchSql('a.batch')} = ${normalizeBatchSql('s.batch')}
       WHERE s.major IS NOT NULL
         AND TRIM(s.major) != ''
@@ -173,7 +173,7 @@ function buildAllocationInsertSql(params) {
         2 AS source_priority
       FROM student_profiles s
       JOIN app.annexure a
-        ON ${normalizeAreaSql('a.department')} = ${normalizeAreaSql('s.secondary_major')}
+        ON ${normalizeAreaSql('a.area')} = ${normalizeAreaSql('s.secondary_major')}
        AND ${normalizeBatchSql('a.batch')} = ${normalizeBatchSql('s.batch')}
       WHERE s.secondary_major IS NOT NULL
         AND TRIM(s.secondary_major) != ''
@@ -205,7 +205,7 @@ function buildAllocationInsertSql(params) {
         3 AS source_priority
       FROM student_profiles s
       JOIN app.annexure a
-        ON ${normalizeAreaSql('a.department')} = ${normalizeAreaSql('s.minor')}
+        ON ${normalizeAreaSql('a.area')} = ${normalizeAreaSql('s.minor')}
        AND ${normalizeBatchSql('a.batch')} = ${normalizeBatchSql('s.batch')}
       WHERE s.minor IS NOT NULL
         AND TRIM(s.minor) != ''

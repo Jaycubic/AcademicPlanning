@@ -85,4 +85,40 @@ describe('SetupStage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Cohorts excluded from selection/ }));
     await waitFor(() => expect(screen.getByText('27 students · no Annexure courses')).toBeInTheDocument());
   });
+
+  it('revalidates latest data and provides the full readiness preview', async () => {
+    getSetup
+      .mockResolvedValueOnce({
+        data: {
+          academic_year: '2027-28',
+          scope: { in_scope: [], selected_batches: [], missing_annexure: [], missing_students: [] },
+          attributeRules: { mandatory: [], elective: [] },
+          readiness: [],
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          academic_year: '2027-28',
+          scope: { in_scope: [], selected_batches: [], missing_annexure: [], missing_students: [] },
+          attributeRules: { mandatory: [], elective: [] },
+          readiness: [{
+            code: 'UNMATCHED_AREA',
+            title: 'Annexure Areas With No Matching Major/Minor',
+            severity: 'WARNING',
+            count: 12,
+            message: '12 Annexure Area values need review.',
+            sample: ['Area 1'],
+            items: Array.from({ length: 12 }, (_, index) => `Area ${index + 1}`),
+          }],
+        },
+      });
+    renderSetup();
+
+    fireEvent.click(await screen.findByRole('tab', { name: /Data readiness/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Validate latest data' }));
+    expect(await screen.findByText('Annexure Areas With No Matching Major/Minor')).toBeInTheDocument();
+    expect(getSetup).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Preview all records (12)' }));
+    expect(screen.getByText('Area 12')).toBeInTheDocument();
+  });
 });

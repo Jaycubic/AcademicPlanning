@@ -110,7 +110,7 @@ function computeScope(annexureBatches, studentBatches, batchAyRows, academicYear
  * @param {number} params.annexureCount
  * @param {Array<object>} params.scopeSummary
  * @param {Array<{student_id: string, name: string, batch: string}>} params.undeclaredStudents
- * @param {Array<string>} params.annexureDepartments
+ * @param {Array<string|{area: string, batch: string}>} params.annexureAreas
  * @param {Array<string>} params.declaredMajorsMinors
  * @param {Array<string>} params.negativeRuleCourses
  * @param {Set<string>} params.annexureCourseCodes
@@ -122,7 +122,7 @@ function evaluateReadiness({
   scopeSummary,
   undeclaredStudents = [],
   undeclaredStudentCount = null,
-  annexureDepartments = [],
+  annexureAreas = [],
   declaredMajorsMinors = [],
   negativeRuleCourses = [],
   annexureCourseCodes = new Set(),
@@ -168,31 +168,38 @@ function evaluateReadiness({
     });
   }
 
-  // 4. Annexure departments not matching any student major/minor (alias problem)
+  // 4. Annexure Areas not matching any student major/minor (alias problem)
   // Exclude common universal categories like Core, Foundation, Liberal Education, General
-  const ignoredDepartmentPrefixes = new Set(['CORE', 'FOUNDATION', 'GENERAL', 'LIBERAL', 'VALUE ADDED', 'EXPERIENTIAL', 'CAPSTONE']);
+  const ignoredAreaPrefixes = new Set(['CORE', 'FOUNDATION', 'GENERAL', 'LIBERAL', 'VALUE ADDED', 'EXPERIENTIAL', 'CAPSTONE']);
   const normalizedMajorsMinors = new Set(
     declaredMajorsMinors.map(m => normalizeAreaName(m)).filter(Boolean)
   );
 
-  const unmatchedDepartments = [];
-  for (const department of annexureDepartments) {
-    const norm = normalizeAreaName(department);
+  const unmatchedAreas = [];
+  for (const entry of annexureAreas) {
+    const area = typeof entry === 'string' ? entry : entry?.area;
+    const norm = normalizeAreaName(area);
     if (!norm) continue;
-    const isIgnored = Array.from(ignoredDepartmentPrefixes).some(p => norm.startsWith(p));
+    const isIgnored = Array.from(ignoredAreaPrefixes).some(p => norm.startsWith(p));
     if (!isIgnored && !normalizedMajorsMinors.has(norm)) {
-      unmatchedDepartments.push(department);
+      unmatchedAreas.push(typeof entry === 'string'
+        ? area
+        : { area, batch: entry.batch });
     }
   }
 
-  if (unmatchedDepartments.length > 0) {
+  if (unmatchedAreas.length > 0) {
+    const unmatchedAreaLabels = unmatchedAreas.map(entry =>
+      typeof entry === 'string' ? entry : `${entry.area} (${entry.batch})`
+    );
     findings.push({
       code: 'UNMATCHED_AREA',
-      title: 'Annexure Departments With No Matching Major/Minor',
+      title: 'Annexure Areas With No Matching Major/Minor',
       severity: 'WARNING',
-      count: unmatchedDepartments.length,
-      sample: unmatchedDepartments.slice(0, 10),
-      message: `${unmatchedDepartments.length} department(s) in Annexure do not match any declared student major or minor (possible alias/spelling mismatch).`,
+      count: unmatchedAreas.length,
+      sample: unmatchedAreaLabels.slice(0, 10),
+      items: unmatchedAreaLabels,
+      message: `${unmatchedAreas.length} Annexure Area value(s) do not match any declared student major or minor (possible alias/spelling mismatch).`,
     });
   }
 
@@ -212,6 +219,7 @@ function evaluateReadiness({
       severity: 'WARNING',
       count: missingNegativeCourses.length,
       sample: missingNegativeCourses.slice(0, 10),
+      items: missingNegativeCourses,
       message: `${missingNegativeCourses.length} negative prerequisite rule(s) reference course codes not offered in this cycle's Annexure.`,
     });
   }
@@ -255,7 +263,7 @@ async function getSetup(cycleId) {
     : null;
 
   // 1. Annexure distinct batches and course codes
-  const [annexureBatchRows, annexureCourseRows, annexureDepartmentRows] = await Promise.all([
+  const [annexureBatchRows, annexureCourseRows, annexureAreaRows] = await Promise.all([
     sequelize.query(
       `SELECT DISTINCT batch FROM app.annexure WHERE academic_year = :ay AND batch IS NOT NULL`,
       { replacements: { ay }, type: QueryTypes.SELECT }
@@ -265,9 +273,9 @@ async function getSetup(cycleId) {
       { replacements: { ay }, type: QueryTypes.SELECT }
     ),
     sequelize.query(
-      `SELECT DISTINCT batch, TRIM(department) AS department
+      `SELECT DISTINCT batch, TRIM(area) AS area
        FROM app.annexure
-       WHERE academic_year = :ay AND department IS NOT NULL AND TRIM(department) != ''
+       WHERE academic_year = :ay AND area IS NOT NULL AND TRIM(area) != ''
          AND UPPER(TRIM(COALESCE(category, ''))) IN ('MAJOR', 'MINOR')`,
       { replacements: { ay }, type: QueryTypes.SELECT }
     ),
@@ -372,10 +380,10 @@ async function getSetup(cycleId) {
     ),
   ]);
   const declaredMajorsMinors = declaredMajorsMinorsRows.map(r => r.name).filter(Boolean);
-  const annexureDepartments = annexureDepartmentRows
+  const annexureAreas = annexureAreaRows
     .filter(row => scope.selected_batches.includes(row.batch))
-    .map(row => row.department)
-    .filter(Boolean);
+    .map(row => ({ area: row.area, batch: row.batch }))
+    .filter(row => row.area);
 
   // Readiness evaluation
   const readiness = evaluateReadiness({
@@ -383,7 +391,7 @@ async function getSetup(cycleId) {
     scopeSummary: scope.in_scope.filter(batch => scope.selected_batches.includes(batch.batch)),
     undeclaredStudents: undeclaredStudentRows,
     undeclaredStudentCount: undeclaredStudentCountRows[0]?.count || 0,
-    annexureDepartments,
+    annexureAreas,
     declaredMajorsMinors,
     negativeRuleCourses,
     annexureCourseCodes,
@@ -510,7 +518,7 @@ registerStageExport('SETUP', async (cycle, _query, wb) => {
     title: f.title,
     severity: f.severity,
     count: f.count,
-    sample: (f.sample || []).join('; '),
+    sample: (f.items || f.sample || []).join('; '),
     message: f.message,
   }));
 

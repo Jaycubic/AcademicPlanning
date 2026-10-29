@@ -152,7 +152,7 @@ describe('Phase 3 - Setup Stage & Readiness Logic', () => {
         annexureCount: 120,
         scopeSummary: [{ batch: 'UGLE2026', total_students: 853 }],
         undeclaredStudents: undeclared,
-        annexureDepartments: ['Computer Science', 'Business Analytics & AI'],
+        annexureAreas: ['Computer Science', 'Business Analytics & AI'],
         declaredMajorsMinors: ['Computer Science', 'Business Analytics and AI'],
         annexureCourseCodes: new Set(['CS101']),
         priorCycle: { id: 1 },
@@ -169,12 +169,12 @@ describe('Phase 3 - Setup Stage & Readiness Logic', () => {
       assert.equal(unmatchedAreaFinding, undefined, 'Normalized areas should match without finding');
     });
 
-    it('flags UNMATCHED_AREA when an Annexure department does not match any declared student major/minor', () => {
+    it('flags UNMATCHED_AREA when an Annexure Area does not match any declared student major/minor', () => {
       const findings = evaluateReadiness({
         annexureCount: 10,
         scopeSummary: [{ batch: 'UGLE2026', total_students: 100 }],
         undeclaredStudents: [],
-        annexureDepartments: ['Astrobiology & Rocketry'],
+        annexureAreas: [{ area: 'Astrobiology & Rocketry', batch: 'UGLE2026' }],
         declaredMajorsMinors: ['Computer Science', 'Economics'],
         annexureCourseCodes: new Set(['AB101']),
         priorCycle: { id: 1 },
@@ -184,7 +184,8 @@ describe('Phase 3 - Setup Stage & Readiness Logic', () => {
       assert.ok(unmatchedFinding, 'Should detect unmatched area');
       assert.equal(unmatchedFinding.severity, 'WARNING');
       assert.equal(unmatchedFinding.count, 1);
-      assert.ok(unmatchedFinding.sample.includes('Astrobiology & Rocketry'));
+      assert.ok(unmatchedFinding.sample.includes('Astrobiology & Rocketry (UGLE2026)'));
+      assert.deepEqual(unmatchedFinding.items, ['Astrobiology & Rocketry (UGLE2026)']);
     });
 
     it('flags NEGATIVE_RULES_MISSING_COURSE when negative rule references course not in Annexure', () => {
@@ -192,7 +193,7 @@ describe('Phase 3 - Setup Stage & Readiness Logic', () => {
         annexureCount: 10,
         scopeSummary: [{ batch: 'UGLE2026', total_students: 100 }],
         undeclaredStudents: [],
-        annexureDepartments: [],
+        annexureAreas: [],
         declaredMajorsMinors: [],
         negativeRuleCourses: ['NON_EXISTENT_300', 'MATH101'],
         annexureCourseCodes: new Set(['MATH101', 'PHYS101']),
@@ -204,6 +205,30 @@ describe('Phase 3 - Setup Stage & Readiness Logic', () => {
       assert.equal(negFinding.severity, 'WARNING');
       assert.equal(negFinding.count, 1);
       assert.deepEqual(negFinding.sample, ['NON_EXISTENT_300']);
+      assert.deepEqual(negFinding.items, ['NON_EXISTENT_300']);
+    });
+
+    it('returns every unmatched Area and negative rule for a full preview', () => {
+      const areas = Array.from({ length: 12 }, (_, index) => ({
+        area: `Unmatched Area ${index + 1}`,
+        batch: 'UGLE2026',
+      }));
+      const negativeRules = Array.from({ length: 12 }, (_, index) => `MISSING${index + 1}`);
+      const findings = evaluateReadiness({
+        annexureCount: 20,
+        scopeSummary: [{ batch: 'UGLE2026', total_students: 100 }],
+        annexureAreas: areas,
+        negativeRuleCourses: negativeRules,
+        annexureCourseCodes: new Set(),
+        priorCycle: { id: 1 },
+      });
+
+      const unmatched = findings.find(f => f.code === 'UNMATCHED_AREA');
+      const missingRules = findings.find(f => f.code === 'NEGATIVE_RULES_MISSING_COURSE');
+      assert.equal(unmatched.sample.length, 10);
+      assert.equal(unmatched.items.length, 12);
+      assert.equal(missingRules.sample.length, 10);
+      assert.equal(missingRules.items.length, 12);
     });
   });
 

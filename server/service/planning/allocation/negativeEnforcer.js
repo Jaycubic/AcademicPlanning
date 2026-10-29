@@ -14,7 +14,7 @@ const { STUDENT_PROFILE_CTE } = require('../studentProfileSql');
  * Memory-optimised (v2):
  *  - raw SQL queries (no Sequelize model instances, saving ~3 KB/row)
  *  - Single combined audit query instead of two separate model findAll calls
- *  - Bulk SQL UPDATE via VALUES list instead of per-row .save()
+ *  - Bulk SQL UPDATE via typed VALUES list instead of per-row .save()
  *  - Chunk size reduced from 2000 → 500 to lower peak RSS
  *
  * @param {object} params
@@ -171,32 +171,38 @@ async function enforceNegativeCrossListing(params) {
         if (original.locked && res.status !== 'BLOCKED_NEGATIVE') continue;
 
         let changed = false;
-        const updateFields = {};
 
         if (original.status !== res.status) {
-          updateFields.status = res.status;
-          updateFields.status_reason = res.status_reason;
+          original.status = res.status;
+          original.status_reason = res.status_reason;
           changed = true;
         }
         if (original.locked && res.status === 'BLOCKED_NEGATIVE') {
-          updateFields.locked = false;
+          original.locked = false;
           changed = true;
         }
 
         const origConflicts = (original.conflict_with || []).join(',');
         const nextConflicts = (res.conflict_with || []).join(',');
         if (origConflicts !== nextConflicts) {
-          updateFields.conflict_with = res.conflict_with;
+          original.conflict_with = res.conflict_with;
           changed = true;
         }
 
         if (original.conflict_ack !== res.conflict_ack && res.conflict_ack !== undefined) {
-          updateFields.conflict_ack = res.conflict_ack;
+          original.conflict_ack = res.conflict_ack;
           changed = true;
         }
 
         if (changed) {
-          bulkUpdates.push({ id: original.id, ...updateFields });
+          bulkUpdates.push({
+            id: original.id,
+            status: original.status,
+            status_reason: original.status_reason,
+            conflict_with: original.conflict_with,
+            conflict_ack: original.conflict_ack,
+            locked: original.locked,
+          });
         }
 
         if (res.status === 'BLOCKED_NEGATIVE' && res.alloc_class !== 'CORE') {
@@ -208,45 +214,44 @@ async function enforceNegativeCrossListing(params) {
       }
     }
 
-    // Bulk UPDATE via SQL — batches of 200 rows using a VALUES list
+    // Bulk UPDATE via SQL — batches of 200 rows using a typed VALUES list
     // This replaces hundreds of individual UPDATE queries (one per .save() call)
     if (bulkUpdates.length > 0) {
       const SQL_BATCH = 200;
       for (let b = 0; b < bulkUpdates.length; b += SQL_BATCH) {
         const batch = bulkUpdates.slice(b, b + SQL_BATCH);
 
-        // Build parameterised VALUES for safety against SQL injection
+        // Build parameterised VALUES with explicit casts to prevent PostgreSQL type mismatches (e.g. bigint = text)
         const placeholders = [];
         const replacements = {};
         for (let idx = 0; idx < batch.length; idx++) {
           const u = batch[idx];
           const prefix = `u${b + idx}`;
-          replacements[`${prefix}_id`] = u.id;
-          replacements[`${prefix}_status`] = u.status !== undefined ? u.status : null;
-          replacements[`${prefix}_reason`] = u.status_reason !== undefined ? u.status_reason : null;
-          replacements[`${prefix}_ack`] = u.conflict_ack !== undefined ? u.conflict_ack : null;
-          replacements[`${prefix}_locked`] = u.locked !== undefined ? u.locked : null;
+          replacements[`${prefix}_id`] = parseInt(u.id, 10) || u.id;
+          replacements[`${prefix}_status`] = u.status ?? null;
+          replacements[`${prefix}_reason`] = u.status_reason ?? null;
+          replacements[`${prefix}_ack`] = Boolean(u.conflict_ack);
+          replacements[`${prefix}_locked`] = Boolean(u.locked);
 
-          // conflict_with needs special handling — Postgres text[] literal
           const conflictArr = Array.isArray(u.conflict_with) ? u.conflict_with : [];
-          replacements[`${prefix}_conflicts`] = `{${conflictArr.join(',')}}`;
+          replacements[`${prefix}_conflicts`] = `{${conflictArr.map(c => `"${String(c).replace(/"/g, '\\"')}"`).join(',')}}`;
 
           placeholders.push(
-            `(:${prefix}_id, :${prefix}_status, :${prefix}_reason, :${prefix}_conflicts::text[], :${prefix}_ack, :${prefix}_locked)`
+            `(:${prefix}_id::bigint, :${prefix}_status::text, :${prefix}_reason::text, :${prefix}_conflicts::text[], :${prefix}_ack::boolean, :${prefix}_locked::boolean)`
           );
         }
 
         await sequelize.query(`
           UPDATE app.plan_allocation AS pa SET
-            status = COALESCE(v.new_status, pa.status),
-            status_reason = COALESCE(v.new_status_reason, pa.status_reason),
-            conflict_with = COALESCE(v.new_conflict_with, pa.conflict_with),
-            conflict_ack = COALESCE(v.new_conflict_ack, pa.conflict_ack),
-            locked = COALESCE(v.new_locked, pa.locked),
+            status = v.new_status,
+            status_reason = v.new_status_reason,
+            conflict_with = v.new_conflict_with,
+            conflict_ack = v.new_conflict_ack,
+            locked = v.new_locked,
             updated_at = now()
           FROM (VALUES ${placeholders.join(',\n')})
             AS v(id, new_status, new_status_reason, new_conflict_with, new_conflict_ack, new_locked)
-          WHERE pa.id = v.id
+          WHERE pa.id = v.id::bigint
         `, { replacements, type: QueryTypes.UPDATE });
       }
     }

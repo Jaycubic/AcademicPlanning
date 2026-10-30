@@ -179,10 +179,14 @@ async fn load_window_for_student(
         .map_err(|_| ApiError::Internal)?;
 
     // Verify student is in audience
+    let profile_batch_norm = profile.batch.replace(' ', "").to_ascii_uppercase();
     let in_audience = match target_mode.as_str() {
         "ALL" => true,
-        "BATCHES" => target_batches.contains(&profile.batch),
-        "STUDENTS" => target_students.iter().any(|s| s.eq_ignore_ascii_case(student_id)),
+        "BATCHES" => target_batches.iter().any(|b| {
+            b.eq_ignore_ascii_case(&profile.batch)
+                || b.replace(' ', "").to_ascii_uppercase() == profile_batch_norm
+        }),
+        "STUDENTS" => target_students.iter().any(|s| s.trim().eq_ignore_ascii_case(student_id.trim())),
         _ => false,
     };
     if !in_audience {
@@ -192,7 +196,7 @@ async fn load_window_for_student(
     }
 
     // Validate the requested semester is within the window's configured terms
-    if !target_terms.is_empty() && !target_terms.contains(&semester_norm.to_owned()) {
+    if !target_terms.is_empty() && !target_terms.iter().any(|t| t.trim().eq_ignore_ascii_case(semester_norm.trim())) {
         return Err(ApiError::NotFound(
             "This semester is not included in the selection window.",
         ));
@@ -274,10 +278,14 @@ async fn load_window_for_student_tx(
         .map_err(|_| ApiError::Internal)?;
 
     // Verify student is in audience
+    let profile_batch_norm = profile.batch.replace(' ', "").to_ascii_uppercase();
     let in_audience = match target_mode.as_str() {
         "ALL" => true,
-        "BATCHES" => target_batches.contains(&profile.batch),
-        "STUDENTS" => target_students.iter().any(|s| s.eq_ignore_ascii_case(student_id)),
+        "BATCHES" => target_batches.iter().any(|b| {
+            b.eq_ignore_ascii_case(&profile.batch)
+                || b.replace(' ', "").to_ascii_uppercase() == profile_batch_norm
+        }),
+        "STUDENTS" => target_students.iter().any(|s| s.trim().eq_ignore_ascii_case(student_id.trim())),
         _ => false,
     };
     if !in_audience {
@@ -286,7 +294,7 @@ async fn load_window_for_student_tx(
         ));
     }
 
-    if !target_terms.is_empty() && !target_terms.contains(&semester_norm.to_owned()) {
+    if !target_terms.is_empty() && !target_terms.iter().any(|t| t.trim().eq_ignore_ascii_case(semester_norm.trim())) {
         return Err(ApiError::NotFound(
             "This semester is not included in the selection window.",
         ));
@@ -375,21 +383,30 @@ async fn load_options_tx(
                 a.department, a.category, a.attribute, a.source_type,
                 a.status AS allocation_status,
                 COALESCE(d.decision, 'ACTIVE') AS decision
+         FROM app.plan_allocation a
          LEFT JOIN app.plan_course_decision d
            ON d.cycle_id = a.cycle_id AND d.batch = a.batch
           AND d.semester_norm = a.semester_norm
           AND upper(btrim(d.course_code)) = upper(btrim(a.course_code))
          WHERE a.cycle_id = $1
-           AND a.student_id = $2
-           AND a.batch = $3
+           AND trim(a.student_id) = trim($2)
+           AND (
+             replace(upper(trim(a.batch)), ' ', '') = replace(upper(trim($3)), ' ', '')
+             OR a.batch = $3
+           )
            AND a.semester_norm = $4
            AND a.alloc_class = 'ELECTIVE'
-           AND a.locked = false
            AND a.status IN ('ELIGIBLE', 'SELECTED')
            AND (
              $5 = 'ALL'
-             OR ($5 = 'BATCHES' AND a.batch = ANY($6))
-             OR ($5 = 'STUDENTS' AND $2 = ANY($7))
+             OR ($5 = 'BATCHES' AND (
+               a.batch = ANY($6)
+               OR EXISTS (
+                 SELECT 1 FROM unnest($6) tb
+                 WHERE replace(upper(trim(tb)), ' ', '') = replace(upper(trim(a.batch)), ' ', '')
+               )
+             ))
+             OR ($5 = 'STUDENTS' AND trim($2) = ANY($7))
            )
          ORDER BY a.course_code",
     )
@@ -474,16 +491,33 @@ async fn list_selection_windows(
          WHERE esc.status IN ('PUBLISHED', 'OPEN', 'PAUSED', 'CLOSED')
            AND (
              esc.target_mode = 'ALL'
-             OR (esc.target_mode = 'BATCHES' AND $1 = ANY(esc.target_batches))
-             OR (esc.target_mode = 'STUDENTS' AND $2 = ANY(esc.target_students))
+             OR (
+               esc.target_mode = 'BATCHES'
+               AND (
+                 $1 = ANY(esc.target_batches)
+                 OR EXISTS (
+                   SELECT 1 FROM unnest(esc.target_batches) tb
+                   WHERE UPPER(TRIM(tb)) = UPPER(TRIM($1))
+                      OR REPLACE(UPPER(tb), ' ', '') = REPLACE(UPPER($1), ' ', '')
+                 )
+               )
+             )
+             OR (
+               esc.target_mode = 'STUDENTS'
+               AND (
+                 $2 = ANY(esc.target_students)
+                 OR EXISTS (
+                   SELECT 1 FROM unnest(esc.target_students) ts
+                   WHERE UPPER(TRIM(ts)) = UPPER(TRIM($2))
+                 )
+               )
+             )
            )
            AND EXISTS (
              SELECT 1 FROM app.plan_allocation a
              WHERE a.cycle_id = esc.planning_cycle_id
-               AND a.student_id = $2
-               AND a.batch = $1
+               AND TRIM(a.student_id) = TRIM($2)
                AND a.alloc_class = 'ELECTIVE'
-               AND a.locked = false
                AND a.status IN ('ELIGIBLE', 'SELECTED')
            )
          ORDER BY esc.opens_at DESC
@@ -501,11 +535,27 @@ async fn list_selection_windows(
         let closes_at: DateTime<Utc> = row.try_get("closes_at").map_err(|_| ApiError::Internal)?;
         let is_open =
             cycle_is_open(status == "OPEN", opens_at, closes_at, Utc::now());
-        let target_terms: Vec<String> = row
+        let mut target_terms: Vec<String> = row
             .try_get("target_terms")
-            .map_err(|_| ApiError::Internal)?;
+            .unwrap_or_default();
         let pc_id = row.try_get::<i32, _>("planning_cycle_id").map_err(|_| ApiError::Internal)?;
         let ay = row.try_get::<String, _>("academic_year").map_err(|_| ApiError::Internal)?;
+
+        if target_terms.is_empty() {
+            let terms_rows = sqlx::query(
+                "SELECT DISTINCT semester_norm FROM app.plan_allocation
+                 WHERE cycle_id = $1 AND TRIM(student_id) = TRIM($2)
+                   AND alloc_class = 'ELECTIVE' AND status != 'REMOVED'
+                 ORDER BY semester_norm"
+            )
+            .bind(pc_id)
+            .bind(&session.student_id)
+            .fetch_all(&state.postgres)
+            .await
+            .unwrap_or_default();
+            target_terms = terms_rows.iter().filter_map(|r| r.try_get("semester_norm").ok()).collect();
+        }
+
         let first_term = target_terms.first().cloned();
         windows.push(json!({
             "id": pc_id.to_string(),

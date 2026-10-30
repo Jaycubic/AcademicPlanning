@@ -988,6 +988,16 @@ registerStageExport('ELECTIVES', async (cycle, query, wb, stage) => {
 
 
 /**
+ * Helper to construct PostgreSQL text[] array literal safely escaping elements
+ */
+function toPgTextArraySql(arr, sequelize) {
+  if (!Array.isArray(arr) || arr.length === 0) {
+    return 'ARRAY[]::text[]';
+  }
+  return `ARRAY[${arr.map(v => sequelize.escape(String(v))).join(', ')}]::text[]`;
+}
+
+/**
  * Returns elective selection configuration attached to the plan cycle.
  */
 /**
@@ -1005,6 +1015,10 @@ async function syncPlanElectiveSelectionConfig(cycleId, config, userId = null, t
   const opensAt = config.opens_at ? new Date(config.opens_at).toISOString() : new Date().toISOString();
   const closesAt = config.closes_at ? new Date(config.closes_at).toISOString() : new Date(Date.now() + 7 * 86400000).toISOString();
 
+  const batchesSql = toPgTextArraySql(targetBatches, sequelize);
+  const studentsSql = toPgTextArraySql(targetStudents, sequelize);
+  const termsSql = toPgTextArraySql(targetTerms, sequelize);
+
   await sequelize.query(
     `INSERT INTO app.plan_elective_selection_config (
        planning_cycle_id, status, opens_at, closes_at, display_timezone,
@@ -1013,7 +1027,7 @@ async function syncPlanElectiveSelectionConfig(cycleId, config, userId = null, t
        published_at, published_by, updated_by, row_version, updated_at
      ) VALUES (
        :cycleId, :status, :opensAt, :closesAt, :displayTimezone,
-       :targetMode, :targetBatches, :targetStudents, :targetTerms,
+       :targetMode, ${batchesSql}, ${studentsSql}, ${termsSql},
        :policyByProgramLevel::jsonb, :maximumElectiveCount, :groupRules::jsonb,
        :publishedAt, :publishedBy, :userId, 1, now()
      )
@@ -1042,9 +1056,6 @@ async function syncPlanElectiveSelectionConfig(cycleId, config, userId = null, t
         closesAt,
         displayTimezone: config.display_timezone || 'Asia/Kolkata',
         targetMode: config.target_mode || 'BATCHES',
-        targetBatches,
-        targetStudents,
-        targetTerms,
         policyByProgramLevel: JSON.stringify(config.policy_by_program_level || {
           UG: { minimum_target_credits: 18.0 },
           BDES: { minimum_target_credits: 18.0 },
@@ -1064,6 +1075,7 @@ async function syncPlanElectiveSelectionConfig(cycleId, config, userId = null, t
 
 async function getSelectionConfig(cycleId) {
   const { PlanCycle, PlanAllocation } = require('../../../models/planning');
+  const { normalizeBatch, normalizeSemester } = require('../normalizers');
   const sequelize = PlanAllocation.sequelize;
   const cycle = await PlanCycle.findByPk(cycleId);
   if (!cycle) {
@@ -1083,36 +1095,79 @@ async function getSelectionConfig(cycleId) {
     availableBatches = batchRows.map(r => r.batch).filter(Boolean);
   }
 
-  // Query distinct (batch, semester_norm) for active elective allocations in this cycle
-  const batchTermRows = await PlanAllocation.findAll({
+  // 1. Query distinct (batch, semester_norm) from PlanAllocation
+  const allocRows = await PlanAllocation.findAll({
     where: {
       cycle_id: cycleId,
-      alloc_class: 'ELECTIVE',
       status: { [Op.ne]: 'REMOVED' },
       ...(availableBatches.length > 0 ? { batch: { [Op.in]: availableBatches } } : {}),
     },
     attributes: [
       [sequelize.fn('DISTINCT', sequelize.col('batch')), 'batch'],
       'semester_norm',
+      'alloc_class',
     ],
     order: [['batch', 'ASC'], ['semester_norm', 'ASC']],
     raw: true,
   });
 
+  // 2. Query distinct (batch, semester) from Annexure for this academic year
+  const ay = cycle.annexure_academic_year || cycle.academic_year;
+  let annexureRows = [];
+  try {
+    const [rows] = await sequelize.query(
+      `SELECT DISTINCT batch, semester, attribute
+       FROM app.annexure
+       WHERE (academic_year = :ay OR :ay IS NULL)
+         AND batch IS NOT NULL AND semester IS NOT NULL`,
+      { replacements: { ay } }
+    );
+    annexureRows = rows || [];
+  } catch (err) {
+    // If annexure query fails, continue with allocRows
+  }
+
   const batchTerms = {};
   for (const b of availableBatches) {
     batchTerms[b] = [];
   }
-  const activeTermSet = new Set();
-  for (const row of batchTermRows) {
-    if (!row.batch || !row.semester_norm) continue;
-    if (!batchTerms[row.batch]) batchTerms[row.batch] = [];
-    if (!batchTerms[row.batch].includes(row.semester_norm)) {
-      batchTerms[row.batch].push(row.semester_norm);
+
+  function registerTerm(batchVal, semVal) {
+    if (!batchVal || !semVal) return;
+    const bNorm = normalizeBatch(batchVal);
+    const sNorm = normalizeSemester(semVal).label;
+    if (!sNorm) return;
+
+    for (const b of availableBatches) {
+      if (b === batchVal || normalizeBatch(b) === bNorm) {
+        if (!batchTerms[b]) batchTerms[b] = [];
+        if (!batchTerms[b].includes(sNorm)) {
+          batchTerms[b].push(sNorm);
+        }
+      }
     }
-    activeTermSet.add(row.semester_norm);
+    if (!batchTerms[batchVal]) batchTerms[batchVal] = [];
+    if (!batchTerms[batchVal].includes(sNorm)) batchTerms[batchVal].push(sNorm);
+    if (!batchTerms[bNorm]) batchTerms[bNorm] = [];
+    if (!batchTerms[bNorm].includes(sNorm)) batchTerms[bNorm].push(sNorm);
   }
-  const availableTerms = Array.from(activeTermSet);
+
+  for (const row of allocRows) {
+    registerTerm(row.batch, row.semester_norm);
+  }
+  for (const row of annexureRows) {
+    registerTerm(row.batch, row.semester);
+  }
+
+  for (const b of Object.keys(batchTerms)) {
+    batchTerms[b].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  }
+
+  const activeTermSet = new Set();
+  for (const b of availableBatches) {
+    (batchTerms[b] || []).forEach(t => activeTermSet.add(t));
+  }
+  const availableTerms = Array.from(activeTermSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
   // Check both app.plan_elective_selection_config and cycle.config.elective_selection
   const [dbConfigRows] = await sequelize.query(
@@ -1153,6 +1208,8 @@ async function getSelectionConfig(cycleId) {
   const alignedTermsSet = new Set();
   resolvedBatches.forEach(b => {
     (batchTerms[b] || []).forEach(t => alignedTermsSet.add(t));
+    const bNorm = normalizeBatch(b);
+    (batchTerms[bNorm] || []).forEach(t => alignedTermsSet.add(t));
   });
   const defaultAlignedTerms = availableTerms.filter(t => alignedTermsSet.has(t));
 
@@ -1242,17 +1299,13 @@ async function saveSelectionConfig(cycleId, body, user = null) {
   // If target_terms is empty or omitted, calculate aligned terms for targetBatches
   let targetTerms = body.target_terms;
   if (!targetTerms || !Array.isArray(targetTerms) || targetTerms.length === 0) {
-    const batchTermRows = await PlanAllocation.findAll({
-      where: {
-        cycle_id: cycleId,
-        alloc_class: 'ELECTIVE',
-        status: { [Op.ne]: 'REMOVED' },
-        ...(targetBatches.length > 0 ? { batch: { [Op.in]: targetBatches } } : {}),
-      },
-      attributes: [[PlanAllocation.sequelize.fn('DISTINCT', PlanAllocation.sequelize.col('semester_norm')), 'semester_norm']],
-      raw: true,
+    const configRes = await getSelectionConfig(cycleId);
+    const bTerms = configRes.batchTerms || {};
+    const set = new Set();
+    targetBatches.forEach(b => {
+      (bTerms[b] || []).forEach(t => set.add(t));
     });
-    targetTerms = batchTermRows.map(r => r.semester_norm).filter(Boolean);
+    targetTerms = Array.from(set);
   }
 
   const updatedConfig = {
@@ -1477,17 +1530,13 @@ async function publishSelectionWindow(cycleId, user = null) {
   let targetTerms = existing.target_terms;
   if (!targetTerms || !Array.isArray(targetTerms) || targetTerms.length === 0) {
     const targetBatches = existing.target_batches || cycle.config?.allocation?.batches || [];
-    const batchTermRows = await PlanAllocation.findAll({
-      where: {
-        cycle_id: cycleId,
-        alloc_class: 'ELECTIVE',
-        status: { [Op.ne]: 'REMOVED' },
-        ...(targetBatches.length > 0 ? { batch: { [Op.in]: targetBatches } } : {}),
-      },
-      attributes: [[PlanAllocation.sequelize.fn('DISTINCT', PlanAllocation.sequelize.col('semester_norm')), 'semester_norm']],
-      raw: true,
+    const configRes = await getSelectionConfig(cycleId);
+    const bTerms = configRes.batchTerms || {};
+    const set = new Set();
+    targetBatches.forEach(b => {
+      (bTerms[b] || []).forEach(t => set.add(t));
     });
-    targetTerms = batchTermRows.map(r => r.semester_norm).filter(Boolean);
+    targetTerms = Array.from(set);
   }
 
   const updatedConfig = {

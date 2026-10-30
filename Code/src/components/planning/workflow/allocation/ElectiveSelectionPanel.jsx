@@ -150,11 +150,13 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
   const alignedTerms = useMemo(() => {
     const bTerms = configData?.batchTerms || {};
     if (!selectedBatches || selectedBatches.length === 0) {
-      return configData?.availableTerms || [];
+      return [];
     }
     const set = new Set();
     selectedBatches.forEach(b => {
       (bTerms[b] || []).forEach(t => set.add(t));
+      const norm = (b || '').replace(/\s+/g, '').toUpperCase();
+      (bTerms[norm] || []).forEach(t => set.add(t));
     });
     const all = configData?.availableTerms || [];
     return all.filter(t => set.has(t));
@@ -166,6 +168,8 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
     const set = new Set();
     newBatches.forEach(b => {
       (bTerms[b] || []).forEach(t => set.add(t));
+      const norm = (b || '').replace(/\s+/g, '').toUpperCase();
+      (bTerms[norm] || []).forEach(t => set.add(t));
     });
     const newMatchingTerms = (configData?.availableTerms || []).filter(t => set.has(t));
     setSelectedTerms(newMatchingTerms);
@@ -191,6 +195,8 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
       const set = new Set();
       loadedBatches.forEach(b => {
         (bTerms[b] || []).forEach(t => set.add(t));
+        const norm = (b || '').replace(/\s+/g, '').toUpperCase();
+        (bTerms[norm] || []).forEach(t => set.add(t));
       });
       const matchingTerms = (data.availableTerms || []).filter(t => set.has(t));
 
@@ -198,6 +204,10 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
         ? cfg.target_terms.filter(t => matchingTerms.includes(t))
         : [];
       setSelectedTerms(validSavedTerms.length > 0 ? validSavedTerms : (matchingTerms.length > 0 ? matchingTerms : (data.availableTerms || [])));
+
+      if (cfg.updated_at) {
+        setLastSavedTime(new Date(cfg.updated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+      }
 
       setStudentIdsInput((cfg.target_students || []).join(', '));
       setOpensAt(cfg.opens_at ? cfg.opens_at.slice(0, 16) : '');
@@ -686,21 +696,72 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
 
                       {targetMode === 'BATCHES' && (
                         <FormControl>
-                          <FormLabel fontSize="xs" fontWeight="bold">Target Batches</FormLabel>
+                          <Flex justify="space-between" align="center" mb={1} wrap="wrap" gap={1}>
+                            <FormLabel fontSize="xs" fontWeight="bold" mb={0}>
+                              Target Batches ({selectedBatches.length} of {scopeBatches.length} selected)
+                            </FormLabel>
+                            <HStack spacing={2}>
+                              <Button
+                                size="xs"
+                                variant="link"
+                                colorScheme="blue"
+                                onClick={() => handleBatchesChange(scopeBatches)}
+                              >
+                                Select All Batches
+                              </Button>
+                              <Button
+                                size="xs"
+                                variant="link"
+                                colorScheme="gray"
+                                onClick={() => handleBatchesChange([])}
+                              >
+                                Clear Batches
+                              </Button>
+                            </HStack>
+                          </Flex>
                           <CheckboxGroup
                             value={selectedBatches}
                             onChange={handleBatchesChange}
                           >
                             <Stack spacing={2} direction="row" wrap="wrap">
                               {scopeBatches.map((b) => (
-                                <Checkbox key={b} value={b} size="sm">
-                                  {b}
-                                </Checkbox>
+                                <HStack
+                                  key={b}
+                                  spacing={1.5}
+                                  bg={selectedBatches.includes(b) ? 'blue.50' : 'gray.50'}
+                                  px={2}
+                                  py={1}
+                                  borderRadius="md"
+                                  border="1px solid"
+                                  borderColor={selectedBatches.includes(b) ? 'blue.200' : 'gray.200'}
+                                >
+                                  <Checkbox value={b} size="sm">
+                                    <Text fontSize="xs" fontWeight={selectedBatches.includes(b) ? 'semibold' : 'normal'}>
+                                      {b}
+                                    </Text>
+                                  </Checkbox>
+                                  <Button
+                                    size="2xs"
+                                    variant="ghost"
+                                    colorScheme="blue"
+                                    px={1}
+                                    py={0}
+                                    h="16px"
+                                    fontSize="10px"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleBatchesChange([b]);
+                                    }}
+                                    title={`Select only ${b} and align its semesters`}
+                                  >
+                                    only
+                                  </Button>
+                                </HStack>
                               ))}
                             </Stack>
                           </CheckboxGroup>
                           <FormHelperText fontSize="xs">
-                            Only batches configured in cycle setup ({scopeBatches.join(', ')}) are eligible.
+                            Tip: Click "only" next to a batch to instantly focus on that cohort and its aligning semesters.
                           </FormHelperText>
                         </FormControl>
                       )}
@@ -723,7 +784,7 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
                       <FormControl>
                         <Flex justify="space-between" align="center" mb={1} wrap="wrap" gap={1}>
                           <FormLabel fontSize="xs" fontWeight="bold" mb={0}>
-                            Target Semesters / Terms (aligned with selected batches)
+                            Target Semesters / Terms ({selectedTerms.length} of {alignedTerms.length} selected)
                           </FormLabel>
                           <HStack spacing={2}>
                             <Button
@@ -731,6 +792,7 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
                               variant="link"
                               colorScheme="blue"
                               onClick={() => setSelectedTerms(alignedTerms)}
+                              isDisabled={alignedTerms.length === 0}
                             >
                               Select All
                             </Button>
@@ -739,31 +801,63 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
                               variant="link"
                               colorScheme="gray"
                               onClick={() => setSelectedTerms([])}
+                              isDisabled={alignedTerms.length === 0}
                             >
                               Clear All
                             </Button>
                           </HStack>
                         </Flex>
-                        {alignedTerms.length === 0 ? (
-                          <Text fontSize="xs" color="gray.500" fontStyle="italic">
-                            No semesters found for the selected batches.
-                          </Text>
+                        {selectedBatches.length === 0 ? (
+                          <Alert status="info" size="sm" py={2} borderRadius="md">
+                            <AlertIcon />
+                            <Text fontSize="xs">Please select at least one batch above to view and configure aligning semesters.</Text>
+                          </Alert>
+                        ) : alignedTerms.length === 0 ? (
+                          <Alert status="warning" size="sm" py={2} borderRadius="md">
+                            <AlertIcon />
+                            <Text fontSize="xs">No semesters found in Annexure or Allocation for the selected batches.</Text>
+                          </Alert>
                         ) : (
                           <CheckboxGroup
                             value={selectedTerms}
                             onChange={(values) => setSelectedTerms(values)}
                           >
                             <Stack spacing={2} direction="row" wrap="wrap">
-                              {alignedTerms.map((t) => (
-                                <Checkbox key={t} value={t} size="sm">
-                                  {t}
-                                </Checkbox>
-                              ))}
+                              {alignedTerms.map((t) => {
+                                const bTerms = configData?.batchTerms || {};
+                                const matchingBatches = selectedBatches.filter(b => {
+                                  const terms = bTerms[b] || bTerms[(b || '').replace(/\s+/g, '').toUpperCase()] || [];
+                                  return terms.includes(t);
+                                });
+                                return (
+                                  <HStack
+                                    key={t}
+                                    spacing={1.5}
+                                    bg={selectedTerms.includes(t) ? 'teal.50' : 'gray.50'}
+                                    px={2}
+                                    py={1}
+                                    borderRadius="md"
+                                    border="1px solid"
+                                    borderColor={selectedTerms.includes(t) ? 'teal.200' : 'gray.200'}
+                                  >
+                                    <Checkbox value={t} size="sm">
+                                      <Text fontSize="xs" fontWeight={selectedTerms.includes(t) ? 'semibold' : 'normal'}>
+                                        {t}
+                                      </Text>
+                                    </Checkbox>
+                                    {matchingBatches.length > 0 && (
+                                      <Badge colorScheme="purple" fontSize="2xs" variant="subtle" px={1}>
+                                        {matchingBatches.length <= 2 ? matchingBatches.join(', ') : `${matchingBatches.length} batches`}
+                                      </Badge>
+                                    )}
+                                  </HStack>
+                                );
+                              })}
                             </Stack>
                           </CheckboxGroup>
                         )}
                         <FormHelperText fontSize="xs">
-                          Only semesters containing active curriculum electives for the selected cohort(s) are shown.
+                          Only semesters aligning with the selected batch(es) from Annexure & Allocation are displayed.
                         </FormHelperText>
                       </FormControl>
                     </VStack>

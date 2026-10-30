@@ -44,10 +44,14 @@ async function getStudentCycles(studentId) {
     }
 
     // 2. Check if student has allocations in this cycle
+    const sid = String(studentId).trim();
     const studentAllocations = await PlanAllocation.findAll({
       where: {
         cycle_id: cycle.id,
-        student_id: studentId,
+        [Op.or]: [
+          { student_id: sid },
+          sequelize.where(sequelize.fn('TRIM', sequelize.col('student_id')), sid),
+        ],
       },
       attributes: ['batch', 'semester_norm', 'alloc_class', 'status'],
       raw: true,
@@ -62,25 +66,30 @@ async function getStudentCycles(studentId) {
 
     // 3. Audience check
     const targetMode = config.target_mode || 'BATCHES';
-    const targetBatches = config.target_batches || [];
-    const targetStudents = config.target_students || [];
-    const targetTerms = config.target_terms || [];
+    const targetBatches = Array.isArray(config.target_batches) ? config.target_batches : [];
+    const targetStudents = Array.isArray(config.target_students) ? config.target_students : [];
+    const targetTerms = Array.isArray(config.target_terms) ? config.target_terms : [];
 
     let isTargeted = false;
     if (targetMode === 'ALL') {
       isTargeted = true;
     } else if (targetMode === 'STUDENTS') {
-      isTargeted = targetStudents.includes(studentId);
+      isTargeted = targetStudents.some(s => String(s).trim().toUpperCase() === sid.toUpperCase());
     } else {
-      isTargeted = studentBatches.some(b => targetBatches.includes(b));
+      const cleanTargetBatches = targetBatches.map(b => String(b).replace(/\s+/g, '').toUpperCase());
+      isTargeted = studentBatches.some(b => {
+        const cleanB = String(b).replace(/\s+/g, '').toUpperCase();
+        return cleanTargetBatches.includes(cleanB);
+      });
     }
 
     if (!isTargeted) continue;
 
     // Determine effective terms: intersection of student's terms and target_terms
-    const activeTerms = targetTerms.length > 0
+    const matchingTerms = targetTerms.length > 0
       ? studentTerms.filter(t => targetTerms.includes(t))
       : studentTerms;
+    const activeTerms = matchingTerms.length > 0 ? matchingTerms : studentTerms;
 
     if (activeTerms.length === 0) continue;
 

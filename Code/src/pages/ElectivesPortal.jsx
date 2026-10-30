@@ -132,8 +132,34 @@ export default function ElectivesPortal() {
 
   const loadCycles = useCallback(async () => {
     try {
-      const response = await axios.get(`${API}/student/cycles`, requestConfig())
-      const list = response.data?.data?.cycles || []
+      let response;
+      try {
+        response = await axios.get(`${API}/student/cycles`, requestConfig())
+      } catch (err) {
+        response = await axios.get(`${API}/student/selection-windows`, requestConfig())
+      }
+      const rawList = response.data?.data?.cycles || response.data?.data?.windows || []
+      const list = rawList.map((c) => {
+        const id = String(c.id || c.planningCycleId || '');
+        const planningCycleId = c.planningCycleId || Number(c.id);
+        const terms = Array.isArray(c.terms) && c.terms.length > 0
+          ? c.terms
+          : (Array.isArray(c.targetTerms) ? c.targetTerms : (c.semester ? [c.semester] : []));
+        const isOpen = c.isOpen !== undefined ? c.isOpen : (c.status === 'OPEN' || c.status === 'PUBLISHED');
+
+        return {
+          ...c,
+          id,
+          planningCycleId,
+          title: c.title || `${c.academicYear || ''} Elective Selection`,
+          academicYear: c.academicYear,
+          status: c.status,
+          isOpen,
+          terms,
+          selectedTerm: c.selectedTerm || terms[0] || c.semester || '',
+        };
+      });
+
       setCycles(list)
       const nextCycle = list.find((cycle) => cycle.isOpen) || list[0]
       const nextCycleId = nextCycle?.id || ''
@@ -158,10 +184,20 @@ export default function ElectivesPortal() {
 
     const termParam = term ? `?term=${encodeURIComponent(term)}` : ''
     try {
-      const [optionResponse, selectionResponse] = await Promise.all([
-        axios.get(`${API}/student/cycles/${id}/options${termParam}`, requestConfig()),
-        axios.get(`${API}/student/cycles/${id}/selection${termParam}`, requestConfig()),
-      ])
+      let optionResponse;
+      let selectionResponse;
+      try {
+        [optionResponse, selectionResponse] = await Promise.all([
+          axios.get(`${API}/student/cycles/${id}/options${termParam}`, requestConfig()),
+          axios.get(`${API}/student/cycles/${id}/selection${termParam}`, requestConfig()),
+        ]);
+      } catch (err) {
+        const fallbackTerm = term || 'default';
+        [optionResponse, selectionResponse] = await Promise.all([
+          axios.get(`${API}/student/planning-cycles/${id}/terms/${encodeURIComponent(fallbackTerm)}/options`, requestConfig()),
+          axios.get(`${API}/student/planning-cycles/${id}/terms/${encodeURIComponent(fallbackTerm)}/selection`, requestConfig()),
+        ]);
+      }
       const optionData = optionResponse.data?.data || {}
       const allChoices = [...(optionData.options || []), ...(optionData.savedChoices || [])]
       setOptions(allChoices)
@@ -283,16 +319,33 @@ export default function ElectivesPortal() {
     const method = submit ? 'post' : 'put'
 
     try {
-      const response = await axios[method](
-        endpoint,
-        {
-          courseCodes: selectedCodes,
-          term: selectedTerm,
-        },
-        requestConfig({
-          headers: { 'Idempotency-Key': idempotencyKey },
-        })
-      )
+      let response;
+      try {
+        response = await axios[method](
+          endpoint,
+          {
+            courseCodes: selectedCodes,
+            term: selectedTerm,
+          },
+          requestConfig({
+            headers: { 'Idempotency-Key': idempotencyKey },
+          })
+        );
+      } catch (err) {
+        const fallbackEndpoint = submit
+          ? `${API}/student/planning-cycles/${cycleId}/terms/${encodeURIComponent(selectedTerm || 'default')}/submit`
+          : `${API}/student/planning-cycles/${cycleId}/terms/${encodeURIComponent(selectedTerm || 'default')}/draft`;
+        response = await axios[method](
+          fallbackEndpoint,
+          {
+            courseCodes: selectedCodes,
+            course_codes: selectedCodes,
+          },
+          requestConfig({
+            headers: { 'Idempotency-Key': idempotencyKey },
+          })
+        );
+      }
       setSelectionState(response.data?.data?.state || (submit ? 'SUBMITTED' : 'DRAFT'))
       idempotencyKeys.current.delete(keyName)
       toast({

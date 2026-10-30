@@ -17,6 +17,7 @@ pub fn scope() -> Scope {
     web::scope("/student")
         // List published/open selection windows visible to the authenticated student
         .route("/selection-windows", web::get().to(list_selection_windows))
+        .route("/cycles", web::get().to(list_selection_windows))
         // Options and selection keyed by existing plan_cycle.id + semester_norm
         .route(
             "/planning-cycles/{planning_cycle_id}/terms/{semester_norm}/options",
@@ -503,20 +504,27 @@ async fn list_selection_windows(
         let target_terms: Vec<String> = row
             .try_get("target_terms")
             .map_err(|_| ApiError::Internal)?;
+        let pc_id = row.try_get::<i32, _>("planning_cycle_id").map_err(|_| ApiError::Internal)?;
+        let ay = row.try_get::<String, _>("academic_year").map_err(|_| ApiError::Internal)?;
+        let first_term = target_terms.first().cloned();
         windows.push(json!({
-            "planningCycleId": row.try_get::<i32, _>("planning_cycle_id").map_err(|_| ApiError::Internal)?,
-            "academicYear": row.try_get::<String, _>("academic_year").map_err(|_| ApiError::Internal)?,
+            "id": pc_id.to_string(),
+            "planningCycleId": pc_id,
+            "academicYear": &ay,
+            "title": format!("{} Elective Selection", ay),
             "status": status,
             "opensAt": opens_at,
             "closesAt": closes_at,
             "isOpen": is_open,
-            "targetTerms": target_terms
+            "terms": &target_terms,
+            "targetTerms": &target_terms,
+            "selectedTerm": first_term
         }));
     }
 
     Ok(HttpResponse::Ok()
         .insert_header(("Cache-Control", "no-store"))
-        .json(json!({ "data": { "windows": windows } })))
+        .json(json!({ "data": { "cycles": &windows, "windows": &windows } })))
 }
 
 /// GET /student/planning-cycles/{id}/terms/{semester}/options

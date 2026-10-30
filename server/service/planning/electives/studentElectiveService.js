@@ -28,7 +28,17 @@ async function getStudentCycles(studentId) {
   const availableCycles = [];
 
   for (const cycle of cycles) {
-    const config = cycle.config?.elective_selection;
+    const [dbConfigRows] = await sequelize.query(
+      `SELECT * FROM app.plan_elective_selection_config WHERE planning_cycle_id = :cycleId LIMIT 1`,
+      { replacements: { cycleId: cycle.id }, type: QueryTypes.SELECT }
+    );
+    const dbConfig = dbConfigRows || null;
+    const jsonConfig = cycle.config?.elective_selection || {};
+    const config = {
+      ...jsonConfig,
+      ...(dbConfig || {}),
+    };
+
     if (!config || !['PUBLISHED', 'OPEN'].includes(config.status)) {
       continue;
     }
@@ -57,7 +67,9 @@ async function getStudentCycles(studentId) {
     const targetTerms = config.target_terms || [];
 
     let isTargeted = false;
-    if (targetMode === 'STUDENTS') {
+    if (targetMode === 'ALL') {
+      isTargeted = true;
+    } else if (targetMode === 'STUDENTS') {
       isTargeted = targetStudents.includes(studentId);
     } else {
       isTargeted = studentBatches.some(b => targetBatches.includes(b));
@@ -75,7 +87,7 @@ async function getStudentCycles(studentId) {
     const now = new Date();
     const openTime = new Date(config.opens_at || now);
     const closeTime = new Date(config.closes_at || (now.getTime() + 7 * 86400000));
-    const isOpen = config.status === 'OPEN' && now >= openTime && now < closeTime;
+    const isOpen = config.status === 'OPEN' || (config.status === 'PUBLISHED' && now >= openTime && now < closeTime);
 
     availableCycles.push({
       id: String(cycle.id),
@@ -210,7 +222,7 @@ async function getStudentOptions(cycleId, studentId, termParam = null) {
     if (isSelected || isForced) {
       selectedCredits += creditsNum;
       savedChoices.push(item);
-    } else if (alloc.status === 'ELIGIBLE' && decision === 'ACTIVE') {
+    } else if (alloc.status === 'ELIGIBLE' && decision !== 'DROPPED' && decision !== 'FROZEN') {
       availableElectiveCredits += creditsNum;
       options.push(item);
     }

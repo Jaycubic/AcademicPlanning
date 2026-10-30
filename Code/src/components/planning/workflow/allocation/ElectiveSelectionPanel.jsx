@@ -93,6 +93,7 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
   const [configData, setConfigData] = useState(null);
   const [isConfigLoading, setIsConfigLoading] = useState(true);
   const [isSavingConfig, setIsSavingConfig] = useState(false);
+  const [lastSavedTime, setLastSavedTime] = useState(null);
   const [preview, setPreview] = useState(null);
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
   const [isWindowActionBusy, setIsWindowActionBusy] = useState(false);
@@ -146,6 +147,30 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
     return cycle?.config?.allocation?.batches || [];
   }, [cycle]);
 
+  const alignedTerms = useMemo(() => {
+    const bTerms = configData?.batchTerms || {};
+    if (!selectedBatches || selectedBatches.length === 0) {
+      return configData?.availableTerms || [];
+    }
+    const set = new Set();
+    selectedBatches.forEach(b => {
+      (bTerms[b] || []).forEach(t => set.add(t));
+    });
+    const all = configData?.availableTerms || [];
+    return all.filter(t => set.has(t));
+  }, [configData, selectedBatches]);
+
+  const handleBatchesChange = (newBatches) => {
+    setSelectedBatches(newBatches);
+    const bTerms = configData?.batchTerms || {};
+    const set = new Set();
+    newBatches.forEach(b => {
+      (bTerms[b] || []).forEach(t => set.add(t));
+    });
+    const newMatchingTerms = (configData?.availableTerms || []).filter(t => set.has(t));
+    setSelectedTerms(newMatchingTerms);
+  };
+
   // ── 1. Fetch Configuration & Preview ──────────────────────────────────────
   const fetchConfig = useCallback(async () => {
     if (!cycleId) return;
@@ -157,8 +182,23 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
 
       const cfg = data.config || {};
       setTargetMode(cfg.target_mode || 'BATCHES');
-      setSelectedBatches(cfg.target_batches || data.availableBatches || []);
-      setSelectedTerms(cfg.target_terms || data.availableTerms || []);
+      const loadedBatches = (cfg.target_batches && cfg.target_batches.length > 0)
+        ? cfg.target_batches
+        : (data.availableBatches || []);
+      setSelectedBatches(loadedBatches);
+
+      const bTerms = data.batchTerms || {};
+      const set = new Set();
+      loadedBatches.forEach(b => {
+        (bTerms[b] || []).forEach(t => set.add(t));
+      });
+      const matchingTerms = (data.availableTerms || []).filter(t => set.has(t));
+
+      const validSavedTerms = (cfg.target_terms && cfg.target_terms.length > 0)
+        ? cfg.target_terms.filter(t => matchingTerms.includes(t))
+        : [];
+      setSelectedTerms(validSavedTerms.length > 0 ? validSavedTerms : (matchingTerms.length > 0 ? matchingTerms : (data.availableTerms || [])));
+
       setStudentIdsInput((cfg.target_students || []).join(', '));
       setOpensAt(cfg.opens_at ? cfg.opens_at.slice(0, 16) : '');
       setClosesAt(cfg.closes_at ? cfg.closes_at.slice(0, 16) : '');
@@ -221,6 +261,7 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
       };
 
       await electivesService.saveSelectionConfig(cycleId, payload);
+      setLastSavedTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
       toast({
         title: 'Selection configuration saved',
         status: 'success',
@@ -617,7 +658,18 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
                   {/* Audience & Rule Form */}
                   <SimpleGrid columns={{ base: 1, md: 2 }} spacing={6}>
                     <VStack align="stretch" spacing={4}>
-                      <Heading size="xs" color="gray.700" textTransform="uppercase">Audience Scope</Heading>
+                      <Flex justify="space-between" align="center" wrap="wrap" gap={2}>
+                        <Heading size="xs" color="gray.700" textTransform="uppercase">Audience Scope</Heading>
+                        {configData?.config?.isSaved ? (
+                          <Badge colorScheme="green" fontSize="2xs" px={2} py={0.5} borderRadius="full">
+                            ✓ Saved Configuration {configData?.config?.updated_at ? `(${new Date(configData.config.updated_at).toLocaleDateString()} ${new Date(configData.config.updated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})` : ''}
+                          </Badge>
+                        ) : (
+                          <Badge colorScheme="yellow" fontSize="2xs" px={2} py={0.5} borderRadius="full">
+                            Preloaded from Allocation (Click Save to Persist)
+                          </Badge>
+                        )}
+                      </Flex>
 
                       <FormControl>
                         <FormLabel fontSize="xs" fontWeight="bold">Targeting Mode</FormLabel>
@@ -637,7 +689,7 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
                           <FormLabel fontSize="xs" fontWeight="bold">Target Batches</FormLabel>
                           <CheckboxGroup
                             value={selectedBatches}
-                            onChange={(values) => setSelectedBatches(values)}
+                            onChange={handleBatchesChange}
                           >
                             <Stack spacing={2} direction="row" wrap="wrap">
                               {scopeBatches.map((b) => (
@@ -669,19 +721,50 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
                       )}
 
                       <FormControl>
-                        <FormLabel fontSize="xs" fontWeight="bold">Target Semesters / Terms</FormLabel>
-                        <CheckboxGroup
-                          value={selectedTerms}
-                          onChange={(values) => setSelectedTerms(values)}
-                        >
-                          <Stack spacing={2} direction="row" wrap="wrap">
-                            {(configData?.availableTerms || []).map((t) => (
-                              <Checkbox key={t} value={t} size="sm">
-                                {t}
-                              </Checkbox>
-                            ))}
-                          </Stack>
-                        </CheckboxGroup>
+                        <Flex justify="space-between" align="center" mb={1} wrap="wrap" gap={1}>
+                          <FormLabel fontSize="xs" fontWeight="bold" mb={0}>
+                            Target Semesters / Terms (aligned with selected batches)
+                          </FormLabel>
+                          <HStack spacing={2}>
+                            <Button
+                              size="xs"
+                              variant="link"
+                              colorScheme="blue"
+                              onClick={() => setSelectedTerms(alignedTerms)}
+                            >
+                              Select All
+                            </Button>
+                            <Button
+                              size="xs"
+                              variant="link"
+                              colorScheme="gray"
+                              onClick={() => setSelectedTerms([])}
+                            >
+                              Clear All
+                            </Button>
+                          </HStack>
+                        </Flex>
+                        {alignedTerms.length === 0 ? (
+                          <Text fontSize="xs" color="gray.500" fontStyle="italic">
+                            No semesters found for the selected batches.
+                          </Text>
+                        ) : (
+                          <CheckboxGroup
+                            value={selectedTerms}
+                            onChange={(values) => setSelectedTerms(values)}
+                          >
+                            <Stack spacing={2} direction="row" wrap="wrap">
+                              {alignedTerms.map((t) => (
+                                <Checkbox key={t} value={t} size="sm">
+                                  {t}
+                                </Checkbox>
+                              ))}
+                            </Stack>
+                          </CheckboxGroup>
+                        )}
+                        <FormHelperText fontSize="xs">
+                          Only semesters containing active curriculum electives for the selected cohort(s) are shown.
+                        </FormHelperText>
                       </FormControl>
                     </VStack>
 
@@ -770,7 +853,7 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
                     </VStack>
                   </SimpleGrid>
 
-                  <Box pt={2}>
+                  <HStack spacing={3} pt={2} align="center">
                     <Button
                       size="sm"
                       colorScheme="blue"
@@ -779,7 +862,12 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
                     >
                       Save Selection Configuration
                     </Button>
-                  </Box>
+                    {lastSavedTime && (
+                      <Text fontSize="xs" color="green.600" fontWeight="semibold">
+                        ✓ Saved at {lastSavedTime}
+                      </Text>
+                    )}
+                  </HStack>
                 </VStack>
               </TabPanel>
 

@@ -990,8 +990,81 @@ registerStageExport('ELECTIVES', async (cycle, query, wb, stage) => {
 /**
  * Returns elective selection configuration attached to the plan cycle.
  */
+/**
+ * Synchronizes elective selection configuration directly to the relational
+ * table app.plan_elective_selection_config so Rust microservice and PostgreSQL
+ * queries see published windows and target audience immediately.
+ */
+async function syncPlanElectiveSelectionConfig(cycleId, config, userId = null, transaction = null) {
+  const { PlanCycle } = require('../../../models/planning');
+  const sequelize = PlanCycle.sequelize;
+
+  const targetBatches = Array.isArray(config.target_batches) ? config.target_batches : [];
+  const targetStudents = Array.isArray(config.target_students) ? config.target_students : [];
+  const targetTerms = Array.isArray(config.target_terms) ? config.target_terms : [];
+  const opensAt = config.opens_at ? new Date(config.opens_at).toISOString() : new Date().toISOString();
+  const closesAt = config.closes_at ? new Date(config.closes_at).toISOString() : new Date(Date.now() + 7 * 86400000).toISOString();
+
+  await sequelize.query(
+    `INSERT INTO app.plan_elective_selection_config (
+       planning_cycle_id, status, opens_at, closes_at, display_timezone,
+       target_mode, target_batches, target_students, target_terms,
+       policy_by_program_level, maximum_elective_count, group_rules,
+       published_at, published_by, updated_by, row_version, updated_at
+     ) VALUES (
+       :cycleId, :status, :opensAt, :closesAt, :displayTimezone,
+       :targetMode, :targetBatches, :targetStudents, :targetTerms,
+       :policyByProgramLevel::jsonb, :maximumElectiveCount, :groupRules::jsonb,
+       :publishedAt, :publishedBy, :userId, 1, now()
+     )
+     ON CONFLICT (planning_cycle_id) DO UPDATE SET
+       status = EXCLUDED.status,
+       opens_at = EXCLUDED.opens_at,
+       closes_at = EXCLUDED.closes_at,
+       display_timezone = EXCLUDED.display_timezone,
+       target_mode = EXCLUDED.target_mode,
+       target_batches = EXCLUDED.target_batches,
+       target_students = EXCLUDED.target_students,
+       target_terms = EXCLUDED.target_terms,
+       policy_by_program_level = EXCLUDED.policy_by_program_level,
+       maximum_elective_count = EXCLUDED.maximum_elective_count,
+       group_rules = EXCLUDED.group_rules,
+       published_at = COALESCE(EXCLUDED.published_at, app.plan_elective_selection_config.published_at),
+       published_by = COALESCE(EXCLUDED.published_by, app.plan_elective_selection_config.published_by),
+       updated_by = EXCLUDED.updated_by,
+       row_version = app.plan_elective_selection_config.row_version + 1,
+       updated_at = now()`,
+    {
+      replacements: {
+        cycleId,
+        status: config.status || 'DRAFT',
+        opensAt,
+        closesAt,
+        displayTimezone: config.display_timezone || 'Asia/Kolkata',
+        targetMode: config.target_mode || 'BATCHES',
+        targetBatches,
+        targetStudents,
+        targetTerms,
+        policyByProgramLevel: JSON.stringify(config.policy_by_program_level || {
+          UG: { minimum_target_credits: 18.0 },
+          BDES: { minimum_target_credits: 18.0 },
+          PG: { minimum_target_credits: 18.0 },
+          MSC: { minimum_target_credits: 18.0 },
+        }),
+        maximumElectiveCount: config.maximum_elective_count ?? null,
+        groupRules: JSON.stringify(config.group_rules || {}),
+        publishedAt: config.published_at ? new Date(config.published_at).toISOString() : null,
+        publishedBy: config.published_by || null,
+        userId: userId || null,
+      },
+      transaction,
+    }
+  );
+}
+
 async function getSelectionConfig(cycleId) {
   const { PlanCycle, PlanAllocation } = require('../../../models/planning');
+  const sequelize = PlanAllocation.sequelize;
   const cycle = await PlanCycle.findByPk(cycleId);
   if (!cycle) {
     const error = new Error(`Cycle ${cycleId} not found`);
@@ -999,18 +1072,93 @@ async function getSelectionConfig(cycleId) {
     throw error;
   }
 
-  // Derive available terms and batches from allocation
-  const termsResult = await PlanAllocation.findAll({
-    where: { cycle_id: cycleId, alloc_class: 'ELECTIVE' },
+  // Scoped batches from cycle allocation config
+  let availableBatches = cycle.config?.allocation?.batches || [];
+  if (!availableBatches || availableBatches.length === 0) {
+    const batchRows = await PlanAllocation.findAll({
+      where: { cycle_id: cycleId, status: { [Op.ne]: 'REMOVED' } },
+      attributes: [[sequelize.fn('DISTINCT', sequelize.col('batch')), 'batch']],
+      raw: true,
+    });
+    availableBatches = batchRows.map(r => r.batch).filter(Boolean);
+  }
+
+  // Query distinct (batch, semester_norm) for active elective allocations in this cycle
+  const batchTermRows = await PlanAllocation.findAll({
+    where: {
+      cycle_id: cycleId,
+      alloc_class: 'ELECTIVE',
+      status: { [Op.ne]: 'REMOVED' },
+      ...(availableBatches.length > 0 ? { batch: { [Op.in]: availableBatches } } : {}),
+    },
     attributes: [
-      [PlanAllocation.sequelize.fn('DISTINCT', PlanAllocation.sequelize.col('semester_norm')), 'semester_norm']
+      [sequelize.fn('DISTINCT', sequelize.col('batch')), 'batch'],
+      'semester_norm',
     ],
+    order: [['batch', 'ASC'], ['semester_norm', 'ASC']],
     raw: true,
   });
-  const availableTerms = termsResult.map(r => r.semester_norm).filter(Boolean);
-  const availableBatches = cycle.config?.allocation?.batches || [];
 
-  const existingConfig = cycle.config?.elective_selection || {};
+  const batchTerms = {};
+  for (const b of availableBatches) {
+    batchTerms[b] = [];
+  }
+  const activeTermSet = new Set();
+  for (const row of batchTermRows) {
+    if (!row.batch || !row.semester_norm) continue;
+    if (!batchTerms[row.batch]) batchTerms[row.batch] = [];
+    if (!batchTerms[row.batch].includes(row.semester_norm)) {
+      batchTerms[row.batch].push(row.semester_norm);
+    }
+    activeTermSet.add(row.semester_norm);
+  }
+  const availableTerms = Array.from(activeTermSet);
+
+  // Check both app.plan_elective_selection_config and cycle.config.elective_selection
+  const [dbConfigRows] = await sequelize.query(
+    `SELECT * FROM app.plan_elective_selection_config WHERE planning_cycle_id = :cycleId LIMIT 1`,
+    { replacements: { cycleId }, type: QueryTypes.SELECT }
+  );
+  const dbConfig = dbConfigRows || null;
+  const jsonConfig = cycle.config?.elective_selection || {};
+
+  const isConfigSaved = !!(dbConfig || jsonConfig.updated_at || jsonConfig.published_at);
+
+  const existingConfig = {
+    ...jsonConfig,
+    ...(dbConfig ? {
+      status: dbConfig.status || jsonConfig.status,
+      opens_at: dbConfig.opens_at ? new Date(dbConfig.opens_at).toISOString() : jsonConfig.opens_at,
+      closes_at: dbConfig.closes_at ? new Date(dbConfig.closes_at).toISOString() : jsonConfig.closes_at,
+      display_timezone: dbConfig.display_timezone || jsonConfig.display_timezone,
+      target_mode: dbConfig.target_mode || jsonConfig.target_mode,
+      target_batches: dbConfig.target_batches || jsonConfig.target_batches,
+      target_students: dbConfig.target_students || jsonConfig.target_students,
+      target_terms: dbConfig.target_terms || jsonConfig.target_terms,
+      policy_by_program_level: dbConfig.policy_by_program_level || jsonConfig.policy_by_program_level,
+      maximum_elective_count: dbConfig.maximum_elective_count ?? jsonConfig.maximum_elective_count,
+      group_rules: dbConfig.group_rules || jsonConfig.group_rules,
+      published_at: dbConfig.published_at ? new Date(dbConfig.published_at).toISOString() : jsonConfig.published_at,
+      published_by: dbConfig.published_by || jsonConfig.published_by,
+      updated_at: dbConfig.updated_at ? new Date(dbConfig.updated_at).toISOString() : jsonConfig.updated_at,
+      updated_by: dbConfig.updated_by || jsonConfig.updated_by,
+    } : {}),
+  };
+
+  const resolvedBatches = (existingConfig.target_batches && existingConfig.target_batches.length > 0)
+    ? existingConfig.target_batches
+    : availableBatches;
+
+  // Determine terms aligned with resolvedBatches
+  const alignedTermsSet = new Set();
+  resolvedBatches.forEach(b => {
+    (batchTerms[b] || []).forEach(t => alignedTermsSet.add(t));
+  });
+  const defaultAlignedTerms = availableTerms.filter(t => alignedTermsSet.has(t));
+
+  const resolvedTerms = (existingConfig.target_terms && existingConfig.target_terms.length > 0)
+    ? existingConfig.target_terms.filter(t => activeTermSet.has(t))
+    : (defaultAlignedTerms.length > 0 ? defaultAlignedTerms : availableTerms);
 
   const defaultConfig = {
     status: 'DRAFT',
@@ -1020,7 +1168,7 @@ async function getSelectionConfig(cycleId) {
     target_mode: 'BATCHES',
     target_batches: availableBatches,
     target_students: [],
-    target_terms: availableTerms,
+    target_terms: resolvedTerms,
     policy_by_program_level: {
       UG: { minimum_target_credits: 18.0 },
       BDES: { minimum_target_credits: 18.0 },
@@ -1040,9 +1188,13 @@ async function getSelectionConfig(cycleId) {
     cycleStatus: cycle.status,
     availableBatches,
     availableTerms,
+    batchTerms,
     config: {
       ...defaultConfig,
       ...existingConfig,
+      target_batches: resolvedBatches,
+      target_terms: resolvedTerms,
+      isSaved: isConfigSaved,
     },
   };
 }
@@ -1084,6 +1236,25 @@ async function saveSelectionConfig(cycleId, body, user = null) {
     }
   }
 
+  const { PlanAllocation } = require('../../../models/planning');
+  const targetBatches = body.target_batches !== undefined ? body.target_batches : (existing.target_batches || scopeBatches);
+
+  // If target_terms is empty or omitted, calculate aligned terms for targetBatches
+  let targetTerms = body.target_terms;
+  if (!targetTerms || !Array.isArray(targetTerms) || targetTerms.length === 0) {
+    const batchTermRows = await PlanAllocation.findAll({
+      where: {
+        cycle_id: cycleId,
+        alloc_class: 'ELECTIVE',
+        status: { [Op.ne]: 'REMOVED' },
+        ...(targetBatches.length > 0 ? { batch: { [Op.in]: targetBatches } } : {}),
+      },
+      attributes: [[PlanAllocation.sequelize.fn('DISTINCT', PlanAllocation.sequelize.col('semester_norm')), 'semester_norm']],
+      raw: true,
+    });
+    targetTerms = batchTermRows.map(r => r.semester_norm).filter(Boolean);
+  }
+
   const updatedConfig = {
     ...existing,
     status: currentStatus,
@@ -1091,9 +1262,9 @@ async function saveSelectionConfig(cycleId, body, user = null) {
     closes_at: body.closes_at || existing.closes_at || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
     display_timezone: body.display_timezone || 'Asia/Kolkata',
     target_mode: body.target_mode || existing.target_mode || 'BATCHES',
-    target_batches: body.target_batches !== undefined ? body.target_batches : (existing.target_batches || scopeBatches),
+    target_batches: targetBatches,
     target_students: body.target_students !== undefined ? body.target_students : (existing.target_students || []),
-    target_terms: body.target_terms !== undefined ? body.target_terms : (existing.target_terms || []),
+    target_terms: targetTerms,
     policy_by_program_level: body.policy_by_program_level || existing.policy_by_program_level || {
       UG: { minimum_target_credits: 18.0 },
       BDES: { minimum_target_credits: 18.0 },
@@ -1104,6 +1275,7 @@ async function saveSelectionConfig(cycleId, body, user = null) {
     group_rules: body.group_rules || existing.group_rules || {},
     updated_at: new Date().toISOString(),
     updated_by: getUserId(user),
+    isSaved: true,
   };
 
   const newCycleConfig = {
@@ -1112,6 +1284,7 @@ async function saveSelectionConfig(cycleId, body, user = null) {
   };
 
   await cycle.update({ config: newCycleConfig });
+  await syncPlanElectiveSelectionConfig(cycleId, updatedConfig, getUserId(user));
   return updatedConfig;
 }
 
@@ -1300,12 +1473,31 @@ async function publishSelectionWindow(cycleId, user = null) {
     newStatus = 'OPEN';
   }
 
+  const { PlanAllocation } = require('../../../models/planning');
+  let targetTerms = existing.target_terms;
+  if (!targetTerms || !Array.isArray(targetTerms) || targetTerms.length === 0) {
+    const targetBatches = existing.target_batches || cycle.config?.allocation?.batches || [];
+    const batchTermRows = await PlanAllocation.findAll({
+      where: {
+        cycle_id: cycleId,
+        alloc_class: 'ELECTIVE',
+        status: { [Op.ne]: 'REMOVED' },
+        ...(targetBatches.length > 0 ? { batch: { [Op.in]: targetBatches } } : {}),
+      },
+      attributes: [[PlanAllocation.sequelize.fn('DISTINCT', PlanAllocation.sequelize.col('semester_norm')), 'semester_norm']],
+      raw: true,
+    });
+    targetTerms = batchTermRows.map(r => r.semester_norm).filter(Boolean);
+  }
+
   const updatedConfig = {
     ...existing,
     status: newStatus,
+    target_terms: targetTerms,
     published_at: now.toISOString(),
     published_by: getUserId(user),
     updated_at: now.toISOString(),
+    isSaved: true,
   };
 
   const newCycleConfig = {
@@ -1381,6 +1573,7 @@ async function publishSelectionWindow(cycleId, user = null) {
       { replacements: { cycleId }, transaction }
     );
     await cycle.update({ config: newCycleConfig }, { transaction });
+    await syncPlanElectiveSelectionConfig(cycleId, updatedConfig, userId, transaction);
   });
   return updatedConfig;
 }
@@ -1402,6 +1595,7 @@ async function pauseSelectionWindow(cycleId, user = null) {
   existing.updated_by = getUserId(user);
 
   await cycle.update({ config: { ...(cycle.config || {}), elective_selection: existing } });
+  await syncPlanElectiveSelectionConfig(cycleId, existing, getUserId(user));
   return existing;
 }
 
@@ -1426,6 +1620,7 @@ async function resumeSelectionWindow(cycleId, user = null) {
   existing.updated_by = getUserId(user);
 
   await cycle.update({ config: { ...(cycle.config || {}), elective_selection: existing } });
+  await syncPlanElectiveSelectionConfig(cycleId, existing, getUserId(user));
   return existing;
 }
 
@@ -1446,6 +1641,7 @@ async function closeSelectionWindow(cycleId, user = null) {
   existing.updated_by = getUserId(user);
 
   await cycle.update({ config: { ...(cycle.config || {}), elective_selection: existing } });
+  await syncPlanElectiveSelectionConfig(cycleId, existing, getUserId(user));
   return existing;
 }
 

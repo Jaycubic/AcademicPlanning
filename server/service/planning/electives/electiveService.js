@@ -1008,6 +1008,7 @@ function toPgTextArraySql(arr, sequelize) {
 async function syncPlanElectiveSelectionConfig(cycleId, config, userId = null, transaction = null) {
   const { PlanCycle } = require('../../../models/planning');
   const sequelize = PlanCycle.sequelize;
+  const logger = require('../../../utils/logger');
 
   const targetBatches = Array.isArray(config.target_batches) ? config.target_batches : [];
   const targetStudents = Array.isArray(config.target_students) ? config.target_students : [];
@@ -1019,64 +1020,101 @@ async function syncPlanElectiveSelectionConfig(cycleId, config, userId = null, t
   const studentsSql = toPgTextArraySql(targetStudents, sequelize);
   const termsSql = toPgTextArraySql(targetTerms, sequelize);
 
-  await sequelize.query(
-    `INSERT INTO app.plan_elective_selection_config (
-       planning_cycle_id, status, opens_at, closes_at, display_timezone,
-       target_mode, target_batches, target_students, target_terms,
-       policy_by_program_level, maximum_elective_count, group_rules,
-       published_at, published_by, updated_by, row_version, updated_at
-     ) VALUES (
-       :cycleId, :status, :opensAt, :closesAt, :displayTimezone,
-       :targetMode, ${batchesSql}, ${studentsSql}, ${termsSql},
-       :policyByProgramLevel::jsonb, :maximumElectiveCount, :groupRules::jsonb,
-       :publishedAt, :publishedBy, :userId, 1, now()
-     )
-     ON CONFLICT (planning_cycle_id) DO UPDATE SET
-       status = EXCLUDED.status,
-       opens_at = EXCLUDED.opens_at,
-       closes_at = EXCLUDED.closes_at,
-       display_timezone = EXCLUDED.display_timezone,
-       target_mode = EXCLUDED.target_mode,
-       target_batches = EXCLUDED.target_batches,
-       target_students = EXCLUDED.target_students,
-       target_terms = EXCLUDED.target_terms,
-       policy_by_program_level = EXCLUDED.policy_by_program_level,
-       maximum_elective_count = EXCLUDED.maximum_elective_count,
-       group_rules = EXCLUDED.group_rules,
-       published_at = COALESCE(EXCLUDED.published_at, app.plan_elective_selection_config.published_at),
-       published_by = COALESCE(EXCLUDED.published_by, app.plan_elective_selection_config.published_by),
-       updated_by = EXCLUDED.updated_by,
-       row_version = app.plan_elective_selection_config.row_version + 1,
-       updated_at = now()`,
-    {
-      replacements: {
-        cycleId,
-        status: config.status || 'DRAFT',
-        opensAt,
-        closesAt,
-        displayTimezone: config.display_timezone || 'Asia/Kolkata',
-        targetMode: config.target_mode || 'BATCHES',
-        policyByProgramLevel: JSON.stringify(config.policy_by_program_level || {
-          UG: { minimum_target_credits: 18.0 },
-          BDES: { minimum_target_credits: 18.0 },
-          PG: { minimum_target_credits: 18.0 },
-          MSC: { minimum_target_credits: 18.0 },
-        }),
-        maximumElectiveCount: config.maximum_elective_count ?? null,
-        groupRules: JSON.stringify(config.group_rules || {}),
-        publishedAt: config.published_at ? new Date(config.published_at).toISOString() : null,
-        publishedBy: config.published_by || null,
-        userId: userId || null,
-      },
-      transaction,
-    }
-  );
+  // Auto-create table if not exists so operations never abort on unmigrated database
+  try {
+    await sequelize.query(
+      `CREATE TABLE IF NOT EXISTS app.plan_elective_selection_config (
+         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+         planning_cycle_id integer NOT NULL UNIQUE REFERENCES app.plan_cycle(id) ON DELETE CASCADE,
+         status text NOT NULL DEFAULT 'DRAFT',
+         opens_at timestamptz NOT NULL,
+         closes_at timestamptz NOT NULL,
+         display_timezone text NOT NULL DEFAULT 'Asia/Kolkata',
+         target_mode text NOT NULL DEFAULT 'BATCHES',
+         target_batches text[] NOT NULL DEFAULT '{}',
+         target_students text[] NOT NULL DEFAULT '{}',
+         target_terms text[] NOT NULL DEFAULT '{}',
+         policy_by_program_level jsonb NOT NULL DEFAULT '{"UG": {"minimum_target_credits": 18.0}, "BDES": {"minimum_target_credits": 18.0}, "PG": {"minimum_target_credits": 18.0}, "MSC": {"minimum_target_credits": 18.0}}'::jsonb,
+         maximum_elective_count integer,
+         group_rules jsonb NOT NULL DEFAULT '{}'::jsonb,
+         published_at timestamptz,
+         published_by integer,
+         created_by integer,
+         updated_by integer,
+         row_version integer NOT NULL DEFAULT 1,
+         created_at timestamptz NOT NULL DEFAULT now(),
+         updated_at timestamptz NOT NULL DEFAULT now()
+       );
+       CREATE INDEX IF NOT EXISTS ix_plan_elective_selection_config_cycle
+         ON app.plan_elective_selection_config (planning_cycle_id, status);`,
+      { transaction }
+    );
+  } catch (tableErr) {
+    logger.warn({ error: tableErr.message }, 'Notice: auto-table ensure for plan_elective_selection_config skipped');
+  }
+
+  try {
+    await sequelize.query(
+      `INSERT INTO app.plan_elective_selection_config (
+         planning_cycle_id, status, opens_at, closes_at, display_timezone,
+         target_mode, target_batches, target_students, target_terms,
+         policy_by_program_level, maximum_elective_count, group_rules,
+         published_at, published_by, updated_by, row_version, updated_at
+       ) VALUES (
+         :cycleId, :status, :opensAt, :closesAt, :displayTimezone,
+         :targetMode, ${batchesSql}, ${studentsSql}, ${termsSql},
+         :policyByProgramLevel::jsonb, :maximumElectiveCount, :groupRules::jsonb,
+         :publishedAt, :publishedBy, :userId, 1, now()
+       )
+       ON CONFLICT (planning_cycle_id) DO UPDATE SET
+         status = EXCLUDED.status,
+         opens_at = EXCLUDED.opens_at,
+         closes_at = EXCLUDED.closes_at,
+         display_timezone = EXCLUDED.display_timezone,
+         target_mode = EXCLUDED.target_mode,
+         target_batches = EXCLUDED.target_batches,
+         target_students = EXCLUDED.target_students,
+         target_terms = EXCLUDED.target_terms,
+         policy_by_program_level = EXCLUDED.policy_by_program_level,
+         maximum_elective_count = EXCLUDED.maximum_elective_count,
+         group_rules = EXCLUDED.group_rules,
+         published_at = COALESCE(EXCLUDED.published_at, app.plan_elective_selection_config.published_at),
+         published_by = COALESCE(EXCLUDED.published_by, app.plan_elective_selection_config.published_by),
+         updated_by = EXCLUDED.updated_by,
+         row_version = app.plan_elective_selection_config.row_version + 1,
+         updated_at = now()`,
+      {
+        replacements: {
+          cycleId,
+          status: config.status || 'DRAFT',
+          opensAt,
+          closesAt,
+          displayTimezone: config.display_timezone || 'Asia/Kolkata',
+          targetMode: config.target_mode || 'BATCHES',
+          policyByProgramLevel: JSON.stringify(config.policy_by_program_level || {
+            UG: { minimum_target_credits: 18.0 },
+            BDES: { minimum_target_credits: 18.0 },
+            PG: { minimum_target_credits: 18.0 },
+            MSC: { minimum_target_credits: 18.0 },
+          }),
+          maximumElectiveCount: config.maximum_elective_count ?? null,
+          groupRules: JSON.stringify(config.group_rules || {}),
+          publishedAt: config.published_at ? new Date(config.published_at).toISOString() : null,
+          publishedBy: config.published_by || null,
+          userId: userId || null,
+        },
+        transaction,
+      }
+    );
+  } catch (syncErr) {
+    logger.warn({ error: syncErr.message }, 'Notice: sync to app.plan_elective_selection_config skipped');
+  }
 }
 
 async function getSelectionConfig(cycleId) {
-  const { PlanCycle, PlanAllocation } = require('../../../models/planning');
+  const { PlanCycle } = require('../../../models/planning');
   const { normalizeBatch, normalizeSemester } = require('../normalizers');
-  const sequelize = PlanAllocation.sequelize;
+  const sequelize = PlanCycle.sequelize;
   const cycle = await PlanCycle.findByPk(cycleId);
   if (!cycle) {
     const error = new Error(`Cycle ${cycleId} not found`);
@@ -1084,79 +1122,79 @@ async function getSelectionConfig(cycleId) {
     throw error;
   }
 
-  // Scoped batches from cycle allocation config
-  let availableBatches = cycle.config?.allocation?.batches || [];
-  if (!availableBatches || availableBatches.length === 0) {
-    const batchRows = await PlanAllocation.findAll({
-      where: { cycle_id: cycleId, status: { [Op.ne]: 'REMOVED' } },
-      attributes: [[sequelize.fn('DISTINCT', sequelize.col('batch')), 'batch']],
-      raw: true,
-    });
-    availableBatches = batchRows.map(r => r.batch).filter(Boolean);
-  }
-
-  // 1. Query distinct (batch, semester_norm) from PlanAllocation
-  const allocRows = await PlanAllocation.findAll({
-    where: {
-      cycle_id: cycleId,
-      status: { [Op.ne]: 'REMOVED' },
-      ...(availableBatches.length > 0 ? { batch: { [Op.in]: availableBatches } } : {}),
-    },
-    attributes: [
-      [sequelize.fn('DISTINCT', sequelize.col('batch')), 'batch'],
-      'semester_norm',
-      'alloc_class',
-    ],
-    order: [['batch', 'ASC'], ['semester_norm', 'ASC']],
-    raw: true,
-  });
-
-  // 2. Query distinct (batch, semester) from Annexure for this academic year
-  const ay = cycle.annexure_academic_year || cycle.academic_year;
-  let annexureRows = [];
+  // 1. Query distinct batches and semester_norm directly from already allocated data (app.plan_allocation)
+  let allocBatchTermRows = [];
+  let allocTermRows = [];
   try {
-    const [rows] = await sequelize.query(
-      `SELECT DISTINCT batch, semester, attribute
-       FROM app.annexure
-       WHERE (academic_year = :ay OR :ay IS NULL)
-         AND batch IS NOT NULL AND semester IS NOT NULL`,
-      { replacements: { ay } }
+    allocBatchTermRows = await sequelize.query(
+      `SELECT DISTINCT
+         btrim(batch) AS batch,
+         btrim(semester_norm) AS semester_norm
+       FROM app.plan_allocation
+       WHERE cycle_id = :cycleId
+         AND status != 'REMOVED'
+         AND semester_norm IS NOT NULL
+         AND btrim(semester_norm) != ''
+       ORDER BY batch, semester_norm`,
+      { replacements: { cycleId }, type: QueryTypes.SELECT }
     );
-    annexureRows = rows || [];
+
+    allocTermRows = await sequelize.query(
+      `SELECT DISTINCT
+         btrim(semester_norm) AS semester_norm
+       FROM app.plan_allocation
+       WHERE cycle_id = :cycleId
+         AND status != 'REMOVED'
+         AND semester_norm IS NOT NULL
+         AND btrim(semester_norm) != ''
+       ORDER BY semester_norm`,
+      { replacements: { cycleId }, type: QueryTypes.SELECT }
+    );
   } catch (err) {
-    // If annexure query fails, continue with allocRows
+    // If query fails, fall back to empty
   }
 
+  const allocatedTerms = allocTermRows.map(r => r.semester_norm).filter(Boolean);
+
+  // Available batches: configured batches plus all batches found in allocation data
+  const allocBatches = [...new Set(allocBatchTermRows.map(r => r.batch).filter(Boolean))];
+  const configuredBatches = cycle.config?.allocation?.batches || [];
+  const availableBatches = Array.from(new Set([...configuredBatches, ...allocBatches]));
+
+  // Build batch -> terms mapping directly from allocated data
   const batchTerms = {};
   for (const b of availableBatches) {
     batchTerms[b] = [];
   }
 
-  function registerTerm(batchVal, semVal) {
+  function registerAllocTerm(batchVal, semVal) {
     if (!batchVal || !semVal) return;
     const bNorm = normalizeBatch(batchVal);
-    const sNorm = normalizeSemester(semVal).label;
-    if (!sNorm) return;
+    const cleanB = String(batchVal).replace(/\s+/g, '').toUpperCase();
+    const sNorm = normalizeSemester(semVal).label || semVal;
 
     for (const b of availableBatches) {
-      if (b === batchVal || normalizeBatch(b) === bNorm) {
+      const matchConfig = b === batchVal ||
+        normalizeBatch(b) === bNorm ||
+        String(b).replace(/\s+/g, '').toUpperCase() === cleanB;
+      if (matchConfig) {
         if (!batchTerms[b]) batchTerms[b] = [];
         if (!batchTerms[b].includes(sNorm)) {
           batchTerms[b].push(sNorm);
         }
       }
     }
+    // Also store under normalized keys
     if (!batchTerms[batchVal]) batchTerms[batchVal] = [];
     if (!batchTerms[batchVal].includes(sNorm)) batchTerms[batchVal].push(sNorm);
     if (!batchTerms[bNorm]) batchTerms[bNorm] = [];
     if (!batchTerms[bNorm].includes(sNorm)) batchTerms[bNorm].push(sNorm);
+    if (!batchTerms[cleanB]) batchTerms[cleanB] = [];
+    if (!batchTerms[cleanB].includes(sNorm)) batchTerms[cleanB].push(sNorm);
   }
 
-  for (const row of allocRows) {
-    registerTerm(row.batch, row.semester_norm);
-  }
-  for (const row of annexureRows) {
-    registerTerm(row.batch, row.semester);
+  for (const row of allocBatchTermRows) {
+    registerAllocTerm(row.batch, row.semester_norm);
   }
 
   for (const b of Object.keys(batchTerms)) {
@@ -1167,14 +1205,20 @@ async function getSelectionConfig(cycleId) {
   for (const b of availableBatches) {
     (batchTerms[b] || []).forEach(t => activeTermSet.add(t));
   }
+  allocatedTerms.forEach(t => activeTermSet.add(t));
   const availableTerms = Array.from(activeTermSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
-  // Check both app.plan_elective_selection_config and cycle.config.elective_selection
-  const [dbConfigRows] = await sequelize.query(
-    `SELECT * FROM app.plan_elective_selection_config WHERE planning_cycle_id = :cycleId LIMIT 1`,
-    { replacements: { cycleId }, type: QueryTypes.SELECT }
-  );
-  const dbConfig = dbConfigRows || null;
+  // Check both app.plan_elective_selection_config and cycle.config.elective_selection safely
+  let dbConfig = null;
+  try {
+    const [dbConfigRows] = await sequelize.query(
+      `SELECT * FROM app.plan_elective_selection_config WHERE planning_cycle_id = :cycleId LIMIT 1`,
+      { replacements: { cycleId }, type: QueryTypes.SELECT }
+    );
+    dbConfig = dbConfigRows || null;
+  } catch (err) {
+    // If relation app.plan_elective_selection_config does not exist yet, seamlessly use cycle.config
+  }
   const jsonConfig = cycle.config?.elective_selection || {};
 
   const isConfigSaved = !!(dbConfig || jsonConfig.updated_at || jsonConfig.published_at);
@@ -1306,6 +1350,9 @@ async function saveSelectionConfig(cycleId, body, user = null) {
       (bTerms[b] || []).forEach(t => set.add(t));
     });
     targetTerms = Array.from(set);
+    if (targetTerms.length === 0 && configRes.availableTerms?.length > 0) {
+      targetTerms = configRes.availableTerms;
+    }
   }
 
   const updatedConfig = {
@@ -1537,6 +1584,9 @@ async function publishSelectionWindow(cycleId, user = null) {
       (bTerms[b] || []).forEach(t => set.add(t));
     });
     targetTerms = Array.from(set);
+    if (targetTerms.length === 0 && configRes.availableTerms?.length > 0) {
+      targetTerms = configRes.availableTerms;
+    }
   }
 
   const updatedConfig = {

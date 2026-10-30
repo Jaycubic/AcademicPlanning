@@ -149,8 +149,9 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
 
   const alignedTerms = useMemo(() => {
     const bTerms = configData?.batchTerms || {};
+    const all = configData?.availableTerms || [];
     if (!selectedBatches || selectedBatches.length === 0) {
-      return [];
+      return all;
     }
     const set = new Set();
     selectedBatches.forEach(b => {
@@ -158,21 +159,26 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
       const norm = (b || '').replace(/\s+/g, '').toUpperCase();
       (bTerms[norm] || []).forEach(t => set.add(t));
     });
-    const all = configData?.availableTerms || [];
-    return all.filter(t => set.has(t));
+    const filtered = all.filter(t => set.has(t));
+    return filtered.length > 0 ? filtered : all;
   }, [configData, selectedBatches]);
 
   const handleBatchesChange = (newBatches) => {
     setSelectedBatches(newBatches);
     const bTerms = configData?.batchTerms || {};
+    const allTerms = configData?.availableTerms || [];
+    if (!newBatches || newBatches.length === 0) {
+      setSelectedTerms(allTerms);
+      return;
+    }
     const set = new Set();
     newBatches.forEach(b => {
       (bTerms[b] || []).forEach(t => set.add(t));
       const norm = (b || '').replace(/\s+/g, '').toUpperCase();
       (bTerms[norm] || []).forEach(t => set.add(t));
     });
-    const newMatchingTerms = (configData?.availableTerms || []).filter(t => set.has(t));
-    setSelectedTerms(newMatchingTerms);
+    const newMatchingTerms = allTerms.filter(t => set.has(t));
+    setSelectedTerms(newMatchingTerms.length > 0 ? newMatchingTerms : allTerms);
   };
 
   // ── 1. Fetch Configuration & Preview ──────────────────────────────────────
@@ -192,18 +198,20 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
       setSelectedBatches(loadedBatches);
 
       const bTerms = data.batchTerms || {};
+      const allTerms = data.availableTerms || [];
       const set = new Set();
       loadedBatches.forEach(b => {
         (bTerms[b] || []).forEach(t => set.add(t));
         const norm = (b || '').replace(/\s+/g, '').toUpperCase();
         (bTerms[norm] || []).forEach(t => set.add(t));
       });
-      const matchingTerms = (data.availableTerms || []).filter(t => set.has(t));
+      const matchingTerms = allTerms.filter(t => set.has(t));
+      const effectiveTerms = matchingTerms.length > 0 ? matchingTerms : allTerms;
 
       const validSavedTerms = (cfg.target_terms && cfg.target_terms.length > 0)
-        ? cfg.target_terms.filter(t => matchingTerms.includes(t))
+        ? cfg.target_terms.filter(t => effectiveTerms.includes(t))
         : [];
-      setSelectedTerms(validSavedTerms.length > 0 ? validSavedTerms : (matchingTerms.length > 0 ? matchingTerms : (data.availableTerms || [])));
+      setSelectedTerms(validSavedTerms.length > 0 ? validSavedTerms : effectiveTerms);
 
       if (cfg.updated_at) {
         setLastSavedTime(new Date(cfg.updated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
@@ -807,15 +815,10 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
                             </Button>
                           </HStack>
                         </Flex>
-                        {selectedBatches.length === 0 ? (
+                        {alignedTerms.length === 0 ? (
                           <Alert status="info" size="sm" py={2} borderRadius="md">
                             <AlertIcon />
-                            <Text fontSize="xs">Please select at least one batch above to view and configure aligning semesters.</Text>
-                          </Alert>
-                        ) : alignedTerms.length === 0 ? (
-                          <Alert status="warning" size="sm" py={2} borderRadius="md">
-                            <AlertIcon />
-                            <Text fontSize="xs">No semesters found in Annexure or Allocation for the selected batches.</Text>
+                            <Text fontSize="xs">No semesters found in the allocated data for this planning cycle.</Text>
                           </Alert>
                         ) : (
                           <CheckboxGroup
@@ -857,7 +860,7 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
                           </CheckboxGroup>
                         )}
                         <FormHelperText fontSize="xs">
-                          Only semesters aligning with the selected batch(es) from Annexure & Allocation are displayed.
+                          Semesters populated directly from the allocated cohort data in this planning cycle.
                         </FormHelperText>
                       </FormControl>
                     </VStack>

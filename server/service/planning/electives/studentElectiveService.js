@@ -28,11 +28,16 @@ async function getStudentCycles(studentId) {
   const availableCycles = [];
 
   for (const cycle of cycles) {
-    const [dbConfigRows] = await sequelize.query(
-      `SELECT * FROM app.plan_elective_selection_config WHERE planning_cycle_id = :cycleId LIMIT 1`,
-      { replacements: { cycleId: cycle.id }, type: QueryTypes.SELECT }
-    );
-    const dbConfig = dbConfigRows || null;
+    let dbConfig = null;
+    try {
+      const [dbConfigRows] = await sequelize.query(
+        `SELECT * FROM app.plan_elective_selection_config WHERE planning_cycle_id = :cycleId LIMIT 1`,
+        { replacements: { cycleId: cycle.id }, type: QueryTypes.SELECT }
+      );
+      dbConfig = dbConfigRows || null;
+    } catch (err) {
+      // app.plan_elective_selection_config table not present yet; seamlessly use cycle.config.elective_selection
+    }
     const jsonConfig = cycle.config?.elective_selection || {};
     const config = {
       ...jsonConfig,

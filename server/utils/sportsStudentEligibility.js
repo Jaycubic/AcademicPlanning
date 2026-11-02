@@ -26,7 +26,7 @@ function normalizeStudentStatus(value) {
     .replace(/\s+/g, ' ');
 }
 
-function getDisqualifiedStudentKeys(studentNumbers, trackingRows) {
+function getStudentEligibilityDetailsMap(studentNumbers, trackingRows) {
   const statusByStudentNumber = new Map();
 
   trackingRows.forEach(row => {
@@ -35,20 +35,79 @@ function getDisqualifiedStudentKeys(studentNumbers, trackingRows) {
     statusByStudentNumber.get(key).add(normalizeStudentStatus(row.StudentStatus));
   });
 
-  const disqualified = new Set();
+  const detailsByStudent = new Map();
   studentNumbers.forEach(studentNumber => {
     const key = studentNumberKey(studentNumber);
-    const statuses = statusByStudentNumber.get(key);
-    if (!statuses || [...statuses].some(status => EXCLUDED_STUDENT_STATUSES.has(status))) {
-      disqualified.add(key);
+    if (detailsByStudent.has(key)) return;
+
+    const rawStr = String(studentNumber ?? '').trim();
+    const normalized = normalizeStudentNumber(studentNumber);
+    if (normalized === null) {
+      detailsByStudent.set(key, {
+        isEligible: false,
+        studentNumber: rawStr,
+        key,
+        code: 'INVALID_STUDENT_NUMBER',
+        reason: `Invalid Student Number format: "${rawStr}" (must be numeric)`,
+      });
+      return;
     }
+
+    const statuses = statusByStudentNumber.get(key);
+    if (!statuses) {
+      detailsByStudent.set(key, {
+        isEligible: false,
+        studentNumber: rawStr,
+        key,
+        code: 'NOT_FOUND_IN_TRACKING',
+        reason: 'Student not found in Student Tracking database (StudentData)',
+      });
+      return;
+    }
+
+    const matchedExcluded = [...statuses].find(status => EXCLUDED_STUDENT_STATUSES.has(status));
+    if (matchedExcluded) {
+      const displayLabel = matchedExcluded === 'LOA' ? 'LOA (Leave of Absence)' : matchedExcluded;
+      detailsByStudent.set(key, {
+        isEligible: false,
+        studentNumber: rawStr,
+        key,
+        code: 'EXCLUDED_STATUS',
+        reason: `Excluded student status: ${displayLabel}`,
+        status: matchedExcluded,
+      });
+      return;
+    }
+
+    detailsByStudent.set(key, {
+      isEligible: true,
+      studentNumber: rawStr,
+      key,
+      code: 'ELIGIBLE',
+      reason: 'Eligible',
+      status: [...statuses][0] || 'ACTIVE',
+    });
   });
 
+  return detailsByStudent;
+}
+
+function getDisqualifiedStudentKeys(studentNumbers, trackingRows) {
+  const detailsMap = getStudentEligibilityDetailsMap(studentNumbers, trackingRows);
+  const disqualified = new Set();
+  for (const [key, details] of detailsMap.entries()) {
+    if (!details.isEligible) {
+      disqualified.add(key);
+    }
+  }
   return disqualified;
 }
 
 module.exports = {
+  EXCLUDED_STUDENT_STATUSES,
   getDisqualifiedStudentKeys,
+  getStudentEligibilityDetailsMap,
   normalizeStudentNumber,
+  normalizeStudentStatus,
   studentNumberKey,
 };

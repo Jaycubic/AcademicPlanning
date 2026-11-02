@@ -344,9 +344,23 @@ const sportsRegisteredStudentsController = {
       const response = await importSportsRegisteredStudentsData();
       if (response.success) {
         cacheSportsRegisteredStudents();
-        res.json({ message: response.message });
+        res.json({
+          message: response.message,
+          importedCount: response.importedCount,
+          ineligibleCount: response.ineligibleCount || 0,
+          ineligibleRecords: response.ineligibleRecords || [],
+          reportText: response.reportText || null,
+          reportFileName: response.reportFileName || null,
+        });
       } else {
-        res.status(400).json({ message: response.message });
+        res.status(400).json({
+          message: response.message,
+          importedCount: response.importedCount || 0,
+          ineligibleCount: response.ineligibleCount || 0,
+          ineligibleRecords: response.ineligibleRecords || [],
+          reportText: response.reportText || null,
+          reportFileName: response.reportFileName || null,
+        });
       }
     } catch (error) {
       console.error('Error importing sports registered students from sheet:', error);
@@ -377,10 +391,27 @@ const sportsRegisteredStudentsController = {
       const response = await importAddDropData();
       if (response.success) {
         cacheSportsRegisteredStudents();
-        res.json({ message: response.message });
+        res.json({
+          message: response.message,
+          addedCount: response.addedCount,
+          droppedCount: response.droppedCount,
+          ineligibleCount: response.ineligibleCount || 0,
+          ineligibleRecords: response.ineligibleRecords || [],
+          reportText: response.reportText || null,
+          reportFileName: response.reportFileName || null,
+        });
       } else {
         console.warn('[SportsRegisteredStudents] importAddDrop returned failure:', response.message);
-        res.status(400).json({ message: response.message, error: response.message });
+        res.status(400).json({
+          message: response.message,
+          error: response.message,
+          addedCount: response.addedCount || 0,
+          droppedCount: response.droppedCount || 0,
+          ineligibleCount: response.ineligibleCount || 0,
+          ineligibleRecords: response.ineligibleRecords || [],
+          reportText: response.reportText || null,
+          reportFileName: response.reportFileName || null,
+        });
       }
     } catch (error) {
       console.error('Error importing Add/Drop data:', error);

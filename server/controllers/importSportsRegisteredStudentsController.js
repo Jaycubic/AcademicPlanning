@@ -7,8 +7,10 @@ const SportsRegisteredStudents = require('../models/SportsRegisteredStudents');
 const SportsCourseSetup = require('../models/SportsCourseSetup');
 const SportsAddDropStaging = require('../models/SportsAddDropStaging');
 const { parseSportsTerm } = require('../utils/sportsTerm');
-const { getDisqualifiedStudentKeysFromTracking } = require('../service/sportsStudentEligibilityLookup');
+const { getDisqualifiedStudentKeysFromTracking, getStudentEligibilityDetailsFromTracking } = require('../service/sportsStudentEligibilityLookup');
 const { studentNumberKey } = require('../utils/sportsStudentEligibility');
+const { generateIneligibleReportText, formatTimestampForFilename } = require('../utils/sportsReportGenerator');
+const StudentData = require('../models/StudentData');
 
 async function findUserRowWithRefreshToken() {
   const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
@@ -86,12 +88,15 @@ async function importSportsRegisteredStudentsData() {
   }
 
   let upsertDataList = [];
-  const invalidTermRows = [];
+  const ineligibleRecords = [];
+  let evaluatedRowsCount = 0;
+
   try {
     dataRows.forEach((row, idx) => {
       // Skip completely empty rows
       if (!row || row.length === 0 || !row.some(cell => cell !== undefined && cell !== null && String(cell).trim())) return;
 
+      evaluatedRowsCount++;
       const rowDict = {};
       Object.keys(columnMapping).forEach(key => {
         const sheetColName = columnMapping[key];
@@ -105,18 +110,39 @@ async function importSportsRegisteredStudentsData() {
         rowDict[key] = val.toString().trim();
       });
 
-      // Prepare row data
-      // Note specific handling for types if necessary
-      // Term is DECIMAL in model, but often passed as string in JSON/Sequelize, it's safer to ensure it's not empty if forced NOT NULL.
-      // However if it's empty in sheet, what do we do? Model says allowNull: false for everything but add_drop_date.
-      // We'll set defaults or validation will fail.
+      const sheetRowNumber = idx + 2;
+
+      if (!rowDict.stu_num) {
+        ineligibleRecords.push({
+          sheet_row: sheetRowNumber,
+          stu_num: 'N/A',
+          student_name: rowDict.student_name || 'N/A',
+          sports_course: rowDict.sports_course || 'N/A',
+          coach_name: rowDict.coach_name || 'N/A',
+          term: rowDict.term || 'N/A',
+          reason: 'Missing Student Number in sheet row',
+          code: 'MISSING_STUDENT_NUMBER',
+        });
+        return;
+      }
 
       const term = parseSportsTerm(rowDict.term);
       if (term === null) {
-        invalidTermRows.push(idx + 2);
+        ineligibleRecords.push({
+          sheet_row: sheetRowNumber,
+          stu_num: rowDict.stu_num,
+          student_name: rowDict.student_name,
+          sports_course: rowDict.sports_course,
+          coach_name: rowDict.coach_name,
+          term: rowDict.term || 'blank',
+          reason: `Invalid or missing Term: "${rowDict.term || 'blank'}" (must be a positive number)`,
+          code: 'INVALID_TERM',
+        });
         return;
       }
+
       const rowData = {
+        sheet_row: sheetRowNumber,
         sports_course: rowDict.sports_course,
         stu_num: rowDict.stu_num,
         student_name: rowDict.student_name,
@@ -128,19 +154,50 @@ async function importSportsRegisteredStudentsData() {
       upsertDataList.push(rowData);
     });
 
-    if (invalidTermRows.length > 0) {
-      return { success: false, message: `Term is required and must be a positive number. Invalid row(s): ${invalidTermRows.slice(0, 10).join(', ')}.` };
-    }
-    const disqualifiedKeys = await getDisqualifiedStudentKeysFromTracking(
+    const eligibilityMap = await getStudentEligibilityDetailsFromTracking(
       upsertDataList.map(row => row.stu_num)
     );
-    const excludedCount = upsertDataList.filter(row =>
-      disqualifiedKeys.has(studentNumberKey(row.stu_num))
-    ).length;
-    upsertDataList = upsertDataList.filter(row =>
-      !disqualifiedKeys.has(studentNumberKey(row.stu_num))
-    );
-    console.log(`[ImportSportsReg] Prepared ${upsertDataList.length} eligible rows; excluded ${excludedCount} ineligible rows.`);
+
+    const eligibleDataList = [];
+    for (const row of upsertDataList) {
+      const key = studentNumberKey(row.stu_num);
+      const eligibility = eligibilityMap.get(key);
+      if (eligibility && !eligibility.isEligible) {
+        ineligibleRecords.push({
+          sheet_row: row.sheet_row,
+          stu_num: row.stu_num,
+          student_name: row.student_name,
+          sports_course: row.sports_course,
+          coach_name: row.coach_name,
+          term: row.term,
+          reason: eligibility.reason,
+          code: eligibility.code,
+          status: eligibility.status,
+        });
+      } else {
+        eligibleDataList.push(row);
+      }
+    }
+
+    console.log(`[ImportSportsReg] Prepared ${eligibleDataList.length} eligible rows; excluded ${ineligibleRecords.length} ineligible rows.`);
+
+    if (eligibleDataList.length === 0) {
+      const reportText = generateIneligibleReportText({
+        type: 'Sports Registered Students',
+        totalEvaluated: evaluatedRowsCount,
+        importedCount: 0,
+        ineligibleRecords,
+      });
+      return {
+        success: false,
+        message: `No eligible student records found to import. Excluded ${ineligibleRecords.length} ineligible record(s).`,
+        importedCount: 0,
+        ineligibleCount: ineligibleRecords.length,
+        ineligibleRecords,
+        reportText,
+        reportFileName: `sports_registered_students_ineligible_${formatTimestampForFilename()}.txt`,
+      };
+    }
 
     // Use Transaction
     const transactionResult = await sequelize.transaction(async (t) => {
@@ -150,17 +207,28 @@ async function importSportsRegisteredStudentsData() {
       let successCount = 0;
       let errorCount = 0;
       const errors = [];
-      const MAX_ERRORS = Math.floor(upsertDataList.length * 0.1) + 5; // Allow some slack
+      const MAX_ERRORS = Math.floor(eligibleDataList.length * 0.1) + 5; // Allow some slack
 
-      for (const rowData of upsertDataList) {
+      for (const rowData of eligibleDataList) {
         try {
-          await SportsRegisteredStudents.create(rowData, { transaction: t });
+          const { sheet_row, ...insertPayload } = rowData;
+          await SportsRegisteredStudents.create(insertPayload, { transaction: t });
           successCount++;
         } catch (rowError) {
           errorCount++;
           const errMsg = `Row student "${rowData.stu_num}": ${rowError.message}`;
           console.error(`[ImportSportsReg] ${errMsg}`);
           errors.push(errMsg);
+          ineligibleRecords.push({
+            sheet_row: rowData.sheet_row,
+            stu_num: rowData.stu_num,
+            student_name: rowData.student_name,
+            sports_course: rowData.sports_course,
+            coach_name: rowData.coach_name,
+            term: rowData.term,
+            reason: `Database insert failed: ${rowError.message}`,
+            code: 'DB_ERROR',
+          });
           if (errorCount > MAX_ERRORS) {
             throw new Error(`Too many errors (${errorCount}); rolling back. First: ${errors[0]}`);
           }
@@ -169,11 +237,38 @@ async function importSportsRegisteredStudentsData() {
 
       const total = successCount + errorCount;
       if (errorCount > 0) {
-        return { success: false, message: `Partial import: ${successCount}/${total} imported. Errors: ${errors.slice(0, 3).join('; ')}` };
+        const reportText = generateIneligibleReportText({
+          type: 'Sports Registered Students',
+          totalEvaluated: evaluatedRowsCount,
+          importedCount: successCount,
+          ineligibleRecords,
+        });
+        return {
+          success: false,
+          message: `Partial import: ${successCount}/${total} imported. Errors: ${errors.slice(0, 3).join('; ')}`,
+          importedCount: successCount,
+          ineligibleCount: ineligibleRecords.length,
+          ineligibleRecords,
+          reportText,
+          reportFileName: `sports_registered_students_ineligible_${formatTimestampForFilename()}.txt`,
+        };
       }
+
+      const reportText = ineligibleRecords.length > 0 ? generateIneligibleReportText({
+        type: 'Sports Registered Students',
+        totalEvaluated: evaluatedRowsCount,
+        importedCount: successCount,
+        ineligibleRecords,
+      }) : null;
+
       return {
         success: true,
-        message: `Successfully imported ${successCount} records; excluded ${excludedCount} ineligible student record(s).`,
+        message: `Successfully imported ${successCount} records; excluded ${ineligibleRecords.length} ineligible student record(s).`,
+        importedCount: successCount,
+        ineligibleCount: ineligibleRecords.length,
+        ineligibleRecords,
+        reportText,
+        reportFileName: ineligibleRecords.length > 0 ? `sports_registered_students_ineligible_${formatTimestampForFilename()}.txt` : null,
       };
     });
 
@@ -181,7 +276,21 @@ async function importSportsRegisteredStudentsData() {
 
   } catch (e) {
     console.error('[ImportSportsReg] Transaction failed:', e.message, e.stack);
-    return { success: false, message: `Failed to sync data: ${e.message}` };
+    const reportText = ineligibleRecords.length > 0 ? generateIneligibleReportText({
+      type: 'Sports Registered Students',
+      totalEvaluated: evaluatedRowsCount,
+      importedCount: 0,
+      ineligibleRecords,
+    }) : null;
+    return {
+      success: false,
+      message: `Failed to sync data: ${e.message}`,
+      importedCount: 0,
+      ineligibleCount: ineligibleRecords.length,
+      ineligibleRecords,
+      reportText,
+      reportFileName: ineligibleRecords.length > 0 ? `sports_registered_students_ineligible_${formatTimestampForFilename()}.txt` : null,
+    };
   }
 }
 
@@ -444,12 +553,15 @@ async function importAddDropData() {
   }
 
   let upsertDataList = [];
-  const invalidTermRows = [];
+  const stagingIneligibleRecords = [];
+  let evaluatedRowsCount = 0;
+
   try {
     dataRows.forEach((row, idx) => {
       // Skip completely empty rows
       if (!row || row.length === 0 || !row.some(cell => cell !== undefined && cell !== null && String(cell).trim())) return;
 
+      evaluatedRowsCount++;
       const rowDict = {};
       Object.keys(columnAliases).forEach(key => {
         const colIdx = resolvedIndices[key];
@@ -460,12 +572,39 @@ async function importAddDropData() {
         rowDict[key] = val.toString().trim();
       });
 
-      const term = parseSportsTerm(rowDict.term);
-      if (term === null) {
-        invalidTermRows.push(idx + 2);
+      const sheetRowNumber = idx + 2;
+
+      if (!rowDict.stu_num) {
+        stagingIneligibleRecords.push({
+          sheet_row: sheetRowNumber,
+          stu_num: 'N/A',
+          sports_course: rowDict.sports_course || 'N/A',
+          enrollment_status: rowDict.enrollment_status || 'N/A',
+          last_modified_date: rowDict.last_modified_date || 'N/A',
+          term: rowDict.term || 'N/A',
+          reason: 'Missing Student Number in Add/Drop sheet row',
+          code: 'MISSING_STUDENT_NUMBER',
+        });
         return;
       }
+
+      const term = parseSportsTerm(rowDict.term);
+      if (term === null && rowDict.term !== '') {
+        stagingIneligibleRecords.push({
+          sheet_row: sheetRowNumber,
+          stu_num: rowDict.stu_num,
+          sports_course: rowDict.sports_course,
+          enrollment_status: rowDict.enrollment_status,
+          last_modified_date: rowDict.last_modified_date,
+          term: rowDict.term,
+          reason: `Invalid Term: "${rowDict.term}" (must be a positive number if provided)`,
+          code: 'INVALID_TERM',
+        });
+        return;
+      }
+
       const rowData = {
+        sheet_row: sheetRowNumber,
         stu_num: rowDict.stu_num,
         enrollment_status: rowDict.enrollment_status,
         last_modified_date: rowDict.last_modified_date,
@@ -476,19 +615,32 @@ async function importAddDropData() {
       upsertDataList.push(rowData);
     });
 
-    if (invalidTermRows.length > 0) {
-      return { success: false, message: `Term is required and must be a positive number. Invalid Add/Drop row(s): ${invalidTermRows.slice(0, 10).join(', ')}.` };
-    }
-    const disqualifiedKeys = await getDisqualifiedStudentKeysFromTracking(
+    const eligibilityMap = await getStudentEligibilityDetailsFromTracking(
       upsertDataList.map(row => row.stu_num)
     );
-    const excludedCount = upsertDataList.filter(row =>
-      disqualifiedKeys.has(studentNumberKey(row.stu_num))
-    ).length;
-    upsertDataList = upsertDataList.filter(row =>
-      !disqualifiedKeys.has(studentNumberKey(row.stu_num))
-    );
-    console.log(`[ImportAddDrop] Prepared ${upsertDataList.length} eligible rows; excluded ${excludedCount} ineligible rows.`);
+
+    const eligibleDataList = [];
+    for (const row of upsertDataList) {
+      const key = studentNumberKey(row.stu_num);
+      const eligibility = eligibilityMap.get(key);
+      if (eligibility && !eligibility.isEligible) {
+        stagingIneligibleRecords.push({
+          sheet_row: row.sheet_row,
+          stu_num: row.stu_num,
+          sports_course: row.sports_course,
+          enrollment_status: row.enrollment_status,
+          last_modified_date: row.last_modified_date,
+          term: row.term,
+          reason: eligibility.reason,
+          code: eligibility.code,
+          status: eligibility.status,
+        });
+      } else {
+        eligibleDataList.push(row);
+      }
+    }
+
+    console.log(`[ImportAddDrop] Prepared ${eligibleDataList.length} eligible rows; excluded ${stagingIneligibleRecords.length} ineligible rows.`);
 
     // Ensure 'term' column exists on sports_add_drop_staging before bulk insert
     try {
@@ -507,22 +659,75 @@ async function importAddDropData() {
       await SportsAddDropStaging.destroy({ where: {}, transaction: t });
 
       // 2. Bulk Insert into Staging
-      await SportsAddDropStaging.bulkCreate(upsertDataList, { transaction: t });
+      const stagingPayload = eligibleDataList.map(({ sheet_row, ...rest }) => rest);
+      await SportsAddDropStaging.bulkCreate(stagingPayload, { transaction: t });
     });
 
     console.log('[ImportAddDrop] Staging populated successfully. Triggering logic processing...');
 
-    // Trigger logic processing (Asynchronous or Synchronous? User said "system will just import... and then script will automatically Build")
-    // We will run it and return the result of the processing.
     const processResult = await processAddDropLogic();
+    const allIneligibleRecords = [
+      ...stagingIneligibleRecords,
+      ...(processResult.ineligibleRecords || []),
+    ];
+
+    const reportText = allIneligibleRecords.length > 0 ? generateIneligibleReportText({
+      type: 'Sports Add/Drop',
+      totalEvaluated: evaluatedRowsCount,
+      importedCount: (processResult.addedCount || 0) + (processResult.droppedCount || 0),
+      addedCount: processResult.addedCount || 0,
+      droppedCount: processResult.droppedCount || 0,
+      ineligibleRecords: allIneligibleRecords,
+    }) : null;
+
+    const reportFileName = allIneligibleRecords.length > 0 ? `sports_add_drop_ineligible_${formatTimestampForFilename()}.txt` : null;
+
     if (processResult.success) {
-      processResult.message += ` Excluded ${excludedCount} ineligible student record(s) from staging.`;
+      let finalMsg = processResult.message;
+      if (allIneligibleRecords.length > 0) {
+        finalMsg += ` Excluded/skipped ${allIneligibleRecords.length} ineligible/unresolved record(s).`;
+      }
+      return {
+        ...processResult,
+        message: finalMsg,
+        addedCount: processResult.addedCount || 0,
+        droppedCount: processResult.droppedCount || 0,
+        ineligibleCount: allIneligibleRecords.length,
+        ineligibleRecords: allIneligibleRecords,
+        reportText,
+        reportFileName,
+      };
+    } else {
+      return {
+        ...processResult,
+        addedCount: processResult.addedCount || 0,
+        droppedCount: processResult.droppedCount || 0,
+        ineligibleCount: allIneligibleRecords.length,
+        ineligibleRecords: allIneligibleRecords,
+        reportText,
+        reportFileName,
+      };
     }
-    return processResult;
 
   } catch (e) {
     console.error('[ImportAddDrop] Failed:', e.message, e.stack);
-    return { success: false, message: `Failed to import Add/Drop data: ${e.message}` };
+    const allIneligibleRecords = [...stagingIneligibleRecords];
+    const reportText = allIneligibleRecords.length > 0 ? generateIneligibleReportText({
+      type: 'Sports Add/Drop',
+      totalEvaluated: evaluatedRowsCount,
+      importedCount: 0,
+      ineligibleRecords: allIneligibleRecords,
+    }) : null;
+    return {
+      success: false,
+      message: `Failed to import Add/Drop data: ${e.message}`,
+      addedCount: 0,
+      droppedCount: 0,
+      ineligibleCount: allIneligibleRecords.length,
+      ineligibleRecords: allIneligibleRecords,
+      reportText,
+      reportFileName: allIneligibleRecords.length > 0 ? `sports_add_drop_ineligible_${formatTimestampForFilename()}.txt` : null,
+    };
   }
 }
 
@@ -537,7 +742,7 @@ async function processAddDropLogic() {
   });
 
   if (distinctStudents.length === 0) {
-    return { success: true, message: "No students found in staging to process." };
+    return { success: true, message: "No students found in staging to process.", addedCount: 0, droppedCount: 0, processedCount: 0, ineligibleRecords: [] };
   }
 
   const studentsList = distinctStudents.map(s => s.stu_num);
@@ -546,6 +751,7 @@ async function processAddDropLogic() {
   let droppedCount = 0;
   let errorCount = 0;
   const errors = [];
+  const logicIneligibleRecords = [];
 
   // Helper date formatter: Input "Jan 03, 2026" or similar -> "03-01-2026"
   // Assuming "Last Modified Date" comes in "M/D/YYYY h:mm:ss A" or similar from Sheet. 
@@ -722,6 +928,15 @@ async function processAddDropLogic() {
             const err = `Invalid date for drop: ${dropDateStr} (Student ${stu_num})`;
             console.error(`[ProcessAddDrop] ${err}`);
             errors.push(err);
+            logicIneligibleRecords.push({
+              stu_num,
+              sports_course: courseToDrop,
+              enrollment_status: 'Withdrawn',
+              term,
+              last_modified_date: dropDateStr,
+              reason: `Invalid date format for drop: "${dropDateStr}" (expected DD/MM/YYYY or similar)`,
+              code: 'INVALID_DATE',
+            });
             continue;
           }
           const dropString = `${fmtDate} - DROPPED`;
@@ -742,13 +957,38 @@ async function processAddDropLogic() {
             } else {
               console.error(`[ProcessAddDrop] Record ID ${activeRecord.id} not found when trying to update DROP.`);
               errors.push(`Record ID ${activeRecord.id} for student ${stu_num} not found.`);
+              logicIneligibleRecords.push({
+                stu_num,
+                sports_course: courseToDrop,
+                enrollment_status: 'Withdrawn',
+                term: resolvedTerm,
+                reason: `Active enrollment record ID ${activeRecord.id} not found in database`,
+                code: 'RECORD_NOT_FOUND',
+              });
             }
           } catch (updErr) {
             console.error(`[ProcessAddDrop] Error updating DROP for student ${stu_num}: ${updErr.message}`);
             errors.push(`Error updating DROP for student ${stu_num}: ${updErr.message}`);
+            logicIneligibleRecords.push({
+              stu_num,
+              sports_course: courseToDrop,
+              enrollment_status: 'Withdrawn',
+              term: resolvedTerm,
+              reason: `Database error updating drop: ${updErr.message}`,
+              code: 'DB_ERROR',
+            });
           }
         } else {
           console.log(`[ProcessAddDrop] Staging says Withdraw ${courseToDrop} for ${stu_num}, but student not found active in that course. Active: ${JSON.stringify(currentActiveRecords.map(r => r.sports_course))}`);
+          logicIneligibleRecords.push({
+            stu_num,
+            sports_course: courseToDrop,
+            enrollment_status: 'Withdrawn',
+            term,
+            last_modified_date: withdrawn.last_modified_date,
+            reason: `Student is not currently enrolled in course "${courseToDrop}" to withdraw`,
+            code: 'NOT_ACTIVE_IN_COURSE',
+          });
         }
       }
 
@@ -837,7 +1077,17 @@ async function processAddDropLogic() {
         const addDateStr = enrolled.last_modified_date;
         const fmtDate = formatToDDMMYYYY(addDateStr);
         if (!fmtDate) {
-          errors.push(`Invalid date for add: ${addDateStr} (Student ${stu_num})`);
+          const err = `Invalid date for add: ${addDateStr} (Student ${stu_num})`;
+          errors.push(err);
+          logicIneligibleRecords.push({
+            stu_num,
+            sports_course: courseToAdd,
+            enrollment_status: 'Enrolled',
+            term,
+            last_modified_date: addDateStr,
+            reason: `Invalid date format for add: "${addDateStr}" (expected DD/MM/YYYY or similar)`,
+            code: 'INVALID_DATE',
+          });
           continue;
         }
         const addString = `${fmtDate} - ENROLLED`;
@@ -871,10 +1121,33 @@ async function processAddDropLogic() {
           }
         }
 
+        // Extra fallback: query StudentData tracking table for name
+        if (!studentName) {
+          try {
+            const studentRow = await StudentData.findOne({
+              attributes: ['StudentName'],
+              where: { StudentCvueNo: Number(stu_num) },
+              raw: true,
+            });
+            if (studentRow && studentRow.StudentName) {
+              studentName = studentRow.StudentName.trim();
+            }
+          } catch (_) {}
+        }
+
         if (!studentName) {
           const err = `Cannot determine student name for ${stu_num} when adding to ${courseToAdd}. Skipping.`;
           console.error(`[ProcessAddDrop] ${err}`);
           errors.push(err);
+          logicIneligibleRecords.push({
+            stu_num,
+            sports_course: courseToAdd,
+            enrollment_status: 'Enrolled',
+            term,
+            last_modified_date: addDateStr,
+            reason: `Cannot determine student name for student number ${stu_num} (no student profile found in database)`,
+            code: 'UNKNOWN_STUDENT_NAME',
+          });
           continue;
         }
 
@@ -898,6 +1171,16 @@ async function processAddDropLogic() {
         } catch (createErr) {
           console.error(`[ProcessAddDrop] Failed to add ${stu_num} to ${courseToAdd}: ${createErr.message}`);
           errors.push(`Add error for ${stu_num} (${courseToAdd}): ${createErr.message}`);
+          logicIneligibleRecords.push({
+            stu_num,
+            student_name: studentName,
+            sports_course: courseToAdd,
+            enrollment_status: 'Enrolled',
+            term,
+            last_modified_date: addDateStr,
+            reason: `Database error adding enrollment: ${createErr.message}`,
+            code: 'DB_ERROR',
+          });
         }
       }
     }
@@ -905,7 +1188,11 @@ async function processAddDropLogic() {
     console.log(`[ProcessAddDrop] Complete. Processed: ${processedCount}, Added: ${addedCount}, Dropped: ${droppedCount}, Errors: ${errors.length}`);
     return {
       success: true,
-      message: `Add/Drop Processing Complete. Processed ${processedCount} students. Added: ${addedCount}, Dropped: ${droppedCount}. Errors: ${errors.length > 0 ? errors[0] : 'None'}`
+      message: `Add/Drop Processing Complete. Processed ${processedCount} students. Added: ${addedCount}, Dropped: ${droppedCount}. Errors: ${errors.length > 0 ? errors[0] : 'None'}.`,
+      addedCount,
+      droppedCount,
+      processedCount,
+      ineligibleRecords: logicIneligibleRecords,
     };
 
   } catch (error) {

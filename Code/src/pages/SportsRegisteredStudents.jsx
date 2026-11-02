@@ -109,6 +109,19 @@ const SkeletonMobileCard = () => (
   </Card>
 );
 
+const triggerTextDownload = (filename, content) => {
+  if (!content) return;
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename || 'ineligible_records.txt';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+};
+
 function SportsRegisteredStudents() {
   const [studentsData, setStudentsData] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
@@ -142,6 +155,21 @@ function SportsRegisteredStudents() {
       const studentResult = await sportsRegisteredStudentsService.importFromSheet();
       toast({ title: 'Students Imported', description: studentResult.message, status: 'success', duration: 3000 });
 
+      // Automatically download text dump if there are ineligible records
+      if (studentResult?.reportText) {
+        triggerTextDownload(
+          studentResult.reportFileName || `sports_registered_students_ineligible_${Date.now()}.txt`,
+          studentResult.reportText
+        );
+        toast({
+          title: 'Ineligible Records Report Downloaded',
+          description: `Downloaded text report with ${studentResult.ineligibleCount} ineligible student record(s).`,
+          status: 'warning',
+          duration: 7000,
+          isClosable: true,
+        });
+      }
+
       // Import Schedule
       const scheduleResult = await sportsRegisteredStudentsService.importScheduleFromSheet();
       toast({ title: 'Schedule Imported', description: scheduleResult.message, status: 'success', duration: 3000 });
@@ -154,7 +182,14 @@ function SportsRegisteredStudents() {
       const data = await sportsRegisteredStudentsService.getSportsRegisteredStudents(currentPage, 100, filters, sortField, sortDir);
       setStudentsData(data);
     } catch (error) {
-      toast({ title: 'Error', description: error.response?.data?.message || error.message, status: 'error', duration: 3000 });
+      const errorData = error.response?.data;
+      if (errorData?.reportText) {
+        triggerTextDownload(
+          errorData.reportFileName || `sports_registered_students_ineligible_${Date.now()}.txt`,
+          errorData.reportText
+        );
+      }
+      toast({ title: 'Error', description: errorData?.message || error.message, status: 'error', duration: 5000, isClosable: true });
     } finally {
       setIsImporting(false);
     }
@@ -182,6 +217,21 @@ function SportsRegisteredStudents() {
 
       toast({ title: 'Add/Drop Completed', description: response.message || 'Add/Drop process finished.', status: 'success', duration: 4000 });
 
+      // Automatically download text dump if there are ineligible records
+      if (response?.reportText) {
+        triggerTextDownload(
+          response.reportFileName || `sports_add_drop_ineligible_${Date.now()}.txt`,
+          response.reportText
+        );
+        toast({
+          title: 'Add/Drop Ineligible Report Downloaded',
+          description: `Downloaded text report with ${response.ineligibleCount} ineligible/skipped record(s).`,
+          status: 'warning',
+          duration: 7000,
+          isClosable: true,
+        });
+      }
+
       // Refresh data
       const filters = { ...globalFilters };
       for (const col in columnFilters) {
@@ -191,7 +241,14 @@ function SportsRegisteredStudents() {
       setStudentsData(data);
     } catch (error) {
       console.error('Error with Add/Drop process:', error);
-      const errorMsg = error.response?.data?.message || error.response?.data?.error || error.message || 'Process failed';
+      const errorData = error.response?.data;
+      if (errorData?.reportText) {
+        triggerTextDownload(
+          errorData.reportFileName || `sports_add_drop_ineligible_${Date.now()}.txt`,
+          errorData.reportText
+        );
+      }
+      const errorMsg = errorData?.message || errorData?.error || error.message || 'Process failed';
       toast({
         title: 'Add/Drop Failed',
         description: errorMsg,

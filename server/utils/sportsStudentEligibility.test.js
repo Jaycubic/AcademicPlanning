@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   getDisqualifiedStudentKeys,
+  getStudentEligibilityDetailsMap,
   normalizeStudentNumber,
   studentNumberKey,
 } = require('./sportsStudentEligibility');
@@ -26,6 +27,36 @@ test('excludes missing students and LOA or study-abroad statuses', () => {
   );
 
   assert.deepEqual([...excluded].sort(), ['202', '303', '505']);
+});
+
+test('provides specific reasons for each ineligible student in getStudentEligibilityDetailsMap', () => {
+  const details = getStudentEligibilityDetailsMap(
+    ['101', '202', '303', '505', 'INVALID_ID'],
+    [
+      { StudentCvueNo: 101, StudentStatus: 'ACTIVE' },
+      { StudentCvueNo: 202, StudentStatus: 'LOA' },
+      { StudentCvueNo: 303, StudentStatus: 'study_abroad' },
+    ]
+  );
+
+  assert.equal(details.get('101').isEligible, true);
+  assert.equal(details.get('101').reason, 'Eligible');
+
+  assert.equal(details.get('202').isEligible, false);
+  assert.equal(details.get('202').code, 'EXCLUDED_STATUS');
+  assert.equal(details.get('202').reason, 'Excluded student status: LOA (Leave of Absence)');
+
+  assert.equal(details.get('303').isEligible, false);
+  assert.equal(details.get('303').code, 'EXCLUDED_STATUS');
+  assert.equal(details.get('303').reason, 'Excluded student status: STUDY ABROAD');
+
+  assert.equal(details.get('505').isEligible, false);
+  assert.equal(details.get('505').code, 'NOT_FOUND_IN_TRACKING');
+  assert.equal(details.get('505').reason, 'Student not found in Student Tracking database (StudentData)');
+
+  assert.equal(details.get('invalid:INVALID_ID').isEligible, false);
+  assert.equal(details.get('invalid:INVALID_ID').code, 'INVALID_STUDENT_NUMBER');
+  assert.ok(details.get('invalid:INVALID_ID').reason.includes('Invalid Student Number format'));
 });
 
 test('keeps inactive, blank and other statuses', () => {

@@ -20,21 +20,21 @@ export const electivesService = {
    * POST /cycles/:id/electives/force
    */
   async forceAllocate(cycleId, body) {
-    return api('POST', `/cycles/${cycleId}/electives/force`, body);
+    return api('POST', `/cycles/${cycleId}/electives/force`, { data: body });
   },
 
   /**
    * POST /cycles/:id/electives/unforce
    */
   async unforce(cycleId, body) {
-    return api('POST', `/cycles/${cycleId}/electives/unforce`, body);
+    return api('POST', `/cycles/${cycleId}/electives/unforce`, { data: body });
   },
 
   /**
    * POST /cycles/:id/electives/release
    */
   async release(cycleId, body) {
-    return api('POST', `/cycles/${cycleId}/electives/release`, body);
+    return api('POST', `/cycles/${cycleId}/electives/release`, { data: body });
   },
 
   /**
@@ -55,7 +55,7 @@ export const electivesService = {
    * POST /cycles/:id/electives/low-enrolment/drop
    */
   async dropLowEnrolment(cycleId, body) {
-    return api('POST', `/cycles/${cycleId}/electives/low-enrolment/drop`, body);
+    return api('POST', `/cycles/${cycleId}/electives/low-enrolment/drop`, { data: body });
   },
 
   /**
@@ -93,7 +93,7 @@ export const electivesService = {
    * POST /cycles/:id/electives/import/:importId/commit
    */
   async commitImport(cycleId, importId, options) {
-    return api('POST', `/cycles/${cycleId}/electives/import/${importId}/commit`, options);
+    return api('POST', `/cycles/${cycleId}/electives/import/${importId}/commit`, { data: options });
   },
 
   /**
@@ -118,7 +118,7 @@ export const electivesService = {
    * PUT /cycles/:id/electives/selection-config
    */
   async saveSelectionConfig(cycleId, body) {
-    return api('PUT', `/cycles/${cycleId}/electives/selection-config`, body);
+    return api('PUT', `/cycles/${cycleId}/electives/selection-config`, { data: body });
   },
 
   /**

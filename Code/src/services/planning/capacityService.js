@@ -13,28 +13,28 @@ export const capacityService = {
    * PUT /cycles/:id/capacity/courses
    */
   async setCapacity(cycleId, body) {
-    return api('PUT', `/cycles/${cycleId}/capacity/courses`, body);
+    return api('PUT', `/cycles/${cycleId}/capacity/courses`, { data: body });
   },
 
   /**
    * POST /cycles/:id/capacity/reconcile
    */
   async reconcile(cycleId, body) {
-    return api('POST', `/cycles/${cycleId}/capacity/reconcile`, body);
+    return api('POST', `/cycles/${cycleId}/capacity/reconcile`, { data: body });
   },
 
   /**
    * POST /cycles/:id/capacity/bulk-reconcile
    */
   async bulkReconcile(cycleId, body) {
-    return api('POST', `/cycles/${cycleId}/capacity/bulk-reconcile`, body);
+    return api('POST', `/cycles/${cycleId}/capacity/bulk-reconcile`, { data: body });
   },
 
   /**
    * POST /cycles/:id/capacity/unreconcile
    */
   async unreconcile(cycleId, body) {
-    return api('POST', `/cycles/${cycleId}/capacity/unreconcile`, body);
+    return api('POST', `/cycles/${cycleId}/capacity/unreconcile`, { data: body });
   },
 
   /**
@@ -48,7 +48,7 @@ export const capacityService = {
    * POST /cycles/:id/capacity/freeze-demand
    */
   async freezeDemand(cycleId, body) {
-    return api('POST', `/cycles/${cycleId}/capacity/freeze-demand`, body);
+    return api('POST', `/cycles/${cycleId}/capacity/freeze-demand`, { data: body });
   },
 
   /**

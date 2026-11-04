@@ -177,7 +177,7 @@ const stageExportRegistry = new Map();
 
 /**
  * Registers an export handler for a stage.
- * @param {string} stageKey - e.g. 'SETUP', 'CROSSLIST', etc.
+ * @param {string} stageKey - e.g. 'SETUP', 'ALLOCATION', or a registered domain export key.
  * @param {Function} handler - async (cycle, query, wb, stage) => void
  */
 function registerStageExport(stageKey, handler) {

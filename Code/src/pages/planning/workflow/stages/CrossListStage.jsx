@@ -30,7 +30,7 @@ import { RuleEditorDrawer } from '../../../../components/planning/workflow/cross
 import { MasterDiffPanel } from '../../../../components/planning/workflow/crosslist/MasterDiffPanel';
 import { notifyPlanningError } from '../../../../utils/planningToast';
 
-export default function CrossListStage({ cycle, stage, onDataMutated }) {
+export default function CrossListStage({ cycle, stage, onDataMutated, onSetupCompleted }) {
   const toast = useToast();
   const cycleId = cycle?.id;
 
@@ -55,6 +55,7 @@ export default function CrossListStage({ cycle, stage, onDataMutated }) {
 
   // Stage completion state
   const [isCompleting, setIsCompleting] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const snapshotAttemptedForCycle = useRef(new Set());
 
   const fetchRules = useCallback(async () => {
@@ -145,7 +146,7 @@ export default function CrossListStage({ cycle, stage, onDataMutated }) {
       fetchRules();
       onDataMutated?.();
     } catch (e) {
-      notifyPlanningError(toast, e, 'Error updating rule status', { stageName: 'CROSSLIST' });
+      notifyPlanningError(toast, e, 'Error updating rule status', { stageName: 'SETUP' });
     }
   };
 
@@ -161,7 +162,7 @@ export default function CrossListStage({ cycle, stage, onDataMutated }) {
       fetchRules();
       onDataMutated?.();
     } catch (e) {
-      notifyPlanningError(toast, e, 'Error updating bulk status', { stageName: 'CROSSLIST' });
+      notifyPlanningError(toast, e, 'Error updating bulk status', { stageName: 'SETUP' });
     }
   };
 
@@ -169,16 +170,17 @@ export default function CrossListStage({ cycle, stage, onDataMutated }) {
   const handleAgreeAndContinue = async () => {
     setIsCompleting(true);
     try {
-      await workflowStageService.complete(cycleId, 'CROSSLIST', {
-        note: 'Cross-listing rules reviewed and agreed by admin',
+      await workflowStageService.complete(cycleId, 'SETUP', {
+        note: 'Batch scope, data readiness, and negative cross-listing reviewed',
       });
       toast({
-        title: 'Stage Completed',
-        description: 'Cross-Listing stage agreed. Allocation stage is now unlocked!',
+        title: 'Setup completed',
+        description: 'Setup and negative cross-listing are complete. Allocation is now unlocked.',
         status: 'success',
         duration: 4000,
       });
-      onDataMutated?.();
+      await onDataMutated?.();
+      onSetupCompleted?.();
     } catch (e) {
       toast({
         title: 'Cannot complete stage',
@@ -192,16 +194,25 @@ export default function CrossListStage({ cycle, stage, onDataMutated }) {
   };
 
   const handleExport = async () => {
+    setIsExporting(true);
     try {
       await workflowStageService.downloadExport(cycleId, 'CROSSLIST');
     } catch (e) {
       toast({ title: 'Export failed', description: e.message, status: 'error', duration: 4000 });
+    } finally {
+      setIsExporting(false);
     }
   };
 
   return (
     <Box p={0}>
       <VStack align="stretch" spacing={3}>
+        <Box>
+          <Heading size="sm" color="gray.800">Negative Cross-Listing</Heading>
+          <Text fontSize="sm" color="gray.600" mt={1}>
+            Review and resolve incompatible-course rules before completing Setup and opening Allocation.
+          </Text>
+        </Box>
         {/* Stats Row */}
         <RuleStatsRow stats={stats} isLoading={isLoading} />
 
@@ -239,6 +250,28 @@ export default function CrossListStage({ cycle, stage, onDataMutated }) {
             editorDrawer.onOpen();
           }}
         />
+
+        <HStack justify="flex-end" pt={2}>
+          <Button
+            variant="outline"
+            leftIcon={<ArrowDownTrayIcon className="h-4 w-4" />}
+            onClick={handleExport}
+            isLoading={isExporting}
+          >
+            Export rules
+          </Button>
+          {['IN_PROGRESS', 'REOPENED'].includes(stage?.status) && (
+            <Button
+              colorScheme="green"
+              leftIcon={<CheckCircleIcon className="h-4 w-4" />}
+              onClick={handleAgreeAndContinue}
+              isLoading={isCompleting}
+              isDisabled={isLoading}
+            >
+              Complete Setup
+            </Button>
+          )}
+        </HStack>
       </VStack>
 
       {/* Editor Drawer */}

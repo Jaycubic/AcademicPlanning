@@ -257,6 +257,21 @@ const electivesController = {
   },
 
   /**
+   * GET /api/planning/cycles/:id/electives/selection-config/credit-scopes
+   */
+  async getCreditScopes(req, res) {
+    try {
+      const cycleId = parseInt(req.params.id, 10);
+      const result = await electiveService.getCreditScopes(cycleId, req.query);
+      return res.json({ data: result });
+    } catch (err) {
+      console.error('[electivesController.getCreditScopes]', err);
+      const status = err.status || 500;
+      return res.status(status).json({ message: err.message, code: err.code });
+    }
+  },
+
+  /**
    * PUT /api/planning/cycles/:id/electives/selection-config
    */
   async saveSelectionConfig(req, res) {

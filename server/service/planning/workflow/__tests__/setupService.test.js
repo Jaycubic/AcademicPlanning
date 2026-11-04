@@ -81,7 +81,7 @@ describe('Phase 3 - Setup Stage & Readiness Logic', () => {
       assert.deepEqual(missingStudentKeys, ['OBSOLETE2020']);
     });
 
-    it('selects every eligible cohort by default when no scope has been saved', () => {
+    it('selects every eligible batch by default when no scope has been saved', () => {
       const scope = computeScope(
         [{ batch: 'UGLE2025' }, { batch: 'PG2025' }],
         [

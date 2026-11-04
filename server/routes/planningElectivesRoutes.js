@@ -18,6 +18,7 @@ router.post('/cycles/:id/electives/low-enrolment/drop', validateToken, requireAd
 
 // Selection Window & Configuration routes
 router.get('/cycles/:id/electives/selection-config', validateToken, electivesController.getSelectionConfig);
+router.get('/cycles/:id/electives/selection-config/credit-scopes', validateToken, requireAdmin, electivesController.getCreditScopes);
 router.put('/cycles/:id/electives/selection-config', validateToken, requireAdmin, electivesController.saveSelectionConfig);
 router.get('/cycles/:id/electives/selection-config/preview', validateToken, electivesController.getSelectionPreview);
 router.post('/cycles/:id/electives/selection-config/publish', validateToken, requireAdmin, electivesController.publishSelectionWindow);

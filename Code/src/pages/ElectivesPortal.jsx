@@ -650,7 +650,10 @@ export default function ElectivesPortal() {
   const selectedCredits = credits?.selectedCredits ?? credits?.selectedElectives ?? 0
   const projTotal = credits?.projectedTotal ?? (baseCredits + selectedCredits)
   const minTarget = credits?.minimumTargetCredits ?? credits?.minimumTarget ?? 18
+  const maxTarget = credits?.maximumTargetCredits ?? credits?.maximumTarget ?? 21
   const shortfall = credits?.shortfall ?? Math.max(0, minTarget - projTotal)
+  const overage = credits?.overage ?? Math.max(0, projTotal - maxTarget)
+  const isWithinCreditRange = shortfall === 0 && overage === 0
 
   return (
     <Box minH="100vh" bg="#f8fafc" py={{ base: 5, md: 8 }} px={{ base: 3, md: 6 }}>
@@ -792,26 +795,28 @@ export default function ElectivesPortal() {
                 </Box>
                 <Box bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="xl" p={3.5} shadow="xs">
                   <Text fontSize="xs" color="gray.500" fontWeight="bold">PROJECTED TOTAL</Text>
-                  <Text fontSize="xl" fontWeight="bold" color={projTotal >= minTarget ? 'green.600' : 'orange.600'}>
+                  <Text fontSize="xl" fontWeight="bold" color={isWithinCreditRange ? 'green.600' : 'orange.600'}>
                     {Number(projTotal).toFixed(2)}
                   </Text>
                 </Box>
                 <Box bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="xl" p={3.5} shadow="xs">
-                  <Text fontSize="xs" color="gray.500" fontWeight="bold">TARGET / SHORTFALL</Text>
+                  <Text fontSize="xs" color="gray.500" fontWeight="bold">CREDIT RANGE</Text>
                   <HStack align="baseline" spacing={1}>
-                    <Text fontSize="xl" fontWeight="bold" color={shortfall > 0 ? 'red.600' : 'green.600'}>
-                      {shortfall > 0 ? `-${Number(shortfall).toFixed(2)}` : 'Met'}
+                    <Text fontSize="xl" fontWeight="bold" color={isWithinCreditRange ? 'green.600' : 'orange.600'}>
+                      {isWithinCreditRange ? 'Met' : shortfall > 0 ? `-${Number(shortfall).toFixed(2)}` : `+${Number(overage).toFixed(2)}`}
                     </Text>
-                    <Text fontSize="xs" color="gray.500">of {minTarget} cr</Text>
+                    <Text fontSize="xs" color="gray.500">{minTarget}–{maxTarget} cr</Text>
                   </HStack>
                 </Box>
               </SimpleGrid>
 
-              {shortfall > 0 && (
+              {!isWithinCreditRange && (
                 <Alert status="warning" borderRadius="md" py={2}>
                   <AlertIcon />
                   <Text fontSize="xs">
-                    You are currently <strong>{Number(shortfall).toFixed(2)} credits short</strong> of the minimum {minTarget}-credit requirement. Please select additional electives.
+                    {shortfall > 0
+                      ? <>You need <strong>{Number(shortfall).toFixed(2)} more credits</strong> to reach this semester’s {minTarget}–{maxTarget} credit range.</>
+                      : <>You are <strong>{Number(overage).toFixed(2)} credits above</strong> this semester’s {minTarget}–{maxTarget} credit range.</>}
                   </Text>
                 </Alert>
               )}

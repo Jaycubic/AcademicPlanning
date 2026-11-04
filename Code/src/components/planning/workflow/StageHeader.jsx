@@ -27,6 +27,7 @@ export function StageHeader({
   onCompleteClick,
   onReopenClick,
   canComplete = true,
+  showComplete = true,
   isLoading = false,
 }) {
   if (!stage) return null;
@@ -90,7 +91,7 @@ export function StageHeader({
           )}
 
           {/* Complete stage */}
-          {!isNotStarted && !isCompleted && (
+          {showComplete && !isNotStarted && !isCompleted && (
             <Button
               size="sm"
               colorScheme="green"

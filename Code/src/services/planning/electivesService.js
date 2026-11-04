@@ -114,6 +114,10 @@ export const electivesService = {
     return api('GET', `/cycles/${cycleId}/electives/selection-config`);
   },
 
+  async getCreditScopes(cycleId, params) {
+    return api('GET', `/cycles/${cycleId}/electives/selection-config/credit-scopes`, { params });
+  },
+
   /**
    * PUT /cycles/:id/electives/selection-config
    */

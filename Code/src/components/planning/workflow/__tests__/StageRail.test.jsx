@@ -8,31 +8,22 @@ describe('StageRail Component', () => {
   const sampleStages = [
     {
       stage_key: 'SETUP',
-      label: 'Setup & Scope',
+      label: 'Setup',
       order: 1,
-      status: 'COMPLETED',
-      data_version: 1,
-      is_blocked: false,
-      is_stale: false,
-    },
-    {
-      stage_key: 'CROSSLIST',
-      label: 'Cross-Listing',
-      order: 2,
       status: 'IN_PROGRESS',
       data_version: 1,
       is_blocked: false,
-      is_stale: true,
+      is_stale: false,
     },
     {
       stage_key: 'ALLOCATION',
       label: 'Allocation',
-      order: 3,
+      order: 2,
       status: 'NOT_STARTED',
       data_version: 0,
       is_blocked: true,
       is_stale: false,
-      upstream: ['SETUP', 'CROSSLIST'],
+      upstream: ['SETUP'],
     },
   ];
 
@@ -47,10 +38,8 @@ describe('StageRail Component', () => {
     );
 
     expect(screen.getByText('1.')).toBeDefined();
-    expect(screen.getByText('Setup & Scope')).toBeDefined();
+    expect(screen.getByText('Setup')).toBeDefined();
     expect(screen.getByText('2.')).toBeDefined();
-    expect(screen.getByText('Cross-Listing')).toBeDefined();
-    expect(screen.getByText('3.')).toBeDefined();
     expect(screen.getByText('Allocation')).toBeDefined();
   });
 
@@ -64,9 +53,8 @@ describe('StageRail Component', () => {
       />
     );
 
-    const crosslistBtn = screen.getByText('Cross-Listing').closest('button');
-    fireEvent.click(crosslistBtn);
-    expect(selected).toBe('CROSSLIST');
+    fireEvent.click(screen.getByText('Allocation').closest('button'));
+    expect(selected).toBe('ALLOCATION');
   });
 
   it('displays version badge when data_version > 0', () => {
@@ -78,6 +66,6 @@ describe('StageRail Component', () => {
       />
     );
 
-    expect(screen.getAllByText('v1').length).toBe(2);
+    expect(screen.getAllByText('v1').length).toBe(1);
   });
 });

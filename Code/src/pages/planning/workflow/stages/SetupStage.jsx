@@ -19,8 +19,6 @@ import {
   Spinner,
   Center,
   useToast,
-  Tag,
-  TagLabel,
   Icon,
   Tabs,
   TabList,
@@ -42,12 +40,11 @@ import {
   InformationCircleIcon,
   CheckCircleIcon,
   MagnifyingGlassIcon,
-  ArrowLeftIcon,
-  ArrowRightIcon,
   ArrowPathIcon,
 } from '@heroicons/react/24/outline';
 import { setupService } from '../../../../services/planning/setupService';
 import { notifyPlanningError } from '../../../../utils/planningToast';
+import CrossListStage from './CrossListStage';
 
 const SEVERITY_BADGES = {
   BLOCKER: { colorScheme: 'red', icon: ExclamationCircleIcon, label: 'BLOCKER' },
@@ -55,9 +52,16 @@ const SEVERITY_BADGES = {
   INFO:    { colorScheme: 'blue', icon: InformationCircleIcon, label: 'INFO' },
 };
 
-export default function SetupStage({ cycle, onDataMutated }) {
+const SETUP_LOADING_MESSAGES = [
+  'Please wait while we load the eligible batches.',
+  'We are matching student records with the Annexure for this cycle.',
+  'Larger datasets can take a little longer; keep this page open.',
+];
+
+export default function SetupStage({ cycle, stage, onDataMutated, onSetupCompleted }) {
   const toast = useToast();
   const [isLoading, setIsLoading] = useState(true);
+  const [loadingMessageIndex, setLoadingMessageIndex] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   const [isValidating, setIsValidating] = useState(false);
   const [setupData, setSetupData] = useState(null);
@@ -65,12 +69,9 @@ export default function SetupStage({ cycle, onDataMutated }) {
 
   // Editable local state
   const [selectedBatches, setSelectedBatches] = useState([]);
-  const [mandatoryAttributes, setMandatoryAttributes] = useState([]);
-  const [electiveAttributes, setElectiveAttributes] = useState([]);
   const [batchSearch, setBatchSearch] = useState('');
 
   const cycleId = cycle?.id || cycle?.cycle_id;
-
   const loadSetup = useCallback(async () => {
     if (!cycleId) return;
     setIsLoading(true);
@@ -80,8 +81,6 @@ export default function SetupStage({ cycle, onDataMutated }) {
       setSetupData(data);
 
       setSelectedBatches(data.scope?.selected_batches || []);
-      setMandatoryAttributes(data.attributeRules?.mandatory || ['Core', 'Capstone', 'Foundation Core']);
-      setElectiveAttributes(data.attributeRules?.elective || ['Elective', 'Liberal Education', 'Value Added Courses', 'Experiential Learning']);
     } catch (err) {
       toast({
         title: 'Failed to load Setup data',
@@ -99,6 +98,18 @@ export default function SetupStage({ cycle, onDataMutated }) {
     loadSetup();
   }, [loadSetup]);
 
+  useEffect(() => {
+    if (!isLoading) {
+      setLoadingMessageIndex(0);
+      return undefined;
+    }
+
+    const timer = setInterval(() => {
+      setLoadingMessageIndex((index) => (index + 1) % SETUP_LOADING_MESSAGES.length);
+    }, 3500);
+    return () => clearInterval(timer);
+  }, [isLoading]);
+
   const handleToggleBatch = (batch) => {
     setSelectedBatches(prev =>
       prev.includes(batch) ? prev.filter(b => b !== batch) : [...prev, batch]
@@ -114,31 +125,12 @@ export default function SetupStage({ cycle, onDataMutated }) {
     setSelectedBatches([]);
   };
 
-  // Move attribute between mandatory and elective
-  const moveToElective = (attr) => {
-    setMandatoryAttributes(prev => prev.filter(a => a !== attr));
-    if (!electiveAttributes.includes(attr)) {
-      setElectiveAttributes(prev => [...prev, attr]);
-    }
-  };
-
-  const moveToMandatory = (attr) => {
-    setElectiveAttributes(prev => prev.filter(a => a !== attr));
-    if (!mandatoryAttributes.includes(attr)) {
-      setMandatoryAttributes(prev => [...prev, attr]);
-    }
-  };
-
   const handleSave = async () => {
     if (!cycleId) return;
     setIsSaving(true);
     try {
       const payload = {
         batches: selectedBatches,
-        attributeRules: {
-          mandatory: mandatoryAttributes,
-          elective: electiveAttributes,
-        },
         excludeCompleted: true,
       };
 
@@ -146,7 +138,7 @@ export default function SetupStage({ cycle, onDataMutated }) {
       setSetupData(res.data || res);
       toast({
         title: 'Setup Saved',
-        description: 'Planning scope and attribute rules updated successfully.',
+        description: 'Batch scope updated; backend defaults were preserved.',
         status: 'success',
         duration: 3000,
         isClosable: true,
@@ -186,7 +178,15 @@ export default function SetupStage({ cycle, onDataMutated }) {
   if (isLoading) {
     return (
       <Center py={16}>
-        <Spinner size="lg" color="blue.500" />
+        <VStack spacing={4} maxW="md" textAlign="center" role="status" aria-live="polite">
+          <Spinner size="lg" color="blue.500" />
+          <Box>
+            <Heading size="sm" color="gray.800">Preparing your planning batches</Heading>
+            <Text mt={2} fontSize="sm" color="gray.600">
+              {SETUP_LOADING_MESSAGES[loadingMessageIndex]}
+            </Text>
+          </Box>
+        </VStack>
       </Center>
     );
   }
@@ -197,7 +197,9 @@ export default function SetupStage({ cycle, onDataMutated }) {
       cycle_id: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
       academic_year: PropTypes.string,
     }).isRequired,
+    stage: PropTypes.shape({ status: PropTypes.string }),
     onDataMutated: PropTypes.func,
+    onSetupCompleted: PropTypes.func,
   };
 
   const scope = setupData?.scope || {};
@@ -237,7 +239,7 @@ export default function SetupStage({ cycle, onDataMutated }) {
               Academic Year: <Badge colorScheme="purple">{setupData?.academic_year || cycle?.academic_year}</Badge>
             </Text>
             <Text fontSize="sm" color="gray.600">
-              {selectedBatches.length} of {inScopeBatches.length} eligible cohorts
+              {selectedBatches.length} of {inScopeBatches.length} eligible batches
               <Text as="span" color="gray.400"> · </Text>
               {totalStudentsSelected.toLocaleString()} students
             </Text>
@@ -276,14 +278,12 @@ export default function SetupStage({ cycle, onDataMutated }) {
         </HStack>
       </Box>
 
-      <Tabs colorScheme="blue" variant="enclosed">
+      <Tabs colorScheme="blue" variant="enclosed" isLazy>
         <TabList overflowX="auto" whiteSpace="nowrap">
           <Tab>
-            Cohort scope <Badge ml={2} colorScheme="blue">{selectedBatches.length}/{inScopeBatches.length}</Badge>
+            Batches <Badge ml={2} colorScheme="blue">{selectedBatches.length}/{inScopeBatches.length}</Badge>
           </Tab>
-          <Tab>
-            Course rules <Badge ml={2} colorScheme="gray">{mandatoryAttributes.length + electiveAttributes.length}</Badge>
-          </Tab>
+          <Tab>Negative Cross-Listing</Tab>
           <Tab>
             Data readiness
             {blockerCount > 0 && <Badge ml={2} colorScheme="red">{blockerCount}</Badge>}
@@ -296,9 +296,9 @@ export default function SetupStage({ cycle, onDataMutated }) {
             <Box p={5} bg="white" borderRadius="0 0 14px 14px" border="1px solid" borderTop="0" borderColor="gray.200">
               <HStack justify="space-between" align="flex-start" mb={4} wrap="wrap">
                 <Box>
-                  <Heading size="sm" color="gray.800">Choose cohorts for this planning cycle</Heading>
+                  <Heading size="sm" color="gray.800">Choose batches for this planning cycle</Heading>
                   <Text fontSize="sm" color="gray.500" mt={1}>
-                    Only cohorts with both Annexure courses and student records can be included.
+                    Only batches with both Annexure courses and student records can be included.
                   </Text>
                 </Box>
                 <HStack spacing={2}>
@@ -318,8 +318,8 @@ export default function SetupStage({ cycle, onDataMutated }) {
                       <Icon as={MagnifyingGlassIcon} color="gray.400" />
                     </InputLeftElement>
                     <Input
-                      aria-label="Search eligible cohorts"
-                      placeholder="Find a cohort"
+                      aria-label="Search eligible batches"
+                      placeholder="Find a batch"
                       value={batchSearch}
                       onChange={e => setBatchSearch(e.target.value)}
                     />
@@ -362,7 +362,7 @@ export default function SetupStage({ cycle, onDataMutated }) {
                       </SimpleGrid>
                     ) : (
                       <Text py={6} textAlign="center" color="gray.500" fontSize="sm">
-                        No eligible cohorts match “{batchSearch}”.
+                        No eligible batches match “{batchSearch}”.
                       </Text>
                     )}
                   </Box>
@@ -371,9 +371,9 @@ export default function SetupStage({ cycle, onDataMutated }) {
                 <Alert status="warning" borderRadius="md">
                   <AlertIcon />
                   <Box>
-                    <AlertTitle>No eligible cohorts found</AlertTitle>
+                    <AlertTitle>No eligible batches found</AlertTitle>
                     <AlertDescription fontSize="sm">
-                      There are no cohorts with both student records and Annexure courses for this academic year.
+                      There are no batches with both student records and Annexure courses for this academic year.
                       Select-all is unavailable until the source data is corrected.
                     </AlertDescription>
                   </Box>
@@ -385,7 +385,7 @@ export default function SetupStage({ cycle, onDataMutated }) {
                   <AccordionItem border="1px solid" borderColor="orange.200" borderRadius="md">
                     <AccordionButton px={3} py={2}>
                       <HStack flex="1" textAlign="left">
-                        <Text fontSize="sm" fontWeight="semibold" color="orange.800">Cohorts excluded from selection</Text>
+                        <Text fontSize="sm" fontWeight="semibold" color="orange.800">Batches excluded from selection</Text>
                         <Badge colorScheme="orange">{discrepancyCount}</Badge>
                       </HStack>
                       <AccordionIcon />
@@ -420,80 +420,12 @@ export default function SetupStage({ cycle, onDataMutated }) {
           </TabPanel>
 
           <TabPanel px={0}>
-            <Box p={5} bg="white" borderRadius="0 0 14px 14px" border="1px solid" borderTop="0" borderColor="gray.200">
-              <Heading size="sm" color="gray.800">How course attributes are classified</Heading>
-              <Text fontSize="sm" color="gray.600" mt={1} mb={4}>
-                These lists classify Annexure attribute labels as CORE or ELECTIVE for allocation.
-                They do not select cohorts or courses. CORE matches take precedence; labels that match neither list default to ELECTIVE.
-              </Text>
-
-              <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
-                <Box p={4} borderRadius="10px" bg="blue.50" border="1px solid" borderColor="blue.200">
-                  <HStack justify="space-between" mb={2}>
-                    <Box>
-                      <Text fontSize="sm" fontWeight="700" color="blue.900">Classified as CORE</Text>
-                      <Text fontSize="xs" color="blue.800">Courses matching any label in this list</Text>
-                    </Box>
-                    <Badge colorScheme="blue">{mandatoryAttributes.length}</Badge>
-                  </HStack>
-                  <VStack align="stretch" spacing={1}>
-                    {mandatoryAttributes.map(attr => (
-                      <HStack key={attr} justify="space-between" p={2} bg="white" borderRadius="md">
-                        <Tag size="sm" colorScheme="blue"><TagLabel>{attr}</TagLabel></Tag>
-                        <Button
-                          size="xs"
-                          variant="ghost"
-                          rightIcon={<Icon as={ArrowRightIcon} />}
-                          aria-label={`Move ${attr} to elective`}
-                          onClick={() => moveToElective(attr)}
-                        >
-                          Move to elective
-                        </Button>
-                      </HStack>
-                    ))}
-                    {!mandatoryAttributes.length && <Text fontSize="sm" color="gray.500">No CORE labels configured.</Text>}
-                  </VStack>
-                </Box>
-
-                <Box p={4} borderRadius="10px" bg="purple.50" border="1px solid" borderColor="purple.200">
-                  <HStack justify="space-between" mb={2}>
-                    <Box>
-                      <Text fontSize="sm" fontWeight="700" color="purple.900">Classified as ELECTIVE</Text>
-                      <Text fontSize="xs" color="purple.800">Courses matching any label in this list</Text>
-                    </Box>
-                    <Badge colorScheme="purple">{electiveAttributes.length}</Badge>
-                  </HStack>
-                  <VStack align="stretch" spacing={1}>
-                    {electiveAttributes.map(attr => (
-                      <HStack key={attr} justify="space-between" p={2} bg="white" borderRadius="md">
-                        <Tag size="sm" colorScheme="purple"><TagLabel>{attr}</TagLabel></Tag>
-                        <Button
-                          size="xs"
-                          variant="ghost"
-                          leftIcon={<Icon as={ArrowLeftIcon} />}
-                          aria-label={`Move ${attr} to core`}
-                          onClick={() => moveToMandatory(attr)}
-                        >
-                          Move to CORE
-                        </Button>
-                      </HStack>
-                    ))}
-                    {!electiveAttributes.length && <Text fontSize="sm" color="gray.500">No ELECTIVE labels configured.</Text>}
-                  </VStack>
-                </Box>
-              </SimpleGrid>
-
-              <Alert status="info" mt={5} borderRadius="md">
-                <AlertIcon />
-                <Box>
-                  <AlertTitle>Enrollment history is always checked</AlertTitle>
-                  <AlertDescription fontSize="sm">
-                    Courses marked Enrolled or Completed in undergraduate or postgraduate degree audits
-                    are excluded from allocation for that student.
-                  </AlertDescription>
-                </Box>
-              </Alert>
-            </Box>
+            <CrossListStage
+              cycle={cycle}
+              stage={stage}
+              onDataMutated={onDataMutated}
+              onSetupCompleted={onSetupCompleted}
+            />
           </TabPanel>
 
           <TabPanel px={0}>

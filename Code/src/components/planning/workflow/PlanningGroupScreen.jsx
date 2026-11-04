@@ -6,10 +6,9 @@ import { cycleService } from '../../../services/planning/cycleService';
 import { usePlanningQuery } from '../../../hooks/planning/usePlanningQuery';
 import { useSelectedCycle } from '../../../hooks/planning/useSelectedCycle';
 import SetupStage from '../../../pages/planning/workflow/stages/SetupStage';
-import CrossListStage from '../../../pages/planning/workflow/stages/CrossListStage';
 import AllocationStage from '../../../pages/planning/workflow/stages/AllocationStage';
 import CourseReviewStage from '../../../pages/planning/workflow/stages/CourseReviewStage';
-// ElectivesStage superseded by embedded subpanel in AllocationStage
+import { ElectiveSelectionPanel } from './allocation/ElectiveSelectionPanel';
 import { CapacityStage } from '../../../pages/planning/workflow/stages/CapacityStage';
 import SectioningStage from '../../../pages/planning/workflow/stages/SectioningStage';
 import FacultyStage from '../../../pages/planning/workflow/stages/FacultyStage';
@@ -24,8 +23,6 @@ import { StageError } from './StageError';
 import { StageSkeleton } from './StageSkeleton';
 import { ReopenStageDialog } from './ReopenStageDialog';
 import { notifyPlanningError } from '../../../utils/planningToast';
-
-const ALL_STAGE_KEYS = Object.values(GROUPS).flatMap((config) => config.stages);
 
 export default function PlanningGroupScreen({ group = 'prepare' }) {
   const { group: routeGroup, stage: routeStage } = useParams();
@@ -77,6 +74,7 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
 
   const activeStageKey = useMemo(() => {
     if (routeStageKey && orderedStageKeys.includes(routeStageKey)) return routeStageKey;
+    if (searchParams.get('tab') === 'electives' && orderedStageKeys.includes('ELECTIVES')) return 'ELECTIVES';
     const currentStage = searchParams.get('stage');
     if (currentStage) {
       const normalized = String(currentStage).trim().toLowerCase();
@@ -97,10 +95,6 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
       label: STAGE_COPY[activeStageKey]?.title ?? activeStageKey,
       status: 'NOT_STARTED',
     };
-
-  const currentIndex = ALL_STAGE_KEYS.indexOf(activeStageKey);
-  const prevStageKey = currentIndex > 0 ? ALL_STAGE_KEYS[currentIndex - 1] : null;
-  const nextStageKey = currentIndex >= 0 && currentIndex < ALL_STAGE_KEYS.length - 1 ? ALL_STAGE_KEYS[currentIndex + 1] : null;
 
   const groupForStage = (stageKey) => Object.entries(GROUPS)
     .find(([, config]) => config.stages.includes(stageKey))?.[0] ?? selectedGroup;
@@ -249,11 +243,14 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
 
   const renderStageBody = () => {
     if (selectedGroup === 'prepare' && activeStageKey === 'SETUP') {
-      return <SetupStage cycle={cycle} stage={activeStage} onDataMutated={refetchPlanningData} />;
-    }
-
-    if (selectedGroup === 'prepare' && activeStageKey === 'CROSSLIST') {
-      return <CrossListStage cycle={cycle} stage={activeStage} onDataMutated={refetchPlanningData} />;
+      return (
+        <SetupStage
+          cycle={cycle}
+          stage={activeStage}
+          onDataMutated={refetchPlanningData}
+          onSetupCompleted={() => goToStage('ALLOCATION')}
+        />
+      );
     }
 
     if (selectedGroup === 'allocate' && activeStageKey === 'ALLOCATION') {
@@ -265,7 +262,13 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
     }
 
     if (selectedGroup === 'allocate' && activeStageKey === 'ELECTIVES') {
-      return <AllocationStage cycle={cycle} stage={activeStage} onDataMutated={refetchPlanningData} initialTab="electives" />;
+      return (
+        <ElectiveSelectionPanel
+          cycle={cycle}
+          stage={activeStage}
+          onDataMutated={refetchPlanningData}
+        />
+      );
     }
 
     if (selectedGroup === 'allocate' && activeStageKey === 'CAPACITY') {
@@ -273,14 +276,6 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
         <CapacityStage
           cycleId={cycle?.id}
           stage={activeStage}
-          canComplete={Boolean(nextStageKey)}
-          onComplete={async () => {
-            await workflowStageService.complete(cycleId, 'CAPACITY', {
-              note: 'Demand frozen for sectioning',
-            });
-            await refetchStages();
-            if (nextStageKey) goToStage(nextStageKey);
-          }}
           onDataMutated={refetchPlanningData}
         />
       );
@@ -352,8 +347,9 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
           onStart={() => handleStageAction('start')}
           onCompleteClick={() => handleStageAction('complete')}
           onReopenClick={() => handleStageAction('reopen')}
+          showComplete={!['SETUP', 'ALLOCATION', 'COURSE_REVIEW', 'ELECTIVES'].includes(activeStageKey)}
           isLoading={isStageActionLoading}
-          canComplete={!['ALLOCATION', 'CAPACITY', 'SECTIONING', 'FACULTY', 'FINAL'].includes(activeStageKey)}
+          canComplete={!['SECTIONING', 'FACULTY', 'FINAL'].includes(activeStageKey)}
         />
 
         <VStack align="stretch" spacing={2} mt={2}>

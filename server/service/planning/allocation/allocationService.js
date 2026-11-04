@@ -19,7 +19,7 @@ function getUserId(user) {
 /**
  * Runs the complete course allocation engine.
  *
- * 1. Checks that stage ALLOCATION is editable and CROSSLIST is COMPLETED.
+ * 1. Checks that stage ALLOCATION is editable and combined SETUP is COMPLETED.
  * 2. Creates a PlanAllocationRun record.
  * 3. Executes set-based SQL to allocate Core courses and tag Electives.
  * 4. Enforces negative cross-listing rules and degree-audit history before retaining allocations.
@@ -46,12 +46,12 @@ async function runAllocation(cycleId, user = null, opts = {}) {
     throw error;
   }
 
-  // Crosslist must be completed
-  const crosslistStage = await PlanStageState.findOne({
-    where: { cycle_id: cycleId, stage_key: 'CROSSLIST' },
+  // Setup, including negative cross-listing review, must be completed.
+  const setupStage = await PlanStageState.findOne({
+    where: { cycle_id: cycleId, stage_key: 'SETUP' },
   });
-  if (!crosslistStage || crosslistStage.status !== 'COMPLETED') {
-    const error = new Error('Cross-Listing stage must be COMPLETED before running Allocation');
+  if (!setupStage || setupStage.status !== 'COMPLETED') {
+    const error = new Error('Setup must be COMPLETED before running Allocation');
     error.status = 409;
     error.code = 'STAGE_BLOCKED';
     throw error;

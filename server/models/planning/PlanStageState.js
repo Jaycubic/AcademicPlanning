@@ -23,7 +23,7 @@ const PlanStageState = sequelize.define('plan_stage_state', {
     type: DataTypes.TEXT,
     allowNull: false,
     validate: {
-      isIn: [['SETUP', 'CROSSLIST', 'ALLOCATION', 'COURSE_REVIEW', 'ELECTIVES', 'CAPACITY', 'SECTIONING', 'FACULTY', 'FINAL']],
+      isIn: [['SETUP', 'ALLOCATION', 'COURSE_REVIEW', 'ELECTIVES', 'CAPACITY', 'SECTIONING', 'FACULTY', 'FINAL']],
     },
   },
   status: {

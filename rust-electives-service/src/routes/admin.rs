@@ -3,7 +3,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::Row;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use crate::{
     auth::{require_same_origin, require_staff},
@@ -78,8 +78,8 @@ struct UpdateSelectionConfig {
     target_students: Option<Vec<String>>,
     #[serde(rename = "targetTerms")]
     target_terms: Option<Vec<String>>,
-    #[serde(rename = "policyByProgramLevel")]
-    policy_by_program_level: Option<serde_json::Value>,
+    #[serde(rename = "creditRangePolicies")]
+    credit_range_policies: Option<serde_json::Value>,
     #[serde(rename = "maximumElectiveCount")]
     maximum_elective_count: Option<i32>,
     #[serde(rename = "groupRules")]
@@ -135,6 +135,9 @@ fn validate_update_body(body: &UpdateSelectionConfig) -> Result<(), ApiError> {
             return Err(ApiError::Validation("maximumElectiveCount must be >= 0."));
         }
     }
+    if let Some(policies) = &body.credit_range_policies {
+        validate_credit_ranges(policies)?;
+    }
     if let Some(rules) = &body.group_rules {
         for (tag, rule) in rules {
             if tag.trim().is_empty() || tag.len() > 100 {
@@ -153,6 +156,75 @@ fn validate_update_body(body: &UpdateSelectionConfig) -> Result<(), ApiError> {
     Ok(())
 }
 
+fn validate_credit_range(value: &serde_json::Value) -> Result<(), ApiError> {
+    let minimum = value
+        .get("minimum_credits")
+        .and_then(serde_json::Value::as_f64);
+    let maximum = value
+        .get("maximum_credits")
+        .and_then(serde_json::Value::as_f64);
+    if !matches!((minimum, maximum), (Some(min), Some(max)) if min.is_finite() && max.is_finite() && min >= 0.0 && max >= min && max <= 999.0) {
+        return Err(ApiError::Validation(
+            "Credit ranges require valid minimum and maximum values between 0 and 999.",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_credit_ranges(value: &serde_json::Value) -> Result<(), ApiError> {
+    let object = value
+        .as_object()
+        .ok_or(ApiError::Validation("Credit range settings must be an object."))?;
+    if let Some(range) = object.get("default") {
+        validate_credit_range(range)?;
+    }
+    for key in ["batches", "students"] {
+        if let Some(ranges) = object.get(key) {
+            let ranges = ranges
+                .as_object()
+                .ok_or(ApiError::Validation("Batch and student ranges must be objects."))?;
+            for range in ranges.values() {
+                validate_credit_range(range)?;
+            }
+        }
+    }
+    if let Some(rules) = object.get("major_minor") {
+        let rules = rules.as_array().ok_or(ApiError::Validation(
+            "Major + Minor ranges must be an array.",
+        ))?;
+        let mut seen_pairs = HashSet::new();
+        for rule in rules {
+            let major = rule
+                .get("major")
+                .and_then(serde_json::Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty());
+            let minor = rule
+                .get("minor")
+                .and_then(serde_json::Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty());
+            let (Some(major), Some(minor)) = (major, minor) else {
+                return Err(ApiError::Validation(
+                    "Interdisciplinary ranges require both a Major and a Minor.",
+                ));
+            };
+            let pair = format!(
+                "{}\0{}",
+                major.split_whitespace().collect::<Vec<_>>().join(" ").to_uppercase(),
+                minor.split_whitespace().collect::<Vec<_>>().join(" ").to_uppercase()
+            );
+            if !seen_pairs.insert(pair) {
+                return Err(ApiError::Validation(
+                    "Duplicate Major + Minor credit range.",
+                ));
+            }
+            validate_credit_range(rule)?;
+        }
+    }
+    Ok(())
+}
+
 fn row_to_config_json(row: &sqlx::postgres::PgRow) -> Result<serde_json::Value, ApiError> {
     Ok(json!({
         "planningCycleId": row.try_get::<i32, _>("planning_cycle_id").map_err(|_| ApiError::Internal)?,
@@ -163,7 +235,7 @@ fn row_to_config_json(row: &sqlx::postgres::PgRow) -> Result<serde_json::Value, 
         "targetBatches": row.try_get::<Vec<String>, _>("target_batches").map_err(|_| ApiError::Internal)?,
         "targetStudents": row.try_get::<Vec<String>, _>("target_students").map_err(|_| ApiError::Internal)?,
         "targetTerms": row.try_get::<Vec<String>, _>("target_terms").map_err(|_| ApiError::Internal)?,
-        "policyByProgramLevel": row.try_get::<serde_json::Value, _>("policy_by_program_level").map_err(|_| ApiError::Internal)?,
+        "creditRangePolicies": row.try_get::<serde_json::Value, _>("credit_range_policies").map_err(|_| ApiError::Internal)?,
         "maximumElectiveCount": row.try_get::<Option<i32>, _>("maximum_elective_count").map_err(|_| ApiError::Internal)?,
         "groupRules": row.try_get::<serde_json::Value, _>("group_rules").map_err(|_| ApiError::Internal)?,
         "publishedAt": row.try_get::<Option<DateTime<Utc>>, _>("published_at").map_err(|_| ApiError::Internal)?,
@@ -189,7 +261,7 @@ async fn get_selection_config(
     let row = sqlx::query(
         "SELECT planning_cycle_id, status, opens_at, closes_at, target_mode,
                 target_batches, target_students, target_terms,
-                policy_by_program_level, maximum_elective_count, group_rules,
+                credit_range_policies, maximum_elective_count, group_rules,
                 published_at, row_version, updated_at
          FROM app.plan_elective_selection_config
          WHERE planning_cycle_id = $1",
@@ -258,10 +330,12 @@ async fn update_selection_config(
         "INSERT INTO app.plan_elective_selection_config
            (planning_cycle_id, status,
             opens_at, closes_at, target_mode, target_batches, target_students, target_terms,
-            policy_by_program_level, maximum_elective_count, group_rules,
+            credit_range_policies, policy_by_program_level, maximum_elective_count, group_rules,
             created_by, updated_by)
          VALUES ($1, 'DRAFT',
-            $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)
+            $2, $3, $4, $5, $6, $7,
+            COALESCE($8, '{"default":{"minimum_credits":18,"maximum_credits":21},"batches":{},"major_minor":[],"students":{}}'::jsonb),
+            '{}', $9, $10, $11, $11)
          ON CONFLICT (planning_cycle_id) DO UPDATE
            SET opens_at             = COALESCE($2, app.plan_elective_selection_config.opens_at),
                closes_at            = COALESCE($3, app.plan_elective_selection_config.closes_at),
@@ -269,7 +343,8 @@ async fn update_selection_config(
                target_batches       = COALESCE($5, app.plan_elective_selection_config.target_batches),
                target_students      = COALESCE($6, app.plan_elective_selection_config.target_students),
                target_terms         = COALESCE($7, app.plan_elective_selection_config.target_terms),
-               policy_by_program_level = COALESCE($8, app.plan_elective_selection_config.policy_by_program_level),
+               credit_range_policies = COALESCE($8, app.plan_elective_selection_config.credit_range_policies),
+               policy_by_program_level = '{}'::jsonb,
                maximum_elective_count  = COALESCE($9, app.plan_elective_selection_config.maximum_elective_count),
                group_rules          = COALESCE($10, app.plan_elective_selection_config.group_rules),
                updated_by           = $11,
@@ -278,7 +353,7 @@ async fn update_selection_config(
          WHERE app.plan_elective_selection_config.status IN ('DRAFT', 'PAUSED')
          RETURNING planning_cycle_id, status, opens_at, closes_at, target_mode,
                    target_batches, target_students, target_terms,
-                   policy_by_program_level, maximum_elective_count, group_rules,
+                   credit_range_policies, maximum_elective_count, group_rules,
                    published_at, row_version, updated_at",
     )
     .bind(planning_cycle_id)
@@ -288,7 +363,7 @@ async fn update_selection_config(
     .bind(body.target_batches.as_deref())
     .bind(body.target_students.as_deref())
     .bind(body.target_terms.as_deref())
-    .bind(body.policy_by_program_level.as_ref())
+    .bind(body.credit_range_policies.as_ref())
     .bind(body.maximum_elective_count)
     .bind(
         body.group_rules
@@ -868,6 +943,7 @@ mod tests {
     use super::validate_update_body;
     use crate::routes::admin::UpdateSelectionConfig;
     use chrono::{Duration, Utc};
+    use serde_json::json;
 
     fn make_body(opens_delta: i64, closes_delta: i64) -> UpdateSelectionConfig {
         UpdateSelectionConfig {
@@ -877,7 +953,7 @@ mod tests {
             target_batches: None,
             target_students: None,
             target_terms: None,
-            policy_by_program_level: None,
+            credit_range_policies: None,
             maximum_elective_count: None,
             group_rules: None,
         }
@@ -896,6 +972,20 @@ mod tests {
         body.target_mode = Some("BATCHES".into());
         assert!(validate_update_body(&body).is_ok());
         body.target_mode = Some("MAGIC".into());
+        assert!(validate_update_body(&body).is_err());
+    }
+
+    #[test]
+    fn credit_ranges_are_validated_without_an_elective_count() {
+        let mut body = make_body(0, 3600);
+        body.credit_range_policies = Some(json!({
+            "default": { "minimum_credits": 18, "maximum_credits": 21 }
+        }));
+        assert!(validate_update_body(&body).is_ok());
+
+        body.credit_range_policies = Some(json!({
+            "default": { "minimum_credits": 22, "maximum_credits": 21 }
+        }));
         assert!(validate_update_body(&body).is_err());
     }
 

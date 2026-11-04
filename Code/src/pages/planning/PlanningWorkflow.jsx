@@ -1,5 +1,5 @@
 // Code/src/pages/planning/PlanningWorkflow.jsx
-import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import { useSearchParams, useNavigate, useParams } from 'react-router-dom';
 import { getStageKeyFromSlug, getStageSlug } from '../../components/planning/workflow/stageRoutes';
 import {
@@ -26,10 +26,12 @@ import { usePlanningQuery } from '../../hooks/planning/usePlanningQuery';
 
 // Lazy-loaded stage components
 const SetupStage = lazy(() => import('./workflow/stages/SetupStage'));
-const CrossListStage = lazy(() => import('./workflow/stages/CrossListStage'));
 const AllocationStage = lazy(() => import('./workflow/stages/AllocationStage'));
 const CourseReviewStage = lazy(() => import('./workflow/stages/CourseReviewStage'));
-const ElectivesStage = lazy(() => import('./workflow/stages/ElectivesStage'));
+const ElectiveSelectionPanel = lazy(() =>
+  import('../../components/planning/workflow/allocation/ElectiveSelectionPanel')
+    .then(module => ({ default: module.ElectiveSelectionPanel }))
+);
 const CapacityStage = lazy(() => import('./workflow/stages/CapacityStage'));
 const SectioningStage = lazy(() => import('./workflow/stages/SectioningStage'));
 const FacultyStage = lazy(() => import('./workflow/stages/FacultyStage'));
@@ -37,10 +39,9 @@ const FinalStage = lazy(() => import('./workflow/stages/FinalStage'));
 
 const STAGE_COMPONENTS = {
   SETUP: SetupStage,
-  CROSSLIST: CrossListStage,
   ALLOCATION: AllocationStage,
   COURSE_REVIEW: CourseReviewStage,
-  ELECTIVES: ElectivesStage,
+  ELECTIVES: ElectiveSelectionPanel,
   CAPACITY: CapacityStage,
   SECTIONING: SectioningStage,
   FACULTY: FacultyStage,
@@ -57,6 +58,7 @@ export default function PlanningWorkflow() {
   const completeDisclosure = useDisclosure();
 
   const [isActionLoading, setIsActionLoading] = useState(false);
+  const autoStartedStageRef = useRef(null);
 
   // 1. Load cycles
   const {
@@ -117,6 +119,44 @@ export default function PlanningWorkflow() {
   const activeStage = useMemo(() => {
     return stages.find(s => s.stage_key === activeStageKey) || stages[0] || null;
   }, [stages, activeStageKey]);
+
+  useEffect(() => {
+    if (
+      !selectedCycleId
+      || cyclesLoading
+      || stagesLoading
+      || !activeStage
+      || activeStage.status !== 'NOT_STARTED'
+      || activeStage.is_blocked
+    ) {
+      return;
+    }
+
+    const stageRef = `${selectedCycleId}:${activeStageKey}`;
+    if (autoStartedStageRef.current === stageRef) return;
+
+    autoStartedStageRef.current = stageRef;
+    workflowStageService.start(selectedCycleId, activeStageKey)
+      .then(refetchStages)
+      .catch((error) => {
+        autoStartedStageRef.current = null;
+        toast({
+          title: 'Unable to start planning stage',
+          description: error.message || 'The stage could not be opened.',
+          status: 'error',
+          duration: 5000,
+          isClosable: true,
+        });
+      });
+  }, [
+    activeStage,
+    activeStageKey,
+    cyclesLoading,
+    refetchStages,
+    selectedCycleId,
+    stagesLoading,
+    toast,
+  ]);
 
   // Handlers for switching cycle / stage
   const handleSelectCycle = (cycleId) => {
@@ -214,7 +254,7 @@ export default function PlanningWorkflow() {
   return (
     <PageShell
       title="Academic Planning Workflow"
-      subtitle="9-Stage Structured Academic Planning Process"
+      subtitle="8-Stage Structured Academic Planning Process"
       cycles={cycles}
       selectedCycleId={selectedCycleId}
       onCycleSelect={handleSelectCycle}
@@ -252,6 +292,7 @@ export default function PlanningWorkflow() {
               onStart={handleStartStage}
               onCompleteClick={completeDisclosure.onOpen}
               onReopenClick={reopenDisclosure.onOpen}
+              showComplete={!['SETUP', 'ALLOCATION', 'COURSE_REVIEW', 'ELECTIVES'].includes(activeStageKey)}
               isLoading={isActionLoading}
             />
 
@@ -273,6 +314,7 @@ export default function PlanningWorkflow() {
                   cycle={currentCycle}
                   stage={activeStage}
                   onDataMutated={handleDataMutated}
+                  onSetupCompleted={() => navigate(`/planning/${encodeURIComponent(selectedCycleId)}/allocation`)}
                 />
               </Suspense>
             </Box>

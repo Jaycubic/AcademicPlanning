@@ -66,7 +66,7 @@ async function getScopeBatches(cycleId) {
  * @returns {Promise<{ count: number, created: number, updated: number, preserved: number }>}
  */
 async function snapshotFromMaster(cycleId, scopeBatches = null, user = null) {
-  await assertEditable(cycleId, 'CROSSLIST');
+  await assertEditable(cycleId, 'SETUP');
 
   const NegativePrerequisite = require('../../../models/NegativePrerequisite');
   const { PlanCrossListingRule } = require('../../../models/planning');
@@ -152,7 +152,7 @@ async function snapshotFromMaster(cycleId, scopeBatches = null, user = null) {
     }
   }
 
-  await bumpVersion(cycleId, 'CROSSLIST');
+  await bumpVersion(cycleId, 'SETUP');
 
   await logAudit({
     cycleId,
@@ -285,7 +285,7 @@ async function listRules(cycleId, query = {}) {
  * Creates a manual cross-listing rule for the cycle.
  */
 async function createRule(cycleId, ruleDraft, user) {
-  await assertEditable(cycleId, 'CROSSLIST');
+  await assertEditable(cycleId, 'SETUP');
 
   const { PlanCrossListingRule } = require('../../../models/planning');
 
@@ -380,7 +380,7 @@ async function createRule(cycleId, ruleDraft, user) {
     }
   }
 
-  await bumpVersion(cycleId, 'CROSSLIST');
+  await bumpVersion(cycleId, 'SETUP');
 
   await logAudit({
     cycleId,
@@ -398,7 +398,7 @@ async function createRule(cycleId, ruleDraft, user) {
  * Updates an existing cross-listing rule.
  */
 async function updateRule(cycleId, ruleId, updates, user) {
-  await assertEditable(cycleId, 'CROSSLIST');
+  await assertEditable(cycleId, 'SETUP');
 
   const { PlanCrossListingRule } = require('../../../models/planning');
 
@@ -443,7 +443,7 @@ async function updateRule(cycleId, ruleId, updates, user) {
   rule.updated_at = new Date();
   await rule.save();
 
-  await bumpVersion(cycleId, 'CROSSLIST');
+  await bumpVersion(cycleId, 'SETUP');
 
   await logAudit({
     cycleId,
@@ -475,7 +475,7 @@ async function setStatus(cycleId, ruleId, status, user) {
  * Bulk updates status for multiple rules.
  */
 async function bulkSetStatus(cycleId, ruleIds, status, user) {
-  await assertEditable(cycleId, 'CROSSLIST');
+  await assertEditable(cycleId, 'SETUP');
 
   const normStatus = String(status).toUpperCase();
   if (!['ACTIVE', 'DISABLED', 'REMOVED'].includes(normStatus)) {
@@ -504,7 +504,7 @@ async function bulkSetStatus(cycleId, ruleIds, status, user) {
     }
   );
 
-  await bumpVersion(cycleId, 'CROSSLIST');
+  await bumpVersion(cycleId, 'SETUP');
 
   await logAudit({
     cycleId,

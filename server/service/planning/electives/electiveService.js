@@ -10,6 +10,13 @@ const { buildIndex } = require('../crosslist/conflictIndex');
 const { findConflictingCourses } = require('../allocation/conflictResolver');
 const { STUDENT_PROFILE_CTE } = require('../studentProfileSql');
 const { getCycleAcademicYear } = require('../planningConfig');
+const {
+  DEFAULT_CREDIT_RANGE,
+  normalizeDeclaredArea,
+  normalizeCreditRangePolicies,
+  validateCreditRangePolicies,
+  resolveCreditRange,
+} = require('./creditRangePolicy');
 
 function getUserId(user) {
   if (!user) return null;
@@ -604,7 +611,7 @@ async function release(cycleId, body, user = null) {
  * @returns {Promise<array>}
  */
 async function getCreditShortfall(cycleId, query = {}) {
-  const { PlanCycle, PlanAllocation, StudentsMajorMinor } = require('../../../models/planning');
+  const { PlanCycle, PlanAllocation } = require('../../../models/planning');
   const sequelize = PlanAllocation.sequelize;
 
   const cycle = await PlanCycle.findByPk(cycleId);
@@ -614,14 +621,8 @@ async function getCreditShortfall(cycleId, query = {}) {
     throw error;
   }
 
-  const minTermCredits = cycle.config?.allocation?.minTermCredits;
-  if (!minTermCredits || Object.keys(minTermCredits).length === 0) {
-    return []; // Not configured
-  }
-
   const { batch, program } = query;
-
-  const whereClauses = ['a.cycle_id = :cycleId'];
+  const whereClauses = ['a.cycle_id = :cycleId', "a.status <> 'REMOVED'"];
   const replacements = { cycleId };
 
   if (batch) {
@@ -629,42 +630,81 @@ async function getCreditShortfall(cycleId, query = {}) {
     replacements.batch = batch;
   }
 
-  const whereSql = whereClauses.join(' AND ');
-
-  const sql = `
-    ${STUDENT_PROFILE_CTE},
+  const sql = `WITH
     student_credits AS (
       SELECT
         a.student_id,
-        a.student_name,
+        MAX(a.student_name) AS student_name,
         a.batch,
         a.semester_norm,
-        SUM(CAST(a.credits AS NUMERIC)) FILTER (WHERE a.status IN ('ALLOCATED', 'SELECTED', 'FORCED')) AS total_credits
+        SUM(CASE WHEN a.alloc_class = 'CORE'
+          AND a.status IN ('ALLOCATED', 'SELECTED', 'FORCED')
+          THEN CAST(a.credits AS NUMERIC) ELSE 0 END) AS core_credits,
+        SUM(CASE WHEN a.alloc_class = 'ELECTIVE'
+          AND a.status IN ('SELECTED', 'FORCED')
+          THEN CAST(a.credits AS NUMERIC) ELSE 0 END) AS elective_credits
       FROM app.plan_allocation a
-      WHERE ${whereSql}
-      GROUP BY a.student_id, a.student_name, a.batch, a.semester_norm
+      WHERE ${whereClauses.join(' AND ')}
+      GROUP BY a.student_id, a.batch, a.semester_norm
     )
-    SELECT
-      sc.student_id,
-      sc.student_name,
-      sc.batch,
-      sc.semester_norm,
-      sc.total_credits,
-      profile.major AS program,
-      s.major_config->>'minTermCredits' AS configured_min
+    SELECT sc.student_id, sc.student_name, sc.batch, sc.semester_norm,
+           sc.core_credits, sc.elective_credits,
+           sc.core_credits + sc.elective_credits AS total_credits,
+           student.major, student.minor
     FROM student_credits sc
-    LEFT JOIN student_profiles profile ON profile.student_id = sc.student_id
-    LEFT JOIN app.plan_cycle s ON s.id = :cycleId
-    WHERE sc.total_credits < (s.config->'allocation'->'minTermCredits'->>profile.major)::NUMERIC
-    ORDER BY sc.batch, sc.student_id
-  `;
+    LEFT JOIN app.studentsmajorminor student
+      ON btrim(student.student_id) = btrim(sc.student_id)
+    ORDER BY sc.batch, sc.student_id, sc.semester_norm`;
 
-  const shortfall = await sequelize.query(sql, {
+  const rows = await sequelize.query(sql, {
     type: QueryTypes.SELECT,
     replacements,
   });
 
-  return shortfall;
+  const [storedCreditConfig] = await sequelize.query(
+    `SELECT credit_range_policies
+     FROM app.plan_elective_selection_config
+     WHERE planning_cycle_id = :cycleId
+     LIMIT 1`,
+    { replacements: { cycleId }, type: QueryTypes.SELECT }
+  );
+  const policies = normalizeCreditRangePolicies(
+    storedCreditConfig?.credit_range_policies
+      || cycle.config?.elective_selection?.credit_range_policies
+  );
+  return rows.flatMap(row => {
+    if (program && String(row.major || '').toUpperCase() !== String(program).toUpperCase()) {
+      return [];
+    }
+
+    const range = resolveCreditRange(policies, {
+      studentId: row.student_id,
+      batch: row.batch,
+      major: row.major,
+      minor: row.minor,
+    });
+    const coreCredits = Number(row.core_credits) || 0;
+    const electiveCredits = Number(row.elective_credits) || 0;
+    const totalCredits = Number(row.total_credits) || 0;
+    const shortfall = Math.max(0, range.minimum_credits - totalCredits);
+    const overage = Math.max(0, totalCredits - range.maximum_credits);
+    if (shortfall === 0 && overage === 0) return [];
+
+    return [{
+      student_id: row.student_id,
+      student_name: row.student_name,
+      batch: row.batch,
+      semester_norm: row.semester_norm,
+      core_credits: coreCredits,
+      elective_credits: electiveCredits,
+      total_credits: totalCredits,
+      minimum_target_credits: range.minimum_credits,
+      maximum_target_credits: range.maximum_credits,
+      shortfall,
+      overage,
+      range_status: shortfall > 0 ? 'BELOW_RANGE' : 'ABOVE_RANGE',
+    }];
+  });
 }
 
 /**
@@ -1034,7 +1074,8 @@ async function syncPlanElectiveSelectionConfig(cycleId, config, userId = null, t
          target_batches text[] NOT NULL DEFAULT '{}',
          target_students text[] NOT NULL DEFAULT '{}',
          target_terms text[] NOT NULL DEFAULT '{}',
-         policy_by_program_level jsonb NOT NULL DEFAULT '{"UG": {"minimum_target_credits": 18.0}, "BDES": {"minimum_target_credits": 18.0}, "PG": {"minimum_target_credits": 18.0}, "MSC": {"minimum_target_credits": 18.0}}'::jsonb,
+         credit_range_policies jsonb NOT NULL DEFAULT '{"default":{"minimum_credits":18,"maximum_credits":21},"batches":{},"major_minor":[],"students":{}}'::jsonb,
+         policy_by_program_level jsonb NOT NULL DEFAULT '{}'::jsonb,
          maximum_elective_count integer,
          group_rules jsonb NOT NULL DEFAULT '{}'::jsonb,
          published_at timestamptz,
@@ -1050,7 +1091,8 @@ async function syncPlanElectiveSelectionConfig(cycleId, config, userId = null, t
       { transaction }
     );
   } catch (tableErr) {
-    logger.warn({ error: tableErr.message }, 'Notice: auto-table ensure for plan_elective_selection_config skipped');
+    logger.error({ error: tableErr.message }, 'Unable to ensure plan_elective_selection_config');
+    throw new Error(`Unable to prepare elective selection configuration storage: ${tableErr.message}`);
   }
 
   try {
@@ -1058,12 +1100,12 @@ async function syncPlanElectiveSelectionConfig(cycleId, config, userId = null, t
       `INSERT INTO app.plan_elective_selection_config (
          planning_cycle_id, status, opens_at, closes_at, display_timezone,
          target_mode, target_batches, target_students, target_terms,
-         policy_by_program_level, maximum_elective_count, group_rules,
+         credit_range_policies, policy_by_program_level, maximum_elective_count, group_rules,
          published_at, published_by, updated_by, row_version, updated_at
        ) VALUES (
          :cycleId, :status, :opensAt, :closesAt, :displayTimezone,
          :targetMode, ${batchesSql}, ${studentsSql}, ${termsSql},
-         :policyByProgramLevel::jsonb, :maximumElectiveCount, :groupRules::jsonb,
+         :creditRangePolicies::jsonb, :policyByProgramLevel::jsonb, :maximumElectiveCount, :groupRules::jsonb,
          :publishedAt, :publishedBy, :userId, 1, now()
        )
        ON CONFLICT (planning_cycle_id) DO UPDATE SET
@@ -1075,6 +1117,7 @@ async function syncPlanElectiveSelectionConfig(cycleId, config, userId = null, t
          target_batches = EXCLUDED.target_batches,
          target_students = EXCLUDED.target_students,
          target_terms = EXCLUDED.target_terms,
+         credit_range_policies = EXCLUDED.credit_range_policies,
          policy_by_program_level = EXCLUDED.policy_by_program_level,
          maximum_elective_count = EXCLUDED.maximum_elective_count,
          group_rules = EXCLUDED.group_rules,
@@ -1091,12 +1134,10 @@ async function syncPlanElectiveSelectionConfig(cycleId, config, userId = null, t
           closesAt,
           displayTimezone: config.display_timezone || 'Asia/Kolkata',
           targetMode: config.target_mode || 'BATCHES',
-          policyByProgramLevel: JSON.stringify(config.policy_by_program_level || {
-            UG: { minimum_target_credits: 18.0 },
-            BDES: { minimum_target_credits: 18.0 },
-            PG: { minimum_target_credits: 18.0 },
-            MSC: { minimum_target_credits: 18.0 },
-          }),
+          creditRangePolicies: JSON.stringify(
+            normalizeCreditRangePolicies(config.credit_range_policies)
+          ),
+          policyByProgramLevel: JSON.stringify({}),
           maximumElectiveCount: config.maximum_elective_count ?? null,
           groupRules: JSON.stringify(config.group_rules || {}),
           publishedAt: config.published_at ? new Date(config.published_at).toISOString() : null,
@@ -1107,7 +1148,8 @@ async function syncPlanElectiveSelectionConfig(cycleId, config, userId = null, t
       }
     );
   } catch (syncErr) {
-    logger.warn({ error: syncErr.message }, 'Notice: sync to app.plan_elective_selection_config skipped');
+    logger.error({ error: syncErr.message }, 'Unable to sync elective selection configuration');
+    throw new Error(`Unable to save elective selection configuration to PostgreSQL: ${syncErr.message}`);
   }
 }
 
@@ -1219,7 +1261,8 @@ async function getSelectionConfig(cycleId) {
   } catch (err) {
     // If relation app.plan_elective_selection_config does not exist yet, seamlessly use cycle.config
   }
-  const jsonConfig = cycle.config?.elective_selection || {};
+  const jsonConfig = { ...(cycle.config?.elective_selection || {}) };
+  delete jsonConfig.policy_by_program_level;
 
   const isConfigSaved = !!(dbConfig || jsonConfig.updated_at || jsonConfig.published_at);
 
@@ -1234,7 +1277,7 @@ async function getSelectionConfig(cycleId) {
       target_batches: dbConfig.target_batches || jsonConfig.target_batches,
       target_students: dbConfig.target_students || jsonConfig.target_students,
       target_terms: dbConfig.target_terms || jsonConfig.target_terms,
-      policy_by_program_level: dbConfig.policy_by_program_level || jsonConfig.policy_by_program_level,
+      credit_range_policies: dbConfig.credit_range_policies || jsonConfig.credit_range_policies,
       maximum_elective_count: dbConfig.maximum_elective_count ?? jsonConfig.maximum_elective_count,
       group_rules: dbConfig.group_rules || jsonConfig.group_rules,
       published_at: dbConfig.published_at ? new Date(dbConfig.published_at).toISOString() : jsonConfig.published_at,
@@ -1270,11 +1313,11 @@ async function getSelectionConfig(cycleId) {
     target_batches: availableBatches,
     target_students: [],
     target_terms: resolvedTerms,
-    policy_by_program_level: {
-      UG: { minimum_target_credits: 18.0 },
-      BDES: { minimum_target_credits: 18.0 },
-      PG: { minimum_target_credits: 18.0 },
-      MSC: { minimum_target_credits: 18.0 },
+    credit_range_policies: {
+      default: { ...DEFAULT_CREDIT_RANGE },
+      batches: {},
+      major_minor: [],
+      students: {},
     },
     maximum_elective_count: null,
     group_rules: {},
@@ -1293,11 +1336,71 @@ async function getSelectionConfig(cycleId) {
     config: {
       ...defaultConfig,
       ...existingConfig,
+      credit_range_policies: normalizeCreditRangePolicies(
+        existingConfig.credit_range_policies || defaultConfig.credit_range_policies
+      ),
       target_batches: resolvedBatches,
       target_terms: resolvedTerms,
       isSaved: isConfigSaved,
     },
   };
+}
+
+async function getCreditScopes(cycleId, { kind, search = '' } = {}) {
+  const { PlanCycle, PlanAllocation } = require('../../../models/planning');
+  const sequelize = PlanAllocation.sequelize;
+  const cycle = await PlanCycle.findByPk(cycleId);
+  if (!cycle) {
+    const error = new Error(`Cycle ${cycleId} not found`);
+    error.status = 404;
+    throw error;
+  }
+
+  if (kind === 'MAJOR_MINOR') {
+    return sequelize.query(
+      `WITH allocated_students AS (
+         SELECT DISTINCT btrim(student_id) AS student_id
+         FROM app.plan_allocation
+         WHERE cycle_id = :cycleId AND status <> 'REMOVED'
+       )
+       SELECT student.major, student.minor, COUNT(DISTINCT student.student_id)::integer AS student_count
+       FROM app.studentsmajorminor student
+       JOIN allocated_students allocated
+         ON btrim(student.student_id) = allocated.student_id
+       WHERE upper(btrim(COALESCE(student.major, ''))) NOT IN ('', 'UNDECLARED', 'UNDECLARED MAJOR', 'OPEN', 'N/A', 'NONE', 'NULL', '-')
+         AND upper(btrim(COALESCE(student.minor, ''))) NOT IN ('', 'UNDECLARED', 'UNDECLARED MINOR', 'OPEN', 'N/A', 'NONE', 'NULL', '-')
+       GROUP BY student.major, student.minor
+       ORDER BY student.major, student.minor
+       LIMIT 500`,
+      { replacements: { cycleId }, type: QueryTypes.SELECT }
+    );
+  }
+
+  if (kind !== 'STUDENT') {
+    const error = new Error('Credit scope kind must be MAJOR_MINOR or STUDENT.');
+    error.status = 400;
+    throw error;
+  }
+
+  const query = String(search).trim();
+  if (query.length < 2) return [];
+
+  return sequelize.query(
+    `WITH allocated_students AS (
+       SELECT DISTINCT btrim(student_id) AS student_id
+       FROM app.plan_allocation
+       WHERE cycle_id = :cycleId AND status <> 'REMOVED'
+     )
+     SELECT student.student_id, student.student_name, student.batch, student.major, student.minor
+     FROM app.studentsmajorminor student
+     JOIN allocated_students allocated
+       ON btrim(student.student_id) = allocated.student_id
+     WHERE student.student_id ILIKE :search
+        OR student.student_name ILIKE :search
+     ORDER BY student.student_name, student.student_id
+     LIMIT 30`,
+    { replacements: { cycleId, search: `%${query}%` }, type: QueryTypes.SELECT }
+  );
 }
 
 /**
@@ -1312,7 +1415,35 @@ async function saveSelectionConfig(cycleId, body, user = null) {
     throw error;
   }
 
-  const existing = cycle.config?.elective_selection || {};
+  const [storedConfig] = await PlanCycle.sequelize.query(
+    `SELECT status, opens_at, closes_at, display_timezone, target_mode,
+            target_batches, target_students, target_terms, credit_range_policies,
+            maximum_elective_count, group_rules, published_at, published_by, updated_at, updated_by
+     FROM app.plan_elective_selection_config
+     WHERE planning_cycle_id = :cycleId
+     LIMIT 1`,
+    { replacements: { cycleId }, type: QueryTypes.SELECT }
+  );
+  const existing = {
+    ...(cycle.config?.elective_selection || {}),
+    ...(storedConfig ? {
+      status: storedConfig.status,
+      opens_at: storedConfig.opens_at ? new Date(storedConfig.opens_at).toISOString() : undefined,
+      closes_at: storedConfig.closes_at ? new Date(storedConfig.closes_at).toISOString() : undefined,
+      display_timezone: storedConfig.display_timezone,
+      target_mode: storedConfig.target_mode,
+      target_batches: storedConfig.target_batches,
+      target_students: storedConfig.target_students,
+      target_terms: storedConfig.target_terms,
+      credit_range_policies: storedConfig.credit_range_policies,
+      maximum_elective_count: storedConfig.maximum_elective_count,
+      group_rules: storedConfig.group_rules,
+      published_at: storedConfig.published_at ? new Date(storedConfig.published_at).toISOString() : null,
+      published_by: storedConfig.published_by,
+      updated_at: storedConfig.updated_at ? new Date(storedConfig.updated_at).toISOString() : undefined,
+      updated_by: storedConfig.updated_by,
+    } : {}),
+  };
   const currentStatus = existing.status || 'DRAFT';
 
   // Validation
@@ -1339,6 +1470,67 @@ async function saveSelectionConfig(cycleId, body, user = null) {
 
   const { PlanAllocation } = require('../../../models/planning');
   const targetBatches = body.target_batches !== undefined ? body.target_batches : (existing.target_batches || scopeBatches);
+  let creditRangePolicies = existing.credit_range_policies || {
+    default: { ...DEFAULT_CREDIT_RANGE },
+    batches: {},
+    major_minor: [],
+    students: {},
+  };
+  if (body.credit_range_policies !== undefined) {
+    try {
+      creditRangePolicies = validateCreditRangePolicies(body.credit_range_policies, scopeBatches);
+    } catch (validationError) {
+      validationError.status = 400;
+      throw validationError;
+    }
+    const policyStudentIds = Object.keys(creditRangePolicies.students);
+    if (policyStudentIds.length > 0) {
+      const { PlanAllocation } = require('../../../models/planning');
+      const allocatedStudents = await PlanAllocation.sequelize.query(
+        `SELECT DISTINCT upper(btrim(student.student_id)) AS student_id
+         FROM app.studentsmajorminor student
+         JOIN app.plan_allocation allocation
+           ON btrim(allocation.student_id) = btrim(student.student_id)
+          AND allocation.cycle_id = :cycleId
+          AND allocation.status <> 'REMOVED'
+         WHERE upper(btrim(student.student_id)) IN (:studentIds)`,
+        {
+          replacements: {
+            cycleId,
+            studentIds: policyStudentIds.map(studentId => studentId.toUpperCase()),
+          },
+          type: QueryTypes.SELECT,
+        }
+      );
+      const knownStudentIds = new Set(allocatedStudents.map(row => row.student_id));
+      const unknownStudent = policyStudentIds.find(
+        studentId => !knownStudentIds.has(studentId.toUpperCase())
+      );
+      if (unknownStudent) {
+        const error = new Error(`Student "${unknownStudent}" does not have an allocation in this planning cycle.`);
+        error.status = 400;
+        throw error;
+      }
+    }
+    if (creditRangePolicies.major_minor.length > 0) {
+      const availablePairs = await getCreditScopes(cycleId, { kind: 'MAJOR_MINOR' });
+      const availablePairKeys = new Set(availablePairs.map(pair =>
+        `${normalizeDeclaredArea(pair.major)}\u0000${normalizeDeclaredArea(pair.minor)}`
+      ));
+      const unknownPair = creditRangePolicies.major_minor.find(rule =>
+        !availablePairKeys.has(
+          `${normalizeDeclaredArea(rule.major)}\u0000${normalizeDeclaredArea(rule.minor)}`
+        )
+      );
+      if (unknownPair) {
+        const error = new Error(
+          `Major "${unknownPair.major}" + Minor "${unknownPair.minor}" is not a declared combination in this planning cycle.`
+        );
+        error.status = 400;
+        throw error;
+      }
+    }
+  }
 
   // If target_terms is empty or omitted, calculate aligned terms for targetBatches
   let targetTerms = body.target_terms;
@@ -1365,12 +1557,8 @@ async function saveSelectionConfig(cycleId, body, user = null) {
     target_batches: targetBatches,
     target_students: body.target_students !== undefined ? body.target_students : (existing.target_students || []),
     target_terms: targetTerms,
-    policy_by_program_level: body.policy_by_program_level || existing.policy_by_program_level || {
-      UG: { minimum_target_credits: 18.0 },
-      BDES: { minimum_target_credits: 18.0 },
-      PG: { minimum_target_credits: 18.0 },
-      MSC: { minimum_target_credits: 18.0 },
-    },
+    credit_range_policies: creditRangePolicies,
+    policy_by_program_level: {},
     maximum_elective_count: body.maximum_elective_count !== undefined ? body.maximum_elective_count : existing.maximum_elective_count,
     group_rules: body.group_rules || existing.group_rules || {},
     updated_at: new Date().toISOString(),
@@ -1383,8 +1571,10 @@ async function saveSelectionConfig(cycleId, body, user = null) {
     elective_selection: updatedConfig,
   };
 
-  await cycle.update({ config: newCycleConfig });
-  await syncPlanElectiveSelectionConfig(cycleId, updatedConfig, getUserId(user));
+  await PlanCycle.sequelize.transaction(async transaction => {
+    await cycle.update({ config: newCycleConfig }, { transaction });
+    await syncPlanElectiveSelectionConfig(cycleId, updatedConfig, getUserId(user), transaction);
+  });
   return updatedConfig;
 }
 
@@ -1746,6 +1936,7 @@ async function closeSelectionWindow(cycleId, user = null) {
 
 module.exports = {
   getSelectionConfig,
+  getCreditScopes,
   saveSelectionConfig,
   getSelectionPreview,
   approveAllElectives,

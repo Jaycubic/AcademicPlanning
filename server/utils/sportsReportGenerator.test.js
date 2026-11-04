@@ -98,3 +98,4 @@ test('formatTimestampForFilename produces safe filename timestamp', () => {
   const ts = formatTimestampForFilename(new Date('2026-11-02T16:30:00Z'));
   assert.match(ts, /^\d{8}_\d{6}$/);
 });
+

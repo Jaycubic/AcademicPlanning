@@ -7,8 +7,12 @@ const {
   PlanAllocation,
   PlanCourseDecision,
 } = require('../../../models/planning');
+const StudentsMajorMinor = require('../../../models/StudentsMajorMinor');
 const sequelize = PlanAllocation.sequelize;
-const logger = require('../../../utils/logger');
+const {
+  DEFAULT_CREDIT_RANGE,
+  resolveCreditRange,
+} = require('./creditRangePolicy');
 
 /**
  * Returns available planning cycles for a student that have published/open
@@ -135,7 +139,17 @@ async function getStudentOptions(cycleId, studentId, termParam = null) {
     throw error;
   }
 
-  const config = cycle.config?.elective_selection || {};
+  const [storedConfig] = await sequelize.query(
+    `SELECT credit_range_policies
+     FROM app.plan_elective_selection_config
+     WHERE planning_cycle_id = :cycleId
+     LIMIT 1`,
+    { replacements: { cycleId }, type: QueryTypes.SELECT }
+  );
+  const config = {
+    ...(cycle.config?.elective_selection || {}),
+    ...(storedConfig || {}),
+  };
   const targetTerms = config.target_terms || [];
 
   // Determine active term
@@ -242,10 +256,23 @@ async function getStudentOptions(cycleId, studentId, termParam = null) {
     }
   }
 
-  // Determine minimum target credits from policy (default 18.0)
-  const minTarget = 18.0;
+  const profile = await StudentsMajorMinor.findOne({
+    where: { student_id: String(studentId).trim() },
+    attributes: ['batch', 'major', 'minor'],
+    raw: true,
+  });
+  const range = resolveCreditRange(
+    config.credit_range_policies || { default: { ...DEFAULT_CREDIT_RANGE } },
+    {
+      studentId,
+      batch: profile?.batch || electiveAllocations[0]?.batch || coreAllocations[0]?.batch,
+      major: profile?.major,
+      minor: profile?.minor,
+    }
+  );
   const projectedTotal = coreCredits + selectedCredits;
-  const shortfall = Math.max(0, minTarget - projectedTotal);
+  const shortfall = Math.max(0, range.minimum_credits - projectedTotal);
+  const overage = Math.max(0, projectedTotal - range.maximum_credits);
 
   return {
     cycleId: String(cycleId),
@@ -257,8 +284,12 @@ async function getStudentOptions(cycleId, studentId, termParam = null) {
       coreCredits,
       selectedCredits,
       projectedTotal,
-      minimumTargetCredits: minTarget,
+      minimumTargetCredits: range.minimum_credits,
+      maximumTargetCredits: range.maximum_credits,
       shortfall,
+      overage,
+      isWithinTargetRange: shortfall === 0 && overage === 0,
+      targetRangeScope: range.scope,
       availableElectiveCredits,
     },
     window: {
@@ -334,6 +365,16 @@ async function mutateStudentSelection(cycleId, studentId, termParam, requestedCo
   }
 
   const activeTerm = termParam || config.target_terms?.[0];
+  const [storedConfig] = await sequelize.query(
+    `SELECT credit_range_policies
+     FROM app.plan_elective_selection_config
+     WHERE planning_cycle_id = :cycleId
+     LIMIT 1`,
+    { replacements: { cycleId }, type: QueryTypes.SELECT }
+  );
+  const creditRangeConfig = storedConfig?.credit_range_policies
+    || config.credit_range_policies
+    || { default: { ...DEFAULT_CREDIT_RANGE } };
 
   // Perform atomic update inside transaction
   return await sequelize.transaction(async (t) => {
@@ -354,6 +395,19 @@ async function mutateStudentSelection(cycleId, studentId, termParam, requestedCo
       error.status = 400;
       throw error;
     }
+
+    const profile = await StudentsMajorMinor.findOne({
+      where: { student_id: String(studentId).trim() },
+      attributes: ['batch', 'major', 'minor'],
+      transaction: t,
+      raw: true,
+    });
+    const range = resolveCreditRange(creditRangeConfig, {
+      studentId,
+      batch: profile?.batch || allocs[0]?.batch,
+      major: profile?.major,
+      minor: profile?.minor,
+    });
 
     // 2. Fetch course decisions to make sure requested courses are ACTIVE
     const decisions = await PlanCourseDecision.findAll({
@@ -383,6 +437,45 @@ async function mutateStudentSelection(cycleId, studentId, termParam, requestedCo
         error.status = 400;
         throw error;
       }
+    }
+
+    const coreAllocations = await PlanAllocation.findAll({
+      where: {
+        cycle_id: cycleId,
+        student_id: studentId,
+        alloc_class: 'CORE',
+        ...(activeTerm ? { semester_norm: activeTerm } : {}),
+        status: { [Op.in]: ['ALLOCATED', 'FORCED', 'SELECTED'] },
+      },
+      attributes: ['credits'],
+      transaction: t,
+      raw: true,
+    });
+    const selectedSet = new Set(requestedCodes.map(code => String(code).trim().toUpperCase()));
+    const selectedElectiveCredits = allocs.reduce((sum, allocation) => {
+      const code = String(allocation.course_code).trim().toUpperCase();
+      if (allocation.status === 'FORCED' || selectedSet.has(code)) {
+        return sum + (Number(allocation.credits) || 0);
+      }
+      return sum;
+    }, 0);
+    const projectedCredits = coreAllocations.reduce(
+      (sum, allocation) => sum + (Number(allocation.credits) || 0),
+      selectedElectiveCredits
+    );
+    if (projectedCredits > range.maximum_credits) {
+      const error = new Error(
+        `Your projected total of ${projectedCredits} credits exceeds the ${range.maximum_credits}-credit maximum for this semester.`
+      );
+      error.status = 400;
+      throw error;
+    }
+    if (actionType === 'SUBMITTED' && projectedCredits < range.minimum_credits) {
+      const error = new Error(
+        `Your projected total must reach the ${range.minimum_credits}-credit minimum for this semester.`
+      );
+      error.status = 400;
+      throw error;
     }
 
     // 3. Process allocation transitions

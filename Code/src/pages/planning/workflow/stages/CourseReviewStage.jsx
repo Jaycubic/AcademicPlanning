@@ -450,7 +450,7 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
                       Batch Totals
                     </Heading>
                     <Text fontSize="xs" color="gray.500">
-                      Aggregated course demand and student headcount by cohort
+                      Aggregated course demand and student headcount by batch
                     </Text>
                   </Box>
                   <Badge colorScheme="blue" variant="subtle">

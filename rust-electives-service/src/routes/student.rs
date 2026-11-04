@@ -1,7 +1,7 @@
 use actix_web::{web, HttpRequest, Scope, HttpResponse};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
@@ -68,6 +68,7 @@ struct SelectionWindow {
     target_batches: Vec<String>,
     target_students: Vec<String>,
     minimum_target_credits: f64,
+    maximum_target_credits: f64,
     maximum_elective_count: Option<i32>,
     credit_basis_statuses: Vec<String>,
     group_rules: serde_json::Value,
@@ -75,7 +76,6 @@ struct SelectionWindow {
 
 struct StudentProfile {
     batch: String,
-    degree: String,
     major: Option<String>,
     secondary_major: Option<String>,
     minor: Option<String>,
@@ -85,7 +85,7 @@ struct StudentProfile {
 
 async fn student_profile(state: &AppState, student_id: &str) -> Result<StudentProfile, ApiError> {
     let rows = sqlx::query(
-        "SELECT batch, degree, major, secondary_major, minor
+        "SELECT batch, major, secondary_major, minor
          FROM app.studentsmajorminor WHERE student_id = $1 LIMIT 2",
     )
     .bind(student_id)
@@ -98,32 +98,12 @@ async fn student_profile(state: &AppState, student_id: &str) -> Result<StudentPr
     }
     Ok(StudentProfile {
         batch: rows[0].try_get("batch").map_err(|_| ApiError::Internal)?,
-        degree: rows[0].try_get("degree").map_err(|_| ApiError::Internal)?,
         major: rows[0].try_get("major").map_err(|_| ApiError::Internal)?,
         secondary_major: rows[0]
             .try_get("secondary_major")
             .map_err(|_| ApiError::Internal)?,
         minor: rows[0].try_get("minor").map_err(|_| ApiError::Internal)?,
     })
-}
-
-fn profile_program_level(degree: &str) -> Result<&'static str, ApiError> {
-    let value = degree.trim().to_ascii_uppercase();
-    if value.contains("MSC") || value.contains("M.SC") {
-        Ok("MSC")
-    } else if value.contains("BDES") || value.contains("B.DES") || value.contains("DESIGN") {
-        Ok("BDES")
-    } else if value == "PG" || value.contains("POSTGRADUATE") || value.contains("POSTGRAD") {
-        Ok("PG")
-    } else if value.starts_with('M') {
-        Ok("PG")
-    } else if value.starts_with('B') {
-        Ok("UG")
-    } else {
-        Err(ApiError::Forbidden(
-            "Your program level could not be determined. Contact the administrator.",
-        ))
-    }
 }
 
 fn profile_matches_source_type(profile: &StudentProfile, source_type: &str) -> bool {
@@ -137,6 +117,109 @@ fn profile_matches_source_type(profile: &StudentProfile, source_type: &str) -> b
         "BATCH_WIDE" => true,
         _ => false,
     }
+}
+
+fn normalize_credit_scope(value: &str) -> String {
+    value.split_whitespace().collect::<Vec<_>>().join(" ").to_uppercase()
+}
+
+fn normalize_credit_batch(value: &str) -> String {
+    value
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join("")
+        .to_uppercase()
+}
+
+fn normalize_declared_area(value: &str) -> Option<String> {
+    let value = normalize_credit_scope(value);
+    if matches!(
+        value.as_str(),
+        "" | "UNDECLARED" | "UNDECLARED MINOR" | "UNDECLARED MAJOR" | "OPEN" | "N/A" | "NONE" | "NULL" | "-"
+    ) {
+        None
+    } else {
+        Some(value)
+    }
+}
+
+fn range_from_value(value: &Value) -> Option<(f64, f64)> {
+    let minimum = value.get("minimum_credits")?.as_f64()?;
+    let maximum = value.get("maximum_credits")?.as_f64()?;
+    if minimum.is_finite()
+        && maximum.is_finite()
+        && minimum >= 0.0
+        && maximum >= minimum
+        && maximum <= 999.0
+    {
+        Some((minimum, maximum))
+    } else {
+        None
+    }
+}
+
+fn resolve_credit_range(
+    policies: &Value,
+    profile: &StudentProfile,
+    student_id: &str,
+) -> (f64, f64) {
+    let student_key = student_id.trim().to_uppercase();
+    let student_rule = policies
+        .get("students")
+        .and_then(Value::as_object)
+        .and_then(|rules| {
+            rules
+                .iter()
+                .find(|(key, _)| key.trim().eq_ignore_ascii_case(&student_key))
+                .map(|(_, value)| value)
+        });
+    if let Some(range) = student_rule.and_then(range_from_value) {
+        return range;
+    }
+
+    if let (Some(major), Some(minor)) = (
+        profile.major.as_deref().and_then(normalize_declared_area),
+        profile.minor.as_deref().and_then(normalize_declared_area),
+    ) {
+        let area_rule = policies
+            .get("major_minor")
+            .and_then(Value::as_array)
+            .and_then(|rules| {
+                rules.iter().find(|rule| {
+                    rule.get("major")
+                        .and_then(Value::as_str)
+                        .and_then(normalize_declared_area)
+                        .is_some_and(|value| value == major)
+                        && rule
+                            .get("minor")
+                            .and_then(Value::as_str)
+                            .and_then(normalize_declared_area)
+                            .is_some_and(|value| value == minor)
+                })
+            });
+        if let Some(range) = area_rule.and_then(range_from_value) {
+            return range;
+        }
+    }
+
+    let batch = normalize_credit_batch(&profile.batch);
+    let batch_rule = policies
+        .get("batches")
+        .and_then(Value::as_object)
+        .and_then(|rules| {
+            rules
+                .iter()
+                .find(|(key, _)| normalize_credit_batch(key) == batch)
+                .map(|(_, value)| value)
+        });
+    if let Some(range) = batch_rule.and_then(range_from_value) {
+        return range;
+    }
+
+    policies
+        .get("default")
+        .and_then(range_from_value)
+        .unwrap_or((18.0, 21.0))
 }
 
 // ── Selection-window loader ───────────────────────────────────────────────────
@@ -153,7 +236,7 @@ async fn load_window_for_student(
     let row = sqlx::query(
         "SELECT esc.planning_cycle_id, esc.status, esc.opens_at, esc.closes_at,
                 esc.target_mode, esc.target_batches, esc.target_students,
-                esc.target_terms, esc.policy_by_program_level,
+                esc.target_terms, esc.credit_range_policies,
                 esc.maximum_elective_count, esc.group_rules
          FROM app.plan_elective_selection_config esc
          WHERE esc.planning_cycle_id = $1
@@ -202,26 +285,11 @@ async fn load_window_for_student(
         ));
     }
 
-    // Extract per-program-level policy
-    let program_level = profile_program_level(&profile.degree)?;
-    let policy: serde_json::Value = row
-        .try_get("policy_by_program_level")
+    let policies: Value = row
+        .try_get("credit_range_policies")
         .map_err(|_| ApiError::Internal)?;
-    let minimum_target_credits = policy
-        .get(program_level)
-        .and_then(|p| p.get("minimum_target_credits"))
-        .and_then(|v| v.as_f64())
-        .unwrap_or(18.0);
-    let credit_basis_statuses = policy
-        .get(program_level)
-        .and_then(|p| p.get("credit_basis_statuses"))
-        .and_then(|v| v.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| v.as_str().map(str::to_owned))
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_else(|| vec!["ALLOCATED".to_owned(), "FORCED".to_owned()]);
+    let (minimum_target_credits, maximum_target_credits) =
+        resolve_credit_range(&policies, profile, student_id);
 
     Ok(SelectionWindow {
         planning_cycle_id,
@@ -233,10 +301,11 @@ async fn load_window_for_student(
         target_batches,
         target_students,
         minimum_target_credits,
+        maximum_target_credits,
         maximum_elective_count: row
             .try_get("maximum_elective_count")
             .map_err(|_| ApiError::Internal)?,
-        credit_basis_statuses,
+        credit_basis_statuses: vec!["ALLOCATED".to_owned(), "FORCED".to_owned()],
         group_rules: row.try_get("group_rules").map_err(|_| ApiError::Internal)?,
     })
 }
@@ -252,7 +321,7 @@ async fn load_window_for_student_tx(
     let row = sqlx::query(
         "SELECT esc.planning_cycle_id, esc.status, esc.opens_at, esc.closes_at,
                 esc.target_mode, esc.target_batches, esc.target_students,
-                esc.target_terms, esc.policy_by_program_level,
+                esc.target_terms, esc.credit_range_policies,
                 esc.maximum_elective_count, esc.group_rules
          FROM app.plan_elective_selection_config esc
          WHERE esc.planning_cycle_id = $1
@@ -300,25 +369,11 @@ async fn load_window_for_student_tx(
         ));
     }
 
-    let program_level = profile_program_level(&profile.degree)?;
-    let policy: serde_json::Value = row
-        .try_get("policy_by_program_level")
+    let policies: Value = row
+        .try_get("credit_range_policies")
         .map_err(|_| ApiError::Internal)?;
-    let minimum_target_credits = policy
-        .get(program_level)
-        .and_then(|p| p.get("minimum_target_credits"))
-        .and_then(|v| v.as_f64())
-        .unwrap_or(18.0);
-    let credit_basis_statuses = policy
-        .get(program_level)
-        .and_then(|p| p.get("credit_basis_statuses"))
-        .and_then(|v| v.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| v.as_str().map(str::to_owned))
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_else(|| vec!["ALLOCATED".to_owned(), "FORCED".to_owned()]);
+    let (minimum_target_credits, maximum_target_credits) =
+        resolve_credit_range(&policies, profile, student_id);
 
     Ok(SelectionWindow {
         planning_cycle_id,
@@ -330,10 +385,11 @@ async fn load_window_for_student_tx(
         target_batches,
         target_students,
         minimum_target_credits,
+        maximum_target_credits,
         maximum_elective_count: row
             .try_get("maximum_elective_count")
             .map_err(|_| ApiError::Internal)?,
-        credit_basis_statuses,
+        credit_basis_statuses: vec!["ALLOCATED".to_owned(), "FORCED".to_owned()],
         group_rules: row.try_get("group_rules").map_err(|_| ApiError::Internal)?,
     })
 }
@@ -628,7 +684,8 @@ async fn options(
                     "eligibleElectives": eligible_credits,
                     "selectedElectives": selected_credits,
                     "projectedTotal": base_credits + selected_credits,
-                    "minimumTarget": window.minimum_target_credits
+                    "minimumTarget": window.minimum_target_credits,
+                    "maximumTarget": window.maximum_target_credits
                 },
                 "selectionOpen": window.status == "OPEN"
                     && cycle_is_open(true, window.opens_at, window.closes_at, Utc::now())
@@ -902,6 +959,7 @@ async fn persist_selection(
             .and_then(|v| usize::try_from(v).ok()),
         base_credits + selected_credits,
         if submit { window.minimum_target_credits } else { 0.0 },
+        window.maximum_target_credits,
     )
     .map_err(ApiError::Validation)?;
 
@@ -938,7 +996,8 @@ async fn persist_selection(
         "baseCredits": base_credits,
         "selectedElectiveCredits": selected_credits,
         "projectedTotalCredits": base_credits + selected_credits,
-        "minimumTargetCredits": window.minimum_target_credits
+        "minimumTargetCredits": window.minimum_target_credits,
+        "maximumTargetCredits": window.maximum_target_credits
     });
 
     sqlx::query(
@@ -1223,4 +1282,57 @@ async fn record_missing_decision(
     .execute(&mut **transaction)
     .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{resolve_credit_range, StudentProfile};
+    use serde_json::json;
+
+    fn profile(minor: Option<&str>) -> StudentProfile {
+        StudentProfile {
+            batch: "UGLE2024".to_owned(),
+            major: Some("Computer Science".to_owned()),
+            secondary_major: None,
+            minor: minor.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn credit_range_resolution_prefers_student_then_exact_major_minor_then_batch() {
+        let policies = json!({
+            "default": { "minimum_credits": 16, "maximum_credits": 20 },
+            "batches": {
+                "UGLE2024": { "minimum_credits": 17, "maximum_credits": 21 }
+            },
+            "major_minor": [{
+                "major": "Computer Science",
+                "minor": "Design",
+                "minimum_credits": 18,
+                "maximum_credits": 22
+            }],
+            "students": {
+                "S100": { "minimum_credits": 19, "maximum_credits": 23 }
+            }
+        });
+
+        assert_eq!(
+            resolve_credit_range(&policies, &profile(Some("Design")), "S100"),
+            (19.0, 23.0)
+        );
+        assert_eq!(
+            resolve_credit_range(&policies, &profile(Some("design")), "S101"),
+            (18.0, 22.0)
+        );
+        assert_eq!(
+            resolve_credit_range(&policies, &profile(Some("UNDECLARED MINOR")), "S102"),
+            (17.0, 21.0)
+        );
+        assert_eq!(
+            resolve_credit_range(&json!({
+                "default": { "minimum_credits": 18, "maximum_credits": 1000 }
+            }), &profile(None), "S103"),
+            (18.0, 21.0)
+        );
+    }
 }

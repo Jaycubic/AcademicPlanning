@@ -34,8 +34,6 @@ import {
   Divider,
   SimpleGrid,
   Checkbox,
-  CheckboxGroup,
-  Stack,
   FormControl,
   FormLabel,
   FormHelperText,
@@ -45,9 +43,15 @@ import {
   NumberIncrementStepper,
   NumberDecrementStepper,
   Spinner,
-  Tag,
   Wrap,
   WrapItem,
+  Modal,
+  ModalOverlay,
+  ModalContent,
+  ModalHeader,
+  ModalBody,
+  ModalFooter,
+  ModalCloseButton,
 } from '@chakra-ui/react';
 import {
   ArrowDownTrayIcon,
@@ -73,6 +77,63 @@ import { StatusChip } from '../../StatusChip';
 import { notifyPlanningError } from '../../../../utils/planningToast';
 
 const PAGE_SIZE = 50;
+const DEFAULT_CREDIT_RANGE = { minimum_credits: 18, maximum_credits: 21 };
+
+function normalizeCreditRangePolicies(policies) {
+  const value = policies && typeof policies === 'object' ? policies : {};
+  return {
+    default: { ...DEFAULT_CREDIT_RANGE, ...(value.default || {}) },
+    batches: value.batches && typeof value.batches === 'object' ? value.batches : {},
+    major_minor: Array.isArray(value.major_minor) ? value.major_minor : [],
+    students: value.students && typeof value.students === 'object' ? value.students : {},
+  };
+}
+
+function formatKolkataDateTime(value) {
+  if (!value) return '';
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(value)).reduce((result, part) => {
+    result[part.type] = part.value;
+    return result;
+  }, {});
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+}
+
+function kolkataDateTimeToIso(value) {
+  if (!value) return undefined;
+  const [datePart, timePart] = value.split('T');
+  if (!datePart || !timePart) return undefined;
+  const [year, month, day] = datePart.split('-').map(Number);
+  const [hour, minute] = timePart.split(':').map(Number);
+  const wallTime = Date.UTC(year, month - 1, day, hour, minute);
+  const localParts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(wallTime)).reduce((result, part) => {
+    result[part.type] = part.value;
+    return result;
+  }, {});
+  const representedWallTime = Date.UTC(
+    Number(localParts.year),
+    Number(localParts.month) - 1,
+    Number(localParts.day),
+    Number(localParts.hour),
+    Number(localParts.minute)
+  );
+  return new Date(wallTime - (representedWallTime - wallTime)).toISOString();
+}
 
 const REASON_CODES = [
   { value: 'FACULTY_DISCUSSION', label: 'Faculty Discussion' },
@@ -97,6 +158,8 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
   const [preview, setPreview] = useState(null);
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
   const [isWindowActionBusy, setIsWindowActionBusy] = useState(false);
+  const timeSettingsDisclosure = useDisclosure();
+  const creditRangesDisclosure = useDisclosure();
 
   // Form fields for Window & Audience
   const [targetMode, setTargetMode] = useState('BATCHES');
@@ -106,10 +169,16 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
   const [opensAt, setOpensAt] = useState('');
   const [closesAt, setClosesAt] = useState('');
   const [maxElectives, setMaxElectives] = useState('');
-  const [ugMinCredits, setUgMinCredits] = useState(18);
-  const [bdesMinCredits, setBdesMinCredits] = useState(18);
-  const [pgMinCredits, setPgMinCredits] = useState(18);
-  const [mscMinCredits, setMscMinCredits] = useState(18);
+  const [creditRangePolicies, setCreditRangePolicies] = useState(normalizeCreditRangePolicies());
+  const [majorMinorScopes, setMajorMinorScopes] = useState([]);
+  const [studentScopeSearch, setStudentScopeSearch] = useState('');
+  const [studentScopeResults, setStudentScopeResults] = useState([]);
+  const [selectedCreditStudent, setSelectedCreditStudent] = useState('');
+  const [isCreditScopeLoading, setIsCreditScopeLoading] = useState(false);
+  const [creditRangeMinInput, setCreditRangeMinInput] = useState('18');
+  const [creditRangeMaxInput, setCreditRangeMaxInput] = useState('21');
+  const [selectedMajorMinor, setSelectedMajorMinor] = useState('');
+  const [creditRuleSaveTime, setCreditRuleSaveTime] = useState(null);
 
   // ── Courses tab data ─────────────────────────────────────────────────────
   const [coursesData, setCoursesData] = useState({ data: [], total: 0, page: 1, pages: 1 });
@@ -183,7 +252,7 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
 
   // ── 1. Fetch Configuration & Preview ──────────────────────────────────────
   const fetchConfig = useCallback(async () => {
-    if (!cycleId) return;
+    if (!cycleId) return false;
     setIsConfigLoading(true);
     try {
       const res = await electivesService.getSelectionConfig(cycleId);
@@ -218,21 +287,18 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
       }
 
       setStudentIdsInput((cfg.target_students || []).join(', '));
-      setOpensAt(cfg.opens_at ? cfg.opens_at.slice(0, 16) : '');
-      setClosesAt(cfg.closes_at ? cfg.closes_at.slice(0, 16) : '');
+      setOpensAt(formatKolkataDateTime(cfg.opens_at));
+      setClosesAt(formatKolkataDateTime(cfg.closes_at));
       setMaxElectives(cfg.maximum_elective_count ?? '');
-
-      const policies = cfg.policy_by_program_level || {};
-      setUgMinCredits(policies.UG?.minimum_target_credits ?? 18);
-      setBdesMinCredits(policies.BDES?.minimum_target_credits ?? 18);
-      setPgMinCredits(policies.PG?.minimum_target_credits ?? 18);
-      setMscMinCredits(policies.MSC?.minimum_target_credits ?? 18);
+      setCreditRangePolicies(normalizeCreditRangePolicies(cfg.credit_range_policies));
+      return true;
     } catch (e) {
-      console.warn('[ElectiveSelectionPanel] fetchConfig:', e.message);
+      notifyPlanningError(toast, e, 'Failed to load selection configuration');
+      return false;
     } finally {
       setIsConfigLoading(false);
     }
-  }, [cycleId]);
+  }, [cycleId, toast]);
 
   const fetchPreview = useCallback(async () => {
     if (!cycleId) return;
@@ -253,7 +319,7 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
   }, [fetchConfig, fetchPreview]);
 
   // ── Save Configuration ──────────────────────────────────────────────────
-  const handleSaveConfig = async () => {
+  const handleSaveConfig = async (closeSettings = null) => {
     if (!cycleId) return;
     setIsSavingConfig(true);
     try {
@@ -267,32 +333,99 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
         target_batches: selectedBatches,
         target_terms: selectedTerms,
         target_students: studentList,
-        opens_at: opensAt ? new Date(opensAt).toISOString() : undefined,
-        closes_at: closesAt ? new Date(closesAt).toISOString() : undefined,
+        opens_at: kolkataDateTimeToIso(opensAt),
+        closes_at: kolkataDateTimeToIso(closesAt),
         maximum_elective_count: maxElectives !== '' ? Number(maxElectives) : null,
-        policy_by_program_level: {
-          UG: { minimum_target_credits: Number(ugMinCredits) },
-          BDES: { minimum_target_credits: Number(bdesMinCredits) },
-          PG: { minimum_target_credits: Number(pgMinCredits) },
-          MSC: { minimum_target_credits: Number(mscMinCredits) },
-        },
+        credit_range_policies: creditRangePolicies,
       };
 
       await electivesService.saveSelectionConfig(cycleId, payload);
+      await fetchConfig();
+      await fetchPreview();
       setLastSavedTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+      setCreditRuleSaveTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+      if (closeSettings === 'TIME') timeSettingsDisclosure.onClose();
+      if (closeSettings === 'CREDIT') creditRangesDisclosure.onClose();
       toast({
         title: 'Selection configuration saved',
         status: 'success',
         duration: 3000,
       });
-      fetchConfig();
-      fetchPreview();
       onDataMutated?.();
     } catch (e) {
       notifyPlanningError(toast, e, 'Failed to save configuration');
     } finally {
       setIsSavingConfig(false);
     }
+  };
+
+  const openTimeSettings = async () => {
+    if (!(await fetchConfig())) return;
+    timeSettingsDisclosure.onOpen();
+  };
+
+  const openCreditRanges = async () => {
+    if (!(await fetchConfig())) return;
+    setIsCreditScopeLoading(true);
+    try {
+      const response = await electivesService.getCreditScopes(cycleId, { kind: 'MAJOR_MINOR' });
+      setMajorMinorScopes(response.data || []);
+    } catch (error) {
+      notifyPlanningError(toast, error, 'Could not load interdisciplinary credit scopes');
+    } finally {
+      setIsCreditScopeLoading(false);
+      creditRangesDisclosure.onOpen();
+    }
+  };
+
+  const searchCreditStudents = async () => {
+    if (!cycleId || studentScopeSearch.trim().length < 2) {
+      setStudentScopeResults([]);
+      return;
+    }
+    setIsCreditScopeLoading(true);
+    try {
+      const response = await electivesService.getCreditScopes(cycleId, {
+        kind: 'STUDENT',
+        search: studentScopeSearch.trim(),
+      });
+      setStudentScopeResults(response.data || []);
+    } catch (error) {
+      notifyPlanningError(toast, error, 'Could not search students for a credit override');
+    } finally {
+      setIsCreditScopeLoading(false);
+    }
+  };
+
+  const applyStudentCreditRange = () => {
+    if (!selectedCreditStudent) return;
+    setCreditRangePolicies(previous => ({
+      ...previous,
+      students: {
+        ...previous.students,
+        [selectedCreditStudent]: {
+          minimum_credits: Number(creditRangeMinInput),
+          maximum_credits: Number(creditRangeMaxInput),
+        },
+      },
+    }));
+  };
+
+  const applyMajorMinorCreditRange = () => {
+    if (!selectedMajorMinor) return;
+    const [major, minor] = selectedMajorMinor.split('\u0000');
+    setCreditRangePolicies(previous => {
+      const updated = previous.major_minor.filter(rule =>
+        !(rule.major === major && rule.minor === minor)
+      );
+      updated.push({
+        major,
+        minor,
+        minimum_credits: Number(creditRangeMinInput),
+        maximum_credits: Number(creditRangeMaxInput),
+      });
+      return { ...previous, major_minor: updated };
+    });
   };
 
   // ── Publish / Pause / Resume / Close ────────────────────────────────────
@@ -500,17 +633,19 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
               <Divider orientation="vertical" h="30px" />
               <Box>
                 <Text fontSize="xs" color="gray.500" fontWeight="bold">CONFIGURED BATCHES</Text>
-                <HStack spacing={1}>
-                  {scopeBatches.map((b) => (
-                    <Tag key={b} size="sm" colorScheme="blue" variant="subtle">
-                      {b}
-                    </Tag>
-                  ))}
-                </HStack>
+                <Text fontSize="sm" fontWeight="semibold" color="gray.800">
+                  {scopeBatches.length} batch{scopeBatches.length === 1 ? '' : 'es'} in scope
+                </Text>
               </Box>
             </HStack>
 
             <HStack spacing={2}>
+              <Button size="sm" variant="outline" onClick={openTimeSettings}>
+                Time Settings
+              </Button>
+              <Button size="sm" variant="outline" onClick={openCreditRanges}>
+                Credit Ranges
+              </Button>
               <Button
                 size="sm"
                 variant="outline"
@@ -560,7 +695,7 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
                 )}
               </Tab>
               <Tab fontWeight="medium" fontSize="sm">
-                Credit Shortfall{' '}
+                Credit Range Exceptions{' '}
                 {creditShortfall.length > 0 && (
                   <Badge ml={1.5} colorScheme="orange" borderRadius="full">
                     {creditShortfall.length}
@@ -673,282 +808,160 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
                     </Flex>
                   </Box>
 
-                  {/* Audience & Rule Form */}
-                  <SimpleGrid columns={{ base: 1, md: 2 }} spacing={6}>
-                    <VStack align="stretch" spacing={4}>
-                      <Flex justify="space-between" align="center" wrap="wrap" gap={2}>
-                        <Heading size="xs" color="gray.700" textTransform="uppercase">Audience Scope</Heading>
-                        {configData?.config?.isSaved ? (
-                          <Badge colorScheme="green" fontSize="2xs" px={2} py={0.5} borderRadius="full">
-                            ✓ Saved Configuration {configData?.config?.updated_at ? `(${new Date(configData.config.updated_at).toLocaleDateString()} ${new Date(configData.config.updated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})` : ''}
-                          </Badge>
-                        ) : (
-                          <Badge colorScheme="yellow" fontSize="2xs" px={2} py={0.5} borderRadius="full">
-                            Preloaded from Allocation (Click Save to Persist)
-                          </Badge>
-                        )}
-                      </Flex>
-
-                      <FormControl>
-                        <FormLabel fontSize="xs" fontWeight="bold">Targeting Mode</FormLabel>
-                        <Select
-                          size="sm"
-                          value={targetMode}
-                          onChange={(e) => setTargetMode(e.target.value)}
-                        >
-                          <option value="BATCHES">Selected Batches (preloaded from Cycle scope)</option>
-                          <option value="STUDENTS">Specific Student IDs</option>
-                          <option value="ALL">All Cohort Allocations in Cycle</option>
-                        </Select>
-                      </FormControl>
-
-                      {targetMode === 'BATCHES' && (
-                        <FormControl>
-                          <Flex justify="space-between" align="center" mb={1} wrap="wrap" gap={1}>
-                            <FormLabel fontSize="xs" fontWeight="bold" mb={0}>
-                              Target Batches ({selectedBatches.length} of {scopeBatches.length} selected)
-                            </FormLabel>
-                            <HStack spacing={2}>
-                              <Button
-                                size="xs"
-                                variant="link"
-                                colorScheme="blue"
-                                onClick={() => handleBatchesChange(scopeBatches)}
-                              >
-                                Select All Batches
-                              </Button>
-                              <Button
-                                size="xs"
-                                variant="link"
-                                colorScheme="gray"
-                                onClick={() => handleBatchesChange([])}
-                              >
-                                Clear Batches
-                              </Button>
-                            </HStack>
-                          </Flex>
-                          <CheckboxGroup
-                            value={selectedBatches}
-                            onChange={handleBatchesChange}
-                          >
-                            <Stack spacing={2} direction="row" wrap="wrap">
-                              {scopeBatches.map((b) => (
-                                <HStack
-                                  key={b}
-                                  spacing={1.5}
-                                  bg={selectedBatches.includes(b) ? 'blue.50' : 'gray.50'}
-                                  px={2}
-                                  py={1}
-                                  borderRadius="md"
-                                  border="1px solid"
-                                  borderColor={selectedBatches.includes(b) ? 'blue.200' : 'gray.200'}
-                                >
-                                  <Checkbox value={b} size="sm">
-                                    <Text fontSize="xs" fontWeight={selectedBatches.includes(b) ? 'semibold' : 'normal'}>
-                                      {b}
-                                    </Text>
-                                  </Checkbox>
-                                  <Button
-                                    size="2xs"
-                                    variant="ghost"
-                                    colorScheme="blue"
-                                    px={1}
-                                    py={0}
-                                    h="16px"
-                                    fontSize="10px"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleBatchesChange([b]);
-                                    }}
-                                    title={`Select only ${b} and align its semesters`}
-                                  >
-                                    only
-                                  </Button>
-                                </HStack>
-                              ))}
-                            </Stack>
-                          </CheckboxGroup>
-                          <FormHelperText fontSize="xs">
-                            Tip: Click "only" next to a batch to instantly focus on that cohort and its aligning semesters.
-                          </FormHelperText>
-                        </FormControl>
+                  <VStack align="stretch" spacing={4}>
+                    <Flex justify="space-between" align="center" wrap="wrap" gap={2}>
+                      <Heading size="xs" color="gray.700" textTransform="uppercase">Audience Scope</Heading>
+                      {configData?.config?.isSaved ? (
+                        <Badge colorScheme="green" fontSize="2xs" px={2} py={0.5} borderRadius="full">
+                          ✓ Saved {configData?.config?.updated_at ? `(${new Date(configData.config.updated_at).toLocaleDateString()} ${new Date(configData.config.updated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})` : ''}
+                        </Badge>
+                      ) : (
+                        <Badge colorScheme="yellow" fontSize="2xs" px={2} py={0.5} borderRadius="full">
+                          Preloaded from Allocation (save to persist)
+                        </Badge>
                       )}
+                    </Flex>
 
-                      {targetMode === 'STUDENTS' && (
-                        <FormControl>
-                          <FormLabel fontSize="xs" fontWeight="bold">Specific Student IDs (comma-separated)</FormLabel>
-                          <Input
-                            size="sm"
-                            value={studentIdsInput}
-                            onChange={(e) => setStudentIdsInput(e.target.value)}
-                            placeholder="e.g. 10001, 10002, 10003"
-                          />
-                          <FormHelperText fontSize="xs">
-                            Enter canonical student IDs belonging to this planning cycle.
-                          </FormHelperText>
-                        </FormControl>
-                      )}
+                    <FormControl maxW="520px">
+                      <FormLabel fontSize="xs" fontWeight="bold">Targeting Mode</FormLabel>
+                      <Select size="sm" value={targetMode} onChange={(e) => setTargetMode(e.target.value)}>
+                        <option value="BATCHES">Selected Batches (preloaded from Cycle scope)</option>
+                        <option value="STUDENTS">Specific Student IDs</option>
+                        <option value="ALL">All Batch Allocations in Cycle</option>
+                      </Select>
+                    </FormControl>
 
+                    {targetMode === 'BATCHES' && (
                       <FormControl>
-                        <Flex justify="space-between" align="center" mb={1} wrap="wrap" gap={1}>
+                        <Flex justify="space-between" align="center" mb={2} wrap="wrap" gap={2}>
                           <FormLabel fontSize="xs" fontWeight="bold" mb={0}>
-                            Target Semesters / Terms ({selectedTerms.length} of {alignedTerms.length} selected)
+                            Batches and their semesters ({selectedBatches.length} of {scopeBatches.length} selected)
                           </FormLabel>
-                          <HStack spacing={2}>
-                            <Button
-                              size="xs"
-                              variant="link"
-                              colorScheme="blue"
-                              onClick={() => setSelectedTerms(alignedTerms)}
-                              isDisabled={alignedTerms.length === 0}
-                            >
-                              Select All
+                          <HStack spacing={3}>
+                            <Button size="xs" variant="link" colorScheme="blue" onClick={() => handleBatchesChange(scopeBatches)}>
+                              Select all batches
                             </Button>
-                            <Button
-                              size="xs"
-                              variant="link"
-                              colorScheme="gray"
-                              onClick={() => setSelectedTerms([])}
-                              isDisabled={alignedTerms.length === 0}
-                            >
-                              Clear All
+                            <Button size="xs" variant="link" colorScheme="gray" onClick={() => handleBatchesChange([])}>
+                              Clear batches
+                            </Button>
+                            <Button size="xs" variant="link" colorScheme="blue" onClick={() => setSelectedTerms(alignedTerms)}>
+                              Select all terms
+                            </Button>
+                            <Button size="xs" variant="link" colorScheme="gray" onClick={() => setSelectedTerms([])}>
+                              Clear terms
                             </Button>
                           </HStack>
                         </Flex>
-                        {alignedTerms.length === 0 ? (
+                        {scopeBatches.length === 0 ? (
                           <Alert status="info" size="sm" py={2} borderRadius="md">
                             <AlertIcon />
-                            <Text fontSize="xs">No semesters found in the allocated data for this planning cycle.</Text>
+                            <Text fontSize="xs">No batches are configured for this planning cycle.</Text>
                           </Alert>
                         ) : (
-                          <CheckboxGroup
-                            value={selectedTerms}
-                            onChange={(values) => setSelectedTerms(values)}
-                          >
-                            <Stack spacing={2} direction="row" wrap="wrap">
-                              {alignedTerms.map((t) => {
-                                const bTerms = configData?.batchTerms || {};
-                                const matchingBatches = selectedBatches.filter(b => {
-                                  const terms = bTerms[b] || bTerms[(b || '').replace(/\s+/g, '').toUpperCase()] || [];
-                                  return terms.includes(t);
-                                });
-                                return (
-                                  <HStack
-                                    key={t}
-                                    spacing={1.5}
-                                    bg={selectedTerms.includes(t) ? 'teal.50' : 'gray.50'}
-                                    px={2}
-                                    py={1}
-                                    borderRadius="md"
-                                    border="1px solid"
-                                    borderColor={selectedTerms.includes(t) ? 'teal.200' : 'gray.200'}
-                                  >
-                                    <Checkbox value={t} size="sm">
-                                      <Text fontSize="xs" fontWeight={selectedTerms.includes(t) ? 'semibold' : 'normal'}>
-                                        {t}
-                                      </Text>
-                                    </Checkbox>
-                                    {matchingBatches.length > 0 && (
-                                      <Badge colorScheme="purple" fontSize="2xs" variant="subtle" px={1}>
-                                        {matchingBatches.length <= 2 ? matchingBatches.join(', ') : `${matchingBatches.length} batches`}
-                                      </Badge>
-                                    )}
-                                  </HStack>
-                                );
-                              })}
-                            </Stack>
-                          </CheckboxGroup>
+                          <Box border="1px solid" borderColor="gray.200" borderRadius="md" overflowX="auto">
+                            <Table size="sm" variant="simple">
+                              <Thead bg="gray.50">
+                                <Tr>
+                                  <Th w="260px">Batch</Th>
+                                  <Th>Semesters / Terms</Th>
+                                </Tr>
+                              </Thead>
+                              <Tbody>
+                                {scopeBatches.map(batch => {
+                                  const batchTerms = configData?.batchTerms || {};
+                                  const normalizedBatch = (batch || '').replace(/\s+/g, '').toUpperCase();
+                                  const terms = batchTerms[batch]
+                                    || batchTerms[normalizedBatch]
+                                    || [];
+                                  const isBatchSelected = selectedBatches.includes(batch);
+                                  return (
+                                    <Tr key={batch} bg={isBatchSelected ? 'white' : 'gray.50'}>
+                                      <Td>
+                                        <HStack justify="space-between">
+                                          <Checkbox
+                                            isChecked={isBatchSelected}
+                                            onChange={event => {
+                                              const next = event.target.checked
+                                                ? [...selectedBatches, batch]
+                                                : selectedBatches.filter(value => value !== batch);
+                                              handleBatchesChange(next);
+                                            }}
+                                          >
+                                            <Text fontSize="sm" fontWeight="semibold">{batch}</Text>
+                                          </Checkbox>
+                                          <Button
+                                            size="xs"
+                                            variant="ghost"
+                                            onClick={() => handleBatchesChange([batch])}
+                                            title={`Select only ${batch}`}
+                                          >
+                                            Only
+                                          </Button>
+                                        </HStack>
+                                      </Td>
+                                      <Td>
+                                        {terms.length === 0 ? (
+                                          <Text fontSize="xs" color="gray.500">No allocated semesters</Text>
+                                        ) : (
+                                          <Wrap spacing={2}>
+                                            {terms.map(term => (
+                                              <WrapItem key={`${batch}-${term}`}>
+                                                <Checkbox
+                                                  size="sm"
+                                                  isChecked={selectedTerms.includes(term)}
+                                                  isDisabled={!isBatchSelected}
+                                                  onChange={event => {
+                                                    setSelectedTerms(previous => event.target.checked
+                                                      ? [...new Set([...previous, term])]
+                                                      : previous.filter(value => value !== term));
+                                                  }}
+                                                >
+                                                  <Text fontSize="xs">{term}</Text>
+                                                </Checkbox>
+                                              </WrapItem>
+                                            ))}
+                                          </Wrap>
+                                        )}
+                                      </Td>
+                                    </Tr>
+                                  );
+                                })}
+                              </Tbody>
+                            </Table>
+                          </Box>
                         )}
                         <FormHelperText fontSize="xs">
-                          Semesters populated directly from the allocated cohort data in this planning cycle.
+                          Terms with the same label across batches share one selection. Only checked batches and terms are included.
                         </FormHelperText>
                       </FormControl>
-                    </VStack>
+                    )}
 
-                    <VStack align="stretch" spacing={4}>
-                      <Heading size="xs" color="gray.700" textTransform="uppercase">Window Timestamps & Credit Target</Heading>
-
-                      <HStack spacing={3}>
-                        <FormControl>
-                          <FormLabel fontSize="xs" fontWeight="bold">Opens At (Asia/Kolkata)</FormLabel>
-                          <Input
-                            size="sm"
-                            type="datetime-local"
-                            value={opensAt}
-                            onChange={(e) => setOpensAt(e.target.value)}
-                          />
-                        </FormControl>
-                        <FormControl>
-                          <FormLabel fontSize="xs" fontWeight="bold">Closes At (Asia/Kolkata)</FormLabel>
-                          <Input
-                            size="sm"
-                            type="datetime-local"
-                            value={closesAt}
-                            onChange={(e) => setClosesAt(e.target.value)}
-                          />
-                        </FormControl>
-                      </HStack>
-
-                      <FormControl>
-                        <FormLabel fontSize="xs" fontWeight="bold">Maximum Electives per Student (optional)</FormLabel>
+                    {targetMode === 'STUDENTS' && (
+                      <FormControl maxW="700px">
+                        <FormLabel fontSize="xs" fontWeight="bold">Specific Student IDs (comma-separated)</FormLabel>
                         <Input
                           size="sm"
-                          type="number"
-                          value={maxElectives}
-                          onChange={(e) => setMaxElectives(e.target.value)}
-                          placeholder="e.g. 2 (leave blank for unconstrained)"
+                          value={studentIdsInput}
+                          onChange={(e) => setStudentIdsInput(e.target.value)}
+                          placeholder="e.g. 10001, 10002, 10003"
                         />
+                        <FormHelperText fontSize="xs">
+                          Enter canonical student IDs belonging to this planning cycle.
+                        </FormHelperText>
                       </FormControl>
+                    )}
 
-                      <Box p={3} bg="gray.50" borderRadius="md" border="1px solid" borderColor="gray.200">
-                        <Text fontSize="xs" fontWeight="bold" color="gray.700" mb={2}>
-                          Minimum Target Credits by Program Level
-                        </Text>
-                        <SimpleGrid columns={2} spacing={2}>
-                          <HStack justify="space-between">
-                            <Text fontSize="xs">UG Target:</Text>
-                            <Input
-                              size="xs"
-                              w="70px"
-                              type="number"
-                              value={ugMinCredits}
-                              onChange={(e) => setUgMinCredits(e.target.value)}
-                            />
-                          </HStack>
-                          <HStack justify="space-between">
-                            <Text fontSize="xs">BDES Target:</Text>
-                            <Input
-                              size="xs"
-                              w="70px"
-                              type="number"
-                              value={bdesMinCredits}
-                              onChange={(e) => setBdesMinCredits(e.target.value)}
-                            />
-                          </HStack>
-                          <HStack justify="space-between">
-                            <Text fontSize="xs">PG Target:</Text>
-                            <Input
-                              size="xs"
-                              w="70px"
-                              type="number"
-                              value={pgMinCredits}
-                              onChange={(e) => setPgMinCredits(e.target.value)}
-                            />
-                          </HStack>
-                          <HStack justify="space-between">
-                            <Text fontSize="xs">MSC Target:</Text>
-                            <Input
-                              size="xs"
-                              w="70px"
-                              type="number"
-                              value={mscMinCredits}
-                              onChange={(e) => setMscMinCredits(e.target.value)}
-                            />
-                          </HStack>
-                        </SimpleGrid>
-                      </Box>
-                    </VStack>
-                  </SimpleGrid>
+                    <FormControl maxW="360px">
+                      <FormLabel fontSize="xs" fontWeight="bold">Maximum Electives per Student (optional)</FormLabel>
+                      <Input
+                        size="sm"
+                        type="number"
+                        value={maxElectives}
+                        onChange={(e) => setMaxElectives(e.target.value)}
+                        placeholder="Leave blank for unconstrained"
+                      />
+                    </FormControl>
+                  </VStack>
 
                   <HStack spacing={3} pt={2} align="center">
                     <Button
@@ -957,7 +970,7 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
                       onClick={handleSaveConfig}
                       isLoading={isSavingConfig}
                     >
-                      Save Selection Configuration
+                      Save Audience Settings
                     </Button>
                     {lastSavedTime && (
                       <Text fontSize="xs" color="green.600" fontWeight="semibold">
@@ -1211,9 +1224,9 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
                   <Alert status="warning" size="sm" borderRadius="md">
                     <AlertIcon />
                     <Box fontSize="xs">
-                      <AlertTitle>Credit Shortfall Roster</AlertTitle>
+                      <AlertTitle>Credit Range Exceptions</AlertTitle>
                       <AlertDescription>
-                        Students whose projected total credits (core + selected electives) are below the target minimum (18 credits).
+                        Students whose per-semester projected total (core + selected electives) is below the minimum or above the maximum configured range.
                       </AlertDescription>
                     </Box>
                   </Alert>
@@ -1228,20 +1241,21 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
                           <Th isNumeric>Core Credits</Th>
                           <Th isNumeric>Elective Credits</Th>
                           <Th isNumeric>Total</Th>
-                          <Th isNumeric>Shortfall</Th>
+                          <Th isNumeric>Range</Th>
+                          <Th isNumeric>Outside By</Th>
                         </Tr>
                       </Thead>
                       <Tbody>
                         {isShortfallLoading ? (
                           <Tr>
-                            <Td colSpan={7} textAlign="center" py={6}>
+                            <Td colSpan={8} textAlign="center" py={6}>
                               <Spinner size="sm" mr={2} /> Loading credit shortfall...
                             </Td>
                           </Tr>
                         ) : creditShortfall.length === 0 ? (
                           <Tr>
-                            <Td colSpan={7} textAlign="center" py={6} color="green.600" fontWeight="medium">
-                              ✓ All targeted students meet or exceed the credit threshold.
+                            <Td colSpan={8} textAlign="center" py={6} color="green.600" fontWeight="medium">
+                              ✓ All students are within their configured per-semester credit range.
                             </Td>
                           </Tr>
                         ) : (
@@ -1253,8 +1267,14 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
                               <Td fontSize="xs" isNumeric>{s.core_credits || 0}</Td>
                               <Td fontSize="xs" isNumeric>{s.elective_credits || 0}</Td>
                               <Td fontSize="xs" isNumeric fontWeight="bold">{s.total_credits || 0}</Td>
-                              <Td fontSize="xs" isNumeric color="red.600" fontWeight="bold">
-                                -{s.shortfall || 0}
+                              <Td fontSize="xs" isNumeric>{s.minimum_target_credits}–{s.maximum_target_credits}</Td>
+                              <Td
+                                fontSize="xs"
+                                isNumeric
+                                color={s.overage > 0 ? 'red.600' : 'orange.600'}
+                                fontWeight="bold"
+                              >
+                                {s.overage > 0 ? `+${s.overage}` : `-${s.shortfall}`}
                               </Td>
                             </Tr>
                           ))
@@ -1278,6 +1298,311 @@ export function ElectiveSelectionPanel({ cycle, stage, onDataMutated }) {
         scopeBatches={scopeBatches}
         isLoading={isForcing}
       />
+
+      <Modal isOpen={timeSettingsDisclosure.isOpen} onClose={timeSettingsDisclosure.onClose} size="md">
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader>Selection Window Time</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            <VStack align="stretch" spacing={4}>
+              <Text fontSize="sm" color="gray.600">
+                Edit the saved opening and closing times for this selection window.
+              </Text>
+              <FormControl>
+                <FormLabel fontSize="sm">Opens At (Asia/Kolkata)</FormLabel>
+                <Input
+                  type="datetime-local"
+                  value={opensAt}
+                  onChange={event => setOpensAt(event.target.value)}
+                />
+              </FormControl>
+              <FormControl>
+                <FormLabel fontSize="sm">Closes At (Asia/Kolkata)</FormLabel>
+                <Input
+                  type="datetime-local"
+                  value={closesAt}
+                  onChange={event => setClosesAt(event.target.value)}
+                />
+              </FormControl>
+              {configData?.config?.updated_at && (
+                <Text fontSize="xs" color="gray.500">
+                  Last saved {new Date(configData.config.updated_at).toLocaleString()}
+                </Text>
+              )}
+            </VStack>
+          </ModalBody>
+          <ModalFooter gap={2}>
+            <Button variant="ghost" onClick={timeSettingsDisclosure.onClose}>Cancel</Button>
+            <Button colorScheme="blue" onClick={() => handleSaveConfig('TIME')} isLoading={isSavingConfig}>
+              Save Time Settings
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      <Modal
+        isOpen={creditRangesDisclosure.isOpen}
+        onClose={creditRangesDisclosure.onClose}
+        size="5xl"
+        scrollBehavior="inside"
+      >
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader>Semester Credit Ranges</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            <VStack align="stretch" spacing={4}>
+              <Alert status="info" borderRadius="md">
+                <AlertIcon />
+                <Text fontSize="sm">
+                  Each semester’s range applies to core credits plus selected elective credits. Overrides resolve in this order:
+                  student, exact Major + Minor combination, batch, then the default range of 18–21.
+                </Text>
+              </Alert>
+              <Tabs colorScheme="blue" isLazy>
+                <TabList>
+                  <Tab>Batch ranges</Tab>
+                  <Tab>Interdisciplinary combinations</Tab>
+                  <Tab>Student overrides</Tab>
+                </TabList>
+                <TabPanels>
+                  <TabPanel px={0}>
+                    <Text fontSize="sm" color="gray.600" mb={3}>
+                      Set a minimum and maximum total for every batch. The values apply independently to each semester.
+                    </Text>
+                    <Box border="1px solid" borderColor="gray.200" borderRadius="md" overflowX="auto">
+                      <Table size="sm">
+                        <Thead bg="gray.50">
+                          <Tr>
+                            <Th>Batch</Th>
+                            <Th isNumeric>Minimum total credits</Th>
+                            <Th isNumeric>Maximum total credits</Th>
+                          </Tr>
+                        </Thead>
+                        <Tbody>
+                          {scopeBatches.map(batch => {
+                            const range = creditRangePolicies.batches[batch] || creditRangePolicies.default;
+                            return (
+                              <Tr key={batch}>
+                                <Td fontWeight="semibold">{batch}</Td>
+                                {['minimum_credits', 'maximum_credits'].map(field => (
+                                  <Td key={field} isNumeric>
+                                    <Input
+                                      size="sm"
+                                      type="number"
+                                      min="0"
+                                      max="999"
+                                      step="0.5"
+                                      w="110px"
+                                      value={range[field]}
+                                      aria-label={`${batch} ${field}`}
+                                      onChange={event => {
+                                        const number = Number(event.target.value);
+                                        setCreditRangePolicies(previous => ({
+                                          ...previous,
+                                          batches: {
+                                            ...previous.batches,
+                                            [batch]: {
+                                              ...(previous.batches[batch] || previous.default),
+                                              [field]: Number.isFinite(number) ? number : 0,
+                                            },
+                                          },
+                                        }));
+                                      }}
+                                    />
+                                  </Td>
+                                ))}
+                              </Tr>
+                            );
+                          })}
+                        </Tbody>
+                      </Table>
+                    </Box>
+                  </TabPanel>
+
+                  <TabPanel px={0}>
+                    <Text fontSize="sm" color="gray.600" mb={3}>
+                      Configure a range for an exact primary Major + Minor pair. Students without a declared minor continue to use their batch range.
+                    </Text>
+                    <SimpleGrid columns={{ base: 1, md: 4 }} spacing={3} alignItems="end" mb={4}>
+                      <FormControl gridColumn={{ md: 'span 2' }}>
+                        <FormLabel fontSize="sm">Major + Minor</FormLabel>
+                        <Select
+                          value={selectedMajorMinor}
+                          onChange={event => {
+                            const value = event.target.value;
+                            setSelectedMajorMinor(value);
+                            const scope = majorMinorScopes[Number(value)];
+                            const rule = creditRangePolicies.major_minor.find(item =>
+                              item.major === scope?.major && item.minor === scope?.minor
+                            );
+                            setCreditRangeMinInput(String(rule?.minimum_credits ?? creditRangePolicies.default.minimum_credits));
+                            setCreditRangeMaxInput(String(rule?.maximum_credits ?? creditRangePolicies.default.maximum_credits));
+                          }}
+                          placeholder={isCreditScopeLoading ? 'Loading combinations...' : 'Select a combination'}
+                        >
+                          {majorMinorScopes.map((scope, index) => (
+                            <option key={`${scope.major}||${scope.minor}`} value={String(index)}>
+                              {scope.major} + {scope.minor} ({scope.student_count} students)
+                            </option>
+                          ))}
+                        </Select>
+                      </FormControl>
+                      <FormControl>
+                        <FormLabel fontSize="sm">Minimum</FormLabel>
+                        <Input type="number" min="0" max="999" step="0.5" value={creditRangeMinInput} onChange={event => setCreditRangeMinInput(event.target.value)} />
+                      </FormControl>
+                      <FormControl>
+                        <FormLabel fontSize="sm">Maximum</FormLabel>
+                        <Input type="number" min="0" max="999" step="0.5" value={creditRangeMaxInput} onChange={event => setCreditRangeMaxInput(event.target.value)} />
+                      </FormControl>
+                    </SimpleGrid>
+                    <Button
+                      size="sm"
+                      colorScheme="blue"
+                      mb={4}
+                      onClick={applyMajorMinorCreditRange}
+                      isDisabled={!selectedMajorMinor}
+                    >
+                      Add / Update Combination
+                    </Button>
+                    <Table size="sm">
+                      <Thead bg="gray.50">
+                        <Tr>
+                          <Th>Major + Minor</Th>
+                          <Th isNumeric>Minimum</Th>
+                          <Th isNumeric>Maximum</Th>
+                          <Th />
+                        </Tr>
+                      </Thead>
+                      <Tbody>
+                        {creditRangePolicies.major_minor.map(rule => (
+                          <Tr key={`${rule.major}||${rule.minor}`}>
+                            <Td>{rule.major} + {rule.minor}</Td>
+                            <Td isNumeric>{rule.minimum_credits}</Td>
+                            <Td isNumeric>{rule.maximum_credits}</Td>
+                            <Td isNumeric>
+                              <Button
+                                size="xs"
+                                colorScheme="red"
+                                variant="ghost"
+                                onClick={() => setCreditRangePolicies(previous => ({
+                                  ...previous,
+                                  major_minor: previous.major_minor.filter(item =>
+                                    !(item.major === rule.major && item.minor === rule.minor)
+                                  ),
+                                }))}
+                              >
+                                Remove
+                              </Button>
+                            </Td>
+                          </Tr>
+                        ))}
+                      </Tbody>
+                    </Table>
+                  </TabPanel>
+
+                  <TabPanel px={0}>
+                    <Text fontSize="sm" color="gray.600" mb={3}>
+                      Search a student by ID or name, then assign a range that overrides their batch and Major + Minor settings.
+                    </Text>
+                    <HStack align="end" spacing={3} mb={4} wrap="wrap">
+                      <FormControl maxW="360px">
+                        <FormLabel fontSize="sm">Find Student</FormLabel>
+                        <Input
+                          value={studentScopeSearch}
+                          onChange={event => setStudentScopeSearch(event.target.value)}
+                          onKeyDown={event => event.key === 'Enter' && searchCreditStudents()}
+                          placeholder="Enter at least 2 characters"
+                        />
+                      </FormControl>
+                      <Button onClick={searchCreditStudents} isLoading={isCreditScopeLoading}>
+                        Search
+                      </Button>
+                      <FormControl maxW="360px">
+                        <FormLabel fontSize="sm">Student</FormLabel>
+                        <Select
+                          value={selectedCreditStudent}
+                          onChange={event => {
+                            const studentId = event.target.value;
+                            setSelectedCreditStudent(studentId);
+                            const range = creditRangePolicies.students[studentId] || creditRangePolicies.default;
+                            setCreditRangeMinInput(String(range.minimum_credits));
+                            setCreditRangeMaxInput(String(range.maximum_credits));
+                          }}
+                          placeholder="Select a student"
+                        >
+                          {studentScopeResults.map(student => (
+                            <option key={student.student_id} value={student.student_id}>
+                              {student.student_name} — {student.student_id}
+                            </option>
+                          ))}
+                        </Select>
+                      </FormControl>
+                    </HStack>
+                    <HStack align="end" spacing={3} mb={4}>
+                      <FormControl maxW="160px">
+                        <FormLabel fontSize="sm">Minimum</FormLabel>
+                        <Input type="number" min="0" max="999" step="0.5" value={creditRangeMinInput} onChange={event => setCreditRangeMinInput(event.target.value)} />
+                      </FormControl>
+                      <FormControl maxW="160px">
+                        <FormLabel fontSize="sm">Maximum</FormLabel>
+                        <Input type="number" min="0" max="999" step="0.5" value={creditRangeMaxInput} onChange={event => setCreditRangeMaxInput(event.target.value)} />
+                      </FormControl>
+                      <Button colorScheme="blue" onClick={applyStudentCreditRange} isDisabled={!selectedCreditStudent}>
+                        Add / Update Student
+                      </Button>
+                    </HStack>
+                    <Table size="sm">
+                      <Thead bg="gray.50">
+                        <Tr>
+                          <Th>Student ID</Th>
+                          <Th isNumeric>Minimum</Th>
+                          <Th isNumeric>Maximum</Th>
+                          <Th />
+                        </Tr>
+                      </Thead>
+                      <Tbody>
+                        {Object.entries(creditRangePolicies.students).map(([studentId, range]) => (
+                          <Tr key={studentId}>
+                            <Td>{studentId}</Td>
+                            <Td isNumeric>{range.minimum_credits}</Td>
+                            <Td isNumeric>{range.maximum_credits}</Td>
+                            <Td isNumeric>
+                              <Button
+                                size="xs"
+                                colorScheme="red"
+                                variant="ghost"
+                                onClick={() => setCreditRangePolicies(previous => {
+                                  const students = { ...previous.students };
+                                  delete students[studentId];
+                                  return { ...previous, students };
+                                })}
+                              >
+                                Remove
+                              </Button>
+                            </Td>
+                          </Tr>
+                        ))}
+                      </Tbody>
+                    </Table>
+                  </TabPanel>
+                </TabPanels>
+              </Tabs>
+            </VStack>
+          </ModalBody>
+          <ModalFooter gap={2}>
+            {creditRuleSaveTime && (
+              <Text fontSize="xs" color="green.600" mr="auto">Saved at {creditRuleSaveTime}</Text>
+            )}
+            <Button variant="ghost" onClick={creditRangesDisclosure.onClose}>Cancel</Button>
+            <Button colorScheme="blue" onClick={() => handleSaveConfig('CREDIT')} isLoading={isSavingConfig}>
+              Save Credit Ranges
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
 
       {/* Reason Dialog for Course Drop/Reactivation */}
       <ReasonDialog

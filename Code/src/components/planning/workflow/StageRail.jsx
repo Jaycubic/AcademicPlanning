@@ -17,7 +17,7 @@ import {
 import { StatusChip } from '../StatusChip.jsx';
 
 /**
- * Vertical Stepper rail for the 9 workflow stages.
+ * Vertical Stepper rail for the 8 workflow stages.
  * Shows status chip, lock icon for blocked stages, and ⚠ for stale stages.
  */
 export function StageRail({

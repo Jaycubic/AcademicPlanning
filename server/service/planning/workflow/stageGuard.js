@@ -54,6 +54,16 @@ async function assertEditable(cycleId, stageKey) {
     throw error;
   }
 
+  if (['ALLOCATION', 'COURSE_REVIEW', 'ELECTIVES'].includes(stageKey)) {
+    const capacityStage = allStages.find(candidate => candidate.stage_key === 'CAPACITY');
+    if (capacityStage?.status === 'COMPLETED') {
+      const error = new Error('Capacity Planning is complete. Reopen Capacity Planning before changing Allocate data.');
+      error.status = 409;
+      error.code = 'STAGE_LOCKED';
+      throw error;
+    }
+  }
+
   // Upstream gating check
   const upstreams = STAGE_UPSTREAM_MAP[stageKey] || [];
   if (upstreams.length > 0) {

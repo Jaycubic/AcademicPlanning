@@ -1,7 +1,12 @@
 // server/service/planning/workflow/stageService.js
 'use strict';
 
-const { STAGE_DEFINITIONS, STAGE_KEYS, STAGE_UPSTREAM_MAP } = require('./stageDefinitions');
+const {
+  STAGE_DEFINITIONS,
+  STAGE_KEYS,
+  STAGE_UPSTREAM_MAP,
+  STAGE_STALE_UPSTREAM_MAP,
+} = require('./stageDefinitions');
 const { logAudit } = require('../auditLogger');
 
 /**
@@ -16,7 +21,11 @@ const { logAudit } = require('../auditLogger');
  * @param {object} [upstreamMap] - Custom or default STAGE_UPSTREAM_MAP
  * @returns {Array<object>} Enriched stages sorted by order
  */
-function enrichStages(stageRows, upstreamMap = STAGE_UPSTREAM_MAP) {
+function enrichStages(
+  stageRows,
+  upstreamMap = STAGE_UPSTREAM_MAP,
+  staleUpstreamMap = STAGE_STALE_UPSTREAM_MAP
+) {
   const stageMap = new Map();
   for (const s of stageRows) {
     const raw = typeof s.toJSON === 'function' ? s.toJSON() : s;
@@ -53,7 +62,7 @@ function enrichStages(stageRows, upstreamMap = STAGE_UPSTREAM_MAP) {
     let isStale = false;
     if (existing.status !== 'NOT_STARTED') {
       const captured = existing.upstream_versions || {};
-      for (const upKey of upstreams) {
+      for (const upKey of staleUpstreamMap[def.key] || upstreams) {
         const currentVersion = versionMap.get(upKey) || 0;
         const capturedVersion = captured[upKey] !== undefined ? captured[upKey] : 0;
         if (currentVersion > capturedVersion) {
@@ -110,7 +119,7 @@ function canCompleteStage(stageKey, stageRows, upstreamMap = STAGE_UPSTREAM_MAP)
 }
 
 /**
- * Ensures all 9 stages exist for a given cycle.
+ * Ensures all 8 stages exist for a given cycle.
  */
 async function ensureStagesInitialized(cycleId, tx = null) {
   const { PlanStageState } = require('../../../models/planning');
@@ -276,6 +285,15 @@ async function startStage(cycleId, stageKey, user) {
  * Concurrency: executes in a transaction with SELECT ... FOR UPDATE.
  */
 async function completeStage(cycleId, stageKey, user, { note = '' } = {}) {
+  if (['ALLOCATION', 'COURSE_REVIEW', 'ELECTIVES'].includes(stageKey)) {
+    const error = new Error(
+      'Allocation, Course Review, and Student Electives are working steps. Complete the Allocate flow in Capacity Planning.'
+    );
+    error.status = 409;
+    error.code = 'STAGE_COMPLETION_DEFERRED';
+    throw error;
+  }
+
   const { PlanCycle, PlanStageState } = require('../../../models/planning');
   const sequelize = PlanCycle.sequelize;
 
@@ -312,7 +330,7 @@ async function completeStage(cycleId, stageKey, user, { note = '' } = {}) {
     }
 
     // Snapshot current versions of all upstream dependencies
-    const upstreams = STAGE_UPSTREAM_MAP[stageKey] || [];
+    const upstreams = STAGE_STALE_UPSTREAM_MAP[stageKey] || STAGE_UPSTREAM_MAP[stageKey] || [];
     const upstreamVersions = {};
     for (const upKey of upstreams) {
       const upStage = allStages.find(s => s.stage_key === upKey);

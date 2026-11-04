@@ -26,7 +26,7 @@ describe('SetupStage', () => {
     updateSetup.mockReset();
   });
 
-  it('separates scope, attribute classification, and readiness into tabs', async () => {
+  it('shows batch scope, negative cross-listing, and readiness without a Course Rules tab', async () => {
     getSetup.mockResolvedValue({
       data: {
         academic_year: 'AY 2027-28',
@@ -51,10 +51,8 @@ describe('SetupStage', () => {
     expect(await screen.findByText('UGLE2026')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Select all eligible' })).toBeEnabled();
 
-    fireEvent.click(screen.getByRole('tab', { name: /Course rules/ }));
-    expect(screen.getByText(/These lists classify Annexure attribute labels as CORE or ELECTIVE/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Move Core to elective' }));
-    expect(screen.getByRole('button', { name: 'Move Core to core' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Negative Cross-Listing/ })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /Course rules/ })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: /Data readiness/ }));
     expect(screen.getByText('Students Without Declared Major')).toBeInTheDocument();
@@ -62,6 +60,56 @@ describe('SetupStage', () => {
     expect(examplesButton).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(examplesButton);
     expect(screen.getByText('S1 - Student (UGLE2026)')).toBeInTheDocument();
+  });
+
+  it('saves batch scope without overwriting backend course-rule defaults', async () => {
+    getSetup.mockResolvedValue({
+      data: {
+        scope: {
+          in_scope: [{ batch: 'UGLE2026', total_students: 853, with_major: 846, without_major: 7 }],
+          selected_batches: ['UGLE2026'],
+          missing_annexure: [],
+          missing_students: [],
+        },
+        attributeRules: { mandatory: ['Core'], elective: ['Elective'] },
+        readiness: [],
+      },
+    });
+    updateSetup.mockResolvedValue({ data: { scope: { selected_batches: ['UGLE2026'] } } });
+    renderSetup();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Save setup' }));
+    await waitFor(() => {
+      expect(updateSetup).toHaveBeenCalledWith(1, {
+        batches: ['UGLE2026'],
+        excludeCompleted: true,
+      });
+    });
+  });
+
+  it('shows a helpful wait message while a large batch dataset is loading', async () => {
+    let finishLoading;
+    getSetup.mockReturnValue(new Promise((resolve) => {
+      finishLoading = resolve;
+    }));
+    renderSetup();
+
+    expect(await screen.findByText('Preparing your planning batches')).toBeInTheDocument();
+    expect(screen.getByText('Please wait while we load the eligible batches.')).toBeInTheDocument();
+
+    finishLoading({
+      data: {
+        scope: {
+          in_scope: [{ batch: 'UGLE2026', total_students: 853, with_major: 846, without_major: 7 }],
+          selected_batches: ['UGLE2026'],
+          missing_annexure: [],
+          missing_students: [],
+        },
+        attributeRules: { mandatory: [], elective: [] },
+        readiness: [],
+      },
+    });
+    expect(await screen.findByText('UGLE2026')).toBeInTheDocument();
   });
 
   it('explains why selecting batches is disabled when none are eligible', async () => {
@@ -80,9 +128,9 @@ describe('SetupStage', () => {
     });
     renderSetup();
 
-    expect(await screen.findByText('No eligible cohorts found')).toBeInTheDocument();
+    expect(await screen.findByText('No eligible batches found')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Select all eligible' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: /Cohorts excluded from selection/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Batches excluded from selection/ }));
     await waitFor(() => expect(screen.getByText('27 students · no Annexure courses')).toBeInTheDocument());
   });
 

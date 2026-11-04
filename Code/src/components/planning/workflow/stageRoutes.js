@@ -1,6 +1,6 @@
 export const STAGE_ROUTE_MAP = {
   setup: 'SETUP',
-  crosslist: 'CROSSLIST',
+  crosslist: 'SETUP',
   allocation: 'ALLOCATION',
   review: 'COURSE_REVIEW',
   electives: 'ELECTIVES',
@@ -13,6 +13,7 @@ export const STAGE_ROUTE_MAP = {
 export const STAGE_SLUG_MAP = Object.fromEntries(
   Object.entries(STAGE_ROUTE_MAP).map(([slug, key]) => [key, slug])
 );
+STAGE_SLUG_MAP.SETUP = 'setup';
 
 export const getStageKeyFromSlug = (slug) => {
   if (!slug) return null;

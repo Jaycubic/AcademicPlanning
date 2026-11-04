@@ -1,7 +1,5 @@
 // Code/src/pages/planning/workflow/stages/AllocationStage.jsx
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { ElectiveSelectionPanel } from '../../../../components/planning/workflow/allocation/ElectiveSelectionPanel';
 import {
   Box,
   Flex,
@@ -34,12 +32,10 @@ import {
   ChevronRightIcon,
   ExclamationTriangleIcon,
   InformationCircleIcon,
-  CheckCircleIcon,
   EyeIcon,
 } from '@heroicons/react/24/outline';
 
 import { allocationService } from '../../../../services/planning/allocationService';
-import { workflowStageService } from '../../../../services/planning/workflowStageService';
 import { usePlanningJob } from '../../../../hooks/planning/usePlanningJob';
 import { DataTable } from '../../../../components/planning/DataTable';
 import { StatusChip } from '../../../../components/planning/StatusChip';
@@ -51,18 +47,9 @@ import { notifyPlanningError } from '../../../../utils/planningToast';
 
 const PAGE_SIZE = 50;
 
-export default function AllocationStage({ cycle, stage, onDataMutated, initialTab }) {
+export default function AllocationStage({ cycle, stage, onDataMutated }) {
   const toast = useToast();
   const cycleId = cycle?.id;
-  const [searchParams, setSearchParams] = useSearchParams();
-  const urlTab = searchParams.get('tab');
-  const [topTab, setTopTab] = useState(initialTab || (urlTab === 'electives' ? 'electives' : 'grid'));
-
-  useEffect(() => {
-    if (initialTab) {
-      setTopTab(initialTab);
-    }
-  }, [initialTab]);
 
   // ── Grid data & pagination ──────────────────────────────────────────────
   const [data, setData] = useState({ data: [], total: 0, page: 1, pages: 1 });
@@ -222,25 +209,6 @@ export default function AllocationStage({ cycle, stage, onDataMutated, initialTa
     }
   };
 
-  const handleCompleteStage = async () => {
-    try {
-      await workflowStageService.complete(cycleId, 'ALLOCATION', {
-        note: 'Allocation run reviewed and completed',
-      });
-      await onDataMutated?.();
-      toast({
-        title: 'Allocation stage completed',
-        description: 'Course review is now available.',
-        status: 'success',
-        duration: 4000,
-      });
-    } catch (e) {
-      notifyPlanningError(toast, e, 'Unable to complete allocation', { stageName: 'ALLOCATION' });
-    }
-  };
-
-  const hasSuccessfulRun = lastRun?.status === 'SUCCEEDED';
-
   // ── Grid Columns ────────────────────────────────────────────────────────
   const columns = [
     { key: 'student', label: 'Student', minWidth: 170, sticky: true },
@@ -369,50 +337,12 @@ export default function AllocationStage({ cycle, stage, onDataMutated, initialTa
     }
   };
 
-  // Is "Run Allocation" blocked by upstream CROSSLIST stage?
+  // Is "Run Allocation" blocked by the combined Setup stage?
   const isBlocked = stage?.is_blocked;
 
   return (
     <Box p={0}>
       <VStack align="stretch" spacing={3}>
-        {/* Top-Level Allocation Section Toggle */}
-        <Flex justify="space-between" align="center" bg="white" p={2} border="1px solid" borderColor="gray.200" borderRadius="md">
-          <ButtonGroup size="sm" isAttached variant="outline">
-            <Button
-              colorScheme={topTab === 'grid' ? 'blue' : 'gray'}
-              variant={topTab === 'grid' ? 'solid' : 'outline'}
-              onClick={() => {
-                setTopTab('grid');
-                const nextParams = new URLSearchParams(searchParams);
-                nextParams.delete('tab');
-                setSearchParams(nextParams, { replace: true });
-              }}
-            >
-              Allocation Grid
-            </Button>
-            <Button
-              colorScheme={topTab === 'electives' ? 'blue' : 'gray'}
-              variant={topTab === 'electives' ? 'solid' : 'outline'}
-              onClick={() => {
-                setTopTab('electives');
-                const nextParams = new URLSearchParams(searchParams);
-                nextParams.set('tab', 'electives');
-                setSearchParams(nextParams, { replace: true });
-              }}
-            >
-              Student Elective Selection
-            </Button>
-          </ButtonGroup>
-        </Flex>
-
-        {topTab === 'electives' ? (
-          <ElectiveSelectionPanel
-            cycle={cycle}
-            stage={stage}
-            onDataMutated={onDataMutated}
-          />
-        ) : (
-          <>
             {/* Real-time Job Progress */}
         {isJobRunning && (
           <JobProgress
@@ -555,22 +485,12 @@ export default function AllocationStage({ cycle, stage, onDataMutated, initialTa
               )}
             </HStack>
 
-            {/* Actions: Run Allocation & Complete */}
+            {/* Actions: Run Allocation */}
             <HStack spacing={2} wrap="wrap">
-              {hasSuccessfulRun && !['COMPLETED'].includes(stage?.status) && (
-                <Button
-                  size="xs"
-                  colorScheme="green"
-                  leftIcon={<CheckCircleIcon className="h-3.5 w-3.5" />}
-                  onClick={handleCompleteStage}
-                >
-                  Complete Allocation
-                </Button>
-              )}
               <Tooltip
                 label={
                   isBlocked
-                    ? 'Stage 2 (Cross-Listing) must be completed before running allocation'
+                    ? 'Complete Setup and Negative Cross-Listing before running allocation'
                     : 'Execute set-based allocation engine'
                 }
                 hasArrow
@@ -645,8 +565,6 @@ export default function AllocationStage({ cycle, stage, onDataMutated, initialTa
             </HStack>
           </Flex>
         </Box>
-          </>
-        )}
       </VStack>
 
       {/* Conflicts Drawer */}

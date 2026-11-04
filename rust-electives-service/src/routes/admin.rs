@@ -327,7 +327,7 @@ async fn update_selection_config(
     }
 
     let row = sqlx::query(
-        "INSERT INTO app.plan_elective_selection_config
+        r#"INSERT INTO app.plan_elective_selection_config
            (planning_cycle_id, status,
             opens_at, closes_at, target_mode, target_batches, target_students, target_terms,
             credit_range_policies, policy_by_program_level, maximum_elective_count, group_rules,
@@ -354,7 +354,7 @@ async fn update_selection_config(
          RETURNING planning_cycle_id, status, opens_at, closes_at, target_mode,
                    target_batches, target_students, target_terms,
                    credit_range_policies, maximum_elective_count, group_rules,
-                   published_at, row_version, updated_at",
+                   published_at, row_version, updated_at"#,
     )
     .bind(planning_cycle_id)
     .bind(body.opens_at)

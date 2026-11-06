@@ -4,6 +4,11 @@
 const { DEFAULT_MANDATORY_ATTRIBUTES } = require('./allocationRules');
 const { STUDENT_PROFILE_CTE } = require('../studentProfileSql');
 const { normalizeBatchSql, expandBatchVariants } = require('../normalizers');
+const {
+  BATCH_ACADEMIC_STANDING_CTE,
+  annexureYearNumberSql,
+  getAcademicYearSqlValues,
+} = require('./batchAcademicYear');
 
 /**
  * Normalizes Annexure Area/profile names for Postgres SQL joins.
@@ -32,6 +37,7 @@ function buildAllocationInsertSql(params) {
   } = params;
 
   const expandedBatches = expandBatchVariants(batches);
+  const academicYearValues = getAcademicYearSqlValues(academicYear);
 
   const mandatoryUpper = (mandatoryAttributes || DEFAULT_MANDATORY_ATTRIBUTES).map(a =>
     String(a).trim().toUpperCase()
@@ -63,8 +69,18 @@ function buildAllocationInsertSql(params) {
     END
   `;
 
+  const annexureYearNumber = annexureYearNumberSql('a.year');
+  const batchAcademicStandingJoin = `
+    JOIN batch_academic_standing standing
+      ON standing.batch_key = ${normalizeBatchSql('a.batch')}
+  `;
+  const academicYearStandingFilter = `
+    AND ${annexureYearNumber} = standing.cohort_year
+  `;
+
   const sql = `
-    ${STUDENT_PROFILE_CTE}
+    ${STUDENT_PROFILE_CTE.trimEnd()},
+    ${BATCH_ACADEMIC_STANDING_CTE}
     INSERT INTO app.plan_allocation (
       cycle_id,
       run_id,
@@ -143,11 +159,13 @@ function buildAllocationInsertSql(params) {
       JOIN app.annexure a
         ON ${normalizeAreaSql('a.area')} = ${normalizeAreaSql('s.major')}
        AND ${normalizeBatchSql('a.batch')} = ${normalizeBatchSql('s.batch')}
+      ${batchAcademicStandingJoin}
       WHERE s.major IS NOT NULL
         AND TRIM(s.major) != ''
         AND a.academic_year = :academicYear
         AND a.batch IN (:batches)
         AND UPPER(TRIM(COALESCE(a.category, ''))) = 'MAJOR'
+        ${academicYearStandingFilter}
 
       UNION ALL
 
@@ -175,11 +193,13 @@ function buildAllocationInsertSql(params) {
       JOIN app.annexure a
         ON ${normalizeAreaSql('a.area')} = ${normalizeAreaSql('s.secondary_major')}
        AND ${normalizeBatchSql('a.batch')} = ${normalizeBatchSql('s.batch')}
+      ${batchAcademicStandingJoin}
       WHERE s.secondary_major IS NOT NULL
         AND TRIM(s.secondary_major) != ''
         AND a.academic_year = :academicYear
         AND a.batch IN (:batches)
         AND UPPER(TRIM(COALESCE(a.category, ''))) = 'MAJOR'
+        ${academicYearStandingFilter}
 
       UNION ALL
 
@@ -207,11 +227,13 @@ function buildAllocationInsertSql(params) {
       JOIN app.annexure a
         ON ${normalizeAreaSql('a.area')} = ${normalizeAreaSql('s.minor')}
        AND ${normalizeBatchSql('a.batch')} = ${normalizeBatchSql('s.batch')}
+      ${batchAcademicStandingJoin}
       WHERE s.minor IS NOT NULL
         AND TRIM(s.minor) != ''
         AND a.academic_year = :academicYear
         AND a.batch IN (:batches)
         AND UPPER(TRIM(COALESCE(a.category, ''))) = 'MINOR'
+        ${academicYearStandingFilter}
 
       UNION ALL
 
@@ -238,8 +260,10 @@ function buildAllocationInsertSql(params) {
       FROM student_profiles s
       JOIN app.annexure a
         ON ${normalizeBatchSql('a.batch')} = ${normalizeBatchSql('s.batch')}
+      ${batchAcademicStandingJoin}
       WHERE a.academic_year = :academicYear
         AND a.batch IN (:batches)
+        ${academicYearStandingFilter}
         AND (
           a.category IS NULL
           OR UPPER(TRIM(a.category)) NOT IN ('MAJOR', 'MINOR')
@@ -287,9 +311,35 @@ function buildAllocationInsertSql(params) {
     replacements: {
       cycleId,
       runId,
-      academicYear,
+      ...academicYearValues,
       batches: expandedBatches,
       mandatoryAttributes: mandatoryUpper,
+    },
+  };
+}
+
+function buildAllocationYearMismatchCleanupSql({ cycleId, academicYear, batches = [] }) {
+  return {
+    sql: `
+      WITH ${BATCH_ACADEMIC_STANDING_CTE}
+      UPDATE app.plan_allocation allocation
+      SET status = 'REMOVED',
+          locked = false,
+          status_reason = 'Annexure year does not match batch academic year',
+          updated_at = now()
+      FROM app.annexure annexure
+      JOIN batch_academic_standing standing
+        ON standing.batch_key = ${normalizeBatchSql('annexure.batch')}
+      WHERE allocation.cycle_id = :cycleId
+        AND allocation.annexure_id = annexure.id
+        AND annexure.academic_year = :academicYear
+        AND ${annexureYearNumberSql('annexure.year')} IS DISTINCT FROM standing.cohort_year
+        AND allocation.status <> 'REMOVED'
+    `,
+    replacements: {
+      cycleId,
+      ...getAcademicYearSqlValues(academicYear),
+      batches: expandBatchVariants(batches),
     },
   };
 }
@@ -297,4 +347,5 @@ function buildAllocationInsertSql(params) {
 module.exports = {
   normalizeAreaSql,
   buildAllocationInsertSql,
+  buildAllocationYearMismatchCleanupSql,
 };

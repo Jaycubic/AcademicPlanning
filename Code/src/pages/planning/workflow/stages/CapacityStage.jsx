@@ -35,7 +35,7 @@ import { capacityService } from '../../../../services/planning/capacityService';
 import { lookupService } from '../../../../services/planning/lookupService';
 
 /**
- * Simplified Capacity stage – read-only view of core courses with allocated student counts.
+ * Simplified Capacity stage – read-only view of core allocations and elective tags.
  * Capacity editing, reconciliation, and freeze features are deferred to the Sectioning stage.
  */
 export function CapacityStage({ cycleId, stage, canComplete, onComplete, onDataMutated }) {
@@ -129,8 +129,9 @@ export function CapacityStage({ cycleId, stage, canComplete, onComplete, onDataM
     const totalCourses = activeCourses.length;
     const coreCourses = activeCourses.filter(c => c.alloc_class === 'CORE').length;
     const electiveCourses = activeCourses.filter(c => c.alloc_class === 'ELECTIVE').length;
-    const totalStudents = activeCourses.reduce((sum, c) => sum + (Number(c.headcount) || 0), 0);
-    return { totalCourses, coreCourses, electiveCourses, totalStudents };
+    const allocatedStudents = activeCourses.reduce((sum, c) => sum + (Number(c.headcount) || 0), 0);
+    const taggedStudents = activeCourses.reduce((sum, c) => sum + (Number(c.tagged_students) || 0), 0);
+    return { totalCourses, coreCourses, electiveCourses, allocatedStudents, taggedStudents };
   }, [activeCourses]);
 
   // Unique batches for filter dropdown
@@ -162,7 +163,7 @@ export function CapacityStage({ cycleId, stage, canComplete, onComplete, onDataM
   return (
     <VStack spacing={4} align="stretch">
       {/* Summary Stats */}
-      <SimpleGrid columns={{ base: 2, md: 4 }} spacing={4}>
+      <SimpleGrid columns={{ base: 2, md: 5 }} spacing={4}>
         <Stat bg="white" borderWidth="1px" borderRadius="md" p={3} borderColor="blue.200">
           <StatLabel fontSize="xs" color="gray.600">Total Courses</StatLabel>
           <StatNumber fontSize="xl" color="blue.700">{stats.totalCourses}</StatNumber>
@@ -178,20 +179,31 @@ export function CapacityStage({ cycleId, stage, canComplete, onComplete, onDataM
           </StatHelpText>
         </Stat>
         <Stat bg="white" borderWidth="1px" borderRadius="md" p={3} borderColor="purple.200">
-          <StatLabel fontSize="xs" color="gray.600">Elective Tags</StatLabel>
+          <StatLabel fontSize="xs" color="gray.600">Elective Courses</StatLabel>
           <StatNumber fontSize="xl" color="purple.700">{stats.electiveCourses}</StatNumber>
           <StatHelpText fontSize="xs" mb={0}>
-            {filterDepartment ? `Optional courses in ${filterDepartment}` : 'Optional courses'}
+            {filterDepartment ? `Tagged offerings in ${filterDepartment}` : 'Tagged offerings'}
+          </StatHelpText>
+        </Stat>
+        <Stat bg="white" borderWidth="1px" borderRadius="md" p={3} borderColor="blue.200">
+          <StatLabel fontSize="xs" color="gray.600">Allocated Student Rows</StatLabel>
+          <StatNumber fontSize="xl" color="blue.700">{stats.allocatedStudents.toLocaleString()}</StatNumber>
+          <StatHelpText fontSize="xs" mb={0}>
+            Allocated course-student assignments
           </StatHelpText>
         </Stat>
         <Stat bg="white" borderWidth="1px" borderRadius="md" p={3} borderColor="orange.200">
-          <StatLabel fontSize="xs" color="gray.600">Total Students</StatLabel>
-          <StatNumber fontSize="xl" color="orange.700">{stats.totalStudents.toLocaleString()}</StatNumber>
+          <StatLabel fontSize="xs" color="gray.600">Elective Student Tags</StatLabel>
+          <StatNumber fontSize="xl" color="orange.700">{stats.taggedStudents.toLocaleString()}</StatNumber>
           <StatHelpText fontSize="xs" mb={0}>
-            {filterDepartment ? `Active headcount in ${filterDepartment}` : 'Active headcount'}
+            {filterDepartment ? `Eligible students tagged in ${filterDepartment}` : 'Eligible elective-student tags'}
           </StatHelpText>
         </Stat>
       </SimpleGrid>
+      <Text fontSize="xs" color="gray.600">
+        Elective tags show eligible students for planning; they are not final student selections.
+        Planning demand and expected capacity include allocated students plus elective tags.
+      </Text>
 
       {/* Filters */}
       <Flex gap={3} wrap="wrap" align="center">
@@ -338,13 +350,17 @@ export function CapacityStage({ cycleId, stage, canComplete, onComplete, onDataM
                 <Th fontSize="10px">Course Title</Th>
                 <Th fontSize="10px" whiteSpace="nowrap">Department</Th>
                 <Th fontSize="10px" whiteSpace="nowrap">Type</Th>
-                <Th fontSize="10px" isNumeric whiteSpace="nowrap">Students</Th>
+                <Th fontSize="10px" isNumeric whiteSpace="nowrap">Allocated</Th>
+                <Th fontSize="10px" isNumeric whiteSpace="nowrap">Elective Tags</Th>
+                <Th fontSize="10px" isNumeric whiteSpace="nowrap">Planning Demand</Th>
               </Tr>
             </Thead>
             <Tbody>
               {activeCourses.map((course) => {
                 const key = `${course.batch}|${course.semester_norm}|${course.course_code}`;
                 const headcount = Number(course.headcount) || 0;
+                const taggedStudents = Number(course.tagged_students) || 0;
+                const planningHeadcount = Number(course.planning_headcount) || headcount + taggedStudents;
                 return (
                   <Tr key={key}>
                     <Td fontSize="xs" whiteSpace="nowrap">{course.batch}</Td>
@@ -361,12 +377,16 @@ export function CapacityStage({ cycleId, stage, canComplete, onComplete, onDataM
                       </Badge>
                     </Td>
                     <Td fontSize="xs" isNumeric fontWeight="semibold">{headcount}</Td>
+                    <Td fontSize="xs" isNumeric fontWeight="semibold" color="purple.700">
+                      {course.alloc_class === 'ELECTIVE' ? taggedStudents : '—'}
+                    </Td>
+                    <Td fontSize="xs" isNumeric fontWeight="semibold">{planningHeadcount}</Td>
                   </Tr>
                 );
               })}
               {activeCourses.length === 0 && (
                 <Tr>
-                  <Td colSpan={7} textAlign="center" py={8} color="gray.500">
+                  <Td colSpan={9} textAlign="center" py={8} color="gray.500">
                     No active courses found
                   </Td>
                 </Tr>

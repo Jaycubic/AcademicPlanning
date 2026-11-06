@@ -22,6 +22,8 @@ import {
   TagCloseButton,
   Wrap,
   WrapItem,
+  Spinner,
+  Center,
 } from '@chakra-ui/react';
 import {
   PlayIcon,
@@ -46,6 +48,11 @@ import { AllocationStudentDetailModal } from '../../../../components/planning/wo
 import { notifyPlanningError } from '../../../../utils/planningToast';
 
 const PAGE_SIZE = 50;
+const ALLOCATION_LOADING_MESSAGES = [
+  'Please wait while we load allocation records.',
+  'We are bringing together core allocations and elective tags.',
+  'Large planning cycles can take a little longer; keep this page open.',
+];
 
 export default function AllocationStage({ cycle, stage, onDataMutated }) {
   const toast = useToast();
@@ -54,11 +61,11 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
   // ── Grid data & pagination ──────────────────────────────────────────────
   const [data, setData] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
+  const [loadingMessageIndex, setLoadingMessageIndex] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
 
   // ── Segmented Control / Status Filter ───────────────────────────────────
-  // Default: 'ALLOCATED'
-  const [statusTab, setStatusTab] = useState('ALLOCATED');
+  const [statusTab, setStatusTab] = useState('ALL');
 
   // ── Filters & Search ────────────────────────────────────────────────────
   const [searchInput, setSearchInput] = useState('');
@@ -81,6 +88,18 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
   const scopeBatches = useMemo(() => {
     return cycle?.config?.allocation?.batches || [];
   }, [cycle]);
+
+  useEffect(() => {
+    if (!isLoading) {
+      setLoadingMessageIndex(0);
+      return undefined;
+    }
+
+    const timer = setInterval(() => {
+      setLoadingMessageIndex(index => (index + 1) % ALLOCATION_LOADING_MESSAGES.length);
+    }, 3500);
+    return () => clearInterval(timer);
+  }, [isLoading]);
 
   // Debounce free-text search
   useEffect(() => {
@@ -403,6 +422,13 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
             {/* Segmented Control */}
             <ButtonGroup size="xs" isAttached variant="outline">
               <Button
+                colorScheme={statusTab === 'ALL' ? 'blue' : 'gray'}
+                variant={statusTab === 'ALL' ? 'solid' : 'outline'}
+                onClick={() => { setStatusTab('ALL'); setCurrentPage(1); }}
+              >
+                All Rows
+              </Button>
+              <Button
                 colorScheme={statusTab === 'ALLOCATED' ? 'blue' : 'gray'}
                 variant={statusTab === 'ALLOCATED' ? 'solid' : 'outline'}
                 onClick={() => { setStatusTab('ALLOCATED'); setCurrentPage(1); }}
@@ -422,13 +448,6 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
                 onClick={() => { setStatusTab('CONFLICTS'); setCurrentPage(1); }}
               >
                 Conflicts
-              </Button>
-              <Button
-                colorScheme={statusTab === 'ALL' ? 'blue' : 'gray'}
-                variant={statusTab === 'ALL' ? 'solid' : 'outline'}
-                onClick={() => { setStatusTab('ALL'); setCurrentPage(1); }}
-              >
-                All Rows
               </Button>
             </ButtonGroup>
 
@@ -478,7 +497,7 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
                     setSearch('');
                     setBatchFilter('');
                     setTypeFilter('');
-                    setStatusTab('ALLOCATED');
+                    setStatusTab('ALL');
                     setCurrentPage(1);
                   }}
                 />
@@ -512,19 +531,33 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
 
         {/* Data Grid */}
         <Box bg="white" border="1px solid" borderColor="gray.200" borderRadius="md" overflow="hidden">
-          <DataTable
-            columns={columns}
-            rows={data.data || []}
-            isLoading={isLoading}
-            renderCell={renderCell}
-            rowKey="id"
-            height="calc(100vh - 16rem)"
-            emptyMessage={
-              data.total === 0 && !isLoading
-                ? 'No allocation records found. Click "Run Allocation" to generate rows.'
-                : 'No matching rows found'
-            }
-          />
+          {isLoading ? (
+            <Center minH="calc(100vh - 20rem)" px={4}>
+              <VStack spacing={4} maxW="md" textAlign="center" role="status" aria-live="polite">
+                <Spinner size="lg" color="blue.500" />
+                <Box>
+                  <Heading size="sm" color="gray.800">Preparing allocation records</Heading>
+                  <Text mt={2} fontSize="sm" color="gray.600">
+                    {ALLOCATION_LOADING_MESSAGES[loadingMessageIndex]}
+                  </Text>
+                </Box>
+              </VStack>
+            </Center>
+          ) : (
+            <DataTable
+              columns={columns}
+              rows={data.data || []}
+              isLoading={false}
+              renderCell={renderCell}
+              rowKey="id"
+              height="calc(100vh - 16rem)"
+              emptyMessage={
+                data.total === 0
+                  ? 'No allocation records found. Click "Run Allocation" to generate rows.'
+                  : 'No matching rows found'
+              }
+            />
+          )}
 
           {/* Pagination Footer */}
           <Flex

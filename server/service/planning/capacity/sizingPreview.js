@@ -67,7 +67,15 @@ function calculateBatchSizes(items) {
   );
 }
 
+function calculatePlanningHeadcount(allocatedStudents, taggedStudents = 0) {
+  const allocated = Number(allocatedStudents);
+  const tagged = Number(taggedStudents);
+  return (Number.isFinite(allocated) ? allocated : 0)
+    + (Number.isFinite(tagged) ? tagged : 0);
+}
+
 module.exports = {
   calculateSectionSizes,
   calculateBatchSizes,
+  calculatePlanningHeadcount,
 };

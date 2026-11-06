@@ -5,11 +5,16 @@ const { Op, QueryTypes } = require('sequelize');
 const { assertEditable } = require('../workflow/stageGuard');
 const { bumpVersion } = require('../workflow/stageService');
 const { logAudit } = require('../auditLogger');
-const { buildAllocationInsertSql } = require('./allocationSql');
+const {
+  buildAllocationInsertSql,
+  buildAllocationYearMismatchCleanupSql,
+} = require('./allocationSql');
 const { enforceNegativeCrossListing } = require('./negativeEnforcer');
 const { buildAllocationWhereClause } = require('./allocationQueryBuilder');
 const { registerStageExport, addTableSheet } = require('../workflow/exportKit');
 const { getCycleAcademicYear } = require('../planningConfig');
+const { expandBatchVariants } = require('../normalizers');
+const { getBatchAcademicYearStanding } = require('./batchAcademicYear');
 
 function getUserId(user) {
   if (!user) return null;
@@ -90,6 +95,36 @@ async function runAllocation(cycleId, user = null, opts = {}) {
     throw error;
   }
 
+  const BatchAcademicYears = require('../../../models/BatchAcademicYears');
+  const PgAcademicYears = require('../../../models/PgAcademicYears');
+  const getBatchYearQuery = () => ({
+    where: { batch: { [Op.in]: expandBatchVariants(batches) } },
+    attributes: ['batch', 'valid_academic_years'],
+    raw: true,
+  });
+  const [ugBatchYearRows, pgBatchYearRows] = await Promise.all([
+    BatchAcademicYears.findAll(getBatchYearQuery()),
+    PgAcademicYears.findAll(getBatchYearQuery()),
+  ]);
+  const batchYearRows = [...ugBatchYearRows, ...pgBatchYearRows];
+  const batchStanding = getBatchAcademicYearStanding(batchYearRows, batches, academicYear);
+  if (batchStanding.missingBatches.length > 0) {
+    const error = new Error(
+      `Cannot allocate because the selected academic year is not mapped for these batches: ${batchStanding.missingBatches.join(', ')}. Update batch academic years and retry.`
+    );
+    error.status = 409;
+    error.code = 'BATCH_ACADEMIC_YEAR_NOT_CONFIGURED';
+    throw error;
+  }
+  if (batchStanding.conflictingBatches.length > 0) {
+    const error = new Error(
+      `Cannot allocate because batch academic-year mappings conflict for: ${batchStanding.conflictingBatches.join(', ')}. Resolve duplicate batch mappings and retry.`
+    );
+    error.status = 409;
+    error.code = 'BATCH_ACADEMIC_YEAR_CONFLICT';
+    throw error;
+  }
+
   // Phase 12B Concurrency: check for existing QUEUED or RUNNING run
   const activeRun = await PlanAllocationRun.findOne({
     where: {
@@ -123,6 +158,7 @@ async function runAllocation(cycleId, user = null, opts = {}) {
     params: {
       academicYear,
       batches,
+      cohortYears: batchStanding.standingByBatch,
       attributeRules,
       excludeCompleted,
     },
@@ -148,6 +184,16 @@ async function runAllocation(cycleId, user = null, opts = {}) {
     await sequelize.query(sql, {
       replacements,
       type: QueryTypes.INSERT,
+    });
+
+    const yearMismatchCleanup = buildAllocationYearMismatchCleanupSql({
+      cycleId,
+      academicYear,
+      batches,
+    });
+    await sequelize.query(yearMismatchCleanup.sql, {
+      replacements: yearMismatchCleanup.replacements,
+      type: QueryTypes.UPDATE,
     });
 
     await PlanAllocation.update(

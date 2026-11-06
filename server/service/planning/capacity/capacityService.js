@@ -6,7 +6,7 @@ const { assertEditable } = require('../workflow/stageGuard');
 const { bumpVersion } = require('../workflow/stageService');
 const { logAudit, logChangeSet } = require('../auditLogger');
 const { computeSectionPlan } = require('../rustPlanningProxy');
-const { calculateSectionSizes } = require('./sizingPreview');
+const { calculateSectionSizes, calculatePlanningHeadcount } = require('./sizingPreview');
 const { registerStageExport, addTableSheet } = require('../workflow/exportKit');
 const { resolveOwner } = require('../ownerResolver');
 const { getCycleAcademicYear } = require('../planningConfig');
@@ -86,7 +86,7 @@ async function getCourses(cycleId, query = {}) {
   }
 
   if (query.overCapacity === 'true') {
-    whereConditions.push('(v.headcount > (COALESCE(pcp.capacity, :defaultCapacity) * :multiplier))');
+    whereConditions.push('((v.headcount + v.eligible) > (COALESCE(pcp.capacity, :defaultCapacity) * :multiplier))');
     replacements.multiplier = query.multiplier || 1;
   }
 
@@ -104,6 +104,8 @@ async function getCourses(cycleId, query = {}) {
       v.area,
       v.alloc_class,
       v.headcount,
+      v.eligible AS tagged_students,
+      (v.headcount + v.eligible) AS planning_headcount,
       v.major_demand,
       v.secondary_major_demand,
       v.minor_demand,
@@ -149,7 +151,8 @@ async function getCourses(cycleId, query = {}) {
 
   // Calculate expected sections for each row
   const courses = await Promise.all(rows.map(async (row) => {
-    const effectiveHeadcount = row.headcount || 0;
+    const effectiveHeadcount = calculatePlanningHeadcount(row.headcount, row.tagged_students);
+    const taggedStudents = Number(row.tagged_students) || 0;
     const capacity = row.policy_capacity || defaultCapacity;
     const minTailRatio = row.min_tail_ratio || minTailRatio;
 
@@ -157,6 +160,8 @@ async function getCourses(cycleId, query = {}) {
 
     return {
       ...row,
+      tagged_students: taggedStudents,
+      planning_headcount: effectiveHeadcount,
       effective_headcount: effectiveHeadcount,
       expected_sections: sections,
       section_sizes: sizes,
@@ -438,7 +443,8 @@ async function getSummary(cycleId) {
       COUNT(*) FILTER (WHERE cr.reconciled = true) AS reconciled_courses,
       COUNT(*) FILTER (WHERE cr.reconciled = false OR cr.reconciled IS NULL) AS unreconciled_courses,
       COUNT(*) FILTER (WHERE cr.reconciled_headcount IS NOT NULL AND v.headcount <> cr.reconciled_headcount) AS drifted_courses,
-      SUM(v.headcount) AS total_headcount,
+      SUM(v.headcount + v.eligible) AS total_headcount,
+      SUM(v.eligible) AS total_tagged_students,
       SUM(COALESCE(pcp.capacity, :defaultCapacity)) AS total_capacity
     FROM app.v_plan_course_headcount v
     LEFT JOIN app.plan_course_policy pcp
@@ -470,6 +476,7 @@ async function getSummary(cycleId) {
   const coursesSql = `
     SELECT
       v.headcount,
+      v.eligible,
       COALESCE(pcp.capacity, :defaultCapacity) AS capacity,
       COALESCE(pcp.min_tail_ratio, 0.75) AS min_tail_ratio
     FROM app.v_plan_course_headcount v
@@ -496,7 +503,11 @@ async function getSummary(cycleId) {
   let coursesNeedingManySections = 0;
 
   for (const c of courses) {
-    const { sections } = calculateSectionSizes(c.headcount, c.capacity, c.min_tail_ratio);
+    const { sections } = calculateSectionSizes(
+      calculatePlanningHeadcount(c.headcount, c.eligible),
+      c.capacity,
+      c.min_tail_ratio
+    );
     totalExpectedSections += sections;
     if (sections > 3) {
       coursesNeedingManySections++;
@@ -510,6 +521,7 @@ async function getSummary(cycleId) {
     unreconciled_courses: parseInt(row.unreconciled_courses, 10) || 0,
     drifted_courses: parseInt(row.drifted_courses, 10) || 0,
     total_headcount: parseInt(row.total_headcount, 10) || 0,
+    total_tagged_students: parseInt(row.total_tagged_students, 10) || 0,
     total_capacity: parseInt(row.total_capacity, 10) || 0,
     expected_sections: totalExpectedSections,
     courses_needing_many_sections: coursesNeedingManySections,
@@ -604,6 +616,8 @@ async function freezeDemand(cycleId, body, user = null) {
       v.area,
       v.alloc_class,
       v.headcount,
+      v.eligible,
+      (v.headcount + v.eligible) AS planning_headcount,
       v.major_demand,
       v.secondary_major_demand,
       v.minor_demand,
@@ -666,7 +680,7 @@ async function freezeDemand(cycleId, body, user = null) {
 
         if (hasFaculty === 0) {
           await existing.update({
-            demand_count: course.headcount,
+            demand_count: course.planning_headcount,
             major_demand: course.major_demand,
             secondary_major_demand: course.secondary_major_demand,
             minor_demand: course.minor_demand,
@@ -694,7 +708,7 @@ async function freezeDemand(cycleId, body, user = null) {
           area_id: owner?.area_id,
           owner_from_ay: owner?.from_annexure ? cycle.annexure_academic_year : null,
           source: 'DEMAND',
-          demand_count: course.headcount,
+          demand_count: course.planning_headcount,
           major_demand: course.major_demand,
           secondary_major_demand: course.secondary_major_demand,
           minor_demand: course.minor_demand,
@@ -755,6 +769,8 @@ registerStageExport('CAPACITY', async (cycle, query, wb, stage) => {
       v.course_code,
       v.course_title,
       v.headcount,
+      v.eligible AS tagged_students,
+      (v.headcount + v.eligible) AS planning_headcount,
       COALESCE(pcp.capacity, :defaultCapacity) AS capacity,
       COALESCE(pcp.min_tail_ratio, 0.75) AS min_tail_ratio,
       cr.reconciled,
@@ -790,7 +806,9 @@ registerStageExport('CAPACITY', async (cycle, query, wb, stage) => {
     { header: 'Semester', key: 'semester_norm', width: 12 },
     { header: 'Course Code', key: 'course_code', width: 15 },
     { header: 'Course Title', key: 'course_title', width: 40 },
-    { header: 'Headcount', key: 'headcount', width: 10 },
+    { header: 'Allocated Students', key: 'headcount', width: 18 },
+    { header: 'Elective Tags', key: 'tagged_students', width: 14 },
+    { header: 'Planning Headcount', key: 'planning_headcount', width: 18 },
     { header: 'Capacity', key: 'capacity', width: 10 },
     { header: 'Min Tail Ratio', key: 'min_tail_ratio', width: 12 },
     { header: 'Reconciled', key: 'reconciled', width: 10 },
@@ -803,6 +821,8 @@ registerStageExport('CAPACITY', async (cycle, query, wb, stage) => {
       course_code: row.course_code,
       course_title: row.course_title,
       headcount: row.headcount,
+      tagged_students: row.tagged_students,
+      planning_headcount: row.planning_headcount,
       capacity: row.capacity,
       min_tail_ratio: row.min_tail_ratio,
       reconciled: row.reconciled ? 'Yes' : 'No',
@@ -833,13 +853,15 @@ registerStageExport('CAPACITY', async (cycle, query, wb, stage) => {
 
   // Over-capacity export
   const multiplier = query.multiplier || 1;
-  const overCapacity = rows.filter(r => r.headcount > r.capacity * multiplier);
+  const overCapacity = rows.filter(r => r.planning_headcount > r.capacity * multiplier);
   if (overCapacity.length > 0) {
     await addTableSheet(wb, 'Over Capacity', [
       { header: 'Batch', key: 'batch', width: 12 },
       { header: 'Semester', key: 'semester_norm', width: 12 },
       { header: 'Course Code', key: 'course_code', width: 15 },
-      { header: 'Headcount', key: 'headcount', width: 10 },
+      { header: 'Allocated Students', key: 'headcount', width: 18 },
+      { header: 'Elective Tags', key: 'tagged_students', width: 14 },
+      { header: 'Planning Headcount', key: 'planning_headcount', width: 18 },
       { header: 'Capacity', key: 'capacity', width: 10 },
       { header: 'Capacity × N', key: 'capacity_n', width: 15 },
       { header: 'Over By', key: 'over_by', width: 10 },
@@ -848,9 +870,11 @@ registerStageExport('CAPACITY', async (cycle, query, wb, stage) => {
         semester_norm: row.semester_norm,
         course_code: row.course_code,
         headcount: row.headcount,
+        tagged_students: row.tagged_students,
+        planning_headcount: row.planning_headcount,
         capacity: row.capacity,
         capacity_n: row.capacity * multiplier,
-        over_by: row.headcount - row.capacity * multiplier,
+        over_by: row.planning_headcount - row.capacity * multiplier,
     })));
   }
 

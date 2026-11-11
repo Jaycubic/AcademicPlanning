@@ -28,6 +28,8 @@ import {
   PopoverContent,
   PopoverBody,
   useDisclosure,
+  Tooltip,
+  HStack,
 } from '@chakra-ui/react';
 import { ChevronDownIcon, XMarkIcon } from '@heroicons/react/24/outline';
 
@@ -350,15 +352,36 @@ export function CapacityStage({ cycleId, stage, canComplete, onComplete, onDataM
                 <Th fontSize="10px">Course Title</Th>
                 <Th fontSize="10px" whiteSpace="nowrap">Department</Th>
                 <Th fontSize="10px" whiteSpace="nowrap">Type</Th>
-                <Th fontSize="10px" isNumeric whiteSpace="nowrap">Allocated</Th>
-                <Th fontSize="10px" isNumeric whiteSpace="nowrap">Elective Tags</Th>
-                <Th fontSize="10px" isNumeric whiteSpace="nowrap">Planning Demand</Th>
+                <Th fontSize="10px" isNumeric whiteSpace="nowrap">
+                  <Tooltip label="Students who must take this course as Core. Fixed — not affected by elective drops." hasArrow>
+                    <Text as="span" color="green.700">Core Allocated</Text>
+                  </Tooltip>
+                </Th>
+                <Th fontSize="10px" isNumeric whiteSpace="nowrap">
+                  <Tooltip label="Students who already chose or were force-allocated this course as an Elective." hasArrow>
+                    <Text as="span" color="purple.700">Elective Chosen</Text>
+                  </Tooltip>
+                </Th>
+                <Th fontSize="10px" isNumeric whiteSpace="nowrap">
+                  <Tooltip label="Students tagged as eligible for this Elective who have not chosen yet." hasArrow>
+                    <Text as="span" color="purple.700">Elective Tagged</Text>
+                  </Tooltip>
+                </Th>
+                <Th fontSize="10px" isNumeric whiteSpace="nowrap">
+                  <Tooltip label="Core Allocated + Elective Chosen + Elective Tagged" hasArrow>
+                    <Text as="span">Planning Demand</Text>
+                  </Tooltip>
+                </Th>
               </Tr>
             </Thead>
             <Tbody>
               {activeCourses.map((course) => {
                 const key = `${course.batch}|${course.semester_norm}|${course.course_code}`;
                 const headcount = Number(course.headcount) || 0;
+                const hasCore = course.has_core ?? course.alloc_class === 'CORE';
+                const hasElective = course.has_elective ?? course.alloc_class === 'ELECTIVE';
+                const coreCount = course.core_headcount ?? (hasCore ? headcount : 0);
+                const electiveChosen = course.elective_headcount ?? (hasElective ? headcount : 0);
                 const taggedStudents = Number(course.tagged_students) || 0;
                 const planningHeadcount = Number(course.planning_headcount) || headcount + taggedStudents;
                 return (
@@ -369,16 +392,19 @@ export function CapacityStage({ cycleId, stage, canComplete, onComplete, onDataM
                     <Td fontSize="xs">{course.course_title}</Td>
                     <Td fontSize="xs" whiteSpace="nowrap">{course.department}</Td>
                     <Td fontSize="xs" whiteSpace="nowrap">
-                      <Badge
-                        colorScheme={course.alloc_class === 'CORE' ? 'green' : 'purple'}
-                        fontSize="10px"
-                      >
-                        {course.alloc_class}
-                      </Badge>
+                      <HStack spacing={1}>
+                        {hasCore && <Badge colorScheme="green" fontSize="10px">CORE</Badge>}
+                        {hasElective && <Badge colorScheme="purple" fontSize="10px">ELECTIVE</Badge>}
+                      </HStack>
                     </Td>
-                    <Td fontSize="xs" isNumeric fontWeight="semibold">{headcount}</Td>
-                    <Td fontSize="xs" isNumeric fontWeight="semibold" color="purple.700">
-                      {course.alloc_class === 'ELECTIVE' ? taggedStudents : '—'}
+                    <Td fontSize="xs" isNumeric fontWeight="semibold" color={hasCore ? 'green.700' : 'gray.400'}>
+                      {hasCore ? coreCount : '—'}
+                    </Td>
+                    <Td fontSize="xs" isNumeric fontWeight="semibold" color={hasElective ? 'purple.700' : 'gray.400'}>
+                      {hasElective ? electiveChosen : '—'}
+                    </Td>
+                    <Td fontSize="xs" isNumeric fontWeight="semibold" color={hasElective ? 'purple.700' : 'gray.400'}>
+                      {hasElective ? taggedStudents : '—'}
                     </Td>
                     <Td fontSize="xs" isNumeric fontWeight="semibold">{planningHeadcount}</Td>
                   </Tr>
@@ -386,7 +412,7 @@ export function CapacityStage({ cycleId, stage, canComplete, onComplete, onDataM
               })}
               {activeCourses.length === 0 && (
                 <Tr>
-                  <Td colSpan={9} textAlign="center" py={8} color="gray.500">
+                  <Td colSpan={11} textAlign="center" py={8} color="gray.500">
                     No active courses found
                   </Td>
                 </Tr>

@@ -439,7 +439,7 @@ async function getSummary(cycleId) {
   const sql = `
     SELECT
       COUNT(*) AS total_courses,
-      COUNT(*) FILTER (WHERE COALESCE(dcd.decision, 'ACTIVE') = 'ACTIVE') AS active_courses,
+      COUNT(*) FILTER (WHERE (COALESCE(dcd.decision, 'ACTIVE') = 'ACTIVE' OR COALESCE(v.core_headcount, 0) > 0)) AS active_courses,
       COUNT(*) FILTER (WHERE cr.reconciled = true) AS reconciled_courses,
       COUNT(*) FILTER (WHERE cr.reconciled = false OR cr.reconciled IS NULL) AS unreconciled_courses,
       COUNT(*) FILTER (WHERE cr.reconciled_headcount IS NOT NULL AND v.headcount <> cr.reconciled_headcount) AS drifted_courses,
@@ -491,7 +491,7 @@ async function getSummary(cycleId) {
       AND dcd.semester_norm = v.semester_norm
       AND dcd.course_code = v.course_code
     WHERE v.cycle_id = :cycleId
-      AND COALESCE(dcd.decision, 'ACTIVE') = 'ACTIVE'
+      AND (COALESCE(dcd.decision, 'ACTIVE') = 'ACTIVE' OR COALESCE(v.core_headcount, 0) > 0)
   `;
 
   const courses = await sequelize.query(coursesSql, {
@@ -560,7 +560,7 @@ async function freezeDemand(cycleId, body, user = null) {
         AND cr.semester_norm = v.semester_norm
         AND cr.course_code = v.course_code
       WHERE v.cycle_id = :cycleId
-        AND COALESCE(dcd.decision, 'ACTIVE') = 'ACTIVE'
+        AND (COALESCE(dcd.decision, 'ACTIVE') = 'ACTIVE' OR COALESCE(v.core_headcount, 0) > 0)
         AND (cr.reconciled IS NULL OR cr.reconciled = false)
     `;
 
@@ -635,7 +635,7 @@ async function freezeDemand(cycleId, body, user = null) {
       AND dcd.semester_norm = v.semester_norm
       AND dcd.course_code = v.course_code
     WHERE v.cycle_id = :cycleId
-      AND COALESCE(dcd.decision, 'ACTIVE') = 'ACTIVE'
+      AND (COALESCE(dcd.decision, 'ACTIVE') = 'ACTIVE' OR COALESCE(v.core_headcount, 0) > 0)
   `;
 
   const courses = await sequelize.query(coursesSql, {

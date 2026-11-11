@@ -233,7 +233,7 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
 
     // Check for Core rows - reject if trying to drop
     const selectedRows = data.data.filter(row => selectedIds.has(getRowKey(row)));
-    const hasCore = selectedRows.some(row => row.alloc_class === 'CORE');
+    const hasCore = selectedRows.some(isPureCore);
 
     if (action === 'DROP' && hasCore) {
       toast({
@@ -320,6 +320,14 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
     }
   };
 
+  // A course that is Core for some students and Elective for others is droppable:
+  // the drop only removes the elective side. Only pure-Core rows are locked.
+  const isPureCore = (row) => (
+    row.has_core !== undefined
+      ? !!row.has_core && !row.has_elective
+      : row.alloc_class === 'CORE'
+  );
+
   // ── Row key generation ──────────────────────────────────────────────────
   const getRowKey = (row) => {
     if (viewMode === 'byCourse') {
@@ -343,7 +351,7 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
 
   // Count selected rows that are Core
   const selectedCoreCount = useMemo(() => {
-    return data.data.filter(row => selectedIds.has(getRowKey(row)) && row.alloc_class === 'CORE').length;
+    return data.data.filter(row => selectedIds.has(getRowKey(row)) && isPureCore(row)).length;
   }, [data.data, selectedIds, viewMode]);
 
   const isBulkDropDisabled = selectedCoreCount > 0;
@@ -838,6 +846,11 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
                             </Td>
                             <Td>
                               <Text fontSize="xs" fontWeight="semibold">{row.headcount || 0}</Text>
+                              {row.has_core && row.has_elective && (
+                                <Text fontSize="10px" color="gray.500">
+                                  Core {row.core_headcount || 0} · Elective {row.elective_headcount || 0}
+                                </Text>
+                              )}
                             </Td>
                             <Td>
                               <Text fontSize="xs" color="gray.500">{row.prior_headcount || '—'}</Text>

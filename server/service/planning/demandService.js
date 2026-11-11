@@ -161,7 +161,7 @@ async function runDemand(cycleId, { user, onProgress } = {}) {
            AND dcd.semester_norm = COALESCE(v.semester_norm, pcr.semester_norm)
            AND dcd.course_code = COALESCE(v.course_code, pcr.course_code)
          WHERE COALESCE(v.cycle_id, pcr.cycle_id) = :cycleId
-           AND COALESCE(dcd.decision, 'ACTIVE') NOT IN ('DROPPED', 'FROZEN')
+           AND (COALESCE(dcd.decision, 'ACTIVE') NOT IN ('DROPPED', 'FROZEN') OR COALESCE(v.core_headcount, 0) > 0)
            AND COALESCE(v.batch, pcr.batch) IN (:batches)
          GROUP BY COALESCE(v.batch, pcr.batch),
                   COALESCE(v.semester_norm, pcr.semester_norm),

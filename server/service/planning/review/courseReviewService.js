@@ -126,6 +126,10 @@ async function getCourses(cycleId, query = {}, scope = null) {
       MAX(v.department) AS department,
       MAX(v.area) AS area,
       MAX(v.alloc_class) AS alloc_class,
+      BOOL_OR(v.has_core) AS has_core,
+      BOOL_OR(v.has_elective) AS has_elective,
+      SUM(v.core_headcount) AS core_headcount,
+      SUM(v.elective_headcount) AS elective_headcount,
       SUM(v.headcount) AS headcount,
       SUM(v.allocated) AS allocated,
       SUM(v.eligible) AS eligible,
@@ -153,6 +157,10 @@ async function getCourses(cycleId, query = {}, scope = null) {
       v.department,
       v.area,
       v.alloc_class,
+      v.has_core,
+      v.has_elective,
+      v.core_headcount,
+      v.elective_headcount,
       v.headcount,
       v.allocated,
       v.eligible,
@@ -206,7 +214,7 @@ async function getCourses(cycleId, query = {}, scope = null) {
   // PostgreSQL aggregate views return numeric columns as strings – coerce to numbers
   const NUMERIC_FIELDS = [
     'headcount', 'allocated', 'eligible', 'selected', 'forced', 'conflicts',
-    'prior_headcount', 'delta', 'batch_count', 'credits',
+    'prior_headcount', 'delta', 'batch_count', 'credits', 'core_headcount', 'elective_headcount',
     'projected_headcount', 'effective_headcount',
   ];
   const parsedRows = rows.map((r) => {
@@ -359,11 +367,17 @@ async function getSummary(cycleId, query = {}, scope = null) {
  */
 async function expandCourseOnlyRows(sequelize, cycleId, rows) {
   const resolved = new Map();
-  const add = (r) => resolved.set(`${r.batch}|${r.semester_norm}|${r.course_code}`, {
-    batch: r.batch,
-    semester_norm: r.semester_norm,
-    course_code: r.course_code,
-  });
+  const add = (r, expanded = false) => {
+    const key = `${r.batch}|${r.semester_norm}|${r.course_code}`;
+    // An explicit row wins over an expanded duplicate of the same key.
+    if (resolved.has(key) && expanded) return;
+    resolved.set(key, {
+      batch: r.batch,
+      semester_norm: r.semester_norm,
+      course_code: r.course_code,
+      expanded,
+    });
+  };
 
   const incompleteCodes = new Set();
   for (const r of rows) {
@@ -382,7 +396,7 @@ async function expandCourseOnlyRows(sequelize, cycleId, rows) {
         replacements: { cycleId, codes: [...incompleteCodes] },
       }
     );
-    expanded.forEach(add);
+    expanded.forEach(r => add(r, true));
   }
 
   return [...resolved.values()];
@@ -436,27 +450,50 @@ async function setDecisions(cycleId, body, user = null) {
     throw error;
   }
 
-  // R1: Check for Core rows - reject if trying to drop
+  // R1: A drop only ever applies to the ELECTIVE side of a course. A course that
+  // is Core for some students and Elective for others can be dropped: Core
+  // students keep it. A course with no elective rows at all (pure Core) cannot.
   if (decision !== 'ACTIVE') {
-    const coreChecks = await PlanAllocation.findAll({
+    const classRows = await PlanAllocation.findAll({
       where: {
         cycle_id: cycleId,
-        alloc_class: 'CORE',
         [Op.or]: rows.map(r => ({
           batch: r.batch,
           semester_norm: r.semester_norm,
           course_code: r.course_code,
         })),
       },
-      attributes: ['batch', 'semester_norm', 'course_code'],
+      attributes: [
+        'batch', 'semester_norm', 'course_code',
+        [sequelize.fn('bool_or', sequelize.literal(`alloc_class = 'CORE'`)), 'has_core'],
+        [sequelize.fn('bool_or', sequelize.literal(`alloc_class = 'ELECTIVE'`)), 'has_elective'],
+      ],
+      group: ['batch', 'semester_norm', 'course_code'],
       raw: true,
     });
 
-    if (coreChecks.length > 0) {
+    const keyOf = r => `${r.batch}|${r.semester_norm}|${r.course_code}`;
+    const pureCore = new Map(
+      classRows.filter(r => r.has_core && !r.has_elective).map(r => [keyOf(r), r])
+    );
+    const explicitLocked = rows.filter(r => !r.expanded && pureCore.has(keyOf(r)));
+
+    if (explicitLocked.length > 0) {
       const error = new Error('Core courses cannot be dropped (R1). Use the Cross-Listing stage to edit rules instead.');
       error.status = 409;
       error.code = 'CORE_LOCKED';
-      error.details = coreChecks;
+      error.details = explicitLocked.map(r => ({
+        batch: r.batch, semester_norm: r.semester_norm, course_code: r.course_code,
+      }));
+      throw error;
+    }
+
+    // Roll-up (By course) rows: silently skip batches where the course is pure Core.
+    rows = rows.filter(r => !pureCore.has(keyOf(r)));
+    if (rows.length === 0) {
+      const error = new Error('Core courses cannot be dropped (R1). Use the Cross-Listing stage to edit rules instead.');
+      error.status = 409;
+      error.code = 'CORE_LOCKED';
       throw error;
     }
   }
@@ -513,6 +550,7 @@ async function setDecisions(cycleId, body, user = null) {
             batch,
             semester_norm,
             course_code,
+            alloc_class: 'ELECTIVE',
             status: 'SELECTED',
           },
           transaction,
@@ -529,6 +567,7 @@ async function setDecisions(cycleId, body, user = null) {
             batch,
             semester_norm,
             course_code,
+            alloc_class: 'ELECTIVE',
             status: 'REMOVED',
             status_reason: 'COURSE_DROPPED',
           },

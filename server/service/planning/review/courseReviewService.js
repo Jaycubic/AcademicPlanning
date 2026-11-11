@@ -352,6 +352,43 @@ async function getSummary(cycleId, query = {}, scope = null) {
 }
 
 /**
+ * Resolves decision rows to concrete {batch, semester_norm, course_code} keys.
+ * Rows missing batch or semester_norm (course-level roll-ups) are expanded from
+ * the cycle's headcount view; rows with no course_code are dropped. Result is
+ * de-duplicated.
+ */
+async function expandCourseOnlyRows(sequelize, cycleId, rows) {
+  const resolved = new Map();
+  const add = (r) => resolved.set(`${r.batch}|${r.semester_norm}|${r.course_code}`, {
+    batch: r.batch,
+    semester_norm: r.semester_norm,
+    course_code: r.course_code,
+  });
+
+  const incompleteCodes = new Set();
+  for (const r of rows) {
+    if (!r || !r.course_code) continue;
+    if (r.batch && r.semester_norm) add(r);
+    else incompleteCodes.add(r.course_code);
+  }
+
+  if (incompleteCodes.size > 0) {
+    const expanded = await sequelize.query(
+      `SELECT DISTINCT batch, semester_norm, course_code
+         FROM app.v_plan_course_headcount
+        WHERE cycle_id = :cycleId AND course_code IN (:codes)`,
+      {
+        type: QueryTypes.SELECT,
+        replacements: { cycleId, codes: [...incompleteCodes] },
+      }
+    );
+    expanded.forEach(add);
+  }
+
+  return [...resolved.values()];
+}
+
+/**
  * Upserts course decisions (ACTIVE, DROPPED).
  *
  * Rejects Core rows with 409 CORE_LOCKED (R1).
@@ -375,7 +412,8 @@ async function setDecisions(cycleId, body, user = null) {
     throw error;
   }
 
-  const { rows = [], decision, reason_code, reason } = body;
+  let { rows = [] } = body;
+  const { decision, reason_code, reason } = body;
 
   if (!decision || !['ACTIVE', 'DROPPED'].includes(decision)) {
     const error = new Error('Invalid decision. Must be ACTIVE or DROPPED');
@@ -385,6 +423,15 @@ async function setDecisions(cycleId, body, user = null) {
 
   if (!Array.isArray(rows) || rows.length === 0) {
     const error = new Error('rows array is required');
+    error.status = 400;
+    throw error;
+  }
+
+  // The "By course" view sends roll-up rows ({course_code} only). Expand them
+  // to every real batch/semester row so the decision applies where it exists.
+  rows = await expandCourseOnlyRows(sequelize, cycleId, rows);
+  if (rows.length === 0) {
+    const error = new Error('No matching course rows found for this cycle');
     error.status = 400;
     throw error;
   }

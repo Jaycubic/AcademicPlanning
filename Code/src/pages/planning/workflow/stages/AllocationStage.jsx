@@ -54,6 +54,15 @@ const ALLOCATION_LOADING_MESSAGES = [
   'Large planning cycles can take a little longer; keep this page open.',
 ];
 
+
+// Annexure short names shown in the Allocation grid (colours match Core = solid, Elective = lighter hue).
+const SHORT_NAME_META = {
+  MjCo: { label: 'Major Core', color: 'green' },
+  MjEl: { label: 'Major Elective', color: 'teal' },
+  MnCo: { label: 'Minor Core', color: 'purple' },
+  MnEl: { label: 'Minor Elective', color: 'pink' },
+};
+
 export default function AllocationStage({ cycle, stage, onDataMutated }) {
   const toast = useToast();
   const cycleId = cycle?.id;
@@ -232,12 +241,14 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
   const columns = [
     { key: 'student', label: 'Student', minWidth: 170, sticky: true },
     { key: 'batch', label: 'Batch', width: 95 },
+    { key: 'student_program', label: 'Major / Minor', minWidth: 170 },
     { key: 'semester_norm', label: 'Semester', width: 90 },
     { key: 'course_code', label: 'Course', width: 105 },
     { key: 'course_title', label: 'Title', minWidth: 200 },
     { key: 'credits', label: 'Credits', width: 70, align: 'center' },
     { key: 'attribute', label: 'Attribute', width: 120 },
     { key: 'category', label: 'Category', width: 100 },
+    { key: 'short_name', label: 'Short Name', width: 100, align: 'center' },
     { key: 'source_type', label: 'Source', width: 100, align: 'center' },
     { key: 'status', label: 'Status', width: 120, align: 'center' },
     { key: 'actions', label: 'Actions', width: 75, align: 'center', wrap: true },
@@ -264,6 +275,30 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
       case 'batch':
         return <Text fontSize="xs" color="gray.700">{row.batch}</Text>;
 
+      case 'student_program': {
+        const hasProgram = row.student_major || row.student_secondary_major || row.student_minor;
+        if (!hasProgram) return <Text fontSize="xs" color="gray.400">—</Text>;
+        return (
+          <Box>
+            {row.student_major && (
+              <Text fontSize="xs" color="gray.800" noOfLines={1}>
+                <Text as="span" color="gray.500">Major </Text>{row.student_major}
+              </Text>
+            )}
+            {row.student_secondary_major && (
+              <Text fontSize="xs" color="gray.800" noOfLines={1}>
+                <Text as="span" color="gray.500">2nd Major </Text>{row.student_secondary_major}
+              </Text>
+            )}
+            {row.student_minor && (
+              <Text fontSize="xs" color="gray.800" noOfLines={1}>
+                <Text as="span" color="gray.500">Minor </Text>{row.student_minor}
+              </Text>
+            )}
+          </Box>
+        );
+      }
+
       case 'semester_norm':
         return <Text fontSize="xs" color="gray.600">{row.semester_norm || row.semester}</Text>;
 
@@ -287,6 +322,18 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
 
       case 'category':
         return <Text fontSize="xs" color="gray.600">{row.category || '—'}</Text>;
+
+      case 'short_name': {
+        const meta = SHORT_NAME_META[row.short_name];
+        if (!row.short_name) return <Text fontSize="xs" color="gray.400">—</Text>;
+        return (
+          <Tooltip label={meta?.label || row.short_name} hasArrow>
+            <Badge fontSize="10px" colorScheme={meta?.color || 'gray'}>
+              {row.short_name}
+            </Badge>
+          </Tooltip>
+        );
+      }
 
       case 'source_type':
         return (

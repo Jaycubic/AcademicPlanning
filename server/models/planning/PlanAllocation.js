@@ -83,6 +83,23 @@ const PlanAllocation = sequelize.define('plan_allocation', {
     type: DataTypes.TEXT,
     allowNull: true,
   },
+  // Annexure short_name: MjCo / MjEl / MnCo / MnEl (major|minor core|elective) or another Annexure code.
+  short_name: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  student_major: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  student_secondary_major: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  student_minor: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
   alloc_class: {
     type: DataTypes.TEXT,
     allowNull: false,

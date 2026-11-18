@@ -35,7 +35,13 @@ function getBatchAcademicYearStanding(rows, batches, academicYear) {
     throw new TypeError(`Invalid academic year "${academicYear}".`);
   }
 
+  const targetStartYear = Number(targetYear.slice(0, 4));
   const yearsByBatch = new Map();
+  // Planning one academic year ahead: the batch table is rebuilt nightly only up to the
+  // current academic year (audits depend on that), so it never lists the next year. When
+  // a batch's history ends exactly one year before the target, the target is the next
+  // cohort year in that sequence (history length + 1). Used only if there is no explicit match.
+  const nextYearByBatch = new Map();
   for (const row of rows || []) {
     const batchKey = normalizeBatch(row.batch);
     if (!batchKey) continue;
@@ -52,6 +58,13 @@ function getBatchAcademicYearStanding(rows, batches, academicYear) {
       const standings = yearsByBatch.get(batchKey) || new Set();
       yearIndexes.forEach(index => standings.add(index + 1));
       yearsByBatch.set(batchKey, standings);
+    } else if (validYears.length > 0) {
+      const lastYear = normalizeAcademicYear(validYears[validYears.length - 1]);
+      if (lastYear && Number(lastYear.slice(0, 4)) + 1 === targetStartYear) {
+        const standings = nextYearByBatch.get(batchKey) || new Set();
+        standings.add(validYears.length + 1);
+        nextYearByBatch.set(batchKey, standings);
+      }
     }
   }
 
@@ -60,7 +73,7 @@ function getBatchAcademicYearStanding(rows, batches, academicYear) {
   const standingByBatch = {};
   for (const batch of batches || []) {
     const batchKey = normalizeBatch(batch);
-    const standings = yearsByBatch.get(batchKey);
+    const standings = yearsByBatch.get(batchKey) || nextYearByBatch.get(batchKey);
     if (!standings || standings.size === 0) {
       missingBatches.push(batch);
     } else if (standings.size > 1) {
@@ -95,6 +108,36 @@ const BATCH_ACADEMIC_STANDING_CTE = `
     WHERE REGEXP_REPLACE(UPPER(TRIM(year_entry.academic_year)), '^AY[[:space:]]*', '')
             IN (:academicYear, :longAcademicYear)
       AND ${normalizeBatchSql('batch_years.batch')} IN (:batches)
+
+    UNION ALL
+
+    -- Next-year fallback (see getBatchAcademicYearStanding): the target year is not listed,
+    -- but the batch history ends exactly one year before it, so cohort year = history length + 1.
+    SELECT
+      ${normalizeBatchSql('next_years.batch')} AS batch_key,
+      (jsonb_array_length(next_years.valid_academic_years) + 1)::integer AS cohort_year
+    FROM (
+      SELECT batch, valid_academic_years
+      FROM app.batch_academic_years
+      UNION ALL
+      SELECT batch, valid_academic_years
+      FROM app.pg_academic_years
+    ) next_years
+    WHERE jsonb_typeof(next_years.valid_academic_years) = 'array'
+      AND jsonb_array_length(next_years.valid_academic_years) > 0
+      AND ${normalizeBatchSql('next_years.batch')} IN (:batches)
+      AND NOT EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements_text(next_years.valid_academic_years) AS listed(academic_year)
+        WHERE REGEXP_REPLACE(UPPER(TRIM(listed.academic_year)), '^AY[[:space:]]*', '')
+                IN (:academicYear, :longAcademicYear)
+      )
+      AND SUBSTRING(
+            REGEXP_REPLACE(
+              UPPER(TRIM(next_years.valid_academic_years ->> (jsonb_array_length(next_years.valid_academic_years) - 1))),
+              '^AY[[:space:]]*', ''
+            ) FROM '^20[0-9]{2}'
+          )::integer + 1 = LEFT(:longAcademicYear, 4)::integer
   )
 `;
 

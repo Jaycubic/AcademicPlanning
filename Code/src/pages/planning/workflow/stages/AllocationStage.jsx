@@ -45,6 +45,7 @@ import { SourceBadge } from '../../../../components/planning/SourceBadge';
 import { JobProgress } from '../../../../components/planning/JobProgress';
 import { ConflictsDrawer } from '../../../../components/planning/workflow/allocation/ConflictsDrawer';
 import { AllocationStudentDetailModal } from '../../../../components/planning/workflow/allocation/AllocationStudentDetailModal';
+import { ShortNameBadge } from '../../../../components/planning/workflow/allocation/ShortNameBadge';
 import { notifyPlanningError } from '../../../../utils/planningToast';
 
 const PAGE_SIZE = 50;
@@ -54,14 +55,6 @@ const ALLOCATION_LOADING_MESSAGES = [
   'Large planning cycles can take a little longer; keep this page open.',
 ];
 
-
-// Annexure short names shown in the Allocation grid (colours match Core = solid, Elective = lighter hue).
-const SHORT_NAME_META = {
-  MjCo: { label: 'Major Core', color: 'green' },
-  MjEl: { label: 'Major Elective', color: 'teal' },
-  MnCo: { label: 'Minor Core', color: 'purple' },
-  MnEl: { label: 'Minor Elective', color: 'pink' },
-};
 
 export default function AllocationStage({ cycle, stage, onDataMutated }) {
   const toast = useToast();
@@ -323,17 +316,8 @@ export default function AllocationStage({ cycle, stage, onDataMutated }) {
       case 'category':
         return <Text fontSize="xs" color="gray.600">{row.category || '—'}</Text>;
 
-      case 'short_name': {
-        const meta = SHORT_NAME_META[row.short_name];
-        if (!row.short_name) return <Text fontSize="xs" color="gray.400">—</Text>;
-        return (
-          <Tooltip label={meta?.label || row.short_name} hasArrow>
-            <Badge fontSize="10px" colorScheme={meta?.color || 'gray'}>
-              {row.short_name}
-            </Badge>
-          </Tooltip>
-        );
-      }
+      case 'short_name':
+        return <ShortNameBadge value={row.short_name} />;
 
       case 'source_type':
         return (

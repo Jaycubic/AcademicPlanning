@@ -26,6 +26,18 @@ import {
   AlertIcon,
 } from '@chakra-ui/react';
 import { allocationService } from '../../../../services/planning/allocationService';
+import { ShortNameBadge } from './ShortNameBadge';
+
+function ProgramItem({ label, value }) {
+  return (
+    <HStack spacing={1}>
+      <Text fontSize="xs" color="gray.500">{label}</Text>
+      <Text fontSize="xs" fontWeight="semibold" color={value ? 'gray.800' : 'gray.400'}>
+        {value || '—'}
+      </Text>
+    </HStack>
+  );
+}
 
 export function AllocationStudentDetailModal({
   isOpen,
@@ -61,6 +73,13 @@ export function AllocationStudentDetailModal({
                 </Text>
                 <Badge colorScheme="blue">{data?.batch}</Badge>
                 <Text fontSize="xs" color="gray.500">ID: {studentId}</Text>
+              </HStack>
+              <HStack spacing={5} mt={2} wrap="wrap" fontWeight="normal">
+                <ProgramItem label="Major" value={data?.student_major} />
+                {data?.student_secondary_major && (
+                  <ProgramItem label="2nd Major" value={data.student_secondary_major} />
+                )}
+                <ProgramItem label="Minor" value={data?.student_minor} />
               </HStack>
             </Box>
           )}
@@ -109,6 +128,7 @@ export function AllocationStudentDetailModal({
                       <Th fontSize="10px" whiteSpace="nowrap" width="12%">Code</Th>
                       <Th fontSize="10px">Title</Th>
                       <Th fontSize="10px" isNumeric whiteSpace="nowrap" width="10%">Credits</Th>
+                      <Th fontSize="10px" whiteSpace="nowrap" width="10%">Short Name</Th>
                       <Th fontSize="10px" whiteSpace="nowrap" width="14%">Source</Th>
                       <Th fontSize="10px" whiteSpace="nowrap" width="12%">Status</Th>
                     </Tr>
@@ -120,6 +140,9 @@ export function AllocationStudentDetailModal({
                         <Td fontSize="xs" fontWeight="bold" color="blue.700" whiteSpace="nowrap">{c.course_code}</Td>
                         <Td fontSize="xs">{c.course_title}</Td>
                         <Td fontSize="xs" isNumeric>{c.credits}</Td>
+                        <Td fontSize="xs" whiteSpace="nowrap">
+                          <ShortNameBadge value={c.short_name} />
+                        </Td>
                         <Td fontSize="xs" whiteSpace="nowrap">
                           <Badge fontSize="10px">{c.source_type}</Badge>
                         </Td>
@@ -150,6 +173,7 @@ export function AllocationStudentDetailModal({
                       <Th fontSize="10px">Title</Th>
                       <Th fontSize="10px" isNumeric whiteSpace="nowrap" width="10%">Credits</Th>
                       <Th fontSize="10px" whiteSpace="nowrap" width="16%">Attribute</Th>
+                      <Th fontSize="10px" whiteSpace="nowrap" width="10%">Short Name</Th>
                       <Th fontSize="10px" whiteSpace="nowrap" width="12%">Status</Th>
                     </Tr>
                   </Thead>
@@ -161,6 +185,9 @@ export function AllocationStudentDetailModal({
                         <Td fontSize="xs">{c.course_title}</Td>
                         <Td fontSize="xs" isNumeric>{c.credits}</Td>
                         <Td fontSize="xs" whiteSpace="nowrap">{c.attribute}</Td>
+                        <Td fontSize="xs" whiteSpace="nowrap">
+                          <ShortNameBadge value={c.short_name} />
+                        </Td>
                         <Td fontSize="xs" whiteSpace="nowrap">
                           <Badge
                             colorScheme={

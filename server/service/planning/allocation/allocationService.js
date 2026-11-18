@@ -510,10 +510,16 @@ async function getStudentAllocations(cycleId, studentId) {
     }
   }
 
+  // Same student profile on every row of a run; take the first row that has a value.
+  const profile = (field) => rows.find(r => r[field])?.[field] || null;
+
   return {
     student_id: studentId,
     student_name: rows[0]?.student_name || null,
     batch: rows[0]?.batch || null,
+    student_major: profile('student_major'),
+    student_secondary_major: profile('student_secondary_major'),
+    student_minor: profile('student_minor'),
     allocatedCore,
     electiveOptions,
     conflicts,

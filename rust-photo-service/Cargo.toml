@@ -18,7 +18,7 @@ tokio            = { version = "1", features = ["full"] }
 futures-util     = "0.3"
 
 # ── DB: MySQL async ──────────────────────────────────────────────────────────
-sqlx = { version = "0.7", features = ["runtime-tokio-rustls", "mysql", "chrono"] }
+sqlx = { version = "0.9", features = ["runtime-tokio-rustls", "mysql", "chrono"] }
 
 # ── Redis connection pool ─────────────────────────────────────────────────────
 deadpool-redis   = { version = "0.14", features = ["rt_tokio_1"] }

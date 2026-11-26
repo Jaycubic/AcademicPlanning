@@ -8,7 +8,7 @@ const CSS = `
   min-height:100vh;display:grid;place-items:center;padding:24px;position:relative;overflow:hidden;
   background:radial-gradient(1100px 600px at 80% -10%,rgba(76,141,255,.22),transparent 60%),
              radial-gradient(900px 500px at -10% 110%,rgba(61,220,151,.12),transparent 60%),var(--bg);
-  color:var(--ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
 .acp-mt *{box-sizing:border-box}
 .acp-mt::before{content:"";position:absolute;inset:0;pointer-events:none;
   background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
@@ -22,7 +22,7 @@ const CSS = `
   box-shadow:0 0 0 8px rgba(76,141,255,.07),0 12px 40px -8px rgba(76,141,255,.55);animation:acp-mt-pulse 3.2s ease-in-out infinite}
 .acp-mt__badge{display:inline-flex;align-items:center;gap:8px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;
   color:var(--glow);font-weight:600;margin-bottom:14px}
-.acp-mt__dot{width:8px;height:8px;border-radius:50%;background:var(--glow);animation:acp-mt-blink 1.6s ease-in-out infinite}
+.acp-mt__dot{width:8px;height:8px;border-radius:50%;background:var(--glow)}
 .acp-mt h1{margin:0 0 12px;font-size:clamp(26px,4.6vw,38px);line-height:1.12;letter-spacing:-.02em;font-weight:700}
 .acp-mt__lead{margin:0 auto 26px;max-width:46ch;color:var(--mute);font-size:clamp(15px,2.2vw,17px);line-height:1.6}
 .acp-mt__facts{display:grid;gap:10px;margin:0 0 26px;padding:0;list-style:none;text-align:left}
@@ -32,13 +32,8 @@ const CSS = `
 .acp-mt__eta{display:inline-block;margin:0 0 20px;padding:8px 14px;border-radius:999px;font-size:13.5px;
   background:rgba(76,141,255,.12);border:1px solid rgba(76,141,255,.35);color:#cfe0ff}
 .acp-mt__foot{margin:0;font-size:12.5px;color:var(--mute);display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
-.acp-mt__bar{height:3px;width:100%;margin-top:26px;border-radius:3px;background:var(--line);overflow:hidden}
-.acp-mt__bar i{display:block;height:100%;width:38%;border-radius:3px;
-  background:linear-gradient(90deg,transparent,var(--glow),transparent);animation:acp-mt-slide 2.4s ease-in-out infinite}
 @keyframes acp-mt-pulse{50%{box-shadow:0 0 0 14px rgba(76,141,255,.03),0 12px 56px -8px rgba(76,141,255,.7)}}
-@keyframes acp-mt-blink{50%{opacity:.25}}
-@keyframes acp-mt-slide{0%{transform:translateX(-120%)}100%{transform:translateX(300%)}}
-@media (prefers-reduced-motion:reduce){.acp-mt__shield,.acp-mt__dot,.acp-mt__bar i{animation:none}}
+@media (prefers-reduced-motion:reduce){.acp-mt__shield{animation:none}}
 `
 
 function formatEta(eta) {
@@ -84,7 +79,6 @@ export default function Maintenance({ message, eta }) {
           <span>FLAME University · Academic Management System</span>
           <span>Last checked {checkedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
         </p>
-        <div className="acp-mt__bar" aria-hidden="true"><i /></div>
       </section>
     </main>
   )

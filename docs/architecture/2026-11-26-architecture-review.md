@@ -33,6 +33,30 @@ Business rules are out of scope: every change below keeps request/response behav
 | SQL built by string concatenation | injection probe + review | fixed for sports attendance; probe report lists the rest |
 | 15/41 accounts on well-known default passwords (incl. 2 admin, 1 SportsSuperAdmin); email OTP is the only real factor | weak-password audit on clone | account takeover via mailbox |
 
+### Measured on the production host (clone data, same PM2/Node, 45 s per step, SLO p95 <= 3 s)
+
+| Concurrent users | Live code (6fb9a30) | Branch, 1 process | Branch, api + worker |
+|---|---|---|---|
+| 5   | 37 req/s, p95 481 ms   | 80 req/s, p95 163 ms   | 79 req/s, p95 168 ms |
+| 10  | 40 req/s, p95 994 ms   | 96 req/s, p95 241 ms   | 90 req/s, p95 275 ms |
+| 25  | 42 req/s, p95 2.6 s    | 88 req/s, p95 601 ms   | 98 req/s, p95 564 ms |
+| 50  | 41 req/s, **p95 5.4 s** (SLO broken) | 92 req/s, p95 1.07 s | 92 req/s, p95 1.01 s |
+| 100 | 41 req/s, p95 9.8 s    | 90 req/s, p95 2.1 s    | 87 req/s, p95 2.2 s |
+| 200 | -                      | 93 req/s, **p95 5.0 s** (SLO broken) | 89 req/s, p95 4.6 s |
+
+* Capacity within SLO: **~30 -> ~100 concurrent users**; throughput **42 -> ~92 req/s**; 0 errors in every run.
+* The live API next door stayed at 2-10 ms during every run (no neighbour impact).
+* Ceiling is still one CPU core (API process 82-97 % CPU, host load 4 of 16): the next multiplier is step 4
+  (several API processes), not more query tuning.
+* Single-request examples at low load: `/api/faculty` 393 -> 37 ms (N+1 removed), `/api/roles` 88 -> 13 ms.
+
+### Front end (68 routes crawled as admin, headless Chrome; phone emulation for the photo portal)
+* Before: hook-order corruption on 5 pages, 4 latent ReferenceErrors, 3 planning stages always 401, 3 audit/planning
+  pages whose column filters always 400, sectioning stats always 400. After: 0 of each (see git log `fix(ui)`).
+* Student photo upload end-to-end on iPhone 15 (393 px) and Pixel 8 (412 px): verify -> photo -> upload ->
+  "ID Card is Updated", no horizontal overflow, no exceptions; file and DB row written only to the stress copy.
+* Remaining, environment-only: masterclass QR images and mediapipe models exist only on the host (not in git).
+
 ## 2. Target architecture (built to last)
 
 Principles: one codebase, processes with one job each, everything needed to run is in git, every limit is

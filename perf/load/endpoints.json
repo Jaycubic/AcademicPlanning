@@ -1,0 +1,21 @@
+[
+  { "name": "roles",                    "path": "/api/roles",                          "weight": 2 },
+  { "name": "schools",                  "path": "/api/school",                         "weight": 2 },
+  { "name": "departments",              "path": "/api/department",                     "weight": 2 },
+  { "name": "faculty",                  "path": "/api/faculty",                        "weight": 3 },
+  { "name": "tasks",                    "path": "/api/tasks",                          "weight": 2 },
+  { "name": "activity-tracker",         "path": "/api/activity-tracker",               "weight": 3 },
+  { "name": "planning-cycles",          "path": "/api/planning/cycles",                "weight": 3 },
+  { "name": "course-area-master",       "path": "/api/course-area-master",             "weight": 2 },
+  { "name": "classroom-masters",        "path": "/api/classroom-masters",              "weight": 1 },
+  { "name": "students-major-minor",     "path": "/api/students-major-minor",           "weight": 2 },
+  { "name": "studentmaster",            "path": "/api/studentmaster",                  "weight": 2 },
+  { "name": "annexure",                 "path": "/api/annexure",                       "weight": 2 },
+  { "name": "annexure-student-courses", "path": "/api/annexurestudentcourses",         "weight": 1 },
+  { "name": "degree-progress-audit",    "path": "/api/degreeprogressaudit",            "weight": 1 },
+  { "name": "sports-attendance",        "path": "/api/sports-attendance",              "weight": 1 },
+  { "name": "sports-registered",        "path": "/api/sports-registered-students",     "weight": 1 },
+  { "name": "sports-unique-schedule",   "path": "/api/sports-student-unique-schedule", "weight": 1 },
+  { "name": "foundation-core-planning", "path": "/api/foundationcoreplanning",         "weight": 1 },
+  { "name": "calendar",                 "path": "/api/calendar",                       "weight": 1 }
+]

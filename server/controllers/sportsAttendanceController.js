@@ -24,6 +24,7 @@ const {
   isCancelledScheduledAttendance,
 } = require('../service/sportsHolidayService');
 const { isRebuilding, waitForRebuildComplete } = require('../service/generateSportsAttendance');
+const { buildSportsAttendanceFilter, safeOrderBy, safePaging } = require('../utils/sportsAttendanceFilter');
 require('dotenv').config();
 
 const SPORTS_WORKBOOK_ID = '1xEXmdzQXYjnxtqgs8hmmcw6o_RNZWdaKkh3w8FUSINI';
@@ -535,76 +536,17 @@ async function getFilteredStudents(filters = {}) {
     sortDir = '',
   } = filters;
 
-  const offset = (page - 1) * limit;
+  const paging = safePaging(page, limit);
+  const offset = paging.offset;
 
-  // Build where clause as string
-  let whereClause = '';
-  let conditions = [];
-
-  if (search) {
-    conditions.push(`(sa.stu_num ILIKE '%${search}%' OR sa.student_name ILIKE '%${search}%' OR REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') ILIKE '%${search}%' OR REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') ILIKE '%${search}%')`);
-  }
-
-  if (coach_name) {
-    conditions.push(`sa.coach_name = '${coach_name}'`);
-  }
-
-  if (sport_name) {
-    conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') = '${sport_name}'`);
-  }
-
-  if (course_codes) {
-    const codes = course_codes.split(',').map(c => `'${c.trim()}'`).join(',');
-    conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') IN (${codes})`);
-  }
-
-  if (sections) {
-    const secs = sections.split(',').map(s => `'${s.trim()}'`).join(',');
-    conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\2', 'g') IN (${secs})`);
-  }
-
-  if (academic_years) {
-    const years = academic_years.split(',').map(y => `'${y.trim()}'`).join(',');
-    conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\3', 'g') IN (${years})`);
-  }
-
-  if (sport_names) {
-    const sports = sport_names.split(',').map(sn => `'${sn.trim()}'`).join(',');
-    conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') IN (${sports})`);
-  }
-
-  if (terms) {
-    const ts = terms.split(',').map(t => `'${t.trim()}'`).join(',');
-    conditions.push(`term IN (${ts})`);
-  }
-
-  if (sports_courses) {
-    const courses = sports_courses.split(',').map(c => `'${c.trim()}'`).join(',');
-    conditions.push(`sa.sports_course IN (${courses})`);
-  }
-
-  if (academic_year) {
-    conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\3', 'g') = '${academic_year}'`);
-  }
-
-  if (section) {
-    conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\2', 'g') = '${section}'`);
-  }
-
-  if (conditions.length > 0) {
-    whereClause = `WHERE ${conditions.join(' AND ')}`;
-  }
+  // Parameterised filters (user input travels as :replacements, never as SQL text)
+  const { conditions, replacements: filterReplacements } = buildSportsAttendanceFilter(filters);
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
   const loadedAttendanceConditions = conditions.length > 0
     ? `AND ${conditions.join(' AND ')}`
     : '';
 
-  const effectiveSortField = sortField || 'stu_num';
-  const effectiveSortDir = sortDir || 'ASC';
-  let orderByField = effectiveSortField;
-  if (effectiveSortField === 'sports_courses') {
-    orderByField = 'MIN(sports_course)';
-  }
-  const orderBy = `${orderByField} ${effectiveSortDir}`;
+  const orderBy = safeOrderBy(sortField, sortDir);
 
   // Combine generated attendance with loaded-only course/term totals so both
   // dashboard summaries and the student calendar use the same source data.
@@ -715,10 +657,10 @@ async function getFilteredStudents(filters = {}) {
     FROM course_totals
     GROUP BY stu_num, student_name
     ORDER BY ${orderBy}
-    LIMIT ${limit} OFFSET ${offset}
+    LIMIT ${paging.limit} OFFSET ${offset}
   `;
 
-  const students = await SportsAttendance.sequelize.query(rawQuery, { type: Sequelize.QueryTypes.SELECT });
+  const students = await SportsAttendance.sequelize.query(rawQuery, { type: Sequelize.QueryTypes.SELECT, replacements: filterReplacements });
 
   // Count total
   const countQuery = `
@@ -726,7 +668,7 @@ async function getFilteredStudents(filters = {}) {
     SELECT COUNT(DISTINCT stu_num) as total
     FROM course_totals
   `;
-  const [{ total }] = await SportsAttendance.sequelize.query(countQuery, { type: Sequelize.QueryTypes.SELECT });
+  const [{ total }] = await SportsAttendance.sequelize.query(countQuery, { type: Sequelize.QueryTypes.SELECT, replacements: filterReplacements });
 
   // Fetch active grade overrides, special exemptions, and boosts for this page's students
   const pageStuNums = students.map(s => (s.stu_num || '').trim()).filter(Boolean);
@@ -861,10 +803,10 @@ async function getUniqueValues(column, filters = {}) {
       SELECT DISTINCT coach_name
       FROM app.sports_attendance
       WHERE coach_name IS NOT NULL 
-      AND REGEXP_REPLACE(sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') = '${sport_name}'
+      AND REGEXP_REPLACE(sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') = :sport_name
       ORDER BY coach_name ASC
     `;
-    const results = await SportsAttendance.sequelize.query(query, { type: Sequelize.QueryTypes.SELECT });
+    const results = await SportsAttendance.sequelize.query(query, { type: Sequelize.QueryTypes.SELECT, replacements: { sport_name: String(sport_name) } });
     return results.map(r => r.coach_name).filter(Boolean);
   }
 
@@ -874,10 +816,10 @@ async function getUniqueValues(column, filters = {}) {
       SELECT DISTINCT sports_course
       FROM app.sports_attendance
       WHERE sports_course IS NOT NULL 
-      AND coach_name = '${coach_name}'
+      AND coach_name = :coach_name
       ORDER BY sports_course ASC
     `;
-    const results = await SportsAttendance.sequelize.query(query, { type: Sequelize.QueryTypes.SELECT });
+    const results = await SportsAttendance.sequelize.query(query, { type: Sequelize.QueryTypes.SELECT, replacements: { coach_name: String(coach_name) } });
     return results.map(r => r.sports_course).filter(Boolean);
   }
 
@@ -1358,48 +1300,9 @@ const sportsAttendanceController = {
       const ExcelJS = require('exceljs');
       const filters = req.query;
 
-      // 1. Build Where Clause
-      let whereClause = '';
-      let conditions = [];
-      const {
-        search, academic_year, section, course_codes, sections,
-        academic_years, sport_names, terms, sports_courses,
-        coach_name, sport_name
-      } = filters;
-
-      if (search) {
-        conditions.push(`(sa.stu_num ILIKE '%${search}%' OR sa.student_name ILIKE '%${search}%' OR REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') ILIKE '%${search}%' OR REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') ILIKE '%${search}%')`);
-      }
-      if (coach_name) conditions.push(`sa.coach_name = '${coach_name}'`);
-      if (sport_name) conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') = '${sport_name}'`);
-      if (course_codes) {
-        const codes = course_codes.split(',').map(c => `'${c.trim()}'`).join(',');
-        conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') IN (${codes})`);
-      }
-      if (sections) {
-        const secs = sections.split(',').map(s => `'${s.trim()}'`).join(',');
-        conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\2', 'g') IN (${secs})`);
-      }
-      if (academic_years) {
-        const years = academic_years.split(',').map(y => `'${y.trim()}'`).join(',');
-        conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\3', 'g') IN (${years})`);
-      }
-      if (sport_names) {
-        const sports = sport_names.split(',').map(sn => `'${sn.trim()}'`).join(',');
-        conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') IN (${sports})`);
-      }
-      if (terms) {
-        const ts = terms.split(',').map(t => `'${t.trim()}'`).join(',');
-        conditions.push(`term IN (${ts})`);
-      }
-      if (sports_courses) {
-        const courses = sports_courses.split(',').map(c => `'${c.trim()}'`).join(',');
-        conditions.push(`sa.sports_course IN (${courses})`);
-      }
-      if (academic_year) conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\3', 'g') = '${academic_year}'`);
-      if (section) conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\2', 'g') = '${section}'`);
-
-      if (conditions.length > 0) whereClause = `WHERE ${conditions.join(' AND ')}`;
+      // 1. Build Where Clause (parameterised: user input travels as :replacements)
+      const { conditions, replacements: filterReplacements } = buildSportsAttendanceFilter(filters);
+      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
       // 2. Query Raw Data
       const rawQuery = `
@@ -1408,7 +1311,7 @@ const sportsAttendanceController = {
         ${whereClause}
         ORDER BY sports_course ASC, student_name ASC, punchdate DESC
       `;
-      const rows = await SportsAttendance.sequelize.query(rawQuery, { type: Sequelize.QueryTypes.SELECT });
+      const rows = await SportsAttendance.sequelize.query(rawQuery, { type: Sequelize.QueryTypes.SELECT, replacements: filterReplacements });
       const cancelledHolidayDetails = await getCancelledScheduleDetailsForRows(rows);
       const cancelledScheduleKeys = new Set(cancelledHolidayDetails.map(item =>
         `${item.sports_course}||${item.term}||${item.date}`
@@ -1504,46 +1407,9 @@ const sportsAttendanceController = {
       const ExcelJS = require('exceljs');
       const filters = req.query;
 
-      // 1. Build Where Clause (Same logic)
-      let whereClause = '';
-      let conditions = [];
-      const {
-        search, academic_year, section, course_codes, sections,
-        academic_years, sport_names, terms, sports_courses,
-        coach_name, sport_name
-      } = filters;
-
-      if (search) conditions.push(`(sa.stu_num ILIKE '%${search}%' OR sa.student_name ILIKE '%${search}%' OR REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') ILIKE '%${search}%' OR REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') ILIKE '%${search}%')`);
-      if (coach_name) conditions.push(`sa.coach_name = '${coach_name}'`);
-      if (sport_name) conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') = '${sport_name}'`);
-      if (course_codes) {
-        const codes = course_codes.split(',').map(c => `'${c.trim()}'`).join(',');
-        conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\1', 'g') IN (${codes})`);
-      }
-      if (sections) {
-        const secs = sections.split(',').map(s => `'${s.trim()}'`).join(',');
-        conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\2', 'g') IN (${secs})`);
-      }
-      if (academic_years) {
-        const years = academic_years.split(',').map(y => `'${y.trim()}'`).join(',');
-        conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\3', 'g') IN (${years})`);
-      }
-      if (sport_names) {
-        const sports = sport_names.split(',').map(sn => `'${sn.trim()}'`).join(',');
-        conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\4', 'g') IN (${sports})`);
-      }
-      if (terms) {
-        const ts = terms.split(',').map(t => `'${t.trim()}'`).join(',');
-        conditions.push(`term IN (${ts})`);
-      }
-      if (sports_courses) {
-        const courses = sports_courses.split(',').map(c => `'${c.trim()}'`).join(',');
-        conditions.push(`sa.sports_course IN (${courses})`);
-      }
-      if (academic_year) conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\3', 'g') = '${academic_year}'`);
-      if (section) conditions.push(`REGEXP_REPLACE(sa.sports_course, E'^(.*?)\\\\-(.*?)\\\\-(.*?)\\\\-(.*)$', '\\\\2', 'g') = '${section}'`);
-
-      if (conditions.length > 0) whereClause = `WHERE ${conditions.join(' AND ')}`;
+      // 1. Build Where Clause (parameterised: user input travels as :replacements)
+      const { conditions, replacements: filterReplacements } = buildSportsAttendanceFilter(filters);
+      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
       // 2. Query Raw Data
       const rawQuery = `
@@ -1551,7 +1417,7 @@ const sportsAttendanceController = {
         FROM app.sports_attendance sa
         ${whereClause}
       `;
-      const rows = await SportsAttendance.sequelize.query(rawQuery, { type: Sequelize.QueryTypes.SELECT });
+      const rows = await SportsAttendance.sequelize.query(rawQuery, { type: Sequelize.QueryTypes.SELECT, replacements: filterReplacements });
       const cancelledHolidayDetails = await getCancelledScheduleDetailsForRows(rows);
       const cancelledScheduleKeys = new Set(cancelledHolidayDetails.map(item =>
         `${item.sports_course}||${item.term}||${item.date}`

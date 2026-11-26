@@ -5,8 +5,8 @@
 - Phase: 1 — repository audit and failure lessons.
 - Audit type: read-only source audit; no application code or existing user changes were modified.
 - Repository revision inspected: `8183e6c46b2938e97763a7a9d8d2d957903b4c6a`.
-- The working tree was already modified when this audit began. The planning UI changes in `Code/src/components/planning/workflow/PlanningGroupScreen.jsx`, `Code/src/pages/planning/PlanningWorkflow.jsx`, and the planning stage files, plus the untracked `ReopenStageDialog.jsx`, `planningToast.js`, and `ElectivesPortal_Implementation_Phases_v1/` directory, were preserved. This map describes the current checked-out source, including those existing edits where inspected.
-- The original handbook PDF referenced by the supplied phase materials was not found in the repository. `ElectivesPortal_Implementation_Phases_v1/HANDBOOK_76_PAGE_REVIEW.md` is a prior review, not independent evidence from the original handbook.
+- The working tree was already modified when this audit began. The planning UI changes in `Code/src/components/planning/workflow/PlanningGroupScreen.jsx`, `Code/src/pages/planning/PlanningWorkflow.jsx`, and the planning stage files, plus the untracked `ReopenStageDialog.jsx`, `planningToast.js`, and `docs/electives-portal/phases-v1/` directory, were preserved. This map describes the current checked-out source, including those existing edits where inspected.
+- The original handbook PDF referenced by the supplied phase materials was not found in the repository. `docs/electives-portal/phases-v1/HANDBOOK_76_PAGE_REVIEW.md` is a prior review, not independent evidence from the original handbook.
 
 The source map is complete for repository evidence. The owner has closed Phase 1 and authorized Phase 2. Live schema/data and production-host facts remain unverified and must be checked in their respective implementation/deployment gates; they do not reopen the owner decisions.
 
@@ -42,7 +42,7 @@ No `.env` file or secret value was read for this audit.
 | Timetable conflicts | Planning generates section/timetable data in the planning workflow. | Planned schedule information exists in the planning system. | No verified source for a student's actual, current registered timetable was established. Planned sections must not be presented as confirmed enrollment conflicts without a verified registration source and policy. |
 | Capacity/seat availability | Planning exposes course headcount and capacity review workflows. | Planning can report planned demand/capacity inputs. | No verified seat-reservation or real-time student enrollment capacity contract was established. A planned headcount is not proof of available seats. |
 | Prerequisites | No authoritative prerequisite source and validation contract was verified in this source audit. | None sufficient for a portal allow/deny decision. | Owner/data-source confirmation is required; do not infer eligibility from missing prerequisite rows. |
-| Handbook/policy | `ElectivesPortal_Implementation_Phases_v1/HANDBOOK_76_PAGE_REVIEW.md` is available. | A prior summarized handbook review is present. | The source PDF is absent, so the review and any policy derived from it have not been independently checked against the handbook. |
+| Handbook/policy | `docs/electives-portal/phases-v1/HANDBOOK_76_PAGE_REVIEW.md` is available. | A prior summarized handbook review is present. | The source PDF is absent, so the review and any policy derived from it have not been independently checked against the handbook. |
 
 ## Allocation and decision truth-table fixture
 

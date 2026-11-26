@@ -10,7 +10,7 @@ path = "src/main.rs"
 [dependencies]
 actix-web = "4"
 actix-service = "2"
-aes-gcm = "0.10"
+aes-gcm = "0.11"
 anyhow = "1"
 base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }

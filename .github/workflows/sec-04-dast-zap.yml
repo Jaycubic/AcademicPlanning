@@ -19,7 +19,7 @@ jobs:
     runs-on: [self-hosted, acp-perf]
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: Start the CLONE stack (server/.env.perf, PERF_STACK=1)

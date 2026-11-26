@@ -1,7 +1,7 @@
 // server/controllers/sportsMasterClassQrCodeController.js
 const fs = require('fs');
-const path = require('path');
-const { CONTROLLERS_DIR } = require('../runtime/paths'); // was __dirname (server/controllers)
+const path = require('path');
+const { CONTROLLERS_DIR } = require('../runtime/paths'); // paths below are relative to server/controllers
 const SportsMasterClassQrCode = require('../models/SportsMasterClassQrCode');
 const logger = require('../utils/logger');
 

@@ -6,8 +6,8 @@ const SpecilizationCoursesPrereq = require('../models/SpecilizationCoursesPrereq
 const OthersShortfall = require('../models/OthersShortfall');
 const NegativePrerequisite = require('../models/NegativePrerequisite');
 const { Worker } = require('worker_threads');
-const path = require('path');
-const { CONTROLLERS_DIR } = require('../runtime/paths'); // was __dirname (server/controllers)
+const path = require('path');
+const { CONTROLLERS_DIR } = require('../runtime/paths'); // paths below are relative to server/controllers
 const auditEngine = require('../service/audit/auditEngine');
 const { buildCohortFilter } = require('../utils/cohortFilter');
 

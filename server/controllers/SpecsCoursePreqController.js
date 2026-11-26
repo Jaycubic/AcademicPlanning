@@ -1,8 +1,8 @@
 const SpecilizationCoursesPrereq = require('../models/SpecilizationCoursesPrereq');
 const { google } = require('googleapis');
 const { OAuth2Client } = require('google-auth-library');
-const path = require('path');
-const { CONTROLLERS_DIR } = require('../runtime/paths'); // was __dirname (server/controllers)
+const path = require('path');
+const { CONTROLLERS_DIR } = require('../runtime/paths'); // paths below are relative to server/controllers
 const fs = require('fs');
 const { spawn } = require('child_process');
 const { Op, QueryTypes } = require('sequelize');

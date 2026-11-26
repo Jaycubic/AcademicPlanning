@@ -248,8 +248,8 @@ const specializationAuditingController = {
       // --- Background Worker: Clean Trailing Hashes from Course Codes ---
       try {
         const { Worker } = require('worker_threads');
-        const path = require('path');
-const { CONTROLLERS_DIR } = require('../runtime/paths'); // was __dirname (server/controllers)
+        const path = require('path');
+const { CONTROLLERS_DIR } = require('../runtime/paths'); // paths below are relative to server/controllers
         const cleanupWorkerPath = path.join(CONTROLLERS_DIR, '../workers/cleanCourseCodesWorker.js');
         const cleaner = new Worker(cleanupWorkerPath, { workerData: { batch } });
         cleaner.on('error', (err) => console.error('[CleanCourseCodesWorker Background] Error:', err));

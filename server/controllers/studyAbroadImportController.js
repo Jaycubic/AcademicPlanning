@@ -1,7 +1,7 @@
 // server/controllers/studyAbroadImportController.js
 const { spawn } = require('child_process');
-const path = require('path');
-const { CONTROLLERS_DIR } = require('../runtime/paths'); // was __dirname (server/controllers)
+const path = require('path');
+const { CONTROLLERS_DIR } = require('../runtime/paths'); // paths below are relative to server/controllers
 const fs = require('fs');
 const multer = require('multer');
 const { Op, QueryTypes } = require('sequelize');

@@ -524,8 +524,8 @@ const sportsMasterClassRegistrationController = {
     try {
       const { id } = req.params;
       const fs = require('fs');
-      const path = require('path');
-const { CONTROLLERS_DIR } = require('../runtime/paths'); // was __dirname (server/controllers)
+      const path = require('path');
+const { CONTROLLERS_DIR } = require('../runtime/paths'); // paths below are relative to server/controllers
 
       const processing = await SportsMasterClassPaymentProcessing.findOne({
         where: { registration_id: id },

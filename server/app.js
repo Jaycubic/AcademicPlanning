@@ -8,9 +8,12 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const helmet = require('helmet');
+const compression = require('compression');
+const { buildCorsOptions } = require('./middleware/corsConfig');
 const cookieParser = require('cookie-parser');
 const { globalLimiter, authLimiter } = require('./middleware/rateLimiter');
 const logger = require('./utils/logger');
+const { validateTokenOnlyJwt: requireSession } = require('./middleware/auth');
 
 
 // Import database connection and models
@@ -158,6 +161,7 @@ app.use(helmet({
     },
   },
 }));
+app.use(compression()); // gzip/deflate JSON + text responses (skips already-compressed types)
 app.use(cookieParser());
 
 // Per-IP rate limiting (DDoS / brute-force protection)
@@ -174,10 +178,8 @@ app.use('/api/webhooks', express.json(), webhookRoutes);
 
 // Middleware
 // duplicate helmet removed
-app.use(cors({
-  origin: true, // Allow frontend origin dynamically
-  credentials: true // Allow credentials (cookies) if needed
-}));
+// CORS: set CORS_ALLOWED_ORIGINS=https://a,https://b to restrict; unset keeps legacy behaviour (warns).
+app.use(cors(buildCorsOptions(process.env, logger)));
 
 // ⚠️  Photo Upload Portal & MasterClass Portal MUST be mounted BEFORE body-parsers.
 // express.json() / bodyParser.urlencoded() consume the raw body stream, which
@@ -214,7 +216,7 @@ app.use('/api/comment-analysis', commentAnalysisRoutes);
 app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/roles', roleRoutes);
 app.use('/api/users', userRoutes);
-app.use("/api/footer", footerRoutes);
+app.use("/api/footer", requireSession, footerRoutes);
 app.use('/api/school', schoolRoutes);
 app.use('/api/department', departmentRoutes);
 app.use('/api/area', areaRoutes);
@@ -225,7 +227,7 @@ app.use("/api/pdf", pdfRoute);
 app.use('/api', EmployeeRoute);
 app.use('/api/activity-tracker', require('./routes/activityTrackerRoutes.js'));
 app.use('/api/settings', require('./routes/settingsRoutes.js'));
-app.use('/api/legal-documents', legalRoutes);
+app.use('/api/legal-documents', requireSession, legalRoutes);
 app.use('/api/students-major-minor', studentsMajorMinorRoutes);
 app.use('/api/annexure', annexureRoutes);
 app.use('/api/annexurestudentcourses', annexureStudentCoursesRoutes);
@@ -287,17 +289,17 @@ app.use('/api/electives-portal/v1', require('./routes/electivesPortalRoutes'));
 
 app.use('/api/foundation-core-auditing', foundationCoreAuditingRoutes);
 app.use('/api/experiential-learning-auditing', experientialLearningAuditingRoutes);
-app.use('/api/export', exportRoutes);
-app.use('/api/pg-export', pgExportRoutes);
+app.use('/api/export', requireSession, exportRoutes);
+app.use('/api/pg-export', requireSession, pgExportRoutes);
 app.use('/api/negative-courses', negativeCourseRoutes);
 app.use('/api/calendar', calendarRoutes);
-app.use('/api/save-audit', saveAuditRoutes);
+app.use('/api/save-audit', requireSession, saveAuditRoutes);
 app.use('/api/import', excelImportRoutes);
-app.use('/api/specialization-repair', specializationRepairRoutes);
-app.use('/api/dashboard', majorMinorDashboardRoutes);
+app.use('/api/specialization-repair', requireSession, specializationRepairRoutes);
+app.use('/api/dashboard', requireSession, majorMinorDashboardRoutes);
 app.use('/api/study-abroad', studyAbroadRoutes);
 app.use('/api/specs-course-preq', specsCoursePreqRoutes);
-app.use('/api/others-shortfall', othersShortfallRoutes);
+app.use('/api/others-shortfall', requireSession, othersShortfallRoutes);
 app.use('/api/pg-core-course-auditing', pgCoreCourseAuditRoutes);
 app.use('/api/pg-liberal-ed-auditing', pgLiberalEducationRoutes);
 app.use('/api/pg-capstone-auditing', pgCapstoneCourseRoutes);
@@ -306,7 +308,7 @@ app.use('/api/pg-experiential-learning-auditing', pgExperientialLearningRoutes);
 app.use('/api/pg-elective-auditing', pgElectiveCourseRoutes);
 app.use('/api/pg-graduation-project-auditing', pgGraduationProjectRoutes);
 app.use('/api/pg-value-added-auditing', pgValueAddedRoutes);
-app.use('/api/students', studentRoutes);
+app.use('/api/students', requireSession, studentRoutes);
 app.use('/api/fourth-year', fourthYearRoutes);
 app.use('/api/communication', communicationDashboardRoutes);
 app.use('/api/end-term-feedback-dashboard', endTermFeedbackDashboardRoutes);

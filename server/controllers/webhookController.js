@@ -11,6 +11,7 @@
 // so Apps Script is never kept waiting.
 
 const CommentAnalysis = require('../models/CommentAnalysis');
+const { safeEqual } = require('../utils/safeEqual');
 
 const VALID_LABELS = new Set(['positive', 'neutral', 'negative']);
 
@@ -21,7 +22,7 @@ async function handleSentimentCallback(req, res) {
   const { secret, batchId, results } = req.body ?? {};
 
   // ── 1. Authenticate ─────────────────────────────────────────────────────────
-  if (!secret || secret !== process.env.WEBHOOK_SECRET) {
+  if (!safeEqual(secret, process.env.WEBHOOK_SECRET)) {
     console.warn(`${tag} Unauthorized callback — batchId=${batchId ?? 'none'}`);
     return res.status(401).json({ error: 'Unauthorized' });
   }

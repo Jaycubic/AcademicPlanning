@@ -4,6 +4,7 @@ const Y = require("yjs");
 const { YSocketIO } = require("y-socket.io/dist/server");
 const { YjsDocument } = require("./models");
 const logger = require("./utils/logger");
+const { socketAuth, yjsAuthenticate } = require("./middleware/socketAuth");
 const { initAuditManager } = require("./utils/AuditManager");
 require("dotenv").config();
 
@@ -58,10 +59,14 @@ function setupSocket(server) {
     },
   });
 
+  // Authenticate every connection with the same JWT as the REST API (kill switch: SOCKET_AUTH=off)
+  io.use(socketAuth);
+
   // Initialize YSocketIO
   const ysocket = new YSocketIO(io, {
     // GC enabled for production performance
     gc: true,
+    authenticate: yjsAuthenticate,
   });
 
   // Bind persistence to ysocket

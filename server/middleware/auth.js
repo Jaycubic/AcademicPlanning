@@ -2,6 +2,7 @@
 const jwt = require('jsonwebtoken');
 const redisClient = require('../utils/redisClient');
 const CryptoJS = require('crypto-js');
+const logger = require('../utils/logger');
 // Redis client setup
 // Device fingerprint hashing function
 const getFingerprintHash = (deviceId, userAgent, salt) => {
@@ -13,7 +14,7 @@ const auth = {
   async validateToken(req, res, next) {
     const encryptedToken = req.headers.authorization?.split(' ')[1] || req.cookies?.accessToken || req.query?.token;
     if (!encryptedToken) {
-      console.error('No token provided');
+      logger.debug('auth: no token provided');
       return res.status(401).json({ message: 'No token provided' });
     }
     try {
@@ -29,17 +30,15 @@ const auth = {
       }
 
       if (!token) {
-        console.error('Invalid encrypted token');
+        logger.debug('auth: invalid encrypted token');
         return res.status(401).json({ message: 'Invalid token' });
       }
       const exists = await redisClient.exists(token);
       if (exists) {
-        console.error('Token is revoked');
+        logger.warn('auth: revoked token presented');
         return res.status(401).json({ message: 'Token has been revoked' });
       }
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      console.log('Decoded token:', decoded);
-
       // Skip fingerprint verification for photo/screenshot previews
       const isPhotoPreview = req.path.endsWith('/screenshot') || req.path.includes('/photos/');
       if (!isPhotoPreview) {
@@ -47,7 +46,7 @@ const auth = {
         const userAgent = req.headers['user-agent'] || '';
         const expectedFingerprint = getFingerprintHash(deviceId, userAgent, decoded.userId.toString());
         if (expectedFingerprint !== decoded.fpHash) {
-          console.error('Invalid device fingerprint');
+          logger.warn({ userId: decoded.userId }, 'auth: device fingerprint mismatch');
           return res.status(401).json({ message: 'Invalid device fingerprint' });
         }
       }
@@ -55,7 +54,7 @@ const auth = {
       req.user = decoded;
       next();
     } catch (error) {
-      console.error('Token verification error:', error.message);
+      logger.debug({ reason: error.message }, 'auth: token verification failed');
       res.status(401).json({ message: 'Invalid token' });
     }
   },
@@ -63,7 +62,7 @@ const auth = {
   async validateTokenOnlyJwt(req, res, next) {
     const rawToken = req.headers.authorization?.split(' ')[1] || req.cookies?.accessToken || req.query?.token;
     if (!rawToken) {
-      console.error('No token provided for photo preview');
+      logger.debug('auth: no token provided (jwt-only)');
       return res.status(401).json({ message: 'No token provided' });
     }
     try {
@@ -84,7 +83,7 @@ const auth = {
 
       const exists = await redisClient.exists(token);
       if (exists) {
-        console.error('Token is revoked');
+        logger.warn('auth: revoked token presented');
         return res.status(401).json({ message: 'Token has been revoked' });
       }
 
@@ -92,15 +91,14 @@ const auth = {
       req.user = decoded;
       next();
     } catch (error) {
-      console.error('Photo token verification error:', error.message);
+      logger.debug({ reason: error.message }, 'auth: jwt-only verification failed');
       res.status(401).json({ message: 'Invalid token' });
     }
   },
 
   requireAdmin(req, res, next) {
-    console.log('User role:', req.user.role);
     if (req.user.role !== 'admin') {
-      console.error('Access denied. User role:', req.user.role);
+      logger.warn({ userId: req.user.userId, role: req.user.role }, 'auth: admin required');
       return res.status(403).json({ message: 'Access denied. Admin privileges required.' });
     }
     next();

@@ -25,6 +25,7 @@ import {
   Bars3Icon,
   SunIcon,
   MoonIcon,
+  HomeIcon,
 } from '@heroicons/react/24/outline'
 
 import { authService } from '../../services/authService'
@@ -36,28 +37,74 @@ import { NAVIGATION_DATA, SECONDARY_NAVIGATION } from '../../constants/navigatio
 import { isChildActive, pickLandingHref } from '../../constants/navUtils'
 
 function Sidebar() {
+  const cmv1 = useColorModeValue('linear-gradient(135deg, #1E3C72 0%, #2563eb 100%, #2A5298 50%)', 'linear(to-b, purple.700, pink.500)'); // hoisted: Rules of Hooks
+  const cmv2 = useColorModeValue('blue.800', 'pink.600'); // hoisted: Rules of Hooks
+  const cmv3 = useColorModeValue('linear(to-r, blue.500, blue.400)', 'linear(to-r, purple.600, pink.400)'); // hoisted: Rules of Hooks
+  const cmv4 = useColorModeValue('linear(to-r, blue.300, blue.200)', 'linear(to-r, purple.500, pink.300)'); // hoisted: Rules of Hooks
+  const cmv5 = useColorModeValue('whiteAlpha.700', 'whiteAlpha.700'); // hoisted: Rules of Hooks
+  const cmv6 = useColorModeValue('white', 'white'); // hoisted: Rules of Hooks
   const navigate = useNavigate()
   const { colorMode, toggleColorMode } = useColorMode()
   const user = authService.getCurrentUser()
 
+  // All hooks run before the signed-out early return (Rules of Hooks: same hooks on every render).
+  const { isOpen, onOpen, onClose } = useDisclosure()
+  const isDesktop = useBreakpointValue({ base: false, md: true })
+  const [isCollapsed, setIsCollapsed] = useState(isDesktop)
+  const timeoutRef = useRef(null)
+
+  const sidebarWidth = useBreakpointValue({ base: '64px', md: '220px', lg: '240px' })
+  const collapsedWidth = useBreakpointValue({ base: '64px', md: '64px', lg: '72px' })
+  const iconSize = useBreakpointValue({ base: '20px', md: '20px', lg: '24px' })
+  const fontSize = useBreakpointValue({ base: '12px', md: '14px' })
+  const spacing = useBreakpointValue({ base: 1, md: 2, lg: 3 })
+  const logoSize = useBreakpointValue({ base: '36px', md: '64px', lg: '72px' })
+  const borderRadius = useBreakpointValue({ base: '20px', md: '24px' })
+  const paddingX = useBreakpointValue({ base: 2, md: 3, lg: 4 })
+  const margin = useBreakpointValue({ base: 3, md: 4, lg: 6 })
+
+  const bgGradient = cmv1
+  const borderColor = cmv2
+  const activeItemBg = cmv3
+  const hoverBg = cmv4
+  const secondaryTextColor = cmv5
+  const textColor = cmv6
+  const iconColor = cmv6
+  const activeTextColor = cmv6
+  const activeIconColor = cmv6
+  const activeIndicatorColor = cmv6
+
+  const processedMainNav = useMemo(() => {
+    if (!user?.role) return [{ name: 'Home', href: '/', icon: HomeIcon, roles: [] }]
+
+    return NAVIGATION_DATA.filter((item) => {
+      if (item.type === 'group') {
+        return item.children.some(child => child.roles.includes(user.role))
+      }
+      return item.roles.includes(user.role)
+    })
+  }, [user?.role])
+
+  const processedSecondaryNav = useMemo(() => {
+    if (!user?.role) return []
+    return SECONDARY_NAVIGATION.filter(item => item.roles.includes(user.role))
+  }, [user?.role])
+
   if (!user) {
     return (
       <Box
-        bgGradient={useColorModeValue(
-          'linear-gradient(135deg, #1E3C72 0%, #2563eb 100%, #2A5298 50%)',
-          'linear(to-b, purple.700, pink.500)'
-        )}
+        bgGradient={cmv1}
         backdropFilter="blur(12px)"
         color="white"
-        py={useBreakpointValue({ base: 1, md: 2, lg: 3 })}
-        px={useBreakpointValue({ base: 2, md: 3, lg: 4 })}
+        py={spacing}
+        px={paddingX}
         position="relative"
         transition="all 0.28s ease-in-out"
-        w={useBreakpointValue({ base: '64px', md: '220px', lg: '240px' })}
-        borderRadius={useBreakpointValue({ base: '20px', md: '24px' })}
+        w={sidebarWidth}
+        borderRadius={borderRadius}
         boxShadow="xl"
         border="1px solid"
-        borderColor={useColorModeValue('blue.800', 'pink.600')}
+        borderColor={cmv2}
         h="100%"
         overflowY="auto"
         overflowX="hidden"
@@ -75,7 +122,7 @@ function Sidebar() {
             {[...Array(6)].map((_, i) => (
               <Flex key={i} align="center" px={2} py={2} rounded="full">
                 <Skeleton height="20px" width="20px" borderRadius="full" mr={3} />
-                {!useBreakpointValue({ base: true, md: false }) && <Skeleton height="16px" width="100px" />}
+                {isDesktop && <Skeleton height="16px" width="100px" />}
               </Flex>
             ))}
           </VStack>
@@ -84,47 +131,6 @@ function Sidebar() {
     );
   }
 
-  const { isOpen, onOpen, onClose } = useDisclosure()
-  const isDesktop = useBreakpointValue({ base: false, md: true })
-  const [isCollapsed, setIsCollapsed] = useState(isDesktop)
-  const timeoutRef = useRef(null)
-
-  const sidebarWidth = useBreakpointValue({ base: '64px', md: '220px', lg: '240px' })
-  const collapsedWidth = useBreakpointValue({ base: '64px', md: '64px', lg: '72px' })
-  const iconSize = useBreakpointValue({ base: '20px', md: '20px', lg: '24px' })
-  const fontSize = useBreakpointValue({ base: '12px', md: '14px' })
-  const spacing = useBreakpointValue({ base: 1, md: 2, lg: 3 })
-  const logoSize = useBreakpointValue({ base: '36px', md: '64px', lg: '72px' })
-  const borderRadius = useBreakpointValue({ base: '20px', md: '24px' })
-  const paddingX = useBreakpointValue({ base: 2, md: 3, lg: 4 })
-  const margin = useBreakpointValue({ base: 3, md: 4, lg: 6 })
-
-  const bgGradient = useColorModeValue('linear-gradient(135deg, #1E3C72 0%, #2563eb 100%, #2A5298 50%)', 'linear(to-b, purple.700, pink.500)')
-  const borderColor = useColorModeValue('blue.800', 'pink.600')
-  const activeItemBg = useColorModeValue('linear(to-r, blue.500, blue.400)', 'linear(to-r, purple.600, pink.400)')
-  const hoverBg = useColorModeValue('linear(to-r, blue.300, blue.200)', 'linear(to-r, purple.500, pink.300)')
-  const secondaryTextColor = useColorModeValue('whiteAlpha.700', 'whiteAlpha.700')
-  const textColor = useColorModeValue('white', 'white')
-  const iconColor = useColorModeValue('white', 'white')
-  const activeTextColor = useColorModeValue('white', 'white')
-  const activeIconColor = useColorModeValue('white', 'white')
-  const activeIndicatorColor = useColorModeValue('white', 'white')
-
-  const processedMainNav = useMemo(() => {
-    if (!user?.role) return [{ name: 'Home', href: '/', icon: HomeIcon, roles: [] }]
-
-    return NAVIGATION_DATA.filter((item) => {
-      if (item.type === 'group') {
-        return item.children.some(child => child.roles.includes(user.role))
-      }
-      return item.roles.includes(user.role)
-    })
-  }, [user?.role])
-
-  const processedSecondaryNav = useMemo(() => {
-    if (!user?.role) return []
-    return SECONDARY_NAVIGATION.filter(item => item.roles.includes(user.role))
-  }, [user?.role])
 
   const SidebarContent = ({ onClose: onDrawerClose = () => { }, isMobile = false }) => {
     const currentIsCollapsed = isCollapsed && !isMobile

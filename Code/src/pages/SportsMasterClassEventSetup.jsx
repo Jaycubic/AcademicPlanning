@@ -29,6 +29,7 @@ const STATUS_COLORS = {
 };
 
 export default function SportsMasterClassEventSetup() {
+  const cmv1 = useColorModeValue('gray.50', 'gray.700'); // hoisted: Rules of Hooks
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -214,7 +215,7 @@ export default function SportsMasterClassEventSetup() {
               </Thead>
               <Tbody>
                 {events.map(event => (
-                  <Tr key={event.id} _hover={{ bg: useColorModeValue('gray.50', 'gray.700') }}>
+                  <Tr key={event.id} _hover={{ bg: cmv1 }}>
                     <Td fontFamily="mono" fontSize="xs" color="gray.600">{event.event_uid || '—'}</Td>
                     <Td fontWeight="medium" maxW="200px" isTruncated>{event.event_name}</Td>
                     <Td>{MASTERCLASS_TERMS.find(t => t.value === Number(event.term))?.label || event.term}</Td>

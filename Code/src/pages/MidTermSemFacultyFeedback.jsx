@@ -83,6 +83,7 @@ const SkeletonMobileCard = () => (
 );
 
 function MidTermSemFacultyFeedback() {
+  const cmv1 = useColorModeValue('gray.50', 'gray.700'); // hoisted: Rules of Hooks
   const columns = [
     { key: 'course_offering', label: 'Course Offering', filterable: true, formatter: 'text', width: '130px' },
     { key: 'department_account_name', label: 'Department', filterable: true, formatter: 'text', width: '120px' },
@@ -805,7 +806,7 @@ function MidTermSemFacultyFeedback() {
           <ModalCloseButton />
           <ModalBody overflowY="auto" maxH="50vh" p={6}>
             {selectedRowForQuestions && (
-              <Box mb={4} p={3} bg={useColorModeValue('gray.50', 'gray.700')} borderRadius="md" border="1px" borderColor={borderColor}>
+              <Box mb={4} p={3} bg={cmv1} borderRadius="md" border="1px" borderColor={borderColor}>
                 <Flex direction={{ base: 'column', md: 'row' }} align="start" justify="space-between" gap={2}>
                   <Text fontWeight="semibold" color={textColor}>
                     Primary Faculty: {selectedRowForQuestions.primary_faculty_full_name || 'N/A'}

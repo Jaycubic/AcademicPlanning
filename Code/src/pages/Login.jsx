@@ -28,6 +28,12 @@ import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 import QRCode from 'qrcode';
 
 function Login() {
+  const cmv1 = useColorModeValue('gray.200', 'gray.600'); // hoisted: Rules of Hooks
+  const cmv2 = useColorModeValue('vrv.400', 'vrv.300'); // hoisted: Rules of Hooks
+  const cmv3 = useColorModeValue('vrv.500', 'vrv.400'); // hoisted: Rules of Hooks
+  const cmv4 = useColorModeValue('0 0 0 1px var(--chakra-colors-vrv-500)', '0 0 0 1px var(--chakra-colors-vrv-400)'); // hoisted: Rules of Hooks
+  const cmv5 = useColorModeValue('gray.400', 'gray.500'); // hoisted: Rules of Hooks
+  const cmv6 = useColorModeValue('gray.600', 'gray.400'); // hoisted: Rules of Hooks
   const bgColor = useColorModeValue('white', 'gray.800');
   const borderColor = useColorModeValue('#293836', '#293836');
   const textColor = useColorModeValue('gray.600', 'gray.400');
@@ -449,14 +455,11 @@ function Login() {
                     size="lg"
                     borderRadius="lg"
                     bg={bgColor}
-                    borderColor={useColorModeValue('gray.200', 'gray.600')}
-                    _hover={{ borderColor: useColorModeValue('vrv.400', 'vrv.300') }}
+                    borderColor={cmv1}
+                    _hover={{ borderColor: cmv2 }}
                     _focus={{
-                      borderColor: useColorModeValue('vrv.500', 'vrv.400'),
-                      boxShadow: useColorModeValue(
-                        '0 0 0 1px var(--chakra-colors-vrv-500)',
-                        '0 0 0 1px var(--chakra-colors-vrv-400)'
-                      ),
+                      borderColor: cmv3,
+                      boxShadow: cmv4,
                     }}
                   />
                 </FormControl>
@@ -470,14 +473,11 @@ function Login() {
                       placeholder="Enter your password"
                       borderRadius="lg"
                       bg={bgColor}
-                      borderColor={useColorModeValue('gray.200', 'gray.600')}
-                      _hover={{ borderColor: useColorModeValue('vrv.400', 'vrv.300') }}
+                      borderColor={cmv1}
+                      _hover={{ borderColor: cmv2 }}
                       _focus={{
-                        borderColor: useColorModeValue('vrv.500', 'vrv.400'),
-                        boxShadow: useColorModeValue(
-                          '0 0 0 1px var(--chakra-colors-vrv-500)',
-                          '0 0 0 1px var(--chakra-colors-vrv-400)'
-                        ),
+                        borderColor: cmv3,
+                        boxShadow: cmv4,
                       }}
                     />
                     <InputRightElement>
@@ -486,8 +486,8 @@ function Login() {
                         onClick={() => setShowPassword(!showPassword)}
                         icon={showPassword ? <EyeSlashIcon className="h-5 w-5" /> : <EyeIcon className="h-5 w-5" />}
                         aria-label={showPassword ? 'Hide password' : 'Show password'}
-                        color={useColorModeValue('gray.400', 'gray.500')}
-                        _hover={{ bg: 'transparent', color: useColorModeValue('gray.600', 'gray.400') }}
+                        color={cmv5}
+                        _hover={{ bg: 'transparent', color: cmv6 }}
                       />
                     </InputRightElement>
                   </InputGroup>
@@ -730,8 +730,8 @@ function Login() {
                         onClick={() => setShowPassword(!showPassword)}
                         icon={showPassword ? <EyeSlashIcon className="h-5 w-5" /> : <EyeIcon className="h-5 w-5" />}
                         aria-label={showPassword ? 'Hide password' : 'Show password'}
-                        color={useColorModeValue('gray.400', 'gray.500')}
-                        _hover={{ bg: 'transparent', color: useColorModeValue('gray.600', 'gray.400') }}
+                        color={cmv5}
+                        _hover={{ bg: 'transparent', color: cmv6 }}
                       />
                     </InputRightElement>
                   </InputGroup>

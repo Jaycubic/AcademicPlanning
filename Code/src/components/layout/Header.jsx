@@ -45,6 +45,18 @@ import { userService } from '../../services/userService'
 import notificationService from '../../services/notificationService'
 
 function Header() {
+  const cmv1 = useColorModeValue('linear-gradient(135deg, #1e40af 0%, #2563eb 100%, #38bdf8 50%)', 'linear(to-b, purple.700, pink.500)'); // hoisted: Rules of Hooks
+  const cmv2 = useColorModeValue('linear-gradient(135deg, #3b82f6 0%, #1e3a8a 100%)', 'linear(to-b, pink.500, purple.700)'); // hoisted: Rules of Hooks
+  const cmv3 = useColorModeValue('linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)', 'white'); // hoisted: Rules of Hooks
+  const cmv4 = useColorModeValue('linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)', 'whiteAlpha.700'); // hoisted: Rules of Hooks
+  const cmv5 = useColorModeValue("gray.800", "white"); // hoisted: Rules of Hooks
+  const cmv6 = useColorModeValue("gray.600", "whiteAlpha.800"); // hoisted: Rules of Hooks
+  const cmv7 = useColorModeValue('blue.50', 'whiteAlpha.100'); // hoisted: Rules of Hooks
+  const cmv8 = useColorModeValue('blue.500', 'blue.300'); // hoisted: Rules of Hooks
+  const cmv9 = useColorModeValue('red.50', 'red.900'); // hoisted: Rules of Hooks
+  const cmv10 = useColorModeValue('red.50', 'whiteAlpha.100'); // hoisted: Rules of Hooks
+  const cmv11 = useColorModeValue('red.500', 'red.300'); // hoisted: Rules of Hooks
+  const cmv12 = useColorModeValue('white', 'gray.800'); // hoisted: Rules of Hooks
   const navigate = useNavigate()
   const user = authService.getCurrentUser()
   const { colorMode, toggleColorMode } = useColorMode()
@@ -200,25 +212,13 @@ function Header() {
     }
   };
 
-  const endlessRiverGradient = useColorModeValue(
-    'linear-gradient(135deg, #1e40af 0%, #2563eb 100%, #38bdf8 50%)',
-    'linear(to-b, purple.700, pink.500)'
-  );
+  const endlessRiverGradient = cmv1;
 
-  const endlessRiverHoverGradient = useColorModeValue(
-    'linear-gradient(135deg, #3b82f6 0%, #1e3a8a 100%)',
-    'linear(to-b, pink.500, purple.700)'
-  );
+  const endlessRiverHoverGradient = cmv2;
 
-  const titleGradient = useColorModeValue(
-    'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)',
-    'white'
-  );
+  const titleGradient = cmv3;
 
-  const subtitleColor = useColorModeValue(
-    'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)',
-    'whiteAlpha.700'
-  );
+  const subtitleColor = cmv4;
 
   return (
     <Box bg="transparent" px={{ base: 3, md: 4, lg: 6 }} py={{ base: 1, md: 1.5 }}>
@@ -233,7 +233,7 @@ function Header() {
           <Text
             fontSize={{ base: "md", md: "lg" }}
             fontWeight="bold"
-            color={useColorModeValue("gray.800", "white")}
+            color={cmv5}
             lineHeight="1"
           >
             FLAME AMS
@@ -241,7 +241,7 @@ function Header() {
           <Text
             fontSize={{ base: "9px", md: "11px" }}
             fontWeight="medium"
-            color={useColorModeValue("gray.600", "whiteAlpha.800")}
+            color={cmv6}
             mt={0}
           >
             Web-based Academic Management System
@@ -299,15 +299,15 @@ function Header() {
                   {(user?.role === 'admin' || user?.role === 'SportsVisitingFaculty' || user?.role === 'SportsFaculty' || user?.role === 'SportsSuperAdmin' || user?.role === 'Visiting Faculty') && (
                     <MenuItem bg={menuItemBg} _hover={{ bg: menuItemHoverBg }} color={menuTextColor} px={3} py={2} fontSize="xs" fontWeight="medium" onClick={onPasswordModalOpen}>
                       <HStack spacing={2}>
-                        <Box p={1.5} bg={useColorModeValue('blue.50', 'whiteAlpha.100')} rounded="md" color={useColorModeValue('blue.500', 'blue.300')}><KeyIcon className="h-3.5 w-3.5" /></Box>
+                        <Box p={1.5} bg={cmv7} rounded="md" color={cmv8}><KeyIcon className="h-3.5 w-3.5" /></Box>
                         <Text>Password Update</Text>
                       </HStack>
                     </MenuItem>
                   )}
 
-                  <MenuItem bg={menuItemBg} _hover={{ bg: useColorModeValue('red.50', 'red.900'), color: 'red.500' }} color={menuTextColor} px={3} py={2} fontSize="xs" fontWeight="medium" onClick={handleLogout}>
+                  <MenuItem bg={menuItemBg} _hover={{ bg: cmv9, color: 'red.500' }} color={menuTextColor} px={3} py={2} fontSize="xs" fontWeight="medium" onClick={handleLogout}>
                     <HStack spacing={2}>
-                      <Box p={1.5} bg={useColorModeValue('red.50', 'whiteAlpha.100')} rounded="md" color={useColorModeValue('red.500', 'red.300')}><ArrowLeftOnRectangleIcon className="h-3.5 w-3.5" /></Box>
+                      <Box p={1.5} bg={cmv10} rounded="md" color={cmv11}><ArrowLeftOnRectangleIcon className="h-3.5 w-3.5" /></Box>
                       <Text>Sign out</Text>
                     </HStack>
                   </MenuItem>
@@ -321,7 +321,7 @@ function Header() {
       {/* Password Update Modal */}
       <Modal isOpen={isPasswordModalOpen} onClose={onPasswordModalClose} isCentered size="md">
         <ModalOverlay backdropFilter="blur(5px)" />
-        <ModalContent bg={useColorModeValue('white', 'gray.800')}>
+        <ModalContent bg={cmv12}>
           <ModalHeader>Update Password</ModalHeader>
           <ModalCloseButton />
           <ModalBody pb={6}>

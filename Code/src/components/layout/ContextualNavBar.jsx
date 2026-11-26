@@ -34,6 +34,11 @@ const ContextualNavBar = () => {
     const inactiveTextColor = useColorModeValue('gray.600', 'gray.400')
     const inactiveIconColor = useColorModeValue('gray.500', 'gray.500')
     const fadeColor = useColorModeValue('white', 'gray.800')
+    // Was called inside the tab map for the active tab only: the hook count changed with the route.
+    const activePillShadow = useColorModeValue(
+        '0 4px 12px rgba(37, 99, 235, 0.3)',
+        '0 4px 12px rgba(213, 63, 140, 0.3)'
+    )
 
     // Find the active group based on current URL
     const activeGroup = useMemo(() => {
@@ -128,10 +133,7 @@ const ContextualNavBar = () => {
                                     borderRadius="12px"
                                     transition="all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)"
                                     bgGradient={isActive ? activePillBg : 'transparent'}
-                                    boxShadow={isActive ? (useColorModeValue(
-                                        '0 4px 12px rgba(37, 99, 235, 0.3)',
-                                        '0 4px 12px rgba(213, 63, 140, 0.3)'
-                                    )) : 'none'}
+                                    boxShadow={isActive ? activePillShadow : 'none'}
                                     _hover={!isActive ? {
                                         bg: inactiveHoverBg,
                                         transform: 'translateY(-2px)'

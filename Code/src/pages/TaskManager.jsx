@@ -810,6 +810,12 @@ const RecurrencePicker = ({ startDate, value = {}, onChange }) => {
   );
 };
 function TaskManager() {
+  const cmv1 = useColorModeValue(COLORS.textPrimary, 'white'); // hoisted: Rules of Hooks
+  const cmv2 = useColorModeValue('gray.50', 'gray.700'); // hoisted: Rules of Hooks
+  const cmv3 = useColorModeValue('blue.50', 'blue.800'); // hoisted: Rules of Hooks
+  const cmv4 = useColorModeValue('blue.800', 'blue.200'); // hoisted: Rules of Hooks
+  const cmv5 = useColorModeValue('blue.500', 'blue.400'); // hoisted: Rules of Hooks
+  const cmv6 = useColorModeValue('gray.500', 'gray.400'); // hoisted: Rules of Hooks
   const user = authService.getCurrentUser();
   const userEmail = user?.email;
   const userId = user?.id;
@@ -1312,7 +1318,7 @@ function TaskManager() {
             <Icon as={UserIcon} boxSize={8} color={COLORS.primary} />
             <VStack align="start">
               <Text fontSize="sm" color={textColor}>Total Activities</Text>
-              <Text fontSize="2xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>{activities.stats?.total || 0}</Text>
+              <Text fontSize="2xl" fontWeight="bold" color={cmv1}>{activities.stats?.total || 0}</Text>
             </VStack>
           </HStack>
         </CardBody>
@@ -1323,7 +1329,7 @@ function TaskManager() {
             <Icon as={ClipboardDocumentCheckIcon} boxSize={8} color={COLORS.secondary} />
             <VStack align="start">
               <Text fontSize="sm" color={textColor}>Overdue</Text>
-              <Text fontSize="2xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>{activities.stats?.overdue || 0}</Text>
+              <Text fontSize="2xl" fontWeight="bold" color={cmv1}>{activities.stats?.overdue || 0}</Text>
             </VStack>
           </HStack>
         </CardBody>
@@ -1334,7 +1340,7 @@ function TaskManager() {
             <Icon as={MagnifyingGlassIcon} boxSize={8} color={COLORS.accent} />
             <VStack align="start">
               <Text fontSize="sm" color={textColor}>Assigned to Me</Text>
-              <Text fontSize="2xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>{activities.userStats?.totalAssigned || 0}</Text>
+              <Text fontSize="2xl" fontWeight="bold" color={cmv1}>{activities.userStats?.totalAssigned || 0}</Text>
             </VStack>
           </HStack>
         </CardBody>
@@ -1402,7 +1408,7 @@ function TaskManager() {
               <Tbody>
                 {(activities.recentInProgress || []).map((activity) => (
                   <Tr key={`dash-row-${activity.id}`}>
-                    <Td color={useColorModeValue(COLORS.textPrimary, 'white')}>{activity.title}</Td>
+                    <Td color={cmv1}>{activity.title}</Td>
                     <Td>{activity.end_date}</Td>
                     <Td>
                       <HStack flexWrap="wrap" spacing={1}>
@@ -1764,7 +1770,7 @@ function TaskManager() {
                     initial={{ opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: 'auto' }}
                     transition={{ duration: 0.1 }}
-                    bg={useColorModeValue('gray.50', 'gray.700')}
+                    bg={cmv2}
                     p={4}
                     borderRadius="lg"
                     border="1px solid"
@@ -1778,20 +1784,20 @@ function TaskManager() {
                       onChange={handleRecurrenceChange}
                     />
                     {previewOccurrences.length > 0 && (
-                      <Box mt={4} p={3} bg={useColorModeValue('blue.50', 'blue.800')} borderRadius="md" border="1px solid" borderColor="blue.200">
-                        <Text fontSize="sm" fontWeight="medium" mb={2} color={useColorModeValue('blue.800', 'blue.200')}>
-                          <Icon as={CalendarIcon} boxSize={3} mr={1} color={useColorModeValue('blue.500', 'blue.400')} />
+                      <Box mt={4} p={3} bg={cmv3} borderRadius="md" border="1px solid" borderColor="blue.200">
+                        <Text fontSize="sm" fontWeight="medium" mb={2} color={cmv4}>
+                          <Icon as={CalendarIcon} boxSize={3} mr={1} color={cmv5} />
                           Next occurrences:
                         </Text>
                         <VStack align="start" spacing={1}>
                           {previewOccurrences.slice(0, 5).map((occ) => (
                             <HStack key={occ} spacing={2} align="center">
                               <Text fontSize="sm">{format(new Date(occ), 'MMM dd, yyyy')}</Text>
-                              <Text fontSize="xs" color={useColorModeValue('gray.500', 'gray.400')}>{occ}</Text>
+                              <Text fontSize="xs" color={cmv6}>{occ}</Text>
                             </HStack>
                           ))}
                           {previewOccurrences.length > 5 && (
-                            <Text fontSize="xs" color={useColorModeValue('gray.500', 'gray.400')}>... and {previewOccurrences.length - 5} more</Text>
+                            <Text fontSize="xs" color={cmv6}>... and {previewOccurrences.length - 5} more</Text>
                           )}
                         </VStack>
                       </Box>

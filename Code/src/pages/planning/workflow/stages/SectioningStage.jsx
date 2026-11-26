@@ -24,7 +24,8 @@ import {
   TableCellsIcon,
   RectangleGroupIcon,
 } from '@heroicons/react/24/outline';
-import axios from 'axios';
+// deviceAxios = axios + the x-device-id header the planning API requires (bare axios got 401)
+import { deviceAxios as axios } from '../../../../services/planning/http';
 
 export default function SectioningStage({ cycle, stage, onDataMutated }) {
   const toast = useToast();
@@ -36,15 +37,17 @@ export default function SectioningStage({ cycle, stage, onDataMutated }) {
     if (!cycle?.id) return;
     try {
       setLoading(true);
-      const res = await axios.get(`/api/planning/cycles/${cycle.id}/sections/unique`);
+      // Section count comes from the (paginated) section list's meta.total. The previous call went to
+      // /sections/unique without ?column=, which the API always rejects (400), so this card never loaded.
+      const res = await axios.get(`/api/planning/cycles/${cycle.id}/sections`);
       const offeringsRes = await axios.get(`/api/planning/cycles/${cycle.id}/offerings`);
       const offeringsList = offeringsRes.data?.data || [];
-      const sectionsList = res.data?.data || [];
+      const sectionsTotal = res.data?.meta?.total ?? (res.data?.data || []).length;
 
       const missingCount = offeringsList.filter(o => !o.section_count || o.section_count === 0).length;
       setStats({
         offerings: offeringsList.length,
-        sections: sectionsList.length,
+        sections: sectionsTotal,
         missing: missingCount,
       });
     } catch (err) {

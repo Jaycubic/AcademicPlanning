@@ -34,6 +34,7 @@ import { reportService } from '../../../services/planning/reportService';
  * Compares current generated cycle against AY 2027-28 golden workbook.
  */
 export function GenerationParityCard({ cycleId, isAdmin = false }) {
+  const cmv1 = useColorModeValue('gray.50', 'gray.700'); // hoisted: Rules of Hooks
   const [data, setData] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
@@ -168,7 +169,7 @@ export function GenerationParityCard({ cycleId, isAdmin = false }) {
           <Collapse in={showDetails} animateOpacity>
             <Box mt={3} maxHeight="320px" overflowY="auto" borderWidth="1px" borderColor={borderColor} borderRadius="md">
               <Table size="sm" variant="simple">
-                <Thead bg={useColorModeValue('gray.50', 'gray.700')}>
+                <Thead bg={cmv1}>
                   <Tr>
                     <Th fontSize="2xs">Check Dimension</Th>
                     <Th fontSize="2xs" isNumeric>Expected</Th>

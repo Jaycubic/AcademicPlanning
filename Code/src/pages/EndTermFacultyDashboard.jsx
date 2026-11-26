@@ -353,6 +353,7 @@ const Q_SECTIONS = [
 
 // ─── All Questions Table (transposed: rows = courses, cols = Q1–Q22) ──────────
 function AllQuestionsTable({ rows }) {
+  const cmv1 = useColorModeValue('white', 'gray.800'); // hoisted: Rules of Hooks
   const headBg      = useColorModeValue('gray.50',  'gray.700');
   const hoverBg     = useColorModeValue('blue.50',  'gray.750');
   const textColor   = useColorModeValue('gray.700', 'gray.200');
@@ -577,7 +578,7 @@ function AllQuestionsTable({ rows }) {
                     fontFamily="mono" fontWeight="600" color={textColor}
                     whiteSpace="nowrap"
                     position="sticky" left={0} zIndex={1}
-                    bg={useColorModeValue('white', 'gray.800')}
+                    bg={cmv1}
                     borderRight="1px solid" borderRightColor={borderColor}
                   >
                     {row.course_offering}

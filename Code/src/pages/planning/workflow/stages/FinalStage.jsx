@@ -23,7 +23,8 @@ import {
   DocumentTextIcon,
   CheckCircleIcon,
 } from '@heroicons/react/24/outline';
-import axios from 'axios';
+// deviceAxios = axios + the x-device-id header the planning API requires (bare axios got 401)
+import { deviceAxios as axios } from '../../../../services/planning/http';
 
 export default function FinalStage({ cycle, stage, onDataMutated }) {
   const toast = useToast();

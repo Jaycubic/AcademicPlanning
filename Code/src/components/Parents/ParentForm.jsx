@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { VStack, FormControl, FormLabel, Input, Button, useToast } from '@chakra-ui/react';
+import { VStack, HStack, FormControl, FormLabel, Input, Button, useToast } from '@chakra-ui/react';
 
 function ParentForm({ parent, onSubmit, onCancel }) {
   const [formData, setFormData] = useState({

@@ -35,6 +35,11 @@ import { reportService } from '../../../services/planning/reportService';
  * Timetable readiness card presenting integrity audits for future scheduling (§15).
  */
 export function TimetableReadinessCard({ cycleId }) {
+  const cmv1 = useColorModeValue('gray.50', 'gray.750'); // hoisted: Rules of Hooks
+  const cmv2 = useColorModeValue('green.50', 'green.950'); // hoisted: Rules of Hooks
+  const cmv3 = useColorModeValue('blue.50', 'blue.950'); // hoisted: Rules of Hooks
+  const cmv4 = useColorModeValue('purple.50', 'purple.950'); // hoisted: Rules of Hooks
+  const cmv5 = useColorModeValue('gray.50', 'gray.700'); // hoisted: Rules of Hooks
   const [data, setData] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [showChecklist, setShowChecklist] = useState(false);
@@ -112,23 +117,23 @@ export function TimetableReadinessCard({ cycleId }) {
       ) : summary ? (
         <VStack align="stretch" spacing={3}>
           <SimpleGrid columns={{ base: 2, sm: 4 }} spacing={3} pt={1}>
-            <Box p={3} bg={useColorModeValue('gray.50', 'gray.750')} borderRadius="lg">
+            <Box p={3} bg={cmv1} borderRadius="lg">
               <Text fontSize="xs" color="gray.500">Total Sections</Text>
               <Text fontSize="lg" fontWeight="bold">{summary.total_sections}</Text>
             </Box>
-            <Box p={3} bg={useColorModeValue('green.50', 'green.950')} borderRadius="lg">
+            <Box p={3} bg={cmv2} borderRadius="lg">
               <Text fontSize="xs" color="green.600" _dark={{ color: 'green.300' }}>Ready Sections</Text>
               <Text fontSize="lg" fontWeight="bold" color="green.700" _dark={{ color: 'green.200' }}>
                 {summary.ready_sections}
               </Text>
             </Box>
-            <Box p={3} bg={useColorModeValue('blue.50', 'blue.950')} borderRadius="lg">
+            <Box p={3} bg={cmv3} borderRadius="lg">
               <Text fontSize="xs" color="blue.600" _dark={{ color: 'blue.300' }}>Faculty Assigned</Text>
               <Text fontSize="lg" fontWeight="bold" color="blue.700" _dark={{ color: 'blue.200' }}>
                 {summary.faculty_assigned}
               </Text>
             </Box>
-            <Box p={3} bg={useColorModeValue('purple.50', 'purple.950')} borderRadius="lg">
+            <Box p={3} bg={cmv4} borderRadius="lg">
               <Text fontSize="xs" color="purple.600" _dark={{ color: 'purple.300' }}>Room Status</Text>
               <Text fontSize="sm" fontWeight="semibold" color="purple.700" _dark={{ color: 'purple.200' }} mt={1}>
                 Deferred to Timetable
@@ -154,7 +159,7 @@ export function TimetableReadinessCard({ cycleId }) {
           <Collapse in={showChecklist} animateOpacity>
             <Box mt={2} borderWidth="1px" borderColor={borderColor} borderRadius="md" overflow="hidden">
               <Table size="sm" variant="simple">
-                <Thead bg={useColorModeValue('gray.50', 'gray.700')}>
+                <Thead bg={cmv5}>
                   <Tr>
                     <Th fontSize="2xs">Check</Th>
                     <Th fontSize="2xs">Status</Th>

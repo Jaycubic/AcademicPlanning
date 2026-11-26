@@ -1,4 +1,5 @@
 // server/controllers/foundationCorePlanningController.js
+const { UNIQUE_FILTER_COLUMNS } = require('../constants/uniqueFilterColumns');
 const { Op, fn, col } = require('sequelize');
 const redisClient = require('../utils/redisClient');
 const sequelize = require('../config/connection');
@@ -118,7 +119,7 @@ const foundationCorePlanningController = {
     try {
       const { column } = req.query;
       const search = req.query.search || '';
-      const allowedColumns = ['academic_year', 'batch', 'semester', 'course_code', 'course_title', 'credits', 'section_id', 'capacity', 'major', 'minor', 'faculty_name', 'regular_visiting', 'department', 'area', 'school'];
+      const allowedColumns = UNIQUE_FILTER_COLUMNS.foundationCorePlanning;
       if (!allowedColumns.includes(column)) {
         return res.status(400).json({ message: 'Invalid column' });
       }

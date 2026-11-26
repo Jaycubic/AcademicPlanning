@@ -22,7 +22,8 @@ import {
   UsersIcon,
   ClipboardDocumentCheckIcon,
 } from '@heroicons/react/24/outline';
-import axios from 'axios';
+// deviceAxios = axios + the x-device-id header the planning API requires (bare axios got 401)
+import { deviceAxios as axios } from '../../../../services/planning/http';
 
 export default function FacultyStage({ cycle, stage, onDataMutated }) {
   const [stats, setStats] = useState({ totalDepts: 0, submitted: 0, approved: 0 });

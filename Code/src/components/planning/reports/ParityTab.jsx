@@ -65,7 +65,7 @@ export function ParityTab({
 
   const [diffData, setDiffData] = useState(null);
   const [page, setPage] = useState(1);
-  const [isLoadingDiff, setIsLoading] = useState(false);
+  const [isLoadingDiff, setIsLoadingDiff] = useState(false);
 
   useEffect(() => {
     if (isBaseline || !cycleId || !againstCycleId) return;

@@ -56,6 +56,7 @@ import { authService } from '../services/authService';
 import { AttendanceCalendar } from './SportsAttendanceDashboard';
 
 export default function LoadSportsAttendanceDashboard() {
+  const cmv1 = useColorModeValue('gray.800', 'white'); // hoisted: Rules of Hooks
   const toast = useToast();
   const currentUser = authService.getCurrentUser();
 
@@ -523,7 +524,7 @@ export default function LoadSportsAttendanceDashboard() {
                       {/* Student Info */}
                       <Td>
                         <VStack align="start" spacing={0.5}>
-                          <Text fontWeight="semibold" fontSize="sm" color={useColorModeValue('gray.800', 'white')}>
+                          <Text fontWeight="semibold" fontSize="sm" color={cmv1}>
                             {r.student_name || r.stu_num}
                           </Text>
                           <Text fontSize="xs" color="gray.500" fontFamily="mono">

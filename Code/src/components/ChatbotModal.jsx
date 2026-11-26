@@ -140,6 +140,9 @@ const ChatbotModal = ({ userId = null }) => {
     botBg: '#e0f2fe',
     userBg: '#dbeafe',
   };
+  // Hoisted out of conditional JSX / callbacks (Rules of Hooks)
+  const secondaryTextCmv = useColorModeValue(COLORS.textSecondary, 'gray.400');
+  const borderCmv = useColorModeValue(COLORS.border, 'gray.600');
 
   const textColor = useColorModeValue(COLORS.textPrimary, 'white');
   const cardBg = useColorModeValue('white', 'gray.800');
@@ -243,7 +246,7 @@ const ChatbotModal = ({ userId = null }) => {
                   </HStack>
                   <VStack spacing={3} align="stretch" flex={1}>
                     {messages.length === 0 && !isLoading && (
-                      <Text textAlign="center" color={useColorModeValue(COLORS.textSecondary, 'gray.400')} mt={8}>
+                      <Text textAlign="center" color={secondaryTextCmv} mt={8}>
                         Start a conversation with our FLAME STS Assistant!
                       </Text>
                     )}
@@ -273,11 +276,11 @@ const ChatbotModal = ({ userId = null }) => {
                               dangerouslySetInnerHTML={renderMessageText(msg.message)}
                             />
                             {msg.intent && msg.sender === 'bot' && (
-                              <Text fontSize="xs" color={useColorModeValue(COLORS.textSecondary, 'gray.400')} mt={1}>
+                              <Text fontSize="xs" color={secondaryTextCmv} mt={1}>
                                 (Intent: {msg.intent})
                               </Text>
                             )}
-                            <Text fontSize="xs" color={useColorModeValue(COLORS.textSecondary, 'gray.400')} mt={1}>
+                            <Text fontSize="xs" color={secondaryTextCmv} mt={1}>
                               {new Date(msg.timestamp).toLocaleTimeString()}
                             </Text>
                           </Box>
@@ -304,7 +307,7 @@ const ChatbotModal = ({ userId = null }) => {
                     <div ref={messagesEndRef} />
                   </VStack>
                 </Box>
-                <HStack p={4} borderTop="1px solid" borderColor={useColorModeValue(COLORS.border, 'gray.600')} bg={cardBg}>
+                <HStack p={4} borderTop="1px solid" borderColor={borderCmv} bg={cardBg}>
                   <Input
                     placeholder="Type your message..."
                     value={inputMessage}

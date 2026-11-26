@@ -1,4 +1,5 @@
 // server/controllers/degreeProgressAuditController.js
+const { UNIQUE_FILTER_COLUMNS } = require('../constants/uniqueFilterColumns');
 const { Op, fn, col } = require('sequelize');
 const redisClient = require('../utils/redisClient');
 const sequelize = require('../config/connection');
@@ -166,7 +167,7 @@ const degreeProgressAuditController = {
   async getUnique(req, res) {
     try {
       const { column, search = '' } = req.query;
-      const allowedColumns = ['enrollment_status', 'grade', 'student_name', 'term_name'];
+      const allowedColumns = UNIQUE_FILTER_COLUMNS.degreeProgressAudit;
       if (!allowedColumns.includes(column)) {
         return res.status(400).json({ message: 'Invalid column' });
       }

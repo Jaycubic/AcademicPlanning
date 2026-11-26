@@ -111,6 +111,7 @@ const COURSE_PAYMENT_COLS = [
 ];
 
 function FacultyPaymentView() {
+  const cmv1 = useColorModeValue('0 4px 12px rgba(37,99,235,0.3)', '0 4px 12px rgba(213,63,140,0.3)'); // hoisted: Rules of Hooks
   const [paymentData, setPaymentData] = useState({ data: [], total: 0, facultyName: '' });
   const [isLoading, setIsLoading] = useState(true);
 
@@ -288,7 +289,7 @@ function FacultyPaymentView() {
                     transition="all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)"
                     _selected={{
                       bgGradient: activePillBg, color: 'white', fontWeight: 'bold',
-                      boxShadow: useColorModeValue('0 4px 12px rgba(37,99,235,0.3)', '0 4px 12px rgba(213,63,140,0.3)'),
+                      boxShadow: cmv1,
                     }}
                     _hover={{ bg: inactiveHoverBg, transform: 'translateY(-2px)' }}
                     _active={{ transform: 'scale(1.02)' }}

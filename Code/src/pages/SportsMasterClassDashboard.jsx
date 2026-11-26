@@ -34,6 +34,9 @@ const MASTERCLASS_TERMS = [
 ];
 
 export default function SportsMasterClassDashboard() {
+  const cmv1 = useColorModeValue('gray.50', 'gray.700'); // hoisted: Rules of Hooks
+  const cmv2 = useColorModeValue('gray.100', 'gray.900'); // hoisted: Rules of Hooks
+  const cmv3 = useColorModeValue('gray.800', 'gray.100'); // hoisted: Rules of Hooks
   // Summary data
   const [summary, setSummary] = useState(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
@@ -473,7 +476,7 @@ export default function SportsMasterClassDashboard() {
               </Thead>
               <Tbody>
                 {registrations.map(reg => (
-                  <Tr key={reg.id} _hover={{ bg: useColorModeValue('gray.50', 'gray.700') }}>
+                  <Tr key={reg.id} _hover={{ bg: cmv1 }}>
                     <Td>
                       <VStack align="start" spacing={0}>
                         <Text fontWeight="medium" fontSize="sm">{reg.student_name}</Text>
@@ -848,8 +851,8 @@ export default function SportsMasterClassDashboard() {
                     fontSize="2xs"
                     fontFamily="mono"
                     p={3}
-                    bg={useColorModeValue('gray.100', 'gray.900')}
-                    color={useColorModeValue('gray.800', 'gray.100')}
+                    bg={cmv2}
+                    color={cmv3}
                     borderRadius="md"
                     maxH="150px"
                     overflowY="auto"
@@ -948,7 +951,7 @@ export default function SportsMasterClassDashboard() {
           <ModalBody>
             {manualModalReg && (
               <VStack spacing={4} align="stretch">
-                <Box p={3} bg={useColorModeValue('gray.50', 'gray.700')} borderRadius="md">
+                <Box p={3} bg={cmv1} borderRadius="md">
                   <SimpleGrid columns={2} spacing={2} fontSize="xs">
                     <Box>
                       <Text color="gray.500">Student</Text>

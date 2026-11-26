@@ -51,6 +51,19 @@ const axiosInstance = axios.create({
 });
 
 // ---------------------------------------------------------------------------
+// Plain axios instance for code that builds its own '/api/planning/...' URLs: same response shape as
+// axios, but every request carries the device id the API's fingerprint check requires.
+// ---------------------------------------------------------------------------
+export const deviceAxios = axios.create({ withCredentials: true });
+deviceAxios.interceptors.request.use(async (config) => {
+  const deviceId = await getDeviceId();
+  config.headers = config.headers || {};
+  if (typeof config.headers.set === 'function') config.headers.set('x-device-id', deviceId);
+  else config.headers['x-device-id'] = deviceId;
+  return config;
+});
+
+// ---------------------------------------------------------------------------
 // Core request helper
 // ---------------------------------------------------------------------------
 export async function api(method, url, { params, data, signal, headers } = {}) {

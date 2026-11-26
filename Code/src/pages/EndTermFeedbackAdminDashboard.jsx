@@ -209,7 +209,14 @@ const radarOptions = {
 };
 
 // ── Main Component ────────────────────────────────────────────────────────────
+// Role guard as its own component so the page's hooks run in the same order on every render.
 function EndTermFeedbackAdminDashboard() {
+  const user = authService.getCurrentUser();
+  if (user?.role !== 'admin') return <Navigate to="/" replace />;
+  return <EndTermFeedbackAdminDashboardPage />;
+}
+
+function EndTermFeedbackAdminDashboardPage() {
   const user = authService.getCurrentUser();
 
   const toast        = useToast();
@@ -220,8 +227,6 @@ function EndTermFeedbackAdminDashboard() {
   const subTextColor = useColorModeValue('gray.500', 'gray.400');
   const rowHoverBg   = useColorModeValue('gray.50', 'gray.700');
 
-  // Admin guard – must come after all hooks
-  if (user?.role !== 'admin') return <Navigate to="/" replace />;
 
   // ── Filter state ──────────────────────────────────────────────────────────
   const [terms, setTerms]           = useState([]);

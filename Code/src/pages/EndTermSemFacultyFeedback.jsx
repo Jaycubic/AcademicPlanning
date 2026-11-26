@@ -106,13 +106,21 @@ const SkeletonMobileCard = () => (
   </Card>
 );
 
+// Role guard as its own component so the page's hooks run in the same order on every render.
 function EndTermSemFacultyFeedback() {
-  const _currentUser = authService.getCurrentUser();
-  // Faculty and Visiting Faculty must not access the all-records admin view;
-  // redirect them to their personal end-term feedback dashboard.
-  if (_currentUser?.role === 'Faculty' || _currentUser?.role === 'Visiting Faculty') {
-    return <Navigate to="/my-end-term-feedback" replace />;
-  }
+  const user = authService.getCurrentUser();
+  if (user?.role === 'Faculty' || user?.role === 'Visiting Faculty') return <Navigate to="/my-end-term-feedback" replace />;
+  return <EndTermSemFacultyFeedbackPage />;
+}
+
+function EndTermSemFacultyFeedbackPage() {
+  const cmv1 = useColorModeValue('white', 'gray.800'); // hoisted: Rules of Hooks
+  const cmv2 = useColorModeValue('gray.600', 'gray.300'); // hoisted: Rules of Hooks
+  const cmv3 = useColorModeValue('gray.200', 'gray.600'); // hoisted: Rules of Hooks
+  const cmv4 = useColorModeValue('gray.700', 'white'); // hoisted: Rules of Hooks
+  const cmv5 = useColorModeValue('gray.50', 'gray.700'); // hoisted: Rules of Hooks
+  const cmv6 = useColorModeValue('yellow.50', 'gray.700'); // hoisted: Rules of Hooks
+  const cmv7 = useColorModeValue('orange.400', 'orange.600'); // hoisted: Rules of Hooks
 
   const columns = [
     { key: 'term', label: 'Term', filterable: true, formatter: 'text', width: '80px' },
@@ -202,14 +210,14 @@ function EndTermSemFacultyFeedback() {
   const { isOpen: isEditOpen, onOpen: onEditOpen, onClose: onEditClose } = useDisclosure();
   const { isOpen: isQuestionsOpen, onOpen: onQuestionsOpen, onClose: onQuestionsClose } = useDisclosure();
   const displayMode = useBreakpointValue({ base: 'mobile', md: 'desktop' });
-  const bgColor = useColorModeValue('white', 'gray.800');
-  const textColor = useColorModeValue('gray.600', 'gray.300');
-  const borderColor = useColorModeValue('gray.200', 'gray.600');
+  const bgColor = cmv1;
+  const textColor = cmv2;
+  const borderColor = cmv3;
   const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
-  const titleColor = useColorModeValue('gray.700', 'white');
-  const hoverBg = useColorModeValue('gray.50', 'gray.700');
-  const hiddenBg = useColorModeValue('yellow.50', 'gray.700');
-  const hiddenBorderColor = useColorModeValue('orange.400', 'orange.600');
+  const titleColor = cmv4;
+  const hoverBg = cmv5;
+  const hiddenBg = cmv6;
+  const hiddenBorderColor = cmv7;
 
   const filterableColumns = ['term', 'department_account_name', 'pf_visiting', 'primary_faculty_full_name', 'course_offering'];
   const booleanColumns = ['pf_visiting'];
@@ -1248,7 +1256,7 @@ function EndTermSemFacultyFeedback() {
           <ModalCloseButton />
           <ModalBody overflowY="auto" maxH="50vh" p={6}>
             {selectedRowForQuestions && (
-              <Box mb={4} p={3} bg={useColorModeValue('gray.50', 'gray.700')} borderRadius="md" border="1px" borderColor={borderColor}>
+              <Box mb={4} p={3} bg={cmv5} borderRadius="md" border="1px" borderColor={borderColor}>
                 <Flex direction={{ base: 'column', md: 'row' }} align="start" justify="space-between" gap={2}>
                   <Text fontWeight="semibold" color={textColor}>
                     Primary Faculty: {selectedRowForQuestions.primary_faculty_full_name || 'N/A'}

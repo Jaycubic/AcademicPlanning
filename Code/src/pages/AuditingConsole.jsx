@@ -93,6 +93,8 @@ const MotionCard = motion(Card);
 const COLORS = ['#8884d8', '#82ca9d', '#ffc658', '#ff7300', '#a4de6c']; // For pie chart segments
 
 const AuditingConsole = () => {
+    const cmv1 = useColorModeValue('gray.50', 'gray.700'); // hoisted: Rules of Hooks
+    const cmv2 = useColorModeValue('#f7fafc', '#1a202c'); // hoisted: Rules of Hooks
     const auditToast = useToast();
     console.log('[AuditingConsole] Initialized with auditToast:', !!auditToast);
     const [batches, setBatches] = useState([]);
@@ -621,7 +623,7 @@ const AuditingConsole = () => {
                             </Thead>
                             <Tbody>
                                 {previewData.map((row, idx) => (
-                                    <Tr key={idx} _hover={{ bg: useColorModeValue('gray.50', 'gray.700') }}>
+                                    <Tr key={idx} _hover={{ bg: cmv1 }}>
                                         {columns.map((col, cIdx) => (
                                             <Td key={cIdx} py={2} overflow="hidden">
                                                 {col.render(row)}
@@ -784,7 +786,7 @@ const AuditingConsole = () => {
                     <table style={{ width: '100%', borderCollapse: 'collapse', position: 'relative' }}>
                         <thead>
                             {table.getHeaderGroups().map(headerGroup => (
-                                <tr key={headerGroup.id} style={{ backgroundColor: useColorModeValue('#f7fafc', '#1a202c') }}>
+                                <tr key={headerGroup.id} style={{ backgroundColor: cmv2 }}>
                                     {headerGroup.headers.map(header => (
                                         <th
                                             key={header.id}

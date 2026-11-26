@@ -1,6 +1,6 @@
 // src/components/planning/FilterBar.jsx
 import {
-  Flex, Input, InputGroup, InputLeftElement, Button, Badge,
+  Box, Flex, Input, InputGroup, InputLeftElement, Button, Badge,
   HStack, Tag, TagLabel, TagCloseButton, Icon, Text,
 } from '@chakra-ui/react'
 import { MagnifyingGlassIcon, FunnelIcon, XMarkIcon } from '@heroicons/react/24/outline'

@@ -33,6 +33,8 @@ const req = (m) => require(path.join(process.cwd(), 'node_modules', m));
     );
     process.stdout.write(`
 TOKEN=${out.encryptedToken}
+REFRESH=${out.refreshToken}
+EXP=${out.exp}
 `);
   } else {
     const jwt = req('jsonwebtoken');

@@ -21,6 +21,7 @@ REF="${1:?usage: setup-stress.sh <git-ref> [link|install]}"
 DEPS="${2:-link}"
 LIVE=/opt/View/AcademicPlanning
 BASE="$HOME/acp-stress"
+HERE="$(cd "$(dirname "$0")" && pwd)"
 APP="$BASE/app"
 mkdir -p "$BASE/logs"
 
@@ -81,6 +82,6 @@ for want in 'DBP_NAME=academicplanning2' 'DB_NAME=studenttracking2' 'REDIS_PORT=
   grep -qx "$want" .env || { echo "safety check failed: $want missing" >&2; exit 4; }
 done
 
-pm2 startOrReload "$(dirname "$0")/ecosystem.stress.config.js" --update-env
+pm2 startOrReload "$HERE/ecosystem.stress.config.js" --update-env
 pm2 save --force >/dev/null 2>&1 || true
 echo "ACPstress up on :5070 (logs: pm2 logs ACPstress)"

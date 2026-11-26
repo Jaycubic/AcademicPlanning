@@ -1,7 +1,7 @@
 // SEC-1 Static application security testing: Semgrep (OWASP Top 10, Node, React, secrets) + Rust clippy.
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT, createReport, runTool, has, run, reportDir } from './lib/tool.mjs';
+import { ROOT, createReport, runTool, has, run, reportDir, capture } from './lib/tool.mjs';
 
 const id = 'sec-sast';
 const report = createReport(id);
@@ -33,4 +33,20 @@ if (!has('cargo')) {
     code === 0 ? report.pass(`clippy ${d}`) : report.fail(`clippy ${d}`, `exit ${code}`);
   }
 }
+// Frontend correctness gate: Rules of Hooks + undefined identifiers (both were runtime bugs in production:
+// hook-order corruption on 5 pages, ReferenceErrors in Sidebar/ParentForm/FilterBar/ParityTab).
+{
+  const win = process.platform === 'win32';
+  const r = capture(win ? 'npx.cmd' : 'npx', ['eslint', '--no-warn-ignored', '-f', 'json',
+    '--rule', '{"react-hooks/rules-of-hooks":"error","no-undef":"error","react/jsx-no-undef":"error"}', 'src'],
+    { cwd: path.join(ROOT, 'Code'), shell: win });
+  let files = [];
+  try { files = JSON.parse(r.stdout); } catch { report.fail('frontend hooks/undef', 'could not run eslint in Code/'); }
+  const bad = files.flatMap((f) => f.messages.filter((m) => ['react-hooks/rules-of-hooks', 'no-undef', 'react/jsx-no-undef'].includes(m.ruleId))
+    .map((m) => `${path.relative(path.join(ROOT, 'Code'), f.filePath)}:${m.line} ${m.ruleId}`));
+  if (files.length) bad.length === 0
+    ? report.pass('frontend hooks/undef', `${files.length} files clean`)
+    : report.fail('frontend hooks/undef', `${bad.length}: ${bad.slice(0, 8).join('; ')}`);
+}
+
 report.finish();

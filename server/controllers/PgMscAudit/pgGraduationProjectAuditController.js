@@ -66,7 +66,7 @@ const pgGraduationProjectAuditController = {
         let isLocked = false;
 
         try {
-            if (!auditManager.acquireLock('PG_GRADUATION_PROJECT', batch)) {
+            if (!(await auditManager.acquireLock('PG_GRADUATION_PROJECT', batch))) {
                 return res.status(409).json({ message: 'An audit for this batch is already in progress.' });
             }
             isLocked = true;

@@ -130,7 +130,7 @@ const PgCoreCourseAuditController = {
     let isLocked = false;
 
     try {
-      if (!auditManager.acquireLock('PG_CORE', batch)) {
+      if (!(await auditManager.acquireLock('PG_CORE', batch))) {
         return res.status(409).json({ message: 'An audit for this batch is already in progress.' });
       }
       isLocked = true;

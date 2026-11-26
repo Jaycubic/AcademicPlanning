@@ -78,6 +78,23 @@ class AuditManager {
 
 // Singleton instance to be initialized in socket.js
 let auditManagerInstance = null;
+let remoteInstance = null;
+
+// ACP_ROLE=api/worker: the Yjs doc lives in the realtime process, so these processes get a client with the
+// same methods (acquireLock/isLocked resolve to booleans; progress/release are ordered fire-and-forget).
+function remoteAuditManager() {
+  if (!remoteInstance) {
+    const { createAuditManagerClient, httpSender } = require('../realtime/auditManagerClient');
+    const port = process.env.REALTIME_PORT || 5051;
+    remoteInstance = createAuditManagerClient({
+      send: httpSender({
+        baseUrl: process.env.REALTIME_URL || `http://127.0.0.1:${port}`,
+        key: process.env.REALTIME_INTERNAL_KEY || process.env.INTERNAL_API_KEY || '',
+      }),
+    });
+  }
+  return remoteInstance;
+}
 
 module.exports = {
   AuditManager,
@@ -88,9 +105,8 @@ module.exports = {
     return auditManagerInstance;
   },
   getAuditManager: () => {
-    if (!auditManagerInstance) {
-      throw new Error("AuditManager not initialized. Call initAuditManager first.");
-    }
-    return auditManagerInstance;
+    if (auditManagerInstance) return auditManagerInstance;
+    if (!require('../runtime/role').resolveRole().socketServer) return remoteAuditManager();
+    throw new Error("AuditManager not initialized. Call initAuditManager first.");
   }
 };

@@ -4,8 +4,11 @@ const cors = require('cors');
 const bodyParser = require("body-parser");
 const cron = require("node-cron");
 require('dotenv').config();
-// Process role (runtime/role.js): ACP_ROLE=all (default, unchanged) | api | worker
+// Process role (runtime/role.js): ACP_ROLE=all (default, unchanged) | api | worker | realtime
 const ROLE = require('./runtime/role').resolveRole();
+if (ROLE.role === 'realtime') {
+  throw new Error('ACP_ROLE=realtime runs from server/realtime.js, not app.js');
+}
 const { createShutdown } = require('./runtime/shutdown');
 const http = require('http');
 const fs = require('fs');
@@ -179,9 +182,20 @@ app.use(globalLimiter);
 app.use('/api/maintenance/bypass', authLimiter); // brute-force guard for the owner bypass token
 app.use(maintenanceGate);
 
-// Create HTTP server and bind Socket.IO
-const server = http.createServer(app);
-const io = setupSocket(server);
+// Create HTTP server and bind Socket.IO.
+// ACP_ROLE=api (cluster): no local Socket.IO; /socket.io is forwarded below Express to the realtime process.
+let server;
+if (ROLE.proxySocket) {
+  const { createSocketProxy } = require('./realtime/socketProxy');
+  const socketProxy = createSocketProxy({
+    target: process.env.REALTIME_URL || `http://127.0.0.1:${process.env.REALTIME_PORT || 5051}`,
+  });
+  server = http.createServer(socketProxy.wrap(app));
+  server.on('upgrade', socketProxy.upgrade);
+} else {
+  server = http.createServer(app);
+}
+const io = ROLE.socketServer ? setupSocket(server) : null;
 
 // Webhook MUST be mounted BEFORE any body-parsing auth middleware that might
 // reject unsigned requests. The webhook validates its own secret internally.
@@ -413,10 +427,11 @@ function startBackgroundJobs() {
 }
 
 const startServer = async () => {
-  await sequelize.sync();
+  // One process syncs the schema (all/worker); N api instances racing ALTERs would be slow and unsafe.
+  if (ROLE.sync) await sequelize.sync();
   if (ROLE.background) await auditSportsStudentTracking();
   if (!ROLE.http) {
-    startBackgroundJobs();
+    if (ROLE.background) startBackgroundJobs();
     logger.info({ role: ROLE.role }, 'Background worker running (no HTTP listener)');
     return null;
   }

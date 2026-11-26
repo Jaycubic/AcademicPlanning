@@ -218,7 +218,7 @@ const foundationCoreAuditingController = {
     let isLocked = false;
 
     try {
-      if (!auditManager.acquireLock('FOUNDATION', batch)) {
+      if (!(await auditManager.acquireLock('FOUNDATION', batch))) {
         return res.status(409).json({ message: 'An audit for this batch is already in progress.' });
       }
       isLocked = true;

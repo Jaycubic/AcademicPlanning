@@ -118,7 +118,7 @@ const sportsAuditingController = {
 
       try {
 
-      if (!auditManager.acquireLock('SPORTS', batch)) {
+      if (!(await auditManager.acquireLock('SPORTS', batch))) {
         return res.status(409).json({ message: 'An audit for this batch is already in progress.' });
       }
       isLocked = true;

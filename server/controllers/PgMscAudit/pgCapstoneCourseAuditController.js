@@ -58,7 +58,7 @@ exports.triggerCapstoneCourseAudit = async (req, res) => {
         const auditManager = getAuditManager();
         const lockKey = `PG_CAPSTONE:${batch}`;
         
-        if (!auditManager.acquireLock(lockKey)) {
+        if (!(await auditManager.acquireLock(lockKey))) {
             return res.status(409).json({ message: `Audit for ${batch} is already in progress. Please wait.` });
         }
 

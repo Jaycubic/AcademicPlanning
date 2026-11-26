@@ -105,7 +105,7 @@ const cgpaAuditingController = {
     let isLocked = false;
 
     try {
-      if (!auditManager.acquireLock('CGPA', batch)) {
+      if (!(await auditManager.acquireLock('CGPA', batch))) {
         return res.status(409).json({ message: 'An audit for this batch is already in progress.' });
       }
       isLocked = true;

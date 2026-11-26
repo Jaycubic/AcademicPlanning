@@ -106,7 +106,7 @@ const experientialLearningAuditingController = {
     const cohortFilter = buildCohortFilter(fourthYearIds, cohortMode || 'include');
 
     try {
-      if (!auditManager.acquireLock('EXPERIENTIAL', batch)) {
+      if (!(await auditManager.acquireLock('EXPERIENTIAL', batch))) {
         return res.status(409).json({ message: 'An audit for this batch is already in progress.' });
       }
       isLocked = true;

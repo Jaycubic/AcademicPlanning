@@ -95,7 +95,7 @@ const pgSportsAuditingController = {
       let isLocked = false;
 
       try {
-         if (!auditManager.acquireLock('PG_SPORTS', batch)) {
+         if (!(await auditManager.acquireLock('PG_SPORTS', batch))) {
             return res.status(409).json({ message: 'An audit for this batch is already in progress.' });
          }
          isLocked = true;

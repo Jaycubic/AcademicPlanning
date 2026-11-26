@@ -12,6 +12,22 @@ require("dotenv").config();
 
 // We’ll store the Socket.IO instance here once we initialize it.
 let ioInstance = null;
+let emitterInstance = null;
+const ROLE = require("./runtime/role").resolveRole();
+
+// Socket.IO <-> Redis (adapter in the realtime process, emitter in api/worker processes). ioredis is the
+// client both official packages support; same host/port/password as utils/redisClient.
+function ioredisFromEnv(name) {
+  const Redis = require("ioredis");
+  const client = new Redis({
+    host: process.env.REDIS_HOST || "127.0.0.1",
+    port: Number(process.env.REDIS_PORT || 6379),
+    password: process.env.REDIS_PASSWORD || undefined,
+    connectionName: `acp-socket-${name}`,
+  });
+  client.on("error", (err) => logger.error({ err: err.message, name }, "socket redis client error"));
+  return client;
+}
 
 // Persistence for Yjs using Sequelize
 const persistence = {
@@ -58,6 +74,14 @@ function setupSocket(server) {
       methods: ["GET", "POST"],
     },
   });
+
+  // Split deployment: every API/worker process emits through Redis; this adapter delivers those emits.
+  // (ACP_ROLE=all keeps the plain in-memory adapter, exactly as before.)
+  if (ROLE.role === "realtime") {
+    const { createAdapter } = require("@socket.io/redis-adapter");
+    io.adapter(createAdapter(ioredisFromEnv("adapter-pub"), ioredisFromEnv("adapter-sub")));
+    logger.info("Socket.IO redis adapter attached");
+  }
 
   // Authenticate every connection with the same JWT as the REST API (kill switch: SOCKET_AUTH=off)
   io.use(socketAuth);
@@ -153,12 +177,19 @@ function setupSocket(server) {
  *    io.emit(...); // etc.
  */
 function getIo() {
-  if (!ioInstance) {
-    throw new Error(
-      "Socket.IO has not been initialized yet. Did you forget to call setupSocket(server)?"
-    );
+  if (ioInstance) return ioInstance;
+  // ACP_ROLE=api/worker: no local Socket.IO server. Emit through Redis; the realtime process's adapter
+  // delivers to every connected client, exactly like io.emit did in the single process.
+  if (ROLE.emitter) {
+    if (!emitterInstance) {
+      const { Emitter } = require("@socket.io/redis-emitter");
+      emitterInstance = new Emitter(ioredisFromEnv("emitter"));
+    }
+    return emitterInstance;
   }
-  return ioInstance;
+  throw new Error(
+    "Socket.IO has not been initialized yet. Did you forget to call setupSocket(server)?"
+  );
 }
 
 module.exports = {

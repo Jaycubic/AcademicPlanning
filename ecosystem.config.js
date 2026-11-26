@@ -7,6 +7,7 @@
 //   ACPrealtime realtime.js       exactly 1: Socket.IO + Yjs + audit locks, 127.0.0.1:REALTIME_PORT (5051)
 //   ACPworker   ACP_ROLE=worker   exactly 1: crons, BullMQ workers, startup audit, sequelize.sync()
 //   ACPclient   serverClient.js   static SPA
+//   rust-audit-service              audit engines over loopback (127.0.0.1:8077), used when AUDIT_ENGINE=shadow|service
 // Order on first rollout: ACPworker, ACPrealtime, then ACPserver. Rollback to the old single process:
 //   pm2 delete ACPrealtime ACPworker ACPserver && (cd server && pm2 start app.js --name ACPserver)   [ACP_ROLE unset = all]
 // Never run two of realtime/worker/all at once (singletons: socket owner, crons).
@@ -57,6 +58,18 @@ module.exports = {
       node_args: '--max-old-space-size=1536',
       max_memory_restart: '1700M',
       env: { ACP_ROLE: 'worker', LOG_PRETTY: 'false' },
+    },
+    {
+      // Audit engines as a service (AUDIT_ENGINE=shadow|service in server/.env). Loopback only; key and port
+      // in rust-audit-service/.env. Build: cd rust-audit-service && cargo build --release
+      ...node,
+      name: 'rust-audit-service',
+      cwd: `${ROOT}/rust-audit-service`,
+      script: './target/release/rust-audit-service',
+      interpreter: 'none',
+      exec_mode: 'fork',
+      instances: 1,
+      max_memory_restart: '600M',
     },
     {
       ...node,

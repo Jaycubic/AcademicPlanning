@@ -3,8 +3,13 @@
    python3 report.py ramp.json [host.csv] [--step 0]"""
 import csv, json, sys
 
-args = [a for a in sys.argv[1:] if not a.startswith('--')]
-step = int(sys.argv[sys.argv.index('--step') + 1]) if '--step' in sys.argv else 0
+argv = sys.argv[1:]
+step = 0
+if '--step' in argv:
+    i = argv.index('--step')
+    step = int(argv[i + 1])
+    del argv[i:i + 2]
+args = [a for a in argv if not a.startswith('--')]
 r = json.load(open(args[0]))
 print('vus    rps    p50    p95    p99   err%')
 for s in r['steps']:

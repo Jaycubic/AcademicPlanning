@@ -25,19 +25,10 @@ const DRIVING_LIC_DIR   = path.join(BASE_UPLOAD_DIR, 'VisitingFacultyDrivingLice
 });
 
 // ─── Helper: enrich one faculty row ─────────────────────────────────────────
+// Batched lookups (service/faculty/facultyEnricher): one query per table for a whole page.
+const { defaultFacultyEnricher } = require('../service/faculty/facultyEnricher');
 async function enrichFacultyRow(row) {
-  const plain = row.get ? row.get({ plain: true }) : row;
-  const [school, department, area] = await Promise.all([
-    plain.school_id    ? School.findByPk(plain.school_id)         : null,
-    plain.department_id ? Department.findByPk(plain.department_id) : null,
-    plain.area_id      ? Area.findByPk(plain.area_id)             : null,
-  ]);
-  return {
-    ...plain,
-    school:     school     ? { id: school.id,     name: school.description }     : null,
-    department: department ? { id: department.id, name: department.description } : null,
-    area:       area       ? { id: area.id,        name: area.name }              : null,
-  };
+  return defaultFacultyEnricher().enrichOne(row);
 }
 
 // ─── Multer factory ──────────────────────────────────────────────────────────
@@ -159,7 +150,7 @@ const FacultyProfileController = {
         order: [['name', 'ASC']],
       });
 
-      const enriched = await Promise.all(rows.map(enrichFacultyRow));
+      const enriched = await defaultFacultyEnricher().enrichMany(rows);
       return res.json({
         data:  enriched,
         total: count,

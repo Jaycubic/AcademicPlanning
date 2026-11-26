@@ -71,19 +71,13 @@ async function invalidateFacultyCache() {
     await redisClient.del(...pageKeys);
   }
 }
+// One batched query per lookup table instead of 3 findByPk per row (identical output).
+const { defaultFacultyEnricher } = require('../service/faculty/facultyEnricher');
 async function enrichFacultyRow(row) {
-  const school = await School.findByPk(row.school_id);
-  const department = await Department.findByPk(row.department_id);
-  const area = await Area.findByPk(row.area_id);
-  return {
-    ...row.get ? row.get({ plain: true }) : row,
-    school: school ? { id: school.id, name: school.description } : null,
-    department: department ? { id: department.id, name: department.description } : null,
-    area: area ? { id: area.id, name: area.name } : null,
-  };
+  return defaultFacultyEnricher().enrichOne(row);
 }
 async function enrichFacultyRows(rows) {
-  return await Promise.all(rows.map(enrichFacultyRow));
+  return defaultFacultyEnricher().enrichMany(rows);
 }
 const facultyController = {
   async getAllFaculty(req, res) {

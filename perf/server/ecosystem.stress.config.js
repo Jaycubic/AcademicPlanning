@@ -22,6 +22,8 @@ module.exports = {
       max_restarts: 5,
       out_file: path.join(BASE, 'logs', 'ACPstress.out.log'),
       error_file: path.join(BASE, 'logs', 'ACPstress.err.log'),
+      // SIGUSR2 toggles a CPU profile (profiler-preload.cjs); no effect until signalled.
+      node_args: `-r ${path.join(BASE, 'bin', 'profiler-preload.cjs')}`,
       env: { NODE_ENV: 'production' },
     },
   ],

@@ -9,7 +9,8 @@
     "test:planning:contract": "node scripts/planning/checkContract.js",
     "test:electives:proxy": "node --test tests/electivesPortalProxy.test.js",
     "start": "nodemon index.js",
-    "test:security": "node --test tests/security/*.test.js"
+    "test:security": "node --test tests/security/*.test.js",
+    "test:perf": "node --test tests/perf/*.test.js"
   },
   "author": "",
   "license": "ISC",

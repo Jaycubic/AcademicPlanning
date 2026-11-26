@@ -1,7 +1,7 @@
 // middleware/auth.js
 const jwt = require('jsonwebtoken');
 const redisClient = require('../utils/redisClient');
-const CryptoJS = require('crypto-js');
+const { decryptAccessToken } = require('../security/tokenCipher');
 const logger = require('../utils/logger');
 const { matchesFingerprint } = require('../security/deviceFingerprint');
 const { defaultRegistry } = require('../security/sessionRegistry');
@@ -23,16 +23,8 @@ const auth = {
       return res.status(401).json({ message: 'No token provided' });
     }
     try {
-      let token = encryptedToken;
-      try {
-        const bytes = CryptoJS.AES.decrypt(encryptedToken, process.env.TOKEN_ENCRYPTION_KEY);
-        const decrypted = bytes.toString(CryptoJS.enc.Utf8);
-        if (decrypted) {
-          token = decrypted;
-        }
-      } catch (e) {
-        // If not AES-encrypted, treat as raw token
-      }
+      // AES-decrypted once per token (memoised; falls back to the raw value like before)
+      const token = decryptAccessToken(encryptedToken, process.env.TOKEN_ENCRYPTION_KEY);
 
       if (!token) {
         logger.debug('auth: invalid encrypted token');
@@ -73,16 +65,7 @@ const auth = {
       return res.status(401).json({ message: 'No token provided' });
     }
     try {
-      let token = rawToken;
-      try {
-        const bytes = CryptoJS.AES.decrypt(rawToken, process.env.TOKEN_ENCRYPTION_KEY);
-        const decrypted = bytes.toString(CryptoJS.enc.Utf8);
-        if (decrypted) {
-          token = decrypted;
-        }
-      } catch (e) {
-        // Raw JWT
-      }
+      const token = decryptAccessToken(rawToken, process.env.TOKEN_ENCRYPTION_KEY);
 
       if (!token) {
         return res.status(401).json({ message: 'Invalid token' });

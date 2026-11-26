@@ -57,7 +57,8 @@ override = {
     'PORT': '5070',
     'DBP_NAME': 'academicplanning2',
     'DB_NAME': 'studenttracking2',
-    'REDIS_HOST': '127.0.0.1', 'REDIS_PORT': '6390', 'REDIS_PASSWORD': '',
+    'REDIS_HOST': '127.0.0.1', 'REDIS_PORT': '6390', 'REDIS_PASSWORD': '', 'REDIS_URL': 'redis://127.0.0.1:6390',
+    'REALTIME_PORT': '5071', 'REALTIME_INTERNAL_KEY': secrets.token_hex(24),
     'JWT_SECRET': secrets.token_hex(48), 'REFRESH_SECRET': secrets.token_hex(48),
     'TOKEN_ENCRYPTION_KEY': secrets.token_hex(32), 'FINGERPRINT_PEPPER': secrets.token_hex(32),
     'METRICS_TOKEN': secrets.token_hex(24),
@@ -78,7 +79,7 @@ out += [f'{k}={v}\n' for k, v in override.items() if k not in seen]
 open(dst, 'w', encoding='utf-8').writelines(out)
 PY
 # Hard safety check: never start against live stores.
-for want in 'DBP_NAME=academicplanning2' 'DB_NAME=studenttracking2' 'REDIS_PORT=6390' 'PORT=5070'; do
+for want in 'DBP_NAME=academicplanning2' 'DB_NAME=studenttracking2' 'REDIS_PORT=6390' 'PORT=5070' 'REDIS_URL=redis://127.0.0.1:6390'; do
   grep -qx "$want" .env || { echo "safety check failed: $want missing" >&2; exit 4; }
 done
 

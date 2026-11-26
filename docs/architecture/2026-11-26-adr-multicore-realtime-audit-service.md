@@ -54,3 +54,38 @@ native result, log any difference) - shadow on the clone first, then `service`.
 1. Stress clone: `ACP_ROLE` split + cluster + `AUDIT_ENGINE=shadow`; ramp test; compare with the single process.
 2. Live: same, one change at a time, each with `deploy-live.sh` (backup + auto-rollback).
 3. Memory budget: 3 API x ~300 MB + realtime ~200 MB + worker ~300 MB ~ 1.4 GB (today 1 x ~350-1000 MB).
+
+## Results (measured on the production host, clone data, 2026-11-26)
+
+### Throughput and latency (same 19 endpoints, 45 s steps, SLO p95 <= 3 s)
+| Concurrent users | Live code (6fb9a30) | Branch, 1 process | **3 x api + realtime + worker** |
+|---|---|---|---|
+| 25  | 42 req/s, p95 2.6 s | 88 req/s, p95 0.60 s | **150 req/s, p95 0.43 s** |
+| 50  | 41 req/s, p95 5.4 s (broken) | 92 req/s, p95 1.07 s | **157 req/s, p95 0.71 s** |
+| 100 | 41 req/s, p95 9.8 s (broken) | 90 req/s, p95 2.1 s | **157 req/s, p95 1.26 s** |
+| 200 | - | 93 req/s, p95 5.0 s (broken) | **165 req/s, p95 2.2 s** |
+| 300 | - | - | 149 req/s, p95 3.8 s (broken) |
+* Capacity within SLO: ~30 (live) -> ~100 (1 process) -> **~200 concurrent users**; 0 errors at every step.
+* API instances peaked at ~75 % CPU each (no longer one saturated core); host load reached 15 of 16 cores
+  (Postgres, MySQL and the load generator share the box) - the ceiling is now the host, so 3 instances is right.
+* Memory under peak: 3 API instances 2.1 GB together, realtime ~100 MB, worker ~330 MB.
+* The live ACPserver next door: median 5 ms, peak 61 ms during the 300-user step.
+* `pm2 reload` of the api cluster: 6 s, 0 failed requests (probe every 0.5 s).
+
+### Correctness
+* `perf/server/cluster-e2e.cjs` on the clone: authenticated WebSocket through the API port reaches realtime;
+  9/9 `io.emit` from round-robined API instances reach the client; one audit lock for the whole cluster;
+  internal endpoint refuses requests without the key.
+* Folder reorganisation: runtime route table (`perf/security/route-dump.cjs`) **identical** before/after -
+  802 layers, 641 routes, same methods, paths, handler names and mount order. Frontend: vite build on Windows
+  and Linux, vitest 117/117.
+* Audit engine, `AUDIT_ENGINE=shadow`, 3 batches, every UG audit: 33 comparisons, all the same content
+  (24 byte-identical, 9 same items in another order). The native addon itself returns a different item order on
+  every run (5 runs, same input -> 5 distinct outputs: Rust HashMap iteration inside joined text fields such as
+  `"Failed: LITR111 (R), COMS101 (R)"`). Pre-existing; making it deterministic would change visible text, so it is
+  left for the owner to decide.
+
+### Found and not changed (behaviour)
+* `planningWorker.js` and `annexureStudentCoursesController.js` emit through `global.io`, never assigned: those
+  progress pushes have never been sent. With the Redis emitter they could be (`getIo()` works in every role).
+* Audit result order inside detail strings is random run-to-run (above).

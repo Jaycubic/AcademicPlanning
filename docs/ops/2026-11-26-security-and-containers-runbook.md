@@ -112,3 +112,21 @@ live one and swaps it, restarts, waits for HTTP 200, rolls back automatically if
   been executed on the host. Run the dry run first and read its output.
 * ACPserver in a container depends on the Python stack matching; `cutover.sh validate` exists to prove that on the
   clone before live is touched.
+
+## 5. Operating the multi-core API (from 2026-11-26)
+
+| Process | What | Restart |
+|---|---|---|
+| ACPserver x3 (PM2 cluster) | REST API on :5050, forwards `/socket.io` to ACPrealtime | `pm2 startOrReload ecosystem.config.js --only ACPserver` (rolling, ~6 s, no dropped requests) |
+| ACPrealtime | Socket.IO + Yjs + audit locks, 127.0.0.1:5051 | `pm2 startOrReload ecosystem.config.js --only ACPrealtime` (sockets reconnect) |
+| ACPworker | crons, BullMQ workers, schema sync | `pm2 startOrReload ecosystem.config.js --only ACPworker` |
+
+* Switch: `bash ops/deploy/switch-topology.sh cluster`; back to one process: `... single` (checks + auto-fallback).
+* **Do not** use `pm2 reload <name> --update-env` - it replaces the process environment with your shell's.
+  Always go through `ecosystem.config.js` (it carries ACP_ROLE).
+* Instances: `ACP_API_INSTANCES=4 pm2 startOrReload ecosystem.config.js --only ACPserver` (host-bound above ~3).
+* Audit engine: `AUDIT_ENGINE=native` (default) | `shadow` (both, native answer returned, comparison logged:
+  `pm2 logs ACPserver | grep "audit shadow"`) | `service` (needs `rust-audit-service` running with the same
+  `AUDIT_INTERNAL_KEY`). Build: `cd rust-audit-service && cargo build --release`.
+* Containers: `ops/containers/` still describes the old single ACPserver; add ACPrealtime/ACPworker/
+  rust-audit-service there before cutting the API over to Podman.

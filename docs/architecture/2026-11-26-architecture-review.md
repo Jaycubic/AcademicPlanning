@@ -71,15 +71,17 @@ configured in code, every change is measured on the clone before production.
 ```
 
 ### Roadmap (each step shippable on its own, each measured on the clone first)
-1. **Done on branch** - security fixes, faculty N+1, token decrypt memo, ACP_ROLE switch, graceful shutdown.
+1. **Done** - security fixes, faculty N+1, token decrypt memo, ACP_ROLE switch, graceful shutdown (live 2026-11-26).
 2. **Codify the runtime**: replace the stale `ecosystem.config.js` with the real apps (ACPserver, ACPclient,
    Sports, MjMnImport), `max_memory_restart: 1536M`, `kill_timeout: 3000`, `node_args: --max-old-space-size=1536`.
    Deploy with `pm2 startOrReload ecosystem.config.js` only.
 3. **Split the worker**: `ACPworker` with `ACP_ROLE=worker`, `ACPserver` with `ACP_ROLE=api`. No behaviour change
    (crons/workers never use Socket.IO - verified).
-4. **Horizontal API**: Socket.IO Redis adapter + `@socket.io/redis-emitter`, Yjs persistence through Redis (y-redis)
-   so collaboration state is not tied to one process; then `ACPserver` in PM2 cluster mode (4 instances).
-   Until this lands, cluster mode would break live collaboration and progress pushes - do not enable it.
+4. **Horizontal API - done** (ADR `2026-11-26-adr-multicore-realtime-audit-service.md`): instead of sharing Yjs
+   state through Redis, one `ACPrealtime` process owns Socket.IO + Yjs + the audit locks; `ACPserver` runs as a
+   PM2 cluster (`ACP_ROLE=api`, x3) that proxies `/socket.io` to it and emits through the Redis emitter.
+   Measured: ~100 -> ~200 concurrent users within SLO. Audit engine moved behind `AUDIT_ENGINE`
+   (native | service | shadow) with `rust-audit-service`.
 5. **Reproducible builds**: build `audit-engine-native` in CI (`napi build`) and ship it as an artifact; move
    mediapipe assets to a versioned download step; `.env.example` complete; a `make deploy` / script that goes
    from a clean checkout to a running system.
@@ -106,6 +108,12 @@ Code/src/
 docs/  ci/  perf/  rust-*/  tools/
 ```
 
-Migration rule: move one domain at a time (routes+controller+service together), keep the old path as a
-one-line re-export for one release, run the full suite and the clone load test, then delete the shim.
-Step 0 (done): design docs moved to `docs/electives-portal/`, unreferenced root scripts to `server/scripts/legacy/`.
+Done 2026-11-26 (codemods in `tools/codemods/`, every changed line is an import/require path):
+* `server/modules/<domain>/{controllers,routes}/` - audits, planning, people, curriculum, sports, students,
+  feedback, documents, operations (208 files). Runtime route table identical before/after (802 layers, 641 routes).
+  Code that built paths from `__dirname` uses `runtime/paths.CONTROLLERS_DIR` (same absolute paths).
+  `server/controllers/` keeps only the PDF templates.
+* `Code/src/features/<domain>/{pages,components,services,...}` - 84 pages + 181 files used by exactly one domain;
+  shared code stays in `components/ services/ hooks/ utils/`; Login/NotFound/Maintenance stay in `pages/`.
+* Step 0: design docs in `docs/electives-portal/`, unreferenced root scripts in `server/scripts/legacy/`.
+Next: move each domain's services (server/service/*) next to its controllers; same codemod, same checks.

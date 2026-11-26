@@ -37,6 +37,8 @@ const BACKWARD_MOVES = new Set([
   'LOCKED->UNDER_REVIEW',
 ]);
 
+const { loadCycleCounts } = require('../../service/planning/cycleCounts');
+
 const cycleController = {
   /**
    * GET /api/planning/cycles
@@ -48,36 +50,9 @@ const cycleController = {
         order: [['id', 'DESC']],
       });
 
-      // Augment each cycle with offerings, sections, and submitted departments counts
-      const enriched = await Promise.all(
-        cycles.map(async (cycle) => {
-          const cycleJson = cycle.toJSON();
-
-          const [offeringsCount, sectionsCount, submissions] = await Promise.all([
-            PlanOffering.count({ where: { cycle_id: cycle.id } }),
-            PlanSection.count({ where: { cycle_id: cycle.id } }),
-            PlanSubmission.findAll({
-              where: { cycle_id: cycle.id },
-              attributes: ['status'],
-              raw: true,
-            }),
-          ]);
-
-          const submittedCount = submissions.filter(
-            s => s.status === 'SUBMITTED' || s.status === 'APPROVED'
-          ).length;
-
-          return {
-            ...cycleJson,
-            counts: {
-              offerings: offeringsCount,
-              sections: sectionsCount,
-              departments_total: submissions.length,
-              departments_submitted: submittedCount,
-            },
-          };
-        })
-      );
+      // Summary counts for all cycles in 3 grouped queries (was 3 queries per cycle)
+      const counts = await loadCycleCounts(cycles.map((c) => c.id), { PlanOffering, PlanSection, PlanSubmission });
+      const enriched = cycles.map((cycle) => ({ ...cycle.toJSON(), counts: counts.get(cycle.id) }));
 
       return res.json({ data: enriched });
     } catch (err) {

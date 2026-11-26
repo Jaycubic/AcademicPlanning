@@ -2,7 +2,7 @@
 """Port Guard - closes firewall (ufw) openings that nothing uses any more.
 
 A ufw ALLOW rule is "used" while some process listens on one of its ports on a non-loopback address.
-A rule that stays unused for GRACE_DAYS in a row (checked hourly) is deleted and logged. Never touched:
+A rule that stays unused for GRACE_HOURS in a row (default and maximum 24, checked every 15 min) is deleted and logged. Never touched:
 port 22, ufw app profiles (OpenSSH, ...), ports in /etc/portguard/keep, rules commented "portguard:keep".
 
   sudo portguard status                    what is open, what is unused since when, when it will close
@@ -22,6 +22,7 @@ SUMMARY = f'{STATE_DIR}/summary.txt'
 LOG = '/var/log/portguard.log'
 DB_PORTS = {3306, 5432, 6379, 27017, 9200, 11211, 1433}
 EXPIRES = re.compile(r'portguard-expires=(\d+)')
+MAX_GRACE_HOURS = 24   # an opening nobody uses is closed within a day, whatever the config says
 
 RULE = re.compile(
     r'^\[\s*(?P<num>\d+)\]\s+(?P<to>.+?)\s{2,}(?P<action>ALLOW|DENY|REJECT|LIMIT)(?:\s+(?P<dir>IN|OUT|FWD))?'
@@ -109,9 +110,10 @@ def _used(rule, listen):
     return any((p, port) in listen for p in protos for port in rule.ports)
 
 
-def evaluate(rules, listen, state, now, keep, grace_days):
+def evaluate(rules, listen, state, now, keep, grace_hours):
     """-> (actions, new_state). actions: dicts {action: close|warn|pending, rule, reason}."""
-    grace = grace_days * 86400
+    grace_hours = max(1, min(int(grace_hours), MAX_GRACE_HOURS))
+    grace = grace_hours * 3600
     new_state, actions = {}, []
     for r in rules:
         if r.action not in ('ALLOW', 'LIMIT') or r.direction != 'IN':
@@ -130,7 +132,7 @@ def evaluate(rules, listen, state, now, keep, grace_days):
         since = state.get(r.key, now)
         new_state[r.key] = since
         if now - since >= grace:
-            actions.append({'action': 'close', 'rule': r, 'reason': f'nothing listening for {grace_days} days'})
+            actions.append({'action': 'close', 'rule': r, 'reason': f'nothing listening for {grace_hours} h'})
         else:
             actions.append({'action': 'pending', 'rule': r, 'since': since, 'closes_at': since + grace,
                             'reason': 'nothing listening'})
@@ -144,7 +146,7 @@ def _sh(*cmd):
 
 
 def _conf():
-    c = {'GRACE_DAYS': '7', 'MODE': 'enforce'}
+    c = {'GRACE_HOURS': '24', 'MODE': 'enforce'}
     try:
         for line in open(f'{CONF_DIR}/config'):
             if '=' in line and not line.lstrip().startswith('#'):
@@ -210,7 +212,7 @@ def cmd_run(apply):
     apply = apply and conf.get('MODE', 'enforce') == 'enforce'
     rules = parse_ufw_numbered(_sh('ufw', 'status', 'numbered'))
     listen = parse_listeners(_sh('ss', '-H', '-lntu'))
-    actions, state = evaluate(rules, listen, _load_state(), int(time.time()), _keep(), int(conf['GRACE_DAYS']))
+    actions, state = evaluate(rules, listen, _load_state(), int(time.time()), _keep(), int(conf['GRACE_HOURS']))
     summary = []
     for a in actions:
         r = a['rule']

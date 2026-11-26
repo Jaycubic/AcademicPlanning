@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Install Port Guard: hourly check that closes ufw openings nothing has listened on for GRACE_DAYS.
+# Install Port Guard: every 15 min, closes ufw openings nothing has listened on for 24 h (maximum).
 #   sudo bash ops/security/portguard/install-portguard.sh
 # After install:  sudo portguard status | open 8080 --for 2h | keep 8443 | close 5173
-# Settings: /etc/portguard/config (GRACE_DAYS=7, MODE=enforce|report), never-close list: /etc/portguard/keep
+# Settings: /etc/portguard/config (GRACE_HOURS<=24, MODE=enforce|report), never-close list: /etc/portguard/keep
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "run with sudo"; exit 1; }
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -11,9 +11,10 @@ install -D -o root -g root -m 0755 "$HERE/portguard.py" /usr/local/lib/portguard
 ln -sf /usr/local/lib/portguard/portguard.py /usr/local/sbin/portguard
 install -d -m 0755 /etc/portguard /var/lib/portguard
 
-[ -f /etc/portguard/config ] || cat > /etc/portguard/config <<'EOF'
-# Days a ufw ALLOW rule may have no listener before Port Guard deletes it (checked hourly)
-GRACE_DAYS=7
+# Rewritten on every install so an old 7-day setting cannot survive.
+cat > /etc/portguard/config <<'EOF'
+# Hours a ufw ALLOW rule may have no listener before Port Guard deletes it (1-24; above 24 is treated as 24)
+GRACE_HOURS=24
 # enforce = delete rules; report = only list them (sudo portguard status, login message)
 MODE=enforce
 EOF
@@ -33,10 +34,10 @@ Nice=10
 EOF
 cat > /etc/systemd/system/portguard.timer <<'EOF'
 [Unit]
-Description=Run Port Guard hourly
+Description=Run Port Guard every 15 minutes
 [Timer]
 OnBootSec=15min
-OnCalendar=hourly
+OnCalendar=*:0/15
 Persistent=true
 [Install]
 WantedBy=timers.target
@@ -64,6 +65,6 @@ EOF
 
 systemctl daemon-reload
 systemctl enable --now portguard.timer
-echo "== first look (nothing is closed on the first day: every unused rule starts a ${GRACE_DAYS:-7}-day clock)"
+echo "== first look (an unused rule starts a 24 h clock now; it closes tomorrow unless something listens on it)"
 /usr/local/sbin/portguard status
 echo; systemctl list-timers portguard.timer --no-pager | head -2

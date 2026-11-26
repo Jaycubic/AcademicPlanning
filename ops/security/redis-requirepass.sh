@@ -41,7 +41,8 @@ PM2_APPS=(DashBackend StudentDataServer STSserver FLAMEserver ACPserver)   # qui
 UNITS=(hms-sync rust-nightout-service rust-photo-service rust-comm-service rust-sports-attendance-service)
 
 pm2u() { runuser -u "$APP_USER" -- env PM2_HOME="/home/$APP_USER/.pm2" pm2 "$@"; }
-rc()   { REDISCLI_AUTH="${PW:-}" redis-cli --no-auth-warning -h 127.0.0.1 -p 6379 "$@"; }
+rc()   { if [ -n "${PW:-}" ]; then REDISCLI_AUTH="$PW" redis-cli --no-auth-warning -h 127.0.0.1 -p 6379 "$@"
+         else redis-cli -h 127.0.0.1 -p 6379 "$@"; fi; }   # an empty REDISCLI_AUTH sends AUTH "" -> WRONGPASS
 
 set_env() {  # set_env <file> <KEY> <value> : replace or append, keep owner/mode, back up once per run
   python3 - "$1" "$2" "$3" "$STAMP" <<'PY'
@@ -81,7 +82,8 @@ wait_pm2() {  # online and not restarting for 15 s; ACPserver must also answer H
 }
 
 client_pids() { ss -tnpH "dport = :6379" | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u; }
-auth_errors() { grep -hiE "NOAUTH|WRONGPASS|invalid password|Authentication required" "$@" 2>/dev/null | tail -3; }
+# "|| true": no match is the good case, and with pipefail it would abort the run (it did on 2026-11-26).
+auth_errors() { { grep -hiE "NOAUTH|WRONGPASS|invalid password|Authentication required" "$@" 2>/dev/null || true; } | tail -3; }
 
 if [ $MODE = rollback ]; then
   echo "== rollback"

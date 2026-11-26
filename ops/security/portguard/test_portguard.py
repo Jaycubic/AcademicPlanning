@@ -78,8 +78,8 @@ class Evaluate(unittest.TestCase):
         self.listen = parse_listeners(SS)
         self.DAY = 86400
 
-    def act(self, state, now, keep=frozenset({22}), grace_days=7):
-        return evaluate(self.rules, self.listen, state, now, keep, grace_days)
+    def act(self, state, now, keep=frozenset({22}), grace_hours=24):
+        return evaluate(self.rules, self.listen, state, now, keep, grace_hours)
 
     def test_first_sight_of_unused_rule_starts_the_clock_and_closes_nothing(self):
         actions, state = self.act({}, now=10_000)
@@ -88,9 +88,19 @@ class Evaluate(unittest.TestCase):
         self.assertIn(by_num(self.rules)[1].key, state)            # 2000 is loopback-only -> unused
         self.assertEqual(state[by_num(self.rules)[1].key], 10_000)
 
-    def test_unused_for_the_whole_grace_period_is_closed(self):
+    def test_unused_for_24_hours_is_closed(self):
         k = by_num(self.rules)[1].key
-        actions, _ = self.act({k: 10_000}, now=10_000 + 7 * self.DAY)
+        actions, _ = self.act({k: 10_000}, now=10_000 + self.DAY)
+        self.assertIn(1, [a['rule'].num for a in actions if a['action'] == 'close'])
+
+    def test_not_closed_before_the_grace_period_ends(self):
+        k = by_num(self.rules)[1].key
+        actions, _ = self.act({k: 10_000}, now=10_000 + self.DAY - 60)
+        self.assertNotIn(1, [a['rule'].num for a in actions if a['action'] == 'close'])
+
+    def test_grace_can_never_exceed_24_hours(self):
+        k = by_num(self.rules)[1].key
+        actions, _ = self.act({k: 10_000}, now=10_000 + self.DAY, grace_hours=24 * 7)
         self.assertIn(1, [a['rule'].num for a in actions if a['action'] == 'close'])
 
     def test_used_again_resets_the_clock(self):
@@ -112,17 +122,17 @@ class Evaluate(unittest.TestCase):
 
     def test_database_port_open_to_anywhere_is_flagged(self):
         rules = parse_ufw_numbered("[ 1] 5432/tcp                   ALLOW IN    Anywhere\n")
-        actions, _ = evaluate(rules, parse_listeners(SS), {}, 0, frozenset({22}), 7)
+        actions, _ = evaluate(rules, parse_listeners(SS), {}, 0, frozenset({22}), 24)
         self.assertEqual(actions[0]['action'], 'warn')
 
     def test_outbound_rules_are_ignored(self):
         rules = parse_ufw_numbered("[ 1] 7777/tcp                   ALLOW OUT   Anywhere                   (out)\n")
-        actions, state = evaluate(rules, parse_listeners(SS), {}, 0, frozenset({22}), 7)
+        actions, state = evaluate(rules, parse_listeners(SS), {}, 0, frozenset({22}), 24)
         self.assertEqual((actions, state), ([], {}))
 
     def test_deny_rules_are_ignored(self):
         rules = parse_ufw_numbered("[ 1] 7777/tcp                   DENY IN     Anywhere\n")
-        actions, state = evaluate(rules, parse_listeners(SS), {}, 0, frozenset({22}), 7)
+        actions, state = evaluate(rules, parse_listeners(SS), {}, 0, frozenset({22}), 24)
         self.assertEqual((actions, state), ([], {}))
 
 if __name__ == '__main__':

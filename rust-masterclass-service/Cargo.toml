@@ -18,7 +18,7 @@ path = "src/bin/drive_worker.rs"
 [dependencies]
 # ── Web Framework ─────────────────────────────────────────────────────────────
 actix-web       = "4"
-actix-multipart = "0.7"
+actix-multipart = "0.8"
 futures-util    = "0.3"
 
 # ── Async Runtime ─────────────────────────────────────────────────────────────

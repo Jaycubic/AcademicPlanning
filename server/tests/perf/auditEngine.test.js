@@ -74,6 +74,27 @@ test('shadow mode records agreement too, so "0 mismatches in N runs" is provable
   assert.deepEqual([logged[0][0], logged[0][1].equal], ['info', true]);
 });
 
+test('shadow separates "same content, different order" from a real difference', async () => {
+  const logged = [];
+  const native = '[{"id":1,"c":["x","y"]},{"id":2,"c":[]}]';
+  const reordered = '[{"id":2,"c":[]},{"c":["y","x"],"id":1}]';
+  const e = createAuditEngine({
+    mode: 'shadow', loadNative: () => fakeNative(native).api, callService: async () => reordered,
+    log: (level, obj) => logged.push([level, obj]),
+  });
+  await e.runUokAudit('a', 'b');
+  await e.idle();
+  assert.deepEqual([logged[0][0], logged[0][1].equal, logged[0][1].sameContent], ['info', false, true]);
+
+  const e2 = createAuditEngine({
+    mode: 'shadow', loadNative: () => fakeNative(native).api, callService: async () => '[{"id":1,"c":["x"]},{"id":2,"c":[]}]',
+    log: (level, obj) => logged.push([level, obj]),
+  });
+  await e2.runUokAudit('a', 'b');
+  await e2.idle();
+  assert.deepEqual([logged[1][0], logged[1][1].sameContent], ['error', false]);
+});
+
 test('an unknown mode is refused at start-up instead of silently picking one', () => {
   assert.throws(() => createAuditEngine({ mode: 'rust' }), /AUDIT_ENGINE/);
 });

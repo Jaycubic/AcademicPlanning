@@ -115,8 +115,9 @@ elif ! { command -v tetragon >/dev/null && tetragon --version 2>/dev/null | grep
 fi
 put /etc/tetragon/tetragon.conf.d/export-file-max-size-mb 0644 <<<'50'
 put /etc/tetragon/tetragon.conf.d/export-file-max-backups 0644 <<<'5'
-put /etc/tetragon/tetragon.conf.d/enable-process-cred 0644 <<<'true'
-put /etc/tetragon/tetragon.conf.d/enable-ancestors 0644 <<<'base,kprobe'
+# Optional features; an earlier run that found the kernel cannot load them leaves <opt>.disabled behind.
+[ -f /etc/tetragon/enable-process-cred.disabled ] || put /etc/tetragon/tetragon.conf.d/enable-process-cred 0644 <<<'true'
+[ -f /etc/tetragon/enable-ancestors.disabled ]    || put /etc/tetragon/tetragon.conf.d/enable-ancestors 0644 <<<'base,kprobe'
 for p in "$HERE"/tetragon/*.yaml; do put "/etc/tetragon/tetragon.tp.d/$(basename "$p")" 0644 < "$p"; done
 # Keep the agent small on a 8 GB host
 put /etc/systemd/system/tetragon.service.d/10-acp-limits.conf 0644 <<'EOF'
@@ -126,12 +127,24 @@ MemoryMax=600M
 Nice=5
 EOF
 if [ $DRY = 0 ]; then
-  systemctl daemon-reload; systemctl enable -q tetragon; systemctl restart tetragon; sleep 8
-  if ! systemctl is-active -q tetragon; then
-    echo "tetragon failed with enable-ancestors - retrying without it"
-    rm -f /etc/tetragon/tetragon.conf.d/enable-ancestors; systemctl reset-failed tetragon; systemctl restart tetragon; sleep 8
+  # Loading the BPF programs takes ~30-40 s and systemd reports "active" meanwhile, so "up" means the gRPC
+  # API answers. If the agent cannot load, try without the optional features, one at a time.
+  tetragon_up() {
+    systemctl reset-failed tetragon 2>/dev/null || true; systemctl restart tetragon
+    for _ in $(seq 1 90); do tetra status >/dev/null 2>&1 && return 0; sleep 1; done; return 1
+  }
+  systemctl daemon-reload; systemctl enable -q tetragon
+  if ! tetragon_up; then
+    for opt in enable-ancestors enable-process-cred; do
+      [ -f "/etc/tetragon/tetragon.conf.d/$opt" ] || continue
+      echo "tetragon did not start - retrying without $opt"
+      mv "/etc/tetragon/tetragon.conf.d/$opt" "/etc/tetragon/$opt.disabled"
+      tetragon_up && break
+    done
   fi
-  systemctl is-active tetragon && tetra tracingpolicy list || journalctl -u tetragon -n 30 --no-pager
+  if tetra status >/dev/null 2>&1; then tetra tracingpolicy list
+  else echo "TETRAGON NOT RUNNING - stopping it so it does not crash-loop"; systemctl stop tetragon
+       journalctl -u tetragon -n 20 --no-pager -o cat | grep -E 'level=(error|fatal)' | tail -3; fi
 fi
 
 say "PM2-aware alert log: /var/log/tetragon/alerts.log (readable by group adm)"

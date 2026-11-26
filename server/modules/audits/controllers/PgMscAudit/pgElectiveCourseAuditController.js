@@ -1,0 +1,190 @@
+// server/controllers/PgMscAudit/pgElectiveCourseAuditController.js
+const { Op } = require('sequelize');
+const PgDegreeProgressAudit = require('../../../../models/PgDegreeProgressAudit');
+const PgElectiveCourseCache = require('../../../../models/PgMscAudit/PgElectiveCourseCache');
+const PgElectiveCourseShortfall = require('../../../../models/PgMscAudit/PgElectiveCourseShortfall');
+const { getAuditManager } = require('../../../../utils/AuditManager');
+const auditEngine = require('../../../../service/audit/auditEngine');
+
+function normalizePeriod(s) {
+    if (!s) return '';
+    const termMatch = s.toString().match(/Term\s*-?\s*(\d+)/i);
+    if (termMatch) return `Term-${termMatch[1]}`;
+    const semMatch = s.toString().match(/Sem(ester)?\s*-?\s*(\d+)/i);
+    if (semMatch) return `Sem-${semMatch[2]}`;
+    return s.trim();
+}
+
+function getInclusivePeriods(selectedPeriod) {
+    const norm = normalizePeriod(selectedPeriod);
+    const match = norm.match(/(Term|Sem)-(\d+)/i);
+    if (!match) return [norm];
+
+    const type = match[1]; // Term or Sem
+    const num = parseInt(match[2]);
+    const periods = [];
+    for (let i = 1; i <= num; i++) {
+        periods.push(`${type}-${i}`);
+    }
+    return periods;
+}
+
+const pgElectiveCourseAuditController = {
+
+    async triggerElectiveCourseAudit(req, res) {
+        let { batch, academicYear, period } = req.body;
+        if (!batch || !academicYear || !period) {
+            return res.status(400).json({ message: 'Batch, Academic Year, and Period are required' });
+        }
+
+        const isPGPEI = batch.startsWith('PGPEI');
+
+        if (!isPGPEI) {
+            return res.status(400).json({ message: 'Elective Course Audit is tracking PGPEI batches only' });
+        }
+
+        const auditManager = getAuditManager();
+        let isLocked = false;
+
+        try {
+            if (!(await auditManager.acquireLock('PG_ELECTIVE_COURSE', batch))) {
+                return res.status(409).json({ message: 'An audit for this batch is already in progress.' });
+            }
+            isLocked = true;
+            console.log(`[PG Elective Course Audit] Starting audit for ${batch} | ${period}...`);
+
+            // 1. Truncate previous results for this exact context
+            await PgElectiveCourseShortfall.destroy({
+                where: { batch, academic_year: academicYear, period: period }
+            });
+
+            // 2. Identify Inclusive Periods
+            const targetPeriods = getInclusivePeriods(period);
+            console.log(`[PG Elective Course Audit] Inclusive target periods: ${targetPeriods.join(', ')}`);
+
+            // 3. Compile Target Cache Courses from Annexure
+            const cacheRecords = await PgElectiveCourseCache.findAll({
+                where: {
+                    batch: batch,
+                    semester: { [Op.in]: targetPeriods }
+                },
+                raw: true
+            });
+
+            const targetCourses = new Set();
+            for (const record of cacheRecords) {
+                if (record.mandatory_courses && Array.isArray(record.mandatory_courses)) {
+                    record.mandatory_courses.forEach(c => targetCourses.add(c.trim().toUpperCase()));
+                }
+            }
+
+            if (targetCourses.size === 0) {
+                console.log(`[PG Elective Course Audit] No mandatory Elective Courses found for ${batch} up to ${period}.`);
+                return res.status(200).json({ message: 'No mandatory courses found; audit completed.', flaggedCount: 0 });
+            }
+
+            // 4. Fetch Student Records
+            const allStudentRecords = await PgDegreeProgressAudit.findAll({
+                where: {
+                    class_year: batch,
+                    pe_group_name: 'Elective Courses',
+                    enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive'] },
+                },
+                attributes: ['student_id', 'student_name', 'course_code', 'grade_result', 'grade'],
+                raw: true,
+            });
+
+            // Extract unique students and their info
+            const studentMap = {};
+            allStudentRecords.forEach(rec => {
+                if (!studentMap[rec.student_id]) {
+                    studentMap[rec.student_id] = {
+                        student_id: rec.student_id,
+                        student_name: rec.student_name,
+                        major: '',
+                        minor: ''
+                    };
+                }
+            });
+            const uniqueStudents = Object.values(studentMap);
+
+            // 5. Audit Logic via Rust Engine
+            const params = { global_mandates: Array.from(targetCourses) };
+            const flaggedStr = await auditEngine.runPgGlobalMandateAudit(
+                JSON.stringify(allStudentRecords),
+                JSON.stringify(uniqueStudents),
+                JSON.stringify(params)
+            );
+            const flaggedStudents = JSON.parse(flaggedStr);
+
+            const shortfallRecords = flaggedStudents.map(f => ({
+                student_id: f.student_id,
+                student_name: f.student_name,
+                batch: batch,
+                academic_year: academicYear,
+                period: period,
+                missing_courses: f.missing_courses,
+                failed_courses: f.failed_courses
+            }));
+
+            // 6. Bulk Insert Shortfalls
+            if (shortfallRecords.length > 0) {
+                await PgElectiveCourseShortfall.bulkCreate(shortfallRecords);
+            }
+
+            console.log(`[PG Elective Course Audit] Audit completed for ${batch}. Flagged ${shortfallRecords.length} students.`);
+            res.status(200).json({
+                message: 'Elective Course Audit completed successfully.',
+                flaggedCount: shortfallRecords.length,
+            });
+
+        } catch (error) {
+            console.error('[PG Elective Course Audit] Execution error:', error);
+            res.status(500).json({ message: 'Error executing Elective Course Audit', error: error.message });
+        } finally {
+            if (isLocked) {
+                auditManager.releaseLock('PG_ELECTIVE_COURSE', batch);
+            }
+        }
+    },
+
+    async getElectiveCourseResults(req, res) {
+        try {
+            const { batch, academicYear, period, page = 1, limit = 100, search = '' } = req.query;
+            console.log(`[PG Elective Course Audit] Fetch results: batch=${batch}, year=${academicYear}, period=${period}, search=${search}`);
+
+            const where = {};
+            if (batch) where.batch = batch;
+            if (academicYear) where.academic_year = academicYear;
+            if (period) where.period = period;
+
+            if (search) {
+                where[Op.or] = [
+                    { student_name: { [Op.iLike]: `%${search}%` } },
+                    { student_id: { [Op.iLike]: `%${search}%` } }
+                ];
+            }
+
+            const offset = (page - 1) * limit;
+            const { count, rows } = await PgElectiveCourseShortfall.findAndCountAll({
+                where,
+                order: [['student_id', 'ASC']],
+                limit: parseInt(limit),
+                offset: parseInt(offset),
+                raw: true
+            });
+
+            res.json({
+                total: count,
+                page: parseInt(page),
+                totalPages: Math.ceil(count / limit),
+                data: rows
+            });
+        } catch (error) {
+            console.error('[PG Elective Course Audit] Fetch error:', error);
+            res.status(500).json({ message: 'Error fetching results', error: error.message });
+        }
+    }
+};
+
+module.exports = pgElectiveCourseAuditController;

@@ -38,7 +38,7 @@ require.cache[require.resolve('../middleware/rateLimiter')] = {
   },
 };
 
-const programChangeRoutes = require('../routes/programChangeRoutes');
+const programChangeRoutes = require('../modules/curriculum/routes/programChangeRoutes');
 
 function getFingerprintHash(deviceId, userAgent, salt) {
   const raw = `${deviceId}|${userAgent}|${salt}`;

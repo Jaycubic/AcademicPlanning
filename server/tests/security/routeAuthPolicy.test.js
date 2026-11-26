@@ -43,7 +43,7 @@ for (const prefix of MUST_BE_WRAPPED) {
 // employeeRoutes is mounted at the bare '/api' prefix, so auth must live INSIDE the router
 // (a blanket middleware at '/api' would also gate the public portals mounted after it).
 test('employee routes authenticate per-route', () => {
-  const f = fs.readFileSync(path.join(__dirname, '../../routes/employeeRoutes.js'), 'utf8');
+  const f = fs.readFileSync(path.join(__dirname, '../../modules/students/routes/employeeRoutes.js'), 'utf8');
   const routes = [...f.matchAll(/router\.(get|post|put|patch|delete)\(([^;]*)\);/g)];
   assert.ok(routes.length >= 2);
   for (const r of routes) assert.match(r[2], /validateTokenOnlyJwt|validateToken/, r[0]);

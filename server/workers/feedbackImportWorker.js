@@ -9,7 +9,7 @@
 
 const { Worker }      = require('bullmq');
 const { redisConnection, QUEUE_NAME } = require('../queues/feedbackImportQueue');
-const { runFeedbackImport } = require('../controllers/importEndTermSemFacultyFeedbackController');
+const { runFeedbackImport } = require('../modules/feedback/controllers/importEndTermSemFacultyFeedbackController');
 
 /**
  * Core job processor

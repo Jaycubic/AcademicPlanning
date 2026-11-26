@@ -12,7 +12,7 @@ const { buildFacultyIndex } = require('./facultyLinker');
 const { sectionFindings } = require('./sectionFindings');
 const { plannedLoad } = require('./facultyLoad');
 const { logAudit } = require('../../service/planning/auditLogger');
-const { fetchSectionRow } = require('../../controllers/planning/gridController');
+const { fetchSectionRow } = require('../../modules/planning/controllers/planning/gridController');
 
 const DEFAULT_EMPLOYMENT_TYPES = ['Regular', 'Visiting', 'Adjunct', 'Academic Specialist'];
 

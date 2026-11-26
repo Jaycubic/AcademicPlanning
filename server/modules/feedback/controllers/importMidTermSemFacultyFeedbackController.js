@@ -1,0 +1,247 @@
+// server/controllers/importMidTermSemFacultyFeedbackController.js
+const { google } = require('googleapis');
+const { OAuth2Client } = require('google-auth-library');
+const sequelize = require('../../../config/connection');
+const { Op, QueryTypes } = require('sequelize');
+const MidTermSemFacultyFeedback = require('../../../models/MidTermSemFacultyFeedback');
+const MidTermFeedbackQuestion = require('../../../models/MidTermFeedbackQuestion');
+const { Op: SequelizeOp } = require('sequelize');
+
+async function findUserRowWithRefreshToken() {
+  const sql = `SELECT refresh_token FROM app.users WHERE email = :email AND refresh_token IS NOT NULL ORDER BY id DESC LIMIT 1`;
+  const replacements = { email: "sandeep.yadav@flame.edu.in" };
+  try {
+    const rows = await sequelize.query(sql, { replacements, type: QueryTypes.SELECT });
+    if (rows.length === 0) {
+      console.error('No user found with refresh_token for email:', replacements.email);
+      return null;
+    }
+    return rows[0];
+  } catch (error) {
+    console.error('Error querying for refresh_token:', error);
+    return null;
+  }
+}
+
+async function importMidTermSemFacultyFeedbackData() {
+  console.log('Starting importMidTermSemFacultyFeedbackData...');
+  if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
+    console.error('Missing GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET in env');
+    return { success: false, message: "Missing GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET in env" };
+  }
+
+  const userRow = await findUserRowWithRefreshToken();
+  if (!userRow) {
+    console.error('No user row with refresh_token found');
+    return { success: false, message: "No user row with refresh_token found in DB" };
+  }
+
+  const refreshTok = userRow.refresh_token;
+  if (!refreshTok) {
+    console.error('Found user row but refresh_token is NULL');
+    return { success: false, message: "Found user row but refresh_token is NULL" };
+  }
+
+  console.log('Authenticating with Google...');
+  const oAuth2Client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET);
+  oAuth2Client.setCredentials({ refresh_token: refreshTok });
+
+  try {
+    const token = await oAuth2Client.getAccessToken();
+    console.log('Access token obtained successfully');
+  } catch (e) {
+    console.error('Failed to refresh credentials:', e.message);
+    return { success: false, message: `Failed to refresh credentials: ${e.message}` };
+  }
+
+  const sheets = google.sheets({ version: 'v4', auth: oAuth2Client });
+  let values;
+  let sheetInfo = null;
+
+  // First, fetch spreadsheet metadata to log sheet names
+  try {
+    console.log('Fetching spreadsheet metadata...');
+    const spreadsheetResponse = await sheets.spreadsheets.get({
+      spreadsheetId: '1xEXmdzQXYjnxtqgs8hmmcw6o_RNZWdaKkh3w8FUSINI',
+    });
+    sheetInfo = spreadsheetResponse.data.sheets.map(s => ({
+      title: s.properties.title,
+      gid: s.properties.sheetId,
+    }));
+    console.log('Available sheets in spreadsheet:', JSON.stringify(sheetInfo, null, 2));
+  } catch (e) {
+    console.error('Failed to fetch spreadsheet metadata:', e.message);
+    return { success: false, message: `Failed to access spreadsheet: ${e.message}` };
+  }
+
+  // Try multiple possible ranges
+  const possibleRanges = [
+    "'Mid Term Faculty Feedback'!A:T",
+    "Mid Term Faculty Feedback!A:T",
+    ...sheetInfo.map(s => `'${s.title}'!A:T`), // Try all sheet names
+  ];
+
+  let fetchSuccess = false;
+  for (const range of possibleRanges) {
+    try {
+      console.log(`Trying to fetch data with range: ${range}`);
+      const result = await sheets.spreadsheets.values.get({
+        spreadsheetId: '1xEXmdzQXYjnxtqgs8hmmcw6o_RNZWdaKkh3w8FUSINI',
+        range: range,
+      });
+      values = result.data.values;
+      console.log(`Successfully fetched data from range: ${range}. Rows: ${values ? values.length : 0}`);
+      fetchSuccess = true;
+      break;
+    } catch (e) {
+      console.error(`Failed to fetch with range ${range}:`, e.message);
+      continue;
+    }
+  }
+
+  if (!fetchSuccess) {
+    console.error('All range attempts failed');
+    return { success: false, message: `Failed to fetch sheet data with any range. Available sheets: ${JSON.stringify(sheetInfo)}` };
+  }
+
+  if (!values || values.length === 0) {
+    console.log('No data found in the sheet');
+    return { success: false, message: "No data found in the sheet" };
+  }
+
+  console.log('Processing headers...');
+  const headers = values[0].map(h => h ? h.trim() : '');
+  console.log('Headers:', JSON.stringify(headers));
+
+  // Header to field mapping
+  const headerToField = {
+    'Course feedback Name': 'course_feedback_name',
+    'Primary Faculty: Full Name': 'primary_faculty_full_name',
+    'PF Visiting': 'pf_visiting',
+    'Secondary Faculty: Full Name': 'secondary_faculty_full_name',
+    'SF Visiting': 'sf_visiting',
+    'Third Faculty: Full Name': 'third_faculty_full_name',
+    'TF Visiting': 'tf_visiting',
+    'Fourth Faculty: Full Name': 'fourth_faculty_full_name',
+    'FF Visiting': 'ff_visiting',
+    'Department: Account Name': 'department_account_name',
+    'Course Offering ID': 'course_offering',
+  };
+
+  // Questions are fixed 9, from index 9 to 17 (0-based: 9-17)
+  const questionStartIndex = 9; // J column, 0-based index 9
+  const numQuestions = 9;
+
+  // Required columns check
+  const requiredHeaders = ['Course Offering ID'];
+  const missingHeaders = requiredHeaders.filter(h => !headers.includes(h));
+  if (missingHeaders.length > 0) {
+    return { success: false, message: `Missing required headers: ${missingHeaders.join(', ')}` };
+  }
+
+  const dataRows = values.slice(1);
+  console.log(`Data rows count: ${dataRows.length}`);
+  if (dataRows.length === 0) {
+    return { success: false, message: "No records found in the sheet to import" };
+  }
+
+  // Validate required fields
+  console.log('Validating required fields...');
+  const errors = [];
+  const requiredFields = ['course_offering'];
+  dataRows.forEach((row, idx) => {
+    const rowDict = {};
+    headers.forEach((h, i) => {
+      if (!h) return;
+      const cleanHeader = headerToField[h] || null;
+      if (cleanHeader) {
+        rowDict[cleanHeader] = row[i] || null;
+      }
+    });
+    // Map questions m1-m9
+    for (let q = 1; q <= numQuestions; q++) {
+      const qIndex = questionStartIndex + q - 1;
+      if (qIndex < headers.length && row[qIndex]) {
+        rowDict[`m${q}`] = row[qIndex];
+      }
+    }
+    requiredFields.forEach(f => {
+      if (!rowDict[f]) {
+        errors.push(`Row ${idx + 2}: Field "${f}" cannot be null.`);
+      }
+    });
+  });
+
+  if (errors.length > 0) {
+    console.error('Validation errors:', errors);
+    return { success: false, message: errors.join('\n') };
+  }
+
+  console.log('Starting database transaction...');
+  try {
+    const transactionResult = await sequelize.transaction(async (t) => {
+      // Sync questions table (truncate & rebuild for flexibility)
+      await MidTermFeedbackQuestion.destroy({ where: {}, transaction: t, truncate: true });
+      for (let i = 0; i < numQuestions; i++) {
+        const qText = headers[questionStartIndex + i];
+        await MidTermFeedbackQuestion.create({
+          question_order: i + 1,
+          question_text: qText,
+        }, { transaction: t });
+      }
+      console.log(`Synced ${numQuestions} questions to mid_term_feedback_questions table`);
+
+      // Truncate the table before import
+      await MidTermSemFacultyFeedback.destroy({ where: {}, transaction: t, truncate: true });
+      console.log('Table MidTermSemFacultyFeedback truncated.');
+
+      const upsertDataList = [];
+      dataRows.forEach((row) => {
+        const rowDict = {};
+        headers.forEach((h, i) => {
+          if (!h) return;
+          let field = headerToField[h];
+          if (!field && i >= questionStartIndex && i < questionStartIndex + numQuestions) {
+            const qOrder = i - questionStartIndex + 1;
+            field = `m${qOrder}`;
+          }
+          if (field) {
+            let val = row[i];
+            if (field.endsWith('_visiting')) {
+              rowDict[field] = val ? (val.toUpperCase() === 'TRUE' || val.toLowerCase() === 'true') : false;
+            } else {
+              rowDict[field] = val || null;
+            }
+          }
+        });
+        const courseOffering = rowDict['course_offering'];
+        if (!courseOffering) return;
+        upsertDataList.push(rowDict);
+      });
+
+      console.log(`Upsert data list: ${upsertDataList.length}`);
+
+      let importedCount = 0;
+
+      // Create each row
+      for (let i = 0; i < upsertDataList.length; i++) {
+        const upsertData = upsertDataList[i];
+        await MidTermSemFacultyFeedback.create(upsertData, { transaction: t });
+        importedCount++;
+        if (i % 100 === 0) {
+          console.log(`Processed ${i + 1}/${upsertDataList.length} rows`);
+        }
+      }
+
+      const message = `Successfully imported ${importedCount} records after truncating the table (questions: ${numQuestions}/9).`;
+      console.log('Transaction successful:', message);
+      return { success: true, message };
+    });
+    return transactionResult;
+  } catch (e) {
+    console.error('Database transaction failed:', e);
+    return { success: false, message: `Failed to sync data into DB: ${e.message}` };
+  }
+}
+
+module.exports = { importMidTermSemFacultyFeedbackData };

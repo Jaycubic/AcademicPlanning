@@ -55,7 +55,7 @@ require.cache[require.resolve('../../../models/Area')] = fakeModule({ findAll: a
 require.cache[require.resolve('../auditLogger')] = fakeModule({ logAudit: async () => {} });
 
 const { PlanCourseOwner } = require('../../../models/planning');
-const ownerController = require('../../../controllers/planning/ownerController');
+const ownerController = require('../../../modules/planning/controllers/planning/ownerController');
 
 test('ownerController.listOwners: filters unresolved=true correctly', async () => {
   let capturedQuery = null;

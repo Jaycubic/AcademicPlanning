@@ -621,7 +621,7 @@ async function pullFreshMaster(cycleId, { refreshMaster = true } = {}) {
   let importResult = { success: true, message: 'Compared with the current master records; no sheet import was run.' };
   let sheetRules = null;
   if (refreshMaster) {
-    const { importNegativeCourseData } = require('../../../controllers/importNegativeCourseController');
+    const { importNegativeCourseData } = require('../../../modules/curriculum/controllers/importNegativeCourseController');
     const sheetResult = await importNegativeCourseData({ persist: false });
     if (!sheetResult?.success) {
       const error = new Error(sheetResult?.message || 'The master cross-listing sheet could not be imported.');

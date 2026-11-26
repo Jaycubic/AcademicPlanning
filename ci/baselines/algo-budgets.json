@@ -1,0 +1,15 @@
+{
+  "_comment": "Budgets are upper bounds for the MEDIAN at --scale 1 (multiplied by the scale). Measured 2026-11-26 on the dev laptop: buildIndex 1ms, resolveStudentConflicts 36ms, classify 9ms, sort 76ms. 'checksums' pin the algorithm OUTPUT so a speed-up can never silently change a business result.",
+  "budgets_ms": {
+    "buildIndex(": 50,
+    "resolveStudentConflicts x": 250,
+    "classify+decideStatus x": 120,
+    "compareSourcePriority sort x": 600
+  },
+  "checksums": {
+    "buildIndex(": 400,
+    "resolveStudentConflicts x": 12,
+    "classify+decideStatus x": 24893,
+    "compareSourcePriority sort x": 200000
+  }
+}

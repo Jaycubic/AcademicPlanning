@@ -1,0 +1,33 @@
+{
+  "_comment": "Hot-path queries (read-only). samples are picked from real rows of the clone so plans use real value distributions. maxMs = budget for EXPLAIN ANALYZE 'Execution Time'. forbidSeqScan = tables that must be reached through an index.",
+  "samples": {
+    "alloc": "SELECT cycle_id, student_id, batch, semester_norm, course_code, status, short_name FROM app.plan_allocation ORDER BY id DESC LIMIT 1",
+    "dpa": "SELECT student_id, term_name, course_code FROM app.degreeprogressaudit ORDER BY id DESC LIMIT 1"
+  },
+  "queries": [
+    { "name": "allocation rows by cycle+status (page 100)",
+      "sql": "SELECT * FROM app.plan_allocation WHERE cycle_id = $1 AND status = $2 ORDER BY id LIMIT 100",
+      "params": ["alloc.cycle_id", "alloc.status"], "maxMs": 80, "forbidSeqScan": ["plan_allocation"] },
+    { "name": "allocation rows for one student",
+      "sql": "SELECT * FROM app.plan_allocation WHERE cycle_id = $1 AND student_id = $2",
+      "params": ["alloc.cycle_id", "alloc.student_id"], "maxMs": 30, "forbidSeqScan": ["plan_allocation"] },
+    { "name": "allocation rows for one course section scope",
+      "sql": "SELECT * FROM app.plan_allocation WHERE cycle_id = $1 AND batch = $2 AND semester_norm = $3 AND course_code = $4",
+      "params": ["alloc.cycle_id", "alloc.batch", "alloc.semester_norm", "alloc.course_code"], "maxMs": 40, "forbidSeqScan": ["plan_allocation"] },
+    { "name": "allocation count by status for a cycle",
+      "sql": "SELECT status, count(*) FROM app.plan_allocation WHERE cycle_id = $1 GROUP BY status",
+      "params": ["alloc.cycle_id"], "maxMs": 120, "forbidSeqScan": ["plan_allocation"] },
+    { "name": "allocation by short_name for a cycle",
+      "sql": "SELECT count(*) FROM app.plan_allocation WHERE cycle_id = $1 AND short_name = $2",
+      "params": ["alloc.cycle_id", "alloc.short_name"], "maxMs": 80, "forbidSeqScan": ["plan_allocation"] },
+    { "name": "degree audit rows for one student",
+      "sql": "SELECT * FROM app.degreeprogressaudit WHERE student_id = $1",
+      "params": ["dpa.student_id"], "maxMs": 30, "forbidSeqScan": ["degreeprogressaudit"] },
+    { "name": "degree audit rows for one student + term",
+      "sql": "SELECT * FROM app.degreeprogressaudit WHERE student_id = $1 AND term_name = $2",
+      "params": ["dpa.student_id", "dpa.term_name"], "maxMs": 30, "forbidSeqScan": ["degreeprogressaudit"] },
+    { "name": "degree audit rows for one course code",
+      "sql": "SELECT count(*) FROM app.degreeprogressaudit WHERE course_code = $1",
+      "params": ["dpa.course_code"], "maxMs": 60, "forbidSeqScan": ["degreeprogressaudit"] }
+  ]
+}

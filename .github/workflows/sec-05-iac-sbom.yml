@@ -1,0 +1,38 @@
+name: SEC-5 Trivy (IaC, secrets, vulns) + SBOM
+# Local first: `node ci/sec-iac-sbom.mjs` or `ci/run-local.ps1 sec-05-iac-sbom`.
+# On GitHub this stays dormant until the repository variable CI_ENABLED=true (Actions minutes reset 1 Dec)
+# or it is dispatched by hand.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['**']
+  push:
+    branches: [main]
+    paths: ['**']
+  schedule:
+    - cron: "30 3 * * 1"
+permissions:
+  contents: read
+concurrency:
+  group: sec-05-iac-sbom-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  trivy:
+    name: Trivy filesystem scan + CycloneDX SBOMs
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.CI_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Run ci/sec-iac-sbom.mjs
+        run: node ci/sec-iac-sbom.mjs
+        env:
+          CI_STRICT: '1'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sec-iac-sbom-reports
+          path: reports/
+          if-no-files-found: ignore

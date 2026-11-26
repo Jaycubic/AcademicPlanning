@@ -1,0 +1,39 @@
+name: SEC-4 DAST (OWASP ZAP)
+# Local first: `node ci/sec-zap.mjs` or `ci/run-local.ps1 sec-04-dast-zap`.
+# On GitHub this stays dormant until the repository variable CI_ENABLED=true (Actions minutes reset 1 Dec)
+# or it is dispatched by hand.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 1 * * 0"
+permissions:
+  contents: read
+concurrency:
+  group: sec-04-dast-zap-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  zap:
+    name: ZAP baseline / active scan against the CLONE stack
+    # Needs the CLONE stack: the real-data clone must not leave the owner's machine -> self-hosted runner `acp-perf`.
+    if: ${{ (github.event_name == 'workflow_dispatch' || vars.CI_ENABLED == 'true') && (github.event_name == 'workflow_dispatch' || vars.PERF_RUNNER == 'true') }}
+    runs-on: [self-hosted, acp-perf]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Start the CLONE stack (server/.env.perf, PERF_STACK=1)
+        run: node perf/tools/start-stack.mjs
+      - name: Run ci/sec-zap.mjs
+        run: node ci/sec-zap.mjs
+        env:
+          CI_STRICT: '1'
+          BASE_URL: http://127.0.0.1:5050
+          PERF_AUTOMINT: '1'
+          ZAP_MODE: baseline
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sec-zap-reports
+          path: reports/
+          if-no-files-found: ignore

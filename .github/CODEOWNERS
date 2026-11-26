@@ -1,0 +1,9 @@
+# Security-sensitive paths require the owner's review.
+/server/middleware/                    @Jaycubic
+/server/security/                      @Jaycubic
+/server/controllers/authController.js  @Jaycubic
+/server/routes/authRoutes.js           @Jaycubic
+/ci/                                   @Jaycubic
+/.github/                              @Jaycubic
+/server/db/migrations/                 @Jaycubic
+/migrations/                           @Jaycubic

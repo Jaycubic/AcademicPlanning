@@ -1,0 +1,40 @@
+name: PERF-3 Algorithm benchmarks
+# Local first: `node ci/perf-algo.mjs` or `ci/run-local.ps1 perf-03-algorithms`.
+# On GitHub this stays dormant until the repository variable CI_ENABLED=true (Actions minutes reset 1 Dec)
+# or it is dispatched by hand.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['server/service/**', 'perf/bench/**', 'ci/baselines/algo-budgets.json']
+  push:
+    branches: [main]
+    paths: ['server/service/**', 'perf/bench/**', 'ci/baselines/algo-budgets.json']
+  schedule:
+    - cron: "0 2 * * 6"
+permissions:
+  contents: read
+concurrency:
+  group: perf-03-algorithms-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  algo:
+    name: Planning algorithm benchmarks vs budgets (+ result checksums)
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.CI_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+        working-directory: server
+      - name: Run ci/perf-algo.mjs
+        run: node ci/perf-algo.mjs
+        env:
+          CI_STRICT: '1'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-algo-reports
+          path: reports/
+          if-no-files-found: ignore

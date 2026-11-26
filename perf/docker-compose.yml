@@ -1,0 +1,70 @@
+# Observability + load stack for the CLONE environment ONLY.
+#   docker compose --env-file ../server/.env.perf -f perf/docker-compose.yml up -d
+#   Grafana    http://localhost:3000   (admin / $GRAFANA_ADMIN_PASSWORD, default "admin" - change on first login)
+#   Prometheus http://localhost:9090
+#   Locust UI  docker compose ... --profile load up -d locust   ->  http://localhost:8089
+# Nothing here points at production: PG_EXPORTER_DSN must target the *_perf clone database.
+name: acp-perf
+services:
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=15d", "--web.enable-remote-write-receiver"]
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prom-data:/prometheus
+    environment:
+      - METRICS_TOKEN=${METRICS_TOKEN:-change-me}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports: ["9090:9090"]
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/acp-app.json
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports: ["3000:3000"]
+    depends_on: [prometheus]
+    restart: unless-stopped
+
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.15.0
+    environment:
+      # e.g. postgresql://perf_user:***@host.docker.internal:5432/academicplanning_perf?sslmode=disable
+      - DATA_SOURCE_NAME=${PG_EXPORTER_DSN:?set PG_EXPORTER_DSN to the *_perf clone database}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    restart: unless-stopped
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.66.0
+    environment:
+      - REDIS_ADDR=${PERF_REDIS_ADDR:-redis://host.docker.internal:6379}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    restart: unless-stopped
+
+  locust:
+    profiles: ["load"]
+    image: locustio/locust:2.32.4
+    command: -f /mnt/locust/locustfile.py --host ${BASE_URL_IN_DOCKER:-http://host.docker.internal:5050}
+    environment:
+      - ACCESS_TOKEN=${ACCESS_TOKEN:-}
+    volumes: ["./locust:/mnt/locust:ro"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports: ["8089:8089"]
+
+  locust-exporter:
+    profiles: ["load"]
+    image: containersol/locust_exporter:v0.5.0
+    environment:
+      - LOCUST_EXPORTER_URI=http://locust:8089
+    depends_on: [locust]
+
+volumes:
+  prom-data:
+  grafana-data:

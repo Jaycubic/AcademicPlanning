@@ -1,0 +1,41 @@
+name: PERF-4 PostgreSQL plan regression
+# Local first: `node ci/perf-db.mjs` or `ci/run-local.ps1 perf-04-db-plans`.
+# On GitHub this stays dormant until the repository variable CI_ENABLED=true (Actions minutes reset 1 Dec)
+# or it is dispatched by hand.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['server/db/**', 'migrations/**', 'perf/db/**']
+  push:
+    branches: [main]
+    paths: ['server/db/**', 'migrations/**', 'perf/db/**']
+  schedule:
+    - cron: "0 21 * * 5"
+permissions:
+  contents: read
+concurrency:
+  group: perf-04-db-plans-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  dbplans:
+    name: EXPLAIN ANALYZE suite on the clone (no seq scans on hot tables, time budgets)
+    # Needs the CLONE stack: the real-data clone must not leave the owner's machine -> self-hosted runner `acp-perf`.
+    if: ${{ (github.event_name == 'workflow_dispatch' || vars.CI_ENABLED == 'true') && (github.event_name == 'workflow_dispatch' || vars.PERF_RUNNER == 'true') }}
+    runs-on: [self-hosted, acp-perf]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+        working-directory: server
+      - name: Run ci/perf-db.mjs
+        run: node ci/perf-db.mjs
+        env:
+          CI_STRICT: '1'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-db-reports
+          path: reports/
+          if-no-files-found: ignore

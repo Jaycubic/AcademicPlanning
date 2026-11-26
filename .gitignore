@@ -79,3 +79,7 @@ server/audit-engine-native/package-lock.json
 
 # Security-maintenance flag file (touch to enable, delete to disable)
 server/MAINTENANCE_ON
+
+# Clone-stack config and test output (never commit)
+server/.env.perf
+reports/

@@ -6,7 +6,7 @@ const PgAcademicYears = require('../../models/PgAcademicYears');
 const PgCoreCourseMandatoryCache = require('../../models/PgMscAudit/PgCoreCourseMandatoryCache');
 const PgCoreCourseShortfall = require('../../models/PgMscAudit/PgCoreCourseShortfall');
 const { getAuditManager } = require('../../utils/AuditManager');
-const auditEngine = require('../../audit-engine-native');
+const auditEngine = require('../../service/audit/auditEngine');
 
 /**
  * Normalizes term/sem strings for logic filtering.
@@ -213,7 +213,7 @@ const PgCoreCourseAuditController = {
       });
       const uniqueStudents = Object.values(uniqueStudentsMap);
 
-      const flaggedStr = auditEngine.runPgGlobalMandateAudit(
+      const flaggedStr = await auditEngine.runPgGlobalMandateAudit(
         JSON.stringify(allStudentRecords),
         JSON.stringify(uniqueStudents),
         JSON.stringify(params)

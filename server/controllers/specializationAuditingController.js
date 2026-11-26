@@ -13,7 +13,7 @@ const StudentsMajorMinor = require('../models/StudentsMajorMinor');
 const PrerequisitesCoursesCache = require('../models/PrerequisitesCoursesCache');
 const Annexure = require('../models/Annexure');
 const StudyAbroad = require('../models/StudyAbroad');
-const { runSpecializationAudit } = require('../audit-engine-native');
+const { runSpecializationAudit } = require('../service/audit/auditEngine');
 const { buildCohortFilter } = require('../utils/cohortFilter');
 
 // Helper Methods
@@ -537,7 +537,7 @@ const specializationAuditingController = {
             current_sem: currentSem
           };
 
-          const resultsStr = runSpecializationAudit(JSON.stringify(allStudentRecords), JSON.stringify(params));
+          const resultsStr = await runSpecializationAudit(JSON.stringify(allStudentRecords), JSON.stringify(params));
           const { major_shortfalls: nativeMajor, minor_shortfalls: nativeMinor } = JSON.parse(resultsStr);
 
           // Upsert Major Shortfalls

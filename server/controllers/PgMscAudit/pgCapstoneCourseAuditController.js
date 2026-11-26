@@ -5,7 +5,7 @@ const PgDegreeProgressAudit = require('../../models/PgDegreeProgressAudit');
 const PgCapstoneCourseCache = require('../../models/PgMscAudit/PgCapstoneCourseCache');
 const PgCapstoneCourseShortfall = require('../../models/PgMscAudit/PgCapstoneCourseShortfall');
 const { getAuditManager } = require('../../utils/AuditManager');
-const auditEngine = require('../../audit-engine-native');
+const auditEngine = require('../../service/audit/auditEngine');
 
 /**
  * Standardizes term inputs like "Term - 1", "Term- 1", "Term -1" -> "Term-1"
@@ -120,7 +120,7 @@ exports.triggerCapstoneCourseAudit = async (req, res) => {
 
             // 5. Evaluate Logic Per Student via Rust Engine
             const params = { global_mandates: Array.from(allMandatoryCourses) };
-            const flaggedStr = auditEngine.runPgGlobalMandateAudit(
+            const flaggedStr = await auditEngine.runPgGlobalMandateAudit(
                 JSON.stringify(capstoneRecords),
                 JSON.stringify(uniqueStudents),
                 JSON.stringify(params)

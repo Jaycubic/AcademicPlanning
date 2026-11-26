@@ -12,7 +12,7 @@ const PrerequisitesCoursesCache = require('../../models/PrerequisitesCoursesCach
 const StudyAbroad = require('../../models/StudyAbroad');
 const Annexure = require('../../models/Annexure');
 const { getAuditManager } = require('../../utils/AuditManager');
-const auditEngine = require('../../audit-engine-native');
+const auditEngine = require('../../service/audit/auditEngine');
 
 // Helper Methods
 function normalizeTerm(rawPeriod) {
@@ -277,7 +277,7 @@ exports.triggerSpecializationAudit = async (req, res) => {
             current_sem: normalizedPeriod
         };
 
-        const flaggedStr = auditEngine.runSpecializationAudit(
+        const flaggedStr = await auditEngine.runSpecializationAudit(
             JSON.stringify(allStudentRecords),
             JSON.stringify(specParams)
         );

@@ -9,7 +9,7 @@ const FoundationCoursesCache = require('../models/FoundationCoursesCache');
 const FoundationCoreShortfall = require('../models/FoundationCoreShortfall');
 const Annexure = require('../models/Annexure');
 const { getAuditManager } = require('../utils/AuditManager');
-const { runFoundationCoreAudit } = require('../audit-engine-native');
+const { runFoundationCoreAudit } = require('../service/audit/auditEngine');
 const { buildCohortFilter } = require('../utils/cohortFilter');
 
 /**
@@ -309,7 +309,7 @@ const foundationCoreAuditingController = {
         specific_mode: specificMode
       };
 
-      const resultsStr = runFoundationCoreAudit(JSON.stringify(audits), JSON.stringify(params));
+      const resultsStr = await runFoundationCoreAudit(JSON.stringify(audits), JSON.stringify(params));
       const results = JSON.parse(resultsStr);
 
       let flaggedCount = 0;

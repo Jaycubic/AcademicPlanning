@@ -7,7 +7,7 @@ const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const BatchAcademicYears = require('../models/BatchAcademicYears');
 const CgpaShortfall = require('../models/CgpaShortfall');
 const { getAuditManager } = require('../utils/AuditManager');
-const auditEngine = require('../audit-engine-native');
+const auditEngine = require('../service/audit/auditEngine');
 const { buildCohortFilter } = require('../utils/cohortFilter');
 
 const cgpaAuditingController = {
@@ -162,7 +162,7 @@ const cgpaAuditingController = {
       // the flagged entries.  Node.js upserts results back to Sequelize.
       auditManager.updateProgress('CGPA', batch, 10);
       const rustResult = JSON.parse(
-        auditEngine.runCgpaAudit(
+        await auditEngine.runCgpaAudit(
           JSON.stringify(audits),
           JSON.stringify({ batch })
         )

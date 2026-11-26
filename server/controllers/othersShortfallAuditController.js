@@ -7,7 +7,7 @@ const OthersShortfall = require('../models/OthersShortfall');
 const NegativePrerequisite = require('../models/NegativePrerequisite');
 const { Worker } = require('worker_threads');
 const path = require('path');
-const auditEngine = require('../audit-engine-native');
+const auditEngine = require('../service/audit/auditEngine');
 const { buildCohortFilter } = require('../utils/cohortFilter');
 
 // The evaluatePrereqString helper is now offloaded to the native Rust addon Engine.
@@ -220,7 +220,7 @@ const othersShortfallAuditController = {
                 minor_neg_map: minorNegMap,
             };
 
-            const flaggedStudentsStr = auditEngine.runOthersShortfallAudit(
+            const flaggedStudentsStr = await auditEngine.runOthersShortfallAudit(
                 JSON.stringify(allStudentRecords),
                 JSON.stringify(params)
             );

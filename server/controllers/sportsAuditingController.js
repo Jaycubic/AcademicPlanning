@@ -7,7 +7,7 @@ const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const BatchAcademicYears = require('../models/BatchAcademicYears');
 const SportsShortfall = require('../models/SportsShortfall');
 const { getAuditManager } = require('../utils/AuditManager');
-const auditEngine = require('../audit-engine-native');
+const auditEngine = require('../service/audit/auditEngine');
 const { buildCohortFilter } = require('../utils/cohortFilter');
 
 const sportsAuditingController = {
@@ -192,7 +192,7 @@ const sportsAuditingController = {
             // Run Rust parallel Year-1 fail-only scan ────────────────────────
             auditManager.updateProgress('SPORTS', batch, 10);
             const year1Result = JSON.parse(
-               auditEngine.runSportsAudit(
+               await auditEngine.runSportsAudit(
                   JSON.stringify(audits),
                   '[]',
                   JSON.stringify({
@@ -252,7 +252,7 @@ const sportsAuditingController = {
             // Run Rust parallel cumulative pass-count check ─────────────────────
             auditManager.updateProgress('SPORTS', batch, 10);
             const standardResult = JSON.parse(
-               auditEngine.runSportsAudit(
+               await auditEngine.runSportsAudit(
                   JSON.stringify(audits),
                   JSON.stringify(allStudents),
                   JSON.stringify({

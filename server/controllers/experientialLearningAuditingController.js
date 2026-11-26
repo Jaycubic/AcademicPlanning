@@ -8,7 +8,7 @@ const BatchAcademicYears = require('../models/BatchAcademicYears');
 const PgExperientialCoursesCache = require('../models/PgExperientialCoursesCache');
 const { getAuditManager } = require('../utils/AuditManager');
 const ExperientialLearningShortfall = require('../models/ExperientialLearningShortfall');
-const { runExperientialLearningAudit } = require('../audit-engine-native');
+const { runExperientialLearningAudit } = require('../service/audit/auditEngine');
 const { buildCohortFilter } = require('../utils/cohortFilter');
 
 // Fixed UG programs per year
@@ -234,7 +234,7 @@ const experientialLearningAuditingController = {
         batch_type: isUg ? 'UG' : 'PG'
       };
 
-      const resultsStr = runExperientialLearningAudit(
+      const resultsStr = await runExperientialLearningAudit(
         JSON.stringify(auditRecords),
         JSON.stringify(students),
         JSON.stringify(progressMap),

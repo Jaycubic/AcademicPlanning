@@ -7,7 +7,7 @@ const PgDegreeProgressAudit = require('../models/PgDegreeProgressAudit');
 const PgAcademicYears = require('../models/PgAcademicYears');
 const PgCgpaShortfall = require('../models/PgCgpaShortfall');
 const { getAuditManager } = require('../utils/AuditManager');
-const auditEngine = require('../audit-engine-native');
+const auditEngine = require('../service/audit/auditEngine');
 
 const pgCgpaAuditingController = {
   async getUniqueBatches(req, res) {
@@ -140,7 +140,7 @@ const pgCgpaAuditingController = {
       };
 
       const params = { batch };
-      const flaggedStr = auditEngine.runPgCgpaAudit(JSON.stringify(audits), JSON.stringify(params));
+      const flaggedStr = await auditEngine.runPgCgpaAudit(JSON.stringify(audits), JSON.stringify(params));
       const flaggedStudents = JSON.parse(flaggedStr);
 
       let flaggedCount = 0;

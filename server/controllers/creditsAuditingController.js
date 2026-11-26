@@ -23,7 +23,7 @@ const BatchAcademicYears     = require('../models/BatchAcademicYears');
 const FourthYearStudentData  = require('../models/FourthYearStudentData');
 const MajorCreditsShortfall  = require('../models/MajorCreditsShortfall');
 const MinorCreditsShortfall  = require('../models/MinorCreditsShortfall');
-const { runCreditsAudit }    = require('../audit-engine-native');
+const { runCreditsAudit }    = require('../service/audit/auditEngine');
 
 // ── Threshold config ──────────────────────────────────────────────────────────
 // Keyed by SEMESTER (not batch) — makes it future-proof for new batches.
@@ -342,7 +342,7 @@ const creditsAuditingController = {
 
       // ── Step 5: Run Rust engine ───────────────────────────────────────────
       // params already declared above (before debug block)
-      const resultStr = runCreditsAudit(
+      const resultStr = await runCreditsAudit(
         JSON.stringify(eligibleRecords),
         JSON.stringify(params)
       );

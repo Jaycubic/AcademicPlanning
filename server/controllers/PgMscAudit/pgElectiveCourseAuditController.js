@@ -4,7 +4,7 @@ const PgDegreeProgressAudit = require('../../models/PgDegreeProgressAudit');
 const PgElectiveCourseCache = require('../../models/PgMscAudit/PgElectiveCourseCache');
 const PgElectiveCourseShortfall = require('../../models/PgMscAudit/PgElectiveCourseShortfall');
 const { getAuditManager } = require('../../utils/AuditManager');
-const auditEngine = require('../../audit-engine-native');
+const auditEngine = require('../../service/audit/auditEngine');
 
 function normalizePeriod(s) {
     if (!s) return '';
@@ -110,7 +110,7 @@ const pgElectiveCourseAuditController = {
 
             // 5. Audit Logic via Rust Engine
             const params = { global_mandates: Array.from(targetCourses) };
-            const flaggedStr = auditEngine.runPgGlobalMandateAudit(
+            const flaggedStr = await auditEngine.runPgGlobalMandateAudit(
                 JSON.stringify(allStudentRecords),
                 JSON.stringify(uniqueStudents),
                 JSON.stringify(params)

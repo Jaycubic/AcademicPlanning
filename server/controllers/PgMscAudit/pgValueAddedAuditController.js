@@ -3,7 +3,7 @@ const { Op } = require('sequelize');
 const PgDegreeProgressAudit = require('../../models/PgDegreeProgressAudit');
 const PgValueAddedCache = require('../../models/PgMscAudit/PgValueAddedCache');
 const PgValueAddedShortfall = require('../../models/PgMscAudit/PgValueAddedShortfall');
-const auditEngine = require('../../audit-engine-native');
+const auditEngine = require('../../service/audit/auditEngine');
 
 const pgValueAddedAuditController = {
     async triggerValueAddedAudit(req, res) {
@@ -91,7 +91,7 @@ const pgValueAddedAuditController = {
 
             // 3. Evaluate Shortfalls via Rust Engine
             const params = { global_mandates: requiredCourses };
-            const flaggedStr = auditEngine.runPgGlobalMandateAudit(
+            const flaggedStr = await auditEngine.runPgGlobalMandateAudit(
                 JSON.stringify(studentRecords),
                 JSON.stringify(uniqueStudents),
                 JSON.stringify(params)

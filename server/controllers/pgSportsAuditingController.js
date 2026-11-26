@@ -5,7 +5,7 @@ const PgDegreeProgressAudit = require('../models/PgDegreeProgressAudit');
 const PgAcademicYears = require('../models/PgAcademicYears');
 const PgSportsShortfall = require('../models/PgSportsShortfall');
 const { getAuditManager } = require('../utils/AuditManager');
-const auditEngine = require('../audit-engine-native');
+const auditEngine = require('../service/audit/auditEngine');
 
 const pgSportsAuditingController = {
    async getUniqueBatches(req, res) {
@@ -156,7 +156,7 @@ const pgSportsAuditingController = {
                year_context: 'year1',
                max_my_term: maxMyTerm,
             };
-            const flaggedStr = auditEngine.runSportsAudit(JSON.stringify(audits), JSON.stringify([]), JSON.stringify(params));
+            const flaggedStr = await auditEngine.runSportsAudit(JSON.stringify(audits), JSON.stringify([]), JSON.stringify(params));
             const flaggedStudents = JSON.parse(flaggedStr);
 
             for (const f of flaggedStudents) {
@@ -210,7 +210,7 @@ const pgSportsAuditingController = {
                is_year1_completed: isYear1Completed,
                required_passes: requiredPasses,
             };
-            const flaggedStr = auditEngine.runSportsAudit(JSON.stringify(audits), JSON.stringify(allStudents), JSON.stringify(params));
+            const flaggedStr = await auditEngine.runSportsAudit(JSON.stringify(audits), JSON.stringify(allStudents), JSON.stringify(params));
             const flaggedStudents = JSON.parse(flaggedStr);
 
             for (const f of flaggedStudents) {

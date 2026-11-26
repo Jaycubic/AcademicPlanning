@@ -12,7 +12,7 @@ const UokPhysicalNaturalSciences = require('../models/UokPhysicalNaturalSciences
 const UokGlobalStudies = require('../models/UokGlobalStudies');
 const UokSocialSciences = require('../models/UokSocialSciences');
 const { getAuditManager } = require('../utils/AuditManager');
-const auditEngine = require('../audit-engine-native');
+const auditEngine = require('../service/audit/auditEngine');
 const { buildCohortFilter } = require('../utils/cohortFilter');
 
 const UOKS = [
@@ -176,7 +176,7 @@ const uokAuditingController = {
           max_my_term: maxMyTerm,
         };
 
-        const flaggedStudentsStr = auditEngine.runUokAudit(JSON.stringify(audits), JSON.stringify(params));
+        const flaggedStudentsStr = await auditEngine.runUokAudit(JSON.stringify(audits), JSON.stringify(params));
         const flaggedStudents = JSON.parse(flaggedStudentsStr);
 
         for (const f of flaggedStudents) {
@@ -225,7 +225,7 @@ const uokAuditingController = {
                  max_my_term: 0,
                };
 
-               const flaggedStudentsStr = auditEngine.runUokAudit(JSON.stringify(audits), JSON.stringify(params));
+               const flaggedStudentsStr = await auditEngine.runUokAudit(JSON.stringify(audits), JSON.stringify(params));
                const flaggedStudents = JSON.parse(flaggedStudentsStr);
 
                for (const f of flaggedStudents) {

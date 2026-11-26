@@ -5,7 +5,7 @@ const PgDegreeProgressAudit = require('../../models/PgDegreeProgressAudit');
 const PgLiberalEducationCache = require('../../models/PgMscAudit/PgLiberalEducationCache');
 const PgLiberalEducationShortfall = require('../../models/PgMscAudit/PgLiberalEducationShortfall');
 const { getAuditManager } = require('../../utils/AuditManager');
-const auditEngine = require('../../audit-engine-native');
+const auditEngine = require('../../service/audit/auditEngine');
 
 /**
  * Standardizes term inputs like "Term - 1", "Term- 1", "Term -1" -> "Term-1"
@@ -121,7 +121,7 @@ exports.triggerLiberalEducationAudit = async (req, res) => {
 
             // 5. Evaluate Logic Per Student via Rust Engine
             const params = { global_mandates: Array.from(allMandatoryCourses) };
-            const flaggedStr = auditEngine.runPgGlobalMandateAudit(
+            const flaggedStr = await auditEngine.runPgGlobalMandateAudit(
                 JSON.stringify(liberalEdRecords),
                 JSON.stringify(uniqueStudents),
                 JSON.stringify(params)

@@ -9,7 +9,7 @@
 set -euo pipefail
 SINCE=${1:-}
 cat "$HOME"/.pm2/logs/ACPserver-out*.log "$HOME"/.pm2/logs/ACPworker-out*.log 2>/dev/null \
-  | grep -h '"audit shadow' | python3 -c '
+  | { grep -h '"audit shadow' || true; } | python3 -c '
 import sys, json, collections
 since = sys.argv[1] if len(sys.argv) > 1 else ""
 c = collections.Counter(); bad = []; ms = collections.defaultdict(list)

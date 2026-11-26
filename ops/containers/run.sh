@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Runs one AcademicPlanning service as a rootless podman container in the FOREGROUND, so PM2 supervises it:
+#   pm2 start/stop/restart/logs <name>   ==  container start/stop/restart/logs
+#   podman ps / podman stats / podman top acp-<name>   show the same container
+# Usage (PM2 calls this; you can also run it by hand to debug):  bash ops/containers/run.sh <service>
+#
+# Same host paths, same ports (host network), same .env files, same user (uid 1000) as the bare-metal
+# processes, so moving a service into a container changes isolation, not behaviour.
+set -euo pipefail
+SVC=${1:?service name}
+HERE=$(cd "$(dirname "$0")" && pwd)
+REPO=${ACP_REPO:-$(cd "$HERE/../.." && pwd)}
+RUNDIR="${XDG_RUNTIME_DIR:-/tmp}/acp-containers"; mkdir -p "$RUNDIR"; chmod 700 "$RUNDIR"
+
+MEM=256m; PIDS=256; READONLY_MOUNT=ro; EXTRA=()
+case "$SVC" in
+  ACPserver)  IMAGE=localhost/acp-node:1; WORKDIR=$REPO/server; CMD=(node app.js)
+              ENVFILE=""; MEM=1536m; PIDS=1024; READONLY_MOUNT=rw               # writes uploads/certificates
+              # Paths hard-coded in the server outside the checkout (StudentController, pdfController, Footer).
+              for p in /opt/View/StudentTrackingSystem/server/Photos:rw /opt/View/FlameHealth-Suite/keys/public.pem:ro; do
+                [ -e "${p%:*}" ] && EXTRA+=(-v "${p%:*}:$p")
+              done ;;
+  ACPclient)  IMAGE=localhost/acp-node:1; WORKDIR=$REPO/server; CMD=(node serverClient.js)
+              ENVFILE=""; MEM=192m ;;
+  ACPstress)  IMAGE=localhost/acp-node:1; WORKDIR=$HOME/acp-stress/app/server; CMD=(node app.js)
+              ENVFILE=""; MEM=1536m; PIDS=1024; READONLY_MOUNT=rw; REPO=$HOME/acp-stress/app ;;
+  rust-comm-service|rust-electives-service|rust-planning-service|rust-photo-service|rust-sports-attendance-service)
+              IMAGE=localhost/acp-rust:1; WORKDIR=$REPO/$SVC; CMD=("$WORKDIR/target/release/$SVC"); ENVFILE=$WORKDIR/.env ;;
+  rust-masterclass-service|rust-masterclass-drive-worker)
+              IMAGE=localhost/acp-rust:1; WORKDIR=$REPO/rust-masterclass-service
+              CMD=("$WORKDIR/target/release/$SVC"); ENVFILE=$WORKDIR/.env ;;
+  *) echo "unknown service: $SVC" >&2; exit 2 ;;
+esac
+
+# Rust services: systemd EnvironmentFile semantics -> podman env-file; mount any absolute path it names
+# (e.g. PHOTO_DIR) at the same location.
+if [ -n "$ENVFILE" ]; then
+  CONVERTED="$RUNDIR/$SVC.env"
+  while IFS= read -r p; do
+    [ -e "$p" ] || continue
+    if [ -d "$p" ]; then EXTRA+=(-v "$p:$p:rw"); else EXTRA+=(-v "$p:$p:ro"); fi
+  done < <(node "$HERE/envfile.cjs" "$ENVFILE" "$CONVERTED")
+  EXTRA+=(--env-file "$CONVERTED")
+  MOUNT=(-v "$WORKDIR:$WORKDIR:rw")
+else
+  # Node services: the whole checkout at its own path (code, node_modules, audit-engine-native, Code/dist),
+  # plus any absolute path server/.env names (dotenv reads the file itself inside the container).
+  MOUNT=(-v "$REPO:$REPO:$READONLY_MOUNT")
+  if [ -f "$WORKDIR/.env" ]; then
+    while IFS= read -r p; do
+      case "$p" in "$REPO"/*) continue ;; esac
+      [ -e "$p" ] || continue
+      if [ -d "$p" ]; then EXTRA+=(-v "$p:$p:rw"); else EXTRA+=(-v "$p:$p:ro"); fi
+    done < <(node "$HERE/envfile.cjs" "$WORKDIR/.env" /dev/null)
+  fi
+fi
+
+# Memory/pid limits need the cgroup controllers delegated to the user (install-baseline.sh does that).
+LIMITS=()
+CG="/sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers"
+if [ -r "$CG" ] && grep -qw memory "$CG"; then LIMITS=(--memory "$MEM" --memory-swap "$MEM" --pids-limit "$PIDS")
+else echo "[run.sh] cgroup memory controller not delegated; starting $SVC without memory limit" >&2; fi
+
+exec podman run --rm --replace --name "acp-$SVC" \
+  --network host --userns keep-id --user "$(id -u):$(id -g)" \
+  --read-only --tmpfs /tmp:rw,nosuid,nodev,size=256m \
+  --cap-drop all --security-opt no-new-privileges \
+  --ulimit nofile=65536:65536 \
+  --log-driver k8s-file --log-opt max-size=5mb \
+  -v /etc/localtime:/etc/localtime:ro -v /etc/timezone:/etc/timezone:ro \
+  "${MOUNT[@]}" "${EXTRA[@]}" "${LIMITS[@]}" \
+  -w "$WORKDIR" "$IMAGE" "${CMD[@]}"

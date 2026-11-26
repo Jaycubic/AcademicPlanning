@@ -1,0 +1,16 @@
+# Runtime for ACPserver / ACPclient. Code, node_modules and audit-engine-native are bind-mounted from
+# the checkout, so the image holds only Node (same version as the host) and the Python stack that the
+# Excel/CSV import controllers spawn (python3 + the libraries pinned in python-requirements.txt).
+FROM docker.io/library/ubuntu:22.04
+ARG NODE_VERSION=22.17.1
+COPY node.tar.xz SHASUMS256.txt /tmp/
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates tzdata xz-utils python3 python3-pip \
+ && cd /tmp && grep " node-v${NODE_VERSION}-linux-x64.tar.xz\$" SHASUMS256.txt | sed "s/node-v${NODE_VERSION}-linux-x64.tar.xz/node.tar.xz/" | sha256sum -c - \
+ && tar -xJf node.tar.xz -C /usr/local --strip-components=1 --exclude='*/include' --exclude='*/share' \
+ && rm -f node.tar.xz SHASUMS256.txt \
+ && rm -rf /var/lib/apt/lists/*
+COPY python-requirements.txt /tmp/
+RUN pip3 install --no-cache-dir -r /tmp/python-requirements.txt && rm /tmp/python-requirements.txt
+
+USER 1000:1000

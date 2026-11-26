@@ -1,0 +1,58 @@
+# Observe-only: who reads or writes credentials and secrets.
+# Covers system auth files, SSH keys and every .env of the AcademicPlanning checkout.
+# Interpretation (which access is expected) happens in ops/security/tetra_pm2.py, not here.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "acp-sensitive-files"
+spec:
+  kprobes:
+  - call: "security_file_permission"
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: "file"
+    - index: 1
+      type: "int"          # 0x04 MAY_READ, 0x02 MAY_WRITE
+    returnArg:
+      index: 0
+      type: "int"
+    returnArgAction: "Post"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Prefix"
+        values:
+        - "/etc/shadow"
+        - "/etc/gshadow"
+        - "/etc/sudoers"
+        - "/etc/ssh/"
+        - "/root/.ssh/"
+        - "/home/jofrey/.ssh/"
+    - matchArgs:
+      - index: 0
+        operator: "Postfix"
+        values:
+        - "/server/.env"
+        - "-service/.env"
+  - call: "security_path_truncate"
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: "path"
+    returnArg:
+      index: 0
+      type: "int"
+    returnArgAction: "Post"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Prefix"
+        values:
+        - "/etc/shadow"
+        - "/etc/sudoers"
+        - "/etc/ssh/"
+        - "/root/.ssh/"
+        - "/home/jofrey/.ssh/"

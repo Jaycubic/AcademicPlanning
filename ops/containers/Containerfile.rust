@@ -1,0 +1,8 @@
+# Runtime for the Rust services. The binaries are built on the host (cargo build --release) and
+# bind-mounted, so this image only carries the shared libraries they link against.
+# ubuntu:22.04 = the host's glibc/openssl, so host-built binaries run unchanged.
+FROM docker.io/library/ubuntu:22.04
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates tzdata libssl3 \
+ && rm -rf /var/lib/apt/lists/*
+USER 1000:1000

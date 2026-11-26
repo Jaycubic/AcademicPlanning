@@ -23,7 +23,7 @@
     "bull": "4.16.5",
     "bullmq": "^5.66.2",
     "compression": "^1.8.2",
-    "cookie": "^0.7.1",
+    "cookie": "^2.0.2",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "crypto": "^1.0.1",

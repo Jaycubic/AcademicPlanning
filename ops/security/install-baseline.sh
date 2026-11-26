@@ -53,7 +53,9 @@ kernel.kptr_restrict = 2
 kernel.dmesg_restrict = 1
 # Only root may load eBPF (Tetragon runs as root)
 kernel.unprivileged_bpf_disabled = 1
-net.core.bpf_jit_harden = 2
+# 1 = blind JIT constants for unprivileged programs. 2 (also root) stops Tetragon loading on 5.15
+# (JIT-always-on kernel: a program the hardened JIT cannot compile fails with "operation not supported").
+net.core.bpf_jit_harden = 1
 # No core dumps from setuid programs
 fs.suid_dumpable = 0
 fs.protected_fifos = 1

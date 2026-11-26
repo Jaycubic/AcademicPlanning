@@ -11,6 +11,7 @@ const helmet = require('helmet');
 const compression = require('compression');
 const { buildCorsOptions } = require('./middleware/corsConfig');
 const { maintenanceGate } = require('./middleware/maintenance');
+const { metricsMiddleware, metricsHandler } = require('./utils/metrics');
 const cookieParser = require('cookie-parser');
 const { globalLimiter, authLimiter } = require('./middleware/rateLimiter');
 const logger = require('./utils/logger');
@@ -163,6 +164,8 @@ app.use(helmet({
   },
 }));
 app.use(compression()); // gzip/deflate JSON + text responses (skips already-compressed types)
+app.use(metricsMiddleware); // Prometheus HTTP latency histogram (Grafana)
+app.get('/metrics', metricsHandler); // Bearer METRICS_TOKEN required; 404 when the token is not configured
 app.use(cookieParser());
 
 // Per-IP rate limiting (DDoS / brute-force protection)

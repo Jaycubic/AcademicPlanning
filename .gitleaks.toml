@@ -1,0 +1,20 @@
+title = "Academic Planning gitleaks policy"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "templates and test fixtures that intentionally contain fake values"
+paths = [
+  '''(^|/)\.env\.example$''',
+  '''(^|/)\.env\.perf\.example$''',
+  '''(^|/)tests?/''',
+  '''(^|/)__tests__/''',
+  '''(^|/)__fixtures__/''',
+  '''(^|/)package-lock\.json$''',
+  '''(^|/)Cargo\.lock$''',
+  '''^reports/''',
+]
+
+# Known historical finding: a hard-coded fallback internal key in the Electives proxy / Rust service.
+# It is reported by gitleaks on purpose until the key is rotated and the fallback removed - do NOT allowlist it.

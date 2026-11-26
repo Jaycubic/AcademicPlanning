@@ -186,9 +186,10 @@ function buildIndex(rules = []) {
   }
 
   /**
-   * Builds bidirectional Map<courseCode, Set<conflictingCode>> for a specific student
+   * Builds bidirectional Map<courseCode, Set<conflictingCode>> for a specific student.
+   * Reference implementation (no caching). Exposed so tests can prove the memoised version is identical.
    */
-  function buildStudentConflictMap(student) {
+  function buildStudentConflictMapUncached(student) {
     const studentBatch = cleanScopeName(student?.batch);
     const candidateRules = rulesByBatch.get(studentBatch) || [];
     const conflictMap = new Map();
@@ -209,6 +210,24 @@ function buildIndex(rules = []) {
     }
 
     return conflictMap;
+  }
+
+  // The map depends ONLY on (batch, major, secondary major, minor). Thousands of students share a handful of
+  // such scopes, so compute each distinct scope once. Callers treat the returned Map/Sets as read-only.
+  const scopeCache = new Map();
+  function buildStudentConflictMap(student) {
+    const key = [
+      cleanScopeName(student?.batch),
+      cleanScopeName(student?.major),
+      cleanScopeName(student?.secondaryMajor || student?.secondary_major),
+      cleanScopeName(student?.minor),
+    ].join('');
+    let map = scopeCache.get(key);
+    if (!map) {
+      map = buildStudentConflictMapUncached(student);
+      scopeCache.set(key, map);
+    }
+    return map;
   }
 
   /**
@@ -261,6 +280,7 @@ function buildIndex(rules = []) {
     parsedRules,
     rulesByBatch,
     buildStudentConflictMap,
+    buildStudentConflictMapUncached,
     findConflicts,
   };
 }

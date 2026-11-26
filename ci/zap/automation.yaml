@@ -1,0 +1,40 @@
+# OWASP ZAP automation plan (active scan). Placeholders __TARGET__ / __TOKEN__ are filled by ci/sec-zap.mjs.
+# NEVER run against production: ci/lib/tool.mjs refuses protected hosts.
+env:
+  contexts:
+    - name: acp
+      urls: ["__TARGET__"]
+      includePaths: ["__TARGET__/.*"]
+      excludePaths:
+        - "__TARGET__/api/auth/logout.*"      # would kill the scan's own session
+        - "__TARGET__/api/users/.*delete.*"
+  parameters:
+    failOnError: true
+    progressToStdout: true
+jobs:
+  - type: replacer          # authenticate every request with the minted session cookie
+    rules:
+      - description: session cookie
+        matchType: REQ_HEADER
+        matchString: Cookie
+        replacementString: "accessToken=__TOKEN__"
+        initiators: []
+  - type: passiveScan-config
+    parameters: { maxAlertsPerRule: 20 }
+  - type: spider
+    parameters: { context: acp, maxDuration: 10, maxDepth: 6 }
+  - type: passiveScan-wait
+    parameters: { maxDuration: 5 }
+  - type: activeScan
+    parameters:
+      context: acp
+      maxRuleDurationInMins: 3
+      maxScanDurationInMins: 45
+      threadPerHost: 2          # polite: the clone shares a machine with the tester
+    policyDefinition:
+      defaultStrength: Medium
+      defaultThreshold: Medium
+  - type: report
+    parameters: { template: traditional-html, reportDir: /zap/wrk, reportFile: zap-active.html }
+  - type: report
+    parameters: { template: sarif-json, reportDir: /zap/wrk, reportFile: zap-active.sarif }

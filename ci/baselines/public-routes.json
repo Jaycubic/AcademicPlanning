@@ -1,0 +1,9 @@
+[
+  { "method": "*",    "path": "/api/auth/.*",                       "why": "login / OTP / reset flow (rate limited)" },
+  { "method": "POST", "path": "/api/webhooks/sentiment",            "why": "shared WEBHOOK_SECRET checked in the controller" },
+  { "method": "*",    "path": "/api/photo-portal.*",                "why": "public student photo portal with its own token flow" },
+  { "method": "*",    "path": "/api/masterclass-portal.*",          "why": "public masterclass portal with its own token flow" },
+  { "method": "*",    "path": "/api/electives-portal/v1.*",         "why": "student OTP portal with its own session" },
+  { "method": "GET",  "path": "/api/maintenance/status",            "why": "landing page state" },
+  { "method": "GET",  "path": "/api/public/masterclass-qr.*",       "why": "static QR images" }
+]

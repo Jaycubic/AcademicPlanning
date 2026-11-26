@@ -1,0 +1,6 @@
+# Hosts that load/security tools must NEVER target (production). One per line; matches host, host:port or any subdomain.
+# The Academic Planning production server and its public names:
+192.168.8.10
+delloldserver
+flameprogramoffice.in
+# add the production Cloudflare hostname(s) here

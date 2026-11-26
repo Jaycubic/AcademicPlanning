@@ -1,0 +1,9 @@
+{
+  "server": [
+    { "package": "tar",                    "reason": "build-time only (bcrypt -> node-pre-gyp); not loaded at runtime", "review": "2027-01-15" },
+    { "package": "@mapbox/node-pre-gyp",   "reason": "build-time installer of native bcrypt; not loaded at runtime",   "review": "2027-01-15" },
+    { "package": "nodemailer",             "reason": "fix is a semver-major (6 -> 7+); needs an OTP-email send test on staging before upgrade", "review": "2026-12-15" },
+    { "package": "sharp",                  "reason": "fix is a semver-major; needs image pipeline regression run on the clone", "review": "2026-12-15" }
+  ],
+  "frontend": []
+}

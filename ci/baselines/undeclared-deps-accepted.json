@@ -1,0 +1,5 @@
+{
+  "@fingerprintjs/fingerprintjs": "only imported by server/routes/sportsStudentUniqueScheduleService.js, a stray browser-side ESM file that nothing loads",
+  "@jest/globals": "legacy jest tests (server/tests/{auth,roles,users}.test.js) that no npm script runs",
+  "supertest": "same legacy jest tests"
+}

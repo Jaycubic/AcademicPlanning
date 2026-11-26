@@ -27,6 +27,14 @@ for (const [label, dir] of [['server', 'server'], ['frontend', 'Code']]) {
     : report.fail(`npm audit ${label}`, `${bad.length} NEW high/critical: ${bad.map((v) => `${v.name}[${v.severity}]`).join(', ')}`);
 }
 
+// Every package the server require()s must be declared, or a clean `npm ci` deploy crashes at boot.
+{
+  const r = capture(process.execPath, [path.join(ROOT, 'ci/check-undeclared-deps.mjs'), path.join(ROOT, 'server')]);
+  r.status === 0
+    ? report.pass('declared dependencies (server)', r.stdout.trim())
+    : report.fail('declared dependencies (server)', r.stdout.trim().split('\n').join('; '));
+}
+
 const rustDirs = fs.readdirSync(ROOT).filter((d) => d.startsWith('rust-') && fs.existsSync(path.join(ROOT, d, 'Cargo.lock')));
 if (!has('cargo-audit')) {
   report.skip('cargo audit', 'cargo-audit not found', 'cargo install cargo-audit --locked');

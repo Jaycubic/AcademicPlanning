@@ -16,7 +16,7 @@ actix-rt        = "2"
 tokio           = { version = "1", features = ["full"] }
 
 # ── DB: PostgreSQL async ──────────────────────────────────────────────────────
-sqlx = { version = "0.7", features = ["runtime-tokio-rustls", "postgres", "uuid", "chrono", "json"] }
+sqlx = { version = "0.9", features = ["runtime-tokio-rustls", "postgres", "uuid", "chrono", "json"] }
 
 # ── Redis connection pool ─────────────────────────────────────────────────────
 deadpool-redis  = { version = "0.14", features = ["rt_tokio_1"] }

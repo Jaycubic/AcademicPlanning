@@ -2,15 +2,20 @@
 const pino = require('pino');
 const pinoElastic = require('pino-elasticsearch');
 
+// pino-pretty formats every line synchronously on the main thread (CPU heavy under load).
+// LOG_PRETTY=false switches console output to raw JSON lines (what log shippers want).
+// Default is unchanged (pretty) so existing log readers keep working.
+const prettyConsole = process.env.LOG_PRETTY !== 'false';
 const streams = [
-  // Console output with pretty printing
   {
     level: 'info',
-    stream: require('pino-pretty')({
-      colorize: true,
-      translateTime: 'SYS:standard',
-      ignore: 'pid,hostname',
-    }),
+    stream: prettyConsole
+      ? require('pino-pretty')({
+        colorize: true,
+        translateTime: 'SYS:standard',
+        ignore: 'pid,hostname',
+      })
+      : process.stdout,
   },
 ];
 

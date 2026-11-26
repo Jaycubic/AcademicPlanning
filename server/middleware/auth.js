@@ -3,12 +3,17 @@ const jwt = require('jsonwebtoken');
 const redisClient = require('../utils/redisClient');
 const CryptoJS = require('crypto-js');
 const logger = require('../utils/logger');
+const { matchesFingerprint } = require('../security/deviceFingerprint');
+const { defaultRegistry } = require('../security/sessionRegistry');
 // Redis client setup
-// Device fingerprint hashing function
-const getFingerprintHash = (deviceId, userAgent, salt) => {
-  const raw = `${deviceId}|${userAgent}|${salt}`;
-  return CryptoJS.SHA256(raw).toString();
+const SESSION_MESSAGES = {
+  SESSION_REPLACED: 'You were signed out because your account signed in on another device.',
+  SESSION_ENDED: 'This session has ended. Please sign in again.',
+  SESSION_IP_CHANGED: 'Your network location changed. Please sign in again.',
 };
+function rejectSession(res, code) {
+  return res.status(401).json({ message: SESSION_MESSAGES[code] || 'Session is no longer valid', code });
+}
 
 const auth = {
   async validateToken(req, res, next) {
@@ -44,12 +49,14 @@ const auth = {
       if (!isPhotoPreview) {
         const deviceId = req.body?.deviceId || req.headers['x-device-id'] || 'unknown'; // Client should send deviceId if available
         const userAgent = req.headers['user-agent'] || '';
-        const expectedFingerprint = getFingerprintHash(deviceId, userAgent, decoded.userId.toString());
-        if (expectedFingerprint !== decoded.fpHash) {
+        if (!matchesFingerprint(decoded, { deviceId, userAgent, userId: decoded.userId })) {
           logger.warn({ userId: decoded.userId }, 'auth: device fingerprint mismatch');
           return res.status(401).json({ message: 'Invalid device fingerprint' });
         }
       }
+
+      const session = await defaultRegistry().check(decoded.userId, decoded.sid, decoded.role, { ip: req.ip });
+      if (!session.active) return rejectSession(res, session.code);
 
       req.user = decoded;
       next();
@@ -88,6 +95,8 @@ const auth = {
       }
 
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      const session = await defaultRegistry().check(decoded.userId, decoded.sid, decoded.role, { ip: req.ip });
+      if (!session.active) return rejectSession(res, session.code);
       req.user = decoded;
       next();
     } catch (error) {

@@ -76,3 +76,6 @@ server/audit-engine-native/package-lock.json
 
 # Keep the QR folder itself tracked via .gitkeep
 !server/public/masterclass-qr/.gitkeep
+
+# Security-maintenance flag file (touch to enable, delete to disable)
+server/MAINTENANCE_ON

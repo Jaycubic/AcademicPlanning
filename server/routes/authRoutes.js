@@ -14,6 +14,7 @@ router.post('/verify-2fa', authController.verify2FA);
 router.post('/refresh', authController.refresh);
 router.post('/logout', validateToken, authController.logout);
 router.get('/profile', validateToken, authController.getProfile);
+router.get('/session', validateToken, authController.getSession);
 router.get('/google', authController.googleSignIn);
 router.get('/google/callback', authController.googleCallback);
 

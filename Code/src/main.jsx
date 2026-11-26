@@ -8,6 +8,10 @@ import { CacheProvider } from '@emotion/react'; // Add this
 import createCache from '@emotion/cache'; // Add this
 import 'react-rrule-generator/build/styles.css'; // Keep library base (minimal)
 import theme from './theme';
+import { installSessionGuard } from './utils/sessionGuard';
+
+// Reacts to 'signed in on another device' (401 SESSION_*) and maintenance (503) for fetch + axios.
+installSessionGuard();
 
 const emotionCache = createCache({
   key: 'chakra-override', // Unique key

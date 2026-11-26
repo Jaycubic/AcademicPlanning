@@ -12,9 +12,15 @@ const CryptoJS = require('crypto-js');
 // Stub the Redis client BEFORE auth.js is loaded so no connection is attempted.
 const redisPath = require.resolve(path.join(__dirname, '../../utils/redisClient'));
 const revoked = new Set();
+const store = new Map();
 require.cache[redisPath] = {
   id: redisPath, filename: redisPath, loaded: true,
-  exports: { exists: async (k) => (revoked.has(k) ? 1 : 0) },
+  exports: {
+    exists: async (k) => (revoked.has(k) ? 1 : 0),
+    get: async (k) => store.get(k) ?? null,
+    set: async (k, v) => { store.set(k, v); return 'OK'; },
+    lPush: async () => 1, lTrim: async () => 'OK', expire: async () => 1, lRange: async () => [],
+  },
 };
 const auth = require('../../middleware/auth');
 
@@ -76,4 +82,31 @@ test('validateTokenOnlyJwt: no token -> 401, valid token -> next, tampered -> 40
   assert.equal(ok.nextCalled, true);
   const bad = await run(auth.validateTokenOnlyJwt, { headers: { authorization: `Bearer ${makeToken()}x` } });
   assert.equal(bad.status, 401);
+});
+
+test('validateToken: a token whose session was replaced by a newer login is rejected with SESSION_REPLACED', async () => {
+  const token = makeToken({ sid: 'a'.repeat(32) });
+  store.set('sess:user:7', JSON.stringify({ sid: 'b'.repeat(32), createdAt: Date.now(), lastSeen: Date.now(), ipPrefix: 'unknown' }));
+  try {
+    const r = await run(auth.validateToken, {
+      headers: { authorization: `Bearer ${token}`, 'x-device-id': 'dev1', 'user-agent': 'UA' },
+    });
+    assert.equal(r.status, 401);
+    assert.equal(r.body.code, 'SESSION_REPLACED');
+    const j = await run(auth.validateTokenOnlyJwt, { headers: { authorization: `Bearer ${token}` } });
+    assert.equal(j.status, 401);
+    assert.equal(j.body.code, 'SESSION_REPLACED');
+  } finally { store.clear(); }
+});
+
+test('validateToken: the CURRENT session passes', async () => {
+  const sid = 'c'.repeat(32);
+  const token = makeToken({ sid });
+  store.set('sess:user:7', JSON.stringify({ sid, createdAt: Date.now(), lastSeen: Date.now(), ipPrefix: 'unknown' }));
+  try {
+    const r = await run(auth.validateToken, {
+      headers: { authorization: `Bearer ${token}`, 'x-device-id': 'dev1', 'user-agent': 'UA' },
+    });
+    assert.equal(r.nextCalled, true);
+  } finally { store.clear(); }
 });

@@ -7,6 +7,7 @@ const CryptoJS = require('crypto-js');
 const cookie = require('cookie');
 const redisClient = require('../utils/redisClient');
 const logger = require('../utils/logger');
+const { defaultRegistry } = require('../security/sessionRegistry');
 
 function extractRawToken(handshake) {
   if (handshake.auth && handshake.auth.token) return String(handshake.auth.token);
@@ -32,7 +33,9 @@ async function authenticateHandshake(handshake) {
     if (!raw) return null;
     const token = decryptIfEncrypted(raw);
     if (await redisClient.exists(token)) return null;
-    return jwt.verify(token, process.env.JWT_SECRET);
+    const claims = jwt.verify(token, process.env.JWT_SECRET);
+    const s = await defaultRegistry().check(claims.userId, claims.sid, claims.role);
+    return s.active ? claims : null;
   } catch (e) {
     logger.debug({ reason: e.message }, 'socket auth failed');
     return null;

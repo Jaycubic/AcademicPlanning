@@ -6,6 +6,7 @@ import Layout from './components/layout/Layout'
 import ProtectedRoute from './components/auth/ProtectedRoute'
 import Login from './pages/Login'
 import NotFound from './pages/NotFound'
+import MaintenanceGate from './components/auth/MaintenanceGate'
 
 // Lazy load components
 const Dashboard = lazy(() => import('./pages/Dashboard'))
@@ -124,6 +125,7 @@ ChunkErrorBoundary.propTypes = {
 
 function App() {
   return (
+    <MaintenanceGate>
     <Router>
       <ChunkErrorBoundary>
         <Suspense fallback={<LoadingFallback />}>
@@ -216,6 +218,7 @@ function App() {
       </Suspense>
     </ChunkErrorBoundary>
   </Router>
+    </MaintenanceGate>
   )
 }
 

@@ -23,6 +23,7 @@ import {
 } from '@chakra-ui/react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { authService } from '../services/authService';
+import { takeSessionNotice } from '../utils/sessionGuard';
 import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 import QRCode from 'qrcode';
 
@@ -64,6 +65,8 @@ function Login() {
 
   useEffect(() => {
     authService.init();
+    const sessionNotice = takeSessionNotice(); // e.g. "signed in on another device"
+    if (sessionNotice) setError(sessionNotice);
     const query = new URLSearchParams(location.search);
     const user = query.get('user');
     const expiresAt = query.get('expiresAt');

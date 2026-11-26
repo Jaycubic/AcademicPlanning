@@ -10,6 +10,7 @@ const path = require('path');
 const helmet = require('helmet');
 const compression = require('compression');
 const { buildCorsOptions } = require('./middleware/corsConfig');
+const { maintenanceGate } = require('./middleware/maintenance');
 const cookieParser = require('cookie-parser');
 const { globalLimiter, authLimiter } = require('./middleware/rateLimiter');
 const logger = require('./utils/logger');
@@ -166,6 +167,11 @@ app.use(cookieParser());
 
 // Per-IP rate limiting (DDoS / brute-force protection)
 app.use(globalLimiter);
+
+// Security-maintenance switch (MAINTENANCE_MODE=on or the server/MAINTENANCE_ON flag file).
+// Mounted before every router so nothing under /api is reachable while it is on.
+app.use('/api/maintenance/bypass', authLimiter); // brute-force guard for the owner bypass token
+app.use(maintenanceGate);
 
 // Create HTTP server and bind Socket.IO
 const server = http.createServer(app);

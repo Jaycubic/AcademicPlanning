@@ -130,37 +130,7 @@ const verify2FACode = (secret, code) => {
   });
 };
 
-// Device fingerprint hashing function
-const getFingerprintHash = (deviceId, userAgent, salt) => {
-  const raw = `${deviceId}|${userAgent}|${salt}`;
-  return CryptoJS.SHA256(raw).toString();
-};
-
-// Generate encrypted access JWT with fingerprint and expiration
-const generateEncryptedAccessToken = (user, roleName, req, deviceIdOverride = null) => {
-  const deviceId = deviceIdOverride || req.body.deviceId || req.headers['x-device-id'] || 'unknown';
-  const userAgent = req.headers['user-agent'] || '';
-  const fingerprintHash = getFingerprintHash(deviceId, userAgent, user.id.toString());
-  const payload = {
-    userId: user.id,
-    username: user.username,
-    role: roleName,
-    fpHash: fingerprintHash
-  };
-  const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '45m' });
-  const decoded = jwt.decode(token);
-  const exp = decoded.exp;
-  if (!process.env.TOKEN_ENCRYPTION_KEY) {
-    throw new Error('TOKEN_ENCRYPTION_KEY is not set');
-  }
-  const encryptedToken = CryptoJS.AES.encrypt(token, process.env.TOKEN_ENCRYPTION_KEY).toString();
-  return { encryptedToken, exp, fingerprintHash };
-};
-
-// Generate refresh token
-const generateRefreshToken = () => {
-  return crypto.randomBytes(64).toString('hex');
-};
+// Token issuance, device fingerprint (v2) and single-session tracking live in ../security/*
 
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOGIN_LOCK_TIME = 7200; // 2 hours in seconds
@@ -168,6 +138,9 @@ const MAX_VERIFY_ATTEMPTS = 5;
 const VERIFY_LOCK_TIME = 7200; // 2 hours
 const MAX_2FA_ATTEMPTS = 5;
 const _2FA_LOCK_TIME = 7200; // 2 hours
+
+const { defaultIssuer: tokenIssuer } = require('../security/tokenIssuer');
+const { defaultRegistry } = require('../security/sessionRegistry');
 
 const authController = {
   async register(req, res) {
@@ -393,9 +366,7 @@ const authController = {
           console.error('JWT_SECRET is not set');
           return res.status(500).json({ message: 'Server configuration error: JWT_SECRET is missing' });
         }
-        const { encryptedToken, exp, fingerprintHash } = generateEncryptedAccessToken(user, role.name, req);
-        const refreshToken = generateRefreshToken();
-        await redisClient.set(`refresh:${refreshToken}`, JSON.stringify({ userId: user.id, fpHash: fingerprintHash }), { EX: 604800 }); // 7 days
+        const { encryptedToken, exp, refreshToken } = await tokenIssuer().issueLoginSession(user, role.name, req);
         res.cookie('refreshToken', refreshToken, {
           httpOnly: true,
           secure: true,
@@ -494,9 +465,7 @@ const authController = {
         console.error('JWT_SECRET is not set');
         return res.status(500).json({ message: 'Server configuration error: JWT_SECRET is missing' });
       }
-      const { encryptedToken, exp, fingerprintHash } = generateEncryptedAccessToken(user, role.name, req);
-      const refreshToken = generateRefreshToken();
-      await redisClient.set(`refresh:${refreshToken}`, JSON.stringify({ userId: user.id, fpHash: fingerprintHash }), { EX: 604800 }); // 7 days
+      const { encryptedToken, exp, refreshToken } = await tokenIssuer().issueLoginSession(user, role.name, req);
       res.cookie('refreshToken', refreshToken, {
         httpOnly: true,
         secure: true,
@@ -531,19 +500,12 @@ const authController = {
       return res.status(400).json({ message: 'Refresh token is required' });
     }
     try {
-      const stored = await redisClient.get(`refresh:${refreshToken}`);
-      if (!stored) {
-        return res.status(401).json({ message: 'Invalid refresh token' });
+      const check = await tokenIssuer().validateRefresh(refreshToken, req);
+      if (!check.ok) {
+        return res.status(check.status).json({ message: check.message, code: check.code });
       }
-      const parsed = JSON.parse(stored);
+      const parsed = check.stored;
       const userId = parsed.userId;
-      const storedFpHash = parsed.fpHash;
-      const deviceId = req.body.deviceId || req.headers['x-device-id'] || 'unknown';
-      const userAgent = req.headers['user-agent'] || '';
-      const recomputedFpHash = getFingerprintHash(deviceId, userAgent, userId.toString());
-      if (recomputedFpHash !== storedFpHash) {
-        return res.status(401).json({ message: 'Device mismatch' });
-      }
       const user = await User.findByPk(userId);
       if (!user) {
         return res.status(404).json({ message: 'User not found' });
@@ -577,10 +539,7 @@ const authController = {
           }
         }
       }
-      const { encryptedToken, exp, fingerprintHash } = generateEncryptedAccessToken(user, role.name, req);
-      const newRefreshToken = generateRefreshToken();
-      await redisClient.del(`refresh:${refreshToken}`);
-      await redisClient.set(`refresh:${newRefreshToken}`, JSON.stringify({ userId: user.id, fpHash: fingerprintHash }), { EX: 604800 });
+      const { encryptedToken, exp, refreshToken: newRefreshToken } = await tokenIssuer().rotateSession(user, role.name, req, parsed, refreshToken);
       res.cookie('refreshToken', newRefreshToken, {
         httpOnly: true,
         secure: true,
@@ -651,9 +610,7 @@ const authController = {
                   expiry_date: credentials.expiry_date ? new Date(credentials.expiry_date) : null,
                   updated_at: new Date()
                 });
-                const { encryptedToken, exp, fingerprintHash } = generateEncryptedAccessToken(user, role.name, req, deviceId);
-                const refreshToken = generateRefreshToken();
-                await redisClient.set(`refresh:${refreshToken}`, JSON.stringify({ userId: user.id, fpHash: fingerprintHash }), { EX: 604800 });
+                const { encryptedToken, exp, refreshToken } = await tokenIssuer().issueLoginSession(user, role.name, req, deviceId);
                 res.cookie('refreshToken', refreshToken, {
                   httpOnly: true,
                   secure: true,
@@ -794,9 +751,7 @@ const authController = {
         console.error('JWT_SECRET is not set');
         return res.status(500).json({ message: 'Server configuration error: JWT_SECRET is missing' });
       }
-      const { encryptedToken, exp, fingerprintHash } = generateEncryptedAccessToken(user, role.name, req, deviceId);
-      const refreshToken = generateRefreshToken();
-      await redisClient.set(`refresh:${refreshToken}`, JSON.stringify({ userId: user.id, fpHash: fingerprintHash }), { EX: 604800 });
+      const { encryptedToken, exp, refreshToken } = await tokenIssuer().issueLoginSession(user, role.name, req, deviceId);
       res.cookie('refreshToken', refreshToken, {
         httpOnly: true,
         secure: true,
@@ -826,6 +781,17 @@ const authController = {
     }
   },
 
+  // GET /api/auth/session - the caller's own active session and recent sign-in events (no raw device ids).
+  async getSession(req, res) {
+    try {
+      const reg = defaultRegistry();
+      const [current, events] = await Promise.all([reg.current(req.user.userId), reg.recentEvents(req.user.userId, 20)]);
+      return res.json({ thisSessionId: req.user.sid || null, current, events, singleSession: reg.enforced(req.user.role) });
+    } catch (error) {
+      return res.status(500).json({ message: 'Could not load session information' });
+    }
+  },
+
   async logout(req, res) {
     const encryptedToken = req.cookies.accessToken;
     const refreshToken = req.cookies.refreshToken;
@@ -846,6 +812,9 @@ const authController = {
       }
       if (refreshToken) {
         await redisClient.del(`refresh:${refreshToken}`);
+      }
+      if (req.user && req.user.sid) {
+        await defaultRegistry().endSession(req.user.userId, req.user.sid);
       }
       res.clearCookie('accessToken');
       res.clearCookie('refreshToken');
@@ -1166,9 +1135,7 @@ const authController = {
         console.error('JWT_SECRET is not set');
         return res.status(500).json({ message: 'Server configuration error: JWT_SECRET is missing' });
       }
-      const { encryptedToken, exp, fingerprintHash } = generateEncryptedAccessToken(user, role.name, req, deviceId);
-      const refreshToken = generateRefreshToken();
-      await redisClient.set(`refresh:${refreshToken}`, JSON.stringify({ userId: user.id, fpHash: fingerprintHash }), { EX: 604800 });
+      const { encryptedToken, exp, refreshToken } = await tokenIssuer().issueLoginSession(user, role.name, req, deviceId);
       res.cookie('refreshToken', refreshToken, {
         httpOnly: true,
         secure: true,

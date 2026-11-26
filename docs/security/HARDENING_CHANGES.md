@@ -14,6 +14,10 @@ Branch `audit/security-performance-hardening`. No business rule was changed. Not
 | 7 | A user could be signed in on any number of computers | **one active session per user**: a new login ends the previous one (access + refresh tokens rejected, `SESSION_REPLACED`); logout tombstones the session; per-user session event log; `GET /api/auth/session`; the SPA returns the old device to /login with an explanation | `SINGLE_SESSION=off`, `SINGLE_SESSION_EXEMPT_ROLES` |
 | 8 | No maintenance mode | `MAINTENANCE_MODE=on` or `touch server/MAINTENANCE_ON` -> every `/api` call answers 503, SPA shows the "System is under Security Maintenance" page, owner bypass token | `MAINTENANCE_*` |
 | 9 | 48 + 21 known vulnerable dependencies | semver-safe upgrades: server 48 -> 16 findings, frontend 21 -> 5; the rest are baselined with reasons in `ci/baselines/npm-audit-accepted.json` | - |
+| 11 | **SQL injection** in `/api/sports-attendance`, `/export`, `/export-consolidated` (9 query parameters each + `sortField`/`sortDir`/`page`/`limit`), any signed-in user. Confirmed on the clone by `perf/security/sqli-probe.mjs` (3 of 296 GET routes) | `utils/sportsAttendanceFilter`: Sequelize replacements, ORDER BY whitelist, integer paging. Same rows as before for 13/13 real filter combinations (`perf/security/sports-filter-equivalence.cjs`) | - |
+| 12 | 7 runtime packages (`bull`, `google-auth-library`, `form-data`, `luxon`, `ioredis`, `uuid`, `fontkit`) were never declared: a clean `npm ci` crashed at boot | declared at the exact versions live runs; `ci/check-undeclared-deps.mjs` in `sec-deps` | - |
+| 13 | **15 of 41 accounts use a well-known default password**, incl. 2 `admin` and 1 `SportsSuperAdmin` (email OTP is then the only real factor) | NOT changed (account data). IDs in `~/acp-stress/reports/weak-passwords.json` on the server | **owner action: force reset** |
+| 14 | **Production Redis has no password** (`.env` sets `REDIS_PASSWORD`, server ignores it); sessions and refresh tokens readable by any process on the shared host | NOT changed (shared by other apps) | **owner action: `requirepass` + update every app's env** |
 | 10 | Hard-coded fallback internal key in `electivesPortalRoutes.js`, `rust-electives-service/src/{middleware,auth}.rs` | **NOT changed** (changing would alter production behaviour) - the key is in git history, so **rotate it** and then remove the fallbacks | owner action |
 
 ## Performance changes
@@ -23,6 +27,9 @@ Branch `audit/security-performance-hardening`. No business rule was changed. Not
 | gzip compression for API responses | smaller payloads on large JSON lists |
 | `/metrics` (Prometheus) | enables Grafana |
 | `LOG_PRETTY=false` | removes synchronous pino-pretty formatting from the hot path (default unchanged) |
+| Faculty list: 3 `findByPk` per row -> 1 batched query per lookup table (`service/faculty/facultyEnricher`) | `/api/faculty` p50 393 ms -> 37 ms at 5 users (clone, on-server) |
+| Access-token AES decrypt memoised per token (`security/tokenCipher`) | was 11 % of API CPU under load |
+| `ACP_ROLE=api|worker` process split (default `all` = unchanged) + graceful shutdown | see `docs/architecture/2026-11-26-architecture-review.md` |
 
 ### Database findings (read-only statistics on production)
 * `sports_attendance`: **3.56 M** sequential scans reading 65 billion tuples; `sportsatt_devicelog1part1` 24 billion;

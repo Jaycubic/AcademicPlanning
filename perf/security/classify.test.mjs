@@ -1,7 +1,16 @@
 // node --test perf/security/classify.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classify, isSideEffectRoute } from './classify.mjs';
+import { classify, isSideEffectRoute, candidateParams, needsPerParam } from './classify.mjs';
+
+test('numeric paging params are never filled with text (it breaks the control request)', () => {
+  assert.deepEqual(candidateParams(['page', 'limit', 'search', 'offset', 'pageSize', 'per_page', 'coach_name']), ['search', 'coach_name']);
+});
+
+test('when the combined control request already fails, probe each param on its own', () => {
+  assert.equal(needsPerParam({ status: 500, body: 'syntax error' }), true);
+  assert.equal(needsPerParam({ status: 200, body: '[]' }), false);
+});
 
 test('a quote that turns a 200 into a 500 with a SQL syntax message is an injection', () => {
   const r = classify({ status: 200, body: '[]' }, { status: 500, body: '{"error":"syntax error at or near \\"x\\""}' });

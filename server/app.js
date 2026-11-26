@@ -4,6 +4,9 @@ const cors = require('cors');
 const bodyParser = require("body-parser");
 const cron = require("node-cron");
 require('dotenv').config();
+// Process role (runtime/role.js): ACP_ROLE=all (default, unchanged) | api | worker
+const ROLE = require('./runtime/role').resolveRole();
+const { createShutdown } = require('./runtime/shutdown');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -62,8 +65,8 @@ const { startGraduationProjectCourseCronJob } = require('./cron/updatePgGraduati
 
 
 // Import and start background workers
-require('./workers/importWorker');
-require('./workers/repairWorker');
+if (ROLE.background) require('./workers/importWorker');
+if (ROLE.background) require('./workers/repairWorker');
 
 const EmployeeRoute = require("./routes/employeeRoutes.js");
 const authRoutes = require('./routes/authRoutes.js');
@@ -138,8 +141,8 @@ const photoPortalRoutes = require('./routes/photoPortalRoutes.js');
 const masterClassPortalRoutes = require('./routes/masterClassPortalRoutes.js');
 const creditsAuditingRoutes = require('./routes/creditsAuditingRoutes');
 // BullMQ worker: runs in-process so the Express + Worker share one PM2 slot
-require('./workers/certificatesWorker');
-require('./workers/feedbackImportWorker');
+if (ROLE.background) require('./workers/certificatesWorker');
+if (ROLE.background) require('./workers/feedbackImportWorker');
 
 // Ensure new communication models are registered with Sequelize before sync()
 require('./models/EmailConfiguration');
@@ -274,7 +277,7 @@ app.use('/api/foundationcoreplanning', foundationCorePlanningRoutes);
 
 // ===== PLANNING ENGINE (Phase 1 owns this block; others only edit their own route file) =====
 require('./models/planning');                       // registers plan_* models before sequelize.sync()
-require('./workers/planningWorker');
+if (ROLE.background) require('./workers/planningWorker');
 app.use('/api/planning', require('./routes/planningGenerationRoutes'));
 app.use('/api/planning', require('./routes/planningGenerationSummaryRoutes'));
 app.use('/api/planning', require('./routes/planningGuideRoutes'));
@@ -373,50 +376,69 @@ app.get("/", (req, res) => {
 let _server; // will hold our running server
 
 // Function to start server
+// All cron jobs (cache warmers, audits, sync). Run only by the `all` or `worker` role.
+function startBackgroundJobs() {
+  startCronJob();
+  startAnnexureCronJob();
+  startFacultyCronJob();
+  startCacheCron();
+  startCacheCronClassroom();
+  startStudent();
+  startcacheMidTermFacultyFeedback();
+  startmigrateSportsStudentUniqueScheduleCron();
+  startSportsRegisteredStudentsCron();
+  scheduleSportsStudentTrackingAudit(cron);
+  startGenerateSportsAttendanceCron();
+  startMasterClassBoostCronJob();
+  startCacheSportsAttendanceCron();
+  startCacheCronDegreeProgressAudit();
+  startBatchAcademicYearsCron();
+  startPgBatchAcademicYearsCron();
+  startUokAuditingCron();
+  startSportsAuditingCron();
+  startMandatoryCoursesCacheCron();
+  startCacheFoundationCorePlanning();
+  startFoundationCoursesCacheCron();
+  startPgExperientialCoursesCacheCron();
+  startCleanupGeneratedPdfsCron();
+  startPrereqCronJob();
+  startPgCoreCoursesCacheCron();
+  startLiberalEdCronJob();
+  startCapstoneCourseCronJob();
+  startPgSpecializationCourseCronJob();
+  startExperientialLearningCronJob();
+  startPgElectiveCourseCronJob();
+  startGraduationProjectCourseCronJob();
+}
+
 const startServer = async () => {
   await sequelize.sync();
-  await auditSportsStudentTracking();
+  if (ROLE.background) await auditSportsStudentTracking();
+  if (!ROLE.http) {
+    startBackgroundJobs();
+    logger.info({ role: ROLE.role }, 'Background worker running (no HTTP listener)');
+    return null;
+  }
   const PORT = process.env.PORT || 5050;
   _server = server.listen(PORT, '0.0.0.0', () => {
-    startCronJob();
-    startAnnexureCronJob();
-    startFacultyCronJob();
-    startCacheCron();
-    startCacheCronClassroom();
-    startStudent();
-    startcacheMidTermFacultyFeedback();
-    startmigrateSportsStudentUniqueScheduleCron();
-    startSportsRegisteredStudentsCron();
-    scheduleSportsStudentTrackingAudit(cron);
-    startGenerateSportsAttendanceCron();
-    startMasterClassBoostCronJob();
-    startCacheSportsAttendanceCron();
-    startCacheCronDegreeProgressAudit();
-    startBatchAcademicYearsCron();
-    startPgBatchAcademicYearsCron();
-    startUokAuditingCron();
-    startSportsAuditingCron();
-    startMandatoryCoursesCacheCron();
-    startCacheFoundationCorePlanning();
-    startFoundationCoursesCacheCron();
-    startPgExperientialCoursesCacheCron();
-    startCleanupGeneratedPdfsCron();
-    startPrereqCronJob();
-    startPgCoreCoursesCacheCron();
-    startLiberalEdCronJob();
-    startCapstoneCourseCronJob();
-    startPgSpecializationCourseCronJob();
-    startExperientialLearningCronJob();
-    startPgElectiveCourseCronJob();
-    startGraduationProjectCourseCronJob();
-    logger.info(`Server running on port ${PORT}`);
+    if (ROLE.background) startBackgroundJobs();
+    logger.info({ role: ROLE.role }, `Server running on port ${PORT}`);
   });
   return _server;
 };
 
+// Drain in-flight requests on PM2 stop/reload instead of dropping them (stays under PM2's kill_timeout).
+const shutdown = createShutdown({
+  getServer: () => _server,
+  resources: [{ name: 'postgres', close: () => sequelize.close() }],
+  timeoutMs: Number(process.env.SHUTDOWN_TIMEOUT_MS) || 1500,
+  log: logger,
+});
+
 
 // Start server if not in test environment
 if (process.env.NODE_ENV !== 'test') {
+  shutdown.install();
   startServer().catch(err => logger.error(err, 'Server start error'));
 }
 

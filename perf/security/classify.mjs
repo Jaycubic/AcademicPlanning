@@ -13,6 +13,18 @@ export function classify(base, probe) {
 
 const SIDE_EFFECT = /(sync|send|e?mail|import|rebuild|\/run\b|trigger|generate|refresh|google|sheet|drive|webhook|notify|backup|migrate|repair|clean|delete|reset|logout|bypass|approve|publish|electives-portal|photo-portal|masterclass-portal|download-all|zip)/i;
 
+const NUMERIC_PAGING = /^(page|limit|offset|per_?page|page_?size|size)$/i;
+
+/** Params worth filling with text: numeric paging params would make the control request itself fail. */
+export function candidateParams(names) {
+  return names.filter((n) => !NUMERIC_PAGING.test(n));
+}
+
+/** The combined control failed on its own, so a combined comparison proves nothing: go param by param. */
+export function needsPerParam(control) {
+  return control.status >= 500;
+}
+
 export function isSideEffectRoute(p) {
   return SIDE_EFFECT.test(p);
 }

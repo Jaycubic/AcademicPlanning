@@ -1,10 +1,11 @@
 // server/controllers/sportsMasterClassQrCodeController.js
 const fs = require('fs');
-const path = require('path');
+const path = require('path');
+const { CONTROLLERS_DIR } = require('../runtime/paths'); // was __dirname (server/controllers)
 const SportsMasterClassQrCode = require('../models/SportsMasterClassQrCode');
 const logger = require('../utils/logger');
 
-const QR_UPLOAD_DIR = process.env.MASTERCLASS_QR_UPLOAD_DIR || path.join(__dirname, '../public/masterclass-qr');
+const QR_UPLOAD_DIR = process.env.MASTERCLASS_QR_UPLOAD_DIR || path.join(CONTROLLERS_DIR, '../public/masterclass-qr');
 
 // Ensure upload directory exists
 try {

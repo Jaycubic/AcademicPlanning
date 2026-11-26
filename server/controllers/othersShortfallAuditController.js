@@ -6,7 +6,8 @@ const SpecilizationCoursesPrereq = require('../models/SpecilizationCoursesPrereq
 const OthersShortfall = require('../models/OthersShortfall');
 const NegativePrerequisite = require('../models/NegativePrerequisite');
 const { Worker } = require('worker_threads');
-const path = require('path');
+const path = require('path');
+const { CONTROLLERS_DIR } = require('../runtime/paths'); // was __dirname (server/controllers)
 const auditEngine = require('../service/audit/auditEngine');
 const { buildCohortFilter } = require('../utils/cohortFilter');
 
@@ -107,7 +108,7 @@ const othersShortfallAuditController = {
             // LAUNCH DUPLICATE WORKER IN PARALLEL
             console.log(`[OthersShortfall] Spawning Background Worker: Duplicate Course Checker`);
             const duplicateWorkerPromise = new Promise((resolve, reject) => {
-                const worker = new Worker(path.join(__dirname, '../workers/duplicateCourseWorker.js'), {
+                const worker = new Worker(path.join(CONTROLLERS_DIR, '../workers/duplicateCourseWorker.js'), {
                     workerData: { batch, academicYear, semester }
                 });
                 worker.on('message', resolve);
@@ -120,7 +121,7 @@ const othersShortfallAuditController = {
             // LAUNCH NEGATIVE PREREQ WORKER IN PARALLEL
             console.log(`[OthersShortfall] Spawning Background Worker: Negative Prereq Checker`);
             const negativeWorkerPromise = new Promise((resolve, reject) => {
-                const worker = new Worker(path.join(__dirname, '../workers/negativePrereqWorker.js'), {
+                const worker = new Worker(path.join(CONTROLLERS_DIR, '../workers/negativePrereqWorker.js'), {
                     workerData: { batch, academicYear, semester }
                 });
                 worker.on('message', resolve);

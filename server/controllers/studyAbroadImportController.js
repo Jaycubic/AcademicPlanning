@@ -1,6 +1,7 @@
 // server/controllers/studyAbroadImportController.js
 const { spawn } = require('child_process');
-const path = require('path');
+const path = require('path');
+const { CONTROLLERS_DIR } = require('../runtime/paths'); // was __dirname (server/controllers)
 const fs = require('fs');
 const multer = require('multer');
 const { Op, QueryTypes } = require('sequelize');
@@ -29,7 +30,7 @@ async function findUserRowWithRefreshToken() {
 // Configure multer for file uploads
 const storage = multer.diskStorage({
     destination: (req, file, cb) => {
-        const tempDir = path.join(__dirname, '../temp/uploads');
+        const tempDir = path.join(CONTROLLERS_DIR, '../temp/uploads');
         if (!fs.existsSync(tempDir)) {
             fs.mkdirSync(tempDir, { recursive: true });
         }
@@ -58,7 +59,7 @@ const studyAbroadImportController = {
             }
 
             const filePath = req.file.path;
-            const pythonScript = path.join(__dirname, '../scripts/study_abroad_bulk_import.py');
+            const pythonScript = path.join(CONTROLLERS_DIR, '../scripts/study_abroad_bulk_import.py');
             const pythonCmd = process.platform === 'win32' ? 'python' : 'python3';
 
             console.log(`[StudyAbroadImport] Starting process for file: ${filePath}`);

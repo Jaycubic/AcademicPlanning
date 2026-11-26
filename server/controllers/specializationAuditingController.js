@@ -248,8 +248,9 @@ const specializationAuditingController = {
       // --- Background Worker: Clean Trailing Hashes from Course Codes ---
       try {
         const { Worker } = require('worker_threads');
-        const path = require('path');
-        const cleanupWorkerPath = path.join(__dirname, '../workers/cleanCourseCodesWorker.js');
+        const path = require('path');
+const { CONTROLLERS_DIR } = require('../runtime/paths'); // was __dirname (server/controllers)
+        const cleanupWorkerPath = path.join(CONTROLLERS_DIR, '../workers/cleanCourseCodesWorker.js');
         const cleaner = new Worker(cleanupWorkerPath, { workerData: { batch } });
         cleaner.on('error', (err) => console.error('[CleanCourseCodesWorker Background] Error:', err));
         // Note: We don't await this, it runs in parallel so the current user isn't blocked.

@@ -55,12 +55,16 @@ async function one(ep, rec, h) {
   rec.add(ep.name, performance.now() - t0, status, bytes);
 }
 
+// Each step brings NEW users (fresh source IPs): one simulated user must not accumulate every step's
+// requests and trip the API's per-IP limit (2000 / 15 min) - a faster server would otherwise "fail" for it.
+let stepNo = 0;
 async function runStep(vus) {
+  stepNo += 1;
   const rec = new Recorder(50000);
   const until = Date.now() + stepMs;
   const t0 = Date.now();
   await Promise.all(Array.from({ length: vus }, async (_, i) => {
-    const h = vuHeaders(i + 1);
+    const h = vuHeaders(stepNo * 4096 + i + 1);
     while (Date.now() < until) await one(pick(), rec, h);
   }));
   const wall = Date.now() - t0;

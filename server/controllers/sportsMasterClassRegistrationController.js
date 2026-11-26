@@ -524,7 +524,8 @@ const sportsMasterClassRegistrationController = {
     try {
       const { id } = req.params;
       const fs = require('fs');
-      const path = require('path');
+      const path = require('path');
+const { CONTROLLERS_DIR } = require('../runtime/paths'); // was __dirname (server/controllers)
 
       const processing = await SportsMasterClassPaymentProcessing.findOne({
         where: { registration_id: id },
@@ -541,13 +542,13 @@ const sportsMasterClassRegistrationController = {
         rawPath ? (path.isAbsolute(rawPath) ? rawPath : null) : null,
         rawPath ? path.resolve(process.cwd(), rawPath) : null,
         rawPath ? path.resolve(process.cwd(), 'uploads/masterclass', rawPath) : null,
-        rawPath ? path.resolve(__dirname, '../../rust-masterclass-service', rawPath) : null,
-        rawPath ? path.resolve(__dirname, '../../rust-masterclass-service/uploads/masterclass', rawPath) : null,
-        path.resolve(__dirname, '../../rust-masterclass-service/uploads/masterclass/permanent', fileName),
-        path.resolve(__dirname, '../../rust-masterclass-service/uploads/masterclass/staging', fileName),
-        path.resolve(__dirname, '../../rust-masterclass-service/permanent', fileName),
-        path.resolve(__dirname, '..', rawPath || ''),
-        path.resolve(__dirname, '../..', rawPath || ''),
+        rawPath ? path.resolve(CONTROLLERS_DIR, '../../rust-masterclass-service', rawPath) : null,
+        rawPath ? path.resolve(CONTROLLERS_DIR, '../../rust-masterclass-service/uploads/masterclass', rawPath) : null,
+        path.resolve(CONTROLLERS_DIR, '../../rust-masterclass-service/uploads/masterclass/permanent', fileName),
+        path.resolve(CONTROLLERS_DIR, '../../rust-masterclass-service/uploads/masterclass/staging', fileName),
+        path.resolve(CONTROLLERS_DIR, '../../rust-masterclass-service/permanent', fileName),
+        path.resolve(CONTROLLERS_DIR, '..', rawPath || ''),
+        path.resolve(CONTROLLERS_DIR, '../..', rawPath || ''),
         rawPath ? path.resolve('/opt/View/AcademicPlanning/rust-masterclass-service', rawPath) : null,
         rawPath ? path.resolve('/opt/View/AcademicPlanning/rust-masterclass-service/uploads/masterclass', rawPath) : null,
         path.resolve('/opt/View/AcademicPlanning/rust-masterclass-service/uploads/masterclass/permanent', fileName),
@@ -559,8 +560,8 @@ const sportsMasterClassRegistrationController = {
       const exts = ['.jpg', '.jpeg', '.png', '.webp'];
       for (const ext of exts) {
         candidates.push(
-          path.resolve(__dirname, `../../rust-masterclass-service/uploads/masterclass/permanent/${id}${ext}`),
-          path.resolve(__dirname, `../../rust-masterclass-service/permanent/${id}${ext}`),
+          path.resolve(CONTROLLERS_DIR, `../../rust-masterclass-service/uploads/masterclass/permanent/${id}${ext}`),
+          path.resolve(CONTROLLERS_DIR, `../../rust-masterclass-service/permanent/${id}${ext}`),
           path.resolve(`/opt/View/AcademicPlanning/rust-masterclass-service/uploads/masterclass/permanent/${id}${ext}`),
           path.resolve(`/opt/View/AcademicPlanning/rust-masterclass-service/permanent/${id}${ext}`)
         );

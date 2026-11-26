@@ -1,6 +1,7 @@
 // server/controllers/excelImportController.js
 const { spawn } = require('child_process');
-const path = require('path');
+const path = require('path');
+const { CONTROLLERS_DIR } = require('../runtime/paths'); // was __dirname (server/controllers)
 const fs = require('fs');
 const multer = require('multer');
 const repairQueue = require('../queues/repairQueue');
@@ -8,7 +9,7 @@ const repairQueue = require('../queues/repairQueue');
 // Configure multer for file uploads
 const storage = multer.diskStorage({
     destination: (req, file, cb) => {
-        const tempDir = path.join(__dirname, '../temp/uploads');
+        const tempDir = path.join(CONTROLLERS_DIR, '../temp/uploads');
         if (!fs.existsSync(tempDir)) {
             fs.mkdirSync(tempDir, { recursive: true });
         }
@@ -43,7 +44,7 @@ const excelImportController = {
             }
 
             const filePath = req.file.path;
-            const pythonScript = path.join(__dirname, '../scripts/excel_bulk_import.py');
+            const pythonScript = path.join(CONTROLLERS_DIR, '../scripts/excel_bulk_import.py');
             const pythonCmd = process.platform === 'win32' ? 'python' : 'python3';
 
             console.log(`[ExcelImport] Starting process for file: ${filePath}`);

@@ -1,7 +1,8 @@
 const SpecilizationCoursesPrereq = require('../models/SpecilizationCoursesPrereq');
 const { google } = require('googleapis');
 const { OAuth2Client } = require('google-auth-library');
-const path = require('path');
+const path = require('path');
+const { CONTROLLERS_DIR } = require('../runtime/paths'); // was __dirname (server/controllers)
 const fs = require('fs');
 const { spawn } = require('child_process');
 const { Op, QueryTypes } = require('sequelize');
@@ -103,11 +104,11 @@ class SpecsCoursePreqController {
                 return paddedRow.join(',');
             }).join('\n');
 
-            const tempFilePath = path.join(__dirname, '../temp_import_specs.csv');
+            const tempFilePath = path.join(CONTROLLERS_DIR, '../temp_import_specs.csv');
             fs.writeFileSync(tempFilePath, csvContent);
 
             // Trigger Python bulk import
-            const scriptPath = path.join(__dirname, '../scripts/bulk_import_specs_prereq.py');
+            const scriptPath = path.join(CONTROLLERS_DIR, '../scripts/bulk_import_specs_prereq.py');
             
             // Clear existing data first? User didn't specify, but usually import replaces or appends.
             // For now, let's append as it's safer, but usually these sheets are source of truth.

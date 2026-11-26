@@ -1,6 +1,7 @@
 // server/controllers/FacultyProfileController.js
 const fs = require('fs');
-const path = require('path');
+const path = require('path');
+const { CONTROLLERS_DIR } = require('../runtime/paths'); // was __dirname (server/controllers)
 const multer = require('multer');
 const Faculty = require('../models/Faculty');
 const School = require('../models/School');
@@ -10,7 +11,7 @@ const User = require('../models/User');
 const { Op } = require('sequelize');
 
 // ─── Upload folder paths ────────────────────────────────────────────────────
-const BASE_UPLOAD_DIR   = path.join(__dirname, '..', 'uploads');
+const BASE_UPLOAD_DIR   = path.join(CONTROLLERS_DIR, '..', 'uploads');
 const ATTACHMENTS_DIR   = path.join(BASE_UPLOAD_DIR, 'VisitingFacultyAttachments');
 const PHOTO_DIR         = path.join(BASE_UPLOAD_DIR, 'VisitingFacultyPhoto');
 const CHEQUES_DIR       = path.join(BASE_UPLOAD_DIR, 'VisitingFacultyCheques');

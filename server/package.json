@@ -39,7 +39,7 @@
     "googleapis": "^148.0.0",
     "helmet": "^8.1.0",
     "http-proxy-middleware": "^2.x",
-    "ioredis": "5.10.1",
+    "ioredis": "6.1.0",
     "jsonwebtoken": "^9.0.0",
     "luxon": "3.7.2",
     "moment": "^2.30.1",

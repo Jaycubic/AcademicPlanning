@@ -21,7 +21,7 @@ futures-util     = "0.3"
 sqlx = { version = "0.7", features = ["runtime-tokio-rustls", "mysql", "chrono"] }
 
 # ── Redis connection pool ─────────────────────────────────────────────────────
-deadpool-redis   = { version = "0.14", features = ["rt_tokio_1"] }
+deadpool-redis   = { version = "0.23", features = ["rt_tokio_1"] }
 redis            = { version = "0.24", features = ["aio", "tokio-comp"] }
 
 # ── JWT ───────────────────────────────────────────────────────────────────────

@@ -29,7 +29,7 @@ serde_json      = "1"
 
 # ── Date & Numbers ────────────────────────────────────────────────────────────
 chrono          = { version = "0.4", features = ["serde"] }
-bigdecimal      = { version = "0.3", features = ["serde"] }
+bigdecimal      = { version = "0.4", features = ["serde"] }
 uuid            = { version = "1", features = ["v4", "serde"] }
 
 # ── Logging & Utilities ───────────────────────────────────────────────────────

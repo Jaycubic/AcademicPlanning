@@ -1,0 +1,1823 @@
+// src/components/TaskManager.jsx (UPDATED - Fixed edit modal rendering for timings by switching to 24-hour format for consistency with backend expectations; enhanced getTimeDate to robustly parse both legacy 12hr and new 24hr formats during transition; fixed update not working by calling updateAssignees after updateTask in edit mode to ensure assignees are refreshed; fixed deletion double-message issue by gracefully handling 404 in loadComments (closes modal, sets empty comments, no extra toast) to prevent "activity not found" toast after deletion if comment modal was open or raced; kept all other features, animations, and logic intact.)
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { io } from "socket.io-client";
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  Box,
+  Tabs,
+  TabList,
+  TabPanels,
+  Tab,
+  TabPanel,
+  SimpleGrid,
+  Card,
+  CardBody,
+  CardHeader,
+  IconButton,
+  Table as ChakraTable,
+  Thead,
+  Tbody,
+  Tr,
+  Th,
+  Td,
+  Modal,
+  ModalOverlay,
+  ModalContent,
+  ModalHeader,
+  ModalCloseButton,
+  ModalBody,
+  ModalFooter,
+  Button,
+  Icon,
+  Text,
+  VStack,
+  HStack,
+  Input,
+  Textarea,
+  Select as ChakraSelect,
+  useDisclosure,
+  useColorModeValue,
+  useToast,
+  Badge,
+  Flex,
+  Grid,
+  GridItem,
+  FormControl,
+  FormLabel,
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+  PopoverArrow,
+  PopoverBody,
+  PopoverHeader,
+  Portal,
+  Skeleton,
+  Tag,
+  TagLabel,
+  Switch,
+  FormHelperText,
+  Alert,
+  AlertIcon,
+  AlertDescription,
+  AlertTitle,
+  Radio,
+  RadioGroup,
+  Stack,
+  Checkbox,
+  CheckboxGroup,
+  Divider,
+} from '@chakra-ui/react';
+import {
+  PlusIcon,
+  UserIcon,
+  ClipboardDocumentCheckIcon,
+  MagnifyingGlassIcon,
+  CheckIcon,
+  XMarkIcon,
+  PencilSquareIcon,
+  PlayIcon,
+  InformationCircleIcon,
+  EyeIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  ClockIcon,
+  CalendarIcon,
+  ArrowPathIcon, // Replaced RepeatIcon with ArrowPathIcon (exists in outline)
+} from '@heroicons/react/24/outline';
+import { Pie } from 'react-chartjs-2';
+import { Chart as ChartJS, ArcElement, Tooltip, Legend } from 'chart.js';
+import DatePicker from 'react-datepicker';
+import 'react-datepicker/dist/react-datepicker.css';
+import AsyncSelect from 'react-select/async';
+import ReactQuill from 'react-quill';
+import 'react-quill/dist/quill.snow.css';
+import PageHeader from '../../../components/layout/PageHeader'; // Assume this exists
+import { taskService } from '../services/taskService';
+import { authService } from '../../../services/authService';
+import { format, addDays, addWeeks, addMonths, addYears, startOfWeek, isAfter, isBefore } from 'date-fns';
+ChartJS.register(ArcElement, Tooltip, Legend);
+const MotionCard = motion(Card);
+const MotionBox = motion(Box);
+const COLORS = {
+  primary: '#2563eb',
+  secondary: '#f59e0b',
+  accent: '#6366f1',
+  success: '#059669',
+  warning: '#f97316',
+  danger: '#dc2626',
+  lightBg: '#f9fafb',
+  textPrimary: '#111827',
+  textSecondary: '#6b7280',
+  white: '#ffffff',
+  border: '#e5e7eb',
+  gray: '#6b7280',
+};
+const statusColors = {
+  assigned: COLORS.primary,
+  'in_progress': COLORS.secondary,
+  'pending_review': COLORS.accent,
+  completed: COLORS.success,
+  'rejected_redo': COLORS.warning,
+};
+const statusOrder = ['assigned', 'in_progress', 'pending_review', 'completed', 'rejected_redo'];
+const Shimmer = () => (
+  <Box
+    position="absolute"
+    top={0}
+    left="-150%"
+    height="100%"
+    width="150%"
+    background="linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent)"
+    animation="shimmer 2s infinite"
+  />
+);
+const SkeletonRow = ({ numCols }) => (
+  <Tr>
+    {[...Array(numCols)].map((_, i) => (
+      <Td key={`skeleton-${i}`} borderColor="gray.200">
+        <Box position="relative" overflow="hidden" borderRadius="md">
+          <Skeleton height="20px" />
+          <Shimmer />
+        </Box>
+      </Td>
+    ))}
+  </Tr>
+);
+const SkeletonStatusColumn = () => (
+  <Card
+    bg={useColorModeValue(COLORS.white, 'gray.700')}
+    border="1px solid"
+    borderColor={useColorModeValue(COLORS.border, 'gray.600')}
+    borderRadius="lg"
+    p={0}
+    minH="400px"
+    flexShrink={0}
+    minW="280px"
+  >
+    <CardHeader pb={2}>
+      <Flex justify="space-between">
+        <Skeleton height="20px" width="100px" />
+        <HStack>
+          <Skeleton height="20px" width="20px" borderRadius="full" />
+          <Skeleton height="20px" width="20px" />
+        </HStack>
+      </Flex>
+    </CardHeader>
+    <CardBody p={4}>
+      <Box height="500px" width="100%" overflowY="auto">
+        <ChakraTable>
+          <Thead>
+            <Tr>
+              <Th><Skeleton height="20px" /></Th>
+            </Tr>
+          </Thead>
+          <Tbody>
+            {[...Array(3)].map((_, i) => (
+              <SkeletonRow key={`sk-col-${i}`} numCols={1} />
+            ))}
+          </Tbody>
+        </ChakraTable>
+      </Box>
+    </CardBody>
+  </Card>
+);
+const ActivityCard = ({ activity, onStatusUpdate, onDelete, onEdit, onComment, userEmail, userId, toast }) => {
+  const [isEditing, setIsEditing] = useState(false);
+  const [commentOpen, setCommentOpen] = useState(false);
+  const [newComment, setNewComment] = useState('');
+  const [comments, setComments] = useState([]);
+  const [localStatus, setLocalStatus] = useState(activity.status);
+  const [isLoading, setIsLoading] = useState(false);
+  const [showStatusPopover, setShowStatusPopover] = useState(false);
+  const { isOpen: deleteConfirmOpen, onOpen: onDeleteConfirmOpen, onClose: onDeleteConfirmClose } = useDisclosure();
+  // Permissions
+  const isAllocatorForActivity = activity.allocator_id === userId;
+  const canEditDelete = isAllocatorForActivity;
+  const canChangeToAssigneeStatuses = !isAllocatorForActivity;
+  const canChangeToAllocatorStatuses = isAllocatorForActivity;
+  const availableStatuses = [];
+  if (canChangeToAssigneeStatuses) {
+    availableStatuses.push('in_progress', 'pending_review');
+  }
+  if (canChangeToAllocatorStatuses) {
+    availableStatuses.push('completed', 'rejected_redo');
+  }
+  // Load comments on modal open
+  const loadComments = useCallback(async () => {
+    try {
+      const taskData = await taskService.getTaskById(activity.id);
+      setComments(taskData.comments || []);
+    } catch (error) {
+      if (error.response?.status === 404) {
+        // Gracefully handle if activity deleted (e.g., race condition)
+        setComments([]);
+        setCommentOpen(false);
+      } else {
+        toast({ title: 'Error loading comments', status: 'error', duration: 2000 });
+      }
+    }
+  }, [activity.id, toast]);
+  useEffect(() => {
+    if (commentOpen) {
+      loadComments();
+    }
+  }, [commentOpen, loadComments]);
+  const handleStatusChange = async (newStatus) => {
+    if (isLoading || availableStatuses.indexOf(newStatus) === -1) return;
+    const previousStatus = localStatus;
+    setLocalStatus(newStatus);
+    setIsLoading(true);
+    try {
+      await taskService.updateTaskStatus(activity.id, newStatus);
+      onStatusUpdate(activity.id, newStatus);
+      toast({ title: 'Status Updated', status: 'success', duration: 2000 });
+    } catch (error) {
+      setLocalStatus(previousStatus);
+      const errorMsg = error.response?.data?.message || 'Error Updating Status';
+      toast({ title: errorMsg, status: 'error', duration: 3000 });
+    } finally {
+      setIsLoading(false);
+    }
+    setShowStatusPopover(false);
+  };
+  const handleCommentSubmit = async () => {
+    if (!newComment.trim()) return;
+    try {
+      const response = await taskService.addComment(activity.id, newComment);
+      setComments(prev => [...prev, response.comment]);
+      setNewComment('');
+      toast({ title: 'Comment Added', status: 'success', duration: 2000 });
+    } catch (error) {
+      toast({ title: 'Error Adding Comment', status: 'error', duration: 2000 });
+    }
+  };
+  const handleDeleteConfirm = async () => {
+    try {
+      await taskService.deleteTask(activity.id);
+      onDelete(activity.id);
+      toast({ title: 'Activity Deleted', status: 'success', duration: 2000 });
+    } catch (error) {
+      console.error('Delete error:', error); // For debugging
+      const errorMsg = error.response?.data?.message || 'Error Deleting Activity';
+      toast({ title: errorMsg, status: 'error', duration: 3000 });
+    }
+    onDeleteConfirmClose();
+  };
+  const handleEdit = () => {
+    onEdit(activity);
+  };
+  const isOverdue = activity.end_date && new Date(`${activity.end_date}T${activity.end_time || '23:59'}:00`) < new Date() && localStatus !== 'completed';
+  return (
+    <>
+      <Card
+        bg={useColorModeValue(COLORS.white, 'gray.700')}
+        border="1px solid"
+        borderColor={useColorModeValue(COLORS.border, 'gray.600')}
+        borderRadius="lg"
+        shadow="sm"
+        mb={4}
+        textAlign="left"
+        position="relative"
+      >
+        <CardHeader pb={2}>
+          <Text fontSize="lg" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>{activity.title}</Text>
+          <Badge mt={2} bg={statusColors[localStatus]} color="white">{localStatus.replace('_', ' ').toUpperCase()}</Badge>
+          {isOverdue && <Badge ml={2} bg={COLORS.danger} color="white">Overdue</Badge>}
+          <Text mt={2} fontSize="sm" color={useColorModeValue(COLORS.textSecondary, 'gray.300')}>
+            <Icon as={CalendarIcon} boxSize={3} mr={1} />Due: {activity.end_date} {activity.end_time && `at ${activity.end_time}`}
+          </Text>
+          {activity.assignees && activity.assignees.length > 0 && (
+            <HStack mt={1} wrap="wrap">
+              {activity.assignees.map((assignee, idx) => (
+                <Tag key={`assignee-tag-${activity.id}-${idx}`} size="sm" bg={COLORS.primary} color="white">
+                  <TagLabel>{assignee.username}</TagLabel>
+                </Tag>
+              ))}
+            </HStack>
+          )}
+        </CardHeader>
+        <CardBody pt={0}>
+          <div dangerouslySetInnerHTML={{ __html: activity.description || '' }} style={{ fontSize: '0.875rem', color: useColorModeValue(COLORS.textSecondary, 'gray.300'), marginBottom: '0.5rem' }} />
+          <Flex justify="center" gap={2}>
+            {availableStatuses.length > 0 && (
+              <Popover isOpen={showStatusPopover} onClose={() => setShowStatusPopover(false)}>
+                <PopoverTrigger>
+                  <IconButton
+                    aria-label="Update Status"
+                    icon={<Icon as={PlayIcon} />}
+                    size="sm"
+                    isDisabled={isLoading}
+                    onClick={() => setShowStatusPopover(!showStatusPopover)}
+                  />
+                </PopoverTrigger>
+                <Portal>
+                  <PopoverContent>
+                    <PopoverArrow />
+                    <PopoverHeader>Allowed Statuses Only</PopoverHeader>
+                    <PopoverBody>
+                      {availableStatuses.map((s) => (
+                        <Button
+                          key={`status-btn-${s}`}
+                          variant="ghost"
+                          w="full"
+                          onClick={() => handleStatusChange(s)}
+                          isDisabled={isLoading}
+                        >
+                          {s.replace('_', ' ')}
+                        </Button>
+                      ))}
+                    </PopoverBody>
+                  </PopoverContent>
+                </Portal>
+              </Popover>
+            )}
+            {canEditDelete && (
+              <>
+                <IconButton
+                  aria-label="Edit"
+                  icon={<Icon as={PencilSquareIcon} />}
+                  size="sm"
+                  isDisabled={isLoading}
+                  onClick={handleEdit}
+                />
+                <IconButton
+                  aria-label="Delete"
+                  icon={<Icon as={XMarkIcon} />}
+                  size="sm"
+                  colorScheme="red"
+                  variant="ghost"
+                  isDisabled={isLoading}
+                  onClick={onDeleteConfirmOpen}
+                />
+              </>
+            )}
+            <IconButton
+              aria-label="Comment"
+              icon={<Icon as={InformationCircleIcon} />}
+              size="sm"
+              isDisabled={isLoading}
+              onClick={() => setCommentOpen(true)}
+            />
+          </Flex>
+        </CardBody>
+        <Modal isOpen={commentOpen} onClose={() => setCommentOpen(false)} size="lg">
+          <ModalOverlay />
+          <ModalContent>
+            <ModalHeader>Comments for {activity.title}</ModalHeader>
+            <ModalCloseButton />
+            <ModalBody>
+              <VStack spacing={4} align="stretch">
+                {comments.length > 0 ? (
+                  comments.map((c) => (
+                    <Box key={c.id} p={3} bg="gray.50" borderRadius="md" border="1px solid" borderColor="gray.200">
+                      <HStack justify="space-between" mb={1}>
+                        <Text fontWeight="bold">{c.commenter?.username || 'Unknown'}</Text>
+                        <Text fontSize="sm" color="gray.500">{format(new Date(c.created_at), 'MMM dd, yyyy HH:mm')}</Text>
+                      </HStack>
+                      <Text>{c.comment}</Text>
+                    </Box>
+                  ))
+                ) : (
+                  <Text color="gray.500" textAlign="center">No comments yet. Be the first to add one!</Text>
+                )}
+                <Divider mt={4} mb={2} />
+                <FormControl>
+                  <FormLabel>Add New Comment</FormLabel>
+                  <ReactQuill theme="snow" value={newComment} onChange={setNewComment} placeholder="Enter your comment..." />
+                </FormControl>
+              </VStack>
+            </ModalBody>
+            <ModalFooter>
+              <Button variant="ghost" mr={3} onClick={() => { setCommentOpen(false); setNewComment(''); }}>
+                Close
+              </Button>
+              <Button onClick={handleCommentSubmit} isDisabled={isLoading || !newComment.trim()} colorScheme="blue">
+                Submit Comment
+              </Button>
+            </ModalFooter>
+          </ModalContent>
+        </Modal>
+        {/* Delete Confirmation */}
+        <Modal isOpen={deleteConfirmOpen} onClose={onDeleteConfirmClose}>
+          <ModalOverlay />
+          <ModalContent>
+            <ModalHeader>Confirm Delete</ModalHeader>
+            <ModalCloseButton />
+            <ModalBody>
+              <Text>Are you sure you want to delete "{activity.title}"? This action cannot be undone.</Text>
+            </ModalBody>
+            <ModalFooter>
+              <Button variant="ghost" mr={3} onClick={onDeleteConfirmClose}>
+                Cancel
+              </Button>
+              <Button colorScheme="red" onClick={handleDeleteConfirm} isLoading={isLoading}>
+                Delete
+              </Button>
+            </ModalFooter>
+          </ModalContent>
+        </Modal>
+      </Card>
+    </>
+  );
+};
+const StatusColumn = ({ id, title, activities = [], onStatusUpdate, onDelete, onEdit, onComment, color, userEmail, userId, toast, showLatest = 2 }) => {
+  const { isOpen, onOpen, onClose } = useDisclosure();
+  const columnActivities = useMemo(() => activities.sort((a, b) => a.id - b.id), [activities]);
+  return (
+    <MotionCard
+      bg={useColorModeValue(COLORS.white, 'gray.700')}
+      border="1px solid"
+      borderColor={useColorModeValue(COLORS.border, 'gray.600')}
+      borderRadius="lg"
+      p={0}
+      minH="400px"
+      flexShrink={0}
+      minW="280px"
+      whileHover={{ shadow: 'md' }}
+      transition={{ duration: 0.1 }}
+    >
+      <CardHeader pb={2}>
+        <Flex justify="space-between">
+          <Text fontWeight="bold" color={color}>{title}</Text>
+          <HStack>
+            <Badge bg={color} color="white" rounded="full">{activities.length}</Badge>
+            {activities.length > showLatest && (
+              <IconButton
+                aria-label="View More"
+                icon={<Icon as={EyeIcon} />}
+                size="xs"
+                onClick={onOpen}
+                variant="ghost"
+              />
+            )}
+          </HStack>
+        </Flex>
+      </CardHeader>
+      <CardBody p={4}>
+        <Box
+          height="500px"
+          width="100%"
+          overflowY="auto"
+          sx={{
+            '&::-webkit-scrollbar': { display: 'none' },
+            'scrollbar-width': 'none',
+            'ms-overflow-style': 'none',
+          }}
+        >
+          <AnimatePresence mode="popLayout">
+            <VStack spacing={4} align="stretch">
+              {columnActivities.map((activity) => (
+                <MotionBox
+                  key={activity.id}
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -20 }}
+                  transition={{ duration: 0.2 }}
+                >
+                  <ActivityCard
+                    activity={activity}
+                    onStatusUpdate={onStatusUpdate}
+                    onDelete={onDelete}
+                    onEdit={onEdit}
+                    onComment={onComment}
+                    userEmail={userEmail}
+                    userId={userId}
+                    toast={toast}
+                  />
+                </MotionBox>
+              ))}
+            </VStack>
+          </AnimatePresence>
+        </Box>
+      </CardBody>
+      {/* Modal for View More */}
+      <Modal isOpen={isOpen} onClose={onClose} size="6xl">
+        <ModalOverlay />
+        <ModalContent>
+          <ModalHeader>{title} Activities</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            <ChakraTable variant="simple">
+              <Thead>
+                <Tr bg="linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)">
+                  <Th color="white">Title</Th>
+                  <Th color="white">Description</Th>
+                  <Th color="white">Dates/Times</Th>
+                  <Th color="white">Status</Th>
+                  <Th color="white">Assignees</Th>
+                  <Th color="white">Actions</Th>
+                </Tr>
+              </Thead>
+              <Tbody>
+                {activities.map((activity) => (
+                  <Tr key={`modal-row-${activity.id}`}>
+                    <Td>{activity.title}</Td>
+                    <Td><div dangerouslySetInnerHTML={{ __html: activity.description || '' }} /></Td>
+                    <Td>{activity.start_date} - {activity.end_date} {activity.start_time && `(${activity.start_time} - ${activity.end_time})`}</Td>
+                    <Td><Badge colorScheme={activity.status}>{activity.status}</Badge></Td>
+                    <Td>
+                      <HStack>
+                        {activity.assignees?.map((a, idx) => (
+                          <Tag key={`modal-assignee-${activity.id}-${idx}`} size="sm" colorScheme="blue">
+                            {a.username}
+                          </Tag>
+                        ))}
+                      </HStack>
+                    </Td>
+                    <Td>
+                      <Popover>
+                        <PopoverTrigger>
+                          <IconButton icon={<Icon as={InformationCircleIcon} />} size="sm" />
+                        </PopoverTrigger>
+                        <PopoverContent>
+                          <PopoverBody>
+                            {/* Status buttons with keys */}
+                            {['in_progress', 'pending_review', 'completed', 'rejected_redo'].map((s) => (
+                              <Button
+                                key={`modal-status-${s}`}
+                                variant="ghost"
+                                w="full"
+                                onClick={async () => {
+                                  try {
+                                    await taskService.updateTaskStatus(activity.id, s);
+                                    onStatusUpdate(activity.id, s);
+                                    toast({ title: 'Status Updated', status: 'success', duration: 2000 });
+                                  } catch (error) {
+                                    const errorMsg = error.response?.data?.message || 'Error Updating Status';
+                                    toast({ title: errorMsg, status: 'error', duration: 3000 });
+                                  }
+                                }}
+                              >
+                                {s.replace('_', ' ')}
+                              </Button>
+                            ))}
+                          </PopoverBody>
+                        </PopoverContent>
+                      </Popover>
+                    </Td>
+                  </Tr>
+                ))}
+              </Tbody>
+            </ChakraTable>
+          </ModalBody>
+        </ModalContent>
+      </Modal>
+    </MotionCard>
+  );
+};
+// Recurrence translation helper
+const translateRecurrence = (ruleStr) => {
+  if (!ruleStr) return 'NONE';
+  try {
+    const rule = JSON.parse(ruleStr);
+    if (!rule.frequency) return 'NONE';
+    let desc = `${rule.frequency.charAt(0).toUpperCase() + rule.frequency.slice(1)} every ${rule.interval || 1} ${rule.frequency}`;
+    if (rule.frequency === 'weekly' && rule.days && rule.days.length > 0) {
+      const days = rule.days.map(d => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ');
+      desc += ` on ${days}`;
+    } else if (rule.monthlyType) {
+      if (rule.monthlyType === 'day') {
+        desc += ` on day ${rule.day || 1}`;
+      } else {
+        const ordinals = { 1: 'first', 2: 'second', 3: 'third', 4: 'fourth', 5: 'last' };
+        const weekdays = { 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday', 6: 'Saturday', 0: 'Sunday' };
+        desc += ` the ${ordinals[rule.ordinal || 1]} ${weekdays[rule.weekday || 1]}`;
+      }
+    }
+    if (rule.ends === 'after') {
+      desc += `, after ${rule.count || 1} occurrences`;
+    } else if (rule.ends === 'until') {
+      desc += `, until ${rule.until}`;
+    } else {
+      desc += ', never ends';
+    }
+    return desc;
+  } catch {
+    return 'NONE';
+  }
+};
+// New Chakra-native RecurrencePicker Component
+const RecurrencePicker = ({ startDate, value = {}, onChange }) => {
+  const [frequency, setFrequency] = useState('daily');
+  const [interval, setInterval] = useState(1);
+  const [weeklyDays, setWeeklyDays] = useState([]);
+  const [monthlyType, setMonthlyType] = useState('day');
+  const [monthlyDay, setMonthlyDay] = useState(1);
+  const [monthlyOrdinal, setMonthlyOrdinal] = useState(1);
+  const [monthlyWeekday, setMonthlyWeekday] = useState(1);
+  const [ends, setEnds] = useState('never');
+  const [count, setCount] = useState(1);
+  const [until, setUntil] = useState('');
+  // Weekday options (0=Sunday, ..., 6=Saturday)
+  const weekdayOptions = [
+    { value: 0, label: 'Sunday' },
+    { value: 1, label: 'Monday' },
+    { value: 2, label: 'Tuesday' },
+    { value: 3, label: 'Wednesday' },
+    { value: 4, label: 'Thursday' },
+    { value: 5, label: 'Friday' },
+    { value: 6, label: 'Saturday' },
+  ];
+  const ordinalOptions = [
+    { value: 1, label: 'first' },
+    { value: 2, label: 'second' },
+    { value: 3, label: 'third' },
+    { value: 4, label: 'fourth' },
+    { value: 5, label: 'last' },
+  ];
+  // Canonical stringify for stable comparison
+  const canonicalStringify = useCallback((obj) => {
+    const sorted = Object.keys(obj).sort().reduce((acc, key) => { acc[key] = obj[key]; return acc; }, {});
+    return JSON.stringify(sorted);
+  }, []);
+  // Initialize from value prop
+  useEffect(() => {
+    if (Object.keys(value).length > 0) {
+      setFrequency(value.frequency || 'daily');
+      setInterval(value.interval || 1);
+      setWeeklyDays(value.days || []);
+      setMonthlyType(value.monthlyType || 'day');
+      if (value.monthlyType === 'day') {
+        setMonthlyDay(value.day || 1);
+      } else {
+        setMonthlyOrdinal(value.ordinal || 1);
+        setMonthlyWeekday(value.weekday || 1);
+      }
+      setEnds(value.ends || 'never');
+      setCount(value.count || 1);
+      setUntil(value.until || '');
+    }
+  }, [value]);
+  // Build rule from local states
+  const buildRule = useCallback(() => ({
+    frequency,
+    interval,
+    ...(frequency === 'weekly' && { days: weeklyDays }),
+    ...(['monthly', 'yearly'].includes(frequency) && {
+      monthlyType,
+      ...(monthlyType === 'day' ? { day: monthlyDay } : { ordinal: monthlyOrdinal, weekday: monthlyWeekday }),
+    }),
+    ends,
+    ...(ends === 'after' && { count }),
+    ...(ends === 'until' && { until }),
+  }), [frequency, interval, weeklyDays, monthlyType, monthlyDay, monthlyOrdinal, monthlyWeekday, ends, count, until]);
+  // Trigger onChange with rule only if changed (no occs, handled in parent)
+  useEffect(() => {
+    const rule = buildRule();
+    const currentValueStr = canonicalStringify(value);
+    const newRuleStr = canonicalStringify(rule);
+    if (currentValueStr !== newRuleStr) {
+      onChange(rule);
+    }
+  }, [buildRule, onChange, value, canonicalStringify]);
+  const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const getLocalDateStr = useCallback((date) => {
+    if (!date || isNaN(date.getTime())) return '';
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }, []);
+  return (
+    <VStack spacing={4} align="stretch" w="full">
+      <FormControl>
+        <FormLabel>Frequency</FormLabel>
+        <ChakraSelect value={frequency} onChange={(e) => setFrequency(e.target.value)}>
+          <option value="daily">Daily</option>
+          <option value="weekly">Weekly</option>
+          <option value="monthly">Monthly</option>
+          <option value="yearly">Yearly</option>
+        </ChakraSelect>
+      </FormControl>
+      <FormControl>
+        <FormLabel>Interval</FormLabel>
+        <Input
+          type="number"
+          min={1}
+          max={99}
+          value={interval}
+          onChange={(e) => setInterval(Math.max(1, parseInt(e.target.value) || 1))}
+          placeholder="1"
+        />
+        <FormHelperText>Every {interval} {frequency}s</FormHelperText>
+      </FormControl>
+      {frequency === 'weekly' && (
+        <FormControl>
+          <FormLabel>Days of the week</FormLabel>
+          <CheckboxGroup value={weeklyDays} onChange={(vals) => setWeeklyDays(vals.map(Number))}>
+            <HStack spacing={2} wrap="wrap">
+              {dayLabels.map((label, idx) => (
+                <Checkbox key={idx} value={idx}>
+                  {label}
+                </Checkbox>
+              ))}
+            </HStack>
+          </CheckboxGroup>
+          <FormHelperText>Select days for weekly recurrence</FormHelperText>
+        </FormControl>
+      )}
+      {['monthly', 'yearly'].includes(frequency) && (
+        <FormControl>
+          <FormLabel>Monthly/Yearly options</FormLabel>
+          <RadioGroup value={monthlyType} onChange={setMonthlyType}>
+            <Stack spacing={2}>
+              <HStack>
+                <Radio value="day" />
+                <Text>On the</Text>
+                <Input
+                  type="number"
+                  min={1}
+                  max={31}
+                  value={monthlyDay}
+                  onChange={(e) => setMonthlyDay(Math.max(1, parseInt(e.target.value) || 1))}
+                  w="80px"
+                  disabled={monthlyType !== 'day'}
+                />
+                <Text>day of the {frequency}</Text>
+              </HStack>
+              <HStack>
+                <Radio value="ordinal" />
+                <Text>The</Text>
+                <ChakraSelect
+                  value={monthlyOrdinal}
+                  onChange={(e) => setMonthlyOrdinal(parseInt(e.target.value))}
+                  w="120px"
+                  disabled={monthlyType !== 'ordinal'}
+                >
+                  {ordinalOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </ChakraSelect>
+                <ChakraSelect
+                  value={monthlyWeekday}
+                  onChange={(e) => setMonthlyWeekday(parseInt(e.target.value))}
+                  w="100px"
+                  disabled={monthlyType !== 'ordinal'}
+                >
+                  {weekdayOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </ChakraSelect>
+                <Text>of the {frequency}</Text>
+              </HStack>
+            </Stack>
+          </RadioGroup>
+        </FormControl>
+      )}
+      <FormControl>
+        <FormLabel>Ends</FormLabel>
+        <RadioGroup value={ends} onChange={setEnds}>
+          <Stack spacing={2}>
+            <Radio value="never">
+              <Text>Never</Text>
+            </Radio>
+            <HStack>
+              <Radio value="after" />
+              <Text>After</Text>
+              <Input
+                type="number"
+                min={1}
+                value={count}
+                onChange={(e) => setCount(Math.max(1, parseInt(e.target.value) || 1))}
+                w="80px"
+                disabled={ends !== 'after'}
+              />
+              <Text>occurrences</Text>
+            </HStack>
+            <HStack>
+              <Radio value="until" />
+              <Text>Until</Text>
+              <Box flex={1}>
+                <DatePicker
+                  selected={until ? new Date(until) : null}
+                  onChange={(date) => setUntil(getLocalDateStr(date))}
+                  dateFormat="MMMM d, yyyy"
+                  placeholderText="Select end date"
+                  disabled={ends !== 'until'}
+                  minDate={startDate ? new Date(startDate) : null}
+                  style={{ width: '100%' }}
+                />
+              </Box>
+            </HStack>
+          </Stack>
+        </RadioGroup>
+      </FormControl>
+    </VStack>
+  );
+};
+function TaskManager() {
+  const cmv1 = useColorModeValue(COLORS.textPrimary, 'white'); // hoisted: Rules of Hooks
+  const cmv2 = useColorModeValue('gray.50', 'gray.700'); // hoisted: Rules of Hooks
+  const cmv3 = useColorModeValue('blue.50', 'blue.800'); // hoisted: Rules of Hooks
+  const cmv4 = useColorModeValue('blue.800', 'blue.200'); // hoisted: Rules of Hooks
+  const cmv5 = useColorModeValue('blue.500', 'blue.400'); // hoisted: Rules of Hooks
+  const cmv6 = useColorModeValue('gray.500', 'gray.400'); // hoisted: Rules of Hooks
+  const user = authService.getCurrentUser();
+  const userEmail = user?.email;
+  const userId = user?.id;
+  const isAllocator = user && user.role === 'allocator';
+  const toast = useToast();
+  const [activeTab, setActiveTab] = useState(0);
+  const [activities, setActivities] = useState({ data: [], total: 0, stats: {}, recentInProgress: [] });
+  const [grouped, setGrouped] = useState({});
+  const [searchQuery, setSearchQuery] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [createModal, setCreateModal] = useState(false);
+  const [editMode, setEditMode] = useState(false);
+  const [editingActivityId, setEditingActivityId] = useState(null);
+  const [formData, setFormData] = useState({
+    title: '',
+    description: '',
+    assignee_ids: [],
+    start_date: '',
+    end_date: '',
+    start_time: '',
+    end_time: '',
+    is_recurring: false,
+    recurrence_rule: '',
+    recurrence_until: '',
+  });
+  const [selectedAssignees, setSelectedAssignees] = useState([]);
+  const [recurrenceRuleObj, setRecurrenceRuleObj] = useState({});
+  const [previewOccurrences, setPreviewOccurrences] = useState([]);
+  const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)';
+  const bgColor = useColorModeValue('white', 'gray.800');
+  const textColor = useColorModeValue('gray.600', 'gray.300');
+  const borderColor = useColorModeValue('gray.200', 'gray.600');
+  const activeTabRef = useRef(activeTab);
+  // Generate occurrences function moved to component level
+  const generateOccurrences = useCallback((rule, startDateStr, limit = 10) => {
+    if (!startDateStr || isNaN(new Date(startDateStr).getTime())) return [];
+    const start = new Date(startDateStr);
+    const { frequency, interval = 1, days: weeklyDays = [], monthlyType, day: monthlyDay = 1, ordinal: monthlyOrdinal = 1, weekday: monthlyWeekday = 1, ends, count: maxOccurrences, until: untilDate } = rule;
+    const maxCount = ends === 'after' ? (maxOccurrences || 1) : Infinity;
+    const occurrences = [];
+    let generatedCount = 0;
+    const pushIfValid = (occDate) => {
+      if (isBefore(occDate, start)) return false;
+      if (ends === 'until' && untilDate && isAfter(occDate, new Date(untilDate))) return true;
+      occurrences.push(format(occDate, 'yyyy-MM-dd'));
+      generatedCount++;
+      if (generatedCount >= maxCount || occurrences.length >= limit) return true;
+      return false;
+    };
+    if (frequency === 'daily') {
+      let occ = new Date(start);
+      while (occurrences.length < limit) {
+        if (pushIfValid(occ)) break;
+        occ = addDays(occ, interval);
+      }
+    } else if (frequency === 'weekly' && weeklyDays.length > 0) {
+      let referenceWeekStart = startOfWeek(start, { weekStartsOn: 0 });
+      let cycleNum = 0;
+      while (occurrences.length < limit) {
+        let cycleStart = addWeeks(referenceWeekStart, cycleNum * interval);
+        let brokeInner = false;
+        for (let day of weeklyDays.sort((a, b) => a - b)) {
+          let occDate = new Date(cycleStart);
+          occDate.setDate(cycleStart.getDate() + day);
+          if (pushIfValid(occDate)) {
+            brokeInner = true;
+            break;
+          }
+        }
+        if (brokeInner) break;
+        cycleNum++;
+      }
+    } else if (frequency === 'monthly') {
+      let occ = new Date(start);
+      while (occurrences.length < limit) {
+        if (pushIfValid(occ)) break;
+        const nextMonthDate = addMonths(occ, interval);
+        let year = nextMonthDate.getFullYear();
+        let month = nextMonthDate.getMonth();
+        if (monthlyType === 'day') {
+          const daysInMonth = new Date(year, month + 1, 0).getDate();
+          const targetDay = Math.min(monthlyDay, daysInMonth);
+          occ = new Date(year, month, targetDay);
+        } else {
+          let matchingDays = [];
+          let dateIter = new Date(year, month, 1);
+          while (dateIter.getMonth() === month) {
+            if (dateIter.getDay() === monthlyWeekday) {
+              matchingDays.push(new Date(dateIter));
+            }
+            dateIter.setDate(dateIter.getDate() + 1);
+          }
+          if (matchingDays.length > 0) {
+            const targetIdx = monthlyOrdinal === 5 ? matchingDays.length - 1 : monthlyOrdinal - 1;
+            occ = matchingDays[targetIdx];
+          } else {
+            occ = nextMonthDate;
+          }
+        }
+      }
+    } else if (frequency === 'yearly') {
+      let occ = new Date(start);
+      const fixedMonth = start.getMonth();
+      while (occurrences.length < limit) {
+        if (pushIfValid(occ)) break;
+        const nextYearDate = addYears(occ, interval);
+        let year = nextYearDate.getFullYear();
+        if (monthlyType === 'day') {
+          const daysInMonth = new Date(year, fixedMonth + 1, 0).getDate();
+          const targetDay = Math.min(monthlyDay, daysInMonth);
+          occ = new Date(year, fixedMonth, targetDay);
+        } else {
+          let matchingDays = [];
+          let dateIter = new Date(year, fixedMonth, 1);
+          while (dateIter.getMonth() === fixedMonth) {
+            if (dateIter.getDay() === monthlyWeekday) {
+              matchingDays.push(new Date(dateIter));
+            }
+            dateIter.setDate(dateIter.getDate() + 1);
+          }
+          if (matchingDays.length > 0) {
+            const targetIdx = monthlyOrdinal === 5 ? matchingDays.length - 1 : monthlyOrdinal - 1;
+            occ = matchingDays[targetIdx];
+          } else {
+            occ = new Date(year, fixedMonth, 1);
+          }
+        }
+      }
+    }
+    return occurrences;
+  }, []);
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
+  useEffect(() => {
+    setGrouped(statusOrder.reduce((acc, s) => {
+      acc[s] = activities.data.filter(a => a.status === s).map(a => a.id).sort((a, b) => (a - b));
+      return acc;
+    }, {}));
+  }, [activities.data]);
+  // Socket - unchanged, but ensure URL is secure (wss:// backend)
+  useEffect(() => {
+    const handleActivityUpdated = (updatedActivity) => {
+      setActivities(prev => ({
+        ...prev,
+        data: (prev.data || []).map(a => a.id === updatedActivity.id ? updatedActivity : a),
+        recentInProgress: (prev.recentInProgress || []).map(a => a.id === updatedActivity.id ? updatedActivity : a)
+      }));
+      toast({ title: 'Activity Updated in Real-Time', status: 'info', duration: 2000 });
+      if (activeTabRef.current === 0) fetchDashboard();
+    };
+    const handleActivityCreated = (newActivity) => {
+      setActivities(prev => ({
+        ...prev,
+        data: [newActivity, ...(prev.data || [])],
+        total: prev.total + 1,
+        recentInProgress: [newActivity, ...(prev.recentInProgress || [])].filter(a => a.status === 'in_progress').slice(0, 5)
+      }));
+      if (activeTabRef.current === 1) fetchActivities();
+      if (activeTabRef.current === 0) fetchDashboard();
+    };
+    const handleActivityDeleted = (activityId) => {
+      setActivities(prev => ({
+        ...prev,
+        data: (prev.data || []).filter(a => a.id !== activityId),
+        total: prev.total - 1,
+        recentInProgress: (prev.recentInProgress || []).filter(a => a.id !== activityId)
+      }));
+      if (activeTabRef.current === 0) fetchDashboard();
+    };
+    taskService.connectSocket(handleActivityUpdated, handleActivityCreated, handleActivityDeleted);
+    return () => taskService.disconnectSocket();
+  }, [toast]);
+  const fetchActivities = async (filters = {}) => {
+    setLoading(true);
+    try {
+      const data = await taskService.getAllTasks(1, 50, filters);
+      setActivities(data);
+    } catch (error) {
+      toast({ title: 'Error Fetching Activities', status: 'error' });
+    }
+    setLoading(false);
+  };
+  const fetchDashboard = async () => {
+    setLoading(true);
+    try {
+      const data = await taskService.getDashboard();
+      setActivities(prev => ({
+        ...prev,
+        stats: data.globalStats,
+        userStats: data.userStats,
+        recentInProgress: data.recentInProgress || []
+      }));
+    } catch (error) {
+      toast({ title: 'Error Fetching Dashboard', status: 'error' });
+    }
+    setLoading(false);
+  };
+  useEffect(() => {
+    if (activeTab === 0) {
+      fetchDashboard();
+    } else if (activeTab === 1) {
+      fetchActivities({ search: searchQuery });
+    } else {
+      fetchActivities({ assignee_id: userId }); // Filter by user ID for "My Activities"
+    }
+  }, [activeTab, userId, searchQuery]);
+  // Assignee search for React Select (async)
+  const loadAssigneesOptions = useCallback(async (inputValue, callback) => {
+    if (inputValue.length < 2) {
+      callback([]);
+      return;
+    }
+    try {
+      const data = await taskService.searchAssignees(inputValue);
+      const options = data.map(d => ({ value: d.id, label: `${d.username} (${d.email})` }));
+      callback(options);
+    } catch {
+      callback([]);
+    }
+  }, []);
+  const handleAssigneesChange = (selected) => {
+    setSelectedAssignees(selected);
+    setFormData(prev => ({ ...prev, assignee_ids: selected.map(s => s.value) }));
+  };
+  // Time parsing helpers - Enhanced to handle both 12hr (legacy) and 24hr formats
+  const getTimeDate = useCallback((timeStr) => {
+    if (!timeStr) return null;
+    let lowerTime = timeStr.toLowerCase().trim();
+    // Try 12hr first (for legacy data)
+    let match = lowerTime.match(/(\d{1,2}):(\d{2})\s*(am|pm)/);
+    if (match) {
+      let hour = parseInt(match[1]);
+      const min = parseInt(match[2]);
+      const ampm = match[3];
+      if (ampm === 'pm' && hour !== 12) hour += 12;
+      if (ampm === 'am' && hour === 12) hour = 0;
+      const date = new Date(2000, 0, 1, hour, min);
+      if (!isNaN(date.getTime())) return date;
+    }
+    // Fallback to 24hr
+    match = lowerTime.replace(/\s*(am|pm)/, '').match(/(\d{1,2}):(\d{2})/);
+    if (match) {
+      const hour = parseInt(match[1]);
+      const min = parseInt(match[2]);
+      if (hour >= 0 && hour <= 23 && min >= 0 && min <= 59) {
+        return new Date(2000, 0, 1, hour, min);
+      }
+    }
+    return null;
+  }, []);
+  const getLocalDateStr = useCallback((date) => {
+    if (!date || isNaN(date.getTime())) return '';
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }, []);
+  const todayMidnight = useMemo(() => new Date(new Date().setHours(0, 0, 0, 0)), []);
+  const defaultMaxTime = useMemo(() => new Date(2000, 0, 1, 23, 59), []);
+  const startTimeObj = useMemo(() => getTimeDate(formData.start_time), [formData.start_time, getTimeDate]);
+  const handleDateChange = useCallback((date, field) => {
+    if (!date || isNaN(date.getTime())) return;
+    const newDateStr = getLocalDateStr(date);
+    setFormData(prev => {
+      let newForm = { ...prev, [field]: newDateStr };
+      if (field === 'start_date') {
+        // Auto-adjust end if necessary
+        if (prev.end_date && prev.end_date < newDateStr) {
+          newForm.end_date = newDateStr;
+          newForm.end_time = prev.start_time || prev.end_time || '';
+        }
+      }
+      return newForm;
+    });
+  }, [getLocalDateStr]);
+  const handleTimeChange = useCallback((time, field) => {
+    if (time && !isNaN(time.getTime())) {
+      const hours = time.getHours().toString().padStart(2, '0');
+      const minutes = time.getMinutes().toString().padStart(2, '0');
+      const timeStr = `${hours}:${minutes}`;
+      setFormData(prev => {
+        let newForm = { ...prev, [field]: timeStr };
+        if (field === 'start_time' && prev.end_date === prev.start_date) {
+          const endTimeDate = getTimeDate(prev.end_time);
+          if (endTimeDate && endTimeDate < time) {
+            newForm.end_time = timeStr;
+          }
+        }
+        return newForm;
+      });
+    } else {
+      setFormData(prev => ({ ...prev, [field]: '' }));
+    }
+  }, [getTimeDate]);
+  // New recurrence change handler (only rule, occs generated in effect)
+  const handleRecurrenceChange = useCallback((rule) => {
+    setRecurrenceRuleObj(rule);
+    const ruleStr = JSON.stringify(rule);
+    let untilDate = '';
+    if (rule.ends === 'until' && rule.until) {
+      untilDate = rule.until;
+    }
+    setFormData(prev => ({
+      ...prev,
+      recurrence_rule: ruleStr,
+      recurrence_until: untilDate,
+    }));
+  }, []);
+  // Effect to generate preview occurrences when start_date or rule changes
+  useEffect(() => {
+    if (formData.is_recurring && formData.start_date && Object.keys(recurrenceRuleObj).length > 0) {
+      const occs = generateOccurrences(recurrenceRuleObj, formData.start_date);
+      setPreviewOccurrences(occs);
+    } else {
+      setPreviewOccurrences([]);
+    }
+  }, [formData.start_date, recurrenceRuleObj, formData.is_recurring, generateOccurrences]);
+  const validateForm = () => {
+    const { title, description, start_date, end_date, start_time, end_time } = formData;
+    if (!title.trim()) {
+      toast({ title: 'Title is required', status: 'warning' });
+      return false;
+    }
+    if (!description.trim()) {
+      toast({ title: 'Description is required', status: 'warning' });
+      return false;
+    }
+    if (!start_date) {
+      toast({ title: 'Start date is required', status: 'warning' });
+      return false;
+    }
+    if (!end_date) {
+      toast({ title: 'End date is required', status: 'warning' });
+      return false;
+    }
+    if (!start_time) {
+      toast({ title: 'Start time is required', status: 'warning' });
+      return false;
+    }
+    if (!end_time) {
+      toast({ title: 'End time is required', status: 'warning' });
+      return false;
+    }
+    if (formData.assignee_ids.length === 0) {
+      toast({ title: 'Please select at least one assignee', status: 'warning' });
+      return false;
+    }
+    return true;
+  };
+  const handleCreateOrUpdateTask = async (e) => {
+    e.preventDefault();
+    if (!validateForm()) return;
+    setLoading(true);
+    try {
+      if (editMode) {
+        await taskService.updateTask(editingActivityId, formData);
+        await taskService.updateAssignees(editingActivityId, formData.assignee_ids);
+        toast({
+          title: 'Activity Updated Successfully',
+          status: 'success',
+          duration: 3000,
+        });
+        setEditMode(false);
+        setEditingActivityId(null);
+      } else {
+        await taskService.createTask(formData);
+        toast({
+          title: 'Activity Created Successfully',
+          description: 'Notifications and calendar sync in progress.',
+          status: 'success',
+          duration: 3000,
+          isClosable: true,
+        });
+      }
+      setCreateModal(false);
+      resetForm();
+      if (activeTab === 1) fetchActivities();
+    } catch (error) {
+      console.error('Create/Update error:', error); // For debugging
+      toast({ title: editMode ? 'Error Updating Activity' : 'Error Creating Activity', status: 'error' });
+    }
+    setLoading(false);
+  };
+  const resetForm = () => {
+    setFormData({
+      title: '', description: '', assignee_ids: [], start_date: '', end_date: '',
+      start_time: '', end_time: '', is_recurring: false, recurrence_rule: '', recurrence_until: ''
+    });
+    setSelectedAssignees([]);
+    setRecurrenceRuleObj({});
+    setPreviewOccurrences([]);
+    setEditMode(false);
+    setEditingActivityId(null);
+  };
+  const handleEditActivity = (activity) => {
+    const parsedRule = activity.recurrence_rule ? JSON.parse(activity.recurrence_rule) : {};
+    setFormData({
+      title: activity.title,
+      description: activity.description,
+      assignee_ids: activity.assignees?.map(a => a.id) || [],
+      start_date: activity.start_date,
+      end_date: activity.end_date,
+      start_time: activity.start_time,
+      end_time: activity.end_time,
+      is_recurring: !!activity.recurrence_rule,
+      recurrence_rule: activity.recurrence_rule || '',
+      recurrence_until: activity.recurrence_until || '',
+    });
+    setSelectedAssignees(activity.assignees?.map(a => ({ value: a.id, label: `${a.username} (${a.email})` })) || []);
+    setRecurrenceRuleObj(parsedRule);
+    setEditMode(true);
+    setEditingActivityId(activity.id);
+    setCreateModal(true);
+  };
+  const handleDelete = async (id) => {
+    try {
+      await taskService.deleteTask(id);
+      setActivities(prev => ({
+        ...prev,
+        data: prev.data.filter(a => a.id !== id),
+        total: prev.total - 1,
+      }));
+      setGrouped(prev => {
+        const newGrouped = { ...prev };
+        Object.keys(newGrouped).forEach(status => {
+          newGrouped[status] = newGrouped[status].filter(itemId => itemId !== id);
+        });
+        return newGrouped;
+      });
+      if (activeTab === 1) fetchActivities();
+      toast({ title: 'Activity Deleted Successfully', status: 'success', duration: 2000 });
+    } catch (error) {
+      console.error('Delete error:', error); // For debugging
+      const errorMsg = error.response?.data?.message || 'Error Deleting Activity';
+      toast({ title: errorMsg, status: 'error', duration: 3000 });
+    }
+  };
+  const handleStatusUpdate = (id, status) => {
+    setActivities(prev => ({
+      ...prev,
+      data: (prev.data || []).map(a => a.id === id ? { ...a, status } : a),
+      recentInProgress: ((prev.recentInProgress || []).map(a => a.id === id ? { ...a, status } : a)).filter(a => a.status === 'in_progress')
+    }));
+  };
+  const handleComment = (id, comment) => {
+    setActivities(prev => ({
+      ...prev,
+      data: (prev.data || []).map(a => a.id === id ? { ...a, comments: [...(a.comments || []), { comment }] } : a)
+    }));
+  };
+  const pieData = {
+    labels: Object.keys(statusColors),
+    datasets: [{
+      data: [
+        activities.stats?.assigned || 0,
+        activities.stats?.in_progress || 0,
+        activities.stats?.pending_review || 0,
+        activities.stats?.completed || 0,
+        activities.stats?.rejected_redo || 0,
+      ],
+      backgroundColor: Object.values(statusColors),
+    }],
+  };
+  const pieOptions = {
+    responsive: true,
+    plugins: {
+      legend: {
+        position: 'bottom',
+        labels: {
+          usePointStyle: true,
+          padding: 20,
+          generateLabels: (chart) => {
+            const data = chart.data;
+            if (data.labels.length && data.datasets.length) {
+              return data.labels.map((label, i) => {
+                const value = data.datasets[0].data[i];
+                return {
+                  text: `${label.toUpperCase()}: ${value}`,
+                  fillStyle: data.datasets[0].backgroundColor[i],
+                  strokeStyle: data.datasets[0].borderColor ? data.datasets[0].borderColor[i] : data.datasets[0].backgroundColor[i],
+                  lineWidth: data.datasets[0].borderWidth ? data.datasets[0].borderWidth[i] : 1,
+                  hidden: false,
+                  index: i,
+                };
+              });
+            }
+            return [];
+          }
+        }
+      },
+    },
+  };
+  // Dashboard stats cards (full)
+  const renderDashboardStats = () => (
+    <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={6} mb={6}>
+      <MotionCard bg={bgColor}>
+        <CardBody>
+          <HStack spacing={4}>
+            <Icon as={UserIcon} boxSize={8} color={COLORS.primary} />
+            <VStack align="start">
+              <Text fontSize="sm" color={textColor}>Total Activities</Text>
+              <Text fontSize="2xl" fontWeight="bold" color={cmv1}>{activities.stats?.total || 0}</Text>
+            </VStack>
+          </HStack>
+        </CardBody>
+      </MotionCard>
+      <MotionCard bg={bgColor}>
+        <CardBody>
+          <HStack spacing={4}>
+            <Icon as={ClipboardDocumentCheckIcon} boxSize={8} color={COLORS.secondary} />
+            <VStack align="start">
+              <Text fontSize="sm" color={textColor}>Overdue</Text>
+              <Text fontSize="2xl" fontWeight="bold" color={cmv1}>{activities.stats?.overdue || 0}</Text>
+            </VStack>
+          </HStack>
+        </CardBody>
+      </MotionCard>
+      <MotionCard bg={bgColor}>
+        <CardBody>
+          <HStack spacing={4}>
+            <Icon as={MagnifyingGlassIcon} boxSize={8} color={COLORS.accent} />
+            <VStack align="start">
+              <Text fontSize="sm" color={textColor}>Assigned to Me</Text>
+              <Text fontSize="2xl" fontWeight="bold" color={cmv1}>{activities.userStats?.totalAssigned || 0}</Text>
+            </VStack>
+          </HStack>
+        </CardBody>
+      </MotionCard>
+    </SimpleGrid>
+  );
+  // Dashboard pie and table (full) - Added Recurrence column, wrapped assignees, centered title
+  const renderDashboardContent = () => (
+    <Grid templateColumns="repeat(2, 1fr)" gap={6}>
+      <MotionCard bg={bgColor}>
+        <CardHeader textAlign="center">
+          {loading ? <Skeleton height="20px" width="200px" /> : (
+            <Text fontSize="lg" fontWeight="bold">
+              Activity Status Distribution
+            </Text>
+          )}
+        </CardHeader>
+        <CardBody>
+          <Flex justify="center" align="center" height="300px">
+            {loading ? (
+              <Skeleton height="300px" width="300px" borderRadius="full" />
+            ) : (
+              <Pie data={pieData} options={pieOptions} />
+            )}
+          </Flex>
+        </CardBody>
+      </MotionCard>
+      <MotionCard bg={bgColor}>
+        <CardHeader>{loading ? <Skeleton height="20px" width="200px" /> : 'In Progress Activities'}</CardHeader>
+        <CardBody>
+          {loading ? (
+            <ChakraTable variant="striped" colorScheme="gray">
+              <Thead>
+                <Tr bg={gradientBg}>
+                  <Th color="white">
+                    <Skeleton height="20px" width="80%" />
+                  </Th>
+                  <Th color="white">
+                    <Skeleton height="20px" width="80%" />
+                  </Th>
+                  <Th color="white">
+                    <Skeleton height="20px" width="80%" />
+                  </Th>
+                  <Th color="white">
+                    <Skeleton height="20px" width="80%" />
+                  </Th>
+                </Tr>
+              </Thead>
+              <Tbody>
+                {[...Array(5)].map((_, i) => (
+                  <SkeletonRow key={`dash-table-${i}`} numCols={4} />
+                ))}
+              </Tbody>
+            </ChakraTable>
+          ) : (
+            <ChakraTable variant="striped" colorScheme="gray">
+              <Thead>
+                <Tr bg="linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)">
+                  <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Title</Th>
+                  <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Due Date</Th>
+                  <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Assignees</Th>
+                  <Th color="white" borderBottom="1px solid white">Recurrence</Th>
+                </Tr>
+              </Thead>
+              <Tbody>
+                {(activities.recentInProgress || []).map((activity) => (
+                  <Tr key={`dash-row-${activity.id}`}>
+                    <Td color={cmv1}>{activity.title}</Td>
+                    <Td>{activity.end_date}</Td>
+                    <Td>
+                      <HStack flexWrap="wrap" spacing={1}>
+                        {activity.assignees?.map((a, idx) => (
+                          <Tag key={`dash-assignee-${activity.id}-${idx}`} size="sm" colorScheme="blue">
+                            {a.username}
+                          </Tag>
+                        ))}
+                      </HStack>
+                    </Td>
+                    <Td color={textColor}>{translateRecurrence(activity.recurrence_rule)}</Td>
+                  </Tr>
+                ))}
+                {(!activities.recentInProgress || activities.recentInProgress.length === 0) && (
+                  <Tr>
+                    <Td colSpan={4} textAlign="center" color={textColor}>No in-progress activities</Td>
+                  </Tr>
+                )}
+              </Tbody>
+            </ChakraTable>
+          )}
+        </CardBody>
+      </MotionCard>
+    </Grid>
+  );
+  // My Activities table (full, with assignees and recurrence)
+  const renderMyActivities = () => (
+    <ChakraTable variant="simple" colorScheme="gray">
+      <Thead>
+        <Tr bg="linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)">
+          <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Title</Th>
+          <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Description</Th>
+          <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Due Date</Th>
+          <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Status</Th>
+          <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Assignees</Th>
+          <Th color="white" borderRight="1px solid white" borderBottom="1px solid white">Recurrence</Th>
+          <Th color="white" borderBottom="1px solid white">Actions</Th>
+        </Tr>
+      </Thead>
+      <Tbody>
+        {(activities.data || []).map((activity) => {
+          const isAllocatorForActivity = activity.allocator_id === userId;
+          const availableStatusesForActivity = [];
+          if (!isAllocatorForActivity) {
+            availableStatusesForActivity.push('in_progress', 'pending_review');
+          }
+          if (isAllocatorForActivity) {
+            availableStatusesForActivity.push('completed', 'rejected_redo');
+          }
+          return (
+            <Tr key={`my-row-${activity.id}`}>
+              <Td>{activity.title}</Td>
+              <Td><div dangerouslySetInnerHTML={{ __html: activity.description || '' }} /></Td>
+              <Td>{activity.end_date}</Td>
+              <Td><Badge colorScheme={activity.status}>{activity.status}</Badge></Td>
+              <Td>
+                <HStack flexWrap="wrap" spacing={1}>
+                  {activity.assignees?.map((a, idx) => (
+                    <Tag key={`my-assignee-${activity.id}-${idx}`} size="sm" colorScheme="blue">
+                      {a.username}
+                    </Tag>
+                  ))}
+                </HStack>
+              </Td>
+              <Td color={textColor}>{translateRecurrence(activity.recurrence_rule)}</Td>
+              <Td>
+                {availableStatusesForActivity.length > 0 && (
+                  <Popover>
+                    <PopoverTrigger>
+                      <IconButton
+                        aria-label="Update Status"
+                        icon={<Icon as={InformationCircleIcon} />}
+                        size="sm"
+                      />
+                    </PopoverTrigger>
+                    <Portal>
+                      <PopoverContent>
+                        <PopoverArrow />
+                        <PopoverBody>
+                          {availableStatusesForActivity.map((s) => (
+                            <Button
+                              key={`my-status-${s}`}
+                              variant="ghost"
+                              w="full"
+                              onClick={async () => {
+                                try {
+                                  await taskService.updateTaskStatus(activity.id, s);
+                                  handleStatusUpdate(activity.id, s);
+                                  toast({ title: 'Status Updated', status: 'success', duration: 2000 });
+                                } catch (error) {
+                                  const errorMsg = error.response?.data?.message || 'Error Updating Status';
+                                  toast({ title: errorMsg, status: 'error', duration: 3000 });
+                                }
+                              }}
+                            >
+                              {s.replace('_', ' ')}
+                            </Button>
+                          ))}
+                        </PopoverBody>
+                      </PopoverContent>
+                    </Portal>
+                  </Popover>
+                )}
+              </Td>
+            </Tr>
+          );
+        })}
+      </Tbody>
+    </ChakraTable>
+  );
+  const parsedRule = useMemo(() => {
+    try {
+      return formData.recurrence_rule ? JSON.parse(formData.recurrence_rule) : {};
+    } catch {
+      return {};
+    }
+  }, [formData.recurrence_rule]);
+  return (
+    <Box p={[2, 4, 6]} pt={[1, 2, 3]} bg={useColorModeValue('gray.50', 'gray.900')} minH="100vh">
+      <PageHeader
+        title="Activity Management System"
+        description="Streamline your team's productivity with intuitive task management."
+      />
+      <Tabs index={activeTab} onChange={setActiveTab} variant="enclosed-colored" mb={6}>
+        <TabList justifyContent="center">
+          <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Dashboard</Tab>
+          <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>Allocation Board</Tab>
+          <Tab _selected={{ bg: gradientBg, color: 'white', boxShadow: '0 0 20px rgba(59, 130, 246, 0.5)' }}>My Activities</Tab>
+        </TabList>
+        <TabPanels>
+          {/* Dashboard Tab */}
+          <TabPanel>
+            {loading ? renderDashboardStats() /* with skeletons */ : renderDashboardStats()}
+            {renderDashboardContent()}
+          </TabPanel>
+          {/* Allocation Board Tab */}
+          <TabPanel>
+            <Flex justify="space-between" mb={4}>
+              <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')}>Allocation Board</Text>
+              <HStack spacing={4}>
+                <Input
+                  placeholder="Search activities..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  maxW="250px"
+                />
+                <Button leftIcon={<PlusIcon />} colorScheme="blue" onClick={() => { resetForm(); setCreateModal(true); }}>
+                  Create Activity
+                </Button>
+              </HStack>
+            </Flex>
+            {loading ? (
+              <Flex overflowX="auto" gap={4} pb={4}>
+                {[...Array(5)].map((_, i) => <SkeletonStatusColumn key={`load-col-${i}`} />)}
+              </Flex>
+            ) : (
+              <Flex overflowX="auto" gap={4} pb={4}>
+                {statusOrder.map((status) => (
+                  <StatusColumn
+                    key={`col-${status}`}
+                    id={status}
+                    title={status.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}
+                    activities={(activities.data || []).filter(a => a.status === status)}
+                    onStatusUpdate={handleStatusUpdate}
+                    onDelete={handleDelete}
+                    onEdit={handleEditActivity}
+                    onComment={handleComment}
+                    color={statusColors[status]}
+                    userEmail={userEmail}
+                    userId={userId}
+                    toast={toast}
+                  />
+                ))}
+              </Flex>
+            )}
+          </TabPanel>
+          {/* My Activities Tab */}
+          <TabPanel>
+            <Text fontSize="xl" fontWeight="bold" color={useColorModeValue(COLORS.textPrimary, 'white')} mb={4}>My Assigned Activities</Text>
+            {loading ? (
+              <ChakraTable variant="simple" colorScheme="gray">
+                <Thead>
+                  <Tr bg={gradientBg}>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                    <Th color="white">
+                      <Skeleton height="20px" width="80%" />
+                    </Th>
+                  </Tr>
+                </Thead>
+                <Tbody>
+                  {[...Array(5)].map((_, i) => (
+                    <SkeletonRow key={`my-load-${i}`} numCols={7} />
+                  ))}
+                </Tbody>
+              </ChakraTable>
+            ) : (
+              renderMyActivities()
+            )}
+          </TabPanel>
+        </TabPanels>
+      </Tabs>
+      {/* Create/Edit Modal */}
+      <Modal isOpen={createModal} onClose={() => { setCreateModal(false); resetForm(); }} size="2xl">
+        <ModalOverlay />
+        <ModalContent bg={bgColor} maxH="90vh" overflow="hidden" borderRadius="lg" maxW={{ base: '95vw', md: '900px', lg: '900px' }}>
+          <ModalHeader
+            bg={gradientBg}
+            color="white"
+            px={5}
+            py={3}
+            borderTopLeftRadius="lg"
+            borderTopRightRadius="lg"
+          >
+            {editMode ? 'Edit Activity' : 'Create New Activity'}
+          </ModalHeader>
+          <ModalCloseButton />
+          <ModalBody maxH="60vh" overflowY="auto" p={8}>
+            <VStack spacing={3} align="stretch">
+              <FormControl isRequired mb={3}>
+                <FormLabel>Title</FormLabel>
+                <Input
+                  placeholder="Enter activity title"
+                  value={formData.title}
+                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                />
+              </FormControl>
+              <FormControl isRequired mb={3}>
+                <FormLabel>Description</FormLabel>
+                <ReactQuill
+                  theme="snow"
+                  value={formData.description}
+                  onChange={(val) => setFormData({ ...formData, description: val })}
+                  placeholder="Enter description..."
+                  style={{ minHeight: '100px' }}
+                />
+              </FormControl>
+              <FormControl isRequired mb={6}>
+                <FormLabel>Assignees</FormLabel>
+                <AsyncSelect
+                  isMulti
+                  name="assignees"
+                  value={selectedAssignees}
+                  onChange={handleAssigneesChange}
+                  loadOptions={loadAssigneesOptions}
+                  placeholder="Search and select assignees..."
+                  isSearchable
+                  closeMenuOnSelect={false}
+                  styles={{
+                    control: (base) => ({ ...base, borderColor: COLORS.border, minHeight: '40px' }),
+                    multiValue: (base) => ({
+                      ...base,
+                      backgroundColor: '#f1f5f9', // Light gray
+                      color: '#1e293b', // Dark text for contrast
+                      borderRadius: '4px',
+                    }),
+                    multiValueLabel: (base) => ({ ...base, color: '#1e293b' }),
+                  }}
+                />
+                <FormHelperText>Select one or more users; they will all receive notifications.</FormHelperText>
+              </FormControl>
+              <Grid templateColumns={{ base: '1fr', md: '1fr 1fr' }} gap={2} mb={4}>
+                {/* Start Date & Time */}
+                <FormControl isRequired>
+                  <FormLabel>Start Date & Time</FormLabel>
+                  <HStack spacing={2} align="flex-start">
+                    <Box flex={1}>
+                      <DatePicker
+                        selected={formData.start_date ? new Date(formData.start_date) : null}
+                        onChange={(date) => handleDateChange(date, 'start_date')}
+                        dateFormat="MMMM d, yyyy"
+                        placeholderText="Select start date"
+                        minDate={todayMidnight}
+                        style={{ width: '100%' }}
+                      />
+                    </Box>
+                    <Box flex={0.6}>
+                      <DatePicker
+                        selected={getTimeDate(formData.start_time)}
+                        onChange={(time) => handleTimeChange(time, 'start_time')}
+                        showTimeSelect
+                        showTimeSelectOnly
+                        timeIntervals={1}
+                        timeFormat="HH:mm"
+                        dateFormat="HH:mm"
+                        placeholderText="HH:mm"
+                        style={{ width: '100%' }}
+                      />
+                    </Box>
+                  </HStack>
+                </FormControl>
+                {/* End Date & Time */}
+                <FormControl isRequired>
+                  <FormLabel>End Date & Time</FormLabel>
+                  <HStack spacing={2} align="flex-start">
+                    <Box flex={1}>
+                      <DatePicker
+                        selected={formData.end_date ? new Date(formData.end_date) : null}
+                        onChange={(date) => handleDateChange(date, 'end_date')}
+                        dateFormat="MMMM d, yyyy"
+                        placeholderText="Select end date"
+                        minDate={formData.start_date ? new Date(formData.start_date) : todayMidnight}
+                        style={{ width: '100%' }}
+                      />
+                    </Box>
+                    <Box flex={0.6}>
+                      <DatePicker
+                        selected={getTimeDate(formData.end_time)}
+                        onChange={(time) => handleTimeChange(time, 'end_time')}
+                        showTimeSelect
+                        showTimeSelectOnly
+                        timeIntervals={1}
+                        timeFormat="HH:mm"
+                        dateFormat="HH:mm"
+                        placeholderText="HH:mm"
+                        minTime={formData.end_date === formData.start_date && startTimeObj ? startTimeObj : undefined}
+                        maxTime={formData.end_date === formData.start_date && startTimeObj ? defaultMaxTime : undefined}
+                        style={{ width: '100%' }}
+                      />
+                    </Box>
+                  </HStack>
+                </FormControl>
+              </Grid>
+              <FormControl>
+                <Flex justify="space-between" align="center" mb={2}>
+                  <FormLabel>Make Recurring?</FormLabel>
+                  <Switch
+                    isChecked={formData.is_recurring}
+                    onChange={(e) => {
+                      const isEnabled = e.target.checked;
+                      setFormData({ ...formData, is_recurring: isEnabled });
+                      if (!isEnabled) {
+                        setRecurrenceRuleObj({});
+                        setPreviewOccurrences([]);
+                        setFormData(prev => ({ ...prev, recurrence_rule: '', recurrence_until: '' }));
+                      }
+                    }}
+                  />
+                </Flex>
+                <FormHelperText>Enable to set up repeating schedules with advanced options.</FormHelperText>
+                {formData.is_recurring && (
+                  <MotionBox
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    transition={{ duration: 0.1 }}
+                    bg={cmv2}
+                    p={4}
+                    borderRadius="lg"
+                    border="1px solid"
+                    borderColor={COLORS.border}
+                    mt={2}
+                    boxShadow="sm"
+                  >
+                    <RecurrencePicker
+                      startDate={formData.start_date}
+                      value={parsedRule}
+                      onChange={handleRecurrenceChange}
+                    />
+                    {previewOccurrences.length > 0 && (
+                      <Box mt={4} p={3} bg={cmv3} borderRadius="md" border="1px solid" borderColor="blue.200">
+                        <Text fontSize="sm" fontWeight="medium" mb={2} color={cmv4}>
+                          <Icon as={CalendarIcon} boxSize={3} mr={1} color={cmv5} />
+                          Next occurrences:
+                        </Text>
+                        <VStack align="start" spacing={1}>
+                          {previewOccurrences.slice(0, 5).map((occ) => (
+                            <HStack key={occ} spacing={2} align="center">
+                              <Text fontSize="sm">{format(new Date(occ), 'MMM dd, yyyy')}</Text>
+                              <Text fontSize="xs" color={cmv6}>{occ}</Text>
+                            </HStack>
+                          ))}
+                          {previewOccurrences.length > 5 && (
+                            <Text fontSize="xs" color={cmv6}>... and {previewOccurrences.length - 5} more</Text>
+                          )}
+                        </VStack>
+                      </Box>
+                    )}
+                  </MotionBox>
+                )}
+              </FormControl>
+            </VStack>
+          </ModalBody>
+          <ModalFooter>
+            <Button variant="outline" mr={3} onClick={() => { setCreateModal(false); resetForm(); }}>
+              Cancel
+            </Button>
+            <Button colorScheme="blue" onClick={handleCreateOrUpdateTask} isDisabled={loading || formData.assignee_ids.length === 0}>
+              {loading ? 'Saving...' : (editMode ? 'Update' : 'Create')}
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+    </Box>
+  );
+}
+export default TaskManager;

@@ -25,17 +25,17 @@ vi.mock('../../../../services/planning/cycleService', () => ({
   cycleService: { create: vi.fn() },
 }));
 
-vi.mock('../../../../pages/planning/workflow/stages/SetupStage', () => ({
+vi.mock('../../../../features/planning/pages/workflow/stages/SetupStage', () => ({
   default: ({ onSetupCompleted }) => (
     <button onClick={onSetupCompleted}>SetupStageMock</button>
   ),
 }));
 
-vi.mock('../../../../pages/planning/workflow/stages/CrossListStage', () => ({
+vi.mock('../../../../features/planning/pages/workflow/stages/CrossListStage', () => ({
   default: () => <div>CrossListStageMock</div>,
 }));
 
-vi.mock('../../../../pages/planning/workflow/stages/AllocationStage', () => ({
+vi.mock('../../../../features/planning/pages/workflow/stages/AllocationStage', () => ({
   default: () => <div>AllocationStageMock</div>,
 }));
 
@@ -43,27 +43,27 @@ vi.mock('../allocation/ElectiveSelectionPanel', () => ({
   ElectiveSelectionPanel: () => <div>StudentElectivesStageMock</div>,
 }));
 
-vi.mock('../../../../pages/planning/workflow/stages/CourseReviewStage', () => ({
+vi.mock('../../../../features/planning/pages/workflow/stages/CourseReviewStage', () => ({
   default: () => <div>CourseReviewStageMock</div>,
 }));
 
-vi.mock('../../../../pages/planning/workflow/stages/ElectivesStage', () => ({
+vi.mock('../../../../features/planning/pages/workflow/stages/ElectivesStage', () => ({
   default: () => <div>ElectivesStageMock</div>,
 }));
 
-vi.mock('../../../../pages/planning/workflow/stages/CapacityStage', () => ({
+vi.mock('../../../../features/planning/pages/workflow/stages/CapacityStage', () => ({
   CapacityStage: () => <div>CapacityStageMock</div>,
 }));
 
-vi.mock('../../../../pages/planning/workflow/stages/SectioningStage', () => ({
+vi.mock('../../../../features/planning/pages/workflow/stages/SectioningStage', () => ({
   default: () => <div>BuildStageMock</div>,
 }));
 
-vi.mock('../../../../pages/planning/workflow/stages/FacultyStage', () => ({
+vi.mock('../../../../features/planning/pages/workflow/stages/FacultyStage', () => ({
   default: () => <div>BuildStageMock</div>,
 }));
 
-vi.mock('../../../../pages/planning/workflow/stages/FinalStage', () => ({
+vi.mock('../../../../features/planning/pages/workflow/stages/FinalStage', () => ({
   default: () => <div>BuildStageMock</div>,
 }));
 

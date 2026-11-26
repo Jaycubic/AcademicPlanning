@@ -125,6 +125,8 @@ live one and swaps it, restarts, waits for HTTP 200, rolls back automatically if
 * **Do not** use `pm2 reload <name> --update-env` - it replaces the process environment with your shell's.
   Always go through `ecosystem.config.js` (it carries ACP_ROLE).
 * Instances: `ACP_API_INSTANCES=4 pm2 startOrReload ecosystem.config.js --only ACPserver` (host-bound above ~3).
+* **Live since 2026-11-26 22:20: `AUDIT_ENGINE=shadow`** with `rust-audit-service` (PM2, 127.0.0.1:8077). Progress:
+  `bash ops/deploy/audit-shadow-report.sh`.
 * Audit engine: `AUDIT_ENGINE=native` (default) | `shadow` (both, native answer returned, comparison logged:
   `pm2 logs ACPserver | grep "audit shadow"`) | `service` (needs `rust-audit-service` running with the same
   `AUDIT_INTERNAL_KEY`). Build: `cd rust-audit-service && cargo build --release`.

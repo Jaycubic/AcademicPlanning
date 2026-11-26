@@ -25,7 +25,7 @@ deadpool-redis   = { version = "0.14", features = ["rt_tokio_1"] }
 redis            = { version = "0.24", features = ["aio", "tokio-comp"] }
 
 # ── JWT ───────────────────────────────────────────────────────────────────────
-jsonwebtoken     = "9"
+jsonwebtoken     = "12"
 
 # ── Image processing ─────────────────────────────────────────────────────────
 image            = { version = "0.25", default-features = false, features = ["jpeg", "png"] }

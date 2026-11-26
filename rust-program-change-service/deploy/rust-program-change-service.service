@@ -1,0 +1,20 @@
+[Unit]
+Description=Academic Planning — Rust Program Change Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=jofrey
+Group=jofrey
+WorkingDirectory=/opt/View/AcademicPlanning/rust-program-change-service
+EnvironmentFile=/opt/View/AcademicPlanning/rust-program-change-service/.env
+ExecStart=/opt/View/AcademicPlanning/rust-program-change-service/target/release/rust-program-change-service
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=true
+PrivateTmp=true
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

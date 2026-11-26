@@ -49,6 +49,16 @@ export const NAVIGATION_DATA = [
     ],
   },
 
+  {
+    type: 'group',
+    name: 'Program Change',
+    icon: SparklesIcon,
+    children: [
+      { name: 'Program Change Review', href: '/program-change/review', icon: ClipboardDocumentCheckIcon, roles: ['admin', 'Faculty', 'user', 'AdminLite'] },
+      { name: 'Program Change Admin', href: '/program-change/admin', icon: Cog6ToothIcon, roles: ['admin'] },
+    ],
+  },
+
   // Group: Academic Audit
   {
     type: 'group',

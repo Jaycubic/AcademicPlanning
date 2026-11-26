@@ -8,6 +8,7 @@
     "test:planning": "node --test service/planning/__tests__/*.test.js service/planning/generation/__tests__/*.test.js service/planning/ownership/__tests__/*.test.js service/planning/crosslist/__tests__/*.test.js service/planning/allocation/__tests__/*.test.js service/planning/workflow/__tests__/*.test.js",
     "test:planning:contract": "node scripts/planning/checkContract.js",
     "test:electives:proxy": "node --test tests/electivesPortalProxy.test.js",
+    "test:program-change:proxy": "node --test tests/programChangeProxy.test.js",
     "start": "nodemon index.js",
     "test:security": "node --test tests/security/*.test.js",
     "test:perf": "node --test tests/perf/*.test.js"

@@ -31,7 +31,7 @@ jobs:
           BASE_URL: http://127.0.0.1:5050
           PERF_AUTOMINT: '1'
           ZAP_MODE: baseline
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: sec-zap-reports

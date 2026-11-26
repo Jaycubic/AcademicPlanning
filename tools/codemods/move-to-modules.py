@@ -53,6 +53,9 @@ def rel_spec(from_dir: Path, target: Path, original: str):
     r = os.path.relpath(target, from_dir).replace('\\', '/')
     if not r.startswith('.'):
         r = './' + r
+    # require('./models') resolved to models/index.js: keep pointing at the directory
+    if target.name == 'index.js' and not re.search(r'(^|/)index(\.js)?$', original):
+        r = r[: -len('/index.js')]
     # keep the author's style: drop ".js" if the original omitted it, keep "/index" style out
     if not original.endswith('.js') and r.endswith('.js'):
         r = r[:-3]
@@ -106,8 +109,8 @@ def main():
         def fix(m):
             nonlocal rewrites
             target = resolve_js(old_dir, m.group(3))
-            if target is None:
-                return m.group(0)
+            if target is None or (f not in moves and target not in moves):
+                return m.group(0)              # nothing moved on either side: leave the line byte-identical
             new_target = moves.get(target, target)
             spec = rel_spec(new_dir, new_target, m.group(3))
             if spec == m.group(3):

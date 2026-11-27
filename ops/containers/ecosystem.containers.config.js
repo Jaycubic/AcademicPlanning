@@ -1,4 +1,6 @@
 // PM2 front-end for the AcademicPlanning containers.
+// ALWAYS start with --only <name>: starting this whole file would also start the clone (ACPstress-*) and the
+// sports service. (`autostart: false` was tried to prevent that, but PM2 then refuses to start them even by name.)
 // PM2 owns the lifecycle (start/stop/restart/logs/monit/startup on boot); podman owns isolation.
 // Every app here is `bash ops/containers/run.sh <service>`, which execs `podman run` in the foreground,
 // so `pm2 restart ACPserver` restarts the container `acp-ACPserver`, and `podman ps` shows the same thing.
@@ -26,7 +28,6 @@ const app = (name, extra = {}) => ({
   kill_timeout: 15000,          // SIGINT -> podman forwards it -> graceful shutdown in the app
   merge_logs: true,
   time: true,
-  ...(extra.autostart === false ? { autostart: false } : {}),
 });
 
 module.exports = {
@@ -45,10 +46,10 @@ module.exports = {
     app('rust-photo-service'),
     app('rust-masterclass-service'),
     app('rust-masterclass-drive-worker'),
-    app('rust-sports-attendance-service', { autostart: false }),   // inactive in systemd today
+    app('rust-sports-attendance-service', {}),   // inactive in systemd today
     // clone instance with the same topology, for `cutover.sh validate`
-    app('ACPstress', { pm2Name: 'ACPstress-ctr', autostart: false }),
-    app('ACPstress-realtime', { pm2Name: 'ACPstress-realtime-ctr', autostart: false }),
-    app('ACPstress-worker', { pm2Name: 'ACPstress-worker-ctr', autostart: false }),
+    app('ACPstress', { pm2Name: 'ACPstress-ctr' }),
+    app('ACPstress-realtime', { pm2Name: 'ACPstress-realtime-ctr' }),
+    app('ACPstress-worker', { pm2Name: 'ACPstress-worker-ctr' }),
   ],
 };

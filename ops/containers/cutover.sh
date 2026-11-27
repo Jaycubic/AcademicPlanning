@@ -98,6 +98,7 @@ case "${1:-}" in
   ACPrealtime) node_cutover ACPrealtime http://127.0.0.1:5051/healthz 90 ;;
   topology)  topology ;;
   validate)  pm2 stop ACPstress ACPstress-worker ACPstress-realtime >/dev/null 2>&1 || true
+             pm2 start ACPstress-redis >/dev/null 2>&1 || true; wait_ports 20 6390 || echo '[validate] clone Redis (6390) is not up'
              for n in ACPstress-worker-ctr ACPstress-realtime-ctr ACPstress-ctr; do
                pm2 startOrReload "$ECO" --only "$n" >/dev/null; pm2 start "$n" >/dev/null 2>&1 || true   # autostart:false apps register stopped
              done
@@ -108,7 +109,7 @@ case "${1:-}" in
                echo "[validate] worker, realtime and the 3-worker api container run on the clone. Next: cutover.sh topology"
              else echo "[validate] FAILED - do NOT cut over"; pm2 ls; podman ps -a --format "{{.Names}} {{.Status}}"
                for n in ACPstress-ctr ACPstress-realtime-ctr ACPstress-worker-ctr; do pm2 logs "$n" --lines 40 --nostream || true; done; fi
-             pm2 stop ACPstress-ctr ACPstress-realtime-ctr ACPstress-worker-ctr >/dev/null ;;
+             pm2 stop ACPstress-ctr ACPstress-realtime-ctr ACPstress-worker-ctr ACPstress-redis >/dev/null ;;
   ACPserver) node_cutover ACPserver http://127.0.0.1:5050/ 240 ;;
   back)      s=${2:?service}; pm2 delete "$s" >/dev/null 2>&1 || true; podman rm -f "acp-$s" >/dev/null 2>&1 || true
              case "$s" in ACPserver|ACPrealtime|ACPworker|ACPclient|rust-audit-service) bare_main "$s" ;;

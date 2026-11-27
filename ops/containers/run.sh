@@ -14,6 +14,13 @@ RUNDIR="${XDG_RUNTIME_DIR:-/tmp}/acp-containers"; mkdir -p "$RUNDIR"; chmod 700 
 
 MEM=256m; PIDS=256; READONLY_MOUNT=ro; EXTRA=(); ROLE_ENV=()
 LAUNCHER="$REPO/ops/containers/cluster-launcher.cjs"   # PM2 cluster mode cannot supervise a container: see that file
+# Paths the server hard-codes outside the checkout (StudentController's multer, pdfController, Footer). The root
+# filesystem is read-only, so without the mount the app dies at load with EROFS (mkdir /opt/View/...).
+hardcoded_paths() {
+  for p in /opt/View/StudentTrackingSystem/server/Photos:rw /opt/View/FlameHealth-Suite/keys/public.pem:ro; do
+    [ -e "${p%:*}" ] && EXTRA+=(-v "${p%:*}:$p") || true
+  done
+}
 # Topology (ecosystem.config.js, docs/architecture/2026-11-26-adr-*.md): api cluster x3, realtime, worker, audit service.
 case "$SVC" in
   ACPserver)  IMAGE=localhost/acp-node:1; WORKDIR=$REPO/server; CMD=(node "$LAUNCHER" app.js)   # = pm2 cluster x ACP_API_INSTANCES
@@ -21,17 +28,13 @@ case "$SVC" in
               ROLE_ENV=(-e ACP_ROLE=api -e LOG_PRETTY=false -e ACP_API_INSTANCES="${ACP_API_INSTANCES:-3}"
                         -e MAX_WORKER_RSS_MB=1200 -e NODE_OPTIONS=--max-old-space-size=1024)
               # Paths hard-coded in the server outside the checkout (StudentController, pdfController, Footer).
-              for p in /opt/View/StudentTrackingSystem/server/Photos:rw /opt/View/FlameHealth-Suite/keys/public.pem:ro; do
-                [ -e "${p%:*}" ] && EXTRA+=(-v "${p%:*}:$p")
-              done ;;
+              hardcoded_paths ;;
   ACPrealtime) IMAGE=localhost/acp-node:1; WORKDIR=$REPO/server; CMD=(node realtime.js)       # Socket.IO + Yjs + audit locks
               ENVFILE=""; MEM=768m; ROLE_ENV=(-e LOG_PRETTY=false -e NODE_OPTIONS=--max-old-space-size=512) ;;
   ACPworker)  IMAGE=localhost/acp-node:1; WORKDIR=$REPO/server; CMD=(node app.js)             # crons, BullMQ, schema sync
               ENVFILE=""; MEM=1800m; PIDS=512; READONLY_MOUNT=rw
               ROLE_ENV=(-e ACP_ROLE=worker -e LOG_PRETTY=false -e NODE_OPTIONS=--max-old-space-size=1536)
-              for p in /opt/View/StudentTrackingSystem/server/Photos:rw /opt/View/FlameHealth-Suite/keys/public.pem:ro; do
-                [ -e "${p%:*}" ] && EXTRA+=(-v "${p%:*}:$p")
-              done ;;
+              hardcoded_paths ;;
   ACPclient)  IMAGE=localhost/acp-node:1; WORKDIR=$REPO/server; CMD=(node serverClient.js)
               ENVFILE=""; MEM=192m ;;
   # The clone, same topology as live (ports/Redis/keys come from its .env: PORT 5070, REALTIME_PORT 5071, Redis 6390).
@@ -40,12 +43,13 @@ case "$SVC" in
               ENVFILE=""; MEM=3600m; PIDS=1024; READONLY_MOUNT=rw
               ROLE_ENV=(-e NODE_ENV=production -e ACP_ROLE=api -e LOG_PRETTY=false -e ACP_API_INSTANCES=3
                         -e MAX_WORKER_RSS_MB=1200 -e NODE_OPTIONS=--max-old-space-size=1024)
-              EXTRA+=(-v "$HERE:$HERE:ro") ;;
+              EXTRA+=(-v "$HERE:$HERE:ro"); hardcoded_paths ;;
   ACPstress-realtime) IMAGE=localhost/acp-node:1; REPO=$HOME/acp-stress/app; WORKDIR=$REPO/server; CMD=(node realtime.js)
               ENVFILE=""; MEM=768m; ROLE_ENV=(-e NODE_ENV=production -e LOG_PRETTY=false -e NODE_OPTIONS=--max-old-space-size=512) ;;
   ACPstress-worker) IMAGE=localhost/acp-node:1; REPO=$HOME/acp-stress/app; WORKDIR=$REPO/server; CMD=(node app.js)
               ENVFILE=""; MEM=1800m; READONLY_MOUNT=rw
-              ROLE_ENV=(-e NODE_ENV=production -e ACP_ROLE=worker -e LOG_PRETTY=false -e NODE_OPTIONS=--max-old-space-size=1536) ;;
+              ROLE_ENV=(-e NODE_ENV=production -e ACP_ROLE=worker -e LOG_PRETTY=false -e NODE_OPTIONS=--max-old-space-size=1536)
+              hardcoded_paths ;;
   rust-comm-service|rust-electives-service|rust-planning-service|rust-photo-service|rust-sports-attendance-service|rust-audit-service)
               IMAGE=localhost/acp-rust:1; WORKDIR=$REPO/$SVC; CMD=("$WORKDIR/target/release/$SVC"); ENVFILE=$WORKDIR/.env ;;
   rust-masterclass-service|rust-masterclass-drive-worker)

@@ -58,7 +58,7 @@ case "$SVC" in
               ENVFILE=""; MEM=1800m; READONLY_MOUNT=rw
               ROLE_ENV=(-e NODE_ENV=production -e ACP_ROLE=worker -e LOG_PRETTY=false -e NODE_OPTIONS=--max-old-space-size=1536)
               hardcoded_paths; stress_live_paths ;;
-  rust-comm-service|rust-electives-service|rust-planning-service|rust-photo-service|rust-sports-attendance-service|rust-audit-service)
+  rust-comm-service|rust-electives-service|rust-planning-service|rust-photo-service|rust-sports-attendance-service|rust-audit-service|rust-program-change-service)
               IMAGE=localhost/acp-rust:1; WORKDIR=$REPO/$SVC; CMD=("$WORKDIR/target/release/$SVC"); ENVFILE=$WORKDIR/.env ;;
   rust-masterclass-service|rust-masterclass-drive-worker)
               IMAGE=localhost/acp-rust:1; WORKDIR=$REPO/rust-masterclass-service

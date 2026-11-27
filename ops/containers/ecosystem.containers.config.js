@@ -36,6 +36,7 @@ module.exports = {
     // Start order: rust-audit-service, ACPworker, ACPrealtime, ACPserver (cutover.sh topology does it).
     // Rolling reload of the api workers (no dropped requests):  podman kill -s USR2 acp-ACPserver
     app('rust-audit-service'),
+    app('rust-program-change-service'),   // student/staff program-change portal; needs ops/program-change/provision.cjs first
     app('ACPworker'),
     app('ACPrealtime'),
     app('ACPserver'),

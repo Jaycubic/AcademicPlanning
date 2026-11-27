@@ -86,6 +86,7 @@ socket_ok() {  # the API port forwards /socket.io to ACPrealtime, and the intern
 
 topology() {
   node_cutover rust-audit-service http://127.0.0.1:8077/health 60
+  [ -f "$REPO/rust-program-change-service/.env" ] && node_cutover rust-program-change-service http://127.0.0.1:8052/health 60 || echo "[rust-program-change-service] skipped: no .env (node ops/program-change/provision.cjs env)"
   node_cutover ACPworker - 0
   node_cutover ACPrealtime http://127.0.0.1:5051/healthz 90
   echo "[ACPserver] api cluster: brief downtime while the container starts"
@@ -96,6 +97,7 @@ topology() {
 case "${1:-}" in
   rust)      for s in "${RUST[@]}"; do rust_cutover "$s" || echo "[$s] left on systemd"; done ;;
   rust-audit-service) node_cutover rust-audit-service http://127.0.0.1:8077/health 60 ;;
+  rust-program-change-service) node_cutover rust-program-change-service http://127.0.0.1:8052/health 60 ;;   # new service: no systemd unit
   rust-*)    rust_cutover "$1" ;;
   ACPclient) node_cutover ACPclient http://127.0.0.1:3030/ 60 ;;
   ACPworker) node_cutover ACPworker - 0 ;;

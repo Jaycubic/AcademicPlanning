@@ -16,6 +16,7 @@ import {
   FormLabel,
   Heading,
   HStack,
+  Image,
   Radio,
   RadioGroup,
   Select,
@@ -48,7 +49,8 @@ import CreditsBreakdown from '../components/programChange/CreditsBreakdown'
 import ProgramPlanTable from '../components/programChange/ProgramPlanTable'
 import ApprovalTimeline from '../components/programChange/ApprovalTimeline'
 
-const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%)'
+// Same look as the Sports MasterClass / Attendance Boost landing page (navy gradient, gold rule, FLAME logo).
+const gradientBg = 'linear-gradient(135deg, #1e3a8a 0%, #1e40af 50%, #2563EB 100%)'
 
 export default function ProgramChangePortal() {
   const toast = useToast()
@@ -218,14 +220,32 @@ export default function ProgramChangePortal() {
   }
 
   return (
-    <Box minH="100vh" bg="gray.50">
-      {/* Top Banner Header */}
-      <Box bg={gradientBg} color="white" py={6} px={4} boxShadow="md">
+    <Box minH="100vh" bg="#f8fafc">
+      {/* Top banner: FLAME branding, same as the Sports Boost landing page */}
+      <Box
+        bg={gradientBg}
+        color="white"
+        pt={{ base: 6, md: 8 }}
+        pb={{ base: viewState === 'login' ? 12 : 8, md: viewState === 'login' ? 14 : 10 }}
+        px={4}
+        borderBottom="4px solid"
+        borderBottomColor="#f2c14e"
+        boxShadow="0 4px 20px rgba(30, 58, 138, 0.15)"
+      >
         <Container maxW="6xl">
-          <Flex justify="space-between" align="center" wrap="wrap">
-            <Box>
-              <Heading size="lg">Program Change Portal</Heading>
-              <Text fontSize="sm" opacity={0.9} mt={1}>
+          <Flex justify="space-between" align="center" wrap="wrap" gap={3}>
+            <Box textAlign={viewState === 'login' ? 'center' : 'left'} flex="1" minW="260px">
+              <HStack justify={viewState === 'login' ? 'center' : 'flex-start'} spacing={3} mb={2}>
+                <Box bg="white" boxSize="44px" borderRadius="md" display="flex" alignItems="center" justifyContent="center" p={1} boxShadow="sm">
+                  <Image src="/Images/FLAME.png" alt="FLAME Logo" maxW="100%" maxH="100%" objectFit="contain" fallback={<Box />} />
+                </Box>
+                <Text fontSize="lg" fontWeight="black" letterSpacing="tight">FLAME UNIVERSITY</Text>
+              </HStack>
+              <Badge bg="#f2c14e" color="blue.950" px={2.5} py={0.5} borderRadius="full" fontSize="9px" fontWeight="extrabold">
+                PROGRAM CHANGE PORTAL
+              </Badge>
+              <Heading size="lg" mt={2} fontWeight="extrabold">Program Change Portal</Heading>
+              <Text fontSize="xs" color="blue.100" mt={1}>
                 Request a change of Major, Minor, or both
               </Text>
             </Box>
@@ -238,7 +258,7 @@ export default function ProgramChangePortal() {
         </Container>
       </Box>
 
-      <Container maxW="6xl" py={8}>
+      <Container maxW="6xl" py={8} mt={viewState === 'login' ? -8 : 0}>
         {viewState === 'loading' && (
           <Flex justify="center" align="center" py={20}>
             <Spinner size="xl" color="blue.500" thickness="4px" />

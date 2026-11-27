@@ -19,6 +19,9 @@ import axios from 'axios'
 import { ELECTIVES_AUTH_API, messageFromError } from '../../utils/programChangeApi'
 import { saveSessionToken } from '../../utils/electivesSessionToken'
 
+// The emailed code is 8 digits (rust-electives-service: format!("{:08}") and verify requires len == 8).
+const CODE_LENGTH = 8
+
 export default function StudentLogin({ onSignedIn }) {
   const toast = useToast()
   const [studentId, setStudentId] = useState('')
@@ -56,7 +59,7 @@ export default function StudentLogin({ onSignedIn }) {
       toast({
         status: 'info',
         title: resend ? 'New code requested' : 'Verification code sent',
-        description: 'Please check your university email for the 6-digit code.',
+        description: `Please check your university email for the ${CODE_LENGTH}-digit code. It stays valid for 5 minutes.`,
         duration: 5000,
         isClosable: true,
       })
@@ -69,13 +72,13 @@ export default function StudentLogin({ onSignedIn }) {
 
   const handleVerifyCode = async (e) => {
     e.preventDefault()
-    if (!code.trim() || !challengeId) return
+    if (code.length !== CODE_LENGTH || !challengeId) return
     setBusy(true)
     try {
       const response = await axios.post(`${ELECTIVES_AUTH_API}/auth/verify-code`, {
         studentId: studentId.trim(),
         challengeId,
-        code: code.trim(),
+        code,
       })
       const token = response.data?.data?.sessionToken
       if (token) {
@@ -96,9 +99,9 @@ export default function StudentLogin({ onSignedIn }) {
   }
 
   return (
-    <Card maxW="md" mx="auto" mt={8} boxShadow="lg" borderRadius="xl">
+    <Card maxW="md" mx="auto" borderRadius="2xl" border="1px solid" borderColor="gray.100" boxShadow="0 10px 30px rgba(0, 0, 0, 0.08)" bg="white">
       <CardHeader pb={2}>
-        <Heading size="md" color="blue.800">
+        <Heading size="md" color="#1e3a8a">
           Student Sign In
         </Heading>
         <Text fontSize="sm" color="gray.600" mt={1}>
@@ -121,6 +124,10 @@ export default function StudentLogin({ onSignedIn }) {
               <Button
                 type="submit"
                 colorScheme="blue"
+                bg="linear-gradient(135deg, #1e3a8a, #2563EB)"
+                _hover={{ bg: '#1d4ed8' }}
+                h="48px"
+                borderRadius="xl"
                 isLoading={busy}
                 loadingText="Sending code..."
                 w="full"
@@ -138,18 +145,30 @@ export default function StudentLogin({ onSignedIn }) {
                 </Text>
               </Box>
               <FormControl isRequired>
-                <FormLabel fontSize="sm">6-digit Verification Code</FormLabel>
+                <FormLabel fontSize="sm">{CODE_LENGTH}-digit Verification Code</FormLabel>
                 <Input
-                  placeholder="123456"
+                  placeholder="12345678"
                   value={code}
-                  maxLength={6}
-                  onChange={(e) => setCode(e.target.value)}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  size="lg"
+                  textAlign="center"
+                  letterSpacing="widest"
+                  fontSize="xl"
+                  fontWeight="bold"
+                  focusBorderColor="blue.500"
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, CODE_LENGTH))}
                   autoFocus
                 />
               </FormControl>
               <Button
                 type="submit"
                 colorScheme="blue"
+                bg="linear-gradient(135deg, #1e3a8a, #2563EB)"
+                _hover={{ bg: '#1d4ed8' }}
+                h="48px"
+                borderRadius="xl"
+                isDisabled={code.length !== CODE_LENGTH}
                 isLoading={busy}
                 loadingText="Verifying..."
                 w="full"

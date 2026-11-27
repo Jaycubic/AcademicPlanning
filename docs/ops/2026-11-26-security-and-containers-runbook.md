@@ -188,3 +188,11 @@ Security properties (checked by `ops/program-change/lib.test.cjs`, `server/tests
   sessions; full DML on `pc_*` except `pc_audit_event`, which is SELECT/INSERT only (plus a trigger that rejects edits).
 * Container: read-only root, `--cap-drop all`, `no-new-privileges`, memory/pid limits, host network = loopback bind.
 * The service never writes `studentsmajorminor` (registrar marks APPLIED after changing the source system).
+
+**Verified 2026-11-27** (`ops/program-change/acceptance.cjs`, run against the clone database with the same binary): 35/35
+checks of the guide's section 13.3 pass (submit, 409/422 rules, 5-of-10 percent rule, double vote, final authority,
+withdraw, in-flight policy edit, mark-applied, append-only audit, role privileges). The run found one real bug
+(`POST /student/requests` -> 500, tuple decoded with `query_scalar`), fixed in `routes/student.rs`. cargo test: 17/17.
+Live: migration applied after a verified `pg_dump` (`~/acp-deploy/backups/pre-program-change-*.dump`), service in a container,
+Express answers 401 "Student session required" instead of 503 "Service not configured".
+Still needed from an admin in the UI before students can submit: one approver pool, one policy, one OPEN window.

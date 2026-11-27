@@ -15,6 +15,7 @@ from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 import pytz
 from dotenv import load_dotenv
+from attendance_notify import notify_attendance_sync
 
 # Load environment variables
 load_dotenv()
@@ -354,6 +355,7 @@ def sync_devicelog():
             updates = total_affected - new_inserts
             print(f"[{datetime.now().isoformat()}] Processed {len(new_records)} records for devicelog: {new_inserts} inserts, {updates} updates.")
             print(f"[{datetime.now().isoformat()}] Verified: devicelog table now has {after_count} total records.")
+            notify_attendance_sync()   # worker rebuilds attendance now, not at its next cron tick
         except Exception as e:
             print(f"[{datetime.now().isoformat()}] Error during devicelog insert: {e}")
             raise  # Re-raise so sync_with_retry can catch and retry

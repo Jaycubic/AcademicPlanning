@@ -21,6 +21,7 @@ const {
 } = require('./sportsHolidayService');
 require('dotenv').config();
 const logger = require('../utils/logger');
+const { createSyncCoalescer, subscribeSyncRequests } = require('./attendanceSyncTrigger');
 
 // ─── Concurrency guard ────────────────────────────────────────────────────────
 // Prevents a new cron tick from starting while the previous one is still running.
@@ -742,6 +743,13 @@ async function generateSportsAttendance() {
     const now = new Date().toISOString();
     await redisClient.set(lastSyncKey, now);
     logger.info({ now }, 'Generation complete');
+
+    // Tell open dashboards the data changed (through the Redis emitter when running as the worker role).
+    try {
+      require('../socket').getIo().emit('sportsAttendanceUpdated', { count: affectedStuNums.length, at: now });
+    } catch (e) {
+      logger.warn({ err: e.message }, 'sportsAttendanceUpdated not emitted');
+    }
   } catch (error) {
     logger.error(error, 'Error in generateSportsAttendance');
   } finally {
@@ -758,7 +766,7 @@ async function startCronJob() {
     return;
   }
 
-  logger.info('[SportsAttendance] Driver is NODE attendance builder (DISABLE_NODE_SPORTS_ATTENDANCE_CRON=false). Starting cron every 2 minutes.');
+  logger.info('[SportsAttendance] Driver is NODE attendance builder (DISABLE_NODE_SPORTS_ATTENDANCE_CRON=false). Starting cron every minute + instant trigger.');
 
   const lastSyncKey = 'lastSyncSportsAttendance';
   const lastSync = await redisClient.get(lastSyncKey);
@@ -776,10 +784,19 @@ async function startCronJob() {
     await generateSportsAttendance();
   }
 
-  // Schedule every 2 minutes (IST)
-  cron.schedule('*/2 * * * *', generateSportsAttendance, {
+  // Safety net every minute (IST): catches writes nobody announced (sheet imports, Rust services, manual SQL).
+  cron.schedule('* * * * *', generateSportsAttendance, {
     timezone: 'Asia/Kolkata',
   });
+
+  // Instant path: Add/Drop (API) and new biometric punches (sports_sync.py) publish a request on Redis; run the same
+  // incremental rebuild within ~1 s. Debounced, never overlaps a running rebuild.
+  const coalescer = createSyncCoalescer({
+    run: generateSportsAttendance, isBusy: () => isRunning, debounceMs: 1000, log: logger,
+  });
+  subscribeSyncRequests(redisClient, () => coalescer.request(), logger)
+    .then(() => logger.info('[SportsAttendance] listening for instant sync requests'))
+    .catch((e) => logger.warn({ err: e.message }, '[SportsAttendance] instant trigger unavailable; cron covers it'));
 }
 
 /**
@@ -827,4 +844,4 @@ module.exports = {
   isSystemRebuilding,
   rebuildAttendanceForStudent,
   generateSportsAttendance,
-};
+};

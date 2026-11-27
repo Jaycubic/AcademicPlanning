@@ -3,6 +3,7 @@ const { Op, fn, col } = require('sequelize');
 const redisClient = require('../../../utils/redisClient');
 const sequelize = require('../../../config/connection');
 const SportsRegisteredStudents = require('../../../models/SportsRegisteredStudents');
+const { requestAttendanceSync } = require('../../../service/attendanceSyncTrigger');
 const { cacheSportsRegisteredStudents } = require('../../../service/cacheSportsRegisteredStudents'); // Import to trigger refresh on writes
 const { importSportsRegisteredStudentsData, importSportsCourseSetupData, importAddDropData, importRescheduledSportsData } = require('./importSportsRegisteredStudentsController');
 const { parseSportsTerm } = require('../../../utils/sportsTerm');
@@ -228,6 +229,7 @@ const sportsRegisteredStudentsController = {
 
       // Refresh cache after write
       cacheSportsRegisteredStudents();
+      requestAttendanceSync();   // Add/Drop: rebuild attendance now
 
       res.status(201).json({ message: 'Enrollment updated successfully', record: newRecord });
     } catch (error) {
@@ -258,6 +260,7 @@ const sportsRegisteredStudentsController = {
 
       // Refresh cache after write
       cacheSportsRegisteredStudents();
+      requestAttendanceSync();   // Add/Drop: rebuild attendance now
 
       res.status(201).json({ message: 'Sports registered student created successfully', record: newRecord });
     } catch (error) {
@@ -312,6 +315,7 @@ const sportsRegisteredStudentsController = {
 
       // Refresh cache after write
       cacheSportsRegisteredStudents();
+      requestAttendanceSync();   // Add/Drop: rebuild attendance now
 
       res.json({ message: 'Sports registered student updated successfully', record });
     } catch (error) {
@@ -331,6 +335,7 @@ const sportsRegisteredStudentsController = {
 
       // Refresh cache after write
       cacheSportsRegisteredStudents();
+      requestAttendanceSync();   // Add/Drop: rebuild attendance now
 
       res.json({ message: 'Sports registered student deleted successfully' });
     } catch (error) {
@@ -344,6 +349,7 @@ const sportsRegisteredStudentsController = {
       const response = await importSportsRegisteredStudentsData();
       if (response.success) {
         cacheSportsRegisteredStudents();
+        requestAttendanceSync();   // Add/Drop: rebuild attendance now
         res.json({
           message: response.message,
           importedCount: response.importedCount,
@@ -391,6 +397,7 @@ const sportsRegisteredStudentsController = {
       const response = await importAddDropData();
       if (response.success) {
         cacheSportsRegisteredStudents();
+        requestAttendanceSync();   // Add/Drop: rebuild attendance now
         res.json({
           message: response.message,
           addedCount: response.addedCount,

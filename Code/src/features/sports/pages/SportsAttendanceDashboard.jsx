@@ -1,5 +1,6 @@
 // src/pages/SportsAttendanceDashboard.jsx
 import React, { useState, useEffect, useRef } from 'react';
+import { getSocket } from '../../../services/planning/socket';
 import {
   Box,
   Table,
@@ -824,6 +825,7 @@ function SportsAttendanceDashboard() {
   const [searchInput, setSearchInput] = useState('');
   const [selectedStudent, setSelectedStudent] = useState(null);
   const requestId = useRef(0);
+  const [liveRefresh, setLiveRefresh] = useState(0);   // bumped by the 'sportsAttendanceUpdated' socket event
   const { isOpen: calendarOpen, onOpen: openCalendar, onClose: closeCalendar } = useDisclosure();
   const toast = useToast();
   const displayMode = useBreakpointValue({ base: 'mobile', md: 'desktop' });
@@ -899,7 +901,20 @@ function SportsAttendanceDashboard() {
     return () => {
       requestId.current += 1;
     };
-  }, [currentPage, globalFilters, columnFilters, sortField, sortDir, toast]);
+  }, [currentPage, globalFilters, columnFilters, sortField, sortDir, toast, liveRefresh]);
+
+  // Live updates: the worker rebuilds attendance within seconds of a biometric punch or an Add/Drop and announces it.
+  // Re-fetch the page being viewed (debounced: a rebuild of many students sends one event).
+  useEffect(() => {
+    const socket = getSocket();
+    let timer = null;
+    const onUpdated = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setLiveRefresh((n) => n + 1), 500);
+    };
+    socket.on('sportsAttendanceUpdated', onUpdated);
+    return () => { clearTimeout(timer); socket.off('sportsAttendanceUpdated', onUpdated); };
+  }, []);
 
   const handleExport = async () => {
     try {

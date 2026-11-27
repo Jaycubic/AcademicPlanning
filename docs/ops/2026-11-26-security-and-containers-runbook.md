@@ -130,5 +130,32 @@ live one and swaps it, restarts, waits for HTTP 200, rolls back automatically if
 * Audit engine: `AUDIT_ENGINE=native` (default) | `shadow` (both, native answer returned, comparison logged:
   `pm2 logs ACPserver | grep "audit shadow"`) | `service` (needs `rust-audit-service` running with the same
   `AUDIT_INTERNAL_KEY`). Build: `cd rust-audit-service && cargo build --release`.
-* Containers: `ops/containers/` still describes the old single ACPserver; add ACPrealtime/ACPworker/
-  rust-audit-service there before cutting the API over to Podman.
+* Containers: see section 6.
+
+## 6. Containers for the multi-core topology (prepared 2026-11-27, not cut over)
+
+`ops/containers/` now mirrors `ecosystem.config.js`: `rust-audit-service`, `ACPworker`, `ACPrealtime`, `ACPserver`
+(api role), `ACPclient`, plus the Rust services. Same PM2 names, so `pm2 ls` looks the same after the move.
+
+| Service | Container | Limits | Notes |
+|---|---|---|---|
+| ACPserver | `node ops/containers/cluster-launcher.cjs app.js`, `ACP_ROLE=api` | 3.6 GB, 1024 pids | PM2 cluster mode cannot supervise a container, so the launcher runs the same N workers (`ACP_API_INSTANCES`, default 3) and respawns/replaces them (a worker over 1200 MB is replaced, like `max_memory_restart`) |
+| ACPrealtime | `node realtime.js` | 768 MB | repo mounted read-only |
+| ACPworker | `node app.js`, `ACP_ROLE=worker` | 1.8 GB | exactly one; the cutover deletes the bare one first, never two |
+| rust-audit-service | acp-rust image, `.env` converted | 256 MB | loopback 127.0.0.1:8077 (host network) |
+
+* **Rolling reload of the API, no dropped requests:** `podman kill -s USR2 acp-ACPserver` (launcher starts a new
+  worker, waits until it listens, then drains the old one). `pm2 restart ACPserver` restarts the whole container.
+* Order and checks, each with automatic fallback to the bare PM2 app:
+  ```bash
+  cd /opt/View/AcademicPlanning
+  bash ops/containers/build-images.sh          # if the images are not built yet
+  bash ops/containers/cutover.sh validate      # worker + realtime + 3-worker api, as containers, on the CLONE (:5070/:5071)
+  bash ops/containers/cutover.sh topology      # audit service, worker, realtime, api. ACPserver: a few seconds of downtime
+  bash ops/containers/cutover.sh back ACPserver   # undo one (uses ecosystem.config.js)
+  ```
+* After the move, deploy with `deploy-live.sh` as before but restart through
+  `pm2 startOrReload ops/containers/ecosystem.containers.config.js --only <name>` (the live checkout is mounted, so
+  code changes are picked up on restart).
+* Verified here: launcher tests (respawn, rolling reload with zero failed probes, memory cap, stop), generated
+  `podman run` arguments for each service. **Not run:** podman itself (Windows dev machine): `validate` is the proof.

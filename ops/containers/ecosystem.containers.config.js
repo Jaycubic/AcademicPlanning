@@ -31,6 +31,12 @@ const app = (name, extra = {}) => ({
 
 module.exports = {
   apps: [
+    // Production topology (same names as /ecosystem.config.js): api cluster x3, realtime, worker, audit service.
+    // Start order: rust-audit-service, ACPworker, ACPrealtime, ACPserver (cutover.sh topology does it).
+    // Rolling reload of the api workers (no dropped requests):  podman kill -s USR2 acp-ACPserver
+    app('rust-audit-service'),
+    app('ACPworker'),
+    app('ACPrealtime'),
     app('ACPserver'),
     app('ACPclient'),
     app('rust-planning-service'),
@@ -40,6 +46,9 @@ module.exports = {
     app('rust-masterclass-service'),
     app('rust-masterclass-drive-worker'),
     app('rust-sports-attendance-service', { autostart: false }),   // inactive in systemd today
-    app('ACPstress', { pm2Name: 'ACPstress-ctr', autostart: false }), // clone instance, for validation
+    // clone instance with the same topology, for `cutover.sh validate`
+    app('ACPstress', { pm2Name: 'ACPstress-ctr', autostart: false }),
+    app('ACPstress-realtime', { pm2Name: 'ACPstress-realtime-ctr', autostart: false }),
+    app('ACPstress-worker', { pm2Name: 'ACPstress-worker-ctr', autostart: false }),
   ],
 };

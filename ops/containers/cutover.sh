@@ -4,9 +4,11 @@
 # Run as the app user (jofrey), from the live checkout; it asks for the sudo password for systemctl.
 #   bash ops/containers/cutover.sh rust            # 6 Rust services (systemd -> container)
 #   bash ops/containers/cutover.sh ACPclient
-#   bash ops/containers/cutover.sh validate        # ACPserver image on the CLONE (ACPstress, :5070) first
-#   bash ops/containers/cutover.sh ACPserver       # only after 'validate' passed
-#   bash ops/containers/cutover.sh back <service>  # return one service to how it ran before
+#   bash ops/containers/cutover.sh validate        # the whole Node topology on the CLONE (:5070/:5071) first
+#   bash ops/containers/cutover.sh topology        # rust-audit-service, ACPworker, ACPrealtime, ACPserver (api x3) in order;
+#                                                  # only after 'validate' passed. ACPserver has a few seconds of downtime.
+#   bash ops/containers/cutover.sh <one of those>  # a single service of the topology
+#   bash ops/containers/cutover.sh back <service>  # return one service to how it ran before (PM2 ecosystem.config.js)
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
@@ -53,37 +55,61 @@ rust_cutover() {
   fi
 }
 
-node_cutover() {  # node_cutover <pm2 name> <url> <seconds> <bare start command...>
-  local name=$1 url=$2 secs=$3; shift 3
-  pm2 delete "$name" >/dev/null 2>&1 || true
+node_cutover() {  # node_cutover <pm2 name> <url|-> <seconds> ; url "-" = no port (the worker): judged by staying up
+  local name=$1 url=$2 secs=$3 up=1
+  pm2 delete "$name" >/dev/null 2>&1 || true      # singletons (worker, realtime) must never run twice: delete first
   pm2 startOrReload "$ECO" --only "$name" >/dev/null
-  if http_ok "$url" "$secs" && running_for "$name" 15; then echo "[$name] OK - container under PM2"
+  [ "$url" = - ] || http_ok "$url" "$secs" || up=0
+  if [ $up = 1 ] && running_for "$name" 15; then echo "[$name] OK - container under PM2"
   else
     echo "[$name] FAILED - back to bare PM2"; pm2 logs "$name" --lines 40 --nostream || true
     pm2 delete "$name" >/dev/null 2>&1 || true; podman rm -f "acp-$name" >/dev/null 2>&1 || true
-    "$@"; return 1
+    bare_main "$name"; return 1
   fi
 }
 
-bare_server() { (cd "$REPO/server" && pm2 start app.js --name ACPserver --max-memory-restart 1G --kill-timeout 3000); }
-bare_client() { (cd "$REPO/server" && pm2 start serverClient.js --name ACPclient); }
+# The production definition (cluster x3, roles, memory limits) lives in the repo's ecosystem.config.js.
+bare_main() { pm2 startOrReload "$REPO/ecosystem.config.js" --only "$1" >/dev/null; }
+
+socket_ok() {  # the API port forwards /socket.io to ACPrealtime, and the internal endpoint refuses strangers
+  local port=$1 rt=$2 poll unauth
+  poll=$(curl -s -m 5 "http://127.0.0.1:$port/socket.io/?EIO=4&transport=polling" | head -c 8 || true)
+  case "$poll" in 0\{\"sid*) ;; *) echo "  socket handshake through :$port FAILED ($poll)"; return 1 ;; esac
+  unauth=$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$rt/internal/audit-manager" -H 'content-type: application/json' -d '{}' || true)
+  [ "$unauth" = 401 ] || { echo "  internal endpoint answered $unauth without a key"; return 1; }
+  echo "  socket handshake + internal-endpoint lock OK"
+}
+
+topology() {
+  node_cutover rust-audit-service http://127.0.0.1:8077/health 60
+  node_cutover ACPworker - 0
+  node_cutover ACPrealtime http://127.0.0.1:5051/healthz 90
+  echo "[ACPserver] api cluster: brief downtime while the container starts"
+  node_cutover ACPserver http://127.0.0.1:5050/ 240
+  socket_ok 5050 5051 || { echo "[topology] socket path broken - 'back ACPserver' / 'back ACPrealtime' restore the bare processes"; return 1; }
+}
 
 case "${1:-}" in
   rust)      for s in "${RUST[@]}"; do rust_cutover "$s" || echo "[$s] left on systemd"; done ;;
+  rust-audit-service) node_cutover rust-audit-service http://127.0.0.1:8077/health 60 ;;
   rust-*)    rust_cutover "$1" ;;
-  ACPclient) node_cutover ACPclient http://127.0.0.1:3030/ 60 bare_client ;;
-  validate)  pm2 stop ACPstress >/dev/null 2>&1 || true
-             pm2 startOrReload "$ECO" --only ACPstress-ctr >/dev/null
-             if http_ok http://127.0.0.1:5070/ 240 && running_for ACPstress-ctr 30; then
+  ACPclient) node_cutover ACPclient http://127.0.0.1:3030/ 60 ;;
+  ACPworker) node_cutover ACPworker - 0 ;;
+  ACPrealtime) node_cutover ACPrealtime http://127.0.0.1:5051/healthz 90 ;;
+  topology)  topology ;;
+  validate)  pm2 stop ACPstress ACPstress-worker ACPstress-realtime >/dev/null 2>&1 || true
+             for n in ACPstress-worker-ctr ACPstress-realtime-ctr ACPstress-ctr; do pm2 startOrReload "$ECO" --only "$n" >/dev/null; done
+             if http_ok http://127.0.0.1:5071/healthz 90 && http_ok http://127.0.0.1:5070/ 240                 && running_for ACPstress-ctr 30 && running_for ACPstress-worker-ctr 1 && socket_ok 5070 5071; then
                for u in /api/faculty /api/roles /api/photo-portal/health; do
                  printf '  %-28s %s\n' "$u" "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:5070$u")"; done
-               echo "[validate] ACPserver image boots and serves on the clone. Next: cutover.sh ACPserver"
-             else echo "[validate] FAILED - do NOT cut over ACPserver"; pm2 logs ACPstress-ctr --lines 60 --nostream || true; fi
-             pm2 stop ACPstress-ctr >/dev/null ;;
-  ACPserver) node_cutover ACPserver http://127.0.0.1:5050/ 240 bare_server ;;
+               echo "  api workers: $(podman exec acp-ACPstress sh -c 'pgrep -fc "node.*app.js"' 2>/dev/null || echo '?') (launcher + 3 expected: 4)"
+               echo "[validate] worker, realtime and the 3-worker api container run on the clone. Next: cutover.sh topology"
+             else echo "[validate] FAILED - do NOT cut over"; for n in ACPstress-ctr ACPstress-realtime-ctr ACPstress-worker-ctr; do pm2 logs "$n" --lines 40 --nostream || true; done; fi
+             pm2 stop ACPstress-ctr ACPstress-realtime-ctr ACPstress-worker-ctr >/dev/null ;;
+  ACPserver) node_cutover ACPserver http://127.0.0.1:5050/ 240 ;;
   back)      s=${2:?service}; pm2 delete "$s" >/dev/null 2>&1 || true; podman rm -f "acp-$s" >/dev/null 2>&1 || true
-             case "$s" in ACPserver) bare_server ;; ACPclient) bare_client ;;
+             case "$s" in ACPserver|ACPrealtime|ACPworker|ACPclient|rust-audit-service) bare_main "$s" ;;
                *) sudo systemctl enable -q --now "$s" ;; esac; echo "[$s] back to its previous runner" ;;
-  *) sed -n '2,10p' "$0"; exit 2 ;;
+  *) sed -n '2,13p' "$0"; exit 2 ;;
 esac
 pm2 save --force >/dev/null

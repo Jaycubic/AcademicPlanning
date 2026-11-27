@@ -30,7 +30,8 @@ wait_ports() {  # wait_ports <seconds> <port...>  -> all listening
 running_for() {  # container up and PM2 not restarting it for <seconds>
   local name=$1 secs=$2 r0; r0=$(pm2 jlist | node -e "let a=JSON.parse(require('fs').readFileSync(0));let p=a.find(x=>x.name==='$name');console.log(p?p.pm2_env.restart_time:-1)")
   sleep "$secs"
-  podman container exists "acp-$name" && [ "$(podman inspect -f '{{.State.Running}}' "acp-$name")" = true ] || return 1
+  local c="acp-${name%-ctr}"   # PM2 name ACPstress-ctr runs container acp-ACPstress
+  podman container exists "$c" && [ "$(podman inspect -f '{{.State.Running}}' "$c")" = true ] || return 1
   [ "$(pm2 jlist | node -e "let a=JSON.parse(require('fs').readFileSync(0));let p=a.find(x=>x.name==='$name');console.log(p?p.pm2_env.restart_time:-1)")" = "$r0" ]
 }
 http_ok() { for _ in $(seq 1 "$2"); do [ "$(curl -s -o /dev/null -w '%{http_code}' "$1" || true)" = 200 ] && return 0; sleep 1; done; return 1; }

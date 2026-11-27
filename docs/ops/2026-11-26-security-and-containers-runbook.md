@@ -159,3 +159,32 @@ live one and swaps it, restarts, waits for HTTP 200, rolls back automatically if
   code changes are picked up on restart).
 * Verified here: launcher tests (respawn, rolling reload with zero failed probes, memory cap, stop), generated
   `podman run` arguments for each service. **Not run:** podman itself (Windows dev machine): `validate` is the proof.
+
+## 7. Program Change portal (rust-program-change-service)
+
+The portal UI shows "Service not configured" when `server/.env` lacks `PROGRAM_CHANGE_INTERNAL_KEY` /
+`PROGRAM_CHANGE_STAFF_ASSERTION_KEY` (the Node proxy answers 503 `NOT_CONFIGURED`), and a connection error when the Rust
+service is not running. Both are fixed by provisioning, once:
+
+```bash
+cd /opt/View/AcademicPlanning
+pg_dump -Fc "$DBNAME" > ~/acp-deploy/backups/pre-program-change.dump        # backup first (435 MB DB)
+node ops/program-change/provision.cjs env      # service .env (mode 600) + the same keys appended to server/.env
+node ops/program-change/provision.cjs db       # migration (if missing) + least-privilege role pc_service + grants
+cd rust-program-change-service && cargo build --release && cd ..
+bash ops/containers/cutover.sh rust-program-change-service       # container under PM2, health-checked
+podman kill -s USR2 acp-ACPserver                                # API workers re-read server/.env
+```
+
+Nothing to type by hand: secrets are generated (`openssl`-grade random, 32-byte keys, distinct), the DB password is a
+random 24-byte value for a dedicated role. To read or change a value: `nano rust-program-change-service/.env`
+(then `pm2 restart rust-program-change-service`); server-side keys are the last three lines of `server/.env`.
+
+Security properties (checked by `ops/program-change/lib.test.cjs`, `server/tests/programChangeProxy.test.js`, cargo tests):
+* Listens on 127.0.0.1 only, behind Express; `x-internal-key` compared in constant time; `/health` is the only open path.
+* Staff identity = 60 s HS256 assertion (audience `program-change-service`); students use the electives session.
+* DB role `pc_service`: no superuser/createdb/createrole; read-only on `studentsmajorminor`, `degreeprogressaudit`,
+  `annexure`, `batch_academic_years`; only the five non-secret columns of `app.users`; `UPDATE(last_seen_at)` on
+  sessions; full DML on `pc_*` except `pc_audit_event`, which is SELECT/INSERT only (plus a trigger that rejects edits).
+* Container: read-only root, `--cap-drop all`, `no-new-privileges`, memory/pid limits, host network = loopback bind.
+* The service never writes `studentsmajorminor` (registrar marks APPLIED after changing the source system).

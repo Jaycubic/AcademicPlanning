@@ -11,6 +11,8 @@ RUN apt-get update \
  && rm -f node.tar.xz SHASUMS256.txt \
  && rm -rf /var/lib/apt/lists/*
 COPY python-requirements.txt /tmp/
-RUN pip3 install --no-cache-dir -r /tmp/python-requirements.txt && rm /tmp/python-requirements.txt
+# --no-deps: the list is the host's complete, already-resolved set (the host itself has pyasn1 0.6.4 next to
+# pyasn1-modules 0.2.1, which pip's resolver refuses); pins keep the container identical to the host.
+RUN pip3 install --no-cache-dir --no-deps -r /tmp/python-requirements.txt && rm /tmp/python-requirements.txt
 
 USER 1000:1000

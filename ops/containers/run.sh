@@ -17,9 +17,17 @@ LAUNCHER="$REPO/ops/containers/cluster-launcher.cjs"   # PM2 cluster mode cannot
 # Paths the server hard-codes outside the checkout (StudentController's multer, pdfController, Footer). The root
 # filesystem is read-only, so without the mount the app dies at load with EROFS (mkdir /opt/View/...).
 hardcoded_paths() {
-  for p in /opt/View/StudentTrackingSystem/server/Photos:rw /opt/View/FlameHealth-Suite/keys/public.pem:ro; do
+  # /usr/share/fonts: the certificate/PDF cache reads msttcorefonts/Times_New_Roman.ttf at startup (not in the image).
+  for p in /opt/View/StudentTrackingSystem/server/Photos:rw /opt/View/FlameHealth-Suite/keys/public.pem:ro /usr/share/fonts:ro; do
     [ -e "${p%:*}" ] && EXTRA+=(-v "${p%:*}:$p") || true
   done
+}
+# The clone lives in $HOME/acp-stress but the code addresses the PDF templates and output folder by their LIVE
+# absolute path (resourceCache, certificatesWorker). Give it the live templates read-only and its own output dir.
+stress_live_paths() {
+  local L=/opt/View/AcademicPlanning/server
+  mkdir -p "$HOME/acp-stress/generated_pdfs"
+  EXTRA+=(-v "$L/controllers:$L/controllers:ro" -v "$HOME/acp-stress/generated_pdfs:$L/generated_pdfs:rw")
 }
 # Topology (ecosystem.config.js, docs/architecture/2026-11-26-adr-*.md): api cluster x3, realtime, worker, audit service.
 case "$SVC" in
@@ -43,13 +51,13 @@ case "$SVC" in
               ENVFILE=""; MEM=3600m; PIDS=1024; READONLY_MOUNT=rw
               ROLE_ENV=(-e NODE_ENV=production -e ACP_ROLE=api -e LOG_PRETTY=false -e ACP_API_INSTANCES=3
                         -e MAX_WORKER_RSS_MB=1200 -e NODE_OPTIONS=--max-old-space-size=1024)
-              EXTRA+=(-v "$HERE:$HERE:ro"); hardcoded_paths ;;
+              EXTRA+=(-v "$HERE:$HERE:ro"); hardcoded_paths; stress_live_paths ;;
   ACPstress-realtime) IMAGE=localhost/acp-node:1; REPO=$HOME/acp-stress/app; WORKDIR=$REPO/server; CMD=(node realtime.js)
               ENVFILE=""; MEM=768m; ROLE_ENV=(-e NODE_ENV=production -e LOG_PRETTY=false -e NODE_OPTIONS=--max-old-space-size=512) ;;
   ACPstress-worker) IMAGE=localhost/acp-node:1; REPO=$HOME/acp-stress/app; WORKDIR=$REPO/server; CMD=(node app.js)
               ENVFILE=""; MEM=1800m; READONLY_MOUNT=rw
               ROLE_ENV=(-e NODE_ENV=production -e ACP_ROLE=worker -e LOG_PRETTY=false -e NODE_OPTIONS=--max-old-space-size=1536)
-              hardcoded_paths ;;
+              hardcoded_paths; stress_live_paths ;;
   rust-comm-service|rust-electives-service|rust-planning-service|rust-photo-service|rust-sports-attendance-service|rust-audit-service)
               IMAGE=localhost/acp-rust:1; WORKDIR=$REPO/$SVC; CMD=("$WORKDIR/target/release/$SVC"); ENVFILE=$WORKDIR/.env ;;
   rust-masterclass-service|rust-masterclass-drive-worker)

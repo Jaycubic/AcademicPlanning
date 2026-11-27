@@ -296,7 +296,7 @@ async fn create_request(
     let mut tx = state.postgres.begin().await?;
 
     // 4. Load policy steps
-    let policy_active = sqlx::query_scalar::<_, (bool, String)>(
+    let policy_active = sqlx::query_as::<_, (bool, String)>(
         "SELECT is_active, name FROM app.pc_policy WHERE id = $1",
     )
     .bind(policy_id)

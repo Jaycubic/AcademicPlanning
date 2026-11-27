@@ -61,7 +61,7 @@ async function call(method, url, { student, staff, body } = {}) {
       ORDER BY s.student_id LIMIT 1`))[0];
   const token = crypto.randomBytes(24).toString('hex');
   await q('DELETE FROM app.elective_portal_session WHERE student_id = $1', [stud.student_id]);
-  await q("INSERT INTO app.elective_portal_session (token_hash, student_id, expires_at, last_seen_at) VALUES ($1, $2, now() + interval '1 hour', now())",
+  await q("INSERT INTO app.elective_portal_session (id, token_hash, student_id, expires_at, last_seen_at) VALUES (gen_random_uuid(), $1, $2, now() + interval '1 hour', now())",
     [crypto.createHash('sha256').update(token).digest(), stud.student_id]);
   await q('DELETE FROM app.pc_request WHERE student_id = $1', [stud.student_id]);
 

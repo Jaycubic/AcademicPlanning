@@ -98,13 +98,16 @@ case "${1:-}" in
   ACPrealtime) node_cutover ACPrealtime http://127.0.0.1:5051/healthz 90 ;;
   topology)  topology ;;
   validate)  pm2 stop ACPstress ACPstress-worker ACPstress-realtime >/dev/null 2>&1 || true
-             for n in ACPstress-worker-ctr ACPstress-realtime-ctr ACPstress-ctr; do pm2 startOrReload "$ECO" --only "$n" >/dev/null; done
+             for n in ACPstress-worker-ctr ACPstress-realtime-ctr ACPstress-ctr; do
+               pm2 startOrReload "$ECO" --only "$n" >/dev/null; pm2 start "$n" >/dev/null 2>&1 || true   # autostart:false apps register stopped
+             done
              if http_ok http://127.0.0.1:5071/healthz 90 && http_ok http://127.0.0.1:5070/ 240                 && running_for ACPstress-ctr 30 && running_for ACPstress-worker-ctr 1 && socket_ok 5070 5071; then
                for u in /api/faculty /api/roles /api/photo-portal/health; do
                  printf '  %-28s %s\n' "$u" "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:5070$u")"; done
                echo "  api workers: $(podman exec acp-ACPstress sh -c 'pgrep -fc "node.*app.js"' 2>/dev/null || echo '?') (launcher + 3 expected: 4)"
                echo "[validate] worker, realtime and the 3-worker api container run on the clone. Next: cutover.sh topology"
-             else echo "[validate] FAILED - do NOT cut over"; for n in ACPstress-ctr ACPstress-realtime-ctr ACPstress-worker-ctr; do pm2 logs "$n" --lines 40 --nostream || true; done; fi
+             else echo "[validate] FAILED - do NOT cut over"; pm2 ls; podman ps -a --format "{{.Names}} {{.Status}}"
+               for n in ACPstress-ctr ACPstress-realtime-ctr ACPstress-worker-ctr; do pm2 logs "$n" --lines 40 --nostream || true; done; fi
              pm2 stop ACPstress-ctr ACPstress-realtime-ctr ACPstress-worker-ctr >/dev/null ;;
   ACPserver) node_cutover ACPserver http://127.0.0.1:5050/ 240 ;;
   back)      s=${2:?service}; pm2 delete "$s" >/dev/null 2>&1 || true; podman rm -f "acp-$s" >/dev/null 2>&1 || true

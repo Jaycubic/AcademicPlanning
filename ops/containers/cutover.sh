@@ -74,7 +74,10 @@ bare_main() { pm2 startOrReload "$REPO/ecosystem.config.js" --only "$1" >/dev/nu
 
 socket_ok() {  # the API port forwards /socket.io to ACPrealtime, and the internal endpoint refuses strangers
   local port=$1 rt=$2 poll unauth
-  poll=$(curl -s -m 5 "http://127.0.0.1:$port/socket.io/?EIO=4&transport=polling" | head -c 8 || true)
+  for _ in $(seq 1 15); do   # the first request after a start can be slow: retry
+    poll=$(curl -s -m 5 "http://127.0.0.1:$port/socket.io/?EIO=4&transport=polling" | head -c 8 || true)
+    case "$poll" in 0\{\"sid*) break ;; esac; sleep 2
+  done
   case "$poll" in 0\{\"sid*) ;; *) echo "  socket handshake through :$port FAILED ($poll)"; return 1 ;; esac
   unauth=$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$rt/internal/audit-manager" -H 'content-type: application/json' -d '{}' || true)
   [ "$unauth" = 401 ] || { echo "  internal endpoint answered $unauth without a key"; return 1; }

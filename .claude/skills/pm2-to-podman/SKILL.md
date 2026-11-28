@@ -1,9 +1,197 @@
 ---
 name: pm2-to-podman
-description: Move an app that runs under PM2 into a rootless Podman container while PM2 stays the control plane (pm2 start/stop/restart/logs keep working). Use when asked to containerize, "put in podman", harden, or isolate a Node, Python or Rust app on the Ubuntu host that already runs PM2. Covers images, the run wrapper, PM2 config, cutover with automatic rollback, validation on a clone, secrets, and every mistake we hit doing this for AcademicPlanning.
+description: Full on-server modernization programme for an app that runs under PM2 on the Ubuntu host, plus moving it into rootless Podman with PM2 still in charge. Use when asked to review, harden, speed up, restructure, clone-test, deploy or containerize an existing app (Node, Python or Rust) on this server, or to repeat what was done for AcademicPlanning on another app. Part A is the ten-phase programme (recon, clone database, baseline, security audit, performance, architecture review, safe deploy, host baseline, containers, documents); Part B is the PM2-to-Podman procedure. Includes the per-app ledger, a kickoff prompt, and every mistake already made.
 ---
 
-# PM2 -> rootless Podman, PM2 still in charge
+# Part A: the programme (what we did for AcademicPlanning, in repeatable order)
+
+Reference repo: `AcademicPlanning` (branch `arch/multicore-realtime-audit-service`, live checkout
+`/opt/View/AcademicPlanning`). Its tooling is the template: `perf/` (clone + load + security probes), `ci/` (SAST, deps,
+secrets, authz, perf gates), `ops/deploy/` (deploy, rollback, topology switch), `ops/security/` (host baseline, Redis
+password, Port Guard), `ops/containers/` (Part B), `tools/codemods/`, and the documents `docs/security/HARDENING_CHANGES.md`,
+`docs/architecture/*-architecture-review.md`, `*-adr-*.md`, `docs/ops/*-runbook.md`. **Copy these into the new app's repo and
+adapt ports, paths and names; do not rewrite them from scratch.**
+
+## Standing rules for the whole programme
+
+1. **Business logic does not change.** Only speed, efficiency, security, structure. Anything that would change visible
+   behaviour is *reported with evidence and left for the owner* (we left: default passwords, a hard-coded internal key,
+   a never-assigned `global.io`, nondeterministic audit ordering). Behaviour-adjacent fixes ship behind a kill-switch env
+   var with the old behaviour as the default.
+2. **Real data is real.** Never test on the live database. Everything experimental runs on the clone (Phase 2).
+3. **One app at a time, one change at a time**, each measured on the clone first, each with a rollback.
+4. **Evidence over claims.** Every claim in the final report has a command and its real output. "Not run" is a valid answer.
+5. **Live changes need the user's explicit go**, per step. Reading, building and clone work do not. The user types sudo;
+   you do everything else over SSH (keys already work). Never ask the user to copy commands you can run.
+6. **No secrets in output, commits or docs.** Env KEY names only. Files mode 600. Fresh random secrets for the clone.
+7. **Commit hygiene:** `git add` explicit paths (never `git add docs` or `.`: an untracked user folder was committed that
+   way once), one topic per commit, push the branch and fast-forward `main` only as the user has asked.
+8. Keep a **ledger** (below) so a compacted session can resume without redoing work.
+
+## Per-app ledger (create `docs/ops/<app>-programme.md`, update after every phase)
+
+```
+# <app> programme ledger
+host/path: ...   pm2 names: ...   ports: ...   runtime: ...   dbs: ...   redis: ...   owner decisions pending: ...
+| Phase | Status | Evidence (commit / command / number) | Rollback |
+| 1 recon | | | |
+| 2 clone | | | |
+| 3 baseline | | | |
+| 4 security | | | |
+| 5 performance | | | |
+| 6 architecture | | | |
+| 7 deploy | | | |
+| 8 host baseline | | | |
+| 9 containers | | | |
+Findings left for the owner (with evidence): ...
+```
+
+## Kickoff prompt (paste into a new session for each app)
+
+> Use the pm2-to-podman skill. App: NAME, live at PATH on delloldserver (PM2 names: ...). Do Part A phases 1-10 in
+> order. Do not change business logic. Work on the clone; ask me before each live step. Keep the ledger in docs/ops.
+
+## Phase 1: Recon (read-only, on the server)
+
+- **How it runs:** `pm2 describe`, `ss -ltnp`, env KEY names, `git log --oneline | head`, repo layout, languages, DBs
+  (`pg_database_size`, schemas, row counts), Redis use, cron/queue/socket/singleton duties, child processes, and the other
+  PM2 apps that call it (before protecting a route, check the live logs for anonymous callers: another app may depend on it).
+- **Host facts:** RAM, swap, cores, **disk free** (the AcademicPlanning host was 94 % full: size every build and backup
+  accordingly), kernel, who has sudo, firewall rules, other tenants of the box.
+- **Route inventory:** `perf/security/route-inventory.mjs` (static) and `perf/security/route-dump.cjs` (runtime table: the
+  authoritative before/after proof for refactors).
+- **DB health, read-only:** `pg_stat_user_tables` (seq scans against tuples read; tiny tables read billions of times means a
+  poller) and `pg_stat_user_indexes` (never-used indexes are candidates to drop, **never dropped on live without clone proof**).
+- Output: the "How it runs today (measured, not assumed)" section of the architecture review.
+
+## Phase 2: Isolated clone on the server (never touches live)
+
+Template: `perf/server/README.md` with `setup-stress.sh`, `teardown-stress.sh`, `clone-mysql.cjs`, `mint-stress.cjs`.
+
+| Live | Clone |
+|---|---|
+| app on its port | app on a separate port (5070-style; avoid 5060, `fetch()` refuses SIP ports), firewalled from the LAN |
+| Postgres `X` | `X2` via `pg_dump -Fc X` piped to `pg_restore -d X2`; verify **row-count parity**, table by table |
+| MySQL `Y` | `Y2` via a clone script (dump/restore, parity check) |
+| shared Redis :6379 | **private Redis :6390** (otherwise clone queues and crons steal live jobs) |
+| JWT/encryption secrets | fresh random per setup (live tokens are useless there, and vice versa) |
+| email, outbound webhooks, third-party writes | **blanked** |
+
+Mint a session for tests (`mint-stress.cjs`), run the clone under PM2 with its own ecosystem file, and run
+`teardown-stress.sh [--drop-dbs]` when finished. The clone holds real student data: same trust level as live, never copied
+off the host. Start the clone's dependencies (Redis, helper services) before the app, or it crash-loops on `ECONNREFUSED`.
+Run every migration, import and risky query on the clone first.
+
+## Phase 3: Baseline measurements (before changing anything)
+
+- Load: `perf/load/ramp.mjs` (stepped users, 45 s steps, **each virtual user gets its own client IP via X-Forwarded-For**,
+  otherwise the per-IP rate limiter produces fake 429s; it stops when p95 > 3 s or errors > 2 % twice, or host MemAvailable
+  < 1.2 GB), `report.py`, `sampler.sh` (host CPU/memory per second), k6/locust smoke for CI.
+- CPU: `profiler-preload.cjs` (SIGUSR2 toggles a profile) then `cpu-hotspots.mjs`. UI: crawl every route headless
+  (`perf/ui/crawl.mjs`, phone emulation for mobile portals); each real bug found goes into the findings list.
+- Record in the ledger: req/s, p50/p95 per endpoint, CPU per process, memory, capacity within the SLO.
+
+## Phase 4: Security audit and fixes
+
+Detect, fix on the clone, test, then ship with a kill-switch where behaviour could change. Log each in
+`docs/security/HARDENING_CHANGES.md` as `# | finding | fix | kill switch`. Checklist (all of these were real findings):
+
+| Area | How to detect | Fix pattern |
+|---|---|---|
+| Unauthenticated routes | route inventory + `ci/sec-authz.mjs` (every route declares its auth policy; a test fails on a new open route) | add the middleware; check for anonymous callers first |
+| Sockets / websockets | connect without a token | verify the same JWT/session in the handshake (`SOCKET_AUTH=off` kill switch) |
+| CORS reflecting any origin with credentials | read config, probe | allow-list env var, warn when unset |
+| Secrets compared with `==` | grep | constant-time compare |
+| Logging tokens / PII | grep logs and middleware | structured logs without payloads |
+| Session binding | review fingerprinting | keyed HMAC tolerant of browser updates; one active session per user (`SINGLE_SESSION=off`) |
+| SQL injection | `perf/security/sqli-probe.mjs` against the clone over every route that takes input | parameterize, allow-list sort fields, clamp page/limit, **equivalence test old vs new results** |
+| Dependencies | `npm audit` + `ci/sec-deps.mjs` | semver-safe upgrades only; baseline the rest with a reason (`ci/baselines/`) |
+| Undeclared dependencies | clean `npm ci`, then boot (`ci/check-undeclared-deps.mjs`) | declare them (a missing one crashed the first live deploy) |
+| Secrets in git | gitleaks (`ci/sec-secrets.mjs`, `.gitleaks.toml`) | rotate; never rewrite history without asking |
+| SAST gates | `ci/sec-sast.mjs` (Rules-of-Hooks, undefined identifiers) | fix, keep as a CI gate |
+| Default / weak passwords | `perf/security/weak-password-audit.cjs` | **report only** (the accounts belong to people) |
+| Redis without a password | `redis-cli ping` unauthenticated | `ops/security/redis-requirepass.sh` (Phase 8) |
+| Hard-coded fallback keys | grep for long hex/base64 literals | if changing it alters production, **report, do not change** |
+| No maintenance mode | none existed | `MAINTENANCE_MODE=on` or a flag file returns 503 |
+
+Every fix: a test that failed first, the clone run, an env kill-switch if needed, a line in HARDENING_CHANGES.md.
+
+## Phase 5: Performance (profile first, then fix)
+
+Fix what the profile shows, not what looks slow: batch N+1 lookups, memoise pure per-request work (conflict maps, token
+decrypt), gzip, Prometheus `/metrics`, `LOG_PRETTY=false` in production, grouped counts instead of per-row counts.
+Keep an **equivalence check** whenever an algorithm is rewritten (old against new on real clone data), record before/after
+in the same table as the baseline, and treat DB findings (seq-scan pollers, unused indexes) as clone-tested candidates only.
+Decide native-addon-versus-service questions by crash isolation, core usage and reproducibility, then prove the choice in
+shadow mode (Phase 6).
+
+## Phase 6: Architecture review and restructure
+
+1. Write the **measured** review (`docs/architecture/DATE-architecture-review.md`): current topology, bottleneck with
+   numbers, target architecture, staged roadmap where every step ships alone.
+2. Find what pins an app to one process: in-memory state (sockets, documents, locks), `global` emitters, cron owners, schema
+   sync on boot. Split by **role** (`APP_ROLE=api|realtime|worker|all`, default `all` = unchanged, so going back is one
+   line); `api` runs as a PM2 cluster, singletons run exactly once; share state through Redis (adapter/emitter pattern).
+3. A new engine or service replacing in-process code: `ENGINE=native|service|shadow`. **Shadow** returns the old result, runs
+   the new one and logs the comparison (order-insensitive when the old one is nondeterministic). Switch only after clean
+   comparisons on live traffic; `ops/deploy/audit-shadow-report.sh` summarizes.
+4. Folder/domain reorganisation only with **codemods** (`tools/codemods/`) that rewrite only requires whose file or target
+   moved, and the **runtime route dump must be identical** before and after (we compared 802 layers / 641 routes). Fix
+   path-building code (`__dirname`) and backtick requires the codemod missed.
+5. Write an ADR (`*-adr-*.md`): context, decision, consequences, **measured results** (we went from about 100 to about 200
+   concurrent users within the SLO with 0 errors). Re-run Phase 3 against the new topology on the clone.
+
+## Phase 7: Deploy to live (needs the user's go)
+
+Template `ops/deploy/`: ship a **git bundle** over scp (nothing is pushed for deploys) and run `deploy-live.sh BUNDLE BRANCH`:
+backup (commit, `dist`, `node_modules`, PM2 dump), **staged `npm ci` from the lockfile**, `check-deps` (every require
+resolves), build the SPA beside the live one and swap atomically, restart through the ecosystem file, wait for HTTP 200, and
+**auto-roll back** if the app is not up in 180 s. `rollback-live.sh BACKUP` restores by hand. Never `pm2 reload --update-env`.
+Singletons first (worker, realtime), then the API cluster. Verify the public URL from outside, not only localhost.
+Our first live deploy failed on two undeclared packages and was rolled back in about 3 minutes: that is why staging exists.
+
+## Phase 8: Host baseline (lightweight, one command, a human types sudo once)
+
+`ops/security/install-baseline.sh` (idempotent, `--dry-run` first): Tetragon (observe-only policies; health means
+`tetra status` answers within 90 s; falls back by disabling optional features and stops itself rather than crash-loop;
+`bpf_jit_harden=1`, **not 2**, which stopped its programs loading on kernel 5.15), fail2ban, a sysctl drop-in, an sshd drop-in
+(validated with `sshd -t` before reload), unattended-upgrades with needrestart in list-only mode (an upgrade must never bounce
+databases), lynis for the baseline score, rootless podman prerequisites, `.env` owner and mode 600 (resolve symlinks with
+`readlink`). Heavy tools (ClamAV, OSSEC, Wazuh) are deliberately not installed on a small server.
+
+**Shared Redis password** (`redis-requirepass.sh`, with `--dry-run` and `--rollback`): write every app's `.env`, then
+`CONFIG SET requirepass` (existing connections stay authenticated), persist to `redis.conf`, then rolling-restart each caller.
+Find all callers first, in every language (we patched a Python app and a poller that had no password support). A grep that
+fails under `pipefail` once aborted the script midway: use `|| true` on pure inspection greps.
+**Port Guard** (`ops/security/portguard/`): compares ufw ALLOW rules with listening sockets every 15 minutes, closes openings
+with no listener after a **24 h hard maximum**, keeps SSH and listed ports, and warns on database ports open to Anywhere.
+
+## Phase 9: Containers
+
+Part B below.
+
+## Phase 10: Documents and final report
+
+Update `HARDENING_CHANGES.md`, the architecture review and ADR, the runbook (deploy order, restart commands, rollback,
+secrets handling) and the ledger. Final report, in this shape: 1 phases done, 2 files changed, 3 commands run with real
+results, 4 not run and why, 5 findings left for the owner, 6 how to roll back each live change, 7 the user's daily commands.
+
+## Server working habits that saved time
+
+- Long builds (`cargo`, `vite build`, `npm ci`) run in the background. A loaded host makes `ssh` slow, so wait on the remote
+  with an `until ...; do sleep N; done` loop inside one ssh command instead of polling.
+- SQL over ssh: write the SQL to a local file and pipe it (`ssh host 'node ~/pgq.js -' < q.sql`); inline quotes and dollar
+  signs break in nested shells. Keep a tiny read-only helper (`~/pgq.js`) that loads credentials from the app's `.env` and
+  never prints them.
+- `cargo` is not on the non-interactive ssh PATH: `export PATH=$HOME/.cargo/bin:$PATH`.
+- Do not `scp` a file into a live git checkout and then `git merge`: the merge aborts on the dirty file. Commit and fetch.
+- Check disk (`df -h /`) before builds and backups; remove `dist.old` and build targets of finished experiments.
+- Verify through the real public URL and, for UI work, the in-app browser.
+- If a live action is blocked by the permission system, stop, do not work around it, explain what and why, and ask for the go.
+
+---
+
+# Part B: PM2 to rootless Podman, PM2 still in charge
 
 Reference implementation (copy from it, do not reinvent): `/opt/View/AcademicPlanning/ops/containers/`
 (`run.sh`, `ecosystem.containers.config.js`, `cutover.sh`, `cluster-launcher.cjs`, `build-images.sh`, `Containerfile.*`,

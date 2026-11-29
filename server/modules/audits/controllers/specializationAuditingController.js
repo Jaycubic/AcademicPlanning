@@ -9,6 +9,7 @@ const MandatoryCoursesCache = require('../../../models/MandatoryCoursesCache');
 const SpecializationMajorShortfall = require('../../../models/SpecializationMajorShortfall');
 const SpecializationMinorShortfall = require('../../../models/SpecializationMinorShortfall');
 const NegativePrerequisite = require('../../../models/NegativePrerequisite');
+const { addNegativeRule } = require('../../../utils/negativeRuleScope');
 const StudentsMajorMinor = require('../../../models/StudentsMajorMinor');
 const PrerequisitesCoursesCache = require('../../../models/PrerequisitesCoursesCache');
 const Annexure = require('../../../models/Annexure');
@@ -380,82 +381,19 @@ const { CONTROLLERS_DIR } = require('../../../runtime/paths'); // paths below ar
 
       // Transform into separate lookup maps for Major and Minor
       // Map structure: specializationName -> { mandatoryCode -> [replacementCodes] }
-      const majorNegMap = {};
-      const minorNegMap = {};
+      // Strict Major/Minor scoping (see utils/negativeRuleScope.js): major-only -> all students of that major,
+      // minor-only -> all students of that minor, both -> only students holding both.
+      const negMaps = { majorNegMap: {}, minorNegMap: {} };
 
       negRuleData.forEach(rule => {
         // Fix Typo 'S0CY281' -> 'SOCY281' in memory for immediate audit success
         if (rule.negative_prerequisites && rule.negative_prerequisites.includes('S0CY281')) {
           rule.negative_prerequisites = rule.negative_prerequisites.replace(/S0CY281/g, 'SOCY281');
         }
-
         const replacements = rule.negative_prerequisites ? rule.negative_prerequisites.split(',').map(s => s.trim()) : [];
-        const mainCourse = rule.course_code;
-
-        if (!replacements.length || !mainCourse) return;
-
-        // Process Major Rules (Forward & Reverse)
-        if (rule.major) {
-          if (!majorNegMap[rule.major]) majorNegMap[rule.major] = {};
-
-          // Forward: Main -> [Replacements]
-          if (!majorNegMap[rule.major][mainCourse]) majorNegMap[rule.major][mainCourse] = [];
-          
-          // Only add the forward rule if it's not already identical to prevent duplicates
-          const forwardExists = majorNegMap[rule.major][mainCourse].some(existing => 
-            existing.minor === rule.minor && 
-            existing.replacements.length === replacements.length &&
-            existing.replacements.every((val, index) => val === replacements[index])
-          );
-          if (!forwardExists) {
-            majorNegMap[rule.major][mainCourse].push({ minor: rule.minor, replacements });
-          }
-
-          // Reverse: Replacement -> [Main] (Bidirectional Substitution)
-          replacements.forEach(rep => {
-            if (!majorNegMap[rule.major][rep]) majorNegMap[rule.major][rep] = [];
-            
-            // Bidirectional map: If rep is missing, mainCourse can replace it.
-            const reverseExists = majorNegMap[rule.major][rep].some(existing => 
-              existing.minor === rule.minor && 
-              existing.replacements.includes(mainCourse)
-            );
-            if (!reverseExists) {
-              majorNegMap[rule.major][rep].push({ minor: rule.minor, replacements: [mainCourse] });
-            }
-          });
-        }
-
-        // Process Minor Rules (Forward & Reverse)
-        if (rule.minor) {
-          if (!minorNegMap[rule.minor]) minorNegMap[rule.minor] = {};
-
-          // Forward: Main -> [Replacements]
-          if (!minorNegMap[rule.minor][mainCourse]) minorNegMap[rule.minor][mainCourse] = [];
-          
-          const forwardExists = minorNegMap[rule.minor][mainCourse].some(existing => 
-            existing.major === rule.major && 
-            existing.replacements.length === replacements.length &&
-            existing.replacements.every((val, index) => val === replacements[index])
-          );
-          if (!forwardExists) {
-            minorNegMap[rule.minor][mainCourse].push({ major: rule.major, replacements });
-          }
-
-          // Reverse: Replacement -> [Main] (Bidirectional Substitution)
-          replacements.forEach(rep => {
-            if (!minorNegMap[rule.minor][rep]) minorNegMap[rule.minor][rep] = [];
-            
-            const reverseExists = minorNegMap[rule.minor][rep].some(existing => 
-              existing.major === rule.major && 
-              existing.replacements.includes(mainCourse)
-            );
-            if (!reverseExists) {
-              minorNegMap[rule.minor][rep].push({ major: rule.major, replacements: [mainCourse] });
-            }
-          });
-        }
+        addNegativeRule(negMaps, { major: rule.major, minor: rule.minor, mainCourse: rule.course_code, replacements });
       });
+      const { majorNegMap, minorNegMap } = negMaps;
 
       console.log(`[DEBUG NEG-PREREQ INIT] majorNegMap initialized with ${Object.keys(majorNegMap).length} majors.`);
       console.log(`[DEBUG NEG-PREREQ INIT] minorNegMap initialized with ${Object.keys(minorNegMap).length} minors.`);

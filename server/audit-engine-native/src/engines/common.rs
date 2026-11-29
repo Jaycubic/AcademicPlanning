@@ -52,3 +52,40 @@ pub fn term_val(v: &Option<serde_json::Value>) -> u32 {
         _ => 0,
     }
 }
+
+/// Strict scope check for a negative-prerequisite rule.
+/// `rule_scope` is the rule's own minor (when matching on a student's major) or major (when matching on a
+/// student's minor). The database stores "not set" as an empty string, so None / "" / whitespace all mean
+/// "this rule is not scoped on that side" and apply to every student; any real value must equal the student's
+/// value exactly (names compared after trimming and collapsing whitespace, case preserved).
+pub fn neg_scope_matches(rule_scope: Option<&str>, student_value: &str) -> bool {
+    let norm = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    match rule_scope.map(norm).filter(|s| !s.is_empty()) {
+        None => true,
+        Some(scope) => scope == norm(student_value),
+    }
+}
+
+#[cfg(test)]
+mod neg_scope_tests {
+    use super::neg_scope_matches;
+
+    #[test]
+    fn unscoped_side_applies_to_everyone() {
+        assert!(neg_scope_matches(None, "Psychology"));
+        assert!(neg_scope_matches(Some(""), "Psychology"));
+        assert!(neg_scope_matches(Some("   "), ""));
+        assert!(neg_scope_matches(None, ""));
+    }
+
+    #[test]
+    fn scoped_side_needs_the_exact_name() {
+        assert!(neg_scope_matches(Some("Psychology"), "Psychology"));
+        assert!(neg_scope_matches(Some(" Psychology "), "Psychology  "));
+        assert!(!neg_scope_matches(Some("Psychology"), "Music"));
+        assert!(!neg_scope_matches(Some("Psychology"), ""));
+        assert!(!neg_scope_matches(Some("Psychology"), "psychology"));
+        assert!(!neg_scope_matches(Some("Psych"), "Psychology"));
+    }
+}
+

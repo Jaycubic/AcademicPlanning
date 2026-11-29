@@ -8,6 +8,7 @@ const PgSpecializationMajorShortfall = require('../../../../models/PgMscAudit/Pg
 const PgSpecializationMinorShortfall = require('../../../../models/PgMscAudit/PgSpecializationMinorShortfall');
 
 const NegativePrerequisite = require('../../../../models/NegativePrerequisite');
+const { addNegativeRule } = require('../../../../utils/negativeRuleScope');
 const PrerequisitesCoursesCache = require('../../../../models/PrerequisitesCoursesCache');
 const StudyAbroad = require('../../../../models/StudyAbroad');
 const Annexure = require('../../../../models/Annexure');
@@ -178,45 +179,18 @@ exports.triggerSpecializationAudit = async (req, res) => {
 
         // d) Negative Prerequisites (Forward & Reverse substitution)
         const negRuleData = await NegativePrerequisite.findAll({ where: { batch }, raw: true });
-        const majorNegMap = {};
-        const minorNegMap = {};
+        // Strict Major/Minor scoping (see utils/negativeRuleScope.js)
+        const negMaps = { majorNegMap: {}, minorNegMap: {} };
 
         negRuleData.forEach(rule => {
             if (rule.negative_prerequisites && rule.negative_prerequisites.includes('S0CY281')) {
                 rule.negative_prerequisites = rule.negative_prerequisites.replace(/S0CY281/g, 'SOCY281');
             }
-
             const replacements = rule.negative_prerequisites ? rule.negative_prerequisites.split(',').map(s => s.trim().toUpperCase()) : [];
             const mainCourse = rule.course_code ? rule.course_code.toUpperCase() : null;
-
-            if (!replacements.length || !mainCourse) return;
-
-            // Major rules
-            if (rule.major) {
-                if (!majorNegMap[rule.major]) majorNegMap[rule.major] = {};
-                // Forward
-                if (!majorNegMap[rule.major][mainCourse]) majorNegMap[rule.major][mainCourse] = [];
-                majorNegMap[rule.major][mainCourse].push({ minor: rule.minor, replacements });
-                // Reverse
-                replacements.forEach(rep => {
-                    if (!majorNegMap[rule.major][rep]) majorNegMap[rule.major][rep] = [];
-                    majorNegMap[rule.major][rep].push({ minor: rule.minor, replacements: [mainCourse] });
-                });
-            }
-
-            // Minor rules
-            if (rule.minor) {
-                if (!minorNegMap[rule.minor]) minorNegMap[rule.minor] = {};
-                // Forward
-                if (!minorNegMap[rule.minor][mainCourse]) minorNegMap[rule.minor][mainCourse] = [];
-                minorNegMap[rule.minor][mainCourse].push({ major: rule.major, replacements });
-                // Reverse
-                replacements.forEach(rep => {
-                    if (!minorNegMap[rule.minor][rep]) minorNegMap[rule.minor][rep] = [];
-                    minorNegMap[rule.minor][rep].push({ major: rule.major, replacements: [mainCourse] });
-                });
-            }
+            addNegativeRule(negMaps, { major: rule.major, minor: rule.minor, mainCourse, replacements });
         });
+        const { majorNegMap, minorNegMap } = negMaps;
 
         // 4. FETCH MANDATORY CACHE (Accumulate across inclusive periods)
         const mandatesCache = await PgSpecializationCache.findAll({

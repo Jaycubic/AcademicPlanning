@@ -5,6 +5,7 @@ const BatchAcademicYears = require('../../../models/BatchAcademicYears');
 const SpecilizationCoursesPrereq = require('../../../models/SpecilizationCoursesPrereq');
 const OthersShortfall = require('../../../models/OthersShortfall');
 const NegativePrerequisite = require('../../../models/NegativePrerequisite');
+const { addNegativeRule } = require('../../../utils/negativeRuleScope');
 const { Worker } = require('worker_threads');
 const path = require('path');
 const { CONTROLLERS_DIR } = require('../../../runtime/paths'); // paths below are relative to server/controllers
@@ -182,37 +183,14 @@ const othersShortfallAuditController = {
                 raw: true
             });
 
-            const majorNegMap = {};
-            const minorNegMap = {};
-
+            // Strict Major/Minor scoping (see utils/negativeRuleScope.js)
+            const negMaps = { majorNegMap: {}, minorNegMap: {} };
             negRuleData.forEach(rule => {
                 const replacements = rule.negative_prerequisites ? rule.negative_prerequisites.split(',').map(s => s.trim().toUpperCase()) : [];
                 const mainCourse = rule.course_code ? rule.course_code.toUpperCase() : null;
-
-                if (!replacements.length || !mainCourse) return;
-
-                if (rule.major) {
-                    if (!majorNegMap[rule.major]) majorNegMap[rule.major] = {};
-                    if (!majorNegMap[rule.major][mainCourse]) majorNegMap[rule.major][mainCourse] = [];
-                    majorNegMap[rule.major][mainCourse].push({ minor: rule.minor, replacements });
-                    
-                    replacements.forEach(rep => {
-                        if (!majorNegMap[rule.major][rep]) majorNegMap[rule.major][rep] = [];
-                        majorNegMap[rule.major][rep].push({ minor: rule.minor, replacements: [mainCourse] });
-                    });
-                }
-
-                if (rule.minor) {
-                    if (!minorNegMap[rule.minor]) minorNegMap[rule.minor] = {};
-                    if (!minorNegMap[rule.minor][mainCourse]) minorNegMap[rule.minor][mainCourse] = [];
-                    minorNegMap[rule.minor][mainCourse].push({ major: rule.major, replacements });
-
-                    replacements.forEach(rep => {
-                        if (!minorNegMap[rule.minor][rep]) minorNegMap[rule.minor][rep] = [];
-                        minorNegMap[rule.minor][rep].push({ major: rule.major, replacements: [mainCourse] });
-                    });
-                }
+                addNegativeRule(negMaps, { major: rule.major, minor: rule.minor, mainCourse, replacements });
             });
+            const { majorNegMap, minorNegMap } = negMaps;
 
             // 5. Evaluate each student (For Prerequisites) via Rust Addon
             const params = {

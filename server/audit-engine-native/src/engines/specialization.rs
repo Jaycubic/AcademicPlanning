@@ -29,6 +29,8 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+use super::common::neg_scope_matches;
+
 // ── Grade representation ──────────────────────────────────────────────────────
 // Hierarchy: Pass (3) > Enrolled/null (2) > Failed (1) > Missing/undefined (0)
 
@@ -78,14 +80,12 @@ pub struct SpecRecord {
 
 #[derive(Deserialize)]
 struct MajorNegRule {
-    #[allow(dead_code)]
     minor: Option<String>,
     replacements: Vec<String>,
 }
 
 #[derive(Deserialize)]
 struct MinorNegRule {
-    #[allow(dead_code)]
     major: Option<String>,
     replacements: Vec<String>,
 }
@@ -253,13 +253,15 @@ fn check_major(
             }
         }
 
-        // Negative prerequisite replacement check (all rules apply — independent logic)
+        // Negative prerequisite replacement check — strictly scoped: a rule that also names a minor applies
+        // only to students holding that minor; a major-only rule applies to every student of the major.
         if let Some(rules) = params
             .major_neg_map
             .get(data.major.as_str())
             .and_then(|m| m.get(req_code.as_str()))
         {
             if rules.iter()
+                .filter(|r| neg_scope_matches(r.minor.as_deref(), &data.minor))
                 .flat_map(|r| &r.replacements)
                 .any(|rep| {
                     is_satisfied(
@@ -372,13 +374,15 @@ fn check_minor(
             }
         }
 
-        // Negative prerequisite replacement check
+        // Negative prerequisite replacement check — strictly scoped: a rule that also names a major applies
+        // only to students holding that major; a minor-only rule applies to every student of the minor.
         if let Some(rules) = params
             .minor_neg_map
             .get(data.minor.as_str())
             .and_then(|m| m.get(req_code.as_str()))
         {
             if rules.iter()
+                .filter(|r| neg_scope_matches(r.major.as_deref(), &data.major))
                 .flat_map(|r| &r.replacements)
                 .any(|rep| {
                     is_satisfied(
@@ -481,4 +485,69 @@ pub fn run(
         major_shortfalls,
         minor_shortfalls,
     })?)
+}
+
+#[cfg(test)]
+mod negative_prereq_scope_tests {
+    use super::run;
+    use serde_json::{json, Value};
+
+    fn rec(sid: &str, major: &str, minor: &str, code: &str) -> Value {
+        json!({"student_id": sid, "student_name": sid, "major": major, "minor": minor,
+               "course_code": code, "grade_result": "Pass", "grade": "A"})
+    }
+
+    fn flagged(records: Vec<Value>, params: Value) -> (Vec<String>, Vec<String>) {
+        let out: Value = serde_json::from_str(&run(&Value::Array(records).to_string(), &params.to_string()).unwrap()).unwrap();
+        let ids = |k: &str| {
+            let mut v: Vec<String> = out[k].as_array().unwrap().iter()
+                .map(|s| s["student_id"].as_str().unwrap().to_string()).collect();
+            v.sort();
+            v
+        };
+        (ids("major_shortfalls"), ids("minor_shortfalls"))
+    }
+
+    fn params(major_rule_minor: &str) -> Value {
+        json!({
+            "study_abroad_map": {}, "core_prereq_map": {}, "current_sem": "Sem 3",
+            "mandate_map": {"Economics|Major": ["ECON101"], "Psychology|Minor": ["PSY101"]},
+            "major_neg_map": {"Economics": {"ECON101": [{"minor": major_rule_minor, "replacements": ["ECON102"]}]}},
+            "minor_neg_map": {"Psychology": {"PSY101": [{"major": "Economics", "replacements": ["PSY102"]}]}},
+        })
+    }
+
+    #[test]
+    fn major_plus_minor_rule_applies_only_to_students_holding_both() {
+        let records = vec![
+            rec("S1", "Economics", "Psychology", "ECON102"), rec("S1", "Economics", "Psychology", "PSY101"),
+            rec("S2", "Economics", "Music", "ECON102"),
+            rec("S3", "Economics", "", "ECON102"),
+        ];
+        let (major, _) = flagged(records, params("Psychology"));
+        assert_eq!(major, vec!["S2", "S3"], "only the Economics+Psychology student may use the replacement");
+    }
+
+    #[test]
+    fn major_only_rule_applies_to_every_student_of_the_major() {
+        // The database stores "no minor" as an empty string, not null.
+        let records = vec![
+            rec("S1", "Economics", "Psychology", "ECON102"), rec("S1", "Economics", "Psychology", "PSY101"),
+            rec("S2", "Economics", "Music", "ECON102"),
+            rec("S3", "Economics", "", "ECON102"),
+            rec("S4", "Finance", "", "ECON102"),
+        ];
+        let (major, _) = flagged(records, params(""));
+        assert!(major.is_empty(), "every Economics student is covered by a major-only rule: {major:?}");
+    }
+
+    #[test]
+    fn minor_rule_naming_a_major_applies_only_to_that_major() {
+        let records = vec![
+            rec("E1", "Economics", "Psychology", "PSY102"), rec("E1", "Economics", "Psychology", "ECON101"),
+            rec("F1", "Finance", "Psychology", "PSY102"),
+        ];
+        let (_, minor) = flagged(records, params(""));
+        assert_eq!(minor, vec!["F1"], "Finance+Psychology must not use an Economics-scoped replacement");
+    }
 }

@@ -4,6 +4,8 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
+use super::common::neg_scope_matches;
+
 #[derive(Deserialize, Clone)]
 pub struct OthersRecord {
     pub student_id: String,
@@ -17,14 +19,12 @@ pub struct OthersRecord {
 
 #[derive(Deserialize)]
 struct MajorNegRule {
-    #[allow(dead_code)]
     minor: Option<String>,
     replacements: Vec<String>,
 }
 
 #[derive(Deserialize)]
 struct MinorNegRule {
-    #[allow(dead_code)]
     major: Option<String>,
     replacements: Vec<String>,
 }
@@ -118,7 +118,7 @@ fn evaluate_prereq_string(
 
                 if let Some(major_rules) = major_neg_map.get(student_major).and_then(|m| m.get(course_code)) {
                     for r in major_rules {
-                        let minor_matches = r.minor.as_deref().unwrap_or(student_minor) == student_minor;
+                        let minor_matches = neg_scope_matches(r.minor.as_deref(), student_minor);
                         if minor_matches {
                             for rep in &r.replacements {
                                 all_replacements.insert(rep.to_uppercase());
@@ -129,7 +129,7 @@ fn evaluate_prereq_string(
 
                 if let Some(minor_rules) = minor_neg_map.get(student_minor).and_then(|m| m.get(course_code)) {
                     for r in minor_rules {
-                        let major_matches = r.major.as_deref().unwrap_or(student_major) == student_major;
+                        let major_matches = neg_scope_matches(r.major.as_deref(), student_major);
                         if major_matches {
                             for rep in &r.replacements {
                                 all_replacements.insert(rep.to_uppercase());
@@ -256,4 +256,56 @@ pub fn run(
         .collect();
 
     Ok(serde_json::to_string(&results)?)
+}
+
+#[cfg(test)]
+mod negative_prereq_scope_tests {
+    use super::run;
+    use serde_json::{json, Value};
+
+    fn rec(sid: &str, major: &str, minor: &str, code: &str) -> Value {
+        json!({"student_id": sid, "student_name": sid, "major": major, "minor": minor,
+               "course_code": code, "grade_result": "Pass", "grade": "A"})
+    }
+
+    fn flagged(records: Vec<Value>, major_rule_minor: &str, minor_rule_major: &str) -> Vec<String> {
+        let params = json!({
+            "prereq_map": {"ADV200": "BASE100"},
+            "major_neg_map": {"Economics": {"BASE100": [{"minor": major_rule_minor, "replacements": ["ALT100"]}]}},
+            "minor_neg_map": {"Psychology": {"BASE100": [{"major": minor_rule_major, "replacements": ["ALT200"]}]}},
+        });
+        let out: Value = serde_json::from_str(&run(&Value::Array(records).to_string(), &params.to_string()).unwrap()).unwrap();
+        let mut ids: Vec<String> = out.as_array().unwrap().iter()
+            .map(|s| s["student_id"].as_str().unwrap().to_string()).collect();
+        ids.sort();
+        ids
+    }
+
+    #[test]
+    fn major_only_rule_covers_students_who_also_have_a_minor() {
+        let records = vec![
+            rec("A", "Economics", "Music", "ADV200"), rec("A", "Economics", "Music", "ALT100"),
+            rec("B", "Finance", "", "ADV200"), rec("B", "Finance", "", "ALT100"),
+        ];
+        // empty-string minor == "rule not scoped on a minor"
+        assert_eq!(flagged(records, "", ""), vec!["B"]);
+    }
+
+    #[test]
+    fn major_plus_minor_rule_needs_both() {
+        let records = vec![
+            rec("C", "Economics", "Psychology", "ADV200"), rec("C", "Economics", "Psychology", "ALT100"),
+            rec("D", "Economics", "Music", "ADV200"), rec("D", "Economics", "Music", "ALT100"),
+        ];
+        assert_eq!(flagged(records, "Psychology", ""), vec!["D"]);
+    }
+
+    #[test]
+    fn minor_only_rule_covers_every_student_of_the_minor() {
+        let records = vec![
+            rec("E", "Finance", "Psychology", "ADV200"), rec("E", "Finance", "Psychology", "ALT200"),
+            rec("F", "Finance", "Music", "ADV200"), rec("F", "Finance", "Music", "ALT200"),
+        ];
+        assert_eq!(flagged(records, "", ""), vec!["F"]);
+    }
 }

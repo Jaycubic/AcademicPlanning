@@ -7,6 +7,7 @@ const sequelize = require('../config/connection');
 const DegreeProgressAudit = require('../models/DegreeProgressAudit');
 const OthersShortfall = require('../models/OthersShortfall');
 const NegativePrerequisite = require('../models/NegativePrerequisite');
+const { findNegativeClashes, batchMatches } = require('../utils/negativeRuleScope');
 
 async function runNegativePrereqAudit() {
     try {
@@ -24,14 +25,10 @@ async function runNegativePrereqAudit() {
             return parentPort.postMessage({ success: true, flaggedCount: 0, results: [] });
         }
 
-        const negativeMap = {}; // mapping: course_code -> array of conflicting courses
-        negativeRuleRecords.forEach(r => {
-            if (r.course_code && r.negative_prerequisites) {
-                // handle comma or slash separated conflicts
-                const conflicts = r.negative_prerequisites.toUpperCase().split(/[,/]/).map(c => c.trim()).filter(Boolean);
-                negativeMap[r.course_code.toUpperCase()] = conflicts;
-            }
-        });
+        // Strict batch + scope: only this batch's rules, each applied only to students whose major/minor it names
+        // (major-only -> every student of the major, minor-only -> every student of the minor, both -> both,
+        // neither -> whole batch). Every rule is kept; none overwrites another for the same course.
+        const negativeRules = negativeRuleRecords.filter(r => batchMatches(r.batch, batch));
 
         // 2. Fetch student courses (only passed or enrolled)
         const allStudentRecords = await DegreeProgressAudit.findAll({
@@ -76,24 +73,8 @@ async function runNegativePrereqAudit() {
         // 4. Evaluate Negative conflicts
         for (const [studentId, data] of Object.entries(studentMap)) {
             let studentShortfalls = [];
-            const courseArray = Array.from(data.courses);
-
-            for (const course of courseArray) {
-                const conflicts = negativeMap[course];
-                if (conflicts) {
-                    for (const conflictingCourse of conflicts) {
-                        if (data.courses.has(conflictingCourse)) {
-                            // Clash found
-                            // to avoid duplicate mirroring logs (A matches B, B matches A), we can sort them
-                            const clashName = [course, conflictingCourse].sort().join(' and ');
-                            const clashMsg = `Negative Prerequisite Violation: Completed both ${clashName}`;
-                            
-                            if (!studentShortfalls.includes(clashMsg)) {
-                                studentShortfalls.push(clashMsg);
-                            }
-                        }
-                    }
-                }
+            for (const clashName of findNegativeClashes(data.courses, negativeRules, data.major, data.minor)) {
+                studentShortfalls.push(`Negative Prerequisite Violation: Completed both ${clashName}`);
             }
 
             if (studentShortfalls.length > 0) {

@@ -157,7 +157,21 @@ fn evaluate_prereq_string(
 
         if !group_satisfied {
             if or_options.len() > 1 {
-                missing_log.push(format!("Missing one of: {}", or_options.join(" OR ")));
+                // Show the grade of every option the student attempted and failed, so a failed course is not
+                // mistaken for one never taken: "Missing one of: ECON101 (failed: R) OR ECON102"
+                let shown: Vec<String> = or_options
+                    .iter()
+                    .map(|opt| {
+                        let code = opt.trim();
+                        if student_courses.contains_key(code) {
+                            let letter = student_course_letters.get(code).map(String::as_str).unwrap_or("F");
+                            format!("{} (failed: {})", code, letter)
+                        } else {
+                            code.to_string()
+                        }
+                    })
+                    .collect();
+                missing_log.push(format!("Missing one of: {}", shown.join(" OR ")));
             } else {
                 let course_code = or_options[0];
                 if let Some(_grade_status) = student_courses.get(course_code) {
@@ -307,5 +321,41 @@ mod negative_prereq_scope_tests {
             rec("F", "Finance", "Music", "ADV200"), rec("F", "Finance", "Music", "ALT200"),
         ];
         assert_eq!(flagged(records, "", ""), vec!["F"]);
+    }
+
+    fn detail(records: Vec<Value>, prereq: &str) -> String {
+        let params = json!({"prereq_map": {"ADV200": prereq}, "major_neg_map": {}, "minor_neg_map": {}});
+        let out: Value = serde_json::from_str(&run(&Value::Array(records).to_string(), &params.to_string()).unwrap()).unwrap();
+        out.as_array().unwrap().iter()
+            .map(|s| s["shortfall_detail"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>().join("
+")
+    }
+
+    fn failed(sid: &str, code: &str, letter: &str) -> Value {
+        json!({"student_id": sid, "student_name": sid, "major": "Economics", "minor": "",
+               "course_code": code, "grade_result": "Fail", "grade": letter})
+    }
+
+    #[test]
+    fn or_group_shows_the_failed_grade_of_each_option_the_student_failed() {
+        let d = detail(vec![rec("A", "Economics", "", "ADV200"), failed("A", "BASE100", "R")], "BASE100/ALT100");
+        assert!(d.contains("Missing one of: BASE100 (failed: R) OR ALT100"), "{d}");
+    }
+
+    #[test]
+    fn or_group_shows_every_failed_option_with_its_own_grade() {
+        let d = detail(
+            vec![rec("A", "Economics", "", "ADV200"), failed("A", "BASE100", "F"), failed("A", "ALT100", "U")],
+            "BASE100/ALT100/NEW300",
+        );
+        assert!(d.contains("Missing one of: BASE100 (failed: F) OR ALT100 (failed: U) OR NEW300"), "{d}");
+    }
+
+    #[test]
+    fn or_group_with_no_attempts_is_unchanged() {
+        let d = detail(vec![rec("A", "Economics", "", "ADV200")], "BASE100/ALT100");
+        assert!(d.contains("Missing one of: BASE100 OR ALT100"), "{d}");
+        assert!(!d.contains("failed:"), "{d}");
     }
 }

@@ -3,7 +3,7 @@
 //   major only        -> every student of that major (whatever their minor)
 //   minor only        -> every student of that minor (whatever their major)
 //   major AND minor   -> only students holding BOTH
-//   neither           -> whole batch (worker) / ignored by the replacement maps
+//   neither           -> INVALID record: applies to nobody
 // The DB stores "not set" as '' (empty string), not NULL.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -44,9 +44,9 @@ test('major+minor rule applies only when BOTH match', () => {
   assert.equal(ruleAppliesToStudent(rule, 'Finance', 'Psychology'), false);
 });
 
-test('a rule with neither major nor minor is batch-wide', () => {
-  assert.equal(ruleAppliesToStudent({ major: '', minor: '' }, 'Economics', 'Music'), true);
-  assert.equal(ruleAppliesToStudent({ major: null, minor: null }, '', ''), true);
+test('a rule with neither major nor minor is invalid and applies to nobody', () => {
+  assert.equal(ruleAppliesToStudent({ major: '', minor: '' }, 'Economics', 'Music'), false);
+  assert.equal(ruleAppliesToStudent({ major: null, minor: null }, '', ''), false);
 });
 
 test('matching is exact on name (no partial / case-folded matches) but ignores stray spaces', () => {
@@ -127,9 +127,15 @@ test('findNegativeClashes: several rules for the same course do not overwrite ea
   assert.deepEqual(findNegativeClashes(new Set(['C1', 'C3']), rules, 'Economics', ''), []);
 });
 
-test('findNegativeClashes: a batch-wide rule (no major, no minor) flags every student; slash lists and case are handled', () => {
-  const rules = [rule('', '', 'finc221', 'FINC202/finc203')];
-  assert.deepEqual(findNegativeClashes(new Set(['FINC221', 'FINC203']), rules, '', ''), ['FINC203 and FINC221']);
+test('findNegativeClashes: a rule with no major and no minor is invalid and never flags anyone', () => {
+  const rules = [rule('', '', 'FINC221', 'FINC202')];
+  assert.deepEqual(findNegativeClashes(new Set(['FINC221', 'FINC202']), rules, 'Economics', 'Music'), []);
+  assert.deepEqual(findNegativeClashes(new Set(['FINC221', 'FINC202']), rules, '', ''), []);
+});
+
+test('findNegativeClashes: slash lists and lower-case codes are handled', () => {
+  const rules = [rule('M', '', 'finc221', 'FINC202/finc203')];
+  assert.deepEqual(findNegativeClashes(new Set(['FINC221', 'FINC203']), rules, 'M', ''), ['FINC203 and FINC221']);
 });
 
 test('findNegativeClashes: reports each clash once even when both directions are stored', () => {

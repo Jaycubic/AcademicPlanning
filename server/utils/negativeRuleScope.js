@@ -4,7 +4,7 @@
 //   major only        -> every student of that major (whatever their minor)
 //   minor only        -> every student of that minor (whatever their major)
 //   major AND minor   -> only students holding BOTH
-//   neither           -> whole batch (worker) / ignored by the replacement maps
+//   neither           -> INVALID record: applies to nobody (ignored everywhere)
 //
 // The database stores "not set" as '' (empty string), never NULL, so every comparison goes through scopeValue().
 
@@ -21,6 +21,7 @@ function scopeValue(v) {
 function ruleAppliesToStudent(rule, studentMajor, studentMinor) {
   const rMajor = scopeValue(rule.major);
   const rMinor = scopeValue(rule.minor);
+  if (rMajor === null && rMinor === null) return false; // invalid rule: must name a major, a minor, or both
   if (rMajor !== null && rMajor !== scopeValue(studentMajor)) return false;
   if (rMinor !== null && rMinor !== scopeValue(studentMinor)) return false;
   return true;

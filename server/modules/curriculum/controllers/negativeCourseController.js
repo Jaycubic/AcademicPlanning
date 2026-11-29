@@ -87,6 +87,9 @@ const negativeCourseController = {
         try {
             const { batch, major, minor, course_code, negative_prerequisites } = req.body;
             if (!batch) return res.status(400).json({ message: 'Batch is required' });
+            if (!String(major || '').trim() && !String(minor || '').trim()) {
+                return res.status(400).json({ message: 'A negative prerequisite must name a Major, a Minor, or both' });
+            }
 
             const mainCode = (course_code || '').trim().toUpperCase();
             const newItem = await NegativePrerequisite.create({

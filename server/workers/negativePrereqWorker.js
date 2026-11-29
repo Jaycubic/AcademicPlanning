@@ -27,7 +27,7 @@ async function runNegativePrereqAudit() {
 
         // Strict batch + scope: only this batch's rules, each applied only to students whose major/minor it names
         // (major-only -> every student of the major, minor-only -> every student of the minor, both -> both,
-        // neither -> whole batch). Every rule is kept; none overwrites another for the same course.
+        // neither -> invalid, applies to nobody). Every rule is kept; none overwrites another for the same course.
         const negativeRules = negativeRuleRecords.filter(r => batchMatches(r.batch, batch));
 
         // 2. Fetch student courses (only passed or enrolled)

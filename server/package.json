@@ -32,7 +32,7 @@
     "crypto-js": "^4.2.0",
     "dotenv": "^16.4.7",
     "exceljs": "^4.4.0",
-    "express": "^4.21.2",
+    "express": "^5.3.0",
     "express-rate-limit": "^8.2.1",
     "fast-csv": "^5.0.5",
     "fontkit": "1.9.0",

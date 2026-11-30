@@ -21,7 +21,7 @@
     "@fullcalendar/interaction": "^6.1.15",
     "@fullcalendar/react": "^6.1.15",
     "@fullcalendar/timegrid": "^6.1.15",
-    "@headlessui/react": "^1.7.17",
+    "@headlessui/react": "^2.2.10",
     "@heroicons/react": "^2.0.18",
     "@mediapipe/tasks-vision": "^1.0.1",
     "@tanstack/react-table": "^8.21.3",

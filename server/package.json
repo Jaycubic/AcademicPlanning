@@ -36,7 +36,7 @@
     "express-rate-limit": "^8.2.1",
     "fast-csv": "^5.0.5",
     "fontkit": "1.9.0",
-    "form-data": "4.0.3",
+    "form-data": "4.0.6",
     "google-auth-library": "9.15.1",
     "googleapis": "^148.0.0",
     "helmet": "^8.1.0",

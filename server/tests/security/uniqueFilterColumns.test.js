@@ -9,9 +9,9 @@ const path = require('path');
 const { UNIQUE_FILTER_COLUMNS } = require('../../constants/uniqueFilterColumns');
 
 const PAGES = {
-  degreeProgressAudit: 'Code/src/pages/DegreeProgressAudit.jsx',
-  pgDegreeProgressAudit: 'Code/src/pages/PgDegreeProgressAudit.jsx',
-  foundationCorePlanning: 'Code/src/pages/FoundationCorePlanning.jsx',
+  degreeProgressAudit: 'Code/src/features/audits/pages/DegreeProgressAudit.jsx',
+  pgDegreeProgressAudit: 'Code/src/features/audits/pages/PgDegreeProgressAudit.jsx',
+  foundationCorePlanning: 'Code/src/features/curriculum/pages/FoundationCorePlanning.jsx',
 };
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 

@@ -19,22 +19,41 @@ section capacity, a verdict and the reason.
 4. **First-year batches have no Annexure** until it is loaded late in the year (2027-28 has none for UGLE2027, BDES2027,
    PGB2027, PGC2027, MSC2027, PGPEI2027). Migration 014 + `year1Blueprint.js` copy the first-year map forward.
 
-## Verdicts in the CSVs
+## Policy: the Annexure wins, the Excel is flagged
 
-| Verdict | Meaning | Action |
-|---|---|---|
-| EXACT | Sections needed at the Excel capacity = Excel sections | none |
-| AT_SECTION_BOUNDARY | Within 2 students of a section boundary | none |
-| NO_STUDENTS | Annexure has it as core, but nobody in the batch holds that major/minor yet | resolves when majors are declared / imported |
-| ANNEXURE_OTHER_SEMESTER | Annexure places the course in a different semester than the Excel | Annexure was updated; decide which is right |
-| ANNEXURE_ELECTIVE | Annexure lists it as elective; Excel marks it core | decide which is right |
-| NOT_IN_ANNEXURE | No Annexure row for the batch that year | load the Annexure (year-1 batches: blueprint) |
-| EXCEL_MORE_SECTIONS / EXCEL_FEWER_SECTIONS | Planner chose a different number of sections than the headcount needs | planner decision to confirm |
+Wherever the manual Excel plan disagrees with the Annexure, the Excel row is flagged (never the Annexure). Run the tool
+for any workbook and academic year:
 
-2026-27 (422 core offerings): EXACT 166, AT_SECTION_BOUNDARY 26, NO_STUDENTS 47, NOT_IN_ANNEXURE 91,
-ANNEXURE_ELECTIVE 39, ANNEXURE_OTHER_SEMESTER 14, EXCEL_MORE 21, EXCEL_FEWER 18.
-2027-28 (361): EXACT 130, AT_SECTION_BOUNDARY 11, NO_STUDENTS 62 (mostly UGLE2026, who declare majors during 2026-27),
-NOT_IN_ANNEXURE 87 (all year-1 batches), EXCEL_MORE 26, EXCEL_FEWER 24, OTHER_SEMESTER 12, ANNEXURE_ELECTIVE 9.
+```
+node server/scripts/planning/reconcileExcelPlan.js --excel "<file.xlsx>" --sheet "<sheet>" --ay 2026-27 --cycle 24 --out <dir>
+```
+
+It is read-only. It writes `excel-vs-annexure-AY-<ay>.csv` (every Excel offering with a verdict and reason) and
+`annexure-missing-from-excel-AY-<ay>.csv` (Annexure core offerings that have students but are missing from the Excel).
+Results for all three workbooks are in `docs/planning/reconciliation/`. Matching rules: the Annexure's "Sem 1/2" covers
+Sem-1, Sem-2 and Term-1..Term-4; "30 - 50" capacities use the upper bound.
+
+| Verdict | Meaning |
+|---|---|
+| OK / OK_AT_SECTION_BOUNDARY | agrees with the Annexure (boundary = within 2 students of a section edge) |
+| PENDING_NO_STUDENTS_YET | core in the Annexure but nobody holds the major/minor yet; not an Excel error, resolves when majors are imported |
+| EXCEL_FLAG_NOT_IN_ANNEXURE | the Annexure has no row for that batch and course this year |
+| EXCEL_FLAG_SEMESTER | the Annexure places the course in a different semester |
+| EXCEL_FLAG_CORE_VS_ELECTIVE | core in one, elective in the other |
+| EXCEL_FLAG_CREDITS | credits differ |
+| EXCEL_FLAG_MORE/FEWER_SECTIONS | sections differ from what the headcount needs at the Excel capacity |
+| ANNEXURE_CORE_MISSING_FROM_EXCEL | the Annexure requires it (students allocated) but the Excel omits it |
+
+| Workbook / AY | Excel offerings | OK | Not in Annexure | Semester | Core vs elective | Credits | Sections | Pending | Annexure core missing |
+|---|---|---|---|---|---|---|---|---|---|
+| 2026-27 (own workbook, cycle 24) | 1479 | 843 | 420 | 24 | 96 | 7 | 42 | 47 | 86 |
+| 2027-28 (cycle 25) | 1515 | 509 | 844 | 33 | 21 | 1 | 44 | 63 | 33 |
+| 2025-26 (3rd workbook, no cycle) | 1491 | 886 | 501 | 28 | 75 | 1 | - | - | 0 |
+| 2026-27 as seen in the 3rd workbook | 1531 | 843 | 531 | 71 | 81 | 5 | - | - | 0 |
+
+Biggest concentrations: BDES2026 has 216 offerings the Annexure does not list (its Annexure has only 49 rows); all
+first-year batches of 2027-28 (UGLE2027 and BDES2027 356 each, PGB2027 38, PGC2027 28, PGPEI2027 26, MSC2027 14, PHD2027 3)
+have no Annexure yet; PGPEI and PHD have no Annexure in either year; UGLE2025 has 70 offerings outside the Annexure.
 
 ## Workflow change (Allocate / Build)
 

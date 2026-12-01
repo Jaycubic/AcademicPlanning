@@ -81,6 +81,21 @@ function buildProxy({ signStaff }) {
 const studentProxy = buildProxy({ signStaff: false });
 const staffProxy = buildProxy({ signStaff: true });
 
+// Approver-pool picker: every active user straight from app.users (the Rust endpoint caps at 25 and needs a search term).
+router.get('/admin/users', validateToken, requireAdmin, async (req, res) => {
+  try {
+    const sequelize = require('../../../config/connection');
+    const { listActiveUsers } = require('../../../service/programChange/userDirectory');
+    const limit = req.query.limit ? Number(req.query.limit) : undefined;
+    const data = await listActiveUsers(sequelize, { search: req.query.search, limit });
+    res.set('Cache-Control', 'no-store');
+    return res.json({ data });
+  } catch (err) {
+    logger.error({ error: err.message }, 'Program change user directory failed');
+    return res.status(500).json({ error: { code: 'INTERNAL', message: 'Could not load users' } });
+  }
+});
+
 router.post('/student/requests', strictLimiter);
 router.use('/student', studentProxy);
 router.use('/staff', validateToken, staffProxy);

@@ -46,6 +46,7 @@ import {
 import { adminApi } from '../services/programChangeService'
 import RequestReviewPanel from '../components/programChange/RequestReviewPanel'
 import PoolEditor from '../components/programChange/PoolEditor'
+import { pickDefaultPolicyId } from '../utils/defaultPolicy'
 import PolicyStepEditor from '../components/programChange/PolicyStepEditor'
 
 export default function ProgramChangeAdmin() {
@@ -186,7 +187,7 @@ export default function ProgramChangeAdmin() {
     setWinAcadYear('2026-27')
     setWinOpensAt('')
     setWinClosesAt('')
-    setWinPolicyId(policiesList[0]?.id || '')
+    setWinPolicyId(pickDefaultPolicyId(policiesList))
     setWinStatus('DRAFT')
     onWinModalOpen()
   }

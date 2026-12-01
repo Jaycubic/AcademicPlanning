@@ -61,13 +61,11 @@ export default function PoolEditor({ isOpen, onClose, pool, onSaved }) {
     setSearchResults([])
   }, [pool, isOpen])
 
+  // Loads every user as soon as the editor opens (empty search); typing narrows the list.
   useEffect(() => {
-    if (searchQuery.trim().length < 2) {
-      setSearchResults([])
-      return undefined
-    }
-
+    if (!isOpen) return undefined
     let active = true
+    const delay = searchQuery.trim() === '' ? 0 : 300
     const timer = setTimeout(async () => {
       setSearchLoading(true)
       try {
@@ -83,13 +81,13 @@ export default function PoolEditor({ isOpen, onClose, pool, onSaved }) {
       } finally {
         if (active) setSearchLoading(false)
       }
-    }, 300)
+    }, delay)
 
     return () => {
       active = false
       clearTimeout(timer)
     }
-  }, [searchQuery, toast])
+  }, [searchQuery, isOpen, toast])
 
   const addMember = (user) => {
     if (!selectedMembers.some((m) => m.userId === user.id)) {
@@ -98,8 +96,6 @@ export default function PoolEditor({ isOpen, onClose, pool, onSaved }) {
         { userId: user.id, username: user.username, email: user.email },
       ])
     }
-    setSearchQuery('')
-    setSearchResults([])
   }
 
   const removeMember = (userId) => {
@@ -193,12 +189,12 @@ export default function PoolEditor({ isOpen, onClose, pool, onSaved }) {
                 </Wrap>
 
                 <Input
-                  placeholder="Type at least 2 characters to search staff..."
+                  placeholder="Search all staff by name or email..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
                 <FormHelperText fontSize="xs">
-                  Search by username or university email.
+                  Every active user is listed; type to narrow by username or university email.
                 </FormHelperText>
 
                 {searchLoading && (
@@ -212,7 +208,7 @@ export default function PoolEditor({ isOpen, onClose, pool, onSaved }) {
                     borderWidth="1px"
                     borderColor="gray.200"
                     borderRadius="md"
-                    maxH="150px"
+                    maxH="260px"
                     overflowY="auto"
                     mt={1}
                     bg="white"

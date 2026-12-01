@@ -53,7 +53,7 @@ async function captureYear1Blueprint(sequelize, { academicYear, batch, transacti
     `DELETE FROM app.plan_year1_blueprint WHERE family = :family AND source_academic_year = :academicYear`,
     { replacements: { family, academicYear }, transaction }
   );
-  const [, meta] = await sequelize.query(
+  await sequelize.query(
     `INSERT INTO app.plan_year1_blueprint
        (family, source_academic_year, source_batch, semester, course_code, course_title, credits, capacity, year,
         attribute, category, short_name, department, area, course_type, sessions, code)
@@ -68,7 +68,11 @@ async function captureYear1Blueprint(sequelize, { academicYear, batch, transacti
       ORDER BY a.semester, a.course_code, a.category, a.area, a.id`,
     { replacements: { family, academicYear, batch }, transaction }
   );
-  return meta?.rowCount ?? 0;
+  const [{ n }] = await sequelize.query(
+    `SELECT count(*)::int AS n FROM app.plan_year1_blueprint WHERE family = :family AND source_academic_year = :academicYear`,
+    { replacements: { family, academicYear }, type: 'SELECT', transaction }
+  );
+  return n;
 }
 
 /**

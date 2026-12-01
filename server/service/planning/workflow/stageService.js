@@ -284,14 +284,34 @@ async function startStage(cycleId, stageKey, user) {
  * Completes a stage (transitions to COMPLETED, snapshotting upstream versions).
  * Concurrency: executes in a transaction with SELECT ... FOR UPDATE.
  */
+// Allocation and Course Review are working steps: they stay open while the plan is shaped and are never completed
+// on their own. Student Electives (Build) is the step that closes the Allocate data and freezes demand.
+const WORKING_STEPS = ['ALLOCATION', 'COURSE_REVIEW'];
+function isWorkingStep(stageKey) {
+  return WORKING_STEPS.includes(stageKey);
+}
+
 async function completeStage(cycleId, stageKey, user, { note = '' } = {}) {
-  if (['ALLOCATION', 'COURSE_REVIEW', 'ELECTIVES'].includes(stageKey)) {
+  if (isWorkingStep(stageKey)) {
     const error = new Error(
-      'Allocation, Course Review, and Student Electives are working steps. Complete the Allocate flow in Capacity Planning.'
+      'Allocation and Course Review are working steps. Complete Student Electives to freeze demand and move on to Sectioning.'
     );
     error.status = 409;
     error.code = 'STAGE_COMPLETION_DEFERRED';
     throw error;
+  }
+
+  if (stageKey === 'ELECTIVES') {
+    // Completing Student Electives is what freezes demand for sectioning. Check it is allowed first, freeze
+    // (its own transaction, bumps the ELECTIVES data version), then record the completion below.
+    const preCheck = canCompleteStage(stageKey, await getStages(cycleId));
+    if (!preCheck.allowed) {
+      const error = new Error(preCheck.reason);
+      error.status = 409;
+      error.code = 'STAGE_BLOCKED';
+      throw error;
+    }
+    await require('../capacity/capacityService').freezeDemandForElectives(cycleId, user);
   }
 
   const { PlanCycle, PlanStageState } = require('../../../models/planning');
@@ -504,5 +524,6 @@ module.exports = {
   startStage,
   completeStage,
   reopenStage,
+  isWorkingStep,
   bumpVersion,
 };

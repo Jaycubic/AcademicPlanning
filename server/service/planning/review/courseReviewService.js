@@ -129,15 +129,15 @@ async function getCourses(cycleId, query = {}, scope = null) {
       BOOL_OR(v.has_core) AS has_core,
       BOOL_OR(v.has_elective) AS has_elective,
       SUM(v.core_headcount) AS core_headcount,
-      SUM(v.elective_headcount) AS elective_headcount,
-      SUM(v.headcount) AS headcount,
+      SUM(v.elective_planning_headcount) AS elective_headcount,
+      SUM(v.planning_headcount) AS headcount,
       SUM(v.allocated) AS allocated,
       SUM(v.eligible) AS eligible,
       SUM(v.selected) AS selected,
       SUM(v.forced) AS forced,
       SUM(v.conflicts) AS conflicts,
       ${priorCycleId ? 'MAX(po.demand_count)' : 'NULL::int'} AS prior_headcount,
-      ${priorCycleId ? 'SUM(v.headcount) - COALESCE(MAX(po.demand_count), 0)' : 'NULL::int'} AS delta,
+      ${priorCycleId ? 'SUM(v.planning_headcount) - COALESCE(MAX(po.demand_count), 0)' : 'NULL::int'} AS delta,
       COUNT(DISTINCT v.batch) AS batch_count,
       ARRAY_AGG(DISTINCT v.batch) AS batches,
       MAX(COALESCE(dcd.decision, 'ACTIVE')) AS decision,
@@ -160,23 +160,23 @@ async function getCourses(cycleId, query = {}, scope = null) {
       v.has_core,
       v.has_elective,
       v.core_headcount,
-      v.elective_headcount,
-      v.headcount,
+      v.elective_planning_headcount AS elective_headcount,
+      v.planning_headcount AS headcount,
       v.allocated,
       v.eligible,
       v.selected,
       v.forced,
       v.conflicts,
       ${priorCycleId ? 'po.demand_count' : 'NULL::int'} AS prior_headcount,
-      ${priorCycleId ? 'v.headcount - COALESCE(po.demand_count, 0)' : 'NULL::int'} AS delta,
+      ${priorCycleId ? 'v.planning_headcount - COALESCE(po.demand_count, 0)' : 'NULL::int'} AS delta,
       COALESCE(dcd.decision, 'ACTIVE') AS decision,
       dcd.reason_code,
       dcd.reason,
       pcr.projected_headcount,
       pcr.projection_source,
       CASE
-        WHEN v.headcount = 0 AND pcr.projected_headcount IS NOT NULL THEN pcr.projected_headcount
-        ELSE v.headcount
+        WHEN v.planning_headcount = 0 AND pcr.projected_headcount IS NOT NULL THEN pcr.projected_headcount
+        ELSE v.planning_headcount
       END AS effective_headcount
     `;
     groupByFields = '';
@@ -328,7 +328,7 @@ async function getSummary(cycleId, query = {}, scope = null) {
         v.semester_norm,
         v.course_code,
         v.alloc_class,
-        v.headcount,
+        v.planning_headcount AS headcount,
         COALESCE(dcd.decision, 'ACTIVE') AS decision
       FROM app.v_plan_course_headcount v
       LEFT JOIN app.plan_course_decision dcd
@@ -886,7 +886,7 @@ async function exportBatchTotals(cycleId, query, wb) {
       SELECT
         v.batch,
         v.alloc_class,
-        v.headcount,
+        v.planning_headcount AS headcount,
         COALESCE(dcd.decision, 'ACTIVE') AS decision
       FROM app.v_plan_course_headcount v
       LEFT JOIN app.plan_course_decision dcd

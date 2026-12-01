@@ -2,7 +2,7 @@ export const getRolePlanningRail = (scope) => {
   if (!scope) return [];
 
   if (scope.is_admin) {
-    return ['SETUP', 'ALLOCATION', 'COURSE_REVIEW', 'ELECTIVES', 'CAPACITY', 'SECTIONING', 'FACULTY', 'FINAL'];
+    return ['SETUP', 'ALLOCATION', 'COURSE_REVIEW', 'ELECTIVES', 'SECTIONING', 'FACULTY', 'FINAL'];
   }
 
   if (scope.department_id) {

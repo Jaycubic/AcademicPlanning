@@ -54,14 +54,11 @@ async function assertEditable(cycleId, stageKey) {
     throw error;
   }
 
-  if (['ALLOCATION', 'COURSE_REVIEW', 'ELECTIVES'].includes(stageKey)) {
-    const capacityStage = allStages.find(candidate => candidate.stage_key === 'CAPACITY');
-    if (capacityStage?.status === 'COMPLETED') {
-      const error = new Error('Capacity Planning is complete. Reopen Capacity Planning before changing Allocate data.');
-      error.status = 409;
-      error.code = 'STAGE_LOCKED';
-      throw error;
-    }
+  if (['ALLOCATION', 'COURSE_REVIEW'].includes(stageKey) && isDemandFrozen(allStages)) {
+    const error = new Error('Student Electives is complete and demand is frozen. Reopen Student Electives before changing Allocate data.');
+    error.status = 409;
+    error.code = 'STAGE_LOCKED';
+    throw error;
   }
 
   // Upstream gating check
@@ -90,24 +87,39 @@ async function assertEditable(cycleId, stageKey) {
 }
 
 /**
- * Asserts that the CAPACITY stage is COMPLETED before downstream edits (sectioning, faculty, final)
+ * True when demand is frozen for sectioning: Student Electives is COMPLETED (completing it freezes demand).
+ * A COMPLETED legacy CAPACITY row (cycles finished before the Capacity stage was retired) also counts,
+ * unless Student Electives has since been explicitly reopened.
+ *
+ * @param {Array<{stage_key: string, status: string}>} stageRows
+ */
+function isDemandFrozen(stageRows) {
+  const status = key => (stageRows.find(s => s.stage_key === key) || {}).status;
+  const electives = status('ELECTIVES');
+  if (electives === 'COMPLETED') return true;
+  if (electives === 'REOPENED') return false;
+  return status('CAPACITY') === 'COMPLETED';
+}
+
+/**
+ * Asserts that demand is frozen (Student Electives COMPLETED) before downstream edits (sectioning, faculty, final)
  * can mutate plan offerings, sections, or assignments.
  *
  * @param {number|string} cycleId
  */
-async function assertCapacityCompleted(cycleId, { transaction } = {}) {
+async function assertDemandFrozen(cycleId, { transaction } = {}) {
   const { PlanCycle, PlanStageState } = require('../../../models/planning');
   const cycle = await PlanCycle.findByPk(cycleId, { transaction });
   if (!cycle || cycle.workflow_version === 1) return;
 
-  const capacityStage = await PlanStageState.findOne({
-    where: { cycle_id: cycleId, stage_key: 'CAPACITY' },
+  const stages = await PlanStageState.findAll({
+    where: { cycle_id: cycleId, stage_key: ['ELECTIVES', 'CAPACITY'] },
     transaction,
     ...(transaction ? { lock: transaction.LOCK.UPDATE } : {}),
   });
 
-  if (!capacityStage || capacityStage.status !== 'COMPLETED') {
-    const error = new Error('Capacity planning stage must be COMPLETED before downstream modifications are allowed');
+  if (!isDemandFrozen(stages)) {
+    const error = new Error('Student Electives must be COMPLETED (this freezes demand) before downstream modifications are allowed');
     error.status = 409;
     error.http = 409;
     error.code = 'STAGE_BLOCKED';
@@ -117,5 +129,8 @@ async function assertCapacityCompleted(cycleId, { transaction } = {}) {
 
 module.exports = {
   assertEditable,
-  assertCapacityCompleted,
+  assertDemandFrozen,
+  // Kept so existing call sites keep working; same gate.
+  assertCapacityCompleted: assertDemandFrozen,
+  isDemandFrozen,
 };

@@ -198,6 +198,9 @@ function App() {
             <Route path="/planning/prepare" element={<PlanningGroupScreen group="prepare" />} />
             <Route path="/planning/prepare/:stage" element={<PlanningGroupScreen group="prepare" />} />
             <Route path="/planning/allocate" element={<PlanningGroupScreen group="allocate" />} />
+            {/* Student Electives moved to Build and Capacity Planning was retired: keep old links working */}
+            <Route path="/planning/allocate/electives" element={<Navigate to="/planning/build/electives" replace />} />
+            <Route path="/planning/allocate/capacity" element={<Navigate to="/planning/build/electives" replace />} />
             <Route path="/planning/allocate/:stage" element={<PlanningGroupScreen group="allocate" />} />
             <Route path="/planning/build" element={<PlanningGroupScreen group="build" />} />
             <Route path="/planning/build/:stage" element={<PlanningGroupScreen group="build" />} />
@@ -212,7 +215,7 @@ function App() {
             <Route path="/planning/:cycleId" element={<PlanningCockpit />} />
             <Route path="/planning/:cycleId/:stage" element={<PlanningCockpit />} />
             <Route path="/planning/*" element={<Navigate to="/planning/prepare" replace />} />
-            <Route path="/course-electives/admin" element={<Navigate to="/planning/allocate?tab=electives" replace />} />
+            <Route path="/course-electives/admin" element={<Navigate to="/planning/build/electives" replace />} />
             <Route path="/program-change/review" element={<ProgramChangeStaff />} />
             <Route path="/program-change/admin" element={<ProgramChangeAdmin />} />
             {/* ===== END PLANNING ENGINE ===== */}

@@ -9,7 +9,6 @@ import SetupStage from '../../../features/planning/pages/workflow/stages/SetupSt
 import AllocationStage from '../../../features/planning/pages/workflow/stages/AllocationStage';
 import CourseReviewStage from '../../../features/planning/pages/workflow/stages/CourseReviewStage';
 import { ElectiveSelectionPanel } from './allocation/ElectiveSelectionPanel';
-import { CapacityStage } from '../../../features/planning/pages/workflow/stages/CapacityStage';
 import SectioningStage from '../../../features/planning/pages/workflow/stages/SectioningStage';
 import FacultyStage from '../../../features/planning/pages/workflow/stages/FacultyStage';
 import FinalStage from '../../../features/planning/pages/workflow/stages/FinalStage';
@@ -74,8 +73,7 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
 
   const activeStageKey = useMemo(() => {
     if (routeStageKey && orderedStageKeys.includes(routeStageKey)) return routeStageKey;
-    if (searchParams.get('tab') === 'electives' && orderedStageKeys.includes('ELECTIVES')) return 'ELECTIVES';
-    const currentStage = searchParams.get('stage');
+        const currentStage = searchParams.get('stage');
     if (currentStage) {
       const normalized = String(currentStage).trim().toLowerCase();
       const mapped = SLUG_TO_KEY[normalized] ?? String(currentStage).trim().toUpperCase();
@@ -261,20 +259,10 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
       return <CourseReviewStage cycle={cycle} stage={activeStage} onDataMutated={refetchPlanningData} />;
     }
 
-    if (selectedGroup === 'allocate' && activeStageKey === 'ELECTIVES') {
+    if (selectedGroup === 'build' && activeStageKey === 'ELECTIVES') {
       return (
         <ElectiveSelectionPanel
           cycle={cycle}
-          stage={activeStage}
-          onDataMutated={refetchPlanningData}
-        />
-      );
-    }
-
-    if (selectedGroup === 'allocate' && activeStageKey === 'CAPACITY') {
-      return (
-        <CapacityStage
-          cycleId={cycle?.id}
           stage={activeStage}
           onDataMutated={refetchPlanningData}
         />
@@ -347,7 +335,7 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
           onStart={() => handleStageAction('start')}
           onCompleteClick={() => handleStageAction('complete')}
           onReopenClick={() => handleStageAction('reopen')}
-          showComplete={!['SETUP', 'ALLOCATION', 'COURSE_REVIEW', 'ELECTIVES'].includes(activeStageKey)}
+          showComplete={!['SETUP', 'ALLOCATION', 'COURSE_REVIEW'].includes(activeStageKey)}
           isLoading={isStageActionLoading}
           canComplete={!['SECTIONING', 'FACULTY', 'FINAL'].includes(activeStageKey)}
         />

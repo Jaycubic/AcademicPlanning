@@ -49,7 +49,7 @@ export default function ElectivesPortalAdmin() {
           <Button
             colorScheme="blue"
             size="lg"
-            onClick={() => navigate('/planning/allocate?tab=electives')}
+            onClick={() => navigate('/planning/build/electives')}
           >
             Go to Planning &rarr; Allocation Screen
           </Button>

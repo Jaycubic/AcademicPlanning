@@ -4,7 +4,6 @@ export const STAGE_ROUTE_MAP = {
   allocation: 'ALLOCATION',
   review: 'COURSE_REVIEW',
   electives: 'ELECTIVES',
-  capacity: 'CAPACITY',
   sectioning: 'SECTIONING',
   faculty: 'FACULTY',
   final: 'FINAL',

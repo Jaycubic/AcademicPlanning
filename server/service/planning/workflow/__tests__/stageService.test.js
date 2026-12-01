@@ -3,7 +3,7 @@
 
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { enrichStages, canCompleteStage, computeStale } = require('../stageService');
+const { enrichStages, canCompleteStage, computeStale, isWorkingStep } = require('../stageService');
 const {
   STAGE_KEYS,
   STAGE_UPSTREAM_MAP,
@@ -11,12 +11,12 @@ const {
 } = require('../stageDefinitions');
 
 describe('Stage Service - Workflow Logic', () => {
-  it('enrichStages returns all 8 stages in defined order', () => {
+  it('enrichStages returns all 7 stages in defined order', () => {
     const rawStages = [
       { stage_key: 'SETUP', status: 'NOT_STARTED', data_version: 0, upstream_versions: {} },
     ];
     const enriched = enrichStages(rawStages);
-    assert.equal(enriched.length, 8);
+    assert.equal(enriched.length, 7);
     assert.deepEqual(enriched.map(s => s.stage_key), STAGE_KEYS);
   });
 
@@ -71,11 +71,19 @@ describe('Stage Service - Workflow Logic', () => {
     assert.equal(allocCheck.allowed, true);
   });
 
-  it('lets Allocate work steps proceed freely and marks Capacity stale after their data changes', () => {
+  it('has no Capacity stage; Student Electives sits in Build between Course Review and Sectioning', () => {
+    assert.deepEqual(STAGE_KEYS, [
+      'SETUP', 'ALLOCATION', 'COURSE_REVIEW', 'ELECTIVES', 'SECTIONING', 'FACULTY', 'FINAL',
+    ]);
+    assert.equal(STAGE_KEYS.includes('CAPACITY'), false);
     assert.deepEqual(STAGE_UPSTREAM_MAP.COURSE_REVIEW, ['SETUP']);
     assert.deepEqual(STAGE_UPSTREAM_MAP.ELECTIVES, ['SETUP']);
-    assert.deepEqual(STAGE_UPSTREAM_MAP.CAPACITY, ['SETUP']);
-    assert.deepEqual(STAGE_STALE_UPSTREAM_MAP.CAPACITY, [
+    assert.deepEqual(STAGE_STALE_UPSTREAM_MAP.ELECTIVES, ['SETUP', 'ALLOCATION', 'COURSE_REVIEW']);
+    assert.deepEqual(STAGE_UPSTREAM_MAP.SECTIONING, ['ELECTIVES']);
+  });
+
+  it('marks Sectioning stale after Allocate / Course Review / Electives data changes', () => {
+    assert.deepEqual(STAGE_STALE_UPSTREAM_MAP.SECTIONING, [
       'SETUP',
       'ALLOCATION',
       'COURSE_REVIEW',
@@ -85,18 +93,18 @@ describe('Stage Service - Workflow Logic', () => {
     const rows = [
       { stage_key: 'SETUP', status: 'COMPLETED', data_version: 1, upstream_versions: {} },
       { stage_key: 'ALLOCATION', status: 'IN_PROGRESS', data_version: 1, upstream_versions: {} },
-      { stage_key: 'COURSE_REVIEW', status: 'IN_PROGRESS', data_version: 1, upstream_versions: {} },
-      { stage_key: 'ELECTIVES', status: 'IN_PROGRESS', data_version: 1, upstream_versions: {} },
+      { stage_key: 'COURSE_REVIEW', status: 'COMPLETED', data_version: 1, upstream_versions: {} },
+      { stage_key: 'ELECTIVES', status: 'COMPLETED', data_version: 1, upstream_versions: {} },
       {
-        stage_key: 'CAPACITY',
-        status: 'COMPLETED',
+        stage_key: 'SECTIONING',
+        status: 'IN_PROGRESS',
         data_version: 1,
         upstream_versions: { SETUP: 1, ALLOCATION: 1, COURSE_REVIEW: 1, ELECTIVES: 1 },
       },
     ];
 
     rows.find(stage => stage.stage_key === 'ALLOCATION').data_version = 2;
-    assert.equal(computeStale(rows).CAPACITY, true);
+    assert.equal(computeStale(rows).SECTIONING, true);
   });
 
   it('computeStale detects staleness when upstream data_version exceeds captured version', () => {
@@ -123,5 +131,12 @@ describe('Stage Service - Workflow Logic', () => {
     ];
     const staleMap = computeStale(stageRows);
     assert.equal(staleMap.ALLOCATION, false);
+  });
+
+  it('Allocation and Course Review are working steps; Student Electives is completable (it freezes demand)', () => {
+    assert.equal(isWorkingStep('ALLOCATION'), true);
+    assert.equal(isWorkingStep('COURSE_REVIEW'), true);
+    assert.equal(isWorkingStep('ELECTIVES'), false);
+    assert.equal(isWorkingStep('SECTIONING'), false);
   });
 });

@@ -24,7 +24,6 @@ import {
   Th,
   Td,
   Checkbox,
-  SimpleGrid,
   Spinner,
 } from '@chakra-ui/react';
 import {
@@ -54,25 +53,13 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
   const toast = useToast();
   const cycleId = cycle?.id;
 
-  // ── View toggle: 'overview' | 'byCourse' | 'byBatch' ─────────────────────
-  const [viewMode, setViewMode] = useState('overview');
+  // ── View toggle: 'byCourse' | 'byBatch' ──────────────────────────────────
+  const [viewMode, setViewMode] = useState('byCourse');
 
   // ── Grid data & pagination ──────────────────────────────────────────────
   const [data, setData] = useState({ data: [], total: 0, page: 1, pages: 1 });
   const [isLoading, setIsLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
-
-  // ── Summary stats ────────────────────────────────────────────────────────
-  const [summary, setSummary] = useState({});
-  const [isSummaryLoading, setIsSummaryLoading] = useState(true);
-
-  // ── Dropped courses for Overview ─────────────────────────────────────────
-  const [droppedCourses, setDroppedCourses] = useState([]);
-  const [isDroppedLoading, setIsDroppedLoading] = useState(false);
-
-  // ── Batch totals for Overview ───────────────────────────────────────────
-  const [batchTotals, setBatchTotals] = useState([]);
-  const [isBatchTotalsLoading, setIsBatchTotalsLoading] = useState(false);
 
   // ── Filters & Search ────────────────────────────────────────────────────
   const [searchInput, setSearchInput] = useState('');
@@ -129,7 +116,7 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
   }, [currentPage, search, batchFilter, departmentFilter, areaFilter, attributeFilter, typeFilter, decisionFilter, viewMode]);
 
   const fetchRows = useCallback(async () => {
-    if (!cycleId || viewMode === 'overview') return;
+    if (!cycleId) return;
     setIsLoading(true);
     try {
       const res = await reviewService.getCourses(cycleId, queryParams);
@@ -146,86 +133,9 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
     }
   }, [cycleId, queryParams, viewMode, toast]);
 
-  const fetchSummary = useCallback(async () => {
-    if (!cycleId) return;
-    setIsSummaryLoading(true);
-    try {
-      const res = await reviewService.getSummary(cycleId, {
-        batch: batchFilter,
-        department: departmentFilter,
-        area: areaFilter,
-        attribute: attributeFilter,
-        type: typeFilter,
-        search,
-      });
-      setSummary(res.data || {});
-    } catch (e) {
-      console.warn('[CourseReviewStage] fetchSummary:', e.message);
-    } finally {
-      setIsSummaryLoading(false);
-    }
-  }, [cycleId, batchFilter, departmentFilter, areaFilter, attributeFilter, typeFilter, search]);
-
-  const fetchBatchTotals = useCallback(async () => {
-    if (!cycleId) return;
-    setIsBatchTotalsLoading(true);
-    try {
-      const res = await reviewService.getCourses(cycleId, {
-        limit: 1000,
-        groupByCourse: 'false',
-      });
-      const totals = {};
-      (res.data?.data || []).forEach(row => {
-        if (!totals[row.batch]) {
-          totals[row.batch] = {
-            batch: row.batch,
-            courses: 0,
-            core_rows: 0,
-            elective_tags: 0,
-            students: 0,
-          };
-        }
-        if (row.decision === 'ACTIVE') {
-          totals[row.batch].courses += 1;
-          if (row.alloc_class === 'CORE') totals[row.batch].core_rows += 1;
-          if (row.alloc_class === 'ELECTIVE') totals[row.batch].elective_tags += 1;
-          totals[row.batch].students += (row.effective_headcount || row.headcount || 0);
-        }
-      });
-      setBatchTotals(Object.values(totals));
-    } catch (e) {
-      console.warn('[CourseReviewStage] fetchBatchTotals:', e.message);
-    } finally {
-      setIsBatchTotalsLoading(false);
-    }
-  }, [cycleId]);
-
-  const fetchDroppedCourses = useCallback(async () => {
-    if (!cycleId) return;
-    setIsDroppedLoading(true);
-    try {
-      const res = await reviewService.getCourses(cycleId, {
-        limit: 1000,
-        decision: 'DROPPED',
-        groupByCourse: 'false',
-      });
-      setDroppedCourses(res.data?.data || []);
-    } catch (e) {
-      console.warn('[CourseReviewStage] fetchDroppedCourses:', e.message);
-    } finally {
-      setIsDroppedLoading(false);
-    }
-  }, [cycleId]);
-
   useEffect(() => {
     fetchRows();
   }, [fetchRows]);
-
-  useEffect(() => {
-    fetchSummary();
-    fetchBatchTotals();
-    fetchDroppedCourses();
-  }, [fetchSummary, fetchBatchTotals, fetchDroppedCourses]);
 
   // ── Bulk actions ────────────────────────────────────────────────────────
   const handleBulkAction = (action) => {
@@ -280,43 +190,12 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
 
       setSelectedIds(new Set());
       fetchRows();
-      fetchSummary();
-      fetchBatchTotals();
-      fetchDroppedCourses();
       onDataMutated?.();
     } catch (e) {
       notifyPlanningError(toast, e, 'Action failed', { stageName: 'COURSE_REVIEW' });
     } finally {
       setIsApplyingAction(false);
       reasonDialog.onClose();
-    }
-  };
-
-  const handleQuickReactivate = async (row) => {
-    try {
-      await reviewService.setDecisions(cycleId, {
-        rows: [{
-          batch: row.batch,
-          semester_norm: row.semester_norm,
-          course_code: row.course_code,
-        }],
-        decision: 'ACTIVE',
-        reason_code: 'OTHER',
-        reason: 'Reactivated from Overview',
-      });
-      toast({
-        title: 'Course reactivated',
-        description: `${row.course_code} (${row.batch}) is now active`,
-        status: 'success',
-        duration: 3000,
-      });
-      fetchRows();
-      fetchSummary();
-      fetchBatchTotals();
-      fetchDroppedCourses();
-      onDataMutated?.();
-    } catch (e) {
-      notifyPlanningError(toast, e, 'Reactivation failed', { stageName: 'COURSE_REVIEW' });
     }
   };
 
@@ -363,14 +242,6 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
         <HStack spacing={2} pb={2} borderBottomWidth="1px" borderColor="gray.200">
           <Button
             size="sm"
-            variant={viewMode === 'overview' ? 'solid' : 'ghost'}
-            colorScheme={viewMode === 'overview' ? 'blue' : 'gray'}
-            onClick={() => setViewMode('overview')}
-          >
-            Overview
-          </Button>
-          <Button
-            size="sm"
             variant={viewMode === 'byCourse' ? 'solid' : 'ghost'}
             colorScheme={viewMode === 'byCourse' ? 'blue' : 'gray'}
             onClick={() => {
@@ -395,207 +266,8 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
           </Button>
         </HStack>
 
-        {/* ── OVERVIEW TAB ──────────────────────────────────────────────── */}
-        {viewMode === 'overview' && (
-          <VStack align="stretch" spacing={6}>
-            {/* Horizontal summary metrics row */}
-            <SimpleGrid columns={{ base: 2, md: 4 }} spacing={4}>
-              <Box p={4} bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="lg" shadow="sm">
-                <Text fontSize="xs" fontWeight="semibold" textTransform="uppercase" letterSpacing="wider" color="gray.500">
-                  Active Courses
-                </Text>
-                <Text fontSize="2xl" fontWeight="bold" color="green.600" mt={1}>
-                  {isSummaryLoading ? '...' : (summary.active_courses ?? 0)}
-                </Text>
-                <Text fontSize="xs" color="gray.500" mt={1}>
-                  Available for planning
-                </Text>
-              </Box>
-
-              <Box p={4} bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="lg" shadow="sm">
-                <Text fontSize="xs" fontWeight="semibold" textTransform="uppercase" letterSpacing="wider" color="gray.500">
-                  Dropped Courses
-                </Text>
-                <Text fontSize="2xl" fontWeight="bold" color={summary.dropped_courses > 0 ? 'red.500' : 'gray.600'} mt={1}>
-                  {isSummaryLoading ? '...' : (summary.dropped_courses ?? 0)}
-                </Text>
-                <Text fontSize="xs" color="gray.500" mt={1}>
-                  Excluded from demand
-                </Text>
-              </Box>
-
-              <Box p={4} bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="lg" shadow="sm">
-                <Text fontSize="xs" fontWeight="semibold" textTransform="uppercase" letterSpacing="wider" color="gray.500">
-                  Total Students
-                </Text>
-                <Text fontSize="2xl" fontWeight="bold" color="purple.600" mt={1}>
-                  {isSummaryLoading ? '...' : (summary.total_students ?? 0)}
-                </Text>
-                <Text fontSize="xs" color="gray.500" mt={1}>
-                  Headcount in active courses
-                </Text>
-              </Box>
-
-              <Box p={4} bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="lg" shadow="sm">
-                <Text fontSize="xs" fontWeight="semibold" textTransform="uppercase" letterSpacing="wider" color="gray.500">
-                  Core Rows
-                </Text>
-                <Text fontSize="2xl" fontWeight="bold" color="blue.600" mt={1}>
-                  {isSummaryLoading ? '...' : (summary.core_rows ?? 0)}
-                </Text>
-                <Text fontSize="xs" color="gray.500" mt={1}>
-                  Mandatory allocations
-                </Text>
-              </Box>
-            </SimpleGrid>
-
-            {/* Batch Totals Card */}
-            <Box bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="lg" shadow="sm" overflow="hidden">
-              <Box px={5} py={3} bg="gray.50" borderBottomWidth="1px" borderColor="gray.200">
-                <Flex justify="space-between" align="center">
-                  <Box>
-                    <Heading size="xs" textTransform="uppercase" letterSpacing="wider" color="gray.700">
-                      Batch Totals
-                    </Heading>
-                    <Text fontSize="xs" color="gray.500">
-                      Aggregated course demand and student headcount by batch
-                    </Text>
-                  </Box>
-                  <Badge colorScheme="blue" variant="subtle">
-                    {batchTotals.length} Batches
-                  </Badge>
-                </Flex>
-              </Box>
-              <Box overflowX="auto">
-                <Table size="sm">
-                  <Thead bg="gray.50">
-                    <Tr>
-                      <Th width="180px">Batch</Th>
-                      <Th isNumeric>Courses</Th>
-                      <Th isNumeric>Core Rows</Th>
-                      <Th isNumeric>Elective Tags</Th>
-                      <Th isNumeric>Students</Th>
-                    </Tr>
-                  </Thead>
-                  <Tbody>
-                    {isBatchTotalsLoading ? (
-                      <Tr>
-                        <Td colSpan={5} textAlign="center" py={6}>
-                          <Spinner size="sm" mr={2} /> Loading batch totals...
-                        </Td>
-                      </Tr>
-                    ) : batchTotals.length === 0 ? (
-                      <Tr>
-                        <Td colSpan={5} textAlign="center" py={6} color="gray.500">
-                          No batch data available
-                        </Td>
-                      </Tr>
-                    ) : (
-                      batchTotals.map(row => (
-                        <Tr key={row.batch}>
-                          <Td fontWeight="bold" color="gray.800">{row.batch}</Td>
-                          <Td isNumeric>{row.courses}</Td>
-                          <Td isNumeric>{row.core_rows}</Td>
-                          <Td isNumeric>{row.elective_tags}</Td>
-                          <Td isNumeric fontWeight="semibold" color="blue.600">{row.students}</Td>
-                        </Tr>
-                      ))
-                    )}
-                  </Tbody>
-                </Table>
-              </Box>
-            </Box>
-
-            {/* Dropped Courses Card */}
-            <Box bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="lg" shadow="sm" overflow="hidden">
-              <Box px={5} py={3} bg="gray.50" borderBottomWidth="1px" borderColor="gray.200">
-                <Flex justify="space-between" align="center">
-                  <Box>
-                    <Heading size="xs" textTransform="uppercase" letterSpacing="wider" color="gray.700">
-                      Dropped Courses
-                    </Heading>
-                    <Text fontSize="xs" color="gray.500">
-                      Courses flagged as dropped in this planning cycle. Click Reactivate to restore them.
-                    </Text>
-                  </Box>
-                  <Badge colorScheme={droppedCourses.length > 0 ? 'red' : 'green'} variant="subtle">
-                    {droppedCourses.length} Dropped
-                  </Badge>
-                </Flex>
-              </Box>
-              <Box overflowX="auto">
-                <Table size="sm">
-                  <Thead bg="gray.50">
-                    <Tr>
-                      <Th width="120px">Batch</Th>
-                      <Th width="100px">Semester</Th>
-                      <Th width="120px">Course Code</Th>
-                      <Th>Title</Th>
-                      <Th width="90px" isNumeric>Headcount</Th>
-                      <Th width="150px">Reason Code</Th>
-                      <Th>Reason / Justification</Th>
-                      <Th width="110px" textAlign="center">Action</Th>
-                    </Tr>
-                  </Thead>
-                  <Tbody>
-                    {isDroppedLoading ? (
-                      <Tr>
-                        <Td colSpan={8} textAlign="center" py={6}>
-                          <Spinner size="sm" mr={2} /> Loading dropped courses...
-                        </Td>
-                      </Tr>
-                    ) : droppedCourses.length === 0 ? (
-                      <Tr>
-                        <Td colSpan={8} textAlign="center" py={8} color="gray.500">
-                          <Text fontWeight="medium" color="green.600">No dropped courses in this cycle.</Text>
-                          <Text fontSize="xs" color="gray.400" mt={1}>All planned courses are currently active.</Text>
-                        </Td>
-                      </Tr>
-                    ) : (
-                      droppedCourses.map(row => {
-                        const key = `${row.batch}-${row.semester_norm}-${row.course_code}`;
-                        return (
-                          <Tr key={key}>
-                            <Td fontWeight="medium">{row.batch}</Td>
-                            <Td>{row.semester_norm || '—'}</Td>
-                            <Td fontWeight="bold" color="red.600">{row.course_code}</Td>
-                            <Td>
-                              <Tooltip label={row.course_title}>
-                                <Text fontSize="xs" noOfLines={1}>{row.course_title}</Text>
-                              </Tooltip>
-                            </Td>
-                            <Td isNumeric fontWeight="medium">{row.headcount || 0}</Td>
-                            <Td>
-                              <Badge size="sm" colorScheme="gray">{row.reason_code || '—'}</Badge>
-                            </Td>
-                            <Td>
-                              <Text fontSize="xs" color="gray.600" noOfLines={1}>
-                                {row.reason || '—'}
-                              </Text>
-                            </Td>
-                            <Td textAlign="center">
-                              <Button
-                                size="xs"
-                                colorScheme="green"
-                                variant="outline"
-                                onClick={() => handleQuickReactivate(row)}
-                              >
-                                Reactivate
-                              </Button>
-                            </Td>
-                          </Tr>
-                        );
-                      })
-                    )}
-                  </Tbody>
-                </Table>
-              </Box>
-            </Box>
-          </VStack>
-        )}
-
         {/* ── BY COURSE / BY BATCH TABS ─────────────────────────────────── */}
-        {viewMode !== 'overview' && (
+        {(
           <VStack align="stretch" spacing={3}>
             {/* Filters */}
             <Flex gap={3} wrap="wrap" align="center">
@@ -754,8 +426,16 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
                     <Th width="80px">Credits</Th>
                     <Th width="100px">Attribute</Th>
                     <Th width="80px">Headcount</Th>
-                    <Th width="80px">Prior</Th>
-                    <Th width="80px">Delta</Th>
+                    <Th width="90px">
+                      <Tooltip label="Headcount this course had in the previous academic year's plan. Blank when no previous plan is linked to this cycle.">
+                        <span>Last year</span>
+                      </Tooltip>
+                    </Th>
+                    <Th width="80px">
+                      <Tooltip label="This year's headcount minus last year's (+ means more students than last year).">
+                        <span>Change</span>
+                      </Tooltip>
+                    </Th>
                     <Th width="100px">Decision</Th>
                     <Th width="100px">Action</Th>
                   </Tr>
@@ -853,12 +533,16 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
                               )}
                             </Td>
                             <Td>
-                              <Text fontSize="xs" color="gray.500">{row.prior_headcount || '—'}</Text>
+                              <Text fontSize="xs" color="gray.500">{row.prior_headcount ?? '—'}</Text>
                             </Td>
                             <Td>
-                              <Text fontSize="xs" color={getDeltaColor(row.delta)} fontWeight="semibold">
-                                {getDeltaSign(row.delta)}{row.delta || 0}
-                              </Text>
+                              {row.prior_headcount == null ? (
+                                <Text fontSize="xs" color="gray.400">—</Text>
+                              ) : (
+                                <Text fontSize="xs" color={getDeltaColor(row.delta)} fontWeight="semibold">
+                                  {getDeltaSign(row.delta)}{row.delta || 0}
+                                </Text>
+                              )}
                             </Td>
                             <Td>
                               <StatusChip status={row.decision} kind="stage" size="sm" />

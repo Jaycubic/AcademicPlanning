@@ -28,33 +28,26 @@ const STAGE_DEFINITIONS = [
     label: 'Student Electives Selection',
     order: 4,
     upstream: ['SETUP'],
-    owns: 'Elective selections, forced student seats, and drop/retain actions',
-  },
-  {
-    key: 'CAPACITY',
-    label: 'Capacity Planning',
-    order: 5,
-    upstream: ['SETUP'],
-    owns: 'Projected batch headcounts and final capacity reconciliations',
+    owns: 'Elective selections, forced student seats, and drop/retain actions; completing it freezes demand for sectioning',
   },
   {
     key: 'SECTIONING',
     label: 'Section Calculation',
-    order: 6,
-    upstream: ['CAPACITY'],
+    order: 5,
+    upstream: ['ELECTIVES'],
     owns: 'Section counts, capacities, and balanced distribution',
   },
   {
     key: 'FACULTY',
     label: 'Faculty Assignment',
-    order: 7,
+    order: 6,
     upstream: ['SECTIONING'],
     owns: 'Faculty section assignments and workload allocations',
   },
   {
     key: 'FINAL',
     label: 'Final Review & Lock',
-    order: 8,
+    order: 7,
     upstream: ['FACULTY'],
     owns: 'Final plan validation, sign-offs, and cycle baseline lock',
   },
@@ -67,9 +60,11 @@ const STAGE_UPSTREAM_MAP = STAGE_DEFINITIONS.reduce((acc, s) => {
   return acc;
 }, {});
 
+// Stages that are re-opened implicitly when upstream *data* (not just completion) changes.
 const STAGE_STALE_UPSTREAM_MAP = {
   ...STAGE_UPSTREAM_MAP,
-  CAPACITY: ['SETUP', 'ALLOCATION', 'COURSE_REVIEW', 'ELECTIVES'],
+  ELECTIVES: ['SETUP', 'ALLOCATION', 'COURSE_REVIEW'],
+  SECTIONING: ['SETUP', 'ALLOCATION', 'COURSE_REVIEW', 'ELECTIVES'],
 };
 
 module.exports = {

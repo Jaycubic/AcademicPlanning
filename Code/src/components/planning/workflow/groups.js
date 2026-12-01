@@ -6,12 +6,12 @@ export const GROUPS = {
   },
   allocate: {
     label: 'Allocate',
-    stages: ['ALLOCATION', 'COURSE_REVIEW', 'ELECTIVES', 'CAPACITY'],
+    stages: ['ALLOCATION', 'COURSE_REVIEW'],
     path: '/planning/allocate',
   },
   build: {
     label: 'Build',
-    stages: ['SECTIONING', 'FACULTY', 'FINAL'],
+    stages: ['ELECTIVES', 'SECTIONING', 'FACULTY', 'FINAL'],
     path: '/planning/build',
   },
 };
@@ -22,7 +22,6 @@ export const SLUG_TO_KEY = {
   allocation: 'ALLOCATION',
   review: 'COURSE_REVIEW',
   electives: 'ELECTIVES',
-  capacity: 'CAPACITY',
   sectioning: 'SECTIONING',
   faculty: 'FACULTY',
   final: 'FINAL',
@@ -38,10 +37,9 @@ export const STAGE_NUMBER = {
   ALLOCATION: 2,
   COURSE_REVIEW: 3,
   ELECTIVES: 4,
-  CAPACITY: 5,
-  SECTIONING: 6,
-  FACULTY: 7,
-  FINAL: 8,
+  SECTIONING: 5,
+  FACULTY: 6,
+  FINAL: 7,
 };
 
 export const STAGE_COPY = {
@@ -53,22 +51,17 @@ export const STAGE_COPY = {
   ALLOCATION: {
     title: 'Allocation',
     purpose: 'Allocate core courses and tag electives for the active batches.',
-    how: ['Run allocation for the current scope.', 'Review any conflicts before continuing.', 'Continue to Course Review when ready.'],
+    how: ['Run allocation for the current scope.', 'Every elective is tagged to every eligible student.', 'Continue to Course Review when ready.'],
   },
   COURSE_REVIEW: {
     title: 'Course review',
-    purpose: 'Decide which courses still run and which need attention.',
-    how: ['Review course-level totals and batch effects.', 'Block or freeze core-only decisions.', 'Move to electives when the list is ready.'],
+    purpose: 'Check the headcount of every course (core and tagged electives) and decide which courses still run.',
+    how: ['Review course headcounts by course and by batch.', 'Drop or reactivate electives that should not run.', 'Student Electives follows in Build once the counts are right.'],
   },
   ELECTIVES: {
     title: 'Student Electives',
-    purpose: 'Match electives, resolve conflicts, and confirm course selections.',
-    how: ['Review elective selections and conflicts.', 'Force-allocate when a valid exception is needed.', 'Continue to Capacity Planning when ready.'],
-  },
-  CAPACITY: {
-    title: 'Capacity',
-    purpose: 'Set capacity, reconcile drift, and freeze demand for sectioning.',
-    how: ['Review course capacity against expected demand.', 'Reconcile drift and section counts.', 'Freeze the demand snapshot.'],
+    purpose: 'Match electives, resolve conflicts, and confirm course selections. Completing this step freezes demand for sectioning.',
+    how: ['Review elective selections and conflicts.', 'Force-allocate when a valid exception is needed.', 'Complete the stage to freeze demand and move to Sectioning.'],
   },
   SECTIONING: {
     title: 'Sectioning',

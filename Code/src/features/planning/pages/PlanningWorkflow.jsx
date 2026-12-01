@@ -32,7 +32,6 @@ const ElectiveSelectionPanel = lazy(() =>
   import('../../../components/planning/workflow/allocation/ElectiveSelectionPanel')
     .then(module => ({ default: module.ElectiveSelectionPanel }))
 );
-const CapacityStage = lazy(() => import('./workflow/stages/CapacityStage'));
 const SectioningStage = lazy(() => import('./workflow/stages/SectioningStage'));
 const FacultyStage = lazy(() => import('./workflow/stages/FacultyStage'));
 const FinalStage = lazy(() => import('./workflow/stages/FinalStage'));
@@ -42,7 +41,6 @@ const STAGE_COMPONENTS = {
   ALLOCATION: AllocationStage,
   COURSE_REVIEW: CourseReviewStage,
   ELECTIVES: ElectiveSelectionPanel,
-  CAPACITY: CapacityStage,
   SECTIONING: SectioningStage,
   FACULTY: FacultyStage,
   FINAL: FinalStage,

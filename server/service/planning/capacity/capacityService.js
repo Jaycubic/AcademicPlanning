@@ -542,8 +542,10 @@ async function getSummary(cycleId) {
  * @param {object} user
  * @returns {Promise<object>}
  */
-async function freezeDemand(cycleId, body, user = null) {
-  await assertEditable(cycleId, 'CAPACITY');
+async function freezeDemand(cycleId, body, user = null, opts = {}) {
+  // opts.skipEditableCheck / opts.stageKey / opts.electivesFinal are used when Student Electives completes and
+  // freezes demand itself (the Capacity stage was retired); the legacy route keeps the old behaviour.
+  if (!opts.skipEditableCheck) await assertEditable(cycleId, 'CAPACITY');
 
   const { PlanCycle, PlanOffering, PlanSectionFaculty, PlanCourseOwner } = require('../../../models/planning');
   const sequelize = PlanOffering.sequelize;
@@ -623,7 +625,7 @@ async function freezeDemand(cycleId, body, user = null) {
       v.alloc_class,
       v.headcount,
       v.eligible,
-      (v.headcount + v.eligible) AS planning_headcount,
+      ${opts.electivesFinal ? 'v.headcount' : '(v.headcount + v.eligible)'} AS planning_headcount,
       v.major_demand,
       v.secondary_major_demand,
       v.minor_demand,
@@ -730,7 +732,7 @@ async function freezeDemand(cycleId, body, user = null) {
 
     await t.commit();
 
-    await bumpVersion(cycleId, 'CAPACITY');
+    await bumpVersion(cycleId, opts.stageKey || 'CAPACITY');
 
     await logChangeSet({
       cycleId,
@@ -749,7 +751,18 @@ async function freezeDemand(cycleId, body, user = null) {
   }
 }
 
+/** Freeze demand because Student Electives is being completed: final selections, no reconciliation step. */
+function freezeDemandForElectives(cycleId, user = null) {
+  return freezeDemand(
+    cycleId,
+    { allowUnreconciled: true, reason: 'Student Electives completed - demand frozen for sectioning' },
+    user,
+    { skipEditableCheck: true, stageKey: 'ELECTIVES', electivesFinal: true }
+  );
+}
+
 module.exports = {
+  freezeDemandForElectives,
   getCourses,
   setCapacity,
   reconcile,

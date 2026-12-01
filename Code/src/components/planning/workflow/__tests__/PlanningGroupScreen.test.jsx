@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { GROUPS } from '../groups'
 import PlanningGroupScreen from '../PlanningGroupScreen';
 
 vi.mock('../../../../hooks/planning/usePlanningQuery', () => ({
@@ -51,9 +52,6 @@ vi.mock('../../../../features/planning/pages/workflow/stages/ElectivesStage', ()
   default: () => <div>ElectivesStageMock</div>,
 }));
 
-vi.mock('../../../../features/planning/pages/workflow/stages/CapacityStage', () => ({
-  CapacityStage: () => <div>CapacityStageMock</div>,
-}));
 
 vi.mock('../../../../features/planning/pages/workflow/stages/SectioningStage', () => ({
   default: () => <div>BuildStageMock</div>,
@@ -144,7 +142,6 @@ describe('PlanningGroupScreen', () => {
         { stage_key: 'ALLOCATION', status: 'NOT_STARTED', label: 'Core Allocation & Elective Tagging' },
         { stage_key: 'COURSE_REVIEW', status: 'NOT_STARTED' },
         { stage_key: 'ELECTIVES', status: 'NOT_STARTED', label: 'Student Electives Selection' },
-        { stage_key: 'CAPACITY', status: 'NOT_STARTED', label: 'Capacity Planning' },
       ],
       isLoading: false,
       error: null,
@@ -163,40 +160,7 @@ describe('PlanningGroupScreen', () => {
     expect(screen.queryByRole('button', { name: 'Complete Stage' })).not.toBeInTheDocument();
   });
 
-  it('renders Student Electives as a top-level Allocate step after Course Review', () => {
-    const cycle = { id: 7, code: '2026A', config: { allocation: { batches: ['2026A'] } } };
-    useSelectedCycle.mockReturnValue({
-      cycle,
-      cycles: [cycle],
-      isLoading: false,
-      error: null,
-      setCycleId: vi.fn(),
-    });
-    usePlanningQuery.mockReturnValue({
-      data: [
-        { stage_key: 'ALLOCATION', status: 'IN_PROGRESS', is_blocked: false },
-        { stage_key: 'COURSE_REVIEW', status: 'NOT_STARTED', is_blocked: false },
-        { stage_key: 'ELECTIVES', status: 'NOT_STARTED', is_blocked: false, label: 'Student Electives Selection' },
-        { stage_key: 'CAPACITY', status: 'NOT_STARTED', is_blocked: false },
-      ],
-      isLoading: false,
-      error: null,
-      refetch: vi.fn(),
-    });
-
-    render(
-      <MemoryRouter initialEntries={['/planning/allocate/electives']}>
-        <Routes>
-          <Route path="/planning/allocate/:stage" element={<PlanningGroupScreen group="allocate" />} />
-        </Routes>
-      </MemoryRouter>
-    );
-
-    expect(screen.getByText('StudentElectivesStageMock')).toBeInTheDocument();
-    expect(screen.getByText('Student Electives Selection')).toBeInTheDocument();
-  });
-
-  it('keeps the completion action available at Capacity Planning', () => {
+  it('renders Student Electives as the first Build step, before Sectioning', () => {
     const cycle = { id: 7, code: '2026A', config: { allocation: { batches: ['2026A'] } } };
     useSelectedCycle.mockReturnValue({
       cycle,
@@ -209,8 +173,8 @@ describe('PlanningGroupScreen', () => {
       data: [
         { stage_key: 'ALLOCATION', status: 'IN_PROGRESS', is_blocked: false },
         { stage_key: 'COURSE_REVIEW', status: 'IN_PROGRESS', is_blocked: false },
-        { stage_key: 'ELECTIVES', status: 'IN_PROGRESS', is_blocked: false },
-        { stage_key: 'CAPACITY', status: 'IN_PROGRESS', is_blocked: false, label: 'Capacity Planning' },
+        { stage_key: 'ELECTIVES', status: 'NOT_STARTED', is_blocked: false, label: 'Student Electives Selection' },
+        { stage_key: 'SECTIONING', status: 'NOT_STARTED', is_blocked: true, label: 'Section Calculation' },
       ],
       isLoading: false,
       error: null,
@@ -218,14 +182,46 @@ describe('PlanningGroupScreen', () => {
     });
 
     render(
-      <MemoryRouter initialEntries={['/planning/allocate/capacity']}>
+      <MemoryRouter initialEntries={['/planning/build/electives']}>
         <Routes>
-          <Route path="/planning/allocate/:stage" element={<PlanningGroupScreen group="allocate" />} />
+          <Route path="/planning/build/:stage" element={<PlanningGroupScreen group="build" />} />
         </Routes>
       </MemoryRouter>
     );
 
-    expect(screen.getByText('CapacityStageMock')).toBeInTheDocument();
+    expect(screen.getByText('StudentElectivesStageMock')).toBeInTheDocument();
+    expect(GROUPS.build.stages.slice(0, 2)).toEqual(['ELECTIVES', 'SECTIONING']);
+    expect(GROUPS.allocate.stages).toEqual(['ALLOCATION', 'COURSE_REVIEW']);
+  });
+
+  it('keeps the completion action available at Student Electives (it freezes demand)', () => {
+    const cycle = { id: 7, code: '2026A', config: { allocation: { batches: ['2026A'] } } };
+    useSelectedCycle.mockReturnValue({
+      cycle,
+      cycles: [cycle],
+      isLoading: false,
+      error: null,
+      setCycleId: vi.fn(),
+    });
+    usePlanningQuery.mockReturnValue({
+      data: [
+        { stage_key: 'ALLOCATION', status: 'IN_PROGRESS', is_blocked: false },
+        { stage_key: 'COURSE_REVIEW', status: 'IN_PROGRESS', is_blocked: false },
+        { stage_key: 'ELECTIVES', status: 'IN_PROGRESS', is_blocked: false, label: 'Student Electives Selection' },
+      ],
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/planning/build/electives']}>
+        <Routes>
+          <Route path="/planning/build/:stage" element={<PlanningGroupScreen group="build" />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
     expect(screen.getByRole('button', { name: 'Complete Stage' })).toBeInTheDocument();
   });
 

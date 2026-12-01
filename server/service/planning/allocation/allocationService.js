@@ -13,7 +13,8 @@ const { enforceNegativeCrossListing } = require('./negativeEnforcer');
 const { buildAllocationWhereClause } = require('./allocationQueryBuilder');
 const { registerStageExport, addTableSheet } = require('../workflow/exportKit');
 const { getCycleAcademicYear } = require('../planningConfig');
-const { expandBatchVariants } = require('../normalizers');
+const { expandBatchVariants, normalizeBatch } = require('../normalizers');
+const { syncYear1Blueprint } = require('./year1Blueprint');
 const { getBatchAcademicYearStanding } = require('./batchAcademicYear');
 
 function getUserId(user) {
@@ -170,6 +171,15 @@ async function runAllocation(cycleId, user = null, opts = {}) {
 
   try {
     opts.onProgress?.(10);
+
+    // 1b. First-year batches: refresh the year-1 blueprint from their real Annexure, or copy the blueprint forward
+    //     into the Annexure when the new intake's own rows have not been loaded yet.
+    const cohortYearByBatch = {};
+    for (const b of batches) cohortYearByBatch[b] = batchStanding.standingByBatch[normalizeBatch(b)];
+    const blueprintSync = await syncYear1Blueprint(sequelize, { academicYear, batches, cohortYearByBatch });
+    if (blueprintSync.missing.length > 0) {
+      console.warn(`[allocationService] No year-1 blueprint to copy forward for: ${blueprintSync.missing.join(', ')}`);
+    }
 
     // 2. Execute set-based insert / upsert statement
     const { sql, replacements } = buildAllocationInsertSql({
@@ -371,6 +381,7 @@ async function runAllocation(cycleId, user = null, opts = {}) {
     const studentsWithoutRows = Math.max(0, totalScopedStudents - studentsWithRowsCount);
 
     const stats = {
+      year1_blueprint: blueprintSync,
       core_rows: overallStats?.core_rows || 0,
       elective_tags: overallStats?.elective_tags || 0,
       batch_wide_rows: overallStats?.batch_wide_rows || 0,

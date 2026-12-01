@@ -43,7 +43,7 @@ image     = { version = "0.25", default-features = false, features = ["jpeg", "p
 imageproc = "0.25"
 
 # ── HTTP client (Phase 5 — Google Drive upload) ───────────────────────────────
-reqwest   = { version = "0.11", default-features = false, features = ["json", "multipart", "rustls-tls"] }
+reqwest   = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls"] }
 mime_guess = "2"
 
 # ── Logging & Utilities ───────────────────────────────────────────────────────

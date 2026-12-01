@@ -1,0 +1,425 @@
+﻿Batch,Semester,Course,Title,Excel sections,Excel section capacity,Annexure semester,Annexure short name,System core headcount,Sections needed at Excel capacity,Verdict,Reason
+BDES2023,Sem-7,BUAN308,Web and Social Media Analytics,1,40,Sem-7,MnCo,0,0,NO_STUDENTS,"Annexure has it as core (MnCo; area Business Analytics) but no student in BDES2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+BDES2023,Sem-7,DESG401,UI Design Development,1,40,Sem-7,MjCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo; area Experience Design) but no student in BDES2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+BDES2023,Sem-7,DESG481,Capstone Project 1,1,40,Sem-7,MjCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo; area Experience Design) but no student in BDES2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+BDES2023,Sem-7,ENTS401,Entrepreneurship in Practice,1,40,Sem-7,MnCo,0,0,NO_STUDENTS,"Annexure has it as core (MnCo; area Entrepreneurship) but no student in BDES2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+BDES2023,Sem-7,MKTG402,B2B Marketing,1,40,Sem-7,MnCo,0,0,NO_STUDENTS,"Annexure has it as core (MnCo; area Marketing) but no student in BDES2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+BDES2023,Sem-8,BUAN402,Advanced Optimization and Simulation,1,40,Sem-8,MnCo,0,0,NO_STUDENTS,"Annexure has it as core (MnCo; area Business Analytics) but no student in BDES2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+BDES2023,Sem-8,DESG482,Capstone Project 2,1,40,Sem-8,MjCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo; area Experience Design) but no student in BDES2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+BDES2023,Sem-8,ENTS402,Concept to commercialization,1,40,Sem-8,MnCo,0,0,NO_STUDENTS,"Annexure has it as core (MnCo; area Entrepreneurship) but no student in BDES2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+BDES2023,Sem-8,MKTG404,Sustainability & Green Marketing,1,40,Sem-8,MnCo,0,0,NO_STUDENTS,"Annexure has it as core (MnCo; area Marketing) but no student in BDES2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+BDES2024,Sem-5,BUAN301,Statistical Data Analysis and Visualisation,1,40,Sem-5,MnCo,6,1,EXACT,
+BDES2024,Sem-5,DESG319,Introduction to Artificial Intelligence & Machine Learning,1,40,Sem-5,MjCo,34,1,EXACT,
+BDES2024,Sem-5,DESG320,Service Design,1,40,Sem-5,MjCo,34,1,EXACT,
+BDES2024,Sem-5,DESG322,Tangible Interfaces,1,40,Sem-5,MjCo,34,1,EXACT,
+BDES2024,Sem-5,ENTS307,Business Plan Development and Entrepreneurial Finance,1,40,Sem-5,MnCo,2,1,EXACT,
+BDES2024,Sem-5,LITR305,Contemporary Critical Theory,1,40,,,0,0,ANNEXURE_ELECTIVE,Annexure lists LITR305 for BDES2024 as an elective (Elective); Excel marks it core.
+BDES2024,Sem-5,LITR306,Contemporary Literature,1,40,,,0,0,ANNEXURE_ELECTIVE,Annexure lists LITR306 for BDES2024 as an elective (Elective); Excel marks it core.
+BDES2024,Sem-5,MKTG303,Sales and Distribution Management,1,40,Sem-5,MnCo,23,1,EXACT,
+BDES2024,Sem-6,BUAN304,Business Applications of Analytics,1,40,Sem-6,MnCo,6,1,EXACT,
+BDES2024,Sem-6,CSIT334,Human Computer Interaction,1,40,Sem-6,MjCo,34,1,EXACT,
+BDES2024,Sem-6,DESG318,Data Driven Design,1,40,Sem-6,MjCo,34,1,EXACT,
+BDES2024,Sem-6,DESG323,Business Design,1,40,Sem-6,MjCo,34,1,EXACT,
+BDES2024,Sem-6,ENTS304,Launching and Scaling up New Ventures,2,40,Sem-6,MnCo,2,1,AT_SECTION_BOUNDARY,Headcount 2 sits within 2 students of a section boundary at capacity 40.
+BDES2024,Sem-6,HRMS341,Negotiations,1,300,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for HRMS341 in BDES2024. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+BDES2024,Sem-6,MKTG302,Integrated Marketing Communication,1,40,Sem-6,MnCo,23,1,EXACT,
+BDES2025,Sem-3,ACCT201,Accounting for Managers,1,50,Sem-3,MnCo,2,1,EXACT,
+BDES2025,Sem-3,DESG203,Basics of Graphic Design,1,40,Sem-4,MjCo,0,0,ANNEXURE_OTHER_SEMESTER,Annexure places DESG203 for BDES2025 in Sem-4; Excel runs it in Sem-3.
+BDES2025,Sem-3,DESG213,Sketching and Prototyping,1,40,Sem-3,MjCo,42,2,AT_SECTION_BOUNDARY,Headcount 42 sits within 2 students of a section boundary at capacity 40.
+BDES2025,Sem-3,DESG214,Fundamentals of Programming,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for DESG214 in BDES2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+BDES2025,Sem-3,DESG301,Design Thinking and Design Process,1,40,Sem-3,MjCo,42,2,AT_SECTION_BOUNDARY,Headcount 42 sits within 2 students of a section boundary at capacity 40.
+BDES2025,Sem-3,ECON231,Managerial Economics,1,50,Sem-3/Sem-4,MnCo,35,1,EXACT,
+BDES2025,Sem-3,LITR204,Survey of Literature,1,40,Sem-3,MnCo,2,1,EXACT,
+BDES2025,Sem-3,LITR205,Foundational Critical Theory,1,40,Sem-4,MnCo,0,0,ANNEXURE_OTHER_SEMESTER,Annexure places LITR205 for BDES2025 in Sem-4; Excel runs it in Sem-3.
+BDES2025,Sem-3,MKTG201,Marketing Management,1,50,Sem-3,MnCo,27,1,EXACT,
+BDES2025,Sem-3,ORGB201,Organisational Behaviour,1,50,Sem-3,MnCo,25,1,EXACT,
+BDES2025,Sem-3,PSYC202,Social Psychology,1,50,Sem-3,MnCo,3,1,EXACT,
+BDES2025,Sem-4,BUAN201,Data Mining for Business Intelligence,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for BUAN201 in BDES2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+BDES2025,Sem-4,BUAN202,Introduction to Big Data & Cloud Computing,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for BUAN202 in BDES2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+BDES2025,Sem-4,CULS281,Research Methods in LCS,1,40,,,0,0,ANNEXURE_ELECTIVE,Annexure lists CULS281 for BDES2025 as an elective (Elective); Excel marks it core.
+BDES2025,Sem-4,DESG211,Introduction of UX Design,1,40,Sem-4,MjCo,42,2,AT_SECTION_BOUNDARY,Headcount 42 sits within 2 students of a section boundary at capacity 40.
+BDES2025,Sem-4,DESG215,Digital Design Fundamental,1,40,Sem-3,MjCo,0,0,ANNEXURE_OTHER_SEMESTER,Annexure places DESG215 for BDES2025 in Sem-3; Excel runs it in Sem-4.
+BDES2025,Sem-4,DESG216,Makers Studio (Technology Tinkering),1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for DESG216 in BDES2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+BDES2025,Sem-4,FINC202,Financial Management,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for FINC202 in BDES2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+BDES2025,Sem-4,GMGT241,Design Thinking for Managers,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for GMGT241 in BDES2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+BDES2025,Sem-4,MKTG301,Consumer Behaviour,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for MKTG301 in BDES2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+BDES2025,Sem-4,MKTG306,Product & Brand Management,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for MKTG306 in BDES2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+BDES2025,Sem-4,PSYC203,Developmental Psychology,1,50,Sem-4,MnCo,3,1,EXACT,
+BDES2026,Term-1,DMAC101,Introduction to Digital Marketing,3,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for DMAC101 in BDES2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+BDES2026,Term-1,GMGT101,Principles of Management - SEC A,2,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for GMGT101 in BDES2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+BDES2026,Term-1,OPSM102,Introduction to Operations Research,3,40,,,0,0,ANNEXURE_ELECTIVE,Annexure lists OPSM102 for BDES2026 as an elective (Elective); Excel marks it core.
+BDES2026,Term-2,DMAC101,Introduction to Digital Marketing,3,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for DMAC101 in BDES2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+BDES2026,Term-2,GMGT101,Principles of Management,3,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for GMGT101 in BDES2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+BDES2026,Term-2,MATH155,Introduction to Discrete Mathematics,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for MATH155 in BDES2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+BDES2026,Term-2,OPSM102,Introduction to Operations Research,2,40,,,0,0,ANNEXURE_ELECTIVE,Annexure lists OPSM102 for BDES2026 as an elective (Elective); Excel marks it core.
+BDES2026,Term-3,DMAC101,Introduction to Digital Marketing,3,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for DMAC101 in BDES2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+BDES2026,Term-3,GMGT101,Principles of Management,3,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for GMGT101 in BDES2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+BDES2026,Term-3,MATH155,Introduction to Discrete Mathematics,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for MATH155 in BDES2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+BDES2026,Term-3,OPSM102,Introduction to Operations Research,3,40,,,0,0,ANNEXURE_ELECTIVE,Annexure lists OPSM102 for BDES2026 as an elective (Elective); Excel marks it core.
+BDES2026,Term-4,DMAC101,Introduction to Digital Marketing,3,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for DMAC101 in BDES2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+BDES2026,Term-4,GMGT101,Principles of Management,4,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for GMGT101 in BDES2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+BDES2026,Term-4,MATH155,Introduction to Discrete Mathematics,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for MATH155 in BDES2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+BDES2026,Term-4,OPSM102,Introduction to Operations Research,6,40,,,0,0,ANNEXURE_ELECTIVE,Annexure lists OPSM102 for BDES2026 as an elective (Elective); Excel marks it core.
+MSC2025,Sem-3,ECON542,Ideas for India (Project on India),1,10,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for ECON542 in MSC2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+MSC2025,Sem-3,ECON543,Data Mining for Business and Economic Intelligence,1,10,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for ECON543 in MSC2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+MSC2025,Sem-3,ECON544,Machine Learning for Data Science-2,1,10,Sem-4,Co,0,0,ANNEXURE_OTHER_SEMESTER,Annexure places ECON544 for MSC2025 in Sem-4; Excel runs it in Sem-3.
+MSC2026,Sem-1,ECON501,Microeconomics I,1,15,Sem-1,Co,16,2,AT_SECTION_BOUNDARY,Headcount 16 sits within 2 students of a section boundary at capacity 15.
+MSC2026,Sem-1,ECON502,Macroeconomics I,1,15,Sem-1,Co,16,2,AT_SECTION_BOUNDARY,Headcount 16 sits within 2 students of a section boundary at capacity 15.
+MSC2026,Sem-1,ECON531,Mathematics for Economics,1,15,Sem-1,Co,16,2,AT_SECTION_BOUNDARY,Headcount 16 sits within 2 students of a section boundary at capacity 15.
+MSC2026,Sem-1,ECON532,Econometrics I,1,15,Sem-1,Co,16,2,AT_SECTION_BOUNDARY,Headcount 16 sits within 2 students of a section boundary at capacity 15.
+MSC2026,Sem-1,ECON533,Computational Statistics and Data analysis,1,15,Sem-1,Co,16,2,AT_SECTION_BOUNDARY,Headcount 16 sits within 2 students of a section boundary at capacity 15.
+MSC2026,Sem-1,SEMR521,Research Seminar,1,15,Sem-1,Co,16,2,AT_SECTION_BOUNDARY,Headcount 16 sits within 2 students of a section boundary at capacity 15.
+MSC2026,Sem-2,ECON504,Microeconomics II,1,15,Sem-2,Co,16,2,AT_SECTION_BOUNDARY,Headcount 16 sits within 2 students of a section boundary at capacity 15.
+MSC2026,Sem-2,ECON505,Macroeconomics II,1,15,Sem-2,Co,16,2,AT_SECTION_BOUNDARY,Headcount 16 sits within 2 students of a section boundary at capacity 15.
+MSC2026,Sem-2,ECON506,Development Economics,1,15,Sem-2,Co,16,2,AT_SECTION_BOUNDARY,Headcount 16 sits within 2 students of a section boundary at capacity 15.
+MSC2026,Sem-2,ECON535,Machine Learning for Data Science I,1,15,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for ECON535 in MSC2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+MSC2026,Sem-2,SEMR522,Research Seminar,1,15,Sem-2,Co,16,2,AT_SECTION_BOUNDARY,Headcount 16 sits within 2 students of a section boundary at capacity 15.
+PGB2025,Term-5,BUAN601,Business Applications of Analytics,1,40,Term-5,MjCo/MnCo,40,1,EXACT,
+PGB2025,Term-5,BUAN602,Big Data Analytics,1,40,,,0,0,ANNEXURE_ELECTIVE,Annexure lists BUAN602 for PGB2025 as an elective (Elective); Excel marks it core.
+PGB2025,Term-5,BUAN611,Web and Social Media Analytics,1,40,Term-5,MjCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo; area Business Analytics) but no student in PGB2025 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+PGB2025,Term-5,ENTS618,"Micro, Small and Medium Scale Entrepreneurship",1,40,Term-5,MjCo/MnCo,5,1,EXACT,
+PGB2025,Term-5,FINC601,Financial Statements and Disclosure Analysis,2,40,Term-5,MjCo/MnCo,44,2,EXACT,
+PGB2025,Term-5,FINC606,Fixed Income Securities,1,40,Term-5,MjCo,43,2,EXCEL_FEWER_SECTIONS,Headcount 43 needs 2 section(s) at capacity 40; Excel plans only 1.
+PGB2025,Term-5,GMGT524,Indian Economy in a Global Setting,2,75,Term-5,Co,115,2,EXACT,
+PGB2025,Term-5,HRMS614,Compensation Management,1,40,Term-5,MjCo/MnCo,11,1,EXACT,
+PGB2025,Term-5,HRMS616,Labour Laws and Employee Relations,1,40,Term-5,MjCo,7,1,EXACT,
+PGB2025,Term-5,MKTG503,Integrated Marketing Communications,2,40,Term-5,MjCo/MnCo,60,2,EXACT,
+PGB2025,Term-5,MKTG609,B2B Marketing,2,40,Term-5,MjCo/MnCo,60,2,EXACT,
+PGB2025,Term-5,OPSM604,Project Management,1,40,Term-5,MjCo/MnCo,7,1,EXACT,
+PGB2025,Term-5,OPSM617,Operations Strategy,1,40,Term-5,MjCo/MnCo,7,1,EXACT,
+PGB2025,Term-6,BUAN606,Machine Learning with Python for Decision Making,1,40,Term-6,MjCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo; area Business Analytics) but no student in PGB2025 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+PGB2025,Term-6,ENTS605,Business Plan Development,1,40,Term-6,MjCo/MnCo,5,1,EXACT,
+PGB2025,Term-6,ENTS620,Intrepreneurship,1,40,Term-6,MjCo,1,1,EXACT,
+PGB2025,Term-6,FINC607,Business Analysis ans Valuation,2,40,Term-6,MjCo/MnCo,44,2,EXACT,
+PGB2025,Term-6,HRMS619,HR Metrics and Analytics,1,40,Term-6,MjCo,7,1,EXACT,
+PGB2025,Term-6,MKTG620,New Product Development and Management,1,40,,,0,0,ANNEXURE_ELECTIVE,Annexure lists MKTG620 for PGB2025 as an elective (Elective); Excel marks it core.
+PGB2025,Term-6,MKTG628,Marketing Strategy,2,40,Term-6,MjCo,41,2,EXACT,
+PGB2025,Term-6,OPSM605,Logistics Management,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for OPSM605 in PGB2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+PGB2025,Term-6,OPSM607,Lean Concepts for Managers,1,40,Term-6,MjCo,3,1,EXACT,
+PGB2025,Term-7,ENTS603,Entrepreneurial Finance,1,40,,,0,0,ANNEXURE_ELECTIVE,Annexure lists ENTS603 for PGB2025 as an elective (Elective); Excel marks it core.
+PGB2026,Term-1,ENTS505,Entrepreneurial Mindset,1,75,Term-1,Co,117,2,EXCEL_FEWER_SECTIONS,Headcount 117 needs 2 section(s) at capacity 75; Excel plans only 1.
+PGB2026,Term-1,HRMS501,Human Resource Management,2,75,Term-1,Co,117,2,EXACT,
+PGB2026,Term-2,BUAN501,AI in Business,2,75,Term-2,Co,117,2,EXACT,
+PGB2026,Term-2,GMGT582,Career Academy: Career Orientation 1,1,75,,,0,0,ANNEXURE_ELECTIVE,Annexure lists GMGT582 for PGB2026 as an elective (Experiential Learning); Excel marks it core.
+PGB2026,Term-3,BUAN502,Data Analysis using Python and R,2,75,Term-3,MjCo/MnCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo, MnCo; area Business Analytics) but no student in PGB2026 currently holds that major/minor, so the system allocates nobody. Excel plans 2 section(s) anyway."
+PGB2026,Term-3,FINC505,Bank Management,2,60,Term-3,MjCo,57,1,EXCEL_MORE_SECTIONS,"Headcount 57 needs 1 section(s) at capacity 60; Excel plans 2 (planner decision, e.g. split sections or electives sharing the section)."
+PGB2026,Term-3,GMGT583,Career Academy: Industry Preparedness 1,1,75,,,0,0,ANNEXURE_ELECTIVE,Annexure lists GMGT583 for PGB2026 as an elective (Experiential Learning); Excel marks it core.
+PGB2026,Term-3,HRMS601,Acquiring and Managing Talent,1,40,Term-3,MjCo/MnCo,11,1,EXACT,
+PGB2026,Term-3,MKTG504,Selling and Sales Management,2,60,Term-3,MjCo,50,1,EXCEL_MORE_SECTIONS,"Headcount 50 needs 1 section(s) at capacity 60; Excel plans 2 (planner decision, e.g. split sections or electives sharing the section)."
+PGB2026,Term-3,OPSM620,Supply Chain Management,1,75,Term-3,MjCo/MnCo,14,1,EXACT,
+PGB2026,Term-4,BUAN503,Enetrprise Data Management and Analytics,1,60,Term-4,MjCo/MnCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo, MnCo; area Business Analytics) but no student in PGB2026 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+PGB2026,Term-4,BUAN603,Data Visualization and Analysis,1,40,Term-4,MjCo/MnCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo, MnCo; area Business Analytics) but no student in PGB2026 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+PGB2026,Term-4,DESG105,Design Thinking for Managers,1,150,,,0,0,ANNEXURE_ELECTIVE,Annexure lists DESG105 for PGB2026 as an elective (Liberal Education); Excel marks it core.
+PGB2026,Term-4,ENTS608,Lean Start-up,1,40,Term-4,MjCo/MnCo,6,1,EXACT,
+PGB2026,Term-4,FINC602,Security Analysis and Portfolio Management,2,40,Term-4,MjCo/MnCo,60,2,EXACT,
+PGB2026,Term-4,GMGT503,Legal Aspects of Business,2,60,Term-4,MjCo/MnCo,66,2,EXACT,
+PGB2026,Term-4,GMGT584,Career Academy: Industry Immersion 1,1,75,,,0,0,ANNEXURE_ELECTIVE,Annexure lists GMGT584 for PGB2026 as an elective (Experiential Learning); Excel marks it core.
+PGB2026,Term-4,HRMS602,Learning and Development,1,40,Term-4,MjCo/MnCo,11,1,EXACT,
+PGB2026,Term-4,HRMS613,Performance Management,1,40,Term-4,MjCo/MnCo,11,1,EXACT,
+PGB2026,Term-4,MKTG505,Marketing Research and Consumer Insights,2,40,Term-4,MjCo/MnCo,78,2,EXACT,
+PGB2026,Term-4,MKTG603,Consumer Behaviour,2,40,Term-4,MjCo/MnCo,78,2,EXACT,
+PGB2026,Term-4,OPSM602,Production Planning and Control,1,70,Term-4,MjCo,4,1,EXACT,
+PGB2026,Term-4,OPSM605,Logistics Management,1,60,Term-4,MjCo/MnCo,14,1,EXACT,
+PGC2025,Term-5,ADBR601,Innovative Marketing,1,40,Term-5,MjCo,23,1,EXACT,
+PGC2025,Term-5,COMS603,Media Planning and Buying,1,40,Term-5,MjCo/MnCo,29,1,EXACT,
+PGC2025,Term-5,COMS607,"Life Space, Life Roles and Career
+Choices",1,40,Term-5,Co,30,1,EXACT,
+PGC2025,Term-5,DMAC604,Social Media Marketing,1,40,Term-5,MjCo/MnCo,24,1,EXACT,
+PGC2025,Term-5,DMAC607,Digital Metrics and KPIs,1,40,Term-6,MjCo/MnCo,0,0,ANNEXURE_OTHER_SEMESTER,Annexure places DMAC607 for PGC2025 in Term-6; Excel runs it in Term-5.
+PGC2025,Term-5,FLTV613,TV Programming and Channel Management,1,40,Term-5,MjCo/MnCo,4,1,EXACT,
+PGC2025,Term-5,FLTV617,Producing Films,1,40,Term-5,MjCo/MnCo,4,1,EXACT,
+PGC2025,Term-6,ADBR604,Account Planning Models,1,40,Term-6,MjCo/MnCo,29,1,EXACT,
+PGC2025,Term-6,ADBR606,"Corporate Communications &
+Reputation Management",1,40,Term-6,MjCo,23,1,EXACT,
+PGC2025,Term-6,DMAC606,Biddable Media,1,40,Term-6,MjCo,6,1,EXACT,
+PGC2025,Term-6,FLTV618,Film Distribution and Exhibition,1,40,Term-6,MjCo/MnCo,4,1,EXACT,
+PGC2025,Term-7,JRLM610,Media Law and Ethics*,1,40,Term-8,Co,0,0,ANNEXURE_OTHER_SEMESTER,Annexure places JRLM610 for PGC2025 in Term-8; Excel runs it in Term-7.
+PGC2026,Term-1,ADBR511,Marketing Management,1,30,Term-1,Co,0,0,NO_STUDENTS,"Annexure has it as core (Co; area Advertising and Branding) but no student in PGC2026 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+PGC2026,Term-1,COMS501,Communication Theories and Research,1,30,Term-1,Co,0,0,NO_STUDENTS,"Annexure has it as core (Co; area Advertising and Branding) but no student in PGC2026 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+PGC2026,Term-1,ENTS505,Entrepreneurial Mindset,1,75,Term-1,Co,0,0,NO_STUDENTS,"Annexure has it as core (Co; area Entrepreneurship) but no student in PGC2026 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+PGC2026,Term-2,ADBR512,AI in Marketing,1,75,Term-2,Co,0,0,NO_STUDENTS,"Annexure has it as core (Co; area Advertising and Branding) but no student in PGC2026 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+PGC2026,Term-2,COMS604,Media Management,1,30,Term-2,Co,0,0,NO_STUDENTS,"Annexure has it as core (Co; area Advertising and Branding) but no student in PGC2026 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+PGC2026,Term-2,FINC504,Financial Reporting and Analysis,1,30,Term-2,Co,0,0,NO_STUDENTS,"Annexure has it as core (Co; area Advertising and Branding) but no student in PGC2026 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+PGC2026,Term-2,GMGT582,Career Academy: Career Orientation 1,1,75,,,0,0,ANNEXURE_ELECTIVE,Annexure lists GMGT582 for PGC2026 as an elective (Experiential Learning); Excel marks it core.
+PGC2026,Term-3,ADBR501,Consumer and Audience Behaviour,1,30,Term-3,Co,0,0,NO_STUDENTS,"Annexure has it as core (Co; area Advertising and Branding) but no student in PGC2026 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+PGC2026,Term-3,ADBR502,Brand Planning,1,40,Term-3,MjCo/MnCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo, MnCo; area Advertising and Branding) but no student in PGC2026 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+PGC2026,Term-3,COMS503,Culture and Communication,1,30,Term-3,Co,0,0,NO_STUDENTS,"Annexure has it as core (Co; area Advertising and Branding) but no student in PGC2026 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+PGC2026,Term-3,DMAC502,Introduction to Digital Marketing,1,40,Term-3,MjCo/MnCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo, MnCo; area Digital Marketing and Communications) but no student in PGC2026 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+PGC2026,Term-3,FLTV604,Business of Entertainment,1,40,Term-3,MjCo/MnCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo, MnCo; area Film and Television Management) but no student in PGC2026 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+PGC2026,Term-3,GMGT583,Career Academy: Industry Preparedness 1,1,75,,,0,0,ANNEXURE_ELECTIVE,Annexure lists GMGT583 for PGC2026 as an elective (Experiential Learning); Excel marks it core.
+PGC2026,Term-4,ADBR503,Brand and Product Management,1,40,Term-4,MjCo/MnCo,27,1,EXACT,
+PGC2026,Term-4,DMAC602,Search Marketing,1,40,Term-4,MjCo/MnCo,23,1,EXACT,
+PGC2026,Term-4,FLTV504,Introduction to Film,1,40,Term-4,MjCo/MnCo,3,1,EXACT,
+PGC2026,Term-4,FLTV619,Platforms and Content,1,40,Term-4,MjCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo; area Film and Television Management) but no student in PGC2026 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+PGC2026,Term-4,GMGT584,Career Academy: Industry Immersion 1,1,75,,,0,0,ANNEXURE_ELECTIVE,Annexure lists GMGT584 for PGC2026 as an elective (Experiential Learning); Excel marks it core.
+PGC2026,Term-8,COMS608,Media Operations Management,1,30,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for COMS608 in PGC2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+PGPEI2026,Term-1,PGPE426,Design Thinking,1,20,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for PGPE426 in PGPEI2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+PGPEI2026,Term-1,PGPE427,New Age Business Models,1,20,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for PGPE427 in PGPEI2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+PGPEI2026,Term-1,PGPE428,Building an Entrepreneurial Mindset,1,20,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for PGPE428 in PGPEI2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+PGPEI2026,Term-1,PGPE429,Financial Management,1,20,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for PGPE429 in PGPEI2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+PGPEI2026,Term-1,PGPE430,Business Idea Generation,1,20,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for PGPE430 in PGPEI2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+PGPEI2026,Term-1,PGPE431,Critical Thinking,1,20,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for PGPE431 in PGPEI2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+PGPEI2026,Term-2,PGPE410,Legal Aspects of Business,1,20,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for PGPE410 in PGPEI2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+PGPEI2026,Term-2,PGPE416,Managing Human Resource Processes,1,20,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for PGPE416 in PGPEI2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+PGPEI2026,Term-2,PGPE418,Operations and Supply Chain Management,1,20,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for PGPE418 in PGPEI2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+PGPEI2026,Term-2,PGPE432,Product and Services Management,1,20,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for PGPE432 in PGPEI2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+PGPEI2026,Term-2,PGPE433,Entrapreneurship,1,20,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for PGPE433 in PGPEI2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+PGPEI2026,Term-2,PGPE434,Introduction to Analytics,1,20,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for PGPE434 in PGPEI2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+PGPEI2026,Term-3,PGPE420,Digital and Social Media for Business,1,20,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for PGPE420 in PGPEI2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+PGPEI2026,Term-3,PGPE436,Team Building and Leadership,1,20,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for PGPE436 in PGPEI2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+PGPEI2026,Term-3,PGPE437,Sales Management,1,20,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for PGPE437 in PGPEI2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+PGPEI2026,Term-4,PGPE425,Special Topics in Management:Negotiations,1,20,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for PGPE425 in PGPEI2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+PGPEI2026,Term-4,PGPE440,Building and Growing a Brand,1,20,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for PGPE440 in PGPEI2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+PGPEI2026,Term-4,PGPE443,AI and Emerging Technologies in Business (Special Topics in Entrepreneurship),1,20,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for PGPE443 in PGPEI2026. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2023,Sem-7,BUAN308,Web and Social Media Analytics,1,40,Sem-7,MjCo/MnCo,2,1,EXACT,
+UGLE2023,Sem-7,BUAN401,Advanced Analytical Modeling,1,40,Sem-7,MjCo,2,1,EXACT,
+UGLE2023,Sem-7,COMS381,Media Content Research and Marketing,1,40,Sem-8,MjCo,0,0,ANNEXURE_OTHER_SEMESTER,Annexure places COMS381 for UGLE2023 in Sem-8; Excel runs it in Sem-7.
+UGLE2023,Sem-7,CSIT306,Software Architecture and Engineering,2,40,Sem-7,MjCo/MnCo,1,1,AT_SECTION_BOUNDARY,Headcount 1 sits within 2 students of a section boundary at capacity 40.
+UGLE2023,Sem-7,CSIT334,Human Computer Interaction,1,40,Sem-7,MjCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo; area Computer Science and Design) but no student in UGLE2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+UGLE2023,Sem-7,DANC305,Performance-Ensemble Dance Production,1,40,Sem-7,MnCo,1,1,EXACT,
+UGLE2023,Sem-7,DESG311,Digital Typography,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for DESG311 in UGLE2023. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2023,Sem-7,DESG38x,Capstone Project 1,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for DESG38x in UGLE2023. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2023,Sem-7,ECON401,Advanced Microeconomics I,2,40,Sem-7,MjCo,1,1,AT_SECTION_BOUNDARY,Headcount 1 sits within 2 students of a section boundary at capacity 40.
+UGLE2023,Sem-7,ECON402,Advanced Macroeconomics I,2,40,Sem-7,MjCo,1,1,AT_SECTION_BOUNDARY,Headcount 1 sits within 2 students of a section boundary at capacity 40.
+UGLE2023,Sem-7,ENTS401,Entrepreneurship in Practice,1,40,Sem-7,MjCo/MnCo,1,1,EXACT,
+UGLE2023,Sem-7,ENTS403,CSR and Entrepreneurship,1,40,Sem-7,MjCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo; area Entrepreneurship) but no student in UGLE2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+UGLE2023,Sem-7,HRMS401,Negotiation skills and conflict management,1,40,Sem-7,MjCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo; area Human Resource Management) but no student in UGLE2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+UGLE2023,Sem-7,HRMS404,Psychological assessment,1,40,Sem-7,MjCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo; area Human Resource Management) but no student in UGLE2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+UGLE2023,Sem-7,INRS381,Research Methods in IR: Traditions and Innovations,1,40,Sem-7,MjCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo; area International Studies) but no student in UGLE2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+UGLE2023,Sem-7,JRLM302,Digital Journalism,1,40,Sem-7,MjCo/MnCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo, MnCo; area Journalism) but no student in UGLE2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+UGLE2023,Sem-7,MATH334,Computational Methods in Differential Equations,1,40,Sem-7,MjCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo; area Applied Mathematics) but no student in UGLE2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+UGLE2023,Sem-7,MKTG402,B2B Marketing,1,40,Sem-7,MjCo/MnCo,1,1,EXACT,
+UGLE2023,Sem-7,MKTG406,Rural Marketing & Bottom of Pyramid Markets,1,40,Sem-7,MjCo,1,1,EXACT,
+UGLE2023,Sem-7,OPSM401,Production Planning & Control,1,40,Sem-7,MjCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo; area Operations) but no student in UGLE2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+UGLE2023,Sem-7,OPSM402,Lean Concepts for Managers,1,40,Sem-7,MjCo/MnCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo, MnCo; area Operations) but no student in UGLE2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+UGLE2023,Sem-7,PUBP315,Policy Evaluation and Impact Assessment,1,40,Sem-7,MjCo/MnCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo, MnCo; area Public Policy) but no student in UGLE2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+UGLE2023,Sem-7,SOCY381,Advanced Qualitative Research Methods,1,40,Sem-8,MjCo,0,0,ANNEXURE_OTHER_SEMESTER,Annexure places SOCY381 for UGLE2023 in Sem-8; Excel runs it in Sem-7.
+UGLE2023,Sem-7,SOCY402,Sociological Thought - Classics to the Contemporary,1,40,Sem-7,MjCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo; area Sociology) but no student in UGLE2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+UGLE2023,Sem-7,STAT331,Applied Multivariate Statistics,2,40,Sem-7,MjCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo; area Applied Mathematics) but no student in UGLE2023 currently holds that major/minor, so the system allocates nobody. Excel plans 2 section(s) anyway."
+UGLE2023,Sem-7,STAT333,Bayesian Data Analysis,1,40,Sem-7,MjCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo; area Data Science and Economics) but no student in UGLE2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+UGLE2023,Sem-8,ADBR403,Media Planning and Buying,1,40,Sem-8,MjCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo; area Advertising and Branding) but no student in UGLE2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+UGLE2023,Sem-8,BUAN402,Advanced Optimization and Simulation,1,40,Sem-8,MjCo/MnCo,2,1,EXACT,
+UGLE2023,Sem-8,DESG315,Speculative Design,1,40,Sem-8,MjCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo; area Design Management) but no student in UGLE2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+UGLE2023,Sem-8,DESG385,Capstone Design Project (Graphic & UX/UI),1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for DESG385 in UGLE2023. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2023,Sem-8,DESG38x,Capstone Project 2,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for DESG38x in UGLE2023. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2023,Sem-8,ENTS402,Concept to commercialization,1,40,Sem-8,MjCo/MnCo,1,1,EXACT,
+UGLE2023,Sem-8,FINC402,Project Finance,1,40,Sem-8,MjCo/MnCo,1,1,EXACT,
+UGLE2023,Sem-8,FLTV321,"Film Distribution, Exhibition and Marketing",1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for FLTV321 in UGLE2023. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2023,Sem-8,HRMS403,Organizational Systems,1,40,Sem-8,MjCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo; area Human Resource Management) but no student in UGLE2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+UGLE2023,Sem-8,INRS401,Advanced International Relations Theory,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for INRS401 in UGLE2023. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2023,Sem-8,MATH337,Applied Functional Analysis,1,40,Sem-8,MjCo,2,1,EXACT,
+UGLE2023,Sem-8,MKTG404,Sustainability & Green Marketing,1,40,Sem-8,MjCo/MnCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo, MnCo; area Marketing) but no student in UGLE2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+UGLE2023,Sem-8,MUSC308,Musical Mapping of a Locality/ Community,1,40,Sem-8,MnCo,0,0,NO_STUDENTS,"Annexure has it as core (MnCo; area Music) but no student in UGLE2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+UGLE2023,Sem-8,OPSM403,Advanced Supply Chain Management,1,40,Sem-8,MjCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo; area Operations) but no student in UGLE2023 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+UGLE2023,Sem-8,POLS401,Theories and Topics in Comparative politics,1,40,Sem-8,MjCo,1,1,EXACT,
+UGLE2023,Sem-8,PROJ484,Graduation Project,21,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for PROJ484 in UGLE2023. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2024,Sem-5,ADBR302,Advertising Creatives,3,40,Sem-5,MjCo/MnCo,122,4,AT_SECTION_BOUNDARY,Headcount 122 sits within 2 students of a section boundary at capacity 40.
+UGLE2024,Sem-5,ADBR303,Brand and Product Management,3,40,Sem-5,MjCo/MnCo,120,3,EXACT,
+UGLE2024,Sem-5,BUAN301,Statistical Data Analysis and Visualisation,2,40,Sem-5,MjCo/MnCo,101,3,EXCEL_FEWER_SECTIONS,Headcount 101 needs 3 section(s) at capacity 40; Excel plans only 2.
+UGLE2024,Sem-5,BUAN302,Machine Learning – 1: Introduction,2,40,Sem-5,MjCo,66,2,EXACT,
+UGLE2024,Sem-5,CSIT203,Principles of Operating Systems,1,40,Sem-5,MjCo/MnCo,32,1,EXACT,
+UGLE2024,Sem-5,CSIT301,Design and Analysis of Algorithms,1,55,Sem-5,MjCo,27,1,EXACT,
+UGLE2024,Sem-5,CSIT332,Principles of Machine Learning,1,40,Sem-5,MjCo,27,1,EXACT,
+UGLE2024,Sem-5,DANC304,Choreography,1,40,Sem-5,MnCo,4,1,EXACT,
+UGLE2024,Sem-5,DESG203,Basics of Graphic Design,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for DESG203 in UGLE2024. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2024,Sem-5,DESG301,Design Thinking and Design Process,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for DESG301 in UGLE2024. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2024,Sem-5,DESG308,Introduction to Interaction design,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for DESG308 in UGLE2024. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2024,Sem-5,DESG320,Service Design,1,40,Sem-5,MjCo/MnCo,39,1,EXACT,
+UGLE2024,Sem-5,DMAC302,Social Media and Content Marketing,4,40,Sem-5,MjCo/MnCo,120,3,AT_SECTION_BOUNDARY,Headcount 120 sits within 2 students of a section boundary at capacity 40.
+UGLE2024,Sem-5,DMAC309,Digital Analytics and Data Visualisation,4,40,Sem-5,MjCo,24,1,EXCEL_MORE_SECTIONS,"Headcount 24 needs 1 section(s) at capacity 40; Excel plans 4 (planner decision, e.g. split sections or electives sharing the section)."
+UGLE2024,Sem-5,DTSC301,Machine Learning for Data Science I,1,40,Sem-5,MjCo,39,1,EXACT,
+UGLE2024,Sem-5,DTSC341,Introduction to Data Visualization,1,40,Sem-5,MjCo,39,1,EXACT,
+UGLE2024,Sem-5,ECON205,International Economics,3,40,Sem-5,MjCo/MnCo,174,5,EXCEL_FEWER_SECTIONS,Headcount 174 needs 5 section(s) at capacity 40; Excel plans only 3.
+UGLE2024,Sem-5,ECON321,Econometrics I,3,40,Sem-5,MjCo,92,3,EXACT,
+UGLE2024,Sem-5,ENTS307,Business Plan Development and Entrepreneurial Finance,2,40,Sem-5,MjCo/MnCo,26,1,EXCEL_MORE_SECTIONS,"Headcount 26 needs 1 section(s) at capacity 40; Excel plans 2 (planner decision, e.g. split sections or electives sharing the section)."
+UGLE2024,Sem-5,ENTS308,Entrepreneurial Failure and Sustenance,1,40,Sem-5,MjCo,13,1,EXACT,
+UGLE2024,Sem-5,ENVS301,Environmental Impact Assessment,1,40,Sem-5,MjCo/MnCo,12,1,EXACT,
+UGLE2024,Sem-5,FINC301,Financial Statement Analysis,3,40,Sem-5,MjCo/MnCo,205,6,EXCEL_FEWER_SECTIONS,Headcount 205 needs 6 section(s) at capacity 40; Excel plans only 3.
+UGLE2024,Sem-5,FINC307,Banking and Insurance,2,40,Sem-5,MjCo,173,5,EXCEL_FEWER_SECTIONS,Headcount 173 needs 5 section(s) at capacity 40; Excel plans only 2.
+UGLE2024,Sem-5,FINC308,Investment Analysis,3,40,Sem-5,MjCo,173,5,EXCEL_FEWER_SECTIONS,Headcount 173 needs 5 section(s) at capacity 40; Excel plans only 3.
+UGLE2024,Sem-5,FLTV201,Screen Studies,1,40,Sem-5,MjCo,7,1,EXACT,
+UGLE2024,Sem-5,FLTV317,Producing Films,1,40,Sem-5,MjCo/MnCo,23,1,EXACT,
+UGLE2024,Sem-5,HRMS301,Employment Laws and Industrial Relations,2,40,Sem-5,MjCo,3,1,EXCEL_MORE_SECTIONS,"Headcount 3 needs 1 section(s) at capacity 40; Excel plans 2 (planner decision, e.g. split sections or electives sharing the section)."
+UGLE2024,Sem-5,HRMS302,Human Resource Planning and Staffing,2,40,Sem-5,MjCo/MnCo,33,1,EXCEL_MORE_SECTIONS,"Headcount 33 needs 1 section(s) at capacity 40; Excel plans 2 (planner decision, e.g. split sections or electives sharing the section)."
+UGLE2024,Sem-5,HRMS321,Managing Creative Teams,1,40,Sem-5,MjCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo; area Design Management) but no student in UGLE2024 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+UGLE2024,Sem-5,HRMS341,Negotiations,1,300,Sem-5,MjCo,318,2,EXCEL_FEWER_SECTIONS,Headcount 318 needs 2 section(s) at capacity 300; Excel plans only 1.
+UGLE2024,Sem-5,INRS302,Understanding Peace and Conflict,1,40,Sem-5,MjCo/MnCo,29,1,EXACT,
+UGLE2024,Sem-5,INRS304,India's Foreign Relations,1,40,Sem-5,MjCo/MnCo,29,1,EXACT,
+UGLE2024,Sem-5,JRLM301,Media Law and Ethics,1,40,Sem-5,MjCo,4,1,EXACT,
+UGLE2024,Sem-5,JRLM312,Sports Journalism,1,40,Sem-5,MjCo,4,1,EXACT,
+UGLE2024,Sem-5,LITR305,Contemporary Critical Theory,1,40,Sem-5,MjCo,8,1,EXACT,
+UGLE2024,Sem-5,LITR306,Contemporary Literature,1,40,,,0,0,ANNEXURE_ELECTIVE,Annexure lists LITR306 for UGLE2024 as an elective (Elective); Excel marks it core.
+UGLE2024,Sem-5,MATH333,Numerical Methods,2,59,Sem-5,MjCo/MnCo,54,1,EXCEL_MORE_SECTIONS,"Headcount 54 needs 1 section(s) at capacity 59; Excel plans 2 (planner decision, e.g. split sections or electives sharing the section)."
+UGLE2024,Sem-5,MKTG303,Sales and Distribution Management,2,40,Sem-5,MjCo/MnCo,78,2,EXACT,
+UGLE2024,Sem-5,MKTG307,Marketing Research and Consumer Insights,1,40,Sem-5,MjCo,52,2,EXCEL_FEWER_SECTIONS,Headcount 52 needs 2 section(s) at capacity 40; Excel plans only 1.
+UGLE2024,Sem-5,MUSC204,Western Art Music,1,40,Sem-5,MnCo,2,1,EXACT,
+UGLE2024,Sem-5,MUSC303,Aesthetics of Music,1,40,Sem-5,MnCo,2,1,EXACT,
+UGLE2024,Sem-5,OPSM301,Logistics Management,1,40,Sem-5,MjCo/MnCo,7,1,EXACT,
+UGLE2024,Sem-5,OPSM306,Supply Chain Design and Sourcing,1,40,Sem-5,MjCo/MnCo,7,1,EXACT,
+UGLE2024,Sem-5,OPSM307,Advanced Operations Research,1,40,Sem-5,MjCo,73,2,EXCEL_FEWER_SECTIONS,Headcount 73 needs 2 section(s) at capacity 40; Excel plans only 1.
+UGLE2024,Sem-5,PSYC301,Experimental Psychology,4,40,Sem-5,MjCo,118,3,AT_SECTION_BOUNDARY,Headcount 118 sits within 2 students of a section boundary at capacity 40.
+UGLE2024,Sem-5,PUBP231,Law and Jurisprudence,1,40,Sem-5,MjCo,5,1,EXACT,
+UGLE2024,Sem-5,PUBP304,"Poverty, Inequality and Social Policy",1,40,Sem-5,MjCo,5,1,EXACT,
+UGLE2024,Sem-5,SOCY310,Social Exclusion,1,40,Sem-5,MjCo/MnCo,18,1,EXACT,
+UGLE2024,Sem-5,THEA305,Devising A Performance,1,40,Sem-5,MnCo,4,1,EXACT,
+UGLE2024,Sem-6,BUAN304,Business Applications of Analytics,2,40,Sem-6,MjCo/MnCo,108,3,EXCEL_FEWER_SECTIONS,Headcount 108 needs 3 section(s) at capacity 40; Excel plans only 2.
+UGLE2024,Sem-6,COMS301,Media Operations Management,4,40,Sem-6,MjCo,63,2,EXCEL_MORE_SECTIONS,"Headcount 63 needs 2 section(s) at capacity 40; Excel plans 4 (planner decision, e.g. split sections or electives sharing the section)."
+UGLE2024,Sem-6,COMS302,Dvelopment Communication,1,40,Sem-6,MjCo,4,1,EXACT,
+UGLE2024,Sem-6,COMS304,Managing People and Performance,4,40,Sem-6,MjCo,63,2,EXCEL_MORE_SECTIONS,"Headcount 63 needs 2 section(s) at capacity 40; Excel plans 4 (planner decision, e.g. split sections or electives sharing the section)."
+UGLE2024,Sem-6,CSIT222,Fundamentals of Database Systems,1,40,Sem-6,MjCo/MnCo,32,1,EXACT,
+UGLE2024,Sem-6,CSIT304,Fundamentals of Computer Graphics,1,40,Sem-6,MjCo,27,1,EXACT,
+UGLE2024,Sem-6,DESG323,Business Design,1,40,Sem-6,MjCo,0,0,NO_STUDENTS,"Annexure has it as core (MjCo; area Design Management) but no student in UGLE2024 currently holds that major/minor, so the system allocates nobody. Excel plans 1 section(s) anyway."
+UGLE2024,Sem-6,DESG384,Capstone project Jr- UX Design Project,2,40,Sem-6,MjCo/MnCo,48,2,EXACT,
+UGLE2024,Sem-6,DMAC303,Digital Campaign Planning,3,40,Sem-6,MjCo,24,1,EXCEL_MORE_SECTIONS,"Headcount 24 needs 1 section(s) at capacity 40; Excel plans 3 (planner decision, e.g. split sections or electives sharing the section)."
+UGLE2024,Sem-6,DTSC302,Machine Learning for Data Science II,1,40,Sem-6,MjCo,39,1,EXACT,
+UGLE2024,Sem-6,DTSC303,Big Data Computing,1,40,Sem-6,MjCo,39,1,EXACT,
+UGLE2024,Sem-6,ECON303,Developmental Economics,2,40,Sem-6,MjCo/MnCo,135,4,EXCEL_FEWER_SECTIONS,Headcount 135 needs 4 section(s) at capacity 40; Excel plans only 2.
+UGLE2024,Sem-6,ENTS304,Launching and Scaling up New Ventures,2,40,Sem-6,MjCo/MnCo,26,1,EXCEL_MORE_SECTIONS,"Headcount 26 needs 1 section(s) at capacity 40; Excel plans 2 (planner decision, e.g. split sections or electives sharing the section)."
+UGLE2024,Sem-6,ENTS310,Go To Market Strategy,1,40,Sem-6,MjCo,13,1,EXACT,
+UGLE2024,Sem-6,ENTS313,"Business Innovation, Entrepreneurship and Strategy",5,60,Sem-6,MjCo,246,5,EXACT,
+UGLE2024,Sem-6,ENVS306,Conservation and Society,1,40,Sem-6,MjCo/MnCo,12,1,EXACT,
+UGLE2024,Sem-6,FINC309,Taxation,3,40,Sem-6,MjCo/MnCo,206,6,EXCEL_FEWER_SECTIONS,Headcount 206 needs 6 section(s) at capacity 40; Excel plans only 3.
+UGLE2024,Sem-6,FINC314,Audit and Assurance,3,40,Sem-6,MjCo,174,5,EXCEL_FEWER_SECTIONS,Headcount 174 needs 5 section(s) at capacity 40; Excel plans only 3.
+UGLE2024,Sem-6,FLTV206,TV Programming and Channel Management,1,40,Sem-5,MjCo,0,0,ANNEXURE_OTHER_SEMESTER,Annexure places FLTV206 for UGLE2024 in Sem-5; Excel runs it in Sem-6.
+UGLE2024,Sem-6,HRMS303,Performance and Reward Management,2,40,Sem-6,MjCo/MnCo,33,1,EXCEL_MORE_SECTIONS,"Headcount 33 needs 1 section(s) at capacity 40; Excel plans 2 (planner decision, e.g. split sections or electives sharing the section)."
+UGLE2024,Sem-6,HRMS305,Leadership and Change Management,1,40,Sem-6,MjCo,3,1,EXACT,
+UGLE2024,Sem-6,HRMS341,Negotiations,1,300,Sem-5,MjCo,0,0,ANNEXURE_OTHER_SEMESTER,Annexure places HRMS341 for UGLE2024 in Sem-5; Excel runs it in Sem-6.
+UGLE2024,Sem-6,INRS303,Non-Traditional Security Studies,1,40,Sem-6,MjCo/MnCo,30,1,EXACT,
+UGLE2024,Sem-6,JRLM313,Lifestyle and Entertainment Journalism,1,40,Sem-6,MjCo,4,1,EXACT,
+UGLE2024,Sem-6,JRLM314,News Editing and Production,1,40,Sem-6,MjCo/MnCo,7,1,EXACT,
+UGLE2024,Sem-6,MATH331,Mathematical Modelling,1,40,Sem-6,MjCo/MnCo,16,1,EXACT,
+UGLE2024,Sem-6,MATH332,Applied Probability and Simulation,1,40,Sem-6,MjCo/MnCo,54,2,EXCEL_FEWER_SECTIONS,Headcount 54 needs 2 section(s) at capacity 40; Excel plans only 1.
+UGLE2024,Sem-6,MKTG305,Retail Management,2,40,Sem-6,MjCo,65,2,EXACT,
+UGLE2024,Sem-6,MUSC304,Linguistic Study of Song Text,1,40,Sem-6,MnCo,2,1,EXACT,
+UGLE2024,Sem-6,OPSM303,Project Management,1,40,Sem-6,MjCo/MnCo,7,1,EXACT,
+UGLE2024,Sem-6,PSYC305,Methods of Psychological Testing,4,40,Sem-6,MjCo,118,3,AT_SECTION_BOUNDARY,Headcount 118 sits within 2 students of a section boundary at capacity 40.
+UGLE2024,Sem-6,PSYC306,Cognitive Psychology,4,40,Sem-6,MjCo,118,3,AT_SECTION_BOUNDARY,Headcount 118 sits within 2 students of a section boundary at capacity 40.
+UGLE2024,Sem-6,PUBP385,Policy Analysis Project,1,40,Sem-6,MjCo,5,1,EXACT,
+UGLE2024,Sem-6,SOCY333,Urban Sociology,1,40,Sem-6,MjCo/MnCo,18,1,EXACT,
+UGLE2024,Sem-6,THEA205,Acting: Text and Performance,1,40,Sem-6,MnCo,4,1,EXACT,
+UGLE2024,Sem-6,THEA303,Acting Solo: Creation and Performance,1,40,Sem-6,MnCo,4,1,EXACT,
+UGLE2025,Sem-3,ACCT201,Accounting for Managers,9,50,Sem-3,MjCo/MnCo,361,8,EXCEL_MORE_SECTIONS,"Headcount 361 needs 8 section(s) at capacity 50; Excel plans 9 (planner decision, e.g. split sections or electives sharing the section)."
+UGLE2025,Sem-3,ADBR201,Marketing and Advertising - SEC A,4,40,Sem-3,MjCo/MnCo,119,3,AT_SECTION_BOUNDARY,Headcount 119 sits within 2 students of a section boundary at capacity 40.
+UGLE2025,Sem-3,ATMS231,Introduction to Environmental Physics and Chemistry,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for ATMS231 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-3,COMS201,Culture and Communication,1,40,,,0,0,ANNEXURE_ELECTIVE,Annexure lists COMS201 for UGLE2025 as an elective (Elective); Excel marks it core.
+UGLE2025,Sem-3,COMS281,Communication Research,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for COMS281 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-3,CSIT211,Programming in C++ with Lab,3,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for CSIT211 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-3,CSIT224,Computer Organization,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for CSIT224 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-3,CSIT231,Mathematics for Computer Science,1,40,Sem-3,MjCo/MnCo,33,1,EXACT,
+UGLE2025,Sem-3,CSIT232,Linear Algebra for Computer Science,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for CSIT232 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-3,DANC207,Fitness for Dance,1,40,Sem-3,MnCo,1,1,EXACT,
+UGLE2025,Sem-3,DANC209,Understanding Indian Classical Dance: Kathak and Bharatnatyam,1,32,Sem-3,MnCo,1,1,EXACT,
+UGLE2025,Sem-3,DESG203,Basics of Graphic Design,1,40,Sem-3,MjCo/MnCo,33,1,EXACT,
+UGLE2025,Sem-3,DESG301,Design Thinking and Design Process,1,40,Sem-3,MjCo/MnCo,29,1,EXACT,
+UGLE2025,Sem-3,DESG313,Design Thinking and Innovation,1,40,Sem-3,MjCo,4,1,EXACT,
+UGLE2025,Sem-3,DMAC201,Digital Marketing,4,40,Sem-3,MjCo/MnCo,96,3,EXCEL_MORE_SECTIONS,"Headcount 96 needs 3 section(s) at capacity 40; Excel plans 4 (planner decision, e.g. split sections or electives sharing the section)."
+UGLE2025,Sem-3,DMAC281,Marketing Research - SEC A,2,40,Sem-4,MjCo,0,0,ANNEXURE_OTHER_SEMESTER,Annexure places DMAC281 for UGLE2025 in Sem-4; Excel runs it in Sem-3.
+UGLE2025,Sem-3,ECON201,Microeconomics I,4,40,Sem-3,MjCo/MnCo,198,5,AT_SECTION_BOUNDARY,Headcount 198 sits within 2 students of a section boundary at capacity 40.
+UGLE2025,Sem-3,ECON202,Macroeconomics I,4,40,Sem-3,MjCo/MnCo,198,5,AT_SECTION_BOUNDARY,Headcount 198 sits within 2 students of a section boundary at capacity 40.
+UGLE2025,Sem-3,ECON204,Indian Economy,2,40,Sem-3,MjCo,67,2,EXACT,
+UGLE2025,Sem-3,ECON221,Mathematics for Economics I,2,40,Sem-3,MjCo,67,2,EXACT,
+UGLE2025,Sem-3,ECON231,Managerial Economics,9,50,Sem-3/Sem-4,MjCo/MnCo,460,10,EXCEL_FEWER_SECTIONS,Headcount 460 needs 10 section(s) at capacity 50; Excel plans only 9.
+UGLE2025,Sem-3,ENVS201,"Energy, Economics, and the Environment",1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for ENVS201 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-3,ENVS202,Environmental Law and Governance,1,40,,,0,0,ANNEXURE_ELECTIVE,Annexure lists ENVS202 for UGLE2025 as an elective (Elective); Excel marks it core.
+UGLE2025,Sem-3,FLTV211,The Art and Technique of Filmmaking,1,40,Sem-3,MjCo/MnCo,16,1,EXACT,
+UGLE2025,Sem-3,GEOG221,Geography of the Environment,1,40,Sem-3,MjCo,8,1,EXACT,
+UGLE2025,Sem-3,INRS201,International Relations Theory,1,40,Sem-3,MjCo/MnCo,36,1,EXACT,
+UGLE2025,Sem-3,INRS301,International Organizations,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for INRS301 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-3,JRLM206,Writing for Media,1,40,Sem-4,MjCo/MnCo,0,0,ANNEXURE_OTHER_SEMESTER,Annexure places JRLM206 for UGLE2025 in Sem-4; Excel runs it in Sem-3.
+UGLE2025,Sem-3,JRLM207,Broadcast Journalism,1,40,Sem-3,MjCo/MnCo,11,1,EXACT,
+UGLE2025,Sem-3,LITR204,Survey of Literature,1,40,Sem-3,MjCo/MnCo,21,1,EXACT,
+UGLE2025,Sem-3,MATH201,Calculus of One Variable,2,40,Sem-3,MjCo/MnCo,46,2,EXACT,
+UGLE2025,Sem-3,MATH202,Linear Algebra,2,40,Sem-3,MjCo/MnCo,46,2,EXACT,
+UGLE2025,Sem-3,MATH205,Introduction to Real Analysis,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for MATH205 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-3,MKTG201,Marketing Management,9,50,Sem-3,MjCo/MnCo,114,3,EXCEL_MORE_SECTIONS,"Headcount 114 needs 3 section(s) at capacity 50; Excel plans 9 (planner decision, e.g. split sections or electives sharing the section)."
+UGLE2025,Sem-3,MUSC202,Tabala,1,40,Sem-3,MnCo,2,1,EXACT,
+UGLE2025,Sem-3,MUSC206,Vocal I,1,40,Sem-3,MnCo,2,1,EXACT,
+UGLE2025,Sem-3,ORGB201,Organisational Behaviour,9,50,Sem-3,MjCo/MnCo,376,8,EXCEL_MORE_SECTIONS,"Headcount 376 needs 8 section(s) at capacity 50; Excel plans 9 (planner decision, e.g. split sections or electives sharing the section)."
+UGLE2025,Sem-3,PHIL201,Logic,1,40,Sem-3,MnCo,8,1,EXACT,
+UGLE2025,Sem-3,PHIL202,Ethics and the Good Life,1,40,Sem-3,MnCo,8,1,EXACT,
+UGLE2025,Sem-3,POLS201,Political Thought,1,40,Sem-4,MjCo/MnCo,0,0,ANNEXURE_OTHER_SEMESTER,Annexure places POLS201 for UGLE2025 in Sem-4; Excel runs it in Sem-3.
+UGLE2025,Sem-3,PSYC202,Social Psychology,4,50,Sem-3,MjCo/MnCo,161,4,EXACT,
+UGLE2025,Sem-3,PSYC204,Biological Bases of Behaviour,4,50,Sem-3,MjCo,103,3,EXCEL_MORE_SECTIONS,"Headcount 103 needs 3 section(s) at capacity 50; Excel plans 4 (planner decision, e.g. split sections or electives sharing the section)."
+UGLE2025,Sem-3,PSYC221,Statistics in Psychology,4,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for PSYC221 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-3,PUBP205,Planning and Policymaking in India,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for PUBP205 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-3,SOCY201,Sociological Theory,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for SOCY201 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-3,SOCY207,"Gender, Culture and Society",1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for SOCY207 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-3,SOCY208,Social Stratification,1,40,Sem-3,MjCo,2,1,EXACT,
+UGLE2025,Sem-3,STAT221,Fundamentals of Statistical Data Analysis,3,40,Sem-3,MjCo,39,1,EXCEL_MORE_SECTIONS,"Headcount 39 needs 1 section(s) at capacity 40; Excel plans 3 (planner decision, e.g. split sections or electives sharing the section)."
+UGLE2025,Sem-3,THEA203,Basic Course in Acting,1,40,Sem-3,MnCo,3,1,EXACT,
+UGLE2025,Sem-3,THEA206,Indian Theatre,1,40,Sem-3,MnCo,3,1,EXACT,
+UGLE2025,Sem-4,ADBR202,Advertising Strategy - SEC A,4,40,Sem-4,MjCo/MnCo,136,4,EXACT,
+UGLE2025,Sem-4,ADBR301,Consumer & Audience Behaviour - SEC B,4,40,Sem-4,MjCo,28,1,EXCEL_MORE_SECTIONS,"Headcount 28 needs 1 section(s) at capacity 40; Excel plans 4 (planner decision, e.g. split sections or electives sharing the section)."
+UGLE2025,Sem-4,BUAN201,Data Mining for Business Intelligence,2,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for BUAN201 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,BUAN202,Introduction to Big Data & Cloud Computing,2,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for BUAN202 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,CSIT201,Data Structures and Algorithms,2,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for CSIT201 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,CSIT204,Theory of Computation,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for CSIT204 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,CSIT206,Systems Programming,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for CSIT206 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,CULS281,Research Methods in LCS,1,40,Sem-4,MjCo,11,1,EXACT,
+UGLE2025,Sem-4,DANC203,Dance Technique II-Contemporary Dance,1,40,Sem-4,MnCo,1,1,EXACT,
+UGLE2025,Sem-4,DANC208,History of Dance (Indian and Western),1,40,Sem-4,MnCo,1,1,EXACT,
+UGLE2025,Sem-4,DESG211,Introduction of UX Design,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for DESG211 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,DESG215,Digital Design Fundamental,1,32,Sem-4,MjCo/MnCo,33,2,AT_SECTION_BOUNDARY,Headcount 33 sits within 2 students of a section boundary at capacity 32.
+UGLE2025,Sem-4,DESG231,Tinkering Laboratory,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for DESG231 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,DMAC202,Search and Display Marketing,3,40,Sem-4,MjCo,13,1,EXCEL_MORE_SECTIONS,"Headcount 13 needs 1 section(s) at capacity 40; Excel plans 3 (planner decision, e.g. split sections or electives sharing the section)."
+UGLE2025,Sem-4,DMAC204,Digital Marketing and Communications,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for DMAC204 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,DTSC221,Databases for Data Science,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for DTSC221 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,ECON223,Mathematics for Economics II,2,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for ECON223 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,ECON301,Microeconomics II,3,40,Sem-4,MjCo,93,3,EXACT,
+UGLE2025,Sem-4,ECON302,Macroeconomics II,3,40,Sem-4,MjCo,93,3,EXACT,
+UGLE2025,Sem-4,ENTS203,Business Ideation and Lean Startup,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for ENTS203 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,ENVS202,Environmental Law and Governance,1,40,,,0,0,ANNEXURE_ELECTIVE,Annexure lists ENVS202 for UGLE2025 as an elective (Elective); Excel marks it core.
+UGLE2025,Sem-4,ENVS231,Climate Change,1,53,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for ENVS231 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,ENVS281,Research Methods in Environmental Studies,1,40,Sem-4,MjCo,8,1,EXACT,
+UGLE2025,Sem-4,FINC202,Financial Management,10,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for FINC202 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,FINC221,Financial Management for Communications,2,40,Sem-4,MjCo,45,2,EXACT,
+UGLE2025,Sem-4,FINC304,"Financial Markets, Instruments and Institutions",4,40,Sem-4,MjCo/MnCo,196,5,EXCEL_FEWER_SECTIONS,Headcount 196 needs 5 section(s) at capacity 40; Excel plans only 4.
+UGLE2025,Sem-4,FLTV201,Screen Studies,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for FLTV201 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,FLTV312,Business of Entertainment,3,40,,,0,0,ANNEXURE_ELECTIVE,Annexure lists FLTV312 for UGLE2025 as an elective (Elective); Excel marks it core.
+UGLE2025,Sem-4,GMGT201,Legal Aspects of Business,3,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for GMGT201 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,GMGT241,Design Thinking for Managers,1,40,Sem-4,MjCo,325,9,EXCEL_FEWER_SECTIONS,Headcount 325 needs 9 section(s) at capacity 40; Excel plans only 1.
+UGLE2025,Sem-4,GMGT282,Research Methods for Managers,9,40,Sem-4,MjCo,338,9,EXACT,
+UGLE2025,Sem-4,HRMS211,Human Resource Management,2,40,Sem-4,MjCo/MnCo,31,1,EXCEL_MORE_SECTIONS,"Headcount 31 needs 1 section(s) at capacity 40; Excel plans 2 (planner decision, e.g. split sections or electives sharing the section)."
+UGLE2025,Sem-4,HRMS304,Learning and Development,2,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for HRMS304 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,INRS281,Research Methods,1,40,Sem-4,MjCo,19,1,EXACT,
+UGLE2025,Sem-4,JRLM208,Media Histories,1,40,,,0,0,ANNEXURE_ELECTIVE,Annexure lists JRLM208 for UGLE2025 as an elective (Elective); Excel marks it core.
+UGLE2025,Sem-4,JRLM302,Digital Journalism,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for JRLM302 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,JRLM309,"Science, Health and Environmental Journalism",1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for JRLM309 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,LITR205,Foundational Critical Theory,1,40,Sem-4,MjCo/MnCo,22,1,EXACT,
+UGLE2025,Sem-4,MATH203,Introduction to Probability and Statistics,2,40,Sem-4,MjCo,63,2,EXACT,
+UGLE2025,Sem-4,MATH204,Intermediate Multivariate Calculus,2,40,Sem-4,MjCo/MnCo,46,2,EXACT,
+UGLE2025,Sem-4,MATH207,Ordinary Differential Equations,1,40,Sem-4,MjCo/MnCo,20,1,EXACT,
+UGLE2025,Sem-4,MKTG301,Consumer Behaviour,3,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for MKTG301 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,MKTG306,Product & Brand Management,3,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for MKTG306 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,MUSC201,Guitar,1,40,Sem-4,MnCo,2,1,EXACT,
+UGLE2025,Sem-4,MUSC302,Vocal II,1,40,Sem-4,MnCo,2,1,EXACT,
+UGLE2025,Sem-4,OPSM201,Operations Management,1,40,Sem-4,MjCo/MnCo,8,1,EXACT,
+UGLE2025,Sem-4,OPSM304,Supply Chain Management,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for OPSM304 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,PHIL203,Metaphysics,1,40,Sem-4,MnCo,8,1,EXACT,
+UGLE2025,Sem-4,PHIL221,Darsanas: Introduction to Indian Philosophical and Religious Traditions,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for PHIL221 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,POLS202,Indian Government and Politics,1,40,,,0,0,ANNEXURE_ELECTIVE,Annexure lists POLS202 for UGLE2025 as an elective (Elective); Excel marks it core.
+UGLE2025,Sem-4,POLS222,Political Geography,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for POLS222 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,PSYC203,Developmental Psychology,4,50,Sem-4,MjCo/MnCo,161,4,EXACT,
+UGLE2025,Sem-4,PSYC282,Quantitative and Qualitative Research Methods in Psychology,4,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for PSYC282 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,PUBP233,Introduction to Demography,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for PUBP233 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,PUBP281,Research Methods,1,40,Sem-4,MjCo,10,1,EXACT,
+UGLE2025,Sem-4,SOCY209,Contemporary Sociological Discourses,1,40,,,0,0,NOT_IN_ANNEXURE,The Annexure for AY 2026-27 has no row for SOCY209 in UGLE2025. The Excel plan runs it as core; add it to the Annexure or confirm it is a manual decision.
+UGLE2025,Sem-4,SOCY281,Research Methods,1,40,Sem-4,MjCo,15,1,EXACT,
+UGLE2025,Sem-4,THEA201,Basics of Scene Work,1,40,Sem-4,MnCo,3,1,EXACT,
+UGLE2025,Sem-4,THEA204,Writing A Play,1,40,Sem-4,MnCo,3,1,EXACT,
+UGLE2025,Sem-6,PUBP204,Policy Formulation and Implementation,1,40,Sem-4,MjCo/MnCo,0,0,ANNEXURE_OTHER_SEMESTER,Annexure places PUBP204 for UGLE2025 in Sem-4; Excel runs it in Sem-6.
+UGLE2026,Term-1,DMAC101,Introduction to Digital Marketing,3,40,,,0,0,ANNEXURE_ELECTIVE,"Annexure lists DMAC101 for UGLE2026 as an elective (Elective, Universe); Excel marks it core."
+UGLE2026,Term-1,GMGT101,Principles of Management - SEC A,2,40,,,0,0,ANNEXURE_ELECTIVE,"Annexure lists GMGT101 for UGLE2026 as an elective (Elective, Universe); Excel marks it core."
+UGLE2026,Term-1,OPSM102,Introduction to Operations Research,3,40,,,0,0,ANNEXURE_ELECTIVE,"Annexure lists OPSM102 for UGLE2026 as an elective (Elective, Universe); Excel marks it core."
+UGLE2026,Term-2,DMAC101,Introduction to Digital Marketing,3,40,,,0,0,ANNEXURE_ELECTIVE,"Annexure lists DMAC101 for UGLE2026 as an elective (Elective, Universe); Excel marks it core."
+UGLE2026,Term-2,GMGT101,Principles of Management,3,40,,,0,0,ANNEXURE_ELECTIVE,"Annexure lists GMGT101 for UGLE2026 as an elective (Elective, Universe); Excel marks it core."
+UGLE2026,Term-2,MATH155,Introduction to Discrete Mathematics,1,40,,,0,0,ANNEXURE_ELECTIVE,Annexure lists MATH155 for UGLE2026 as an elective (Universe); Excel marks it core.
+UGLE2026,Term-2,OPSM102,Introduction to Operations Research,2,40,,,0,0,ANNEXURE_ELECTIVE,"Annexure lists OPSM102 for UGLE2026 as an elective (Elective, Universe); Excel marks it core."
+UGLE2026,Term-3,DMAC101,Introduction to Digital Marketing,3,40,,,0,0,ANNEXURE_ELECTIVE,"Annexure lists DMAC101 for UGLE2026 as an elective (Elective, Universe); Excel marks it core."
+UGLE2026,Term-3,GMGT101,Principles of Management,3,40,,,0,0,ANNEXURE_ELECTIVE,"Annexure lists GMGT101 for UGLE2026 as an elective (Elective, Universe); Excel marks it core."
+UGLE2026,Term-3,MATH155,Introduction to Discrete Mathematics,1,40,,,0,0,ANNEXURE_ELECTIVE,Annexure lists MATH155 for UGLE2026 as an elective (Universe); Excel marks it core.
+UGLE2026,Term-3,OPSM102,Introduction to Operations Research,3,40,,,0,0,ANNEXURE_ELECTIVE,"Annexure lists OPSM102 for UGLE2026 as an elective (Elective, Universe); Excel marks it core."
+UGLE2026,Term-4,DMAC101,Introduction to Digital Marketing,3,40,,,0,0,ANNEXURE_ELECTIVE,"Annexure lists DMAC101 for UGLE2026 as an elective (Elective, Universe); Excel marks it core."
+UGLE2026,Term-4,GMGT101,Principles of Management,4,40,,,0,0,ANNEXURE_ELECTIVE,"Annexure lists GMGT101 for UGLE2026 as an elective (Elective, Universe); Excel marks it core."
+UGLE2026,Term-4,MATH155,Introduction to Discrete Mathematics,1,40,,,0,0,ANNEXURE_ELECTIVE,Annexure lists MATH155 for UGLE2026 as an elective (Universe); Excel marks it core.
+UGLE2026,Term-4,OPSM102,Introduction to Operations Research,6,40,,,0,0,ANNEXURE_ELECTIVE,"Annexure lists OPSM102 for UGLE2026 as an elective (Elective, Universe); Excel marks it core."

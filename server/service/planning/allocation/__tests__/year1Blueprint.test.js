@@ -7,7 +7,8 @@ const {
   familyOfBatch,
   blueprintToAnnexureRows,
   needsBlueprint,
-  BLUEPRINT_DOCUMENT,
+  shouldCapture,
+  BLUEPRINT_CODE_PREFIX,
 } = require('../year1Blueprint');
 
 const bp = (over = {}) => ({
@@ -37,10 +38,15 @@ describe('blueprintToAnnexureRows', () => {
     for (const r of rows) {
       assert.equal(r.batch, 'UGLE2027');
       assert.equal(r.academic_year, '2027-28');
-      assert.equal(r.document, BLUEPRINT_DOCUMENT);
+      assert.ok(r.code.startsWith(BLUEPRINT_CODE_PREFIX), 'blueprint copies are recognisable by their code');
       assert.equal(r.year, '1');
     }
     assert.deepEqual(rows.map(r => r.course_code), ['ENGL101', 'MATH101']);
+  });
+  it('gives every copy its own unique code (Annexure codes must be unique)', () => {
+    const rows = blueprintToAnnexureRows([bp({ code: 'A1' }), bp({ course_code: 'MATH101', code: 'A1' })], { targetBatch: 'UGLE2027', academicYear: '2027-28' });
+    assert.equal(new Set(rows.map(r => r.code)).size, 2);
+    assert.ok(rows[0].code.includes('UGLE2027') && rows[0].code.includes('2027-28'));
   });
   it('keeps every allocation-relevant field untouched', () => {
     const [r] = blueprintToAnnexureRows([bp()], { targetBatch: 'UGLE2027', academicYear: '2027-28' });
@@ -64,5 +70,22 @@ describe('needsBlueprint', () => {
   it('is false for batches past their first year: those always come from the Annexure', () => {
     assert.equal(needsBlueprint({ cohortYear: 2, ownAnnexureRows: 0 }), false);
     assert.equal(needsBlueprint({ cohortYear: 4, ownAnnexureRows: 0 }), false);
+  });
+});
+
+describe('shouldCapture', () => {
+  it('captures when there is no earlier blueprint', () => {
+    assert.equal(shouldCapture({ newRows: 40, largestExistingRows: 0 }), true);
+  });
+  it('captures a complete (or larger) first-year Annexure', () => {
+    assert.equal(shouldCapture({ newRows: 469, largestExistingRows: 469 }), true);
+    assert.equal(shouldCapture({ newRows: 520, largestExistingRows: 469 }), true);
+  });
+  it('ignores a partial Annexure load (under half of the existing blueprint) so the blueprint is not degraded', () => {
+    assert.equal(shouldCapture({ newRows: 1, largestExistingRows: 469 }), false);
+    assert.equal(shouldCapture({ newRows: 200, largestExistingRows: 469 }), false);
+  });
+  it('still captures a modest shrink (a few courses retired)', () => {
+    assert.equal(shouldCapture({ newRows: 300, largestExistingRows: 469 }), true);
   });
 });

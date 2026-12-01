@@ -19,6 +19,7 @@ const {
   getCycleAcademicYear,
 } = require('../../../../service/planning/planningConfig');
 const { logAudit } = require('../../../../service/planning/auditLogger');
+const { cycleDeleteBlockers } = require('../../../../service/planning/cycleDeletion');
 
 // Legal cycle status transitions
 const TRANSITIONS = {
@@ -514,8 +515,24 @@ const cycleController = {
       if (!cycle) {
         return res.status(404).json({ message: 'Cycle not found', code: 'NOT_FOUND' });
       }
-      if (cycle.status !== 'DRAFT') {
-        return res.status(400).json({ message: 'Only DRAFT cycles can be deleted', code: 'INVALID_STATUS' });
+      const [dependents, [{ links }]] = await Promise.all([
+        PlanCycle.findAll({ where: { prior_cycle_id: cycle.id }, attributes: ['id'], raw: true }),
+        sequelize.query(
+          `SELECT (SELECT count(*) FROM app.elective_portal_cycle WHERE planning_cycle_id = :id)
+                + (SELECT count(*) FROM app.elective_portal_course_resolution WHERE planning_cycle_id = :id) AS links`,
+          { replacements: { id: cycle.id }, type: sequelize.QueryTypes.SELECT }
+        ),
+      ]);
+      const blockers = cycleDeleteBlockers(cycle, {
+        dependentCycleIds: dependents.map((d) => d.id),
+        portalLinks: Number(links) || 0,
+      });
+      if (blockers.length > 0) {
+        return res.status(blockers[0].code === 'INVALID_STATUS' ? 400 : 409).json({
+          message: blockers.map((b) => b.message).join(' '),
+          code: blockers[0].code,
+          blockers,
+        });
       }
       await cycle.destroy();
       await logAudit({

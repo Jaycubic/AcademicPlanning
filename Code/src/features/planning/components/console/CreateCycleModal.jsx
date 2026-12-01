@@ -76,7 +76,7 @@ export function CreateCycleModal({ isOpen, onClose, cycles = [], onCycleCreated 
     <Modal isOpen={isOpen} onClose={onClose} size="lg" isCentered>
       <ModalOverlay backdropFilter="blur(4px)" />
       <ModalContent as="form" onSubmit={handleSubmit} borderRadius="16px">
-        <ModalHeader fontSize="lg" fontWeight="bold">Create Planning Cycle</ModalHeader>
+        <ModalHeader fontSize="lg" fontWeight="bold">Create Plan</ModalHeader>
         <ModalCloseButton />
 
         <ModalBody>
@@ -210,7 +210,7 @@ export function CreateCycleModal({ isOpen, onClose, cycles = [], onCycleCreated 
             isDisabled={!isValidAY}
             borderRadius="8px"
           >
-            Create Cycle
+            Create Plan
           </Button>
         </ModalFooter>
       </ModalContent>

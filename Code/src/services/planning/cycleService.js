@@ -20,6 +20,11 @@ export const cycleService = {
     return api('POST', '/cycles', { data: body });
   },
 
+  /** DELETE /cycles/:id (DRAFT plans only; the server reports blockers) */
+  async remove(id) {
+    return api('DELETE', `/cycles/${id}`);
+  },
+
   /** PATCH /cycles/:id */
   async update(id, body) {
     return api('PATCH', `/cycles/${id}`, { data: body });

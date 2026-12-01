@@ -321,7 +321,7 @@ describe('PlanningGroupScreen', () => {
     );
 
     expect(screen.getByText('No active planning cycle yet')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Create planning cycle' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create plan' })).toBeInTheDocument();
   });
 
   it('refreshes cycles and selects the newly created cycle', async () => {
@@ -357,7 +357,7 @@ describe('PlanningGroupScreen', () => {
       </MemoryRouter>
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create planning cycle' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create plan' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm test cycle' }));
 
     await waitFor(() => {

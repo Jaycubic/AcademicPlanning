@@ -17,7 +17,7 @@ describe('NewCycleDialog', () => {
     renderDialog({ onCreate });
 
     fireEvent.change(screen.getByLabelText('Academic year'), { target: { value: ' ' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create cycle' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create plan' }));
 
     expect(await screen.findByText('Enter the academic year exactly in YYYY-YY format, for example 2025-26.')).toBeInTheDocument();
     expect(onCreate).not.toHaveBeenCalled();
@@ -32,7 +32,7 @@ describe('NewCycleDialog', () => {
 
     fireEvent.change(screen.getByLabelText('Academic year'), { target: { value: '2027-28' } });
     fireEvent.change(screen.getByLabelText('Prior planning cycle'), { target: { value: '12' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create cycle' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create plan' }));
 
     await waitFor(() => expect(onCreate).toHaveBeenCalledWith({
       academic_year: '2027-28',
@@ -48,13 +48,13 @@ describe('NewCycleDialog', () => {
 
     const yearInput = screen.getByLabelText('Academic year');
     fireEvent.change(yearInput, { target: { value: 'AY 2027-28' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create cycle' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create plan' }));
 
     expect(await screen.findByText('Enter the academic year exactly in YYYY-YY format, for example 2025-26.')).toBeInTheDocument();
     expect(onCreate).not.toHaveBeenCalled();
 
     fireEvent.change(yearInput, { target: { value: '2027-28 ' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create cycle' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create plan' }));
 
     expect(await screen.findByText('Enter the academic year exactly in YYYY-YY format, for example 2025-26.')).toBeInTheDocument();
     expect(onCreate).not.toHaveBeenCalled();

@@ -1,5 +1,5 @@
 import { Button, Flex, HStack, Icon } from '@chakra-ui/react';
-import { PlusIcon } from '@heroicons/react/24/outline';
+import { PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { CycleSwitcher } from '../CycleSwitcher';
 
 export function CycleBar({
@@ -7,6 +7,7 @@ export function CycleBar({
   selectedCycleId,
   onCycleSelect,
   onNewCycle,
+  onDeleteCycle,
   isLoading = false,
   stages = [],
   activeStageKey,
@@ -57,9 +58,14 @@ export function CycleBar({
       </HStack>
 
       <HStack spacing={2}>
+        {onDeleteCycle && (
+          <Button size="sm" variant="outline" colorScheme="red" leftIcon={<Icon as={TrashIcon} boxSize={4} />} onClick={onDeleteCycle}>
+            Delete plan
+          </Button>
+        )}
         {onNewCycle && (
           <Button size="sm" colorScheme="blue" leftIcon={<Icon as={PlusIcon} boxSize={4} />} onClick={onNewCycle}>
-            New cycle
+            Create plan
           </Button>
         )}
       </HStack>

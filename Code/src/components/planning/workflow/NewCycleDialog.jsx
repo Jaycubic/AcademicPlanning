@@ -61,7 +61,7 @@ export function NewCycleDialog({ isOpen, onClose, onCreate, cycles = [] }) {
     <Modal isOpen={isOpen} onClose={isSaving ? () => {} : onClose} isCentered>
       <ModalOverlay />
       <ModalContent>
-        <ModalHeader>New planning cycle</ModalHeader>
+        <ModalHeader>Create plan</ModalHeader>
         <ModalCloseButton isDisabled={isSaving} />
         <ModalBody>
           <VStack spacing={4} align="stretch">
@@ -109,7 +109,7 @@ export function NewCycleDialog({ isOpen, onClose, onCreate, cycles = [] }) {
         <ModalFooter>
           <Button variant="ghost" onClick={onClose} isDisabled={isSaving}>Cancel</Button>
           <Button colorScheme="blue" onClick={handleCreate} isLoading={isSaving}>
-            Create cycle
+            Create plan
           </Button>
         </ModalFooter>
       </ModalContent>

@@ -5,13 +5,14 @@ import {
   Tabs, TabList, Tab, TabPanels, TabPanel,
   Button, Icon, useToast, useDisclosure,
 } from '@chakra-ui/react'
-import { PlusIcon, AcademicCapIcon } from '@heroicons/react/24/outline'
+import { PlusIcon, TrashIcon, AcademicCapIcon } from '@heroicons/react/24/outline'
 
 import { PageShell } from '../components/PageShell'
 import { PlanningGuard } from '../components/PlanningGuard'
 import { LifecycleBar } from '../components/console/LifecycleBar'
 import { EmptyState } from '../components/EmptyState'
 import { CreateCycleModal } from '../components/console/CreateCycleModal'
+import { DeleteCycleModal } from '../components/console/DeleteCycleModal'
 import { PipelineTab } from '../components/console/PipelineTab'
 import { SettingsTab } from '../components/console/SettingsTab'
 import { PoliciesTab } from '../components/console/PoliciesTab'
@@ -31,6 +32,7 @@ export default function PlanningConsole() {
   const toast = useToast()
   const navigate = useNavigate()
   const createModal = useDisclosure()
+  const deleteModal = useDisclosure()
 
   // Cycle selection
   const [selectedCycleId, setSelectedCycleId] = useState(() => {
@@ -86,6 +88,14 @@ export default function PlanningConsole() {
     }
   }
 
+  function handleCycleDeleted(deletedId) {
+    toast({ status: 'success', title: 'Plan deleted', duration: 3000 })
+    setSelectedCycleId(null)
+    setSearchParams((prev) => { prev.delete('cycle'); return prev })
+    refetchCycles()
+    if (deletedId === selectedCycleId) refetchCycle?.()
+  }
+
   // Transition
   const [isTransitioning, setIsTransitioning] = useState(false)
   async function handleTransition({ to, reason }) {
@@ -114,23 +124,38 @@ export default function PlanningConsole() {
         isLoadingCycles={cyclesLoading}
         cycle={cycle}
         actions={
-          <Button
-            size="sm"
-            colorScheme="blue"
-            leftIcon={<Icon as={PlusIcon} boxSize={4} />}
-            borderRadius="8px"
-            onClick={createModal.onOpen}
-          >
-            New Cycle
-          </Button>
+          <>
+            {cycle && (
+              <Button
+                size="sm"
+                variant="outline"
+                colorScheme="red"
+                leftIcon={<Icon as={TrashIcon} boxSize={4} />}
+                borderRadius="8px"
+                mr={2}
+                onClick={deleteModal.onOpen}
+              >
+                Delete Plan
+              </Button>
+            )}
+            <Button
+              size="sm"
+              colorScheme="blue"
+              leftIcon={<Icon as={PlusIcon} boxSize={4} />}
+              borderRadius="8px"
+              onClick={createModal.onOpen}
+            >
+              Create Plan
+            </Button>
+          </>
         }
       >
         {!selectedCycleId || !cycle ? (
           <EmptyState
             icon={AcademicCapIcon}
-            title="No planning cycle selected"
-            description="Select a cycle from the dropdown above, or create a new one to begin planning."
-            primaryLabel="New Cycle"
+            title="No plan selected"
+            description="Select a plan from the dropdown above, or create a new one to begin planning."
+            primaryLabel="Create Plan"
             onPrimary={createModal.onOpen}
           />
         ) : (
@@ -200,6 +225,12 @@ export default function PlanningConsole() {
           </>
         )}
 
+        <DeleteCycleModal
+          isOpen={deleteModal.isOpen}
+          onClose={deleteModal.onClose}
+          cycle={cycle}
+          onDeleted={handleCycleDeleted}
+        />
         <CreateCycleModal
           isOpen={createModal.isOpen}
           onClose={createModal.onClose}

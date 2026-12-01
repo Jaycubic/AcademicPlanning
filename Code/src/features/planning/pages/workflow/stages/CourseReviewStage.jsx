@@ -36,6 +36,7 @@ import {
 import { reviewService } from '../../../../../services/planning/reviewService';
 import { workflowStageService } from '../../../../../services/planning/workflowStageService';
 import { ReasonDialog } from '../../../../../components/planning/workflow/ReasonDialog';
+import { describeHeadcount } from '../../../../../utils/planning/courseReviewHeadcount';
 import { StatusChip } from '../../../../../components/planning/StatusChip';
 import { notifyPlanningError } from '../../../../../utils/planningToast';
 
@@ -525,7 +526,23 @@ export default function CourseReviewStage({ cycle, stage, onDataMutated }) {
                               </Badge>
                             </Td>
                             <Td>
-                              <Text fontSize="xs" fontWeight="semibold">{row.headcount || 0}</Text>
+                              {(() => {
+                                const hc = describeHeadcount(row)
+                                return (
+                                  <>
+                                    {hc.flag ? (
+                                      <Tooltip label="Every student in this offering is blocked by a negative prerequisite, so nobody is counted. See the Allocation conflicts for who and why.">
+                                        <Badge fontSize="10px" colorScheme="red">{hc.flag}</Badge>
+                                      </Tooltip>
+                                    ) : (
+                                      <Text fontSize="xs" fontWeight="semibold">{hc.value}</Text>
+                                    )}
+                                    {hc.note && (
+                                      <Text fontSize="10px" color={hc.flag ? 'red.600' : 'gray.500'}>{hc.note}</Text>
+                                    )}
+                                  </>
+                                )
+                              })()}
                               {row.has_core && row.has_elective && (
                                 <Text fontSize="10px" color="gray.500">
                                   Core {row.core_headcount || 0} · Elective {row.elective_headcount || 0}

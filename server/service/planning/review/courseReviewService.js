@@ -136,6 +136,7 @@ async function getCourses(cycleId, query = {}, scope = null) {
       SUM(v.selected) AS selected,
       SUM(v.forced) AS forced,
       SUM(v.conflicts) AS conflicts,
+      SUM(COALESCE(bn.blocked_negative, 0)) AS blocked_negative,
       ${priorCycleId ? 'MAX(po.demand_count)' : 'NULL::int'} AS prior_headcount,
       ${priorCycleId ? 'SUM(v.planning_headcount) - COALESCE(MAX(po.demand_count), 0)' : 'NULL::int'} AS delta,
       COUNT(DISTINCT v.batch) AS batch_count,
@@ -167,6 +168,7 @@ async function getCourses(cycleId, query = {}, scope = null) {
       v.selected,
       v.forced,
       v.conflicts,
+      COALESCE(bn.blocked_negative, 0) AS blocked_negative,
       ${priorCycleId ? 'po.demand_count' : 'NULL::int'} AS prior_headcount,
       ${priorCycleId ? 'v.planning_headcount - COALESCE(po.demand_count, 0)' : 'NULL::int'} AS delta,
       COALESCE(dcd.decision, 'ACTIVE') AS decision,
@@ -195,6 +197,15 @@ async function getCourses(cycleId, query = {}, scope = null) {
       AND pcr.batch = v.batch
       AND pcr.semester_norm = v.semester_norm
       AND pcr.course_code = v.course_code
+    LEFT JOIN (
+      SELECT batch, semester_norm, course_code, COUNT(DISTINCT student_id)::int AS blocked_negative
+      FROM app.plan_allocation
+      WHERE cycle_id = :cycleId AND status = 'BLOCKED_NEGATIVE'
+      GROUP BY batch, semester_norm, course_code
+    ) bn
+      ON bn.batch = v.batch
+      AND bn.semester_norm = v.semester_norm
+      AND bn.course_code = v.course_code
     ${priorJoin}
     ${whereSql}
     ${groupByFields}
@@ -215,7 +226,7 @@ async function getCourses(cycleId, query = {}, scope = null) {
   const NUMERIC_FIELDS = [
     'headcount', 'allocated', 'eligible', 'selected', 'forced', 'conflicts',
     'prior_headcount', 'delta', 'batch_count', 'credits', 'core_headcount', 'elective_headcount',
-    'projected_headcount', 'effective_headcount',
+    'projected_headcount', 'effective_headcount', 'blocked_negative',
   ];
   const parsedRows = rows.map((r) => {
     const out = { ...r };

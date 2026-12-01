@@ -15,6 +15,7 @@ import FinalStage from '../../../features/planning/pages/workflow/stages/FinalSt
 import { GROUPS, KEY_TO_SLUG, SLUG_TO_KEY, STAGE_COPY, deriveStatus } from './groups';
 import { CycleBar } from './CycleBar';
 import { NewCycleDialog } from './NewCycleDialog';
+import { DeleteCycleModal } from '../../../features/planning/components/console/DeleteCycleModal';
 import { StageHeader } from './StageHeader';
 import { StageGateBanner } from './StageGateBanner';
 import { StageEmpty } from './StageEmpty';
@@ -30,6 +31,7 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
   const [searchParams] = useSearchParams();
   const [isNewCycleOpen, setIsNewCycleOpen] = useState(false);
   const [isReopenOpen, setIsReopenOpen] = useState(false);
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isStageActionLoading, setIsStageActionLoading] = useState(false);
   const autoStartedStageRef = useRef(null);
   const selectedGroup = routeGroup ?? group;
@@ -117,6 +119,13 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
     setCycleId(createdId);
     setIsNewCycleOpen(false);
     navigate(`/planning/prepare?cycle=${createdId}`, { replace: true });
+  };
+
+  const handleCycleDeleted = async () => {
+    try { localStorage.removeItem('planning.selectedCycleId'); } catch { /* storage unavailable */ }
+    toast({ status: 'success', title: 'Plan deleted', duration: 3000 });
+    navigate('/planning/prepare', { replace: true });
+    await refetchCycles();
   };
 
   const handleStageAction = async (action) => {
@@ -207,7 +216,7 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
           description="Create the first planning cycle to start the academic planning workflow."
           action={
             <Button mt={4} colorScheme="blue" onClick={() => setIsNewCycleOpen(true)}>
-              Create planning cycle
+              Create plan
             </Button>
           }
         />
@@ -322,6 +331,7 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
         selectedCycleId={cycle?.id}
         onCycleSelect={setCycleId}
         onNewCycle={() => setIsNewCycleOpen(true)}
+        onDeleteCycle={() => setIsDeleteOpen(true)}
         isLoading={isCycleLoading}
         stages={stages}
         activeStageKey={activeStageKey}
@@ -351,6 +361,13 @@ export default function PlanningGroupScreen({ group = 'prepare' }) {
         onClose={() => setIsNewCycleOpen(false)}
         onCreate={handleCreateCycle}
         cycles={cycles}
+      />
+
+      <DeleteCycleModal
+        isOpen={isDeleteOpen}
+        onClose={() => setIsDeleteOpen(false)}
+        cycle={cycle}
+        onDeleted={handleCycleDeleted}
       />
 
       <ReopenStageDialog

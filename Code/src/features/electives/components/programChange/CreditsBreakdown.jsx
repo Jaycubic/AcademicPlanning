@@ -1,5 +1,9 @@
 import PropTypes from 'prop-types'
 import {
+  Alert,
+  AlertDescription,
+  AlertIcon,
+  AlertTitle,
   Box,
   Card,
   CardBody,
@@ -22,6 +26,32 @@ export default function CreditsBreakdown({ credits }) {
   if (!credits) return null
 
   const { totalEarned, totalEnrolled, totalRequired, byRequirement = [] } = credits
+
+  // No audit rows at all for this student's batch: say so instead of showing misleading zeros.
+  const hasAuditData = totalEarned > 0 || totalEnrolled > 0 || byRequirement.length > 0
+  if (!hasAuditData) {
+    return (
+      <Card borderRadius="xl" boxShadow="sm" borderWidth="1px" borderColor="gray.200">
+        <CardHeader pb={2}>
+          <Heading size="sm" color="gray.800">
+            Credits Summary & Requirement Breakdown
+          </Heading>
+        </CardHeader>
+        <CardBody>
+          <Alert status="info" borderRadius="lg" alignItems="flex-start">
+            <AlertIcon />
+            <Box>
+              <AlertTitle fontSize="sm">Degree progress audit is not available yet</AlertTitle>
+              <AlertDescription fontSize="sm">
+                No credits are recorded for you in the degree progress audit, so earned and enrolled credits cannot be shown. You can still raise a
+                request; the Program Office will check your credits during review.
+              </AlertDescription>
+            </Box>
+          </Alert>
+        </CardBody>
+      </Card>
+    )
+  }
 
   return (
     <Card borderRadius="xl" boxShadow="sm" borderWidth="1px" borderColor="gray.200">

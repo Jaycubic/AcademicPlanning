@@ -212,16 +212,17 @@ export default function ProgramChangeAdmin() {
 
     setWinSaveBusy(true)
     try {
+      // The create endpoint rejects unknown fields (new windows always start as DRAFT),
+      // so `status` is only sent when editing.
       const body = {
         title: winTitle.trim(),
         academicYear: winAcadYear.trim(),
         opensAt: new Date(winOpensAt).toISOString(),
         closesAt: new Date(winClosesAt).toISOString(),
         policyId: winPolicyId,
-        status: winStatus,
       }
       if (editingWin) {
-        await adminApi.updateWindow(editingWin.id, body)
+        await adminApi.updateWindow(editingWin.id, { ...body, status: winStatus })
         toast({ status: 'success', title: 'Window updated successfully' })
       } else {
         await adminApi.createWindow(body)

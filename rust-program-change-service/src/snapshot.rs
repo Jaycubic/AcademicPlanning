@@ -251,10 +251,100 @@ struct AuditDbRow {
     total_required: Option<f64>,
 }
 
+/// Group label for courses that are in neither the audit's requirement column nor the batch's annexure.
+const NOT_IN_ANNEXURE: &str = "Not in Annexure";
+
+/// One annexure row that lists a course for the student's batch (a course can sit in several categories).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct AnnexureCandidate {
+    pub short_name: String,
+    pub area: Option<String>,
+    pub category: Option<String>,
+}
+
+/// Annexure short name for a course whose audit row carries no requirement short name.
+/// Preference: a row in the student's own major/minor area, else a University/Foundation row (not someone
+/// else's Major/Minor programme), else any row; Core before Elective, then alphabetical, so it is deterministic.
+pub fn pick_short_name(cands: &[AnnexureCandidate], student_areas: &[String]) -> Option<String> {
+    let usable: Vec<&AnnexureCandidate> = cands.iter().filter(|c| !c.short_name.trim().is_empty()).collect();
+    if usable.is_empty() {
+        return None;
+    }
+    let in_students_area: Vec<&AnnexureCandidate> = usable
+        .iter()
+        .copied()
+        .filter(|c| {
+            c.area
+                .as_deref()
+                .map(|a| student_areas.contains(&normalize::area_key(a)))
+                .unwrap_or(false)
+        })
+        .collect();
+    let generic: Vec<&AnnexureCandidate> = usable
+        .iter()
+        .copied()
+        .filter(|c| {
+            let cat = c.category.as_deref().unwrap_or("").trim().to_uppercase();
+            cat != "MAJOR" && cat != "MINOR"
+        })
+        .collect();
+    let pool = if !in_students_area.is_empty() {
+        in_students_area
+    } else if !generic.is_empty() {
+        generic
+    } else {
+        usable
+    };
+    pool.into_iter()
+        .map(|c| c.short_name.trim().to_string())
+        .min_by_key(|n| (!n.ends_with("Co"), n.clone()))
+}
+
+/// Annexure candidates per course code (upper-cased) for the student's batch.
+async fn load_annexure_candidates(
+    pool: &sqlx::PgPool,
+    batch_key: &str,
+    codes: &[String],
+) -> Result<std::collections::HashMap<String, Vec<AnnexureCandidate>>, ApiError> {
+    #[derive(sqlx::FromRow)]
+    struct Row {
+        course_code: String,
+        short_name: String,
+        area: Option<String>,
+        category: Option<String>,
+    }
+    let mut map: std::collections::HashMap<String, Vec<AnnexureCandidate>> = Default::default();
+    if codes.is_empty() {
+        return Ok(map);
+    }
+    let sql = format!(
+        r#"SELECT DISTINCT UPPER(TRIM(course_code)) AS course_code, TRIM(short_name) AS short_name, area, category
+           FROM app.annexure
+           WHERE {} = $1
+             AND UPPER(TRIM(course_code)) = ANY($2)
+             AND TRIM(COALESCE(short_name, '')) <> ''"#,
+        normalize::batch_sql("batch")
+    );
+    let rows = sqlx::query_as::<_, Row>(&sql)
+        .bind(batch_key)
+        .bind(codes)
+        .fetch_all(pool)
+        .await?;
+    for r in rows {
+        map.entry(r.course_code).or_default().push(AnnexureCandidate {
+            short_name: r.short_name,
+            area: r.area,
+            category: r.category,
+        });
+    }
+    Ok(map)
+}
+
 pub async fn load_audit(
     pool: &sqlx::PgPool,
     student_id: &str,
     batch_key: &str,
+    student_areas: &[String],
 ) -> Result<(Vec<AuditCourse>, Vec<AuditCourse>, CreditsSummary), ApiError> {
     let sql = format!(
         r#"SELECT UPPER(TRIM(course_code)) AS course_code,
@@ -280,6 +370,25 @@ GROUP BY UPPER(TRIM(course_code)), UPPER(TRIM(enrollment_status))"#,
         .fetch_all(pool)
         .await?;
 
+    // Audit rows with no requirement short name (Year 1 / Foundation courses etc.) are classified from the
+    // annexure for the student's batch instead of being lumped under "Unclassified".
+    let blank_codes: Vec<String> = rows
+        .iter()
+        .filter(|r| r.requirement.as_deref().map_or(true, |s| s.trim().is_empty()))
+        .map(|r| r.course_code.trim().to_uppercase())
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    let annexure = load_annexure_candidates(pool, batch_key, &blank_codes).await?;
+    let requirement_of = |r: &AuditDbRow| -> Option<String> {
+        match r.requirement.as_deref().map(str::trim) {
+            Some(s) if !s.is_empty() => Some(s.to_string()),
+            _ => annexure
+                .get(&r.course_code.trim().to_uppercase())
+                .and_then(|c| pick_short_name(c, student_areas)),
+        }
+    };
+
     let mut completed = Vec::new();
     let mut completed_codes = HashSet::new();
     let mut enrolled_candidates = Vec::new();
@@ -302,13 +411,8 @@ GROUP BY UPPER(TRIM(course_code)), UPPER(TRIM(enrollment_status))"#,
             .to_uppercase();
         let earned = r.credits_earned.unwrap_or(0.0);
         let attempted = r.credits_attempted.unwrap_or(0.0);
-        let req = r.requirement.as_deref().unwrap_or("Unclassified").trim();
-        let req_name = if req.is_empty() {
-            "Unclassified"
-        } else {
-            req
-        }
-        .to_string();
+        let resolved = requirement_of(r);
+        let req_name = resolved.clone().unwrap_or_else(|| NOT_IN_ANNEXURE.to_string());
 
         if status == "COMPLETED" || earned > 0.0 {
             completed_codes.insert(code.clone());
@@ -318,7 +422,7 @@ GROUP BY UPPER(TRIM(course_code)), UPPER(TRIM(enrollment_status))"#,
                 term_name: r.term_name.clone(),
                 credits: earned,
                 grade: r.grade.clone(),
-                requirement: r.requirement.clone(),
+                requirement: resolved,
             });
             let entry = req_map.entry(req_name).or_insert((0.0, 0.0));
             entry.0 += earned;
@@ -336,7 +440,7 @@ GROUP BY UPPER(TRIM(course_code)), UPPER(TRIM(enrollment_status))"#,
                 term_name: r.term_name.clone(),
                 credits: attempted,
                 grade: r.grade.clone(),
-                requirement: r.requirement.clone(),
+                requirement: requirement_of(r),
             });
             let entry = req_map.entry(req_name).or_insert((0.0, 0.0));
             entry.1 += attempted;
@@ -441,7 +545,14 @@ pub async fn build_snapshot(
     };
     profile.current_year = current_year;
 
-    let (completed, enrolled, credits) = load_audit(pool, student_id, &batch_key).await?;
+    let student_areas: Vec<String> = [&profile.major, &profile.secondary_major, &profile.minor]
+        .iter()
+        .filter_map(|n| n.as_deref())
+        .filter(|n| !n.trim().is_empty())
+        .map(normalize::area_key)
+        .collect();
+    let (completed, enrolled, credits) =
+        load_audit(pool, student_id, &batch_key, &student_areas).await?;
 
     let snapshot = Snapshot {
         generated_at: chrono::Utc::now().to_rfc3339(),
@@ -513,6 +624,81 @@ pub async fn build_proposal(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn cand(short: &str, area: &str, category: &str) -> AnnexureCandidate {
+        AnnexureCandidate {
+            short_name: short.to_string(),
+            area: Some(area.to_string()),
+            category: Some(category.to_string()),
+        }
+    }
+
+    fn areas(names: &[&str]) -> Vec<String> {
+        names.iter().map(|n| normalize::area_key(n)).collect()
+    }
+
+    #[test]
+    fn pick_short_name_none_when_course_not_in_annexure() {
+        assert_eq!(pick_short_name(&[], &areas(&["Computer Science and Design"])), None);
+    }
+
+    #[test]
+    fn pick_short_name_ignores_blank_short_names() {
+        let c = vec![cand("  ", "Psychology", "Major")];
+        assert_eq!(pick_short_name(&c, &[]), None);
+    }
+
+    #[test]
+    fn pick_short_name_single_candidate_wins() {
+        let c = vec![cand("FnCo", "Foundation Core", "Foundation Core")];
+        assert_eq!(pick_short_name(&c, &[]), Some("FnCo".to_string()));
+    }
+
+    #[test]
+    fn pick_short_name_prefers_the_students_own_major_area() {
+        let c = vec![
+            cand("MjCo", "Computer Science and Design", "Major"),
+            cand("UoKSSC", "Computer Science and Design", "UoK - Social Sciences"),
+            cand("MjEl", "Communication Studies", "Major"),
+        ];
+        assert_eq!(
+            pick_short_name(&c, &areas(&["Computer Science and Design"])),
+            Some("MjCo".to_string())
+        );
+    }
+
+    #[test]
+    fn pick_short_name_falls_back_to_university_category_when_no_area_matches() {
+        // DMAC101-like: Major/Minor rows belong to other students' programmes, the UoK row is the generic one.
+        let c = vec![
+            cand("MjCo", "Digital Marketing and Communications", "Major"),
+            cand("MjEl", "Communication Studies", "Major"),
+            cand("MnCo", "Digital Marketing and Communications", "Minor"),
+            cand("UoKSSC", "Digital Marketing and Communications", "UoK - Social Sciences"),
+        ];
+        assert_eq!(
+            pick_short_name(&c, &areas(&["Computer Science and Design"])),
+            Some("UoKSSC".to_string())
+        );
+    }
+
+    #[test]
+    fn pick_short_name_prefers_core_over_elective_inside_the_matching_area() {
+        let c = vec![
+            cand("MjEl", "Psychology", "Major"),
+            cand("MjCo", "Psychology", "Major"),
+        ];
+        assert_eq!(pick_short_name(&c, &areas(&["Psychology"])), Some("MjCo".to_string()));
+    }
+
+    #[test]
+    fn pick_short_name_is_deterministic_when_only_major_minor_rows_remain() {
+        let c = vec![
+            cand("MnEl", "Psychology", "Minor"),
+            cand("MjEl", "Psychology", "Major"),
+        ];
+        assert_eq!(pick_short_name(&c, &[]), Some("MjEl".to_string()));
+    }
 
     fn make_row(code: &str, year: Option<i32>, credits: f64, attr: &str, short: &str) -> AnnexureRow {
         AnnexureRow {

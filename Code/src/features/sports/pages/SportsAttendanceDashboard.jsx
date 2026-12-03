@@ -356,6 +356,13 @@ export const AttendanceCalendar = ({ studentDetails, initialTerm = '', isOpen, o
             )}
           </HStack>
         </Flex>
+        {canEdit && !sportEditable && (
+          <Text data-testid="read-only-note" fontSize="xs" color="orange.800" bg="orange.100" borderRadius="md" px={2} py={1} mb={2}>
+            View only: this class is assigned to coach &quot;{sport.coach_name || 'not recorded'}&quot; and you are signed in
+            as &quot;{currentUser.username}&quot;. If this is your class, ask an administrator to make the two names match,
+            then sign in again.
+          </Text>
+        )}
         <SimpleGrid columns={7} spacing={0.5} textAlign="center">
           {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
             <Text key={day} fontWeight="bold" color="gray.600" fontSize="xs">

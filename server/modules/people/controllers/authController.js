@@ -4,7 +4,9 @@ const redisClient = require('../../../utils/redisClient');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt');
 const { google } = require('googleapis');
-const nodemailer = require('nodemailer');
+const { createSecureTransport, createBackupSender, deliver, describeMailError } = require('../../../service/mail/secureMailer');
+const { createOtpPolicy, sendThenSave, RESEND_COOLDOWN_SECONDS } = require('../../../service/auth/otpPolicy');
+const { createAuthenticatorFallback, checkTotp } = require('../../../service/auth/authenticatorFallback');
 const speakeasy = require('speakeasy');
 const crypto = require('crypto');
 const CryptoJS = require('crypto-js');
@@ -61,15 +63,8 @@ function getGoogleScopes(roleName, email, isVerificationFallback = false) {
 }
 
 // Nodemailer transporter setup
-const transporter = nodemailer.createTransport({
-  host: 'smtp.gmail.com',
-  port: 587,
-  secure: false,
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS,
-  },
-});
+const transporter = createSecureTransport();
+const backupSender = createBackupSender();
 
 const characters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
@@ -83,10 +78,13 @@ const generateVerificationCode = (length = 6) => {
   return result;
 };
 
+// Reply used when no code went out although no send was attempted (account not eligible for a code).
+const CODE_NOT_SENT = { message: 'Failed to send verification email' };
+
 // Send verification email
 const sendVerificationEmail = async (email, code) => {
   try {
-    await transporter.sendMail({
+    await deliver({
       from: `"FLAME AMS" <${process.env.EMAIL_USER}>`,
       to: email,
       subject: 'Your Verification Code',
@@ -96,11 +94,12 @@ const sendVerificationEmail = async (email, code) => {
         <p>This code will expire in 10 minutes.</p>
         <p>If you did not request this, please ignore this email.</p>
       `,
-    });
-    return true;
+    }, { primary: transporter, ...backupSender });
+    return { ok: true };
   } catch (error) {
     console.error('❌ Email sending error:', error);
-    return false;
+    // Plain-language reason for the user; the technical detail stays in the log above.
+    return { ok: false, problem: describeMailError(error) };
   }
 };
 
@@ -141,6 +140,30 @@ const _2FA_LOCK_TIME = 7200; // 2 hours
 
 const { defaultIssuer: tokenIssuer } = require('../../../security/tokenIssuer');
 const { defaultRegistry } = require('../../../security/sessionRegistry');
+
+const otpPolicy = createOtpPolicy(redisClient);
+const adminFallback = createAuthenticatorFallback({
+  redis: redisClient,
+  findUser: (id) => User.findByPk(id),
+  findRoleName: async (user) => (await Role.findByPk(user.role_id))?.name || null,
+});
+
+const hasLiveCode = (user) => Boolean(user.verification_token && user.token_expires && new Date() < user.token_expires);
+const waitMessage = (seconds) => `Please wait ${seconds} seconds before asking for another code.`;
+
+// Email a fresh code, at most once per cooldown. The stored code changes only if the email actually left.
+async function issueEmailCode(user, to) {
+  const slot = await otpPolicy.reserve(user.id);
+  if (!slot.ok) return { ok: false, cooling: true, retryAfter: slot.retryAfter };
+  const code = generateVerificationCode();
+  const hashedCode = await bcrypt.hash(code, 10);
+  const mail = await sendThenSave({
+    send: () => sendVerificationEmail(to, code),
+    save: () => user.update({ verification_token: hashedCode, token_expires: new Date(Date.now() + 10 * 60 * 1000), updated_at: new Date() }),
+  });
+  if (!mail.ok) await otpPolicy.release(user.id);
+  return mail;
+}
 
 const authController = {
   async register(req, res) {
@@ -200,8 +223,8 @@ const authController = {
         console.log('User role_id:', user.role_id);
       }
       const attemptKey = `attempt:login:${email.toLowerCase()}`;
-      if (!user) {
-        console.log('User not found for email:', email);
+      if (!user || user.is_active === false) {
+        console.log('No active user for email:', email);
         // Mitigate timing attacks
         await bcrypt.compare('dummy', '$2b$10$dummyhash');
         let attempts = await redisClient.incr(attemptKey);
@@ -281,25 +304,22 @@ const authController = {
         // Reset attempts on success
         await redisClient.del(attemptKey);
         console.log('Successful password validation for user:', user.id);
-        const verificationCode = generateVerificationCode();
-        const tokenExpires = new Date(Date.now() + 10 * 60 * 1000);
-        const hashedCode = await bcrypt.hash(verificationCode, 10);
-        await user.update({
-          verification_token: hashedCode,
-          token_expires: tokenExpires,
-          updated_at: new Date()
-        });
-        console.log('Generated verification code for user:', user.id);
-        const emailSent = await sendVerificationEmail(email, verificationCode);
-        if (!emailSent) {
-          console.log('Failed to send verification email for user:', user.id);
-          return res.status(500).json({ message: 'Failed to send verification email' });
+        // Password accepted: an admin with an authenticator app may use it if the emailed code cannot be used.
+        const fallback = await adminFallback.offer(user, role.name);
+        const mail = await issueEmailCode(user, email);
+        if (mail.cooling && !hasLiveCode(user)) {
+          return res.status(429).json({ message: waitMessage(mail.retryAfter), retryAfter: mail.retryAfter, userId: user.id, ...fallback });
         }
-        console.log('Verification email sent successfully for user:', user.id);
+        if (!mail.ok && !mail.cooling) {
+          console.log('Failed to send verification email for user:', user.id);
+          return res.status(500).json({ ...mail.problem, userId: user.id, ...fallback });
+        }
         return res.json({
           message: 'verify',
           email,
           userId: user.id,
+          resendAfter: mail.cooling ? mail.retryAfter : RESEND_COOLDOWN_SECONDS,
+          ...fallback,
         });
       } else {
         console.log('Unsupported role for login method:', role.name);
@@ -326,6 +346,9 @@ const authController = {
       if (!user) {
         return res.status(404).json({ message: 'User not found' });
       }
+      if (user.is_active === false) {
+        return res.status(403).json({ message: 'This account is not active. Please contact the Program Office.' });
+      }
       const role = await Role.findByPk(user.role_id);
       if (!role) {
         return res.status(404).json({ message: 'Role not found' });
@@ -347,6 +370,7 @@ const authController = {
       }
       // Reset attempts on success
       await redisClient.del(attemptKey);
+      await otpPolicy.release(user.id);
       await user.update({
         verification_token: null,
         token_expires: null,
@@ -358,8 +382,10 @@ const authController = {
           if (!user.two_fa_setup) {
             const secret = generate2FASecret();
             await user.update({ two_fa_secret: secret.base32, updated_at: new Date() });
+            await otpPolicy.openStep('2fa', user.id);
             return res.json({ message: '2fa_setup', userId: user.id, secret: secret.base32 });
           }
+          await otpPolicy.openStep('2fa', user.id);
           return res.json({ message: '2fa_required', userId: user.id });
         }
         if (!process.env.JWT_SECRET) {
@@ -408,19 +434,17 @@ const authController = {
       if (!user) {
         return res.status(404).json({ message: 'User not found' });
       }
-      const verificationCode = generateVerificationCode();
-      const tokenExpires = new Date(Date.now() + 10 * 60 * 1000);
-      const hashedCode = await bcrypt.hash(verificationCode, 10);
-      await user.update({
-        verification_token: hashedCode,
-        token_expires: tokenExpires,
-        updated_at: new Date()
-      });
-      const emailSent = await sendVerificationEmail(user.email, verificationCode);
-      if (!emailSent) {
-        return res.status(500).json({ message: 'Failed to send verification email' });
+      if (user.is_active === false) {
+        return res.status(403).json({ message: 'This account is not active. Please contact the Program Office.' });
       }
-      return res.json({ message: 'Verification code resent successfully' });
+      const mail = await issueEmailCode(user, user.email);
+      if (mail.cooling) {
+        return res.status(429).json({ message: waitMessage(mail.retryAfter), retryAfter: mail.retryAfter });
+      }
+      if (!mail.ok) {
+        return res.status(500).json(mail.problem);
+      }
+      return res.json({ message: 'Verification code resent successfully', resendAfter: RESEND_COOLDOWN_SECONDS });
     } catch (error) {
       console.error('Resend verification code error:', error);
       res.status(500).json({ message: 'Error resending verification code', error: error.message });
@@ -434,6 +458,9 @@ const authController = {
       const isLocked = await redisClient.exists(lockKey);
       if (isLocked) {
         return res.status(403).json({ message: 'Too many failed attempts. Please try again in 2 hours.' });
+      }
+      if (!(await otpPolicy.stepIsOpen('2fa', userId))) {
+        return res.status(401).json({ message: 'This sign-in attempt has expired. Please enter your password and email code again.' });
       }
       const user = await User.findByPk(userId);
       if (!user) {
@@ -458,6 +485,7 @@ const authController = {
       }
       // Reset attempts on success
       await redisClient.del(attemptKey);
+      await otpPolicy.closeStep('2fa', userId);
       if (!user.two_fa_setup) {
         await user.update({ two_fa_setup: true, updated_at: new Date() });
       }
@@ -491,6 +519,77 @@ const authController = {
     } catch (error) {
       console.error('Verify 2FA error:', error);
       res.status(500).json({ message: 'Error verifying 2FA', error: error.message });
+    }
+  },
+
+  async verifyAuthenticatorFallback(req, res) {
+    try {
+      const { ticket, code } = req.body;
+      if (!ticket || !code) {
+        return res.status(400).json({ message: 'Authenticator code is required' });
+      }
+      const result = await adminFallback.verify(ticket, String(code));
+      if (!result.ok) {
+        return res.status(result.status).json({ message: result.message });
+      }
+      const { user, roleName } = result;
+      await otpPolicy.release(user.id);
+      await user.update({ verification_token: null, token_expires: null, updated_at: new Date() });
+      console.log('Admin signed in with the authenticator fallback:', user.id);
+      const { encryptedToken, exp, refreshToken } = await tokenIssuer().issueLoginSession(user, roleName, req);
+      res.cookie('refreshToken', refreshToken, { httpOnly: true, secure: true, sameSite: 'strict', maxAge: 604800000 });
+      res.cookie('accessToken', encryptedToken, { httpOnly: true, secure: true, sameSite: 'strict', maxAge: (exp * 1000 - Date.now()) });
+      return res.json({ message: 'success', expiresAt: exp, user: { id: user.id, username: user.username, email: user.email, role: roleName } });
+    } catch (error) {
+      console.error('Authenticator fallback error:', error);
+      res.status(500).json({ message: 'Error verifying authenticator code' });
+    }
+  },
+
+  async authenticatorStatus(req, res) {
+    try {
+      const user = await User.findByPk(req.user.userId);
+      return res.json({ configured: Boolean(user?.two_fa_setup) });
+    } catch (error) {
+      res.status(500).json({ message: 'Could not read authenticator status' });
+    }
+  },
+
+  // The password is asked again so that an unattended session cannot attach someone else's phone.
+  async authenticatorSetup(req, res) {
+    try {
+      const user = await User.findByPk(req.user.userId);
+      const { password } = req.body;
+      if (!user || !user.password || !password || !(await bcrypt.compare(password, user.password))) {
+        return res.status(401).json({ message: 'Password is incorrect' });
+      }
+      const secret = generate2FASecret().base32;
+      await redisClient.set(`otp:enrol:${user.id}`, secret, { EX: 600 });
+      const otpauthUrl = `otpauth://totp/FLAME%20STS:${encodeURIComponent(user.email)}?secret=${secret}&issuer=FLAME%20STS`;
+      return res.json({ secret, otpauthUrl });
+    } catch (error) {
+      console.error('Authenticator setup error:', error);
+      res.status(500).json({ message: 'Could not start authenticator setup' });
+    }
+  },
+
+  async authenticatorConfirm(req, res) {
+    try {
+      const key = `otp:enrol:${req.user.userId}`;
+      const secret = await redisClient.get(key);
+      if (!secret) {
+        return res.status(400).json({ message: 'Setup expired. Please start again.' });
+      }
+      if (!checkTotp(secret, req.body.code)) {
+        return res.status(400).json({ message: 'That code does not match. Check the app and try again.' });
+      }
+      const user = await User.findByPk(req.user.userId);
+      await user.update({ two_fa_secret: secret, two_fa_setup: true, updated_at: new Date() });
+      await redisClient.del(key);
+      return res.json({ message: 'Authenticator app is set up', configured: true });
+    } catch (error) {
+      console.error('Authenticator confirm error:', error);
+      res.status(500).json({ message: 'Could not confirm the authenticator' });
     }
   },
 
@@ -578,7 +677,7 @@ const authController = {
     if (email) {
       try {
         const user = await User.findOne({ where: { email } });
-        if (user) {
+        if (user && user.is_active !== false) {
           const role = await Role.findByPk(user.role_id);
           requestedRoleName = role?.name || null;
           if (role && role.name === 'SportsSecretary') {
@@ -692,7 +791,7 @@ const authController = {
       const userInfo = await oauth2.userinfo.get();
       const googleEmail = userInfo.data.email;
       const user = await User.findOne({ where: { email: googleEmail } });
-      if (!user) {
+      if (!user || user.is_active === false) {
         const errorMessage = 'Email not found. Please contact administrators for registration';
         return res.redirect(`${process.env.FRONTEND_URL}/login?error=${encodeURIComponent(errorMessage)}`);
       }
@@ -864,20 +963,13 @@ const authController = {
         return res.status(403).json({ message: 'Too many requests. Please try again later.' });
       }
       const user = await User.findOne({ where: { email } });
-      let emailSent = false;
-      if (user && user.password) {
-        const verificationCode = generateVerificationCode();
-        const tokenExpires = new Date(Date.now() + 10 * 60 * 1000);
-        const hashedCode = await bcrypt.hash(verificationCode, 10);
-        await user.update({
-          verification_token: hashedCode,
-          token_expires: tokenExpires,
-          updated_at: new Date()
-        });
-        emailSent = await sendVerificationEmail(email, verificationCode);
+      let mailResult = null;
+      if (user && user.is_active !== false && user.password) {
+        mailResult = await issueEmailCode(user, email);
+        if (mailResult.cooling) mailResult = { ok: true }; // a code went out moments ago
       }
-      if (user && !emailSent) {
-        return res.status(500).json({ message: 'Failed to send verification email' });
+      if (user && !mailResult?.ok) {
+        return res.status(500).json(mailResult?.problem || CODE_NOT_SENT);
       }
       // Always return the same message
       return res.json({ message: 'If the email exists, a verification code has been sent', userId: user ? user.id : null });
@@ -932,6 +1024,7 @@ const authController = {
         updated_at: new Date()
       });
       if (user.two_fa_setup) {
+        await otpPolicy.openStep('reset2fa', user.id);
         return res.json({ message: '2fa_required', userId: user.id });
       } else {
         const resetToken = crypto.randomBytes(32).toString('hex');
@@ -960,6 +1053,9 @@ const authController = {
       if (isLocked) {
         return res.status(403).json({ message: 'Too many failed attempts. Please try again in 2 hours.' });
       }
+      if (!(await otpPolicy.stepIsOpen('reset2fa', userId))) {
+        return res.status(401).json({ message: 'This reset attempt has expired. Please request a new reset code.' });
+      }
       const user = await User.findByPk(userId);
       if (!user) {
         return res.status(404).json({ message: 'User not found' });
@@ -977,6 +1073,7 @@ const authController = {
         }
         return res.status(401).json({ message: 'Invalid 2FA code' });
       }
+      await otpPolicy.closeStep('reset2fa', userId);
       await redisClient.del(attemptKey);
       const resetToken = crypto.randomBytes(32).toString('hex');
       const tokenExpires = new Date(Date.now() + 10 * 60 * 1000);
@@ -1035,23 +1132,16 @@ const authController = {
         return res.status(400).json({ message: 'Email is required' });
       }
       const user = await User.findOne({ where: { email } });
-      let emailSent = false;
-      if (user) {
+      let mailResult = null;
+      if (user && user.is_active !== false) {
         const role = await Role.findByPk(user.role_id);
         if (role && role.name !== 'admin' && role.name !== 'SportsVisitingFaculty' && role.name !== 'SportsFaculty' && role.name !== 'SportsSuperAdmin' && role.name !== 'Visiting Faculty') {
-          const verificationCode = generateVerificationCode();
-          const tokenExpires = new Date(Date.now() + 10 * 60 * 1000);
-          const hashedCode = await bcrypt.hash(verificationCode, 10);
-          await user.update({
-            verification_token: hashedCode,
-            token_expires: tokenExpires,
-            updated_at: new Date()
-          });
-          emailSent = await sendVerificationEmail(email, verificationCode);
+          mailResult = await issueEmailCode(user, email);
+          if (mailResult.cooling) mailResult = { ok: true }; // a code went out moments ago
         }
       }
-      if (user && !emailSent) {
-        return res.status(500).json({ message: 'Failed to send verification email' });
+      if (user && !mailResult?.ok) {
+        return res.status(500).json(mailResult?.problem || CODE_NOT_SENT);
       }
       // Always return the same message to prevent enumeration
       return res.json({ message: 'If the email is registered for Google Sign-In, a verification code has been sent', userId: user ? user.id : null });

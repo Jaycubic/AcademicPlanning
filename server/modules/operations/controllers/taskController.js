@@ -18,16 +18,8 @@ const oAuth2Client = new google.auth.OAuth2(
   process.env.GOOGLE_REDIRECT_URI
 );
 // Nodemailer transporter setup (reuse from authController)
-const nodemailer = require('nodemailer');
-const transporter = nodemailer.createTransport({
-  host: 'smtp.gmail.com',
-  port: 587,
-  secure: false,
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS,
-  },
-});
+const { createSecureTransport } = require('../../../service/mail/secureMailer');
+const transporter = createSecureTransport();
 // Google Calendar service (master auth only)
 const calendar = google.calendar({ version: 'v3', auth: oAuth2Client });
 // Master calendar ID

@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import text
 import signal
 import smtplib
+import ssl
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 import pytz
@@ -172,7 +173,7 @@ def send_alert_email(subject, body, html=False):
 
     try:
         with smtplib.SMTP('smtp.gmail.com', 587) as server:
-            server.starttls()
+            server.starttls(context=ssl.create_default_context())  # verifies certificate and host name
             server.login(sender_email, sender_password)
             server.send_message(msg)
         print(f"[{datetime.now().isoformat()}] Alert email sent to {receiver_email}: {subject}")

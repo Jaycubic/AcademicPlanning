@@ -262,7 +262,7 @@ export default function AuditCommunicationDashboard() {
         toast({ title: '⚠️ Delivery failed', description: result.error || 'Unknown error from mail service', status: 'error', duration: 6000 });
       }
     } catch (err) {
-      toast({ title: 'Send error', description: err.response?.data?.error || err.message, status: 'error', duration: 6000 });
+      toast({ title: 'Send error', description: err.response?.data?.message || err.response?.data?.error || err.message, status: 'error', duration: 6000 });
     } finally { setSending(false); }
   }, [emailForm, messageTypes, selectedRow, loadedSnaps, emailModal, toast]);
 

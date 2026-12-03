@@ -31,6 +31,8 @@ pub async fn send(
 
     // ── Resolve email config ──────────────────────────────────────────────────
     let cfg = resolve_email_config(&state.db, body.email_config_id).await?;
+    // Read the password before logging the attempt, so a key problem never leaves a log stuck on "pending".
+    let email_pass  = crate::mail_security::reveal(&cfg.email_pass, crate::mail_security::key_from_env())?;
 
     // ── INSERT pending log ────────────────────────────────────────────────────
     let log_id = Uuid::new_v4();
@@ -73,7 +75,6 @@ pub async fn send(
     let subject_str = body.email_subject.clone();
     let body_html   = body.email_body.replace('\n', "<br>");
     let email_user  = cfg.email_user.clone();
-    let email_pass  = cfg.email_pass.clone();
 
     tokio::spawn(async move {
         let result = send_via_smtp(&from_addr, &to_addr, &subject_str, &body_html, &email_user, &email_pass).await;
@@ -96,7 +97,7 @@ pub async fn send(
                     "UPDATE app.student_communication_logs
                      SET delivery_status = 'failed', delivery_error = $1 WHERE id = $2"
                 )
-                .bind(&err_msg)
+                .bind(crate::mail_security::friendly_mail_error(&err_msg))
                 .bind(log_id)
                 .execute(&db_clone)
                 .await;

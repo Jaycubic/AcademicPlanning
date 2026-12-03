@@ -13,6 +13,58 @@ class AuthService {
     return deviceId;
   }
 
+  // The screen needs more than the text: how long to wait, and whether another way in is offered.
+  refusal(data, fallbackMessage) {
+    const error = new Error(data?.message || fallbackMessage);
+    error.data = data || {};
+    error.retryAfter = data?.retryAfter;
+    return error;
+  }
+
+  // Admin only: sign in with the authenticator app when the emailed code cannot be used.
+  async verifyAuthenticator(ticket, code) {
+    const deviceId = await this.getDeviceId();
+    const response = await fetch('/api/auth/verify-authenticator', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ticket, code, deviceId }),
+      credentials: 'include',
+    });
+    const data = await response.json();
+    if (!response.ok || data.message !== 'success') {
+      throw this.refusal(data, 'Authenticator sign-in failed');
+    }
+    localStorage.setItem('expiresAt', data.expiresAt);
+    localStorage.setItem('user', JSON.stringify(data.user));
+    this.setAutoLogout();
+    return data;
+  }
+
+  async authenticatorRequest(path, body) {
+    const deviceId = await this.getDeviceId();
+    const response = await fetch(`/api/auth/${path}`, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'Content-Type': 'application/json', 'x-device-id': deviceId },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      credentials: 'include',
+    });
+    const data = await response.json();
+    if (!response.ok) throw this.refusal(data, 'Authenticator request failed');
+    return data;
+  }
+
+  authenticatorStatus() {
+    return this.authenticatorRequest('authenticator');
+  }
+
+  authenticatorSetup(password) {
+    return this.authenticatorRequest('authenticator/setup', { password });
+  }
+
+  authenticatorConfirm(code) {
+    return this.authenticatorRequest('authenticator/confirm', { code });
+  }
+
   async login(email, password) {
     try {
       const deviceId = await this.getDeviceId();
@@ -38,17 +90,7 @@ class AuthService {
           throw new Error('Login failed: No token received');
         }
       } else {
-        if (data.message === 'Invalid email') {
-          throw new Error('Invalid email');
-        } else if (data.message === 'Invalid password') {
-          throw new Error('Invalid password');
-        } else if (data.message === 'Email is required') {
-          throw new Error('Email is required');
-        } else if (data.message === 'Password is required for admin login') {
-          throw new Error('Password is required for admin login');
-        } else {
-          throw new Error(data.message || 'Login failed');
-        }
+        throw this.refusal(data, 'Login failed');
       }
     } catch (error) {
       if (error.message === 'Failed to fetch') {
@@ -111,6 +153,9 @@ class AuthService {
         credentials: 'include',
       });
       const data = await response.json();
+      if (!response.ok) {
+        throw this.refusal(data, 'Error resending verification code');
+      }
       return data;
     } catch (error) {
       throw error;

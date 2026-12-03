@@ -7,6 +7,7 @@ mod cache;
 mod config;
 mod db;
 mod handlers;
+mod mail_security;
 mod models;
 
 use actix_web::{middleware, web, App, HttpServer, HttpResponse, Error};

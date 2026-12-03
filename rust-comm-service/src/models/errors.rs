@@ -33,8 +33,12 @@ impl actix_web::ResponseError for AppError {
         let (status, msg) = match self {
             NotFound(m)   => (actix_web::http::StatusCode::NOT_FOUND,                    m.clone()),
             BadRequest(m) => (actix_web::http::StatusCode::BAD_REQUEST,                  m.clone()),
-            Email(m)      => (actix_web::http::StatusCode::BAD_GATEWAY,
-                              format!("Email delivery failed: {m}")),
+            // The technical reason goes to the log; the caller gets a plain-language explanation.
+            Email(m)      => {
+                tracing::error!(error = %m, "Email delivery failed");
+                (actix_web::http::StatusCode::BAD_GATEWAY,
+                 crate::mail_security::friendly_mail_error(m).to_string())
+            }
             _             => (actix_web::http::StatusCode::INTERNAL_SERVER_ERROR, self.to_string()),
         };
         HttpResponse::build(status).json(serde_json::json!({ "error": msg }))

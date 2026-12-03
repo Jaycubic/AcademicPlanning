@@ -1,7 +1,7 @@
 // server/service/planning/notifier.js
 'use strict';
 
-const nodemailer = require('nodemailer');
+const { createSecureTransport } = require('../mail/secureMailer');
 const sequelize = require('../../config/connection');
 const { PlanCycle } = require('../../models/planning');
 const Department = require('../../models/Department');
@@ -11,15 +11,7 @@ const { isActiveToken } = require('./activeFlag');
 const { computeCompleteness } = require('./completeness');
 
 // Nodemailer transporter setup (copied from taskController / authController)
-const transporter = nodemailer.createTransport({
-  host: 'smtp.gmail.com',
-  port: 587,
-  secure: false,
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS,
-  },
-});
+const transporter = createSecureTransport();
 
 /**
  * Sends an email using Nodemailer.

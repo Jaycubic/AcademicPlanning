@@ -65,7 +65,7 @@ pub async fn create(
     .bind(new_id)
     .bind(&body.label)
     .bind(&body.email_user)
-    .bind(&body.email_pass)
+    .bind(crate::mail_security::protect(&body.email_pass, crate::mail_security::key_from_env())?)
     .bind(body.from_name.as_deref().unwrap_or("Academic Planning System"))
     .bind(is_default)
     .bind(body.created_by.as_deref().unwrap_or("admin"))
@@ -154,7 +154,8 @@ pub async fn test(
     .await?
     .ok_or_else(|| AppError::NotFound("Config not found".into()))?;
 
-    verify_smtp(&row.email_user, &row.email_pass).await?;
+    let password = crate::mail_security::reveal(&row.email_pass, crate::mail_security::key_from_env())?;
+    verify_smtp(&row.email_user, &password).await?;
     Ok(HttpResponse::Ok().json(serde_json::json!({
         "success": true,
         "message": "SMTP connection verified successfully"

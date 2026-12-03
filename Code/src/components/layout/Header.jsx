@@ -43,6 +43,7 @@ import { useNavigate } from 'react-router-dom'
 import { authService } from '../../services/authService'
 import { userService } from '../../services/userService'
 import notificationService from '../../services/notificationService'
+import AuthenticatorSetupModal from '../auth/AuthenticatorSetupModal'
 
 function Header() {
   const cmv1 = useColorModeValue('linear-gradient(135deg, #1e40af 0%, #2563eb 100%, #38bdf8 50%)', 'linear(to-b, purple.700, pink.500)'); // hoisted: Rules of Hooks
@@ -95,6 +96,7 @@ function Header() {
     confirmPassword: ''
   });
   const [isPasswordSubmitting, setIsPasswordSubmitting] = useState(false);
+  const [isAuthenticatorOpen, setAuthenticatorOpen] = useState(false);
   const toast = useToast();
 
   const handlePasswordChange = (e) => {
@@ -305,6 +307,15 @@ function Header() {
                     </MenuItem>
                   )}
 
+                  {user?.role === 'admin' && (
+                    <MenuItem bg={menuItemBg} _hover={{ bg: menuItemHoverBg }} color={menuTextColor} px={3} py={2} fontSize="xs" fontWeight="medium" onClick={() => setAuthenticatorOpen(true)}>
+                      <HStack spacing={2}>
+                        <Box p={1.5} bg={cmv7} rounded="md" color={cmv8}><KeyIcon className="h-3.5 w-3.5" /></Box>
+                        <Text>Authenticator App</Text>
+                      </HStack>
+                    </MenuItem>
+                  )}
+
                   <MenuItem bg={menuItemBg} _hover={{ bg: cmv9, color: 'red.500' }} color={menuTextColor} px={3} py={2} fontSize="xs" fontWeight="medium" onClick={handleLogout}>
                     <HStack spacing={2}>
                       <Box p={1.5} bg={cmv10} rounded="md" color={cmv11}><ArrowLeftOnRectangleIcon className="h-3.5 w-3.5" /></Box>
@@ -317,6 +328,10 @@ function Header() {
           </HStack>
         </Box>
       </Flex>
+
+      {user?.role === 'admin' && (
+        <AuthenticatorSetupModal isOpen={isAuthenticatorOpen} onClose={() => setAuthenticatorOpen(false)} />
+      )}
 
       {/* Password Update Modal */}
       <Modal isOpen={isPasswordModalOpen} onClose={onPasswordModalClose} isCentered size="md">

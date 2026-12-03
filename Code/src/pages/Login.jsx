@@ -26,6 +26,7 @@ import { authService } from '../services/authService';
 import { takeSessionNotice } from '../utils/sessionGuard';
 import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 import QRCode from 'qrcode';
+import ResendCodeButton, { RESEND_SECONDS } from '../components/auth/ResendCodeButton';
 
 function Login() {
   const cmv1 = useColorModeValue('gray.200', 'gray.600'); // hoisted: Rules of Hooks
@@ -58,6 +59,11 @@ function Login() {
   const [twoFAStep, setTwoFAStep] = useState(null);
   const [secret, setSecret] = useState('');
   const [userId, setUserId] = useState(null);
+  const [resendAt, setResendAt] = useState(0); // kept here so switching screens does not restart the wait
+  const [codeSent, setCodeSent] = useState(true);
+  const [fallbackTicket, setFallbackTicket] = useState(null); // only ever issued to admins
+  const [useAuthenticator, setUseAuthenticator] = useState(false);
+  const [authenticatorCode, setAuthenticatorCode] = useState('');
   const [isProcessing, setIsProcessing] = useState(true);
   const [forgotPasswordStep, setForgotPasswordStep] = useState(null);
   const [resetUserId, setResetUserId] = useState(null);
@@ -161,6 +167,43 @@ function Login() {
     );
   }
 
+  const holdResend = (seconds) => setResendAt(Date.now() + seconds * 1000);
+  const resendSecondsLeft = () => Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
+
+  const openVerification = (data, { sent, wait }) => {
+    setUserId(data.userId);
+    setCodeSent(sent);
+    holdResend(wait);
+    setFallbackTicket(data.fallbackTicket || null);
+    setUseAuthenticator(false);
+    setAuthenticatorCode('');
+    setCode('');
+    setIsVerificationStep(true);
+  };
+
+  const leaveVerification = () => {
+    setIsVerificationStep(false);
+    setFallbackTicket(null);
+    setUseAuthenticator(false);
+    setError('');
+  };
+
+  const handleVerifyAuthenticator = async (e) => {
+    e.preventDefault();
+    setError('');
+    setIsLoading(true);
+    try {
+      await authService.verifyAuthenticator(fallbackTicket, authenticatorCode);
+      toast({ title: 'Login Successful', status: 'success', duration: 3000 });
+      setIsNavigating(true);
+      setTimeout(() => navigate('/'), 1500);
+    } catch (err) {
+      setError(err.message || 'Authenticator sign-in failed');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -168,8 +211,7 @@ function Login() {
     try {
       const response = await authService.login(email, password);
       if (response.message === 'verify') {
-        setIsVerificationStep(true);
-        setUserId(response.userId);
+        openVerification(response, { sent: true, wait: response.resendAfter ?? RESEND_SECONDS });
       } else if (response.message === 'redirect') {
         window.location.assign(response.url);
       } else if (response.message === 'success') {
@@ -185,6 +227,8 @@ function Login() {
     } catch (err) {
       console.error('Login error:', err.message);
       setError(err.message || 'An error occurred during login');
+      // Password accepted but no new code went out: stay on the code screen so there is a way forward.
+      if (err.data?.userId) openVerification(err.data, { sent: false, wait: err.data.retryAfter || 0 });
     } finally {
       setIsLoading(false);
     }
@@ -222,15 +266,18 @@ function Login() {
   };
 
   const handleResendCode = async (resendUserId) => {
-    setIsLoading(true);
+    setError('');
     try {
-      await authService.resendVerificationCode(resendUserId);
+      const response = await authService.resendVerificationCode(resendUserId);
+      setCodeSent(true);
+      holdResend(response.resendAfter || RESEND_SECONDS);
       toast({ title: 'Verification code resent', status: 'success', duration: 3000 });
+      return response;
     } catch (err) {
       console.error('Resend code error:', err.message);
       setError(err.message || 'Error resending verification code');
-    } finally {
-      setIsLoading(false);
+      holdResend(err.retryAfter || RESEND_SECONDS);
+      throw err; // the button reads the wait time from it
     }
   };
 
@@ -284,7 +331,7 @@ function Login() {
       }
     } catch (err) {
       console.error('Google Sign-In error:', err);
-      setError('Error initiating Google Sign-In');
+      setError(err.message || 'Error initiating Google Sign-In');
     } finally {
       setIsLoading(false);
     }
@@ -311,9 +358,10 @@ function Login() {
         setResetUserId(data.userId);
         setForgotPasswordStep('enter_code');
         toast({ title: 'Verification code sent to your email', status: 'success', duration: 3000 });
-      } else {
-        setError(data.message);
+        return data;
       }
+      setError(data.message);
+      return { retryAfter: data.retryAfter };
     } catch (err) {
       setError('Error sending verification code');
     } finally {
@@ -540,10 +588,42 @@ function Login() {
                   Sign in with Google
                 </Button>
               </Stack>
+            ) : isVerificationStep && useAuthenticator ? (
+              <Stack spacing={5}>
+                <Text textAlign="center">Enter the 6-digit code from your authenticator app.</Text>
+                <FormControl isRequired>
+                  <FormLabel>Authenticator Code</FormLabel>
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    value={authenticatorCode}
+                    onChange={(e) => setAuthenticatorCode(e.target.value)}
+                    placeholder="Enter 6-digit code"
+                    maxLength={6}
+                    size="lg"
+                    borderRadius="lg"
+                    bg={bgColor}
+                  />
+                </FormControl>
+                <Button
+                  onClick={handleVerifyAuthenticator}
+                  colorScheme="vrv"
+                  size="lg"
+                  isLoading={isLoading}
+                  borderRadius="lg"
+                >
+                  Sign In
+                </Button>
+                <Button variant="link" colorScheme="vrv" size="sm" onClick={() => { setUseAuthenticator(false); setError(''); }}>
+                  Use the emailed code instead
+                </Button>
+              </Stack>
             ) : isVerificationStep ? (
               <Stack spacing={5}>
                 <Text textAlign="center">
-                  A verification code has been sent to <strong>{email}</strong>.
+                  {codeSent ? 'A verification code has been sent to ' : 'Enter the verification code for '}
+                  <strong>{email}</strong>.
                 </Text>
                 <FormControl isRequired>
                   <FormLabel>Verification Code</FormLabel>
@@ -567,13 +647,14 @@ function Login() {
                 >
                   Verify Code
                 </Button>
-                <Button
-                  onClick={() => handleResendCode(userId)}
-                  variant="link"
-                  colorScheme="vrv"
-                  size="sm"
-                >
-                  Resend Verification Code
+                <ResendCodeButton initialSeconds={resendSecondsLeft()} onResend={() => handleResendCode(userId)} />
+                {fallbackTicket && (
+                  <Button variant="link" colorScheme="vrv" size="sm" onClick={() => { setUseAuthenticator(true); setError(''); }}>
+                    Use your authenticator app instead
+                  </Button>
+                )}
+                <Button variant="link" colorScheme="vrv" size="sm" onClick={leaveVerification}>
+                  Back to Login
                 </Button>
               </Stack>
             ) : twoFAStep ? (
@@ -669,6 +750,7 @@ function Login() {
                 >
                   Verify Code
                 </Button>
+                <ResendCodeButton onResend={handleForgotPasswordSubmit} />
                 <Button
                   variant="link"
                   colorScheme="vrv"

@@ -1,18 +1,10 @@
 // AdminInfo.js
 const { User } = require('./models');
-const nodemailer = require('nodemailer');
+const { createSecureTransport } = require('../../service/mail/secureMailer');
 require('dotenv').config();
 
 // Nodemailer transporter setup (Matching authController.js)
-const transporter = nodemailer.createTransport({
-  host: 'smtp.gmail.com',
-  port: 587,
-  secure: false, // true for 465, false for other ports
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS,
-  },
-});
+const transporter = createSecureTransport();
 
 const sendNotificationEmail = async (user) => {
   const emailHtml = `

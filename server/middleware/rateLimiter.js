@@ -77,4 +77,18 @@ const strictLimiter = rateLimit({
   handler,
 });
 
-module.exports = { globalLimiter, authLimiter, strictLimiter };
+// ── Admin authenticator sign-in: its own budget, so used-up resends do not block the fallback ──
+const authenticatorLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: false,
+  legacyHeaders: false,
+  store: new RedisStore({
+    sendCommand: safeSendCommand,
+    prefix: 'rl:totp:',
+  }),
+  message: 'Too many authenticator attempts, please try again later.',
+  handler,
+});
+
+module.exports = { globalLimiter, authLimiter, strictLimiter, authenticatorLimiter };

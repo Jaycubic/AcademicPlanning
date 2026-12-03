@@ -8,18 +8,10 @@ const StudentData = require('../../../models/StudentData');
 const { Op } = require('sequelize');
 
 const { User } = require('../../../models');
-const nodemailer = require('nodemailer');
+const { createSecureTransport } = require('../../../service/mail/secureMailer');
 
 // Nodemailer transporter setup (copied from authController)
-const transporter = nodemailer.createTransport({
-    host: 'smtp.gmail.com',
-    port: 587,
-    secure: false,
-    auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS,
-    },
-});
+const transporter = createSecureTransport();
 
 const sendGenerationReportEmail = async (userId, numberOfIds) => {
     try {

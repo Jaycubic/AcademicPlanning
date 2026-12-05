@@ -2,10 +2,9 @@
 const { Op } = require('sequelize');
 const sequelize = require('../../../../config/connection');
 const PgDegreeProgressAudit = require('../../../../models/PgDegreeProgressAudit');
-const PgLiberalEducationCache = require('../../../../models/PgMscAudit/PgLiberalEducationCache');
 const PgLiberalEducationShortfall = require('../../../../models/PgMscAudit/PgLiberalEducationShortfall');
 const { getAuditManager } = require('../../../../utils/AuditManager');
-const auditEngine = require('../../../../service/audit/auditEngine');
+const { liberalEdShortfalls, isFinalYear, requiredLiberalEdCredits } = require('../../../../service/audit/pgRequirementProgress');
 
 /**
  * Standardizes term inputs like "Term - 1", "Term- 1", "Term -1" -> "Term-1"
@@ -17,30 +16,6 @@ function normalizeTerm(rawPeriod) {
         return `Term-${match[1]}`;
     }
     return rawPeriod.trim();
-}
-
-/**
- * Builds an inclusive array of terms. E.g., Term-4 -> [Term-1, Term-2, Term-3, Term-4]
- */
-function getInclusiveTerms(targetTerm) {
-    const match = targetTerm.match(/Term-(\d+)/i);
-    if (!match) return [targetTerm]; // Fallback if not matching pattern
-
-    const maxTerm = parseInt(match[1], 10);
-    const terms = [];
-    for (let i = 1; i <= maxTerm; i++) {
-        terms.push(`Term-${i}`);
-    }
-    return terms;
-}
-
-/**
- * Helper to check pass/fail
- */
-function isPass(gradeResult) {
-    if (!gradeResult) return false;
-    const g = gradeResult.trim().toLowerCase();
-    return g === 'pass';
 }
 
 exports.triggerLiberalEducationAudit = async (req, res) => {
@@ -65,68 +40,26 @@ exports.triggerLiberalEducationAudit = async (req, res) => {
             console.log(`[PG Liberal Ed Audit] Starting audit for ${batch} | ${academicYear} | ${period}...`);
             
             const normalizedPeriod = normalizeTerm(period);
-            const inclusiveTerms = getInclusiveTerms(normalizedPeriod);
-            console.log(`[PG Liberal Ed Audit] Inclusive target periods: ${inclusiveTerms.join(', ')}`);
 
-            // 2. Fetch all required mandatory course codes from cache based on the inclusive terms
-            const cacheRecords = await PgLiberalEducationCache.findAll({
+            // 2. The requirement is a credit total (the Annexure lists language options side by side, so its
+            //    course list cannot be read as "all mandatory"). Enrolled courses count toward it.
+            const requiredCredits = requiredLiberalEdCredits(batch);
+            const finalYear = isFinalYear(batch, academicYear);
+
+            // 3. Liberal Education rows of this batch, every term so far
+            const liberalEdRecords = await PgDegreeProgressAudit.findAll({
                 where: {
-                    batch,
-                    academic_year: academicYear,
-                    semester: { [Op.in]: inclusiveTerms }
+                    class_year: batch,
+                    pe_group_name: 'Liberal Education Courses',
+                    enrollment_status: { [Op.notIn]: ['Withdrawn', 'Inactive', 'Dropped'] }
                 },
-                attributes: ['mandatory_courses']
-            });
-
-            const allMandatoryCourses = new Set();
-            cacheRecords.forEach(record => {
-                if (record.mandatory_courses) {
-                    record.mandatory_courses.forEach(c => allMandatoryCourses.add(c.trim().toUpperCase()));
-                }
-            });
-
-            console.log(`[PG Liberal Ed Audit] Found ${allMandatoryCourses.size} mandatory Liberal Ed courses for applicable terms.`);
-
-            // 3. Fetch student records
-            const studentRecords = await PgDegreeProgressAudit.findAll({
-                where: {
-                    class_year: batch
-                    // We don't filter strictly by academic_year/term here because the student's passing record
-                    // might exist in another term, but since it's a progress audit, we group everything they have taken so far.
-                },
-                attributes: ['student_id', 'student_name', 'course_code', 'grade_result', 'pe_group_name'],
+                attributes: ['student_id', 'student_name', 'course_code', 'grade_result', 'grade', 'credits_offered'],
                 raw: true
             });
+            console.log(`[PG Liberal Ed Audit] ${liberalEdRecords.length} records; ${requiredCredits} credits required; ${finalYear ? 'credit total checked' : 'first year: failures only'}.`);
 
-            // 4. Extract unique students and specific records
-            const studentMap = {};
-            const liberalEdRecords = [];
-            studentRecords.forEach(record => {
-                const sid = record.student_id;
-                if (!studentMap[sid]) {
-                    studentMap[sid] = {
-                        student_id: sid,
-                        student_name: record.student_name,
-                        major: '',
-                        minor: ''
-                    };
-                }
-                if (record.pe_group_name && record.pe_group_name.trim() === 'Liberal Education Courses') {
-                    liberalEdRecords.push(record);
-                }
-            });
-
-            const uniqueStudents = Object.values(studentMap);
-            console.log(`[PG Liberal Ed Audit] Auditing ${uniqueStudents.length} students with ${liberalEdRecords.length} records.`);
-
-            // 5. Evaluate Logic Per Student via Rust Engine
-            const params = { global_mandates: Array.from(allMandatoryCourses) };
-            const flaggedStr = await auditEngine.runPgGlobalMandateAudit(
-                JSON.stringify(liberalEdRecords),
-                JSON.stringify(uniqueStudents),
-                JSON.stringify(params)
-            );
-            const flaggedStudents = JSON.parse(flaggedStr);
+            // 4. Evaluate per student
+            const flaggedStudents = liberalEdShortfalls(liberalEdRecords, { requiredCredits, finalYear });
 
             const shortfallsToSave = flaggedStudents.map(f => ({
                 student_id: f.student_id,

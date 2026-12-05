@@ -6,6 +6,7 @@ const PgCapstoneCourseCache = require('../../../../models/PgMscAudit/PgCapstoneC
 const PgCapstoneCourseShortfall = require('../../../../models/PgMscAudit/PgCapstoneCourseShortfall');
 const { getAuditManager } = require('../../../../utils/AuditManager');
 const auditEngine = require('../../../../service/audit/auditEngine');
+const { dueCourses, matchMandates } = require('../../../../service/audit/pgMandatoryCourses');
 
 /**
  * Standardizes term inputs like "Term - 1", "Term- 1", "Term -1" -> "Term-1"
@@ -17,30 +18,6 @@ function normalizeTerm(rawPeriod) {
         return `Term-${match[1]}`;
     }
     return rawPeriod.trim();
-}
-
-/**
- * Builds an inclusive array of terms. E.g., Term-4 -> [Term-1, Term-2, Term-3, Term-4]
- */
-function getInclusiveTerms(targetTerm) {
-    const match = targetTerm.match(/Term-(\d+)/i);
-    if (!match) return [targetTerm]; // Fallback if not matching pattern
-
-    const maxTerm = parseInt(match[1], 10);
-    const terms = [];
-    for (let i = 1; i <= maxTerm; i++) {
-        terms.push(`Term-${i}`);
-    }
-    return terms;
-}
-
-/**
- * Helper to check pass
- */
-function isPass(gradeResult) {
-    if (!gradeResult) return false;
-    const g = gradeResult.trim().toLowerCase();
-    return g === 'pass';
 }
 
 exports.triggerCapstoneCourseAudit = async (req, res) => {
@@ -66,27 +43,15 @@ exports.triggerCapstoneCourseAudit = async (req, res) => {
             console.log(`[PG Capstone Audit] Starting audit for ${batch} | ${academicYear} | ${period}...`);
             
             const normalizedPeriod = normalizeTerm(period);
-            const inclusiveTerms = getInclusiveTerms(normalizedPeriod);
-            console.log(`[PG Capstone Audit] Inclusive target periods: ${inclusiveTerms.join(', ')}`);
 
-            // 2. Fetch all required mandatory capstone course codes from cache based on inclusive terms
+            // 2. Capstone courses due by the selected term (this year's and earlier ones)
             const cacheRecords = await PgCapstoneCourseCache.findAll({
-                where: {
-                    batch,
-                    academic_year: academicYear,
-                    semester: { [Op.in]: inclusiveTerms }
-                },
-                attributes: ['mandatory_courses']
+                where: { batch },
+                attributes: ['academic_year', 'semester', 'mandatory_courses'],
+                raw: true
             });
-
-            const allMandatoryCourses = new Set();
-            cacheRecords.forEach(record => {
-                if (record.mandatory_courses) {
-                    record.mandatory_courses.forEach(c => allMandatoryCourses.add(c.trim().toUpperCase()));
-                }
-            });
-
-            console.log(`[PG Capstone Audit] Found ${allMandatoryCourses.size} mandatory Capstone courses for applicable terms.`);
+            const due = dueCourses(cacheRecords, { academicYear, period: normalizedPeriod });
+            console.log(`[PG Capstone Audit] Due Capstone courses: ${due.join(', ') || 'none'}`);
 
             // 3. Fetch student records
             const studentRecords = await PgDegreeProgressAudit.findAll({
@@ -119,9 +84,13 @@ exports.triggerCapstoneCourseAudit = async (req, res) => {
             console.log(`[PG Capstone Audit] Auditing ${uniqueStudents.length} students with ${capstoneRecords.length} capstone records.`);
 
             // 5. Evaluate Logic Per Student via Rust Engine
-            const params = { global_mandates: Array.from(allMandatoryCourses) };
+            const { records, mandates, notRecorded } = matchMandates(due, capstoneRecords);
+            if (notRecorded.length) {
+                console.warn(`[PG Capstone Audit] No student of ${batch} has any record of: ${notRecorded.join(', ')}. Not counted as shortfalls.`);
+            }
+            const params = { global_mandates: mandates };
             const flaggedStr = await auditEngine.runPgGlobalMandateAudit(
-                JSON.stringify(capstoneRecords),
+                JSON.stringify(records),
                 JSON.stringify(uniqueStudents),
                 JSON.stringify(params)
             );
@@ -153,7 +122,8 @@ exports.triggerCapstoneCourseAudit = async (req, res) => {
             console.log(`[PG Capstone Audit] Completed. Found shortfalls for ${shortfallsToSave.length} students.`);
             res.status(200).json({ 
                 message: "Capstone Course Audit Completed successfully.",
-                totalFlagged: shortfallsToSave.length
+                totalFlagged: shortfallsToSave.length,
+                notRecorded
             });
 
         } finally {

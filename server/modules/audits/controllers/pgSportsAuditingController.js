@@ -1,11 +1,11 @@
 // server/controllers/pgSportsAuditingController.js
 const { Op, fn, col } = require('sequelize');
-const sequelize = require('../../../config/connection');
 const PgDegreeProgressAudit = require('../../../models/PgDegreeProgressAudit');
 const PgAcademicYears = require('../../../models/PgAcademicYears');
 const PgSportsShortfall = require('../../../models/PgSportsShortfall');
 const { getAuditManager } = require('../../../utils/AuditManager');
 const auditEngine = require('../../../service/audit/auditEngine');
+const { sportsShortfalls } = require('../../../service/audit/pgRequirementProgress');
 
 const pgSportsAuditingController = {
    async getUniqueBatches(req, res) {
@@ -101,8 +101,9 @@ const pgSportsAuditingController = {
          isLocked = true;
          console.log(`[PG Sports Audit] Starting audit for batch: "${batch}"`);
 
-         await sequelize.query('TRUNCATE TABLE "app"."pg_sports_shortfall" RESTART IDENTITY CASCADE;');
-         console.log(`[PG Sports Audit] Truncated previous shortfall records.`);
+         // Only this batch's previous results: other batches' results stay visible.
+         await PgSportsShortfall.destroy({ where: { batch } });
+         console.log(`[PG Sports Audit] Cleared previous shortfall records for ${batch}.`);
          auditManager.updateProgress('PG_SPORTS', batch, 5);
 
          const batchInfo = await PgAcademicYears.findOne({ where: { batch } });
@@ -116,8 +117,6 @@ const pgSportsAuditingController = {
          const normalizedYear = academicYear.replace(/[–—]/g, '-');
          const cleanStr = (val) => val ? val.toString().replace(/#/g, '').trim() : '';
          const selectedYearStart = parseInt(normalizedYear.split('-')[0], 10);
-         const endOfYear1 = new Date(batchStartYear + 1, 7, 31);
-         const isYear1Completed = new Date() > endOfYear1;
 
          let flaggedCount = 0;
          const results = [];
@@ -204,14 +203,9 @@ const pgSportsAuditingController = {
 
             console.log(`[PG Sports Audit] Found ${allStudents.length} students, ${audits.length} sports records.`);
 
-            // DEBUG
-            const params = {
-               year_context: 'standard',
-               is_year1_completed: isYear1Completed,
-               required_passes: requiredPasses,
-            };
-            const flaggedStr = await auditEngine.runSportsAudit(JSON.stringify(audits), JSON.stringify(allStudents), JSON.stringify(params));
-            const flaggedStudents = JSON.parse(flaggedStr);
+            // Enrolled sports (no grade yet) count toward the requirement, so a student enrolled in the
+            // course that completes it is not flagged; the details name the enrolled courses.
+            const flaggedStudents = sportsShortfalls(audits, allStudents, { requiredPasses });
 
             for (const f of flaggedStudents) {
                await PgSportsShortfall.upsert({

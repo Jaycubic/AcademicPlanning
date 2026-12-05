@@ -4,6 +4,7 @@ const PgDegreeProgressAudit = require('../../../../models/PgDegreeProgressAudit'
 const PgValueAddedCache = require('../../../../models/PgMscAudit/PgValueAddedCache');
 const PgValueAddedShortfall = require('../../../../models/PgMscAudit/PgValueAddedShortfall');
 const auditEngine = require('../../../../service/audit/auditEngine');
+const { dueCourses, matchMandates } = require('../../../../service/audit/pgMandatoryCourses');
 
 const pgValueAddedAuditController = {
     async triggerValueAddedAudit(req, res) {
@@ -17,47 +18,20 @@ const pgValueAddedAuditController = {
         try {
             console.log(`[PG Value Added Audit] Starting audit for Batch: ${batch}, Year: ${academicYear}, Period: ${period}`);
 
-            // 1. Get Cache for this batch/year
-            // Use Inclusive Law for terms: e.g. "Term-2" => ["Sem 1", "Sem 2"]
-            const targetTermMatch = period.match(/\d+/);
-            const targetTermNumber = targetTermMatch ? parseInt(targetTermMatch[0], 10) : 1;
-            
-            const inclusiveTerms = [];
-            for (let i = 1; i <= targetTermNumber; i++) {
-                inclusiveTerms.push(`Sem ${i}`);
-            }
-
-            console.log(`[PG Value Added Audit] Inclusive terms filtering: ${inclusiveTerms.join(', ')}`);
-
+            // 1. Value Added courses due by the selected term (this year's and earlier ones)
             const cacheData = await PgValueAddedCache.findAll({
-                where: {
-                    batch,
-                    academic_year: academicYear,
-                    semester: { [Op.in]: inclusiveTerms }
-                },
-                attributes: ['mandatory_courses']
+                where: { batch },
+                attributes: ['academic_year', 'semester', 'mandatory_courses'],
+                raw: true
             });
+            const due = dueCourses(cacheData, { academicYear, period });
 
-            if (!cacheData || cacheData.length === 0) {
-                console.warn(`[PG Value Added Audit] No mandatory Value Added cache found for ${batch} ${academicYear}. Clearing shortfalls.`);
+            if (due.length === 0) {
+                console.warn(`[PG Value Added Audit] No Value Added course is due for ${batch} ${academicYear} ${period}. Clearing shortfalls.`);
                 await PgValueAddedShortfall.destroy({ where: { batch, academic_year: academicYear, period } });
                 return res.status(200).json({ message: 'No mandatory courses found for this period. Audit complete.', flaggedCount: 0 });
             }
-
-            // Aggregate all required courses
-            let requiredCourses = new Set();
-            for (const cache of cacheData) {
-                if (cache.mandatory_courses && Array.isArray(cache.mandatory_courses)) {
-                    cache.mandatory_courses.forEach(c => requiredCourses.add(c.trim().toUpperCase()));
-                }
-            }
-            requiredCourses = Array.from(requiredCourses);
-            console.log(`[PG Value Added Audit] Requires ${requiredCourses.length} unique courses: ${requiredCourses.join(', ')}`);
-
-            if (requiredCourses.length === 0) {
-                await PgValueAddedShortfall.destroy({ where: { batch, academic_year: academicYear, period } });
-                return res.status(200).json({ message: 'No required courses found. Audit complete.', flaggedCount: 0 });
-            }
+            console.log(`[PG Value Added Audit] Due courses: ${due.join(', ')}`);
 
             // 2. Fetch Student Records (PGB and PGC)
             const studentRecords = await PgDegreeProgressAudit.findAll({
@@ -70,7 +44,8 @@ const pgValueAddedAuditController = {
                         ]
                     }
                 },
-                attributes: ['student_id', 'student_name', 'course_code', 'grade_result']
+                attributes: ['student_id', 'student_name', 'course_code', 'grade_result'],
+                raw: true
             });
 
             console.log(`[PG Value Added Audit] Fetched ${studentRecords.length} student records representing Value Added completed/enrolled courses.`);
@@ -90,9 +65,13 @@ const pgValueAddedAuditController = {
             const uniqueStudents = Object.values(studentMap);
 
             // 3. Evaluate Shortfalls via Rust Engine
-            const params = { global_mandates: requiredCourses };
+            const { records, mandates, notRecorded } = matchMandates(due, studentRecords);
+            if (notRecorded.length) {
+                console.warn(`[PG Value Added Audit] No student of ${batch} has any record of: ${notRecorded.join(', ')}. Not counted as shortfalls.`);
+            }
+            const params = { global_mandates: mandates };
             const flaggedStr = await auditEngine.runPgGlobalMandateAudit(
-                JSON.stringify(studentRecords),
+                JSON.stringify(records),
                 JSON.stringify(uniqueStudents),
                 JSON.stringify(params)
             );
@@ -122,7 +101,8 @@ const pgValueAddedAuditController = {
 
             res.status(200).json({
                 message: 'Audit completed successfully',
-                flaggedCount: shortfallsToInsert.length
+                flaggedCount: shortfallsToInsert.length,
+                notRecorded
             });
 
         } catch (error) {
